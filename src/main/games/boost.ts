@@ -313,7 +313,12 @@ export function cancelBoost(): void {
   const ids = [...active.appliedTweakIds];
   clearActive();
   void revertAppliedTweaks(ids).then(async (n) => {
-    await revertTrueStretchIfActive();
+    // Defense in depth: a thrown revert helper must not silently swallow
+    // the broadcastExit — otherwise the renderer is stuck in a boosting
+    // UI state with no recovery path.
+    await revertTrueStretchIfActive().catch((err) =>
+      logger.warn('cancelBoost: True Stretch revert threw:', err)
+    );
     broadcastExit({ reason: 'normal', revertedCount: n });
   });
 }
