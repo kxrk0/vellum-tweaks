@@ -148,7 +148,7 @@ export async function restoreScaling(
   const ps = `$ok = 0; $fail = 0\n${ops.join('\n')}\n"RESULT $ok $fail"`;
   const r = await runPowerShell(ps, { timeoutMs: 10_000 });
   if (!r.ok) {
-    return { ok: false, restored: 0, failed: entries.length, error: r.stderr || r.stdout };
+    return { ok: false, restored: 0, failed: ops.length, error: r.stderr || r.stdout };
   }
   const m = r.stdout.match(/RESULT\s+(\d+)\s+(\d+)/);
   const restored = m ? Number(m[1]) : 0;
