@@ -322,3 +322,24 @@ export function cancelBoost(): void {
     broadcastExit({ reason: 'normal', revertedCount: n });
   });
 }
+
+/**
+ * If Vellum was killed mid-game, the scaling snapshot file may still
+ * exist on disk. On next boot, restore from it so the user isn't stuck
+ * in Full-Screen scaling forever.
+ *
+ * This is the authoritative orphan handler — it runs once on app ready,
+ * before any new boost can begin. The same `revertTrueStretchIfActive`
+ * call that fires during normal boost cleanup paths is defense-in-depth
+ * (it'll find no file to read after this runs).
+ */
+export async function recoverPendingScalingSnapshot(): Promise<void> {
+  const snap = await readSnapshotFile();
+  if (!snap) return;
+  logger.info('Found orphan scaling snapshot — restoring');
+  const r = await restoreScaling(snap);
+  if (!r.ok) {
+    logger.warn(`Orphan restore: ${r.restored} restored, ${r.failed} failed`);
+  }
+  await deleteSnapshotFile();
+}
