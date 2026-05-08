@@ -20,6 +20,14 @@ const NVLDDMKM_STATE =
   "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\nvlddmkm\\State\\DisplaySettings";
 
 /**
+ * NVIDIA driver child key names are hex / identifier / UUID-like strings.
+ * `restoreScaling` reads its snapshot from disk, so we validate each key
+ * before splicing it into PowerShell — keeps a tampered snapshot file
+ * from injecting a payload through the path string.
+ */
+const VALID_CHILD = /^[A-Za-z0-9_\-{}]+$/;
+
+/**
  * Read the current scaling values for every NVIDIA-attached display.
  * Returns an empty `monitors` map if the path doesn't exist (no NVIDIA
  * driver, or driver path changed) — callers must treat that as "skip".
@@ -87,6 +95,11 @@ export async function applyFullScreenScaling(): Promise<{
   }
   const m = r.stdout.match(/OK\s+(\d+)/);
   const n = m ? Number(m[1]) : 0;
+  if (n === 0) {
+    logger.warn(
+      'applyFullScreenScaling wrote 0 monitors — either no nvlddmkm DisplaySettings keys exist or all writes failed.'
+    );
+  }
   return { ok: true, affected: n };
 }
 
@@ -97,37 +110,51 @@ export async function applyFullScreenScaling(): Promise<{
  */
 export async function restoreScaling(
   snapshot: ScalingSnapshot
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; restored: number; failed: number; error?: string }> {
   const entries = Object.entries(snapshot.monitors);
-  if (entries.length === 0) return { ok: true };
+  if (entries.length === 0) return { ok: true, restored: 0, failed: 0 };
 
   // Build a sequence of Set/Remove operations as a single PowerShell call.
+  // Each op increments $ok or $fail so the TS side can report partial revert.
   const ops: string[] = [];
   for (const [child, vals] of entries) {
+    if (!VALID_CHILD.test(child)) {
+      logger.warn(`restoreScaling: skipping unexpected key name: ${child}`);
+      continue;
+    }
     const path = `'${NVLDDMKM_STATE}\\${child}'`;
     if (vals.Scaling === null) {
       ops.push(
-        `try { Remove-ItemProperty -Path ${path} -Name 'Scaling' -ErrorAction SilentlyContinue } catch {}`
+        `try { Remove-ItemProperty -Path ${path} -Name 'Scaling' -ErrorAction SilentlyContinue; $ok++ } catch { $fail++ }`
       );
     } else {
       ops.push(
-        `try { Set-ItemProperty -Path ${path} -Name 'Scaling' -Type DWord -Value ${vals.Scaling} -ErrorAction Stop } catch {}`
+        `try { Set-ItemProperty -Path ${path} -Name 'Scaling' -Type DWord -Value ${vals.Scaling} -ErrorAction Stop; $ok++ } catch { $fail++ }`
       );
     }
     if (vals.ScalingMode === null) {
       ops.push(
-        `try { Remove-ItemProperty -Path ${path} -Name 'ScalingMode' -ErrorAction SilentlyContinue } catch {}`
+        `try { Remove-ItemProperty -Path ${path} -Name 'ScalingMode' -ErrorAction SilentlyContinue; $ok++ } catch { $fail++ }`
       );
     } else {
       ops.push(
-        `try { Set-ItemProperty -Path ${path} -Name 'ScalingMode' -Type DWord -Value ${vals.ScalingMode} -ErrorAction Stop } catch {}`
+        `try { Set-ItemProperty -Path ${path} -Name 'ScalingMode' -Type DWord -Value ${vals.ScalingMode} -ErrorAction Stop; $ok++ } catch { $fail++ }`
       );
     }
   }
-  const ps = ops.join('\n') + "\n'OK'";
+  if (ops.length === 0) {
+    return { ok: true, restored: 0, failed: 0 };
+  }
+  const ps = `$ok = 0; $fail = 0\n${ops.join('\n')}\n"RESULT $ok $fail"`;
   const r = await runPowerShell(ps, { timeoutMs: 10_000 });
   if (!r.ok) {
-    return { ok: false, error: r.stderr || r.stdout };
+    return { ok: false, restored: 0, failed: entries.length, error: r.stderr || r.stdout };
   }
-  return { ok: true };
+  const m = r.stdout.match(/RESULT\s+(\d+)\s+(\d+)/);
+  const restored = m ? Number(m[1]) : 0;
+  const failed = m ? Number(m[2]) : 0;
+  if (failed > 0) {
+    logger.warn(`restoreScaling: ${restored} restored, ${failed} failed`);
+  }
+  return { ok: failed === 0, restored, failed };
 }
