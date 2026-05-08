@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, RefreshCw, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageContainer } from '@renderer/components/PageContainer';
@@ -79,10 +79,17 @@ export function GamingPage() {
   const boost = useGames((s) => s.boost);
 
   const tweaks = useTweaks();
-  const [openDetail, setOpenDetail] = useState<{
+  // Detail modal state is split: `detailGame` keeps the data alive across
+  // the close animation, while `detailOpen` drives Radix's open/closed
+  // transitions. Conditional-mounting the modal directly off the data
+  // would unmount it the instant `onOpenChange(false)` fires, killing the
+  // exit animation and flashing the screen blank.
+  const [detailGame, setDetailGame] = useState<{
     profile: GameProfile;
     game: DetectedGame;
   } | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const detailUnmountTimer = useRef<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [bulk, setBulk] = useState<{ mode: 'apply' | 'revert'; items: BulkItem[] } | null>(null);
 
@@ -114,7 +121,14 @@ export function GamingPage() {
   const removeManual = async (profileId: string) => {
     await window.api.games.removeManual(profileId);
     await refreshDetected(true);
-    setOpenDetail(null);
+    setDetailOpen(false);
+    if (detailUnmountTimer.current !== null) {
+      window.clearTimeout(detailUnmountTimer.current);
+    }
+    detailUnmountTimer.current = window.setTimeout(() => {
+      setDetailGame(null);
+      detailUnmountTimer.current = null;
+    }, 280);
     toast.success('Listeden kaldırıldı');
   };
 
@@ -303,7 +317,14 @@ export function GamingPage() {
                   profile={profile}
                   game={game}
                   busy={isBoostingProfile(game.profileId)}
-                  onOpen={() => setOpenDetail({ profile, game })}
+                  onOpen={() => {
+                    if (detailUnmountTimer.current !== null) {
+                      window.clearTimeout(detailUnmountTimer.current);
+                      detailUnmountTimer.current = null;
+                    }
+                    setDetailGame({ profile, game });
+                    setDetailOpen(true);
+                  }}
                 />
               );
             })}
@@ -407,16 +428,31 @@ export function GamingPage() {
         )}
       </section>
 
-      {/* Modals */}
-      {openDetail && (
+      {/* Modals — keep mounted for the full Radix close transition (~280ms),
+          then drop the data after the animation finishes so we don't flash
+          stale content on the next open. */}
+      {detailGame && (
         <GameDetailModal
-          open={!!openDetail}
-          onOpenChange={(o) => !o && setOpenDetail(null)}
-          profile={openDetail.profile}
-          game={openDetail.game}
+          open={detailOpen}
+          onOpenChange={(o) => {
+            if (o) {
+              setDetailOpen(true);
+              return;
+            }
+            setDetailOpen(false);
+            if (detailUnmountTimer.current !== null) {
+              window.clearTimeout(detailUnmountTimer.current);
+            }
+            detailUnmountTimer.current = window.setTimeout(() => {
+              setDetailGame(null);
+              detailUnmountTimer.current = null;
+            }, 280);
+          }}
+          profile={detailGame.profile}
+          game={detailGame.game}
           onRemoveManual={
-            openDetail.game.source === 'manual'
-              ? () => removeManual(openDetail.game.profileId)
+            detailGame.game.source === 'manual'
+              ? () => removeManual(detailGame.game.profileId)
               : undefined
           }
         />
