@@ -33,10 +33,20 @@ export async function readAllPrefs(): Promise<PrefsMap> {
   return memCache;
 }
 
+let writeChain: Promise<void> = Promise.resolve();
+
 async function writeAllPrefs(next: PrefsMap): Promise<void> {
-  memCache = next;
-  await fs.mkdir(path.dirname(filePath()), { recursive: true });
-  await fs.writeFile(filePath(), JSON.stringify(next, null, 2), 'utf-8');
+  const op = writeChain.then(async () => {
+    await fs.mkdir(path.dirname(filePath()), { recursive: true });
+    await fs.writeFile(filePath(), JSON.stringify(next, null, 2), 'utf-8');
+    // Cache is updated only after disk write succeeds, so a transient
+    // I/O failure doesn't silently diverge in-memory state from disk.
+    memCache = next;
+  });
+  // The chain itself swallows errors so the next write isn't blocked,
+  // but the caller still sees the rejection from `op`.
+  writeChain = op.catch(() => undefined);
+  return op;
 }
 
 export async function getPref(profileId: string): Promise<GamePrefs> {
