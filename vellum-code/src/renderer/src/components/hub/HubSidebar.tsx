@@ -1,0 +1,221 @@
+/**
+ * HubSidebar — fixed 260px left column for Hub mode.
+ *
+ * Top-to-bottom layout:
+ *   1. New chat button
+ *   2. Icon actions: Search, Plugins, Automations
+ *   3. Projects section (expandable folders → chat session rows)
+ *   4. Chats section (sessions not assigned to any project)
+ *   5. Settings at bottom
+ */
+
+import { useEffect, useCallback, useMemo } from 'react';
+import { Plus, Search, Puzzle, Zap, Settings as SettingsIcon } from 'lucide-react';
+import { useProjects } from '@/stores/projects';
+import { useChatSessions } from '@/stores/chat-sessions';
+import { useChat } from '@/stores/chat';
+import { host } from '@/lib/host';
+import { ProjectsSection, openSession } from './ProjectsSection';
+import { ChatRowList } from './ChatRowList';
+
+// ── Sidebar icon action button ────────────────────────────────────────────────
+
+function SideAction({
+  icon: Icon,
+  label,
+  onClick,
+  active,
+}: {
+  icon: React.ElementType;
+  label: string;
+  onClick?: () => void;
+  active?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={`vlm-hub-side-action ${active ? 'is-active' : ''}`}
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+    >
+      <Icon className="h-3.5 w-3.5 shrink-0" />
+      <span className="vlm-hub-side-action-label">{label}</span>
+    </button>
+  );
+}
+
+// ── Standalone chats section ──────────────────────────────────────────────────
+
+function ChatsSection() {
+  // Select the raw sessions array — derived (filtered/sorted) selectors
+  // allocate a new array on every store update, which Zustand sees as a
+  // changed value and triggers a re-render that allocates again → infinite
+  // useSyncExternalStore loop. Compute the derived view in component body.
+  const allSessions = useChatSessions((s) => s.sessions);
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
+  const loadTurns = useChat((s) => s.loadTurns);
+
+  const sessions = useMemo(
+    () =>
+      allSessions
+        .filter((sess) => !sess.workspaceId && !sess.archived)
+        .sort((a, b) => b.updated - a.updated)
+        .slice(0, 8),
+    [allSessions]
+  );
+
+  const handleOpen = useCallback(
+    (chatId: string) => void openSession(chatId, loadTurns, setActiveChatId),
+    [loadTurns, setActiveChatId]
+  );
+
+  if (sessions.length === 0) return null;
+
+  return (
+    <section className="vlm-hub-section vlm-hub-chats-section">
+      <div className="vlm-hub-section-header">
+        <span className="vlm-hub-section-label">Chats</span>
+      </div>
+      <ChatRowList sessions={sessions} activeChatId={activeChatId} onSelect={handleOpen} />
+    </section>
+  );
+}
+
+// ── Archived chats section ────────────────────────────────────────────────────
+
+function ArchivedSection() {
+  const allSessions = useChatSessions((s) => s.sessions);
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
+  const loadTurns = useChat((s) => s.loadTurns);
+
+  const sessions = useMemo(
+    () =>
+      allSessions
+        .filter((sess) => sess.archived)
+        .sort((a, b) => b.updated - a.updated),
+    [allSessions]
+  );
+
+  const handleOpen = useCallback(
+    (chatId: string) => void openSession(chatId, loadTurns, setActiveChatId),
+    [loadTurns, setActiveChatId]
+  );
+
+  if (sessions.length === 0) return null;
+
+  return (
+    <section className="vlm-hub-section vlm-hub-chats-section">
+      <div className="vlm-hub-section-header">
+        <span className="vlm-hub-section-label">Archived</span>
+      </div>
+      <ChatRowList sessions={sessions} activeChatId={activeChatId} onSelect={handleOpen} />
+    </section>
+  );
+}
+
+// ── Main export ───────────────────────────────────────────────────────────────
+
+export function HubSidebar() {
+  const setPaletteOpen = useCallback(() => {
+    // Dispatch the same event that App.tsx listens to for the palette.
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'P', ctrlKey: true, shiftKey: true, bubbles: true })
+    );
+  }, []);
+
+  const openSettings = useCallback(() => {
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true })
+    );
+  }, []);
+
+  const openPlugins = useCallback(() => {
+    // Navigate to plugins settings tab via the same openSettings helper.
+    window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'plugins' } }));
+  }, []);
+
+  const openAutomations = useCallback(() => {
+    window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'hooks' } }));
+  }, []);
+
+  const resetChat = useChat((s) => s.resetChat);
+  const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
+  const createProject = useProjects((s) => s.createProject);
+  const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
+
+  // "+" on the Projects section → pick a folder, create a project named after
+  // it, attach the workspace, kick off a DNA scan. No name prompt, no modal.
+  const handleAddProject = useCallback(async () => {
+    const wsApi = window.api?.workspace;
+    if (!wsApi) return;
+    const chosen = await wsApi.openFolder();
+    if (!chosen) return; // user cancelled the OS folder picker
+    const name = chosen.split(/[\\/]/).filter(Boolean).pop() ?? chosen;
+    const project = await createProject(name, chosen);
+    if (!project) return;
+    await window.api?.workspace?.openAtPath(chosen);
+    setWorkspaceRoot(chosen);
+    void window.api?.dna?.run();
+  }, [createProject, setWorkspaceRoot]);
+
+  const handleNewChat = useCallback(() => {
+    resetChat();
+    // Drop the sidebar highlight too — we're in a brand-new chat with no
+    // session yet (one gets created + broadcast on the first message).
+    setActiveChatId(null);
+    host.send({ type: 'reset-chat' });
+  }, [resetChat, setActiveChatId]);
+
+  // Hub sidebar lists chats across every project, so bootstrap with null —
+  // chat-sessions store treats null as "accept any workspaceId" both for
+  // the initial list query and for incoming onChanged broadcasts.
+  // Previously this passed `workspaceRoot` (the absolute path), which the
+  // store happily compared against `session.workspaceId` (a sha1 hash) and
+  // thus filtered out every legitimate session.
+  const bootstrapSessions = useChatSessions((s) => s.bootstrap);
+  useEffect(() => {
+    const unsub = bootstrapSessions(null);
+    return unsub;
+  }, [bootstrapSessions]);
+
+  return (
+    <>
+      <aside className="vlm-hub-sidebar">
+        {/* New chat */}
+        <div className="vlm-hub-sidebar-top">
+          <button
+            type="button"
+            className="vlm-hub-new-chat-btn"
+            onClick={handleNewChat}
+            aria-label="New chat"
+          >
+            <Plus className="h-4 w-4" />
+            <span>New chat</span>
+          </button>
+        </div>
+
+        {/* Quick actions */}
+        <nav className="vlm-hub-sidebar-actions" aria-label="Hub actions">
+          <SideAction icon={Search}  label="Search"      onClick={setPaletteOpen} />
+          <SideAction icon={Puzzle}  label="Plugins"     onClick={openPlugins} />
+          <SideAction icon={Zap}     label="Automations" onClick={openAutomations} />
+        </nav>
+
+        {/* Scrollable middle: projects + standalone chats */}
+        <div className="vlm-hub-sidebar-scroll">
+          <ProjectsSection onNewProject={() => void handleAddProject()} />
+          <ChatsSection />
+          <ArchivedSection />
+        </div>
+
+        {/* Settings at the very bottom */}
+        <div className="vlm-hub-sidebar-bottom">
+          <SideAction icon={SettingsIcon} label="Settings" onClick={openSettings} />
+        </div>
+      </aside>
+    </>
+  );
+}

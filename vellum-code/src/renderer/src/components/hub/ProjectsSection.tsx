@@ -1,0 +1,232 @@
+/**
+ * ProjectsSection — expandable project list with nested recent chat sessions.
+ *
+ * Each project shows its 5 most recent chats (sorted by updated desc).
+ * "Show more" expands to show all. Clicking a project name sets it as the
+ * active project and shows the welcome screen. Clicking a chat switches
+ * to that session.
+ */
+
+import { useState, useCallback, useMemo } from 'react';
+import { ChevronRight, ChevronDown, FolderOpen, Folder, Plus, Pencil, Copy, Trash2 } from 'lucide-react';
+import { useProjects } from '@/stores/projects';
+import { useChatSessions } from '@/stores/chat-sessions';
+import { useChat, type Turn, type ToolCallView } from '@/stores/chat';
+import { historyToTurns } from '@/lib/history';
+import { ChatRowList } from './ChatRowList';
+import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
+import { RenameInput } from '@/components/chat/ChatSessionStrip';
+import type { Project } from '@shared/types';
+
+export async function openSession(
+  chatId: string,
+  loadTurns: (turns: Turn[], toolCalls: Record<string, ToolCallView>) => void,
+  setActive: (id: string | null) => void
+): Promise<void> {
+  const api = window.api?.chatSessions;
+  if (!api) return;
+  // Light-up the sidebar row immediately.
+  setActive(chatId);
+  // Pull the transcript first — it's a single SQLite read, ~5ms — and
+  // paint the conversation. Switch (which rebuilds the agent + resolves
+  // a fast-model + restores provider/model/mode) can take 200ms+ when an
+  // API key check has to round-trip DPAPI; we don't want the user staring
+  // at an empty welcome screen during that. Fire it in parallel.
+  try {
+    const history = await api.getHistory(chatId);
+    const { turns, toolCalls } = historyToTurns(history);
+    loadTurns(turns, toolCalls);
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error('[hub] getHistory failed for', chatId, err);
+  }
+  // Background-switch so the next SendMessage targets the right session.
+  void api.switch(chatId).catch((err) => {
+    // eslint-disable-next-line no-console
+    console.error('[hub] chatSessions.switch failed for', chatId, err);
+  });
+}
+
+const RECENT_LIMIT = 5;
+
+interface Props {
+  onNewProject: () => void;
+}
+
+function ProjectRow({ project, isActive, onSelect }: {
+  project: Project;
+  isActive: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(isActive);
+  const [showAll, setShowAll] = useState(false);
+
+  // Select the raw sessions array; derive the filtered view in component
+  // body via useMemo. Inline filter+sort selectors return new arrays per
+  // store update and produce an infinite useSyncExternalStore loop.
+  const allSessions = useChatSessions((s) => s.sessions);
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
+  const loadTurns = useChat((s) => s.loadTurns);
+  const renameProject = useProjects((s) => s.renameProject);
+  const deleteProject = useProjects((s) => s.deleteProject);
+
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [renaming, setRenaming] = useState(false);
+
+  const sessions = useMemo(
+    () => {
+      const wid = project.workspaceId;
+      if (!wid) return [];
+      return allSessions
+        .filter((sess) => sess.workspaceId === wid && !sess.archived)
+        .sort((a, b) => b.updated - a.updated);
+    },
+    [allSessions, project.workspaceId]
+  );
+
+  const visible = showAll ? sessions : sessions.slice(0, RECENT_LIMIT);
+  const hasMore = sessions.length > RECENT_LIMIT && !showAll;
+
+  const handleSelectProject = useCallback(() => {
+    onSelect(project.id);
+    setExpanded(true);
+  }, [project.id, onSelect]);
+
+  const handleToggleExpand = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    setExpanded((v) => !v);
+  }, []);
+
+  const handleSelectChat = useCallback((chatId: string) => {
+    void openSession(chatId, loadTurns, setActiveChatId);
+  }, [loadTurns, setActiveChatId]);
+
+  const wsRoot = project.workspaceRoot;
+  const menuItems: Array<ChatRowMenuItem | 'separator'> = [
+    { icon: Pencil, label: 'Rename project', onClick: () => setRenaming(true) },
+    ...(wsRoot
+      ? [{ icon: Copy, label: 'Copy folder path', onClick: () => void navigator.clipboard.writeText(wsRoot) }]
+      : []),
+    'separator',
+    { icon: Trash2, label: 'Delete project', onClick: () => void deleteProject(project.id), danger: true }
+  ];
+
+  return (
+    <li className="vlm-hub-project-item">
+      <div
+        className={`vlm-hub-project-row ${isActive ? 'is-active' : ''}`}
+        role={renaming ? undefined : 'button'}
+        tabIndex={renaming ? undefined : 0}
+        onClick={renaming ? undefined : handleSelectProject}
+        onKeyDown={renaming ? undefined : (e) => { if (e.key === 'Enter' || e.key === ' ') handleSelectProject(); }}
+        onContextMenu={renaming ? undefined : (e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
+        aria-expanded={expanded}
+      >
+        <button
+          type="button"
+          className="vlm-hub-project-expand-btn"
+          onClick={handleToggleExpand}
+          aria-label={expanded ? 'Collapse' : 'Expand'}
+          tabIndex={-1}
+        >
+          {expanded
+            ? <ChevronDown className="h-3 w-3" />
+            : <ChevronRight className="h-3 w-3" />
+          }
+        </button>
+        {isActive
+          ? <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+          : <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+        }
+        {renaming ? (
+          <div className="min-w-0 flex-1">
+            <RenameInput
+              initialValue={project.name}
+              onCommit={(name) => { setRenaming(false); void renameProject(project.id, name); }}
+              onCancel={() => setRenaming(false)}
+            />
+          </div>
+        ) : (
+          <span className="vlm-hub-project-name">{project.name}</span>
+        )}
+        {!renaming && project.pinned && (
+          <span className="vlm-hub-project-pin-dot" aria-label="Pinned" />
+        )}
+      </div>
+
+      {menu && (
+        <ChatRowMenu
+          x={menu.x}
+          y={menu.y}
+          items={menuItems}
+          onClose={() => setMenu(null)}
+        />
+      )}
+
+      {expanded && (
+        <ChatRowList
+          sessions={visible}
+          activeChatId={activeChatId}
+          onSelect={handleSelectChat}
+          emptyLabel="No chats yet"
+          footer={
+            hasMore ? (
+              <li>
+                <button
+                  type="button"
+                  className="vlm-hub-show-more"
+                  onClick={(e) => { e.stopPropagation(); setShowAll(true); }}
+                >
+                  Show {sessions.length - RECENT_LIMIT} more
+                </button>
+              </li>
+            ) : undefined
+          }
+        />
+      )}
+    </li>
+  );
+}
+
+export function ProjectsSection({ onNewProject }: Props) {
+  const projects = useProjects((s) => s.projects);
+  const activeProjectId = useProjects((s) => s.activeProjectId);
+  const setActiveProjectId = useProjects((s) => s.setActiveProjectId);
+
+  return (
+    <section className="vlm-hub-section">
+      <div className="vlm-hub-section-header">
+        <span className="vlm-hub-section-label">Projects</span>
+        <button
+          type="button"
+          className="vlm-hub-section-action"
+          title="New project"
+          aria-label="New project"
+          onClick={onNewProject}
+        >
+          <Plus className="h-3 w-3" />
+        </button>
+      </div>
+      {projects.length === 0 ? (
+        <p className="vlm-hub-empty-hint">
+          No projects yet.{' '}
+          <button type="button" className="vlm-hub-inline-btn" onClick={onNewProject}>
+            Create one
+          </button>
+        </p>
+      ) : (
+        <ul className="vlm-hub-project-list" role="list">
+          {projects.map((project) => (
+            <ProjectRow
+              key={project.id}
+              project={project}
+              isActive={project.id === activeProjectId}
+              onSelect={setActiveProjectId}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

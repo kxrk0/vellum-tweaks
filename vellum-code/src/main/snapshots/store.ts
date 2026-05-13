@@ -1,0 +1,272 @@
+import Database from 'better-sqlite3';
+import * as crypto from 'node:crypto';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import { app } from 'electron';
+import type { WorkspaceService } from '../workspace/service';
+
+export interface Snapshot {
+  id: string;
+  chatId: string;
+  turnIndex: number;
+  ts: number;
+  /** Map of relative path → content hash (sha256). */
+  manifest: Record<string, string>;
+  /** Bytes consumed by manifest's blobs (for stats). */
+  size: number;
+}
+
+interface SnapshotRow {
+  id: string;
+  chat_id: string;
+  turn_index: number;
+  ts: number;
+  manifest: string;
+  size: number;
+}
+
+function rowToSnapshot(row: SnapshotRow): Snapshot {
+  return {
+    id: row.id,
+    chatId: row.chat_id,
+    turnIndex: row.turn_index,
+    ts: row.ts,
+    manifest: JSON.parse(row.manifest) as Record<string, string>,
+    size: row.size
+  };
+}
+
+export class SnapshotStore {
+  private workspaceRoot: string | null = null;
+  private readonly blobsDir: string;
+
+  private readonly stmtInsert: Database.Statement;
+  private readonly stmtListByChat: Database.Statement;
+  private readonly stmtGetById: Database.Statement;
+  private readonly stmtGetByChatTurn: Database.Statement;
+  private readonly stmtDeleteOldest: Database.Statement;
+  private readonly stmtCountByChat: Database.Statement;
+  private readonly stmtOldestByChat: Database.Statement;
+
+  constructor(
+    private readonly db: Database.Database,
+    private readonly workspace: WorkspaceService
+  ) {
+    this.blobsDir = path.join(app.getPath('userData'), 'snapshots', 'blobs');
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS snapshots (
+        id TEXT PRIMARY KEY,
+        chat_id TEXT NOT NULL,
+        turn_index INTEGER NOT NULL,
+        ts INTEGER NOT NULL,
+        manifest TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS snapshots_chat_turn ON snapshots(chat_id, turn_index);
+    `);
+
+    this.stmtInsert = db.prepare(`
+      INSERT INTO snapshots (id, chat_id, turn_index, ts, manifest, size)
+      VALUES (@id, @chatId, @turnIndex, @ts, @manifest, @size)
+    `);
+
+    this.stmtListByChat = db.prepare(
+      `SELECT * FROM snapshots WHERE chat_id = ? ORDER BY turn_index ASC`
+    );
+
+    this.stmtGetById = db.prepare(`SELECT * FROM snapshots WHERE id = ?`);
+
+    this.stmtGetByChatTurn = db.prepare(
+      `SELECT * FROM snapshots WHERE chat_id = ? AND turn_index = ? LIMIT 1`
+    );
+
+    this.stmtCountByChat = db.prepare(
+      `SELECT COUNT(*) AS cnt FROM snapshots WHERE chat_id = ?`
+    );
+
+    this.stmtOldestByChat = db.prepare(
+      `SELECT id FROM snapshots WHERE chat_id = ? ORDER BY turn_index ASC LIMIT ?`
+    );
+
+    this.stmtDeleteOldest = db.prepare(`DELETE FROM snapshots WHERE id = ?`);
+  }
+
+  setWorkspace(root: string | null): void {
+    this.workspaceRoot = root;
+  }
+
+  /** Capture current workspace state, write blobs (CAS), record manifest. */
+  async capture(chatId: string, turnIndex: number): Promise<Snapshot> {
+    const root = this.workspaceRoot;
+    if (!root) {
+      throw new Error('SnapshotStore: no workspace root set');
+    }
+
+    const files = await this.workspace.getAllFiles();
+    const manifest: Record<string, string> = {};
+    let size = 0;
+
+    await fs.mkdir(this.blobsDir, { recursive: true });
+
+    for (const entry of files) {
+      let content: Buffer;
+      try {
+        content = await fs.readFile(path.join(root, entry.path));
+      } catch {
+        continue;
+      }
+
+      const hash = crypto.createHash('sha256').update(content).digest('hex');
+      manifest[entry.path] = hash;
+
+      const blobPath = this.blobPath(hash);
+      try {
+        await fs.access(blobPath);
+      } catch {
+        // Blob doesn't exist — write it.
+        await fs.mkdir(path.dirname(blobPath), { recursive: true });
+        await fs.writeFile(blobPath, content);
+        size += content.byteLength;
+      }
+    }
+
+    const id = crypto.randomUUID();
+    const ts = Date.now();
+
+    this.stmtInsert.run({
+      id,
+      chatId,
+      turnIndex,
+      ts,
+      manifest: JSON.stringify(manifest),
+      size
+    });
+
+    return { id, chatId, turnIndex, ts, manifest, size };
+  }
+
+  list(chatId: string): Snapshot[] {
+    const rows = this.stmtListByChat.all(chatId) as SnapshotRow[];
+    return rows.map(rowToSnapshot);
+  }
+
+  get(id: string): Snapshot | null {
+    const row = this.stmtGetById.get(id) as SnapshotRow | undefined;
+    return row ? rowToSnapshot(row) : null;
+  }
+
+  getByTurn(chatId: string, turnIndex: number): Snapshot | null {
+    const row = this.stmtGetByChatTurn.get(chatId, turnIndex) as SnapshotRow | undefined;
+    return row ? rowToSnapshot(row) : null;
+  }
+
+  /** Restore workspace files to a snapshot. Returns count of files changed. */
+  async restore(snapshotId: string): Promise<{ restored: number; deleted: number }> {
+    const snapshot = this.get(snapshotId);
+    if (!snapshot) throw new Error(`Snapshot ${snapshotId} not found`);
+
+    const root = this.workspaceRoot;
+    if (!root) throw new Error('SnapshotStore: no workspace root set');
+
+    // Walk current disk state.
+    const currentFiles = await this.workspace.getAllFiles();
+    const currentPaths = new Set(currentFiles.map((f) => f.path));
+
+    let restored = 0;
+    let deleted = 0;
+
+    // Restore or write each file in the manifest.
+    for (const [relPath, hash] of Object.entries(snapshot.manifest)) {
+      const absPath = path.join(root, relPath);
+      let needsWrite = true;
+
+      try {
+        const current = await fs.readFile(absPath);
+        const currentHash = crypto.createHash('sha256').update(current).digest('hex');
+        if (currentHash === hash) needsWrite = false;
+      } catch {
+        // File doesn't exist — needs write.
+      }
+
+      if (needsWrite) {
+        const blob = await fs.readFile(this.blobPath(hash));
+        await fs.mkdir(path.dirname(absPath), { recursive: true });
+        await fs.writeFile(absPath, blob);
+        restored++;
+      }
+    }
+
+    // Delete files that exist now but weren't in the snapshot.
+    for (const relPath of currentPaths) {
+      if (!(relPath in snapshot.manifest)) {
+        const absPath = path.join(root, relPath);
+        try {
+          await fs.rm(absPath, { force: true });
+          deleted++;
+        } catch {
+          // Best-effort.
+        }
+      }
+    }
+
+    // Invalidate cache so subsequent reads reflect the restored state.
+    this.workspace.invalidateAllFilesCache();
+
+    return { restored, deleted };
+  }
+
+  /** Compare two snapshots, return per-file change list. */
+  compare(
+    a: string,
+    b: string
+  ): { path: string; change: 'added' | 'modified' | 'deleted' | 'renamed' }[] {
+    const snapA = this.get(a);
+    const snapB = this.get(b);
+    if (!snapA) throw new Error(`Snapshot ${a} not found`);
+    if (!snapB) throw new Error(`Snapshot ${b} not found`);
+
+    const result: { path: string; change: 'added' | 'modified' | 'deleted' | 'renamed' }[] = [];
+
+    // Files in B not in A → added; files with different hash → modified.
+    for (const [relPath, hashB] of Object.entries(snapB.manifest)) {
+      const hashA = snapA.manifest[relPath];
+      if (hashA === undefined) {
+        result.push({ path: relPath, change: 'added' });
+      } else if (hashA !== hashB) {
+        result.push({ path: relPath, change: 'modified' });
+      }
+    }
+
+    // Files in A not in B → deleted.
+    for (const relPath of Object.keys(snapA.manifest)) {
+      if (!(relPath in snapB.manifest)) {
+        result.push({ path: relPath, change: 'deleted' });
+      }
+    }
+
+    return result;
+  }
+
+  /** Cap at N snapshots per chat — drops oldest by turn_index. */
+  enforceLimit(chatId: string, max: number): void {
+    const row = this.stmtCountByChat.get(chatId) as { cnt: number };
+    const excess = row.cnt - max;
+    if (excess <= 0) return;
+
+    const oldest = this.stmtOldestByChat.all(chatId, excess) as { id: string }[];
+    const del = this.db.transaction((ids: { id: string }[]) => {
+      for (const { id } of ids) {
+        this.stmtDeleteOldest.run(id);
+      }
+    });
+    del(oldest);
+  }
+
+  // ── Private helpers ──────────────────────────────────────────────────────────
+
+  private blobPath(hash: string): string {
+    return path.join(this.blobsDir, hash.slice(0, 2), hash);
+  }
+}

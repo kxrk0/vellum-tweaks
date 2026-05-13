@@ -1,0 +1,1061 @@
+import { useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
+import { ArrowUp, Square, Mic, Plus, Image, FileText, X } from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { useChat } from '@/stores/chat';
+import { host } from '@/lib/host';
+import { ModePicker } from './ModePicker';
+import { ModelPicker } from './ModelPicker';
+import { PermissionModePill } from './chat/PermissionModePill';
+import { HubWorkspacePill } from './hub/HubWorkspacePill';
+import { SlashDropdown } from './SlashDropdown';
+import type { SlashDropdownNav } from './SlashDropdown';
+import { MentionDropdown, CODEBASE_MENTION } from './MentionDropdown';
+import type { MentionDropdownNav } from './MentionDropdown';
+import { slashCommands } from '@/lib/slash-commands';
+import type { SlashCommand } from '@/lib/slash-commands';
+import type { RichContentBlock } from '@shared/types';
+
+// ── Types ──────────────────────────────────────────────────────────────────
+
+interface AttachmentImage {
+  id: string;
+  kind: 'image';
+  name: string;
+  mediaType: string;
+  base64: string;
+  /** Bytes — used to display size label. */
+  size: number;
+}
+
+interface AttachmentFile {
+  id: string;
+  kind: 'file';
+  name: string;
+  content: string;
+  size: number;
+}
+
+type Attachment = AttachmentImage | AttachmentFile;
+
+// ── Diff-as-spec detection ────────────────────────────────────────────────────
+
+/** Returns true when the text looks like a unified diff header. */
+function looksLikeDiff(text: string): boolean {
+  if (!text) return false;
+  const lines = text.split('\n');
+  // Must have at least one diff header line near the top.
+  for (let i = 0; i < Math.min(lines.length, 6); i++) {
+    const line = lines[i] ?? '';
+    if (
+      line.startsWith('diff --git ') ||
+      line.startsWith('--- a/') ||
+      line.startsWith('+++ b/')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// ── Vision model gate ──────────────────────────────────────────────────────
+
+const VISION_PATTERNS = [
+  /^claude-/,
+  /^gpt-4o/,
+  /^gpt-4-vision/,
+  /^gemini-1\.5/,
+  /^gemini-2\./
+];
+
+function isVisionCapable(modelId: string): boolean {
+  return VISION_PATTERNS.some((p) => p.test(modelId));
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+const MAX_TEXT_FILE_BYTES = 256 * 1024; // 256 KB
+
+async function readFileAsAttachment(file: File): Promise<Attachment | 'rejected'> {
+  const id = `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  if (file.type.startsWith('image/')) {
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        // strip the data-url prefix: "data:image/png;base64,..."
+        resolve(result.split(',')[1] ?? '');
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    return { id, kind: 'image', name: file.name, mediaType: file.type, base64, size: file.size };
+  }
+
+  if (file.type.startsWith('text/') || file.name.endsWith('.md') || file.name.endsWith('.json') || file.name.endsWith('.ts') || file.name.endsWith('.tsx') || file.name.endsWith('.js') || file.name.endsWith('.jsx') || file.name.endsWith('.py') || file.name.endsWith('.rs') || file.name.endsWith('.go')) {
+    if (file.size > MAX_TEXT_FILE_BYTES) return 'rejected';
+    const content = await file.text();
+    return { id, kind: 'file', name: file.name, content, size: file.size };
+  }
+
+  return 'rejected';
+}
+
+/**
+ * Chat input — composer card.
+ *
+ * The action row collapses progressively as the panel narrows:
+ *   - wide  (≥560px): chips + divider + mic + full-label pickers
+ *   - mid   (480–560px): chips + divider drop; mic stays; pickers full-label
+ *   - narrow(400–480px): mic also drops; pickers full-label, model truncates to 12
+ *   - tight (<400px):   defensive floor; pickers still full-label, model truncates to 10
+ *
+ * Pickers are ALWAYS full-label — compact mode is never activated from here.
+ * Width tracking uses a ResizeObserver bound to the panel's outer wrapper.
+ */
+export function ChatInput() {
+  const draft = useChat((s) => s.draft);
+  const setDraft = useChat((s) => s.setDraft);
+  const busy = useChat((s) => s.busy);
+  const appendUserTurn = useChat((s) => s.appendUserTurn);
+  const model = useChat((s) => s.model);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const slashNavRef = useRef<SlashDropdownNav | null>(null);
+  const mentionNavRef = useRef<MentionDropdownNav | null>(null);
+  const [width, panelRef] = usePanelWidth();
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const dragCounterRef = useRef(0);
+
+  // ── Diff-as-spec state ────────────────────────────────────────────
+  const [diffDetected, setDiffDetected] = useState(false);
+
+  // ── Voice recording state ─────────────────────────────────────────
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+
+  const startRecording = useCallback(async () => {
+    if (isRecording || isTranscribing) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      const mr = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      mr.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+      mediaRecorderRef.current = mr;
+      mr.start();
+      setIsRecording(true);
+    } catch {
+      flashError('Microphone access denied.');
+    }
+  }, [isRecording, isTranscribing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const stopRecording = useCallback(() => {
+    const mr = mediaRecorderRef.current;
+    if (!mr || mr.state === 'inactive') return;
+    mr.onstop = async () => {
+      const stream = mediaStreamRef.current;
+      stream?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+      mediaRecorderRef.current = null;
+
+      const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+      audioChunksRef.current = [];
+      if (blob.size === 0) { setIsRecording(false); return; }
+
+      setIsRecording(false);
+      setIsTranscribing(true);
+      try {
+        const ab = await blob.arrayBuffer();
+        const base64 = btoa(String.fromCharCode(...new Uint8Array(ab)));
+        const transcript = await window.api.voice.transcribe(base64, 'webm');
+        if (transcript) {
+            const cur = ref.current?.value ?? '';
+            setDraft(cur ? cur + ' ' + transcript : transcript);
+          }
+      } catch {
+        flashError('Voice transcription failed. Check your OpenAI API key.');
+      } finally {
+        setIsTranscribing(false);
+      }
+    };
+    mr.stop();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Slash command state ────────────────────────────────────────────
+  const [slashOpen, setSlashOpen] = useState(false);
+  const [slashQuery, setSlashQuery] = useState('');
+
+  // ── Mention (@) state ─────────────────────────────────────────────
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState('');
+  // Cursor position where the current `@` trigger starts (used to
+  // replace the `@partial` text when the user picks a file).
+  const mentionStartRef = useRef<number>(-1);
+
+  // Inline error flash — "Unknown command: /xyz"
+  const [cmdError, setCmdError] = useState<string | null>(null);
+  const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showChips = width >= 560;
+  const showMic = width >= 480;
+
+  // Deferred copy of `draft` — React schedules updates to this value at low
+  // priority. Slash / mention / diff detection all read from it instead of
+  // the live draft, so fast typing never blocks the keystroke commit on
+  // dropdown filtering.
+  const deferredDraft = useDeferredValue(draft);
+
+  // ── @codebase detection ───────────────────────────────────────────
+  // True when the draft contains a completed `@codebase <query>` token
+  // (i.e. `@codebase` followed by at least one non-whitespace character).
+  const codebaseActive = /@codebase\s+\S/.test(deferredDraft);
+
+  // Auto-grow up to ~14 lines (280px). The "auto" + scrollHeight pattern
+  // forces a synchronous layout in the keystroke event handler — the single
+  // most expensive thing the browser can do. Two fixes:
+  //   1. Defer to the next animation frame so the keystroke commits to the
+  //      DOM first; the relayout is batched with paint instead of blocking it.
+  //   2. Skip the write when the height already matches — avoids a redundant
+  //      style mutation that would trigger another layout pass downstream.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    raf = requestAnimationFrame(() => {
+      const prev = el.style.height;
+      el.style.height = 'auto';
+      const target = `${Math.min(el.scrollHeight, 280)}px`;
+      if (target === prev) {
+        el.style.height = prev;
+      } else {
+        el.style.height = target;
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [draft]);
+
+  // Slash / mention / diff detection run against the deferred draft, off the
+  // keystroke critical path. With a typical 5–10ms keystroke commit budget,
+  // this lets React paint each character first and update the dropdowns
+  // afterwards — no perceptible lag while typing fast.
+  useEffect(() => {
+    setDiffDetected(looksLikeDiff(deferredDraft));
+    updateSlashState(deferredDraft);
+    if (!deferredDraft.startsWith('/') || mentionOpen) {
+      const cursor = ref.current?.selectionStart ?? deferredDraft.length;
+      updateMentionState(deferredDraft, cursor);
+    }
+    if (mentionOpen) {
+      setSlashOpen(false);
+    }
+    // mentionOpen / updaters are stable — only deferredDraft drives reruns
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredDraft]);
+
+  // ── Slash detection ─────────────────────────────────────────────
+  // Only fire for content that starts at position 0.
+  const updateSlashState = useCallback((value: string): void => {
+    if (!value.startsWith('/')) {
+      setSlashOpen(false);
+      setSlashQuery('');
+      return;
+    }
+    // Leading word = everything between the "/" and the first space.
+    const firstSpace = value.indexOf(' ');
+    const word = firstSpace === -1 ? value.slice(1) : value.slice(1, firstSpace);
+    // If there's already a space, the user has typed args — keep dropdown
+    // closed (they've committed to a command) unless there are zero chars
+    // in the word (bare "/" with a space = not a command invocation).
+    if (firstSpace !== -1 && word.length === 0) {
+      setSlashOpen(false);
+      return;
+    }
+    if (firstSpace !== -1) {
+      // Word is committed; args are being typed — dropdown stays closed.
+      setSlashOpen(false);
+      return;
+    }
+    setSlashQuery(word);
+    setSlashOpen(true);
+  }, []);
+
+  // ── Mention (@) detection ────────────────────────────────────────
+  // Scans backwards from cursor position for an `@` trigger not
+  // immediately followed by whitespace. Only one popover open at a time.
+  const updateMentionState = useCallback(
+    (value: string, cursorPos: number): void => {
+      // Walk back from cursor to find a bare `@`.
+      let triggerIdx = -1;
+      for (let i = cursorPos - 1; i >= 0; i--) {
+        const ch = value.charAt(i);
+        if (ch === '@') {
+          // Found a candidate — ignore if immediately preceded by a
+          // non-whitespace character (e.g. user typed `foo@bar`, which
+          // is an email, not a mention).
+          const before = i > 0 ? value.charAt(i - 1) : ' ';
+          if (/\s/.test(before) || i === 0) {
+            triggerIdx = i;
+          }
+          break;
+        }
+        // Stop scanning if we hit whitespace — the `@` is too far back.
+        if (/\s/.test(ch)) break;
+      }
+
+      if (triggerIdx === -1) {
+        setMentionOpen(false);
+        setMentionQuery('');
+        mentionStartRef.current = -1;
+        return;
+      }
+
+      const query = value.slice(triggerIdx + 1, cursorPos);
+      // If the query contains a space we've left the mention token.
+      if (/\s/.test(query)) {
+        setMentionOpen(false);
+        setMentionQuery('');
+        mentionStartRef.current = -1;
+        return;
+      }
+
+      mentionStartRef.current = triggerIdx;
+      setMentionQuery(query);
+      setMentionOpen(true);
+    },
+    []
+  );
+
+  const insertAtCursor = (ch: string): void => {
+    const el = ref.current;
+    if (!el) {
+      setDraft(draft + ch);
+      return;
+    }
+    const start = el.selectionStart ?? draft.length;
+    const end = el.selectionEnd ?? draft.length;
+    const next = draft.slice(0, start) + ch + draft.slice(end);
+    setDraft(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.selectionStart = el.selectionEnd = start + ch.length;
+      // Trigger mention detection when the chip inserts `@`.
+      if (ch === '@') {
+        updateMentionState(next, start + ch.length);
+      }
+    });
+  };
+
+  const acceptMention = (filePath: string | typeof CODEBASE_MENTION): void => {
+    const el = ref.current;
+    const triggerIdx = mentionStartRef.current;
+    if (triggerIdx === -1) return;
+
+    const cursorPos = el?.selectionStart ?? draft.length;
+
+    if (filePath === CODEBASE_MENTION) {
+      // Insert `@codebase ` and leave cursor after it so the user types the query.
+      const token = '@codebase ';
+      const next = draft.slice(0, triggerIdx) + token + draft.slice(cursorPos);
+      setDraft(next);
+      setMentionOpen(false);
+      setMentionQuery('');
+      mentionStartRef.current = -1;
+      requestAnimationFrame(() => {
+        el?.focus();
+        const newCursor = triggerIdx + token.length;
+        if (el) el.selectionStart = el.selectionEnd = newCursor;
+      });
+      return;
+    }
+
+    // Replace from `@` up to the current cursor with `@<full-path> `.
+    const token = `@${filePath} `;
+    const next = draft.slice(0, triggerIdx) + token + draft.slice(cursorPos);
+    setDraft(next);
+    setMentionOpen(false);
+    setMentionQuery('');
+    mentionStartRef.current = -1;
+
+    requestAnimationFrame(() => {
+      el?.focus();
+      const newCursor = triggerIdx + token.length;
+      if (el) el.selectionStart = el.selectionEnd = newCursor;
+    });
+  };
+
+  // ── Attachment ingestion ──────────────────────────────────────────
+
+  const flashError = (msg: string): void => {
+    setCmdError(msg);
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    errorTimerRef.current = setTimeout(() => setCmdError(null), 2000);
+  };
+
+  const ingestFiles = useCallback(async (files: FileList | File[]): Promise<void> => {
+    const arr = Array.from(files);
+    const results = await Promise.all(arr.map(readFileAsAttachment));
+    const accepted: Attachment[] = [];
+    let rejected = 0;
+    for (const r of results) {
+      if (r === 'rejected') { rejected++; } else { accepted.push(r); }
+    }
+    if (rejected > 0) {
+      flashError(`${rejected} file${rejected > 1 ? 's' : ''} skipped — only images and text files under 256 KB are supported.`);
+    }
+    if (accepted.length > 0) {
+      setAttachments((prev) => [...prev, ...accepted]);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const removeAttachment = (id: string): void => {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  // ── Drag-drop ────────────────────────────────────────────────────
+
+  const onDragEnter = (e: React.DragEvent): void => {
+    e.preventDefault();
+    dragCounterRef.current++;
+    if (dragCounterRef.current === 1) setDragging(true);
+  };
+
+  const onDragLeave = (e: React.DragEvent): void => {
+    e.preventDefault();
+    dragCounterRef.current--;
+    if (dragCounterRef.current === 0) setDragging(false);
+  };
+
+  const onDragOver = (e: React.DragEvent): void => {
+    e.preventDefault();
+  };
+
+  const onDrop = (e: React.DragEvent): void => {
+    e.preventDefault();
+    dragCounterRef.current = 0;
+    setDragging(false);
+
+    // OS-level drop (drag from Finder/Explorer or screenshot paste): browser
+    // exposes File objects directly. Most attachments arrive this way.
+    if (e.dataTransfer.files.length > 0) {
+      void ingestFiles(e.dataTransfer.files);
+      return;
+    }
+
+    // Internal drop from FileTreePane: payload is the workspace-relative path
+    // as text/plain (see FileTreePane.handleDragStart). The DataTransfer's
+    // `files` array stays empty for in-app drags, so we have to read the file
+    // ourselves through the editor IPC bridge.
+    const internalPath = e.dataTransfer.getData('text/plain');
+    if (internalPath && internalPath.trim().length > 0) {
+      void ingestWorkspacePath(internalPath.trim());
+    }
+  };
+
+  const ingestWorkspacePath = useCallback(async (relPath: string): Promise<void> => {
+    try {
+      const opened = await window.api.editor.openFile(relPath);
+      // Skip if we already attached this file (drag fired twice, etc.).
+      const name = relPath.replace(/\\/g, '/').split('/').pop() ?? relPath;
+      const id = `ws:${relPath}`;
+      setAttachments((prev) => {
+        if (prev.some((a) => a.id === id)) return prev;
+        const att: Attachment = {
+          id,
+          kind: 'file',
+          name,
+          content: opened.content,
+          size: new Blob([opened.content]).size
+        };
+        return [...prev, att];
+      });
+    } catch (err) {
+      flashError(`Couldn't read ${relPath}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Paste handler ────────────────────────────────────────────────
+
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
+    const imageItems = Array.from(e.clipboardData.items).filter(
+      (item) => item.kind === 'file' && item.type.startsWith('image/')
+    );
+    if (imageItems.length > 0) {
+      e.preventDefault();
+      const files = imageItems.map((item) => item.getAsFile()).filter((f): f is File => f !== null);
+      void ingestFiles(files);
+    }
+  };
+
+  // ── Send ─────────────────────────────────────────────────────────
+
+  const send = (): void => {
+    const text = draft.trim();
+    const hasContent = !!text || attachments.length > 0;
+    if (!hasContent || busy) return;
+
+    // Vision guard.
+    const hasImages = attachments.some((a) => a.kind === 'image');
+    if (hasImages && !isVisionCapable(model)) {
+      flashError('This model doesn\'t support image inputs. Switch to a vision-capable model (claude-*, gpt-4o, gemini-1.5+).');
+      return;
+    }
+
+    // Build display text for user turn.
+    const displayParts: string[] = [];
+    if (text) displayParts.push(text);
+    for (const att of attachments) {
+      if (att.kind === 'file') displayParts.push(`[file: ${att.name}]`);
+      else displayParts.push(`[image: ${att.name}]`);
+    }
+    appendUserTurn(displayParts.join('\n'));
+
+    if (attachments.length === 0) {
+      host.send({ type: 'send-message', text });
+    } else {
+      // Build RichContentBlock array.
+      const blocks: RichContentBlock[] = [];
+      // Text block first (may be empty if only attachments).
+      const messageText = buildMessageText(text, attachments);
+      if (messageText) blocks.push({ type: 'text', text: messageText });
+      // Image blocks.
+      for (const att of attachments) {
+        if (att.kind === 'image') {
+          blocks.push({
+            type: 'image',
+            source: { type: 'base64', media_type: att.mediaType, data: att.base64 }
+          });
+        }
+      }
+      host.send({ type: 'send-rich-message', blocks });
+    }
+
+    setDraft('');
+    setAttachments([]);
+  };
+
+  const executeSlashCommand = async (cmd: SlashCommand, rawArgs: string): Promise<void> => {
+    setSlashOpen(false);
+    await cmd.handler({
+      rawArgs,
+      closeDropdown: () => setSlashOpen(false),
+      clearDraft: () => {
+        setDraft('');
+        setSlashOpen(false);
+        setSlashQuery('');
+      }
+    });
+    // Return focus to textarea after any async work.
+    requestAnimationFrame(() => ref.current?.focus());
+  };
+
+  const handleDropdownSelect = (cmd: SlashCommand): void => {
+    setSlashOpen(false);
+    if (cmd.args && cmd.args.length > 0) {
+      // Insert command name + space so the user can type args.
+      const inserted = `/${cmd.id} `;
+      setDraft(inserted);
+      setSlashQuery('');
+      requestAnimationFrame(() => {
+        const el = ref.current;
+        if (!el) return;
+        el.focus();
+        el.selectionStart = el.selectionEnd = inserted.length;
+      });
+    } else {
+      // No args needed — execute immediately.
+      void executeSlashCommand(cmd, '');
+    }
+  };
+
+  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    // ── Mention dropdown navigation (higher priority than slash) ────
+    if (mentionOpen) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        mentionNavRef.current?.navigate(1);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        mentionNavRef.current?.navigate(-1);
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        mentionNavRef.current?.confirm();
+        return;
+      }
+      if (e.key === 'Escape') {
+        setMentionOpen(false);
+        return;
+      }
+    }
+
+    // ── Slash dropdown navigation ────────────────────────────────
+    if (slashOpen) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        slashNavRef.current?.navigate(1);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        slashNavRef.current?.navigate(-1);
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        slashNavRef.current?.confirm();
+        return;
+      }
+      if (e.key === 'Escape') {
+        setSlashOpen(false);
+        return;
+      }
+    }
+
+    // ── Slash command execution on Enter ─────────────────────────
+    if (e.key === 'Enter' && !e.shiftKey) {
+      const text = draft.trim();
+      if (text.startsWith('/')) {
+        e.preventDefault();
+        const spaceIdx = text.indexOf(' ');
+        const cmdName = spaceIdx === -1 ? text.slice(1) : text.slice(1, spaceIdx);
+        const rawArgs = spaceIdx === -1 ? '' : text.slice(spaceIdx + 1).trim();
+        const cmd = slashCommands.find((c) => c.id === cmdName);
+        if (cmd) {
+          void executeSlashCommand(cmd, rawArgs);
+        } else {
+          flashError(`Unknown command: /${cmdName}`);
+        }
+        return;
+      }
+      e.preventDefault();
+      send();
+    }
+  };
+
+  const canSend = (!!draft.trim() || attachments.length > 0) && !busy;
+
+  return (
+    <div ref={panelRef} className="bg-transparent">
+      <div className="mx-auto w-full max-w-[760px] px-3 pb-3 pt-2">
+        {/*
+         * Anchor wrapper — SlashDropdown renders via portal but needs an
+         * anchorEl to place itself above. We wrap the whole composer card
+         * so the popover aligns to its top edge.
+         */}
+        <div ref={wrapperRef} className="relative">
+          <SlashDropdown
+            open={slashOpen}
+            query={slashQuery}
+            anchorEl={wrapperRef.current}
+            onSelect={handleDropdownSelect}
+            onOpenChange={setSlashOpen}
+            navRef={slashNavRef}
+          />
+          <MentionDropdown
+            open={mentionOpen}
+            query={mentionQuery}
+            anchorEl={wrapperRef.current}
+            onSelect={(item) => {
+              if (item === CODEBASE_MENTION) {
+                acceptMention(CODEBASE_MENTION);
+              } else {
+                acceptMention(item.path);
+              }
+            }}
+            onOpenChange={(open) => {
+              setMentionOpen(open);
+              if (!open) {
+                setMentionQuery('');
+                mentionStartRef.current = -1;
+              }
+            }}
+            navRef={mentionNavRef}
+          />
+
+          {/* Soft composer surface — transparent gray, soft border, large radius */}
+          <div
+            className={cn(
+              'vlm-soft-card-lg flex flex-col overflow-hidden',
+              dragging &&
+                'shadow-[0_0_0_1px_rgba(255,255,255,0.10),0_0_24px_-12px_rgba(255,255,255,0.5)]'
+            )}
+            onDragEnter={onDragEnter}
+            onDragLeave={onDragLeave}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
+          >
+            {/* @codebase retrieval badge */}
+            {codebaseActive && (
+              <div
+                className="flex items-center gap-1.5 px-[18px] py-2"
+                style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
+              >
+                <span
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
+                >
+                  <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden>
+                    <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.6" />
+                    <path d="M11 11l3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                  Will retrieve top 5 matches before sending
+                </span>
+              </div>
+            )}
+
+            {/* Diff-as-spec chip */}
+            {diffDetected && (
+              <div
+                className="flex items-center gap-2 px-[18px] py-2"
+                style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
+              >
+                <button
+                  type="button"
+                  className="vlm-diff-as-spec-chip flex items-center gap-1.5 rounded-[10px] border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-medium text-text-secondary hover:border-white/20 hover:text-text-primary"
+                  onClick={() => {
+                    const body = draft.trim();
+                    const wrapped =
+                      `[DIFF_AS_SPEC]\nApply the pattern from this diff to the relevant scope:\n\n${body}`;
+                    setDraft(wrapped);
+                    setDiffDetected(false);
+                    requestAnimationFrame(() => ref.current?.focus());
+                  }}
+                  title="Treat this diff as a pattern and apply it across the workspace"
+                >
+                  <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden>
+                    <path d="M2 4h12M2 8h8M2 12h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                  Diff detected — Apply as pattern
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiffDetected(false)}
+                  className="ml-auto text-[10px] text-text-muted hover:text-text-tertiary"
+                  aria-label="Dismiss diff chip"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            {/* Attachment strip */}
+            {attachments.length > 0 && (
+              <div className="vlm-attachment-strip">
+                {attachments.map((att) => (
+                  <AttachmentChip key={att.id} att={att} onRemove={() => removeAttachment(att.id)} />
+                ))}
+              </div>
+            )}
+
+            {/* Drag overlay hint */}
+            {dragging && (
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[18px]">
+                <span className="text-[12px] font-medium tracking-wide text-text-secondary">
+                  Drop to attach
+                </span>
+              </div>
+            )}
+
+            {/* Composer textarea */}
+            <textarea
+              ref={ref}
+              value={draft}
+              onChange={(e) => {
+                const value = e.target.value;
+                // Hot path — only the store update happens synchronously so
+                // the textarea reflects the new char without a cursor jump.
+                // Slash / mention / diff detection are non-urgent: a single
+                // useEffect below picks them up against the *deferred* value,
+                // letting React paint the keystroke first and run the side
+                // effects in idle time.
+                setDraft(value);
+              }}
+              onKeyDown={onKey}
+              onPaste={onPaste}
+              rows={3}
+              placeholder="Ask Vellum anything. @ to mention files, / for workflows"
+              className="block w-full resize-none bg-transparent px-[18px] pt-[14px] pb-2 text-[13.5px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
+              style={{ maxHeight: '280px' }}
+            />
+
+            {/* Codex-style action row. Left cluster: + (attach) + permission
+               pill. Right cluster: optional busy spinner, model picker,
+               mic, send. The @/#// shortcut chips were dropped — the user
+               types those characters directly and the mention/slash drop-
+               downs still trigger on those keystrokes. */}
+            <div className="flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
+              <AttachPlusButton onFiles={ingestFiles} />
+              <PermissionModePill />
+
+              <div className="min-w-0 flex-1" />
+
+              {busy && (
+                <span
+                  aria-hidden
+                  className="vlm-input-busy-spinner mr-0.5"
+                  title="Working…"
+                />
+              )}
+              <ModelPicker compact={false} />
+
+              {showMic && (
+                <MicButton
+                  isRecording={isRecording}
+                  isTranscribing={isTranscribing}
+                  onStart={startRecording}
+                  onStop={stopRecording}
+                />
+              )}
+
+              {busy ? (
+                <button
+                  type="button"
+                  onClick={() => host.send({ type: 'abort' })}
+                  className="ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white transition-transform hover:scale-105"
+                  style={{
+                    background: 'linear-gradient(135deg, #c95757 0%, #a04444 100%)',
+                    boxShadow: '0 0 12px rgba(201, 87, 87, 0.32)'
+                  }}
+                  aria-label="Stop"
+                  title="Stop"
+                >
+                  <Square className="h-3 w-3" fill="currentColor" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={send}
+                  disabled={!canSend}
+                  className={cn(
+                    'ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all',
+                    canSend
+                      ? 'bg-text-primary text-bg-base hover:scale-105 hover:shadow-[0_0_12px_rgba(255,255,255,0.18)]'
+                      : 'cursor-not-allowed bg-bg-elevated text-text-muted'
+                  )}
+                  aria-label="Send"
+                  title="Send (Enter)"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" strokeWidth={2.5} />
+                </button>
+              )}
+            </div>
+          </div>{/* /composer surface */}
+
+          {/* Below-input sub-row — workspace pill + agent mode chip.
+             Codex parks the folder selector here; we stack it next to the
+             Vellum-specific mode picker so the user can switch agent mode
+             (Agent / Plan / Debug / Ask / Multitask) without crowding the
+             primary action row. */}
+          <div className="mt-1.5 flex items-center gap-2 px-1">
+            <HubWorkspacePill />
+            <ModePicker compact={false} className="vlm-mode-chip-small" />
+          </div>
+        </div>{/* /wrapperRef */}
+
+        {/* Error flash — shown 2s for unknown commands or file-type rejections */}
+        {cmdError && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="mt-1 px-1 text-[11px]"
+            style={{ color: 'var(--danger)' }}
+          >
+            {cmdError}
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}
+
+// ── Sub-components ─────────────────────────────────────────────────────────
+
+/**
+ * Codex-style "+" attach button — single affordance that opens the native
+ * file picker. Replaces the old @/#// chip strip plus the paperclip; the
+ * user types @ # / directly in the textarea (their dropdowns still fire),
+ * so the toolbar stays uncluttered.
+ */
+function AttachPlusButton({
+  onFiles,
+}: {
+  onFiles: (files: FileList | File[]) => Promise<void>;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button
+        type="button"
+        title="Attach files"
+        aria-label="Attach files"
+        onClick={() => inputRef.current?.click()}
+        className="vlm-input-plus-btn"
+      >
+        <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept="image/*,text/*,.md,.ts,.tsx,.js,.jsx,.py,.rs,.go,.json,.yaml,.yml,.toml,.sh"
+        className="sr-only"
+        onChange={(e) => {
+          if (e.target.files && e.target.files.length > 0) {
+            void onFiles(e.target.files);
+            e.target.value = '';
+          }
+        }}
+      />
+    </>
+  );
+}
+
+function AttachmentChip({ att, onRemove }: { att: Attachment; onRemove: () => void }) {
+  const isImage = att.kind === 'image';
+  return (
+    <div className="vlm-attachment-chip group">
+      {isImage ? (
+        <Image className="h-3 w-3 shrink-0 text-text-tertiary" />
+      ) : (
+        <FileText className="h-3 w-3 shrink-0 text-text-tertiary" />
+      )}
+      {isImage && (
+        <div
+          className="vlm-attachment-image-preview"
+          style={{
+            backgroundImage: `url('data:${(att as AttachmentImage).mediaType};base64,${(att as AttachmentImage).base64}')`
+          }}
+        />
+      )}
+      <span className="min-w-0 max-w-[120px] truncate text-[11px] text-text-secondary">
+        {att.name}
+      </span>
+      <span className="shrink-0 text-[10px] text-text-muted">{formatBytes(att.size)}</span>
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove ${att.name}`}
+        className="ml-0.5 shrink-0 rounded text-text-muted transition-colors hover:text-text-primary"
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
+
+// ── MicButton ──────────────────────────────────────────────────────────────
+
+function MicButton({
+  isRecording,
+  isTranscribing,
+  onStart,
+  onStop
+}: {
+  isRecording: boolean;
+  isTranscribing: boolean;
+  onStart: () => void;
+  onStop: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      title={isRecording ? 'Release to transcribe' : isTranscribing ? 'Transcribing…' : 'Hold to record voice input'}
+      aria-label={isRecording ? 'Release to transcribe' : 'Hold to record voice input'}
+      aria-pressed={isRecording}
+      disabled={isTranscribing}
+      className={cn(
+        'vlm-mic-btn vlm-soft-icon-btn inline-flex h-7 w-7 shrink-0 items-center justify-center',
+        isRecording
+          ? 'is-recording'
+          : isTranscribing
+          ? 'cursor-wait text-text-muted/60'
+          : 'text-text-tertiary hover:text-text-primary'
+      )}
+      onMouseDown={onStart}
+      onMouseUp={onStop}
+      onMouseLeave={isRecording ? onStop : undefined}
+      onTouchStart={(e) => { e.preventDefault(); onStart(); }}
+      onTouchEnd={(e) => { e.preventDefault(); onStop(); }}
+    >
+      <Mic className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+/** Build the text portion of the message, appending file attachments inline. */
+function buildMessageText(userText: string, attachments: Attachment[]): string {
+  const parts: string[] = [];
+  if (userText.trim()) parts.push(userText.trim());
+  for (const att of attachments) {
+    if (att.kind === 'file') {
+      parts.push(`[file: ${att.name}]\n\`\`\`\n${att.content}\n\`\`\``);
+    }
+  }
+  return parts.join('\n\n');
+}
+
+/**
+ * Track the rendered width of the input panel so the action row can
+ * collapse responsively. Returns the current width (initially 0) and
+ * a ref to attach to the element being measured.
+ *
+ * We start at 0 deliberately — the first render will compute the
+ * narrowest possible layout (icon-only pickers, no chips, no mic),
+ * then ResizeObserver fires within a frame and we promote to the
+ * appropriate breakpoint. This avoids a flash of wide-mode layout
+ * inside a narrow panel.
+ */
+function usePanelWidth(): readonly [number, (el: HTMLDivElement | null) => void] {
+  const [width, setWidth] = useState(0);
+  const elRef = useRef<HTMLDivElement | null>(null);
+  const roRef = useRef<ResizeObserver | null>(null);
+
+  const setRef = (el: HTMLDivElement | null): void => {
+    if (elRef.current === el) return;
+    if (roRef.current) {
+      roRef.current.disconnect();
+      roRef.current = null;
+    }
+    elRef.current = el;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry) setWidth(Math.round(entry.contentRect.width));
+      });
+      ro.observe(el);
+      roRef.current = ro;
+      // Seed with current width so the first paint isn't stuck at 0.
+      setWidth(Math.round(el.getBoundingClientRect().width));
+    }
+  };
+
+  // Cleanup on unmount.
+  useEffect(() => {
+    return () => {
+      roRef.current?.disconnect();
+      roRef.current = null;
+    };
+  }, []);
+
+  return [width, setRef] as const;
+}

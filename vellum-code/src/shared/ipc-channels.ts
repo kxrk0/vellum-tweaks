@@ -1,0 +1,950 @@
+/**
+ * IPC channel constants. Namespaced to avoid collisions and aid grep-ability.
+ * Every channel must appear here — no magic strings in handler or preload code.
+ */
+export const IPC = {
+  Workspace: {
+    OpenFolder: 'workspace:open-folder',
+    /** invoke(absPath: string): string | null — opens the given folder
+     *  directly without prompting the OS dialog. Used by the welcome
+     *  screen recents list. Returns the path on success, null if the
+     *  directory cannot be opened. */
+    OpenAtPath: 'workspace:open-at-path',
+    GetCurrent: 'workspace:get-current',
+    RecentFolders: 'workspace:recent-folders',
+    ListFiles: 'workspace:list-files',
+    GetAllFiles: 'workspace:get-all-files',
+    Search: 'workspace:search',
+    /** invoke(workspacePath: string): WorkspaceSettings — loads .vellum/settings.json. */
+    GetSettings: 'workspace:get-settings'
+  },
+  Chat: {
+    SendMessage: 'chat:send-message',
+    /** invoke: send a rich user message with ContentBlock[]. */
+    SendRichMessage: 'chat:send-rich-message',
+    Abort: 'chat:abort',
+    Reset: 'chat:reset',
+    ChangeMode: 'chat:change-mode',
+    ChangeModel: 'chat:change-model',
+    /** Main → renderer broadcast: AgentEvent objects. */
+    AgentEvent: 'chat:agent-event',
+    /** invoke: truncate agent history at messageIndex, re-run with newText. */
+    EditAndResubmit: 'chat:edit-and-resubmit',
+    /** invoke: fork current chat through messageIndex; returns new chatId string. */
+    Fork: 'chat:fork',
+    /** invoke(filePath: string): AIAuthorshipEntry[] */
+    GetAIAuthorshipForFile: 'chat:get-ai-authorship-for-file'
+  },
+  /** File system dialogs — save/open via main-process electron dialog. */
+  Fs: {
+    SaveFileDialog: 'fs:save-file-dialog'
+  },
+  Secrets: {
+    GetKey: 'secrets:get-key',
+    SetKey: 'secrets:set-key',
+    DeleteKey: 'secrets:delete-key',
+    ListConfigured: 'secrets:list-configured',
+    GetGeneric: 'secrets:get-generic',
+    SetGeneric: 'secrets:set-generic',
+    DeleteGeneric: 'secrets:delete-generic'
+  },
+  Models: {
+    List: 'models:list'
+  },
+  /**
+   * Editor surface — opens a file's content for the renderer's Monaco
+   * editor, persists edits back via WorkspaceService.writeFile.
+   * Distinct from agent-driven file ops (which run through tool calls).
+   */
+  Editor: {
+    /** invoke: read a file → returns { content, language, path }. */
+    OpenFile: 'editor:open-file',
+    /** invoke: persist a tab's content. */
+    SaveFile: 'editor:save-file'
+  },
+  /**
+   * Diff approval — the agent's write_to_file / replace_in_file tools
+   * pause and ask the user to approve via Monaco's diff editor before
+   * touching disk. Main broadcasts a Request and waits for the
+   * renderer's Response (correlated by id).
+   */
+  Diff: {
+    /** Main → renderer broadcast: { id, path, current, proposed, reason? }. */
+    Request: 'diff:request',
+    /** invoke from renderer: { id, decision, edited? } resolves the
+     *  pending tool-side promise in main. */
+    Response: 'diff:response'
+  },
+  /**
+   * Terminal pane — multi-session PTY (or child_process fallback)
+   * managed in main, surfaced to the renderer's xterm.js panel.
+   * `execute_command` tool also flows through here so its output is
+   * visible live, not just as a tool-result string.
+   */
+  Terminal: {
+    /** invoke: create a new pty session → returns { id }. */
+    Create: 'terminal:create',
+    /** invoke (fire-and-forget OK): write user keystrokes to pty stdin. */
+    Write: 'terminal:write',
+    /** invoke: pty resize when xterm dimensions change. */
+    Resize: 'terminal:resize',
+    /** invoke: kill the pty + drop the session. */
+    Dispose: 'terminal:dispose',
+    /** invoke: list active sessions (recovery path on renderer mount). */
+    List: 'terminal:list',
+    /** invoke: run a one-shot command in a (new or named) session,
+     *  buffering output for the agent's `execute_command` tool. */
+    Run: 'terminal:run',
+    /** Main → renderer broadcast: { id, data } chunks of pty output. */
+    Output: 'terminal:output',
+    /** Main → renderer broadcast: { id, code } when a session exits. */
+    Exit: 'terminal:exit',
+    /** invoke: returns all built-in + user terminal profiles. */
+    ListProfiles: 'terminal:list-profiles',
+    /** invoke(profile): void — create/update a user profile. */
+    SaveProfile: 'terminal:save-profile',
+    /** invoke(id): void — delete a user profile. */
+    DeleteProfile: 'terminal:delete-profile'
+  },
+  Window: {
+    Minimize: 'window:minimize',
+    MaximizeToggle: 'window:maximize-toggle',
+    Close: 'window:close',
+    IsMaximized: 'window:is-maximized'
+  },
+  /**
+   * Context engineering — token accounting, auto-compact pipeline,
+   * Inspector overlay data feed. Phase 4 of the roadmap; unique to
+   * Vellum among AI IDEs (Claude Code parity, GUI-first).
+   */
+  Context: {
+    /** invoke: returns the latest ContextBreakdown snapshot. */
+    GetBreakdown: 'context:get-breakdown',
+    /** invoke: kick off a manual compaction with optional focus. */
+    CompactRequest: 'context:compact-request',
+    /** invoke: toggle the muted flag on a section (UI marker only
+     *  in Phase 4; later phases will use it to actually exclude). */
+    SetSectionMuted: 'context:set-section-muted',
+    /** Main → renderer broadcast: live token usage updates fired
+     *  after every assistant turn / tool result. */
+    UsageUpdate: 'context:usage-update',
+    /** Main → renderer broadcast: compaction progress updates. */
+    CompactProgress: 'context:compact-progress',
+    /** Main → renderer broadcast: compaction finished with result. */
+    CompactDone: 'context:compact-done'
+  },
+  /**
+   * Memory store — auto-memory entries Vellum writes about the
+   * workspace. Per-workspace MEMORY.md index + topic files at
+   * userData/projects/<hash>/memory/.
+   */
+  Memory: {
+    List: 'memory:list',
+    Get: 'memory:get',
+    Save: 'memory:save',
+    Delete: 'memory:delete',
+    /** Main → renderer broadcast: memory store changed (UI refresh). */
+    Changed: 'memory:changed'
+  },
+  /**
+   * Path-scoped rules — `.vellum/rules/*.md` with YAML frontmatter
+   * for `paths` glob array.
+   */
+  Rules: {
+    List: 'rules:list',
+    Get: 'rules:get',
+    Save: 'rules:save',
+    Delete: 'rules:delete',
+    Changed: 'rules:changed'
+  },
+  /**
+   * CLAUDE.md cascade — debug surface for the Inspector's claudemd
+   * category. Returns the merged tree currently loaded into the
+   * agent's system prompt.
+   */
+  ClaudeMd: {
+    GetLoaded: 'claudemd:get-loaded',
+    /** Main → renderer broadcast: cascade re-loaded (file watcher fired). */
+    Changed: 'claudemd:changed'
+  },
+  /**
+   * Editor diagnostics bridge — main asks renderer for the current set
+   * of Monaco markers so the `get_diagnostics` tool can surface them to
+   * the agent. Request/response pair correlated by UUID.
+   */
+  Diagnostics: {
+    /** Main → renderer broadcast: { id, pathFilter? } — collect markers. */
+    Request: 'diagnostics:request',
+    /** invoke from renderer: { id, markers[] } resolves pending tool promise. */
+    Response: 'diagnostics:response'
+  },
+  /**
+   * UI-driven filesystem operations — invoked by tree context menu / drag-drop.
+   * These bypass diff-approval because the user is making the change directly.
+   */
+  WorkspaceFs: {
+    CreateFile: 'workspace-fs:create-file',
+    CreateDirectory: 'workspace-fs:create-directory',
+    Rename: 'workspace-fs:rename',
+    Delete: 'workspace-fs:delete',
+    Copy: 'workspace-fs:copy',
+    RevealInOS: 'workspace-fs:reveal-in-os'
+  },
+  /**
+   * Git status — live workspace diff decoration for the file tree.
+   * Renderer invokes Status for a point-in-time snapshot; main
+   * broadcasts StatusUpdate every ~5 s when a workspace is open.
+   */
+  Git: {
+    /** invoke: returns GitStatusSummary | null for current workspace. */
+    Status: 'git:status',
+    /** Main → renderer broadcast: GitStatusSummary when changed. */
+    StatusUpdate: 'git:status-update',
+    /** invoke(path, line): BlameLineResult | null — single-line porcelain blame. */
+    BlameLine: 'git:blame-line'
+  },
+  /**
+   * Hooks system — event-driven automation. Settings UI manages
+   * config; HookManager runs them at lifecycle events.
+   */
+  Hooks: {
+    List: 'hooks:list',
+    Get: 'hooks:get',
+    Save: 'hooks:save',
+    Delete: 'hooks:delete',
+    /** invoke: dry-run a hook against a sample payload (Studio test). */
+    DryRun: 'hooks:dry-run',
+    /** Main → renderer broadcast: hook config changed. */
+    Changed: 'hooks:changed',
+    /** Main → renderer broadcast: hook fired (UI activity feed). */
+    Fired: 'hooks:fired'
+  },
+  /**
+   * Language Server Protocol bridge — tsserver-backed providers for
+   * definition, references, hover, rename, and workspace symbol search.
+   * All channels are renderer-invoke → main-handle.
+   */
+  Lsp: {
+    Definition: 'lsp:definition',
+    References: 'lsp:references',
+    Hover: 'lsp:hover',
+    Rename: 'lsp:rename',
+    WorkspaceSymbol: 'lsp:workspace-symbol',
+    NavTree: 'lsp:nav-tree',
+    /**
+     * main → renderer push (ipcRenderer.on).
+     * Fired once per missing server per session so the editor can show an
+     * install hint banner. Payload: LspMissingServerHint.
+     */
+    MissingServer: 'lsp:missing-server'
+  },
+  /**
+   * Chat sessions — SQLite-backed multi-session persistence.
+   * Create, switch, list, delete, rename, and auto-title sessions.
+   */
+  ChatSessions: {
+    /** invoke(workspaceId): ChatSession — create a new session and make it active. */
+    Create: 'chat-sessions:create',
+    /** invoke(chatId): void — load history, replace agent state, broadcast init-state. */
+    Switch: 'chat-sessions:switch',
+    /** invoke(workspaceId): ChatSession[] */
+    List: 'chat-sessions:list',
+    /** invoke(chatId): void */
+    Delete: 'chat-sessions:delete',
+    /** Main → renderer broadcast: a session was deleted (carries the chatId). */
+    Removed: 'chat-sessions:removed',
+    /** invoke(chatId, title): void */
+    Rename: 'chat-sessions:rename',
+    /** invoke(chatId, archived): void — toggle a session's archived flag. */
+    SetArchived: 'chat-sessions:set-archived',
+    /** invoke(chatId): string — generates 3-5 word title via fast model, updates db. */
+    GenerateTitle: 'chat-sessions:generate-title',
+    /** invoke(chatId): string — full chat transcript as a Markdown document
+     *  (frontmatter + per-turn sections). Used by the export action and the
+     *  /export-markdown slash command. */
+    ExportMarkdown: 'chat-sessions:export-markdown',
+    /** invoke(chatId): HistoryTurn[] — flat user/assistant text replay used
+     *  by the Hub sidebar when switching into a persisted chat. */
+    GetHistory: 'chat-sessions:get-history',
+    /** invoke(): string | null — last-active chat id from AppSettings.
+     *  Returns null if missing or the referenced session was deleted. */
+    GetLastActive: 'chat-sessions:get-last-active',
+    /** Main → renderer broadcast: ChatSession updated (title change, etc.). */
+    Changed: 'chat-sessions:changed'
+  },
+
+  /**
+   * Snippets — user + workspace-level VSCode-compat snippet library.
+   * Surfaced in the editor via Monaco completion providers.
+   */
+  Snippets: {
+    /** invoke(): SnippetEntry[] */
+    List: 'snippets:list',
+    /** invoke(entry): void */
+    Save: 'snippets:save',
+    /** invoke(id): void */
+    Delete: 'snippets:delete',
+    /** Main → renderer broadcast: snippet store changed. */
+    Changed: 'snippets:changed'
+  },
+
+  /**
+   * Subagent dispatch — Phase 14D. Renderer can list/abort running subagents;
+   * main broadcasts a snapshot after every state change.
+   */
+  Subagents: {
+    /** invoke(): SubagentSummary[] */
+    List: 'subagents:list',
+    /** invoke(id: string): void */
+    Abort: 'subagents:abort',
+    /** Main → renderer broadcast: SubagentSummary[] snapshot after every change. */
+    Update: 'subagents:update',
+    /** Main → renderer: { subagentId, event } — a child agent's AgentEvent
+     *  stream, so the renderer can render each subagent's live transcript. */
+    Event: 'subagents:event'
+  },
+
+  /**
+   * MCP server management — configure, start, stop, and monitor
+   * Model Context Protocol servers connected to Vellum's agent.
+   */
+  Mcp: {
+    /** invoke(): MCPServerConfig[] */
+    ListServers: 'mcp:list-servers',
+    /** invoke(config: MCPServerConfig): void — add or replace a server. */
+    SaveServer: 'mcp:save-server',
+    /** invoke(name: string): void */
+    DeleteServer: 'mcp:delete-server',
+    /** invoke(name: string): void — connect and load tools. */
+    StartServer: 'mcp:start-server',
+    /** invoke(name: string): void — disconnect. */
+    StopServer: 'mcp:stop-server',
+    /** invoke(name: string): void — stop then start. */
+    RestartServer: 'mcp:restart-server',
+    /** Main → renderer broadcast: MCPServerStatus when state changes. */
+    StatusUpdate: 'mcp:status-update'
+  },
+
+  /**
+   * Project DNA — structural fingerprint of the workspace. Scanned
+   * once on demand, cached in userData, editable by the user.
+   * `run` is fire-and-forget (scan kicks off in main); `save` persists
+   * user edits; `Changed` is a broadcast after scan or save.
+   */
+  DNA: {
+    /** invoke(): ProjectDNA | null — returns cached DNA or null if never scanned. */
+    Get: 'dna:get',
+    /** invoke(): void — kicks off a fresh scan (non-blocking; Changed fires when done). */
+    Run: 'dna:run',
+    /** invoke(dna: ProjectDNA): void — persists user-edited DNA. */
+    Save: 'dna:save',
+    /** Main → renderer broadcast: ProjectDNA after scan or save. */
+    Changed: 'dna:changed'
+  },
+
+  /**
+   * Skill engine — user + workspace + built-in SKILL.md files.
+   * CRUD operations are invoke; Changed is a broadcast from the file watcher.
+   */
+  Skills: {
+    /** invoke(): SkillSummary[] — load-all and return summaries. */
+    List: 'skills:list',
+    /** invoke(id: string): SkillEntry | null */
+    Get: 'skills:get',
+    /** invoke(id, frontmatter, body): void — persist to user skills dir. */
+    Save: 'skills:save',
+    /** invoke(id: string): void */
+    Delete: 'skills:delete',
+    /** invoke(skillId, args): string — user-triggered execution path. */
+    Execute: 'skills:execute',
+    /** Main → renderer broadcast: SkillSummary[] after any change. */
+    Changed: 'skills:changed'
+  },
+
+  /**
+   * Tab autocomplete engine — Phase 17B.
+   * complete is a fire-once invoke; getConfig/setConfig persist user preferences.
+   */
+  Tab: {
+    /** invoke(req: TabRequest): TabResponse | null */
+    Complete: 'tab:complete',
+    /** invoke(): TabConfig */
+    GetConfig: 'tab:get-config',
+    /** invoke(config: TabConfig): void */
+    SetConfig: 'tab:set-config'
+  },
+
+  /**
+   * Inline AI — Cmd+K selection editing. Fire-once invoke per edit request.
+   * Main streams the result back as a single resolved response.
+   */
+  InlineAI: {
+    /** invoke(req: InlineEditRequest): InlineEditResponse */
+    Edit: 'inline-ai:edit'
+  },
+
+  /**
+   * Composer — multi-file structured agent edits (Phase 19).
+   * Main broadcasts a Request, renderer shows the overlay, then invokes
+   * Response with the user's decision (correlated by id).
+   */
+  Composer: {
+    /** Main → renderer broadcast: { id, plan }. */
+    Request: 'composer:request',
+    /** invoke from renderer: { id, decision } resolves the pending tool promise. */
+    Response: 'composer:response'
+  },
+
+  /**
+   * Background task manager — Phase 20B.
+   * list/dispatch/abort/merge are invoke; Update and Output are broadcasts.
+   */
+  Background: {
+    /** invoke(): BackgroundTaskSummary[] */
+    List: 'background:list',
+    /** invoke(req: BackgroundDispatchRequest): BackgroundTaskSummary */
+    Dispatch: 'background:dispatch',
+    /** invoke(id: string): void */
+    Abort: 'background:abort',
+    /** invoke(id: string): void — merge worktree branch into current branch. */
+    Merge: 'background:merge',
+    /** Main → renderer broadcast: BackgroundTaskSummary[] after any state change. */
+    Update: 'background:update',
+    /** Main → renderer broadcast: { id, line } — streamed output from a running task. */
+    Output: 'background:output'
+  },
+
+  /**
+   * Semantic index — embedding-backed code search pipeline.
+   * Status/reindex/cancel are invoke; Progress/Error are broadcasts.
+   */
+  Index: {
+    /** invoke(): IndexProgress + count. */
+    Status: 'index:status',
+    /** invoke(): void — kicks off a full workspace reindex (non-blocking). */
+    Reindex: 'index:reindex',
+    /** invoke(): void — cancel in-progress indexing. */
+    Cancel: 'index:cancel',
+    /** invoke(): EmbedderConfig */
+    GetSettings: 'index:get-settings',
+    /** invoke(config: EmbedderConfig): void — persists and restarts pipeline. */
+    SetSettings: 'index:set-settings',
+    /** Main → renderer broadcast: IndexProgress snapshot after each batch. */
+    Progress: 'index:progress',
+    /** Main → renderer broadcast: string error message. */
+    Error: 'index:error'
+  },
+
+  /**
+   * Debate mode — multi-participant model debate with live round streaming.
+   * run is invoke; Round is a broadcast per participant per round.
+   */
+  Debate: {
+    /** invoke(config: DebateConfig): Promise<DebateResult> */
+    Run: 'debate:run',
+    /** Main → renderer broadcast: DebateRound after each participant's turn. */
+    Round: 'debate:round'
+  },
+
+  /**
+   * Consensus prompting — parallel calls with token-overlap voting.
+   */
+  Consensus: {
+    /** invoke(prompt, threadCount?, providerOverrides?): Promise<ConsensusResult> */
+    Run: 'consensus:run'
+  },
+
+  /**
+   * Snapshot store — per-turn workspace state capture for temporal rewind.
+   * list/get are invoke; capture/restore/compare are invoke.
+   */
+  Snapshots: {
+    /** invoke(chatId: string): SnapshotSummary[] */
+    List: 'snapshots:list',
+    /** invoke(id: string): SnapshotSummary | null */
+    Get: 'snapshots:get',
+    /** invoke(chatId: string): SnapshotSummary — manual capture for current turn. */
+    Capture: 'snapshots:capture',
+    /** invoke(snapshotId: string): { restored: number; deleted: number } */
+    Restore: 'snapshots:restore',
+    /** invoke(snapshotIdA: string, snapshotIdB: string): FileChangeSummary[] */
+    Compare: 'snapshots:compare'
+  },
+
+  /**
+   * Dependency graph — import-based codebase map (Phase 23A).
+   * get/build are invoke; Updated is a broadcast after incremental updates.
+   */
+  Graph: {
+    /** invoke(): DependencyGraph | null — returns current graph or null if not built. */
+    Get: 'graph:get',
+    /** invoke(): void — force a full rebuild; Updated fires when done. */
+    Build: 'graph:build',
+    /** Main → renderer broadcast: DependencyGraph after any build or incremental update. */
+    Updated: 'graph:updated'
+  },
+
+  /**
+   * Coverage — parse latest workspace coverage report for heatmap overlay.
+   * All channels are renderer-invoke → main-handle.
+   */
+  Coverage: {
+    /** invoke(filePath: string): FileCoverage | null */
+    GetFileCoverage: 'coverage:get-file-coverage'
+  },
+
+  /**
+   * Staged verification — Phase 24A.
+   * run kicks off all enabled stages sequentially; cancel aborts in-flight run;
+   * getConfig/setConfig persist user preferences; StageUpdate is a broadcast per stage.
+   */
+  Verify: {
+    /** invoke(filePathContext?: string[]): VerifyResult[] */
+    Run: 'verify:run',
+    /** invoke(): void — abort any in-flight verification run. */
+    Cancel: 'verify:cancel',
+    /** invoke(): VerifyConfig */
+    GetConfig: 'verify:get-config',
+    /** invoke(config: VerifyConfig): void */
+    SetConfig: 'verify:set-config',
+    /** Main → renderer broadcast: VerifyResult for the stage that just completed/started. */
+    StageUpdate: 'verify:stage-update',
+    /** Main → renderer broadcast: PreCommitChecklistPayload — shown before git_commit executes. */
+    PreCommitChecklist: 'verify:pre-commit-checklist',
+    /** invoke from renderer: PreCommitChecklistResponse resolves the pending commit tool call. */
+    PreCommitResponse: 'verify:pre-commit-response'
+  },
+
+  /**
+   * Build watcher — main monitors dev-server / test-runner output for error
+   * patterns and broadcasts detected issues to the renderer toast system.
+   */
+  Watcher: {
+    /** Main → renderer broadcast: WatcherErrorEvent. */
+    ErrorDetected: 'watcher:error-detected'
+  },
+
+  /**
+   * Audit trail — per-session structured export (Phase 25B).
+   * ExportSession returns the markdown audit string; SaveAs writes it to disk
+   * via Electron's save dialog.
+   */
+  Audit: {
+    /** invoke(sessionId?: string): string — markdown audit for the session. */
+    ExportSession: 'audit:export-session',
+    /** invoke(sessionId?: string): { saved: boolean; filePath?: string } */
+    SaveAs: 'audit:save-as'
+  },
+
+  /**
+   * Architecture rules engine — Phase 25A.
+   * CRUD for .vellum/architecture.yaml rules; on-demand validation;
+   * Changed is a broadcast after every save or file-watcher event.
+   */
+  Architecture: {
+    /** invoke(): ArchitectureConfig */
+    GetConfig: 'arch:get-config',
+    /** invoke(config: ArchitectureConfig): void */
+    SetConfig: 'arch:set-config',
+    /** invoke(paths?: string[]): ArchRuleViolation[] */
+    Validate: 'arch:validate',
+    /** Main → renderer broadcast: ArchitectureConfig after save or file-watcher fire. */
+    Changed: 'arch:changed'
+  },
+
+  /**
+   * Recipes — multi-step agent workflow store (Phase 27A).
+   * CRUD operations are invoke; Changed is a broadcast from the file watcher.
+   */
+  Recipes: {
+    /** invoke(): Recipe[] */
+    List: 'recipes:list',
+    /** invoke(id: string): Recipe | null */
+    Get: 'recipes:get',
+    /** invoke(recipe: Omit<Recipe,'createdAt'|'updatedAt'>): Recipe */
+    Save: 'recipes:save',
+    /** invoke(id: string): void */
+    Delete: 'recipes:delete',
+    /** Main → renderer broadcast: Recipe[] after any change. */
+    Changed: 'recipes:changed'
+  },
+
+  /**
+   * Voice mode — Whisper transcription (Phase 28A).
+   * Renderer invokes Transcribe with a base64-encoded audio blob;
+   * main POSTs to the OpenAI Whisper API and returns the transcript text.
+   */
+  Voice: {
+    /** invoke({ audioBase64, format }): string — transcript text */
+    Transcribe: 'voice:transcribe'
+  },
+
+  /**
+   * Auto-updater — electron-updater bridge.
+   * check/download/install-now/get-state are renderer-invoke;
+   * StateChanged is a main → renderer broadcast.
+   */
+  Updater: {
+    /** invoke(): UpdateState — triggers an update check and returns the resulting state. */
+    Check: 'updater:check',
+    /** invoke(): UpdateState — starts downloading the available update. */
+    Download: 'updater:download',
+    /** invoke(): void — quits and installs the downloaded update. */
+    InstallNow: 'updater:install-now',
+    /** invoke(): UpdateState — returns the current updater state. */
+    GetState: 'updater:get-state',
+    /** Main → renderer broadcast: UpdateState whenever the updater state changes. */
+    StateChanged: 'updater:state-changed'
+  },
+
+  /**
+   * Custom protocol — vellum:// deep link routing.
+   * Main broadcasts parsed DeepLink objects to the renderer after receiving
+   * a protocol activation (cold launch, second-instance argv, or open-url).
+   */
+  Protocol: {
+    /** Main → renderer broadcast: DeepLink after protocol activation. */
+    DeepLink: 'protocol:deep-link'
+  },
+
+  /**
+   * License validation + tier management.
+   * getStatus / activate / deactivate are renderer-invoke;
+   * StatusChanged is a main → renderer broadcast after any tier change.
+   */
+  License: {
+    /** invoke(): LicenseStatus */
+    GetStatus: 'license:get-status',
+    /** invoke(token: string): { ok: true; payload: LicensePayload } | { ok: false; error: string } */
+    Activate: 'license:activate',
+    /** invoke(): LicenseStatus */
+    Deactivate: 'license:deactivate',
+    /** Main → renderer broadcast: LicenseStatus after activate / deactivate. */
+    StatusChanged: 'license:status-changed'
+  },
+
+  /**
+   * LLM audit log — privacy-focused append-only record of every outbound
+   * LLM request. Stores only metadata and a sha256 of the prompt — never
+   * prompt content. Renderer can list, clear, export, and subscribe to live
+   * updates via the Recorded broadcast.
+   */
+  LLMAudit: {
+    /** invoke(opts?: { limit?: number; sinceTs?: number }): AuditLLMRequest[] */
+    List: 'llm-audit:list',
+    /** invoke(): void — deletes llm-audit.jsonl. */
+    Clear: 'llm-audit:clear',
+    /** invoke(): string — JSON export of all records. */
+    ExportJson: 'llm-audit:export-json',
+    /** invoke(): string — CSV export of all records. */
+    ExportCsv: 'llm-audit:export-csv',
+    /** Main → renderer broadcast: AuditLLMRequest after each record() call. */
+    Recorded: 'llm-audit:recorded',
+  },
+
+  /**
+   * Crash reporting — local JSONL log in userData, optional remote stub.
+   * Record/List/Clear/Send are renderer-invoke; Reported is main → renderer broadcast.
+   */
+  Crash: {
+    /** invoke(report): CrashReport — persists a report and returns it with id/ts. */
+    Record: 'crash:record',
+    /** invoke(): CrashReport[] */
+    List: 'crash:list',
+    /** invoke(): void — deletes crashes.jsonl. */
+    Clear: 'crash:clear',
+    /** invoke({ report, endpoint }): { ok, error? } — stubbed remote send. */
+    Send: 'crash:send',
+    /** Main → renderer broadcast: CrashReport after every record() call. */
+    Reported: 'crash:reported',
+  },
+
+  /**
+   * Permission mode — controls how aggressively the agent auto-approves tool calls.
+   * GetMode / SetMode are renderer-invoke; ModeChanged is a main → renderer broadcast.
+   */
+  Permissions: {
+    /** invoke(): PermissionMode — returns the current permission mode. */
+    GetMode: 'permissions:get-mode',
+    /** invoke(mode: PermissionMode): void — sets the active permission mode. */
+    SetMode: 'permissions:set-mode',
+    /** Main → renderer broadcast: PermissionMode after any mode change. */
+    ModeChanged: 'permissions:mode-changed'
+  },
+
+  /**
+   * Permission rules — fine-grained allow/deny overrides for tool invocations.
+   * Two scopes: global (userData/permissions.json) and workspace (.vellum/permissions.json).
+   * Workspace rules win on conflict; deny beats allow within the same source.
+   */
+  PermissionRules: {
+    /** invoke(): PermissionRuleSet — returns both global and workspace rule lists. */
+    GetAll: 'permission-rules:get-all',
+    /** invoke(rules): void — persist global-scoped rules. */
+    SaveGlobal: 'permission-rules:save-global',
+    /** invoke(rules): void — persist workspace-scoped rules. */
+    SaveWorkspace: 'permission-rules:save-workspace',
+    /** Main → renderer broadcast: PermissionRuleSet after any save. */
+    Changed: 'permission-rules:changed'
+  },
+
+  /**
+   * Privacy — local-only egress gate, secret redaction settings.
+   * get/save are invoke; changed is a main → renderer broadcast.
+   */
+  Privacy: {
+    /** invoke(): PrivacySettings */
+    Get: 'privacy:get',
+    /** invoke(patch: Partial<PrivacySettings>): void */
+    Save: 'privacy:save',
+    /** Main → renderer broadcast: PrivacySettings after any save. */
+    Changed: 'privacy:changed',
+    /** invoke(text: string): RedactionResult — test redaction without saving. */
+    TestRedact: 'privacy:test-redact',
+  },
+
+  /**
+   * Plugin host — local plugin system (Phase 29A).
+   * list/setEnabled/uninstall/install are invoke; Changed is a broadcast;
+   * GetThemeFiles is invoke for CSS injection on boot.
+   */
+  Plugins: {
+    /** invoke(): InstalledPlugin[] */
+    List: 'plugins:list',
+    /** invoke(id, enabled): void */
+    SetEnabled: 'plugins:set-enabled',
+    /** invoke(id): void */
+    Uninstall: 'plugins:uninstall',
+    /** invoke({ folderPath }): void — install from a local folder. */
+    Install: 'plugins:install',
+    /** Main → renderer broadcast: InstalledPlugin[] after any change. */
+    Changed: 'plugins:changed',
+    /** invoke(): string[] — absolute paths to enabled plugin theme CSS files. */
+    GetThemeFiles: 'plugins:get-theme-files',
+  },
+
+  /**
+   * Plugin marketplace — browse & install from remote registry (Phase 29B).
+   * fetch/refresh/install are invoke.
+   */
+  Marketplace: {
+    /** invoke(): MarketplaceRegistry */
+    Fetch: 'marketplace:fetch',
+    /** invoke(): MarketplaceRegistry — bypass cache. */
+    Refresh: 'marketplace:refresh',
+    /** invoke(listing: MarketplaceListing): void — download, extract, install. */
+    Install: 'marketplace:install',
+  },
+
+  /**
+   * Org policy — enterprise fleet management (Phase 30A).
+   * get returns the resolved policy + locks; reload re-reads from disk;
+   * Changed is a main → renderer broadcast after any reload.
+   */
+  OrgPolicy: {
+    /** invoke(): ResolvedOrgPolicy */
+    Get: 'org-policy:get',
+    /** invoke(): ResolvedOrgPolicy — re-reads from disk and returns fresh value. */
+    Reload: 'org-policy:reload',
+    /** Main → renderer broadcast: ResolvedOrgPolicy after any reload. */
+    Changed: 'org-policy:changed',
+  },
+
+  /**
+   * PR sidebar — renderer-callable GitHub CLI queries (Phase 26A).
+   * All channels are renderer-invoke → main-handle.
+   */
+  Pr: {
+    /** invoke(opts?: { state?: 'open'|'closed'|'all'; limit?: number }): GhPR[] */
+    List: 'pr:list',
+    /** invoke(numberOrUrl: number | string): GhPR */
+    View: 'pr:view',
+    /** invoke(number: number): string — unified diff text */
+    Diff: 'pr:diff',
+    /** invoke(number: number): { name: string; status: string; conclusion: string }[] */
+    Checks: 'pr:checks',
+    /** invoke(): boolean — true if gh CLI is installed */
+    Available: 'pr:available',
+    /** invoke(number, path, line, body): post an inline review comment on a PR diff line. */
+    Comment: 'pr:comment'
+  },
+
+  /**
+   * Spend limits — daily/monthly token budget caps.
+   * getStatus returns current usage + block state; setLimits persists new caps;
+   * Changed is a broadcast after setLimits or after any new audit record.
+   */
+  Spend: {
+    /** invoke(): SpendStatus */
+    GetStatus: 'spend:get-status',
+    /** invoke(patch: Partial<SpendLimits>): void */
+    SetLimits: 'spend:set-limits',
+    /** Main → renderer broadcast: SpendStatus after any change. */
+    Changed: 'spend:changed',
+  },
+
+  /**
+   * Security review agents — curated LLM-based workspace scanners.
+   * List returns static agent definitions; Run dispatches one and
+   * streams output into a new chat session.
+   */
+  SecurityAgents: {
+    /** invoke(): SecurityAgentDefinition[] */
+    List: 'security-agents:list',
+    /** invoke(req: SecurityRunRequest): string — chatId of the created session */
+    Run: 'security-agents:run',
+  },
+
+  /**
+   * Vellum Pulse — live operational dashboard snapshot.
+   * GetSnapshot returns the current PulseSnapshot synchronously; Changed is
+   * a debounced main → renderer broadcast fired whenever any feeder store
+   * (spend / audit / git / lsp / watcher / background / chat) updates.
+   */
+  Pulse: {
+    /** invoke(): PulseSnapshot */
+    GetSnapshot: 'pulse:get-snapshot',
+    /** Main → renderer broadcast: PulseSnapshot. Debounced 250ms on main side. */
+    Changed: 'pulse:changed',
+  },
+
+  /**
+   * Tool approval — non-edit tool calls that require explicit user sign-off
+   * in 'ask' or 'accept-edits' permission modes (Bash, WebFetch, MCP, etc.).
+   * Main broadcasts a Request; renderer responds via Response.
+   */
+  ToolApproval: {
+    /** Main → renderer broadcast: ToolApprovalRequest. */
+    Request: 'tool-approval:request',
+    /** invoke from renderer: ToolApprovalDecision resolves the pending tool promise. */
+    Response: 'tool-approval:response',
+  },
+
+  /**
+   * Process-wide app settings (hardware acceleration, etc.). Settings here
+   * apply to the Electron process itself rather than to chat / workspace
+   * state, so they live separate from Settings UI fields backed by the
+   * renderer-side settings store.
+   */
+  AppSettings: {
+    /** invoke(): AppSettings */
+    Get: 'app-settings:get',
+    /** invoke(patch: Partial<AppSettings>): AppSettings — returns merged settings */
+    Set: 'app-settings:set',
+  },
+
+  /**
+   * Terminal AI — natural-language command suggestions and error explainers
+   * for the integrated terminal. Both ops use the fast-model resolver and
+   * return a single text completion.
+   */
+  TerminalAI: {
+    /** invoke(prompt, ctx?): string | null — proposes ONE shell command. */
+    Suggest: 'terminal-ai:suggest',
+    /** invoke(stderr, ctx?): string | null — explains an error in 2-4 lines. */
+    Explain: 'terminal-ai:explain',
+  },
+
+  /**
+   * VSIX extension loader — limited to themes, grammars, and snippets.
+   * No extension host; pure data-file contributions only.
+   */
+  Extensions: {
+    /** invoke(): InstalledExtension[] */
+    List: 'extensions:list',
+    /** invoke({ zipPath } | { zipData }): ExtensionInstallResult */
+    Install: 'extensions:install',
+    /** invoke(extensionId: string): ExtensionInstallResult — download from Open VSX. */
+    InstallFromMarketplace: 'extensions:install-from-marketplace',
+    /** invoke(id: string): void */
+    Uninstall: 'extensions:uninstall',
+    /** invoke(id: string, enabled: boolean): void */
+    SetEnabled: 'extensions:set-enabled',
+    /** invoke(query: string): OpenVsxResult[] — search Open VSX registry. */
+    SearchMarketplace: 'extensions:search-marketplace',
+    /** invoke(): PreparedTheme[] — Monaco-ready theme data for all enabled extensions. */
+    GetThemes: 'extensions:get-themes',
+    /** Main → renderer broadcast: InstalledExtension[] after any change. */
+    Changed: 'extensions:changed',
+  },
+
+  /**
+   * Hub-mode projects — CRUD for the Project store persisted to
+   * userData/projects.json. list/create/rename/delete are renderer-invoke;
+   * Changed is a main → renderer broadcast after any mutation.
+   */
+  Projects: {
+    /** invoke(): Project[] */
+    List: 'projects:list',
+    /** invoke(name: string, workspaceRoot: string | null): Project */
+    Create: 'projects:create',
+    /** invoke(id: string, name: string): void */
+    Rename: 'projects:rename',
+    /** invoke(id: string): void */
+    Delete: 'projects:delete',
+    /** Main → renderer broadcast: Project[] after any change. */
+    Changed: 'projects:changed',
+  },
+
+  /**
+   * DAP Debugger — full Debug Adapter Protocol implementation.
+   * Invoke channels are renderer → main; broadcast channels are main → renderer.
+   */
+  Debug: {
+    /** invoke(config: LaunchConfig): void — start a debug session. */
+    Start: 'debug:start',
+    /** invoke(): void — disconnect/terminate the active session. */
+    Stop: 'debug:stop',
+    /** invoke(): void */
+    Continue: 'debug:continue',
+    /** invoke(): void — step over (next). */
+    StepOver: 'debug:step-over',
+    /** invoke(): void — step into. */
+    StepIn: 'debug:step-in',
+    /** invoke(): void — step out. */
+    StepOut: 'debug:step-out',
+    /** invoke(): void — pause execution. */
+    Pause: 'debug:pause',
+    /** invoke(filePath: string, breakpoints: Breakpoint[]): Breakpoint[] — set breakpoints for a file; returns verified list. */
+    SetBreakpoints: 'debug:set-breakpoints',
+    /** invoke(): DebugThread[] */
+    GetThreads: 'debug:get-threads',
+    /** invoke(threadId: number): DebugFrame[] */
+    GetStackTrace: 'debug:get-stack-trace',
+    /** invoke(frameId: number): DebugScope[] */
+    GetScopes: 'debug:get-scopes',
+    /** invoke(reference: number): DebugVariable[] */
+    GetVariables: 'debug:get-variables',
+    /** invoke(expression: string, frameId?: number): DebugVariable — evaluate expression. */
+    Evaluate: 'debug:evaluate',
+    /** invoke(workspaceRoot: string): LaunchConfig[] — read .vellum/debug.json + .vscode/launch.json. */
+    ListConfigs: 'debug:list-configs',
+    /** invoke(workspaceRoot: string, config: LaunchConfig): void — save config to .vellum/debug.json. */
+    SaveConfig: 'debug:save-config',
+    /** Main → renderer broadcast: DebugSessionState — any status change. */
+    StateChanged: 'debug:state-changed',
+    /** Main → renderer broadcast: { threadId, reason, filePath?, line? } — hit a breakpoint / stepped. */
+    Stopped: 'debug:stopped',
+    /** Main → renderer broadcast: DebugOutputEvent — stdout/stderr from debuggee. */
+    Output: 'debug:output',
+    /** Main → renderer broadcast: DebugBreakpointEvent — breakpoint verified/changed. */
+    BreakpointChanged: 'debug:breakpoint-changed',
+    /** Main → renderer broadcast: DebugAdapterHint — adapter not found. */
+    AdapterMissing: 'debug:adapter-missing',
+  },
+
+  /**
+   * Portable Git auto-installer (Windows only). Main downloads Git for
+   * Windows on first launch when no system Git Bash is detected, so
+   * agent commands have a `&&`-capable shell out of the box.
+   */
+  PortableGit: {
+    /** invoke(): PortableGitStatus — current state snapshot. */
+    Status: 'portable-git:status',
+    /** invoke(): string | null — kicks off the install (idempotent) and
+     *  returns the bash.exe path when done. */
+    Install: 'portable-git:install',
+    /** Main → renderer broadcast: PortableGitStatus on every state change. */
+    Changed: 'portable-git:changed',
+  },
+} as const;

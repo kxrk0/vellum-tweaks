@@ -1,0 +1,216 @@
+import Database from 'better-sqlite3';
+
+export interface VectorEntry {
+  chunkId: string;
+  path: string;
+  startLine: number;
+  endLine: number;
+  kind: string;
+  name: string;
+  content: string;
+  language: string;
+  embedding: number[]; // float32 array
+  modelId: string;
+}
+
+// ─── SQL row shape ────────────────────────────────────────────────────────────
+
+interface VecRow {
+  chunk_id: string;
+  workspace_id: string;
+  path: string;
+  start_line: number;
+  end_line: number;
+  kind: string;
+  name: string;
+  content: string;
+  language: string;
+  embedding: Buffer | null;
+  model_id: string;
+  updated: number;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function packEmbedding(v: number[]): Buffer {
+  const buf = Buffer.allocUnsafe(v.length * 4);
+  for (let i = 0; i < v.length; i++) buf.writeFloatLE(v[i] ?? 0, i * 4);
+  return buf;
+}
+
+function unpackEmbedding(buf: Buffer): Float32Array {
+  const arr = new Float32Array(buf.length / 4);
+  for (let i = 0; i < arr.length; i++) arr[i] = buf.readFloatLE(i * 4);
+  return arr;
+}
+
+function cosine(a: Float32Array, b: Float32Array): number {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    dot += (a[i] ?? 0) * (b[i] ?? 0);
+    na += (a[i] ?? 0) * (a[i] ?? 0);
+    nb += (b[i] ?? 0) * (b[i] ?? 0);
+  }
+  return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-9);
+}
+
+function rowToEntry(row: VecRow): VectorEntry {
+  const embedding =
+    row.embedding !== null ? Array.from(unpackEmbedding(row.embedding)) : [];
+  return {
+    chunkId: row.chunk_id,
+    path: row.path,
+    startLine: row.start_line,
+    endLine: row.end_line,
+    kind: row.kind,
+    name: row.name,
+    content: row.content,
+    language: row.language,
+    embedding,
+    modelId: row.model_id
+  };
+}
+
+// ─── Migration (called once at startup via getDb / migrate) ──────────────────
+
+export function migrateVecIndex(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS vec_index (
+      chunk_id    TEXT    PRIMARY KEY,
+      workspace_id TEXT   NOT NULL,
+      path        TEXT    NOT NULL,
+      start_line  INTEGER,
+      end_line    INTEGER,
+      kind        TEXT,
+      name        TEXT,
+      content     TEXT,
+      language    TEXT,
+      embedding   BLOB,
+      model_id    TEXT,
+      updated     INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS vec_workspace_path ON vec_index(workspace_id, path);
+    CREATE INDEX IF NOT EXISTS vec_workspace_model ON vec_index(workspace_id, model_id);
+  `);
+}
+
+// ─── VectorStore ──────────────────────────────────────────────────────────────
+
+export class VectorStore {
+  private workspaceId: string | null = null;
+
+  private readonly stmtUpsert: Database.Statement;
+  private readonly stmtDeleteByPath: Database.Statement;
+  private readonly stmtCount: Database.Statement;
+  private readonly stmtClear: Database.Statement;
+  private readonly stmtLoadForSearch: Database.Statement;
+
+  constructor(private readonly db: Database.Database) {
+    migrateVecIndex(db);
+
+    this.stmtUpsert = db.prepare(`
+      INSERT INTO vec_index
+        (chunk_id, workspace_id, path, start_line, end_line, kind, name, content, language, embedding, model_id, updated)
+      VALUES
+        (@chunkId, @workspaceId, @path, @startLine, @endLine, @kind, @name, @content, @language, @embedding, @modelId, @updated)
+      ON CONFLICT(chunk_id) DO UPDATE SET
+        workspace_id = excluded.workspace_id,
+        path         = excluded.path,
+        start_line   = excluded.start_line,
+        end_line     = excluded.end_line,
+        kind         = excluded.kind,
+        name         = excluded.name,
+        content      = excluded.content,
+        language     = excluded.language,
+        embedding    = excluded.embedding,
+        model_id     = excluded.model_id,
+        updated      = excluded.updated
+    `);
+
+    this.stmtDeleteByPath = db.prepare(`
+      DELETE FROM vec_index WHERE workspace_id = ? AND path = ?
+    `);
+
+    this.stmtCount = db.prepare(`
+      SELECT COUNT(*) AS cnt FROM vec_index WHERE workspace_id = ?
+    `);
+
+    this.stmtClear = db.prepare(`
+      DELETE FROM vec_index WHERE workspace_id = ?
+    `);
+
+    this.stmtLoadForSearch = db.prepare(`
+      SELECT * FROM vec_index WHERE workspace_id = ? AND model_id = ? AND embedding IS NOT NULL
+    `);
+  }
+
+  setWorkspace(root: string | null): void {
+    if (root === null) {
+      this.workspaceId = null;
+      return;
+    }
+    // Mirror workspaceIdFromPath pattern used by ChatPersistence.
+    const crypto = require('node:crypto') as typeof import('node:crypto');
+    this.workspaceId = crypto.createHash('sha1').update(root).digest('hex').slice(0, 12);
+  }
+
+  /** Upsert chunk + embedding. Replaces existing entry with same chunkId. */
+  upsert(entry: VectorEntry): void {
+    const wsId = this.workspaceId ?? '';
+    this.stmtUpsert.run({
+      chunkId: entry.chunkId,
+      workspaceId: wsId,
+      path: entry.path,
+      startLine: entry.startLine,
+      endLine: entry.endLine,
+      kind: entry.kind,
+      name: entry.name,
+      content: entry.content,
+      language: entry.language,
+      embedding: entry.embedding.length > 0 ? packEmbedding(entry.embedding) : null,
+      modelId: entry.modelId,
+      updated: Date.now()
+    });
+  }
+
+  /** Delete all entries for a path (used on file delete or re-index). */
+  deleteByPath(path: string): void {
+    this.stmtDeleteByPath.run(this.workspaceId ?? '', path);
+  }
+
+  /**
+   * Cosine similarity search.
+   * Loads all entries for workspace + modelId, computes similarity in JS, returns top K.
+   * Acceptable for < 50 K chunks.
+   */
+  async search(queryEmbedding: number[], k: number, modelId: string): Promise<VectorEntry[]> {
+    const wsId = this.workspaceId ?? '';
+    const rows = this.stmtLoadForSearch.all(wsId, modelId) as VecRow[];
+
+    if (rows.length === 0) return [];
+
+    const query = new Float32Array(queryEmbedding);
+    const scored: Array<{ score: number; row: VecRow }> = rows.map((row) => ({
+      score: row.embedding ? cosine(query, unpackEmbedding(row.embedding)) : -1,
+      row
+    }));
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, k).map(({ row }) => rowToEntry(row));
+  }
+
+  /** Total entries indexed for current workspace. */
+  count(): number {
+    const wsId = this.workspaceId ?? '';
+    const result = this.stmtCount.get(wsId) as { cnt: number };
+    return result.cnt;
+  }
+
+  /** Clear all entries for current workspace. */
+  clear(): void {
+    this.stmtClear.run(this.workspaceId ?? '');
+  }
+}

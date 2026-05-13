@@ -1,0 +1,191 @@
+import { useEffect, useState, type ReactElement } from 'react';
+import ReactMarkdown from 'react-markdown';
+import {
+  ChevronRight,
+  Layers,
+  Loader2,
+  Check,
+  AlertCircle,
+  Ban,
+  FileText,
+  FilePlus2,
+  Pencil,
+  Search,
+  FolderTree,
+  Terminal,
+  Flag,
+  HelpCircle,
+  Wrench,
+} from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { useSubagents } from '@/stores/subagents';
+import type { SubagentSummary } from '@shared/types';
+import type { ChatTimelineState } from '@/lib/chat-reducer';
+import type { ToolCallView } from '@/stores/chat';
+
+/**
+ * SubagentRow — one collapsible row per dispatched subagent, rendered beneath
+ * the `new_task` tool card. Collapsed it reads "🗂 <agent> · <task title> ✓ 12s";
+ * expanded it shows the subagent's live transcript (its thinking, text, tool
+ * calls) so you can follow what it's doing — same disclosure feel as the
+ * thinking block.
+ */
+
+const TOOL_ICON: Record<string, typeof FileText> = {
+  read_file: FileText,
+  write_to_file: FilePlus2,
+  replace_in_file: Pencil,
+  search_files: Search,
+  list_files: FolderTree,
+  execute_command: Terminal,
+  open_terminal: Terminal,
+  attempt_completion: Flag,
+  ask_followup_question: HelpCircle,
+};
+
+function firstLine(s: string): string {
+  const line = s.split('\n').find((l) => l.trim().length > 0)?.trim() ?? s.trim();
+  return line.length > 64 ? line.slice(0, 63) + '…' : line;
+}
+
+function elapsed(start: number, end?: number): string {
+  const sec = Math.max(0, Math.floor(((end ?? Date.now()) - start) / 1000));
+  if (sec < 60) return `${sec}s`;
+  return `${Math.floor(sec / 60)}m ${sec % 60}s`;
+}
+
+function toolLabel(t: ToolCallView): string {
+  const live = t.status === 'pending' || t.status === 'running';
+  const inp = (t.finalInput ?? {}) as Record<string, unknown>;
+  const path = typeof inp['path'] === 'string' ? inp['path'] : '';
+  const cmd = typeof inp['command'] === 'string' ? inp['command'] : '';
+  const pat = typeof inp['pattern'] === 'string' ? inp['pattern'] : '';
+  switch (t.name) {
+    case 'read_file':
+      return `${live ? 'Reading' : 'Read'} ${path || 'file'}`.trim();
+    case 'write_to_file':
+      return `${live ? 'Creating' : 'Created'} ${path || 'file'}`.trim();
+    case 'replace_in_file':
+      return `${live ? 'Editing' : 'Edited'} ${path || 'file'}`.trim();
+    case 'search_files':
+      return `${live ? 'Searching for' : 'Searched for'} ${pat || ''}`.trim();
+    case 'list_files':
+      return `${live ? 'Listing' : 'Listed'} ${path || 'files'}`.trim();
+    case 'execute_command':
+    case 'open_terminal':
+      return `${live ? 'Running' : 'Ran'} ${cmd ? cmd.slice(0, 50) : 'command'}`.trim();
+    case 'attempt_completion':
+      return live ? 'Wrapping up' : 'Completed';
+    default: {
+      const arg = path || cmd || pat;
+      return arg ? `${t.name} ${arg.slice(0, 40)}` : t.name;
+    }
+  }
+}
+
+function Transcript({ transcript }: { transcript: ChatTimelineState }): ReactElement {
+  return (
+    <div className="vlm-subagent-tr">
+      {transcript.turns.map((tn) => {
+        if (tn.kind !== 'assistant') {
+          return (
+            <div key={tn.turn.id} className="vlm-subagent-tr-user">
+              {tn.turn.text}
+            </div>
+          );
+        }
+        const a = tn.turn;
+        return (
+          <div key={a.id} className="vlm-subagent-tr-turn">
+            {a.thinking && <div className="vlm-subagent-tr-thinking">{a.thinking}</div>}
+            {a.text && (
+              <div className="vlm-subagent-tr-text">
+                <ReactMarkdown>{a.text}</ReactMarkdown>
+              </div>
+            )}
+            {a.toolCallIds.map((id) => {
+              const t = transcript.toolCalls[id];
+              if (!t) return null;
+              const Icon = TOOL_ICON[t.name] ?? Wrench;
+              const live = t.status === 'pending' || t.status === 'running';
+              return (
+                <div key={id} className={cn('vlm-subagent-tr-tool', `is-${t.status}`)}>
+                  <Icon className="vlm-subagent-tr-tool-icon" strokeWidth={1.7} />
+                  <span className="vlm-subagent-tr-tool-label">{toolLabel(t)}</span>
+                  {live ? (
+                    <Loader2 className="vlm-subagent-tr-tool-spin" strokeWidth={2.2} />
+                  ) : t.isError ? (
+                    <AlertCircle className="vlm-subagent-tr-tool-err" strokeWidth={2.2} />
+                  ) : (
+                    <Check className="vlm-subagent-tr-tool-ok" strokeWidth={2.4} />
+                  )}
+                </div>
+              );
+            })}
+            {a.error && <div className="vlm-subagent-tr-err">{a.error}</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const transcript = useSubagents((s) => s.transcripts[subagent.id]);
+  const live = subagent.status === 'running' || subagent.status === 'pending';
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!live) return;
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [live]);
+
+  const hasTranscript =
+    !!transcript && (transcript.turns.length > 0 || Object.keys(transcript.toolCalls).length > 0);
+
+  return (
+    <div className="vlm-tool-event vlm-subagent-event animate-rise">
+      <button
+        type="button"
+        className="vlm-tool-event-header"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label={`${open ? 'Collapse' : 'Expand'} subagent ${subagent.agentType}`}
+      >
+        <Layers className="vlm-tool-event-icon" strokeWidth={1.6} />
+        <span className="vlm-subagent-event-type">{subagent.agentType}</span>
+        <span className="vlm-tool-event-label">{firstLine(subagent.prompt)}</span>
+        {live ? (
+          <Loader2 className="vlm-tool-event-spinner" strokeWidth={2} />
+        ) : subagent.status === 'completed' ? (
+          <Check className="vlm-subagent-event-ok" strokeWidth={2.4} />
+        ) : subagent.status === 'error' ? (
+          <AlertCircle className="vlm-tool-event-error" strokeWidth={2} />
+        ) : (
+          <Ban className="vlm-subagent-event-aborted" strokeWidth={2} />
+        )}
+        <span className="vlm-subagent-event-time">{elapsed(subagent.startedAt, subagent.endedAt)}</span>
+        <ChevronRight className={cn('vlm-tool-event-chev', open && 'is-open')} strokeWidth={2} />
+      </button>
+
+      <div className={cn('vlm-tool-event-collapse', open && 'is-open')} aria-hidden={!open}>
+        <div className="vlm-tool-event-collapse-inner">
+          <div className="vlm-tool-event-body vlm-subagent-event-body">
+            {hasTranscript ? (
+              <Transcript transcript={transcript!} />
+            ) : (
+              <div className="vlm-subagent-empty">{live ? 'Starting…' : 'No transcript.'}</div>
+            )}
+            {subagent.result && (
+              <div className="vlm-subagent-result">
+                <ReactMarkdown>{subagent.result}</ReactMarkdown>
+              </div>
+            )}
+            {subagent.error && <div className="vlm-subagent-error">{subagent.error}</div>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

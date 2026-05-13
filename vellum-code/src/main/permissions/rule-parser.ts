@@ -1,0 +1,37 @@
+import type { PermissionRule } from '../../shared/types';
+
+export interface ParsedRule {
+  toolName: string;          // 'Bash', 'Read', 'Edit', 'Write', 'WebFetch', 'MCP', or '*'
+  argMatcher: string | null; // glob/regex string after parens; null = any arg
+}
+
+export function parsePattern(pattern: string): ParsedRule | null {
+  const match = pattern.match(/^([A-Za-z_*][A-Za-z0-9_]*)(?:\(([^)]*)\))?$/);
+  if (!match) return null;
+  const [, toolName, argMatcher] = match;
+  return { toolName: toolName ?? '*', argMatcher: argMatcher ?? null };
+}
+
+/** Convert a glob pattern like 'git:*' or './src/**' or 'api.openai.com/*' into a RegExp. */
+export function patternToRegex(pattern: string): RegExp {
+  const escaped = pattern
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*/g, '__GLOBSTAR__')
+    .replace(/\*/g, '[^/]*')
+    .replace(/__GLOBSTAR__/g, '.*')
+    .replace(/\?/g, '.');
+  return new RegExp(`^${escaped}$`);
+}
+
+export function ruleMatches(
+  rule: PermissionRule,
+  toolName: string,
+  arg: string | null
+): boolean {
+  const parsed = parsePattern(rule.pattern);
+  if (!parsed) return false;
+  if (parsed.toolName !== '*' && parsed.toolName !== toolName) return false;
+  if (!parsed.argMatcher) return true; // tool-only rule matches any arg
+  if (arg == null) return false;
+  return patternToRegex(parsed.argMatcher).test(arg);
+}

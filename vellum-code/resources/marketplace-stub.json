@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1",
+  "listings": [
+    {
+      "id": "vellum-todo-skill",
+      "name": "Todo Skill",
+      "description": "Brings a structured todo workflow into Vellum chats.",
+      "version": "1.0.0",
+      "author": "Vellum",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "tarball": "https://vellum.dev/plugins/vellum-todo-skill-1.0.0.tar.gz",
+      "tags": ["productivity", "skills"],
+      "capabilities": [],
+      "installs": 1240,
+      "rating": 4.6,
+      "featured": true,
+      "updatedAt": "2026-04-15T00:00:00Z"
+    },
+    {
+      "id": "vellum-rust-tools",
+      "name": "Rust Tools",
+      "description": "cargo, rust-analyzer, and clippy integration for Vellum chat.",
+      "version": "0.3.2",
+      "author": "Community",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "tarball": "https://example.org/vellum-rust-tools-0.3.2.tar.gz",
+      "tags": ["language", "rust"],
+      "capabilities": ["shell.exec"],
+      "installs": 320,
+      "updatedAt": "2026-03-22T00:00:00Z"
+    },
+    {
+      "id": "vellum-tokyo-night-theme",
+      "name": "Tokyo Night Theme",
+      "description": "A subdued Tokyo Night palette for Vellum's editor and chrome.",
+      "version": "1.1.0",
+      "author": "Community",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "tarball": "https://example.org/vellum-tokyo-night-1.1.0.tar.gz",
+      "tags": ["theme"],
+      "capabilities": [],
+      "installs": 940,
+      "updatedAt": "2026-04-01T00:00:00Z"
+    }
+  ]
+}

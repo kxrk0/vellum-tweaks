@@ -1,0 +1,1487 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import { IPC } from '@shared/ipc-channels';
+import type {
+  AgentEvent,
+  CrashReport,
+  DeepLink,
+  ModeId,
+  ProviderId,
+  PermissionMode,
+  PulseSnapshot,
+  AppSettings,
+  ModelMetadataMsg,
+  EditorOpenedFile,
+  DiffRequestPayload,
+  DiffResponsePayload,
+  ToolApprovalRequest,
+  ToolApprovalDecision,
+  TerminalCreateOpts,
+  TerminalProfile,
+  TerminalSessionMeta,
+  TerminalOutputChunk,
+  TerminalExitEvent,
+  FileTreeEntry,
+  ContextBreakdown,
+  CompactRequest,
+  CompactResult,
+  CompactProgress,
+  MemoryEntry,
+  MemoryIndex,
+  MemoryType,
+  RuleEntry,
+  ClaudeMdLoaded,
+  HookConfig,
+  HookExecutionResult,
+  HookEvent,
+  DiagnosticsRequestPayload,
+  DiagnosticsResponsePayload,
+  SearchOpts,
+  SearchMatch,
+  GitStatusSummary,
+  BlameLineResult,
+  LspLocation,
+  LspHover,
+  LspRenameLocation,
+  LspWorkspaceSymbol,
+  LspNavTreeNode,
+  RichContentBlock,
+  ChatSession,
+  HistoryTurn,
+  SnippetEntry,
+  IndexProgress,
+  IndexStatus,
+  EmbedderConfig,
+  MCPServerConfig,
+  MCPServerStatus,
+  SubagentSummary,
+  ProjectDNA,
+  SkillSummary,
+  SkillEntry,
+  SkillFrontmatter,
+  TabRequest,
+  TabResponse,
+  TabConfig,
+  InlineEditRequest,
+  InlineEditResponse,
+  ComposerRequestPayload,
+  ComposerResponsePayload,
+  BackgroundTaskSummary,
+  BackgroundDispatchRequest,
+  DebateConfig,
+  DebateResult,
+  DebateRound,
+  ConsensusResult,
+  SnapshotSummary,
+  FileChangeSummary,
+  AIAuthorshipEntry,
+  DependencyGraph,
+  FileCoverage,
+  VerifyConfig,
+  VerifyResult,
+  PreCommitChecklistPayload,
+  Project,
+  PreCommitChecklistResponse,
+  WatcherErrorEvent,
+  ArchitectureConfig,
+  ArchRuleViolation,
+  GhPR,
+  Recipe,
+  WorkspaceSettings,
+  UpdateState,
+  LicensePayload,
+  LicenseStatus,
+  PermissionRule,
+  PermissionRuleSet,
+  PrivacySettings,
+  RedactionResult,
+  AuditLLMRequest,
+  InstalledPlugin,
+  MarketplaceListing,
+  MarketplaceRegistry,
+  ResolvedOrgPolicy,
+  SpendLimits,
+  SpendStatus,
+  SecurityAgentDefinition,
+  SecurityRunRequest,
+  LspMissingServerHint,
+  InstalledExtension,
+  ExtensionInstallResult,
+  OpenVsxResult,
+  PreparedTheme,
+  LaunchConfig,
+  Breakpoint,
+  DebugSessionState,
+  DebugFrame,
+  DebugScope,
+  DebugVariable,
+  DebugThread,
+  DebugOutputEvent,
+  DebugBreakpointEvent,
+  DebugAdapterHint,
+} from '@shared/types';
+
+/**
+ * Preload bridge — exposes a typed `window.api` object to the renderer
+ * via contextBridge. No Node APIs leak through; every call routes through
+ * a named IPC channel defined in @shared/ipc-channels.
+ */
+
+export const api = {
+  workspace: {
+    openFolder: (): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.Workspace.OpenFolder),
+    /** Open a folder directly by absolute path — used for welcome-screen
+     *  recents and auto-restore of the last workspace. */
+    openAtPath: (absPath: string): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.Workspace.OpenAtPath, absPath),
+    getCurrent: (): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.Workspace.GetCurrent),
+    recentFolders: (): Promise<string[]> =>
+      ipcRenderer.invoke(IPC.Workspace.RecentFolders),
+    listFiles: (relPath: string, recursive: boolean): Promise<FileTreeEntry[]> =>
+      ipcRenderer.invoke(IPC.Workspace.ListFiles, relPath, recursive),
+    getAllFiles: (): Promise<{ path: string; name: string }[]> =>
+      ipcRenderer.invoke(IPC.Workspace.GetAllFiles),
+    search: (opts: SearchOpts): Promise<SearchMatch[]> =>
+      ipcRenderer.invoke(IPC.Workspace.Search, opts),
+    getSettings: (workspacePath: string): Promise<WorkspaceSettings> =>
+      ipcRenderer.invoke(IPC.Workspace.GetSettings, workspacePath),
+
+    /** UI-driven FS operations — context menu, drag-drop, keyboard shortcuts. */
+    fs: {
+      createFile: (relPath: string): Promise<void> =>
+        ipcRenderer.invoke(IPC.WorkspaceFs.CreateFile, relPath),
+      createDirectory: (relPath: string): Promise<void> =>
+        ipcRenderer.invoke(IPC.WorkspaceFs.CreateDirectory, relPath),
+      rename: (srcRel: string, dstRel: string): Promise<void> =>
+        ipcRenderer.invoke(IPC.WorkspaceFs.Rename, srcRel, dstRel),
+      delete: (relPath: string): Promise<void> =>
+        ipcRenderer.invoke(IPC.WorkspaceFs.Delete, relPath),
+      copy: (srcRel: string, dstRel: string): Promise<void> =>
+        ipcRenderer.invoke(IPC.WorkspaceFs.Copy, srcRel, dstRel),
+      revealInOS: (relPath: string): Promise<void> =>
+        ipcRenderer.invoke(IPC.WorkspaceFs.RevealInOS, relPath)
+    }
+  },
+
+  chat: {
+    sendMessage: (text: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Chat.SendMessage, text),
+    sendRichMessage: (blocks: RichContentBlock[]): Promise<void> =>
+      ipcRenderer.invoke(IPC.Chat.SendRichMessage, blocks),
+    abort: (): Promise<void> => ipcRenderer.invoke(IPC.Chat.Abort),
+    reset: (): Promise<void> => ipcRenderer.invoke(IPC.Chat.Reset),
+    changeMode: (mode: ModeId): Promise<void> =>
+      ipcRenderer.invoke(IPC.Chat.ChangeMode, mode),
+    changeModel: (provider: ProviderId, model: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Chat.ChangeModel, provider, model),
+    /** Subscribe to AgentEvent broadcasts from main. Returns unsubscribe fn. */
+    onAgentEvent: (cb: (event: AgentEvent) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, event: AgentEvent): void => cb(event);
+      ipcRenderer.on(IPC.Chat.AgentEvent, handler);
+      return () => ipcRenderer.off(IPC.Chat.AgentEvent, handler);
+    },
+    /** Truncate history at messageIndex, resubmit with newText. */
+    editAndResubmit: (messageIndex: number, newText: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Chat.EditAndResubmit, messageIndex, newText),
+    /** Fork current chat through messageIndex; returns new chatId or null. */
+    fork: (throughMessageIndex: number): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.Chat.Fork, throughMessageIndex),
+    /** Walk all persisted sessions for AI tool calls that touched filePath. */
+    getAIAuthorshipForFile: (filePath: string): Promise<AIAuthorshipEntry[]> =>
+      ipcRenderer.invoke(IPC.Chat.GetAIAuthorshipForFile, filePath)
+  },
+  fs: {
+    saveFileDialog: (defaultName: string, content: string): Promise<{ saved: boolean; filePath?: string }> =>
+      ipcRenderer.invoke(IPC.Fs.SaveFileDialog, defaultName, content)
+  },
+
+  secrets: {
+    getKey: (provider: ProviderId): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.Secrets.GetKey, provider),
+    setKey: (provider: ProviderId, key: string): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.Secrets.SetKey, provider, key),
+    deleteKey: (provider: ProviderId): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.Secrets.DeleteKey, provider),
+    listConfigured: (): Promise<ProviderId[]> =>
+      ipcRenderer.invoke(IPC.Secrets.ListConfigured),
+    getGeneric: (key: string): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.Secrets.GetGeneric, key),
+    setGeneric: (key: string, value: string): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.Secrets.SetGeneric, key, value),
+    deleteGeneric: (key: string): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.Secrets.DeleteGeneric, key)
+  },
+
+  models: {
+    list: (provider: ProviderId): Promise<ModelMetadataMsg[]> =>
+      ipcRenderer.invoke(IPC.Models.List, provider)
+  },
+
+  /**
+   * Editor surface — used by the renderer's Monaco-backed editor pane.
+   * Distinct from agent tool calls; this is the user editing manually.
+   */
+  editor: {
+    openFile: (relPath: string): Promise<EditorOpenedFile> =>
+      ipcRenderer.invoke(IPC.Editor.OpenFile, relPath),
+    saveFile: (relPath: string, content: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Editor.SaveFile, relPath, content)
+  },
+
+  /**
+   * Diff approval — main broadcasts a pending request, the overlay UI
+   * handles it, then we ship the user's decision back to main.
+   */
+  diff: {
+    /** Subscribe to incoming diff requests. Returns unsubscribe fn. */
+    onRequest: (cb: (req: DiffRequestPayload) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, req: DiffRequestPayload): void =>
+        cb(req);
+      ipcRenderer.on(IPC.Diff.Request, handler);
+      return () => ipcRenderer.off(IPC.Diff.Request, handler);
+    },
+    /** Send the user's decision back to main; resolves the tool's
+     *  pending promise so it can either write or abort. */
+    respond: (response: DiffResponsePayload): Promise<void> =>
+      ipcRenderer.invoke(IPC.Diff.Response, response)
+  },
+
+  /**
+   * Tool approval — non-edit tools in 'ask' / 'accept-edits' modes surface
+   * an approval overlay before executing. Main broadcasts Request; renderer
+   * invokes Response to resolve the pending tool Promise.
+   */
+  toolApproval: {
+    /** Subscribe to incoming tool-approval requests. Returns unsubscribe fn. */
+    onRequest: (cb: (req: ToolApprovalRequest) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, req: ToolApprovalRequest): void =>
+        cb(req);
+      ipcRenderer.on(IPC.ToolApproval.Request, handler);
+      return () => ipcRenderer.off(IPC.ToolApproval.Request, handler);
+    },
+    /** Send the user's decision back to main to resolve the pending tool call. */
+    respond: (decision: ToolApprovalDecision): Promise<void> =>
+      ipcRenderer.invoke(IPC.ToolApproval.Response, decision)
+  },
+
+  /**
+   * Terminal pane — multi-session PTY managed in main. The renderer's
+   * xterm.js pipes user keystrokes through `write` and re-renders main's
+   * `onOutput` broadcasts.
+   */
+  terminal: {
+    create: (opts?: TerminalCreateOpts): Promise<TerminalSessionMeta> =>
+      ipcRenderer.invoke(IPC.Terminal.Create, opts ?? {}),
+    list: (): Promise<TerminalSessionMeta[]> =>
+      ipcRenderer.invoke(IPC.Terminal.List),
+    write: (id: string, data: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Terminal.Write, id, data),
+    resize: (id: string, cols: number, rows: number): Promise<void> =>
+      ipcRenderer.invoke(IPC.Terminal.Resize, id, cols, rows),
+    dispose: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Terminal.Dispose, id),
+    /** Run a one-shot command (used by the agent's execute_command tool
+     *  via main; renderer can also call this for "Run in terminal"
+     *  shortcuts later). Returns when the session exits. */
+    run: (
+      command: string,
+      cwd?: string
+    ): Promise<{ id: string; code: number | null; output: string }> =>
+      ipcRenderer.invoke(IPC.Terminal.Run, command, cwd),
+    onOutput: (cb: (chunk: TerminalOutputChunk) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        chunk: TerminalOutputChunk
+      ): void => cb(chunk);
+      ipcRenderer.on(IPC.Terminal.Output, handler);
+      return () => ipcRenderer.off(IPC.Terminal.Output, handler);
+    },
+    onExit: (cb: (event: TerminalExitEvent) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        event: TerminalExitEvent
+      ): void => cb(event);
+      ipcRenderer.on(IPC.Terminal.Exit, handler);
+      return () => ipcRenderer.off(IPC.Terminal.Exit, handler);
+    },
+    listProfiles: (): Promise<TerminalProfile[]> =>
+      ipcRenderer.invoke(IPC.Terminal.ListProfiles),
+    saveProfile: (profile: TerminalProfile): Promise<void> =>
+      ipcRenderer.invoke(IPC.Terminal.SaveProfile, profile),
+    deleteProfile: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Terminal.DeleteProfile, id)
+  },
+
+  window: {
+    minimize: (): Promise<void> => ipcRenderer.invoke(IPC.Window.Minimize),
+    maximizeToggle: (): Promise<boolean> => ipcRenderer.invoke(IPC.Window.MaximizeToggle),
+    close: (): Promise<void> => ipcRenderer.invoke(IPC.Window.Close),
+    isMaximized: (): Promise<boolean> => ipcRenderer.invoke(IPC.Window.IsMaximized)
+  },
+
+  /**
+   * Context engineering surface — token accounting, the Inspector
+   * overlay's data feed, and the manual `/compact` trigger.
+   */
+  context: {
+    getBreakdown: (): Promise<ContextBreakdown> =>
+      ipcRenderer.invoke(IPC.Context.GetBreakdown),
+    compactNow: (req: CompactRequest): Promise<CompactResult> =>
+      ipcRenderer.invoke(IPC.Context.CompactRequest, req),
+    setSectionMuted: (sectionId: string, muted: boolean): Promise<void> =>
+      ipcRenderer.invoke(IPC.Context.SetSectionMuted, sectionId, muted),
+    onUsageUpdate: (cb: (b: ContextBreakdown) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, b: ContextBreakdown): void => cb(b);
+      ipcRenderer.on(IPC.Context.UsageUpdate, handler);
+      return () => ipcRenderer.off(IPC.Context.UsageUpdate, handler);
+    },
+    onCompactProgress: (cb: (p: CompactProgress) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, p: CompactProgress): void => cb(p);
+      ipcRenderer.on(IPC.Context.CompactProgress, handler);
+      return () => ipcRenderer.off(IPC.Context.CompactProgress, handler);
+    },
+    onCompactDone: (cb: (r: CompactResult) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, r: CompactResult): void => cb(r);
+      ipcRenderer.on(IPC.Context.CompactDone, handler);
+      return () => ipcRenderer.off(IPC.Context.CompactDone, handler);
+    }
+  },
+
+  /** Memory store — what Vellum has learned about your projects. */
+  memory: {
+    list: (): Promise<MemoryIndex> => ipcRenderer.invoke(IPC.Memory.List),
+    get: (id: string): Promise<MemoryEntry | null> =>
+      ipcRenderer.invoke(IPC.Memory.Get, id),
+    save: (entry: Omit<MemoryEntry, 'createdAt' | 'updatedAt'>): Promise<MemoryEntry> =>
+      ipcRenderer.invoke(IPC.Memory.Save, entry),
+    delete: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Memory.Delete, id),
+    onChanged: (cb: (idx: MemoryIndex) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, idx: MemoryIndex): void =>
+        cb(idx);
+      ipcRenderer.on(IPC.Memory.Changed, handler);
+      return () => ipcRenderer.off(IPC.Memory.Changed, handler);
+    }
+  },
+
+  /** Path-scoped rules. */
+  rules: {
+    list: (): Promise<RuleEntry[]> => ipcRenderer.invoke(IPC.Rules.List),
+    get: (id: string): Promise<RuleEntry | null> =>
+      ipcRenderer.invoke(IPC.Rules.Get, id),
+    save: (rule: Omit<RuleEntry, 'updatedAt' | 'active'>): Promise<RuleEntry> =>
+      ipcRenderer.invoke(IPC.Rules.Save, rule),
+    delete: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Rules.Delete, id),
+    onChanged: (cb: (rules: RuleEntry[]) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, rules: RuleEntry[]): void =>
+        cb(rules);
+      ipcRenderer.on(IPC.Rules.Changed, handler);
+      return () => ipcRenderer.off(IPC.Rules.Changed, handler);
+    }
+  },
+
+  /** Hooks — event-driven automation registry. */
+  hooks: {
+    list: (): Promise<HookConfig[]> => ipcRenderer.invoke(IPC.Hooks.List),
+    get: (id: string): Promise<HookConfig | null> =>
+      ipcRenderer.invoke(IPC.Hooks.Get, id),
+    save: (hook: Omit<HookConfig, 'id'> & { id?: string }): Promise<HookConfig> =>
+      ipcRenderer.invoke(IPC.Hooks.Save, hook),
+    delete: (id: string): Promise<void> => ipcRenderer.invoke(IPC.Hooks.Delete, id),
+    dryRun: (
+      id: string,
+      samplePayload: Record<string, unknown>
+    ): Promise<HookExecutionResult> =>
+      ipcRenderer.invoke(IPC.Hooks.DryRun, id, samplePayload),
+    onChanged: (cb: (hooks: HookConfig[]) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, hooks: HookConfig[]): void =>
+        cb(hooks);
+      ipcRenderer.on(IPC.Hooks.Changed, handler);
+      return () => ipcRenderer.off(IPC.Hooks.Changed, handler);
+    },
+    onFired: (
+      cb: (event: { event: HookEvent; result: HookExecutionResult; hookName: string }) => void
+    ): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        payload: { event: HookEvent; result: HookExecutionResult; hookName: string }
+      ): void => cb(payload);
+      ipcRenderer.on(IPC.Hooks.Fired, handler);
+      return () => ipcRenderer.off(IPC.Hooks.Fired, handler);
+    }
+  },
+
+  /**
+   * Diagnostics bridge — renderer subscribes to Request broadcasts and
+   * invokes Response to send Monaco markers back to main.
+   */
+  diagnostics: {
+    /** Subscribe to incoming diagnostics requests. Returns unsubscribe fn. */
+    onRequest: (cb: (req: DiagnosticsRequestPayload) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        req: DiagnosticsRequestPayload
+      ): void => cb(req);
+      ipcRenderer.on(IPC.Diagnostics.Request, handler);
+      return () => ipcRenderer.off(IPC.Diagnostics.Request, handler);
+    },
+    /** Respond to a diagnostics request with the collected markers. */
+    respond: (payload: DiagnosticsResponsePayload): Promise<void> =>
+      ipcRenderer.invoke(IPC.Diagnostics.Response, payload)
+  },
+
+  /** CLAUDE.md cascade — Inspector debug surface. */
+  claudemd: {
+    getLoaded: (): Promise<ClaudeMdLoaded> =>
+      ipcRenderer.invoke(IPC.ClaudeMd.GetLoaded),
+    onChanged: (cb: (loaded: ClaudeMdLoaded) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, loaded: ClaudeMdLoaded): void =>
+        cb(loaded);
+      ipcRenderer.on(IPC.ClaudeMd.Changed, handler);
+      return () => ipcRenderer.off(IPC.ClaudeMd.Changed, handler);
+    }
+  },
+
+  /**
+   * Git status — file tree decoration polling.
+   * getStatus returns the latest cached GitStatusSummary (or null if not in a repo).
+   * onStatusUpdate fires every ~5 s when the workspace changes.
+   */
+  git: {
+    getStatus: (): Promise<GitStatusSummary | null> =>
+      ipcRenderer.invoke(IPC.Git.Status),
+    onStatusUpdate: (cb: (summary: GitStatusSummary | null) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        summary: GitStatusSummary | null
+      ): void => cb(summary);
+      ipcRenderer.on(IPC.Git.StatusUpdate, handler);
+      return () => ipcRenderer.off(IPC.Git.StatusUpdate, handler);
+    },
+    /** Single-line inline blame. Returns null when path is not in a git repo. */
+    blameLine: (filePath: string, line: number): Promise<BlameLineResult | null> =>
+      ipcRenderer.invoke(IPC.Git.BlameLine, filePath, line)
+  },
+
+  /**
+   * LSP bridge — tsserver-backed language intelligence routed through main.
+   * All methods return empty arrays / null on error so the renderer degrades
+   * gracefully when tsserver is unavailable.
+   */
+  lsp: {
+    definition: (filePath: string, line: number, col: number): Promise<LspLocation[]> =>
+      ipcRenderer.invoke(IPC.Lsp.Definition, filePath, line, col),
+    references: (filePath: string, line: number, col: number): Promise<LspLocation[]> =>
+      ipcRenderer.invoke(IPC.Lsp.References, filePath, line, col),
+    hover: (filePath: string, line: number, col: number): Promise<LspHover | null> =>
+      ipcRenderer.invoke(IPC.Lsp.Hover, filePath, line, col),
+    rename: (
+      filePath: string,
+      line: number,
+      col: number,
+      newName: string
+    ): Promise<LspRenameLocation[]> =>
+      ipcRenderer.invoke(IPC.Lsp.Rename, filePath, line, col, newName),
+    workspaceSymbol: (query: string): Promise<LspWorkspaceSymbol[]> =>
+      ipcRenderer.invoke(IPC.Lsp.WorkspaceSymbol, query),
+    navTree: (filePath: string): Promise<LspNavTreeNode | null> =>
+      ipcRenderer.invoke(IPC.Lsp.NavTree, filePath),
+    /**
+     * Subscribe to missing-server hints pushed from main.  Returns an
+     * unsubscribe function.  The callback fires at most once per extension
+     * per session (main tombstones the hint after the first emission).
+     */
+    onMissingServer: (cb: (hint: LspMissingServerHint) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, hint: LspMissingServerHint): void => cb(hint);
+      ipcRenderer.on(IPC.Lsp.MissingServer, handler);
+      return () => ipcRenderer.removeListener(IPC.Lsp.MissingServer, handler);
+    }
+  },
+
+  /**
+   * Chat sessions — SQLite-backed multi-session persistence.
+   */
+  chatSessions: {
+    list: (workspaceId: string | null): Promise<ChatSession[]> =>
+      ipcRenderer.invoke(IPC.ChatSessions.List, workspaceId),
+    create: (workspaceId: string): Promise<ChatSession | null> =>
+      ipcRenderer.invoke(IPC.ChatSessions.Create, workspaceId),
+    switch: (chatId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.ChatSessions.Switch, chatId),
+    delete: (chatId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.ChatSessions.Delete, chatId),
+    rename: (chatId: string, title: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.ChatSessions.Rename, chatId, title),
+    setArchived: (chatId: string, archived: boolean): Promise<void> =>
+      ipcRenderer.invoke(IPC.ChatSessions.SetArchived, chatId, archived),
+    generateTitle: (chatId: string): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.ChatSessions.GenerateTitle, chatId),
+    exportMarkdown: (chatId: string): Promise<string> =>
+      ipcRenderer.invoke(IPC.ChatSessions.ExportMarkdown, chatId),
+    getHistory: (chatId: string): Promise<HistoryTurn[]> =>
+      ipcRenderer.invoke(IPC.ChatSessions.GetHistory, chatId),
+    getLastActive: (): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.ChatSessions.GetLastActive),
+    onChanged: (cb: (session: ChatSession) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, session: ChatSession): void =>
+        cb(session);
+      ipcRenderer.on(IPC.ChatSessions.Changed, handler);
+      return () => ipcRenderer.off(IPC.ChatSessions.Changed, handler);
+    },
+    onRemoved: (cb: (chatId: string) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, chatId: string): void => cb(chatId);
+      ipcRenderer.on(IPC.ChatSessions.Removed, handler);
+      return () => ipcRenderer.off(IPC.ChatSessions.Removed, handler);
+    }
+  },
+
+  /**
+   * Snippets — user + workspace-level VSCode-compat snippet library.
+   */
+  snippets: {
+    list: (): Promise<SnippetEntry[]> =>
+      ipcRenderer.invoke(IPC.Snippets.List),
+    save: (entry: SnippetEntry): Promise<void> =>
+      ipcRenderer.invoke(IPC.Snippets.Save, entry),
+    delete: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Snippets.Delete, id),
+    onChanged: (cb: (entries: SnippetEntry[]) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, entries: SnippetEntry[]): void =>
+        cb(entries);
+      ipcRenderer.on(IPC.Snippets.Changed, handler);
+      return () => ipcRenderer.off(IPC.Snippets.Changed, handler);
+    }
+  },
+
+  /**
+   * Semantic index — embedding-backed code search pipeline.
+   */
+  index: {
+    getStatus: (): Promise<IndexStatus> =>
+      ipcRenderer.invoke(IPC.Index.Status),
+    reindex: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Index.Reindex),
+    cancel: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Index.Cancel),
+    getSettings: (): Promise<EmbedderConfig> =>
+      ipcRenderer.invoke(IPC.Index.GetSettings),
+    setSettings: (config: EmbedderConfig): Promise<void> =>
+      ipcRenderer.invoke(IPC.Index.SetSettings, config),
+    onProgress: (cb: (progress: IndexProgress) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, progress: IndexProgress): void =>
+        cb(progress);
+      ipcRenderer.on(IPC.Index.Progress, handler);
+      return () => ipcRenderer.off(IPC.Index.Progress, handler);
+    },
+    onError: (cb: (message: string) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, message: string): void =>
+        cb(message);
+      ipcRenderer.on(IPC.Index.Error, handler);
+      return () => ipcRenderer.off(IPC.Index.Error, handler);
+    }
+  },
+
+  /**
+   * MCP server management — configure, start, stop, and monitor
+   * Model Context Protocol servers wired into the agent.
+   */
+  mcp: {
+    listServers: (): Promise<MCPServerConfig[]> =>
+      ipcRenderer.invoke(IPC.Mcp.ListServers),
+    saveServer: (config: MCPServerConfig): Promise<void> =>
+      ipcRenderer.invoke(IPC.Mcp.SaveServer, config),
+    deleteServer: (name: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Mcp.DeleteServer, name),
+    start: (name: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Mcp.StartServer, name),
+    stop: (name: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Mcp.StopServer, name),
+    restart: (name: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Mcp.RestartServer, name),
+    onStatusUpdate: (cb: (status: MCPServerStatus) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        status: MCPServerStatus
+      ): void => cb(status);
+      ipcRenderer.on(IPC.Mcp.StatusUpdate, handler);
+      return () => ipcRenderer.off(IPC.Mcp.StatusUpdate, handler);
+    }
+  },
+
+  /**
+   * Subagent dispatch — Phase 14D.
+   * list returns a point-in-time snapshot; onUpdate subscribes to real-time
+   * state changes broadcast by main after every status transition.
+   */
+  subagents: {
+    list: (): Promise<SubagentSummary[]> =>
+      ipcRenderer.invoke(IPC.Subagents.List),
+    abort: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Subagents.Abort, id),
+    onUpdate: (cb: (summaries: SubagentSummary[]) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        summaries: SubagentSummary[]
+      ): void => cb(summaries);
+      ipcRenderer.on(IPC.Subagents.Update, handler);
+      return () => ipcRenderer.off(IPC.Subagents.Update, handler);
+    },
+    onEvent: (
+      cb: (payload: { subagentId: string; event: AgentEvent }) => void
+    ): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        payload: { subagentId: string; event: AgentEvent }
+      ): void => cb(payload);
+      ipcRenderer.on(IPC.Subagents.Event, handler);
+      return () => ipcRenderer.off(IPC.Subagents.Event, handler);
+    }
+  },
+
+  /**
+   * Project DNA — workspace structural fingerprint (Phase 15C).
+   * get returns cached DNA or null; run kicks off a fresh scan;
+   * save persists user edits; onChanged subscribes to scan/save broadcasts.
+   */
+  dna: {
+    get: (): Promise<ProjectDNA | null> =>
+      ipcRenderer.invoke(IPC.DNA.Get),
+    run: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.DNA.Run),
+    save: (dna: ProjectDNA): Promise<void> =>
+      ipcRenderer.invoke(IPC.DNA.Save, dna),
+    onChanged: (cb: (dna: ProjectDNA) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, dna: ProjectDNA): void =>
+        cb(dna);
+      ipcRenderer.on(IPC.DNA.Changed, handler);
+      return () => ipcRenderer.off(IPC.DNA.Changed, handler);
+    }
+  },
+
+  /**
+   * Skill engine — Phase 16A.
+   * list/get/save/delete/execute are invoke; onChanged subscribes to
+   * file-watcher broadcasts emitted by SkillLoader.
+   */
+  skills: {
+    list: (): Promise<SkillSummary[]> =>
+      ipcRenderer.invoke(IPC.Skills.List),
+    get: (id: string): Promise<SkillEntry | null> =>
+      ipcRenderer.invoke(IPC.Skills.Get, id),
+    save: (id: string, frontmatter: SkillFrontmatter, body: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Skills.Save, id, frontmatter, body),
+    delete: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Skills.Delete, id),
+    execute: (skillId: string, args: Record<string, string>): Promise<string> =>
+      ipcRenderer.invoke(IPC.Skills.Execute, skillId, args),
+    onChanged: (cb: (summaries: SkillSummary[]) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, summaries: SkillSummary[]): void =>
+        cb(summaries);
+      ipcRenderer.on(IPC.Skills.Changed, handler);
+      return () => ipcRenderer.off(IPC.Skills.Changed, handler);
+    }
+  },
+
+  /**
+   * Tab autocomplete engine — Phase 17A.
+   * complete calls the engine with a fill-in-the-middle request;
+   * getConfig/setConfig persist user preferences across sessions.
+   */
+  tab: {
+    complete: (req: TabRequest): Promise<TabResponse | null> =>
+      ipcRenderer.invoke(IPC.Tab.Complete, req),
+    getConfig: (): Promise<TabConfig> =>
+      ipcRenderer.invoke(IPC.Tab.GetConfig),
+    setConfig: (config: TabConfig): Promise<void> =>
+      ipcRenderer.invoke(IPC.Tab.SetConfig, config)
+  },
+
+  /**
+   * Inline AI — Phase 18 (Cmd+K selection editing).
+   * edit sends a selection + instruction and returns the replacement text.
+   */
+  inlineAI: {
+    edit: (req: InlineEditRequest): Promise<InlineEditResponse> =>
+      ipcRenderer.invoke(IPC.InlineAI.Edit, req)
+  },
+
+  /**
+   * Composer — multi-file structured agent edits (Phase 19).
+   * onRequest subscribes to plan broadcasts; respond ships the user's
+   * decision back to main to resolve the pending tool promise.
+   */
+  composer: {
+    /** Subscribe to incoming composer plan requests. Returns unsubscribe fn. */
+    onRequest: (cb: (payload: ComposerRequestPayload) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        payload: ComposerRequestPayload
+      ): void => cb(payload);
+      ipcRenderer.on(IPC.Composer.Request, handler);
+      return () => ipcRenderer.off(IPC.Composer.Request, handler);
+    },
+    /** Send the user's decision back to main; resolves the tool's pending promise. */
+    respond: (payload: ComposerResponsePayload): Promise<void> =>
+      ipcRenderer.invoke(IPC.Composer.Response, payload)
+  },
+
+  /**
+   * Background task manager — Phase 20B.
+   * Renderer lists tasks, dispatches new ones, aborts or merges them;
+   * main broadcasts state snapshots and streamed output lines.
+   */
+  background: {
+    /** invoke(): BackgroundTaskSummary[] */
+    list: (): Promise<BackgroundTaskSummary[]> =>
+      ipcRenderer.invoke(IPC.Background.List),
+    /** invoke(req): BackgroundTaskSummary — creates and queues a new task. */
+    dispatch: (req: BackgroundDispatchRequest): Promise<BackgroundTaskSummary> =>
+      ipcRenderer.invoke(IPC.Background.Dispatch, req),
+    /** invoke(id): void */
+    abort: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Background.Abort, id),
+    /** invoke(id): void — merge worktree branch into the current branch. */
+    merge: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Background.Merge, id),
+    /** Subscribe to task-list snapshot broadcasts. Returns unsubscribe fn. */
+    onUpdate: (cb: (tasks: BackgroundTaskSummary[]) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        tasks: BackgroundTaskSummary[]
+      ): void => cb(tasks);
+      ipcRenderer.on(IPC.Background.Update, handler);
+      return () => ipcRenderer.off(IPC.Background.Update, handler);
+    },
+    /** Subscribe to per-task output line broadcasts. Returns unsubscribe fn. */
+    onOutput: (cb: (payload: { id: string; line: string }) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        payload: { id: string; line: string }
+      ): void => cb(payload);
+      ipcRenderer.on(IPC.Background.Output, handler);
+      return () => ipcRenderer.off(IPC.Background.Output, handler);
+    }
+  },
+
+  /**
+   * Debate mode — Phase 21B.
+   * run kicks off a multi-participant debate and returns the full DebateResult;
+   * onRound subscribes to live round broadcasts emitted during the debate.
+   */
+  debate: {
+    run: (config: DebateConfig): Promise<DebateResult> =>
+      ipcRenderer.invoke(IPC.Debate.Run, config),
+    onRound: (cb: (round: DebateRound) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, round: DebateRound): void => cb(round);
+      ipcRenderer.on(IPC.Debate.Round, handler);
+      return () => ipcRenderer.off(IPC.Debate.Round, handler);
+    }
+  },
+
+  /**
+   * Consensus prompting — Phase 21B.
+   * run spawns N parallel calls and returns the voted result.
+   */
+  consensus: {
+    run: (
+      prompt: string,
+      threadCount?: number,
+      providerOverrides?: ProviderId[]
+    ): Promise<ConsensusResult> =>
+      ipcRenderer.invoke(IPC.Consensus.Run, prompt, threadCount, providerOverrides)
+  },
+
+  /**
+   * Snapshot store — per-turn workspace state for temporal rewind (Phase 22A).
+   * list/get/capture/restore/compare are invoke.
+   */
+  snapshots: {
+    list: (chatId: string): Promise<SnapshotSummary[]> =>
+      ipcRenderer.invoke(IPC.Snapshots.List, chatId),
+    get: (id: string): Promise<SnapshotSummary | null> =>
+      ipcRenderer.invoke(IPC.Snapshots.Get, id),
+    capture: (chatId: string): Promise<SnapshotSummary> =>
+      ipcRenderer.invoke(IPC.Snapshots.Capture, chatId),
+    restore: (snapshotId: string): Promise<{ restored: number; deleted: number }> =>
+      ipcRenderer.invoke(IPC.Snapshots.Restore, snapshotId),
+    compare: (snapshotIdA: string, snapshotIdB: string): Promise<FileChangeSummary[]> =>
+      ipcRenderer.invoke(IPC.Snapshots.Compare, snapshotIdA, snapshotIdB)
+  },
+
+  /**
+   * Dependency graph — import-based codebase map (Phase 23A).
+   * get returns the current graph (or null); build forces a full rebuild;
+   * onUpdated subscribes to incremental-update broadcasts.
+   */
+  graph: {
+    /** invoke(): DependencyGraph | null */
+    get: (): Promise<DependencyGraph | null> =>
+      ipcRenderer.invoke(IPC.Graph.Get),
+    /** invoke(): void — force a full rebuild */
+    build: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Graph.Build),
+    /** Subscribe to graph update broadcasts. Returns unsubscribe fn. */
+    onUpdated: (cb: (graph: DependencyGraph | null) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        graph: DependencyGraph | null
+      ): void => cb(graph);
+      ipcRenderer.on(IPC.Graph.Updated, handler);
+      return () => ipcRenderer.off(IPC.Graph.Updated, handler);
+    }
+  },
+
+  /**
+   * Coverage — per-file coverage data for the editor heatmap (Phase 23B).
+   */
+  coverage: {
+    /** invoke(filePath: string): FileCoverage | null */
+    getFileCoverage: (filePath: string): Promise<FileCoverage | null> =>
+      ipcRenderer.invoke(IPC.Coverage.GetFileCoverage, filePath)
+  },
+
+  /**
+   * Staged verification — Phase 24A.
+   * run kicks off all enabled stages; cancel aborts in-flight;
+   * getConfig/setConfig persist per user; onStageUpdate streams live progress.
+   */
+  verify: {
+    /** invoke(filePathContext?: string[]): VerifyResult[] */
+    run: (filePathContext?: string[]): Promise<VerifyResult[]> =>
+      ipcRenderer.invoke(IPC.Verify.Run, filePathContext),
+    /** invoke(): void — abort the in-flight verification run. */
+    cancel: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Verify.Cancel),
+    /** invoke(): VerifyConfig */
+    getConfig: (): Promise<VerifyConfig> =>
+      ipcRenderer.invoke(IPC.Verify.GetConfig),
+    /** invoke(config: VerifyConfig): void */
+    setConfig: (config: VerifyConfig): Promise<void> =>
+      ipcRenderer.invoke(IPC.Verify.SetConfig, config),
+    /** Subscribe to per-stage progress broadcasts. Returns unsubscribe fn. */
+    onStageUpdate: (cb: (result: VerifyResult) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, result: VerifyResult): void => cb(result);
+      ipcRenderer.on(IPC.Verify.StageUpdate, handler);
+      return () => ipcRenderer.off(IPC.Verify.StageUpdate, handler);
+    },
+    /** Subscribe to pre-commit checklist broadcasts (Phase 24B). Returns unsubscribe fn. */
+    onPreCommitChecklist: (cb: (payload: PreCommitChecklistPayload) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        payload: PreCommitChecklistPayload
+      ): void => cb(payload);
+      ipcRenderer.on(IPC.Verify.PreCommitChecklist, handler);
+      return () => ipcRenderer.off(IPC.Verify.PreCommitChecklist, handler);
+    },
+    /** Invoke the pre-commit checklist response channel. */
+    respondPreCommit: (response: PreCommitChecklistResponse): Promise<void> =>
+      ipcRenderer.invoke(IPC.Verify.PreCommitResponse, response)
+  },
+
+  /**
+   * Build watcher — subscribes to error-detection broadcasts from monitored
+   * dev-server / test-runner sessions. Phase 24B.
+   */
+  watcher: {
+    /** Subscribe to build-error broadcasts. Returns unsubscribe fn. */
+    onErrorDetected: (cb: (event: WatcherErrorEvent) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        event: WatcherErrorEvent
+      ): void => cb(event);
+      ipcRenderer.on(IPC.Watcher.ErrorDetected, handler);
+      return () => ipcRenderer.off(IPC.Watcher.ErrorDetected, handler);
+    }
+  },
+
+  /**
+   * Audit trail — Phase 25B.
+   * exportSession returns the markdown audit for a session;
+   * saveAs opens a native save dialog and writes the file to disk.
+   */
+  audit: {
+    /** invoke(sessionId?: string): string — markdown audit. */
+    exportSession: (sessionId?: string): Promise<string> =>
+      ipcRenderer.invoke(IPC.Audit.ExportSession, sessionId),
+    /** invoke(sessionId?: string): { saved: boolean; filePath?: string } */
+    saveAs: (sessionId?: string): Promise<{ saved: boolean; filePath?: string }> =>
+      ipcRenderer.invoke(IPC.Audit.SaveAs, sessionId)
+  },
+
+  /**
+   * Architecture rules engine — Phase 25A.
+   * getConfig / setConfig persist .vellum/architecture.yaml;
+   * validate runs rules against the workspace or specific paths;
+   * onChanged subscribes to file-watcher broadcasts.
+   */
+  architecture: {
+    getConfig: (): Promise<ArchitectureConfig> =>
+      ipcRenderer.invoke(IPC.Architecture.GetConfig),
+    setConfig: (config: ArchitectureConfig): Promise<void> =>
+      ipcRenderer.invoke(IPC.Architecture.SetConfig, config),
+    validate: (paths?: string[]): Promise<ArchRuleViolation[]> =>
+      ipcRenderer.invoke(IPC.Architecture.Validate, paths),
+    onChanged: (cb: (config: ArchitectureConfig) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, config: ArchitectureConfig): void =>
+        cb(config);
+      ipcRenderer.on(IPC.Architecture.Changed, handler);
+      return () => ipcRenderer.off(IPC.Architecture.Changed, handler);
+    }
+  },
+
+  /**
+   * Recipes — multi-step agent workflow store (Phase 27A).
+   */
+  recipes: {
+    list: (): Promise<Recipe[]> =>
+      ipcRenderer.invoke(IPC.Recipes.List),
+    get: (id: string): Promise<Recipe | null> =>
+      ipcRenderer.invoke(IPC.Recipes.Get, id),
+    save: (recipe: Omit<Recipe, 'createdAt' | 'updatedAt'>): Promise<Recipe> =>
+      ipcRenderer.invoke(IPC.Recipes.Save, recipe),
+    delete: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Recipes.Delete, id),
+    onChanged: (cb: (recipes: Recipe[]) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, recipes: Recipe[]): void => cb(recipes);
+      ipcRenderer.on(IPC.Recipes.Changed, handler);
+      return () => ipcRenderer.off(IPC.Recipes.Changed, handler);
+    }
+  },
+
+  /**
+   * Voice mode — Whisper transcription (Phase 28A).
+   * transcribe ships a base64-encoded audio blob to main, which calls OpenAI Whisper.
+   */
+  voice: {
+    transcribe: (audioBase64: string, format: 'webm' | 'mp3' | 'wav'): Promise<string> =>
+      ipcRenderer.invoke(IPC.Voice.Transcribe, { audioBase64, format })
+  },
+
+  /**
+   * Auto-updater — electron-updater bridge.
+   * check/download/installNow/getState are invoke;
+   * onStateChanged subscribes to main → renderer broadcast.
+   */
+  updater: {
+    /** invoke(): UpdateState — triggers an update check. */
+    check: (): Promise<UpdateState> =>
+      ipcRenderer.invoke(IPC.Updater.Check),
+    /** invoke(): UpdateState — starts downloading the available update. */
+    download: (): Promise<UpdateState> =>
+      ipcRenderer.invoke(IPC.Updater.Download),
+    /** invoke(): void — quits and installs the downloaded update. */
+    installNow: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Updater.InstallNow),
+    /** invoke(): UpdateState — returns the current updater state. */
+    getState: (): Promise<UpdateState> =>
+      ipcRenderer.invoke(IPC.Updater.GetState),
+    /** Subscribe to updater state change broadcasts. Returns unsubscribe fn. */
+    onStateChanged: (cb: (state: UpdateState) => void): (() => void) => {
+      const listener = (_e: unknown, state: UpdateState): void => cb(state);
+      ipcRenderer.on(IPC.Updater.StateChanged, listener);
+      return () => ipcRenderer.off(IPC.Updater.StateChanged, listener);
+    }
+  },
+
+  /**
+   * Custom protocol — vellum:// deep link activation events.
+   * onDeepLink subscribes to parsed deep link broadcasts from main.
+   * Returns an unsubscribe function.
+   */
+  protocol: {
+    onDeepLink: (cb: (link: DeepLink) => void): (() => void) => {
+      const listener = (_e: unknown, link: DeepLink): void => cb(link);
+      ipcRenderer.on(IPC.Protocol.DeepLink, listener);
+      return () => ipcRenderer.off(IPC.Protocol.DeepLink, listener);
+    }
+  },
+
+  /**
+   * PR sidebar — GitHub CLI queries for Worker A (Phase 26B).
+   * All methods invoke main-side handlers backed by GhService.
+   */
+  pr: {
+    /** invoke(): boolean — true if gh CLI is installed. */
+    available: (): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.Pr.Available),
+    /** invoke(opts?): GhPR[] — list pull requests. */
+    list: (opts?: { state?: 'open' | 'closed' | 'all'; limit?: number }): Promise<GhPR[]> =>
+      ipcRenderer.invoke(IPC.Pr.List, opts),
+    /** invoke(numberOrUrl): GhPR — view a single PR with full details. */
+    view: (numberOrUrl: number | string): Promise<GhPR> =>
+      ipcRenderer.invoke(IPC.Pr.View, numberOrUrl),
+    /** invoke(number): string — unified diff text for the PR. */
+    diff: (number: number): Promise<string> =>
+      ipcRenderer.invoke(IPC.Pr.Diff, number),
+    /** invoke(number): object[] — CI checks for the PR. */
+    checks: (number: number): Promise<{ name: string; status: string; conclusion: string }[]> =>
+      ipcRenderer.invoke(IPC.Pr.Checks, number),
+    /** invoke(prNumber, path, line, body): post an inline review comment. */
+    comment: (prNumber: number, path: string, line: number, body: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Pr.Comment, prNumber, path, line, body)
+  },
+
+  /**
+   * Crash reporting — local-first JSONL log with optional remote stub.
+   * record/list/clear/send are invoke; onReported subscribes to main broadcasts.
+   */
+  crash: {
+    record: (report: Omit<CrashReport, 'id' | 'ts'>): Promise<CrashReport> =>
+      ipcRenderer.invoke(IPC.Crash.Record, report),
+    list: (): Promise<CrashReport[]> =>
+      ipcRenderer.invoke(IPC.Crash.List),
+    clear: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Crash.Clear),
+    send: (payload: { report: CrashReport; endpoint: string }): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC.Crash.Send, payload),
+    onReported: (cb: (r: CrashReport) => void): (() => void) => {
+      const listener = (_e: unknown, r: CrashReport): void => cb(r);
+      ipcRenderer.on(IPC.Crash.Reported, listener);
+      return () => ipcRenderer.off(IPC.Crash.Reported, listener);
+    },
+  },
+
+  /**
+   * License validation + tier management.
+   * getStatus / activate / deactivate are invoke;
+   * onStatusChanged subscribes to tier-change broadcasts from main.
+   */
+  license: {
+    /** invoke(): LicenseStatus */
+    getStatus: (): Promise<LicenseStatus> =>
+      ipcRenderer.invoke(IPC.License.GetStatus),
+    /** invoke(token): { ok: true; payload } | { ok: false; error } */
+    activate: (token: string): Promise<{ ok: true; payload: LicensePayload } | { ok: false; error: string }> =>
+      ipcRenderer.invoke(IPC.License.Activate, token),
+    /** invoke(): LicenseStatus */
+    deactivate: (): Promise<LicenseStatus> =>
+      ipcRenderer.invoke(IPC.License.Deactivate),
+    /** Subscribe to tier-change broadcasts. Returns unsubscribe fn. */
+    onStatusChanged: (cb: (status: LicenseStatus) => void): (() => void) => {
+      const listener = (_e: unknown, s: LicenseStatus): void => cb(s);
+      ipcRenderer.on(IPC.License.StatusChanged, listener);
+      return () => ipcRenderer.off(IPC.License.StatusChanged, listener);
+    }
+  },
+
+  /**
+   * Permission modes — controls how aggressively the agent auto-approves tool calls.
+   * getMode / setMode are invoke; onModeChanged subscribes to main → renderer broadcasts.
+   */
+  permissions: {
+    /** invoke(): PermissionMode — returns the current permission mode. */
+    getMode: (): Promise<PermissionMode> =>
+      ipcRenderer.invoke(IPC.Permissions.GetMode),
+    /** invoke(mode): void — updates the active permission mode. */
+    setMode: (mode: PermissionMode): Promise<void> =>
+      ipcRenderer.invoke(IPC.Permissions.SetMode, mode),
+    /** Subscribe to mode-change broadcasts. Returns unsubscribe fn. */
+    onModeChanged: (cb: (mode: PermissionMode) => void): (() => void) => {
+      const listener = (_e: unknown, mode: PermissionMode): void => cb(mode);
+      ipcRenderer.on(IPC.Permissions.ModeChanged, listener);
+      return () => ipcRenderer.off(IPC.Permissions.ModeChanged, listener);
+    }
+  },
+
+  /**
+   * Permission rules — fine-grained allow/deny overrides for tool invocations.
+   * getAll / saveGlobal / saveWorkspace are invoke; onChanged subscribes to
+   * broadcasts emitted after every save.
+   */
+  permissionRules: {
+    /** invoke(): PermissionRuleSet — returns both global and workspace rule lists. */
+    getAll: (): Promise<PermissionRuleSet> =>
+      ipcRenderer.invoke(IPC.PermissionRules.GetAll),
+    /** invoke(rules): void — persist global-scoped rules. */
+    saveGlobal: (rules: Array<Omit<PermissionRule, 'source'>>): Promise<void> =>
+      ipcRenderer.invoke(IPC.PermissionRules.SaveGlobal, rules),
+    /** invoke(rules): void — persist workspace-scoped rules. */
+    saveWorkspace: (rules: Array<Omit<PermissionRule, 'source'>>): Promise<void> =>
+      ipcRenderer.invoke(IPC.PermissionRules.SaveWorkspace, rules),
+    /** Subscribe to rule-set change broadcasts. Returns unsubscribe fn. */
+    onChanged: (cb: (ruleSet: PermissionRuleSet) => void): (() => void) => {
+      const listener = (_e: unknown, ruleSet: PermissionRuleSet): void => cb(ruleSet);
+      ipcRenderer.on(IPC.PermissionRules.Changed, listener);
+      return () => ipcRenderer.off(IPC.PermissionRules.Changed, listener);
+    }
+  },
+
+  /**
+   * Privacy — local-only egress gate, secret redaction, and test-redact preview.
+   * get/save are invoke; onChanged subscribes to main → renderer broadcasts.
+   */
+  privacy: {
+    /** invoke(): PrivacySettings */
+    get: (): Promise<PrivacySettings> =>
+      ipcRenderer.invoke(IPC.Privacy.Get),
+    /** invoke(patch): void — persist partial settings update. */
+    save: (patch: Partial<PrivacySettings>): Promise<void> =>
+      ipcRenderer.invoke(IPC.Privacy.Save, patch),
+    /** Subscribe to privacy settings change broadcasts. Returns unsubscribe fn. */
+    onChanged: (cb: (settings: PrivacySettings) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, settings: PrivacySettings): void =>
+        cb(settings);
+      ipcRenderer.on(IPC.Privacy.Changed, handler);
+      return () => ipcRenderer.off(IPC.Privacy.Changed, handler);
+    },
+    /** invoke(text): RedactionResult — preview redaction without saving. */
+    testRedact: (text: string): Promise<RedactionResult> =>
+      ipcRenderer.invoke(IPC.Privacy.TestRedact, text)
+  },
+
+  /**
+   * LLM audit log — privacy-focused record of every outbound LLM request.
+   * Only metadata + sha256 of prompt content is stored — never prompt text.
+   */
+  llmAudit: {
+    /** invoke(opts?): AuditLLMRequest[] — most recent first. */
+    list: (opts?: { limit?: number; sinceTs?: number }): Promise<AuditLLMRequest[]> =>
+      ipcRenderer.invoke(IPC.LLMAudit.List, opts),
+    /** invoke(): void — deletes llm-audit.jsonl. */
+    clear: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.LLMAudit.Clear),
+    /** invoke(): string — full JSON export. */
+    exportJson: (): Promise<string> =>
+      ipcRenderer.invoke(IPC.LLMAudit.ExportJson),
+    /** invoke(): string — CSV export. */
+    exportCsv: (): Promise<string> =>
+      ipcRenderer.invoke(IPC.LLMAudit.ExportCsv),
+    /** Subscribe to new audit records. Returns unsubscribe fn. */
+    onRecorded: (cb: (record: AuditLLMRequest) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, record: AuditLLMRequest): void =>
+        cb(record);
+      ipcRenderer.on(IPC.LLMAudit.Recorded, handler);
+      return () => ipcRenderer.off(IPC.LLMAudit.Recorded, handler);
+    }
+  },
+
+  /**
+   * Plugin host — local plugin system (Phase 29A).
+   * list/setEnabled/uninstall/install are invoke; onChanged subscribes to
+   * state broadcasts; getThemeFiles fetches CSS paths for theme injection.
+   */
+  plugins: {
+    /** invoke(): InstalledPlugin[] */
+    list: (): Promise<InstalledPlugin[]> =>
+      ipcRenderer.invoke(IPC.Plugins.List),
+    /** invoke(id, enabled): void */
+    setEnabled: (id: string, enabled: boolean): Promise<void> =>
+      ipcRenderer.invoke(IPC.Plugins.SetEnabled, id, enabled),
+    /** invoke(id): void — removes plugin folder from disk. */
+    uninstall: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Plugins.Uninstall, id),
+    /**
+     * invoke(opts): { ok, error? }
+     *
+     * Install a plugin from one of:
+     *   - { folderPath }  — local directory on disk
+     *   - { zipPath }     — .zip archive path on disk
+     *   - { zipData }     — .zip content as ArrayBuffer (e.g. from fetch())
+     */
+    install: (
+      opts: { folderPath?: string; zipPath?: string; zipData?: ArrayBuffer }
+    ): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC.Plugins.Install, opts),
+    /** invoke(): string[] — absolute paths of enabled plugin theme CSS files. */
+    getThemeFiles: (): Promise<string[]> =>
+      ipcRenderer.invoke(IPC.Plugins.GetThemeFiles),
+    /** Subscribe to plugin list change broadcasts. Returns unsubscribe fn. */
+    onChanged: (cb: (plugins: InstalledPlugin[]) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, plugins: InstalledPlugin[]): void =>
+        cb(plugins);
+      ipcRenderer.on(IPC.Plugins.Changed, handler);
+      return () => ipcRenderer.off(IPC.Plugins.Changed, handler);
+    }
+  },
+
+  /**
+   * Plugin marketplace — remote registry browser + tarball install pipeline.
+   * fetch returns cached or fresh registry; refresh forces a re-fetch;
+   * install downloads, verifies, extracts, and registers a plugin.
+   */
+  marketplace: {
+    /** invoke(opts?: { force?: boolean }): MarketplaceRegistry */
+    fetch: (opts?: { force?: boolean }): Promise<MarketplaceRegistry> =>
+      ipcRenderer.invoke(IPC.Marketplace.Fetch, opts),
+    /** invoke(): MarketplaceRegistry — forces a fresh network fetch. */
+    refresh: (): Promise<MarketplaceRegistry> =>
+      ipcRenderer.invoke(IPC.Marketplace.Refresh),
+    /** invoke(listing): void — download, verify, extract, and register. */
+    install: (listing: MarketplaceListing): Promise<void> =>
+      ipcRenderer.invoke(IPC.Marketplace.Install, listing)
+  },
+
+  /**
+   * Org policy — enterprise fleet management (Phase 30A).
+   * get returns the resolved policy + locks; reload re-reads from disk;
+   * onChanged subscribes to main → renderer broadcasts.
+   */
+  orgPolicy: {
+    /** invoke(): ResolvedOrgPolicy */
+    get: (): Promise<ResolvedOrgPolicy> =>
+      ipcRenderer.invoke(IPC.OrgPolicy.Get),
+    /** invoke(): ResolvedOrgPolicy — re-reads from disk. */
+    reload: (): Promise<ResolvedOrgPolicy> =>
+      ipcRenderer.invoke(IPC.OrgPolicy.Reload),
+    /** Subscribe to policy change broadcasts. Returns unsubscribe fn. */
+    onChanged: (cb: (policy: ResolvedOrgPolicy) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, policy: ResolvedOrgPolicy): void =>
+        cb(policy);
+      ipcRenderer.on(IPC.OrgPolicy.Changed, handler);
+      return () => ipcRenderer.off(IPC.OrgPolicy.Changed, handler);
+    }
+  },
+
+  /**
+   * Spend limits — daily/monthly token budget caps.
+   * getStatus returns current usage + block state;
+   * setLimits persists new caps; onChanged subscribes to live updates.
+   */
+  spend: {
+    /** invoke(): SpendStatus */
+    getStatus: (): Promise<SpendStatus> =>
+      ipcRenderer.invoke(IPC.Spend.GetStatus),
+    /** invoke(patch): void — update one or more limit fields. */
+    setLimits: (patch: Partial<SpendLimits>): Promise<void> =>
+      ipcRenderer.invoke(IPC.Spend.SetLimits, patch),
+    /** Subscribe to spend status change broadcasts. Returns unsubscribe fn. */
+    onChanged: (cb: (status: SpendStatus) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, status: SpendStatus): void => cb(status);
+      ipcRenderer.on(IPC.Spend.Changed, handler);
+      return () => ipcRenderer.off(IPC.Spend.Changed, handler);
+    }
+  },
+
+  /**
+   * Security review agents — curated LLM-based workspace scanners.
+   * list returns the static agent catalogue;
+   * run dispatches an agent and returns its session id.
+   */
+  securityAgents: {
+    /** invoke(): SecurityAgentDefinition[] */
+    list: (): Promise<SecurityAgentDefinition[]> =>
+      ipcRenderer.invoke(IPC.SecurityAgents.List),
+    /** invoke(req): string — returns agentId of the dispatched session. */
+    run: (req: SecurityRunRequest): Promise<string> =>
+      ipcRenderer.invoke(IPC.SecurityAgents.Run, req),
+  },
+
+  /**
+   * Vellum Pulse — live operational dashboard snapshot.
+   * getSnapshot returns the current PulseSnapshot; onChanged subscribes to
+   * debounced main → renderer broadcasts fired whenever any feeder store updates.
+   */
+  pulse: {
+    /** invoke(): PulseSnapshot — synchronous point-in-time snapshot. */
+    getSnapshot: (): Promise<PulseSnapshot> =>
+      ipcRenderer.invoke(IPC.Pulse.GetSnapshot),
+    /** Subscribe to snapshot change broadcasts. Returns unsubscribe fn. */
+    onChanged: (cb: (snapshot: PulseSnapshot) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, snapshot: PulseSnapshot): void =>
+        cb(snapshot);
+      ipcRenderer.on(IPC.Pulse.Changed, handler);
+      return () => ipcRenderer.off(IPC.Pulse.Changed, handler);
+    },
+  },
+
+  /**
+   * Process-wide app settings (hardware acceleration, etc.). Changes apply
+   * on next app launch — main reads the file once before whenReady().
+   */
+  appSettings: {
+    get: (): Promise<AppSettings> => ipcRenderer.invoke(IPC.AppSettings.Get),
+    set: (patch: Partial<AppSettings>): Promise<AppSettings> =>
+      ipcRenderer.invoke(IPC.AppSettings.Set, patch),
+  },
+
+  /**
+   * Terminal AI — NL → shell command, stderr → explanation. Both return
+   * null when no provider is configured.
+   */
+  terminalAI: {
+    suggest: (
+      prompt: string,
+      ctx?: { cwd?: string; history?: string[] }
+    ): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.TerminalAI.Suggest, prompt, ctx),
+    explain: (
+      stderr: string,
+      ctx?: { command?: string; cwd?: string }
+    ): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.TerminalAI.Explain, stderr, ctx),
+  },
+
+  /**
+   * VSIX extension loader — themes, grammars, and snippets only.
+   * No extension host; pure data-file contributions.
+   */
+  extensions: {
+    /** invoke(): InstalledExtension[] */
+    list: (): Promise<InstalledExtension[]> =>
+      ipcRenderer.invoke(IPC.Extensions.List),
+    /** invoke({ zipPath } | { zipData }): ExtensionInstallResult */
+    install: (
+      opts: { zipPath?: string; zipData?: ArrayBuffer }
+    ): Promise<ExtensionInstallResult> =>
+      ipcRenderer.invoke(IPC.Extensions.Install, opts),
+    /** invoke(extensionId): ExtensionInstallResult — download from Open VSX. */
+    installFromMarketplace: (extensionId: string): Promise<ExtensionInstallResult> =>
+      ipcRenderer.invoke(IPC.Extensions.InstallFromMarketplace, extensionId),
+    /** invoke(id): void */
+    uninstall: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Extensions.Uninstall, id),
+    /** invoke(id, enabled): void */
+    setEnabled: (id: string, enabled: boolean): Promise<void> =>
+      ipcRenderer.invoke(IPC.Extensions.SetEnabled, id, enabled),
+    /** invoke(query): OpenVsxResult[] — search Open VSX for themes/grammars/snippets. */
+    searchMarketplace: (query: string): Promise<OpenVsxResult[]> =>
+      ipcRenderer.invoke(IPC.Extensions.SearchMarketplace, query),
+    /** invoke(): PreparedTheme[] — Monaco theme definitions for all enabled theme extensions. */
+    getThemes: (): Promise<PreparedTheme[]> =>
+      ipcRenderer.invoke(IPC.Extensions.GetThemes),
+    /** Subscribe to extension list change broadcasts. Returns unsubscribe fn. */
+    onChanged: (cb: (extensions: InstalledExtension[]) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        extensions: InstalledExtension[]
+      ): void => cb(extensions);
+      ipcRenderer.on(IPC.Extensions.Changed, handler);
+      return () => ipcRenderer.off(IPC.Extensions.Changed, handler);
+    },
+  },
+
+  /**
+   * DAP Debugger — full Debug Adapter Protocol integration.
+   */
+  debug: {
+    /** invoke(config): void — start a debug session. */
+    start: (config: LaunchConfig): Promise<void> =>
+      ipcRenderer.invoke(IPC.Debug.Start, config),
+
+    /** invoke(): void — stop the active session. */
+    stop: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Debug.Stop),
+
+    /** invoke(): void */
+    continue: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Debug.Continue),
+
+    /** invoke(): void — step over. */
+    stepOver: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Debug.StepOver),
+
+    /** invoke(): void — step into. */
+    stepIn: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Debug.StepIn),
+
+    /** invoke(): void — step out. */
+    stepOut: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Debug.StepOut),
+
+    /** invoke(): void — pause execution. */
+    pause: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Debug.Pause),
+
+    /** invoke(filePath, breakpoints[]): Breakpoint[] — set breakpoints for a file. */
+    setBreakpoints: (filePath: string, breakpoints: Breakpoint[]): Promise<Breakpoint[]> =>
+      ipcRenderer.invoke(IPC.Debug.SetBreakpoints, filePath, breakpoints),
+
+    /** invoke(): DebugThread[] */
+    getThreads: (): Promise<DebugThread[]> =>
+      ipcRenderer.invoke(IPC.Debug.GetThreads),
+
+    /** invoke(threadId): DebugFrame[] */
+    getStackTrace: (threadId: number): Promise<DebugFrame[]> =>
+      ipcRenderer.invoke(IPC.Debug.GetStackTrace, threadId),
+
+    /** invoke(frameId): DebugScope[] */
+    getScopes: (frameId: number): Promise<DebugScope[]> =>
+      ipcRenderer.invoke(IPC.Debug.GetScopes, frameId),
+
+    /** invoke(reference): DebugVariable[] */
+    getVariables: (reference: number): Promise<DebugVariable[]> =>
+      ipcRenderer.invoke(IPC.Debug.GetVariables, reference),
+
+    /** invoke(expression, frameId?): DebugVariable */
+    evaluate: (expression: string, frameId?: number): Promise<DebugVariable> =>
+      ipcRenderer.invoke(IPC.Debug.Evaluate, expression, frameId),
+
+    /** invoke(workspaceRoot): LaunchConfig[] */
+    listConfigs: (workspaceRoot: string): Promise<LaunchConfig[]> =>
+      ipcRenderer.invoke(IPC.Debug.ListConfigs, workspaceRoot),
+
+    /** invoke(workspaceRoot, config): void — save config to .vellum/debug.json. */
+    saveConfig: (workspaceRoot: string, config: LaunchConfig): Promise<void> =>
+      ipcRenderer.invoke(IPC.Debug.SaveConfig, workspaceRoot, config),
+
+    /** Subscribe to session state changes. Returns unsubscribe fn. */
+    onStateChanged: (cb: (state: DebugSessionState) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, state: DebugSessionState): void => cb(state);
+      ipcRenderer.on(IPC.Debug.StateChanged, handler);
+      return () => ipcRenderer.off(IPC.Debug.StateChanged, handler);
+    },
+
+    /** Subscribe to stopped events (breakpoint/step). Returns unsubscribe fn. */
+    onStopped: (cb: (payload: { threadId: number; reason: string; filePath?: string; line?: number }) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, payload: { threadId: number; reason: string; filePath?: string; line?: number }): void => cb(payload);
+      ipcRenderer.on(IPC.Debug.Stopped, handler);
+      return () => ipcRenderer.off(IPC.Debug.Stopped, handler);
+    },
+
+    /** Subscribe to debuggee output events. Returns unsubscribe fn. */
+    onOutput: (cb: (event: DebugOutputEvent) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, event: DebugOutputEvent): void => cb(event);
+      ipcRenderer.on(IPC.Debug.Output, handler);
+      return () => ipcRenderer.off(IPC.Debug.Output, handler);
+    },
+
+    /** Subscribe to breakpoint-changed broadcasts (verified state updates). Returns unsubscribe fn. */
+    onBreakpointChanged: (cb: (event: DebugBreakpointEvent) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, event: DebugBreakpointEvent): void => cb(event);
+      ipcRenderer.on(IPC.Debug.BreakpointChanged, handler);
+      return () => ipcRenderer.off(IPC.Debug.BreakpointChanged, handler);
+    },
+
+    /** Subscribe to adapter-missing hints (install banners). Returns unsubscribe fn. */
+    onAdapterMissing: (cb: (hint: DebugAdapterHint) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, hint: DebugAdapterHint): void => cb(hint);
+      ipcRenderer.on(IPC.Debug.AdapterMissing, handler);
+      return () => ipcRenderer.off(IPC.Debug.AdapterMissing, handler);
+    },
+  },
+  /**
+   * Hub-mode projects — CRUD for the flat Project store in
+   * userData/projects.json. list/create/rename/delete are invoke;
+   * onChanged subscribes to main → renderer broadcasts.
+   */
+  projects: {
+    /** invoke(): Project[] */
+    list: (): Promise<Project[]> =>
+      ipcRenderer.invoke(IPC.Projects.List),
+    /** invoke(name, workspaceRoot): Project */
+    create: (name: string, workspaceRoot: string | null): Promise<Project> =>
+      ipcRenderer.invoke(IPC.Projects.Create, name, workspaceRoot),
+    /** invoke(id, name): void */
+    rename: (id: string, name: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Projects.Rename, id, name),
+    /** invoke(id): void */
+    delete: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Projects.Delete, id),
+    /** Subscribe to project-list change broadcasts. Returns unsubscribe fn. */
+    onChanged: (cb: (projects: Project[]) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, projects: Project[]): void =>
+        cb(projects);
+      ipcRenderer.on(IPC.Projects.Changed, handler);
+      return () => ipcRenderer.off(IPC.Projects.Changed, handler);
+    },
+  },
+} as const;
+
+/* eslint-disable-next-line @typescript-eslint/no-unused-vars */
+type _UnusedTypes = MemoryType | DebateRound;
+
+contextBridge.exposeInMainWorld('api', api);
+
+export type VellumCodeApi = typeof api;

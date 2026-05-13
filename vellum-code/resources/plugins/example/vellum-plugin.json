@@ -1,0 +1,11 @@
+{
+  "id": "vellum-example",
+  "name": "Vellum Example",
+  "version": "1.0.0",
+  "description": "A starter plugin showing the manifest format and skill authoring.",
+  "author": "Vellum",
+  "api": "1",
+  "contributes": {
+    "skills": true
+  }
+}

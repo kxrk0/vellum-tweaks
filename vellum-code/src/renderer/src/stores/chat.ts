@@ -1,0 +1,197 @@
+import { create } from 'zustand';
+import type { AgentEvent, ModeId, ProviderId } from '../lib/types';
+import type { ContextBreakdown } from '@shared/types';
+import type { ModelMetadataMsg } from '../lib/host';
+import { reduceChatEvent } from '../lib/chat-reducer';
+
+export { shouldStartThinkingTimer } from '../lib/chat-reducer';
+
+/**
+ * Chat store — single source of truth for the rendered conversation.
+ *
+ * The shape mirrors how the agent reasons:
+ *   - turns: a flat array of "turns", each carrying user input and the
+ *     assistant response that followed (text + thinking + tool calls).
+ *   - toolCalls keyed by id so streaming partial inputs can update them.
+ *   - mode/provider/model surface as state so the picker is reactive.
+ */
+
+export type ToolStatus = 'pending' | 'running' | 'success' | 'error';
+
+export interface ToolCallView {
+  id: string;
+  name: string;
+  /** Live JSON string accumulated from input_json_delta. Parsed in finalInput. */
+  partialJson: string;
+  finalInput?: Record<string, unknown>;
+  status: ToolStatus;
+  result?: string;
+  isError?: boolean;
+  /** Wall-clock when this call first appeared (tool-use-start). Lets the card
+   *  hold its "Creating/Editing …" state briefly even when the whole tool
+   *  lifecycle lands in one render. Absent on history-replayed cards. */
+  createdAt?: number;
+}
+
+export interface AssistantTurn {
+  id: string;
+  thinking: string;
+  text: string;
+  toolCallIds: string[];
+  /** True while the model is still streaming this turn. */
+  streaming: boolean;
+  /** Reason emitted by stop event, used to drive UI state cleanup. */
+  stopReason?: string;
+  /** Wall-clock for the first thinking delta — used to render the
+   *  "Thought for Xs" badge. */
+  thinkingStartedAt?: number;
+  /** Wall-clock for when thinking visibly ended (first non-thinking
+   *  event arrived, or the turn ended). */
+  thinkingEndedAt?: number;
+  /** Error message from the host (network failure, auth, model
+   *  rejected, etc). When set, AssistantMessage renders an inline
+   *  error pill instead of the empty placeholder so the user knows
+   *  something actually went wrong. */
+  error?: string;
+  /** True if the user explicitly aborted this turn — distinguishes
+   *  "I cancelled" from "it errored out". */
+  aborted?: boolean;
+}
+
+export interface UserTurn {
+  id: string;
+  text: string;
+  /** Wall-clock timestamp for display. */
+  ts: number;
+}
+
+export type Turn =
+  | { kind: 'user'; turn: UserTurn }
+  | { kind: 'assistant'; turn: AssistantTurn };
+
+interface ChatState {
+  // Connection state
+  initialised: boolean;
+  version: string;
+  busy: boolean;
+  // Settings dump (host-driven)
+  mode: ModeId;
+  provider: ProviderId;
+  model: string;
+  configuredProviders: ProviderId[];
+  workspaceRoot: string | null;
+  /** Live model catalogue per provider — populated lazily by the
+   *  ModelPicker component when the user opens it (sends 'list-models'
+   *  to the host). Reset when a provider's API key changes. */
+  modelsByProvider: Partial<Record<ProviderId, ModelMetadataMsg[]>>;
+  // Conversation
+  turns: Turn[];
+  toolCalls: Record<string, ToolCallView>;
+  /** Currently composing input (textarea state). Lives here so we can
+   *  preserve it across re-renders cleanly. */
+  draft: string;
+  // Context engineering
+  /** Live token accounting — null until the first usage update fires. */
+  tokenUsage: ContextBreakdown | null;
+  /** Whether the ContextInspectorOverlay is shown. */
+  contextInspectorOpen: boolean;
+
+  // Mutators
+  setDraft(s: string): void;
+  setMode(m: ModeId): void;
+  setModel(provider: ProviderId, model: string): void;
+  setBusy(b: boolean): void;
+  setConfiguredProviders(p: ProviderId[]): void;
+  setWorkspaceRoot(root: string | null): void;
+  setModels(provider: ProviderId, models: ModelMetadataMsg[]): void;
+  /** Drop the cached model list for a provider so the next picker
+   *  open refetches against the (possibly new) API key. */
+  clearProviderModels(provider: ProviderId): void;
+  setInit(state: { version: string; mode: ModeId; provider: ProviderId; model: string; configuredProviders: ProviderId[]; workspaceRoot: string | null; busy: boolean }): void;
+
+  appendUserTurn(text: string): void;
+  applyAgentEvent(event: AgentEvent): void;
+  resetChat(): void;
+  /** Replace the entire turn list (and the tool-call map that backs the
+   *  rendered tool events) — used when switching into a persisted chat
+   *  session via the Hub sidebar. */
+  loadTurns(turns: Turn[], toolCalls: Record<string, ToolCallView>): void;
+  /** Drop all turns from turnIndex onward and append a fresh user turn with text. */
+  editTurnAt(turnIndex: number, text: string): void;
+  setTokenUsage(b: ContextBreakdown | null): void;
+  setContextInspectorOpen(open: boolean): void;
+  toggleContextInspector(): void;
+}
+
+export const useChat = create<ChatState>((set) => ({
+  initialised: false,
+  version: '',
+  busy: false,
+  mode: 'agent',
+  provider: 'anthropic',
+  model: 'claude-sonnet-4-6',
+  configuredProviders: [],
+  workspaceRoot: null,
+  modelsByProvider: {},
+  turns: [],
+  toolCalls: {},
+  draft: '',
+  tokenUsage: null,
+  contextInspectorOpen: false,
+
+  setDraft: (s) => set({ draft: s }),
+  setMode: (mode) => set({ mode }),
+  setModel: (provider, model) => set({ provider, model }),
+  setBusy: (busy) => set({ busy }),
+  setConfiguredProviders: (configuredProviders) => set({ configuredProviders }),
+  setWorkspaceRoot: (workspaceRoot) => set({ workspaceRoot }),
+  setModels: (provider, models) =>
+    set((s) => ({
+      modelsByProvider: { ...s.modelsByProvider, [provider]: models }
+    })),
+  clearProviderModels: (provider) =>
+    set((s) => {
+      const next = { ...s.modelsByProvider };
+      delete next[provider];
+      return { modelsByProvider: next };
+    }),
+  setInit: ({ version, mode, provider, model, configuredProviders, workspaceRoot, busy }) =>
+    set({
+      initialised: true,
+      version,
+      mode,
+      provider,
+      model,
+      configuredProviders,
+      workspaceRoot,
+      busy
+    }),
+
+  setTokenUsage: (b) => set({ tokenUsage: b }),
+  setContextInspectorOpen: (open) => set({ contextInspectorOpen: open }),
+  toggleContextInspector: () => set((s) => ({ contextInspectorOpen: !s.contextInspectorOpen })),
+
+  appendUserTurn: (text) => {
+    const id = `u-${Date.now().toString(36)}`;
+    set((s) => ({
+      turns: [...s.turns, { kind: 'user', turn: { id, text, ts: Date.now() } }]
+    }));
+  },
+
+  applyAgentEvent: (event) =>
+    set((state) => reduceChatEvent(state, event)),
+
+  resetChat: () => set({ turns: [], toolCalls: {} }),
+
+  loadTurns: (turns, toolCalls) => set({ turns, toolCalls }),
+
+  editTurnAt: (turnIndex, text) => {
+    const id = `u-${Date.now().toString(36)}`;
+    set((s) => ({
+      turns: [
+        ...s.turns.slice(0, turnIndex),
+        { kind: 'user' as const, turn: { id, text, ts: Date.now() } }
+      ]
+    }));
+  }
+}));

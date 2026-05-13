@@ -1,0 +1,1122 @@
+import type {
+  ContentBlock,
+  Message,
+  Provider,
+  StreamChunk,
+  ToolDefinition
+} from '../providers/types';
+import type { Tool, ToolContext, TerminalRunner } from '../tools/types';
+import type { ModeConfig } from './modes';
+import type { WorkspaceService } from '../workspace/service';
+import type { BrowserWindow } from 'electron';
+import type { DiffApprovalQueue } from '../diff/queue';
+import type { ComposerQueue } from '../composer/queue';
+import type { Compactor } from './compactor';
+import type { ClaudeMdLoader } from './claudemd-loader';
+import type { RulesLoader } from '../rules/loader';
+import type { MemoryStore } from '../memory/store';
+import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
+import type { ProviderId } from '@shared/types';
+import { buildSystemPrompt } from './prompts/system';
+import type { HookManager } from '../hooks/manager';
+import type { GitService } from '../git/service';
+import type { LspHost } from '../lsp/lsp-host';
+import type { ChatPersistence } from '../persistence/chat-store';
+import type { EmbeddingProvider } from '../index/embedders/types';
+import type { VectorStore } from '../index/vector-store';
+import type { SecretStore } from '../secrets';
+import type { SubagentManager } from './subagent-manager';
+import type { BackgroundManager } from '../background/manager';
+import type { MCPManager } from '../mcp/manager';
+import type { FileStateTracker } from './file-state-tracker';
+import type { DNAScanner } from '../dna/scanner';
+import type { SnapshotStore } from '../snapshots/store';
+import type { DependencyGraphStore } from '../dependency-graph/store';
+import type { ArchitectureValidator } from '../architecture/validator';
+import type { GhService } from '../gh/service';
+import type { AgentBrowser } from '../browser/agent-browser';
+import type { PermissionEngine } from '../permissions/permission-engine';
+import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
+import type { ToolCapabilityClass } from '@shared/types';
+import type { ToolCapability } from './modes';
+import { extractFirstArg } from '../permissions/tool-arg-extractor';
+import { getTool as registryGetTool } from '../tools/registry';
+import { LLMAuditLog } from '../privacy/llm-audit-log';
+import type { SpendManager } from '../spend/spend-manager';
+import { SpendLimitError } from '../spend/spend-manager';
+
+/**
+ * Agent — single-session controller.
+ *
+ *   user message
+ *      ↓
+ *   buildMessages → provider.stream
+ *      ↓
+ *   stream chunks → emit to listener (UI bridge)
+ *      ↓
+ *   on stop_reason 'tool_use' → execute tools → push tool_result → recurse
+ *   on stop_reason 'end_turn' → finalise turn, idle until next user input
+ *
+ * The state machine is intentionally loose — VSCode webview message
+ * passing already handles UI state — what matters here is making the
+ * message history grow correctly and emitting events the UI can render.
+ */
+
+export type AgentEvent =
+  | { type: 'turn-started' }
+  | { type: 'message-start' }
+  | { type: 'text-delta'; text: string }
+  | { type: 'thinking-delta'; text: string }
+  | { type: 'tool-use-start'; id: string; name: string }
+  | { type: 'tool-input-delta'; id: string; partialJson: string }
+  | { type: 'tool-use-stop'; id: string; finalInput: Record<string, unknown> }
+  | {
+      type: 'tool-execute-start';
+      id: string;
+      name: string;
+      input: Record<string, unknown>;
+    }
+  | {
+      type: 'tool-execute-end';
+      id: string;
+      name: string;
+      result: string;
+      isError: boolean;
+    }
+  | { type: 'turn-end'; stopReason: string }
+  | { type: 'error'; message: string }
+  | { type: 'aborted' };
+
+export interface AgentDeps {
+  provider: Provider;
+  apiKey: string;
+  model: string;
+  mode: ModeConfig;
+  /** Tools that are active for this mode. */
+  tools: Tool[];
+  workspace: WorkspaceService;
+  mainWindow: BrowserWindow | null;
+  /** Queue that pauses destructive tool calls for user diff approval. */
+  diffQueue: DiffApprovalQueue;
+  /** PTY terminal manager — routes execute_command through the live pane. */
+  terminal: TerminalRunner;
+  /** Context compactor — optional; absent until chat handler wires it up. */
+  compactor?: Compactor;
+  /** CLAUDE.md cascade loader — optional; absent when no workspace is open. */
+  claudemd?: ClaudeMdLoader;
+  /** Path-scoped rules engine — optional; absent until wired in chat handler. */
+  rules?: RulesLoader;
+  /** Memory store — optional; absent until wired in chat handler. */
+  memory?: MemoryStore;
+  /** Hook manager — optional; absent until wired in chat handler. */
+  hooks?: HookManager;
+  /** Diagnostics bridge — optional; fetches Monaco markers from renderer. */
+  diagnostics?: DiagnosticsBridge;
+  /** Git service — optional; absent when no workspace is open. */
+  git?: GitService;
+  /** Language-intelligence facade — routes by extension to tsserver or
+   *  any registered standard-LSP server (Pyright / gopls / rust-analyzer / …).
+   *  Optional; absent when no server is reachable. */
+  lsp?: LspHost;
+  /** SQLite-backed chat persistence — optional; absent when not wired in. */
+  chatPersistence?: ChatPersistence;
+  /** Active chat id — required when chatPersistence is set. */
+  currentChatId?: string;
+  /** Embedding provider for semantic_search / find_similar_code tools. */
+  indexEmbedder?: EmbeddingProvider;
+  /** Vector store for semantic_search / find_similar_code tools. */
+  vectorStore?: VectorStore;
+  /** Secret store — forwarded to tools that need generic key access (e.g. web_search). */
+  secrets?: SecretStore;
+  /** Subagent manager — present only when multitask mode is active. */
+  subagentManager?: SubagentManager;
+  /** Background manager — dispatches long-running agent tasks with optional worktree isolation. */
+  backgroundManager?: BackgroundManager;
+  /** MCP manager — exposes tools from connected MCP servers. */
+  mcp?: MCPManager;
+  /** File-state tracker — records read/write snapshots per session. */
+  fileStateTracker?: FileStateTracker;
+  /** DNA scanner — detects project conventions; persists to .vellum/dna.json. */
+  dnaScanner?: DNAScanner;
+  /** Composer queue — presents multi-file plan overlay before applying changes. */
+  composerQueue?: ComposerQueue;
+  /** Snapshot store — captures per-turn workspace state for temporal rewind. */
+  snapshotStore?: SnapshotStore;
+  /** Dependency graph store — import-based codebase map (Phase 23A). */
+  dependencyGraph?: DependencyGraphStore;
+  /** Architecture validator — evaluates files against .vellum/architecture.yaml rules. */
+  architectureValidator?: ArchitectureValidator;
+  /** GitHub CLI service — PR operations via the `gh` CLI (Phase 26A). */
+  gh?: GhService;
+  /** Agent browser — hidden window for selector-based DOM control (Phase 28B). */
+  agentBrowser?: AgentBrowser;
+  /** Permission engine — governs auto-approval vs. ask vs. deny for each tool call. */
+  permissionEngine?: PermissionEngine;
+  /** Tool-approval queue — gates non-edit tool calls in 'ask' / 'accept-edits' modes. */
+  toolApprovalQueue?: ToolApprovalQueue;
+  /** LLM audit log — records metadata of every outbound request for the privacy inspector. */
+  auditLog?: LLMAuditLog;
+  /** Spend manager — enforces daily/monthly token budget caps. */
+  spendManager?: SpendManager;
+}
+
+/**
+ * Cross-vendor tool-name aliases. Some hosted models (GPT-OSS, Llama
+ * variants on OpenRouter, Gemini) emit tool calls using the canonical
+ * names from whatever framework they were trained against, regardless of
+ * what we advertise in our tool list. Rather than fail with "Unknown
+ * tool", we map common aliases to our internal snake_case names.
+ *
+ * Sources covered:
+ *   - Anthropic Claude Code: Read, Write, Edit, Bash, Glob, Grep, WebFetch, WebSearch
+ *   - Cline / Roo Code: replace_in_file (already matches), browser_action
+ *   - OpenAI tool-use convention: shell, file_read, file_write
+ */
+const TOOL_ALIASES: Record<string, string> = {
+  // Anthropic Claude Code names
+  Read: 'read_file',
+  Write: 'write_to_file',
+  Edit: 'replace_in_file',
+  Bash: 'execute_command',
+  Glob: 'list_files',
+  Grep: 'search_files',
+  WebFetch: 'web_fetch_markdown',
+  WebSearch: 'web_search',
+  TodoWrite: 'save_to_memory',
+  // OpenAI / generic shell-style aliases
+  shell: 'execute_command',
+  file_read: 'read_file',
+  file_write: 'write_to_file',
+  file_edit: 'replace_in_file',
+  // Cline browser tool umbrella → our specific browser tools handled
+  // separately via direct names; keep here as a no-op anchor.
+};
+
+export class Agent {
+  private history: Message[] = [];
+  private listeners = new Set<(e: AgentEvent) => void>();
+  private currentAbort: AbortController | null = null;
+  /** Cached memory digest — invalidated after save_to_memory / forget_memory. */
+  private memoryDigest: string = '';
+  /**
+   * Recent tool-call fingerprints — last 3 (name, input) pairs in order.
+   * When the same fingerprint appears three turns in a row, executeTool
+   * short-circuits with a diagnostic result instead of actually running
+   * the tool. Cheap defense against free-tier model loops where the same
+   * `read_file({path:"foo"})` is emitted ad infinitum because the model
+   * never updates its hypothesis from prior results.
+   */
+  private recentToolCalls: string[] = [];
+
+  constructor(private deps: AgentDeps) {}
+
+  /** Subscribe to agent events. Returns unsubscribe fn. */
+  on(fn: (e: AgentEvent) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(e: AgentEvent): void {
+    for (const l of this.listeners) {
+      try {
+        l(e);
+      } catch {
+        /* listener errors don't break the loop */
+      }
+    }
+  }
+
+  /** Replace deps mid-session — used when the user changes mode or model. */
+  updateDeps(patch: Partial<AgentDeps>): void {
+    this.deps = { ...this.deps, ...patch };
+  }
+
+  abort(): void {
+    if (this.currentAbort) {
+      this.currentAbort.abort();
+      this.emit({ type: 'aborted' });
+    }
+  }
+
+  getHistory(): readonly Message[] {
+    return this.history;
+  }
+
+  /** Reset the conversation. Used when the user starts a new chat. */
+  reset(): void {
+    this.history = [];
+    this.deps.fileStateTracker?.clear();
+    this.abort();
+  }
+
+  // -------------------------------------------------------------------------
+  // Compactor surface — called by Compactor to inspect / mutate agent state.
+  // -------------------------------------------------------------------------
+
+  /** Replace the full history array. Called by Compactor after summarisation. */
+  replaceHistory(messages: Message[]): void {
+    this.history = messages;
+  }
+
+  getProviderId(): ProviderId {
+    return this.deps.provider.id;
+  }
+
+  getModelId(): string {
+    return this.deps.model;
+  }
+
+  getContextWindow(): number {
+    const meta = this.deps.provider.models.find((m) => m.id === this.deps.model);
+    return meta?.contextWindow ?? 128_000;
+  }
+
+  /** Send a user message and run the agentic loop until end_turn. */
+  async sendMessage(userText: string): Promise<void> {
+    this.history.push({ role: 'user', content: userText });
+    if (this.deps.chatPersistence && this.deps.currentChatId) {
+      this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', userText);
+    }
+    this.emit({ type: 'turn-started' });
+    const stopReason = await this.runLoop();
+    void this.deps.hooks?.fire('Stop', { stopReason });
+  }
+
+  /**
+   * Send a rich multi-block user message (text + images) and run the
+   * agentic loop. `blocks` follows the canonical ContentBlock shape from
+   * providers/types.ts — image blocks accepted by all vision-capable models.
+   */
+  async sendRichMessage(blocks: ContentBlock[]): Promise<void> {
+    this.history.push({ role: 'user', content: blocks });
+    this.emit({ type: 'turn-started' });
+    const stopReason = await this.runLoop();
+    void this.deps.hooks?.fire('Stop', { stopReason });
+  }
+
+  private async runLoop(): Promise<string> {
+    // Each iteration is one round-trip with the model. We keep going as
+    // long as the model returns stop_reason 'tool_use' — that means it
+    // wants to call tools. Once we get 'end_turn' (or an error) we exit.
+    // Hard cap at 25 iterations to avoid runaway loops on broken models.
+    const MAX_ITER = 25;
+    for (let iter = 0; iter < MAX_ITER; iter++) {
+      const stopReason = await this.singleTurn();
+
+      // Broadcast live token usage to the Inspector after every turn.
+      this.deps.compactor?.broadcastUsage();
+
+      // Auto-compact fires before the next iteration when context is full.
+      // We only compact between turns (never mid-stream) and skip if the
+      // stop reason signals we're done looping anyway.
+      if (stopReason === 'tool_use' && this.deps.compactor?.shouldAutoCompact()) {
+        try {
+          await this.deps.compactor.compact({ reason: 'auto', threshold: 0.75 });
+        } catch {
+          // Non-fatal — log but don't kill the agent loop.
+        }
+      }
+
+      if (stopReason !== 'tool_use') return stopReason;
+    }
+    this.emit({
+      type: 'error',
+      message: 'Hit max iteration limit (25). Stopping to avoid runaway loop.'
+    });
+    return 'max_iter';
+  }
+
+  private async singleTurn(): Promise<string> {
+    this.currentAbort = new AbortController();
+    // Merge mode-filtered static tools with live MCP tools each turn so
+    // newly-connected servers are available without an agent restart.
+    const mcpTools = this.deps.mcp ? this.deps.mcp.listTools().map((meta) => ({
+      capability: 'mcp-all' as const,
+      destructive: false,
+      definition: {
+        name: `mcp.${meta.serverName}.${meta.toolName}`,
+        description: meta.description ?? `MCP tool ${meta.toolName} from ${meta.serverName}`,
+        input_schema: meta.inputSchema as import('../providers/types').ToolDefinition['input_schema']
+      },
+      execute: async (input: Record<string, unknown>) =>
+        this.deps.mcp!.callTool(meta.serverName, meta.toolName, input)
+    })) : [];
+    const effectiveTools = [...this.deps.tools, ...mcpTools];
+    const toolDefs: ToolDefinition[] = effectiveTools.map((t) => t.definition);
+
+    // Lazily load the memory digest once per session; invalidated after
+    // save_to_memory / forget_memory tool calls.
+    if (this.deps.memory && !this.memoryDigest) {
+      this.memoryDigest = await this.deps.memory.getAutoLoadedDigest();
+    }
+
+    // Lazily load project DNA from .vellum/dna.json (cached by caller).
+    const workspaceRoot = this.deps.workspace.getRoot();
+    const dna = workspaceRoot && this.deps.dnaScanner
+      ? await this.deps.dnaScanner.load(workspaceRoot).catch(() => null)
+      : undefined;
+
+    let system = buildSystemPrompt({
+      mode: this.deps.mode,
+      workspaceRoot: workspaceRoot ?? undefined,
+      toolNames: toolDefs.map((t) => t.name),
+      claudemd: this.deps.claudemd?.getCached(),
+      rules: this.deps.rules?.active(),
+      memoryDigest: this.memoryDigest || undefined,
+      dna: dna ?? undefined,
+      provider: this.deps.provider.id,
+      model: this.deps.model,
+    });
+
+    // Plan mode — append hard directive so the model does not attempt to call
+    // write or shell tools even if they appear in the tool list.
+    if (this.deps.permissionEngine?.getMode() === 'plan') {
+      system += '\n\n---\nPLAN MODE ACTIVE. Do NOT use any write or shell tools (Edit, Write, Bash, MCP execute, etc.). Produce a plan describing what you would do, then await user approval to switch out of plan mode.';
+    }
+
+    // Buffers we accumulate during streaming. The assistant message is
+    // assembled from these and pushed to history once the turn completes.
+    const textParts: string[] = [];
+    const thinkingParts: string[] = [];
+    const thinkingSignature = { value: '' };
+    const toolUses: { id: string; name: string; input: Record<string, unknown> }[] = [];
+
+    // Audit log — capture turn start time before the stream starts.
+    const auditTs = Date.now();
+    let auditInputTokens: number | undefined;
+    let auditOutputTokens: number | undefined;
+
+    // Spend limit check — hard-block if daily/monthly cap exceeded.
+    if (this.deps.spendManager) {
+      try {
+        await this.deps.spendManager.assertNotBlocked();
+      } catch (err) {
+        if (err instanceof SpendLimitError) {
+          this.emit({ type: 'error', message: err.message });
+          return 'spend-limit';
+        }
+        throw err;
+      }
+    }
+
+    try {
+      const stream = this.deps.provider.stream(
+        {
+          model: this.deps.model,
+          system,
+          messages: this.history,
+          tools: toolDefs,
+          toolChoice: { type: 'auto' },
+          signal: this.currentAbort.signal
+        },
+        this.deps.apiKey
+      );
+
+      let lastStopReason = 'end_turn';
+
+      for await (const chunk of stream) {
+        // Capture token counts from the terminal message-stop chunk.
+        if (chunk.type === 'message-stop') {
+          auditInputTokens = chunk.usage.inputTokens;
+          auditOutputTokens = chunk.usage.outputTokens;
+        }
+        const handled = this.handleChunk(chunk, {
+          textParts,
+          thinkingParts,
+          thinkingSignature,
+          toolUses
+        });
+        if (handled.stopReason) lastStopReason = handled.stopReason;
+      }
+
+      // Build the assistant message we just received and append.
+      const assistantBlocks: ContentBlock[] = [];
+      if (thinkingParts.length > 0) {
+        assistantBlocks.push({
+          type: 'thinking',
+          text: thinkingParts.join(''),
+          // Carry the cryptographic signature so the next agent loop
+          // iteration can replay this message to Anthropic without it
+          // being rejected for a missing/invalid signature.
+          ...(thinkingSignature.value ? { signature: thinkingSignature.value } : {})
+        });
+      }
+      if (textParts.length > 0) {
+        assistantBlocks.push({ type: 'text', text: textParts.join('') });
+      }
+      for (const tu of toolUses) {
+        assistantBlocks.push({
+          type: 'tool_use',
+          id: tu.id,
+          name: tu.name,
+          input: tu.input
+        });
+      }
+      if (assistantBlocks.length > 0) {
+        this.history.push({ role: 'assistant', content: assistantBlocks });
+        if (this.deps.chatPersistence && this.deps.currentChatId) {
+          this.deps.chatPersistence.appendMessage(
+            this.deps.currentChatId,
+            'assistant',
+            assistantBlocks
+          );
+        }
+      }
+
+      this.emit({ type: 'turn-end', stopReason: lastStopReason });
+
+      // Fire-and-forget audit record — never blocks the agent loop.
+      if (this.deps.auditLog) {
+        const lastUserMsg = [...this.history].reverse().find((m) => m.role === 'user');
+        const promptText = lastUserMsg ? JSON.stringify(lastUserMsg.content) : '';
+        void this.deps.auditLog.record({
+          ts: auditTs,
+          provider: this.deps.provider.id,
+          model: this.deps.model,
+          chatId: this.deps.currentChatId,
+          inputTokens: auditInputTokens,
+          outputTokens: auditOutputTokens,
+          redactionCount: 0, // populated by the privacy layer when integrated
+          promptSha256: LLMAuditLog.hashPrompt(promptText),
+          durationMs: Date.now() - auditTs,
+          status: 'success',
+        });
+      }
+
+      // Fire-and-forget snapshot capture after every assistant turn.
+      // Failures are non-fatal — log and continue the agent loop.
+      if (this.deps.snapshotStore && this.deps.currentChatId) {
+        const _chatId = this.deps.currentChatId;
+        const _store = this.deps.snapshotStore;
+        const _turnIdx = this.history.length;
+        void _store.capture(_chatId, _turnIdx).then(() => {
+          _store.enforceLimit(_chatId, 50);
+        }).catch((err: unknown) => {
+          console.warn('[snapshots] capture failed (non-fatal):', err);
+        });
+      }
+
+      // If the model wants tools, execute them and append a user message
+      // carrying the tool_result blocks. Anthropic requires all
+      // tool_results in a single user message.
+      if (lastStopReason === 'tool_use' && toolUses.length > 0) {
+        const resultBlocks: ContentBlock[] = [];
+        // Multitask: when the model fires several `new_task` dispatches in one
+        // turn, run them concurrently — that's the whole point of the mode
+        // ("aynı anda birden fazla subagent"). Each dispatch spends almost all
+        // its wall-clock awaiting its own LLM calls, so they genuinely overlap.
+        // Mixed turns and single calls stay strictly sequential: file writes
+        // and shell commands can race each other.
+        const allSubagentDispatch =
+          toolUses.length > 1 && toolUses.every((tu) => tu.name === 'new_task');
+        if (allSubagentDispatch) {
+          const blocks = await Promise.all(
+            toolUses.map(async (tu): Promise<ContentBlock> => {
+              const result = await this.executeTool(tu);
+              return {
+                type: 'tool_result',
+                tool_use_id: tu.id,
+                content: result.content,
+                is_error: result.isError
+              };
+            })
+          );
+          resultBlocks.push(...blocks);
+        } else {
+          for (const tu of toolUses) {
+            const result = await this.executeTool(tu);
+            resultBlocks.push({
+              type: 'tool_result',
+              tool_use_id: tu.id,
+              content: result.content,
+              is_error: result.isError
+            });
+          }
+        }
+        this.history.push({ role: 'user', content: resultBlocks });
+        // Persist the tool_result frame too — without it the stored
+        // history is malformed (tool_use blocks with no matching result)
+        // and a reloaded session shows tool calls with no raw output.
+        if (this.deps.chatPersistence && this.deps.currentChatId) {
+          this.deps.chatPersistence.appendMessage(
+            this.deps.currentChatId,
+            'user',
+            resultBlocks
+          );
+        }
+
+        // Intercept terminal-style tools that signal "wait for the user".
+        // ask_followup_question fires the AskFollowupCard in the renderer;
+        // attempt_completion is the model's final summary. In both cases we
+        // must NOT recurse — the loop would just have the model produce
+        // more tokens repeating itself (the bug the user reported: "model
+        // soru sorduktan sonra beklesin"). Tool_result is still pushed
+        // above so history stays well-formed for the next user turn.
+        const terminalTool = toolUses.find(
+          (tu) =>
+            tu.name === 'ask_followup_question' || tu.name === 'attempt_completion'
+        );
+        if (terminalTool) {
+          return terminalTool.name === 'ask_followup_question'
+            ? 'awaiting_user'
+            : 'end_turn';
+        }
+      }
+
+      return lastStopReason;
+    } catch (err) {
+      if (this.currentAbort?.signal.aborted) {
+        return 'aborted';
+      }
+      // Fire-and-forget audit record for failed turns.
+      if (this.deps.auditLog) {
+        const lastUserMsg = [...this.history].reverse().find((m) => m.role === 'user');
+        const promptText = lastUserMsg ? JSON.stringify(lastUserMsg.content) : '';
+        void this.deps.auditLog.record({
+          ts: auditTs,
+          provider: this.deps.provider.id,
+          model: this.deps.model,
+          chatId: this.deps.currentChatId,
+          redactionCount: 0,
+          promptSha256: LLMAuditLog.hashPrompt(promptText),
+          durationMs: Date.now() - auditTs,
+          status: 'error',
+          errorKind: classifyProviderError(err),
+        });
+      }
+      this.emit({
+        type: 'error',
+        message: formatProviderError(err, this.deps.provider.displayName, this.deps.model)
+      });
+      return 'error';
+    } finally {
+      this.currentAbort = null;
+    }
+  }
+
+  private handleChunk(
+    chunk: StreamChunk,
+    bufs: {
+      textParts: string[];
+      thinkingParts: string[];
+      thinkingSignature: { value: string };
+      toolUses: { id: string; name: string; input: Record<string, unknown> }[];
+    }
+  ): { stopReason?: string } {
+    switch (chunk.type) {
+      case 'message-start':
+        this.emit({ type: 'message-start' });
+        return {};
+      case 'text-delta':
+        bufs.textParts.push(chunk.text);
+        this.emit({ type: 'text-delta', text: chunk.text });
+        return {};
+      case 'thinking-delta':
+        bufs.thinkingParts.push(chunk.text);
+        this.emit({ type: 'thinking-delta', text: chunk.text });
+        return {};
+      case 'thinking-signature':
+        // Internal-only: signature is stored on the assistant message but
+        // not surfaced to the UI. Anthropic uses it to verify that the
+        // thinking block we replay is the same one it produced.
+        bufs.thinkingSignature.value = chunk.signature;
+        return {};
+      case 'tool-use-start':
+        bufs.toolUses.push({ id: chunk.id, name: chunk.name, input: {} });
+        this.emit({ type: 'tool-use-start', id: chunk.id, name: chunk.name });
+        return {};
+      case 'tool-input-delta':
+        this.emit({
+          type: 'tool-input-delta',
+          id: chunk.id,
+          partialJson: chunk.partialJson
+        });
+        return {};
+      case 'tool-use-stop': {
+        // Patch the recorded tool_use with the parsed final input.
+        const tu = bufs.toolUses.find((t) => t.id === chunk.id);
+        if (tu) tu.input = chunk.finalInput;
+        this.emit({
+          type: 'tool-use-stop',
+          id: chunk.id,
+          finalInput: chunk.finalInput
+        });
+        return {};
+      }
+      case 'message-stop':
+        return { stopReason: chunk.stopReason };
+    }
+  }
+
+  private async executeTool(tu: {
+    id: string;
+    name: string;
+    input: Record<string, unknown>;
+  }): Promise<{ content: string; isError: boolean }> {
+    // Resolve the tool name with alias fallbacks. Different model families
+    // emit slightly different canonical tool names — Anthropic's Claude Code
+    // uses `Edit` / `Read` / `Bash`, Cline / Roo align with our snake_case
+    // (`replace_in_file`, `read_file`, `execute_command`). We accept both.
+    const resolvedName = TOOL_ALIASES[tu.name] ?? tu.name;
+
+    // Loop guard. Skip for terminal / status-style tools where repeating
+    // the same call is legitimate (e.g. compactor re-summarising on each
+    // hop) — match only on the tools that are expensive when looped.
+    const fingerprint = `${resolvedName}::${stableStringify(tu.input)}`;
+    this.recentToolCalls.push(fingerprint);
+    if (this.recentToolCalls.length > 3) this.recentToolCalls.shift();
+    if (
+      this.recentToolCalls.length === 3 &&
+      this.recentToolCalls[0] === fingerprint &&
+      this.recentToolCalls[1] === fingerprint &&
+      resolvedName !== 'ask_followup_question' &&
+      resolvedName !== 'attempt_completion'
+    ) {
+      // Reset so a different tool call afterwards isn't penalised.
+      this.recentToolCalls = [];
+      const msg =
+        `Tool "${resolvedName}" was invoked three times in a row with identical input. ` +
+        `This usually means the previous results aren't being incorporated — try a different tool, ` +
+        `different arguments, or summarise what you've learned and ask the user.`;
+      this.emit({
+        type: 'tool-execute-start',
+        id: tu.id,
+        name: tu.name,
+        input: tu.input,
+      });
+      this.emit({
+        type: 'tool-execute-end',
+        id: tu.id,
+        name: tu.name,
+        result: msg,
+        isError: true,
+      });
+      return { content: msg, isError: true };
+    }
+
+    const tool = this.deps.tools.find((t) => t.definition.name === resolvedName) ??
+      (resolvedName.startsWith('mcp.') && this.deps.mcp
+        ? (() => {
+            // mcp.<serverName>.<toolName>
+            const parts = resolvedName.split('.');
+            const serverName = parts[1];
+            const toolName = parts.slice(2).join('.');
+            if (!serverName || !toolName) return undefined;
+            const mgr = this.deps.mcp!;
+            return {
+              capability: 'mcp-all' as const,
+              destructive: false,
+              definition: { name: resolvedName, description: '', input_schema: { type: 'object' as const, properties: {} } },
+              execute: async (input: Record<string, unknown>) => mgr.callTool(serverName, toolName, input)
+            };
+          })()
+        : undefined);
+    this.emit({
+      type: 'tool-execute-start',
+      id: tu.id,
+      name: tu.name,
+      input: tu.input
+    });
+
+    // PreToolUse — hooks may block execution before the tool runs.
+    const blockResult = await this.deps.hooks?.fire('PreToolUse', {
+      name: tu.name,
+      input: tu.input
+    });
+    if (blockResult?.outcome === 'block') {
+      const reason = blockResult.reason ?? 'Blocked by hook';
+      this.emit({
+        type: 'tool-execute-end',
+        id: tu.id,
+        name: tu.name,
+        result: reason,
+        isError: true
+      });
+      return { content: reason, isError: true };
+    }
+
+    // Permission engine check — runs after hook check, before tool execution.
+    if (this.deps.permissionEngine && tool) {
+      const capClass = toolCapabilityToClass(tool.capability);
+      const firstArg = extractFirstArg(tu.name, tu.input);
+      const decision = this.deps.permissionEngine.decideForTool(tu.name, firstArg, capClass);
+
+      if (decision.outcome === 'deny') {
+        const reason = decision.reason ?? `Tool "${tu.name}" is not allowed in the current permission mode.`;
+        this.emit({
+          type: 'tool-execute-end',
+          id: tu.id,
+          name: tu.name,
+          result: reason,
+          isError: true
+        });
+        return { content: reason, isError: true };
+      }
+
+      if (decision.outcome === 'ask' && this.deps.toolApprovalQueue) {
+        const approvalDecision = await this.deps.toolApprovalQueue.request({
+          toolName: tu.name,
+          summary: summariseToolCall(tu.name, tu.input),
+          details: JSON.stringify(tu.input ?? {}, null, 2),
+          destructive: tool.destructive ?? false,
+          capability: toolCapabilityToApprovalCap(tool.capability),
+        });
+
+        if (approvalDecision.decision === 'deny') {
+          const reason = `User denied "${tu.name}".`;
+          this.emit({
+            type: 'tool-execute-end',
+            id: tu.id,
+            name: tu.name,
+            result: reason,
+            isError: true
+          });
+          return { content: reason, isError: true };
+        }
+
+        // "Allow & remember" — persist an exact-match allow rule for this
+        // invocation. Uses the public PermissionEngine.getRulesStore()
+        // accessor; the previous intersection-type cast collapsed to never
+        // because rulesStore is private on the class.
+        if (approvalDecision.remember && this.deps.permissionEngine) {
+          const rulesStore = this.deps.permissionEngine.getRulesStore();
+          if (rulesStore) {
+            const pattern = firstArg ? `${tu.name}(${firstArg})` : tu.name;
+            const existing = rulesStore.getRuleSet();
+            const already = [...existing.global, ...existing.workspace].some(
+              (r: { pattern: string; effect: string }) =>
+                r.pattern === pattern && r.effect === 'allow'
+            );
+            if (!already) {
+              // Persist to global rules (user-level, survives workspace changes).
+              const globalRules = existing.global
+                .filter((r: { source?: string }) => r.source === 'global')
+                .map((r: { source?: string; pattern: string; effect: string }) => ({
+                  pattern: r.pattern,
+                  effect: r.effect as 'allow' | 'deny',
+                }));
+              void rulesStore.saveGlobal([
+                ...globalRules,
+                { pattern, effect: 'allow' as const },
+              ]);
+            }
+          }
+        }
+      }
+    }
+
+    if (!tool) {
+      // Distinguish "tool doesn't exist anywhere" from "tool exists but
+      // current mode filtered it out". The latter is the common case when
+      // the model tries to write while the user is in Plan / Ask mode.
+      const knownButFiltered = registryGetTool(resolvedName, this.deps.mcp) !== undefined;
+      const result = knownButFiltered
+        ? `Tool "${resolvedName}" is not available in the current mode (${this.deps.mode.id}). Switch to a mode that allows ${tool === undefined ? 'writes/execution' : 'this capability'}.`
+        : `Unknown tool: ${tu.name}${tu.name !== resolvedName ? ` (tried alias → ${resolvedName})` : ''}`;
+      this.emit({
+        type: 'tool-execute-end',
+        id: tu.id,
+        name: tu.name,
+        result,
+        isError: true
+      });
+      return { content: result, isError: true };
+    }
+
+    try {
+      const ctx: ToolContext = {
+        workspace: this.deps.workspace,
+        mainWindow: this.deps.mainWindow,
+        signal: this.currentAbort?.signal ?? new AbortController().signal,
+        requestDiffApproval: (payload) => this.deps.diffQueue.request(payload),
+        terminal: this.deps.terminal,
+        compactor: this.deps.compactor,
+        memory: this.deps.memory,
+        diagnostics: this.deps.diagnostics,
+        git: this.deps.git,
+        lsp: this.deps.lsp,
+        indexEmbedder: this.deps.indexEmbedder,
+        vectorStore: this.deps.vectorStore,
+        secrets: this.deps.secrets,
+        subagentManager: this.deps.subagentManager,
+        backgroundManager: this.deps.backgroundManager,
+        fileStateTracker: this.deps.fileStateTracker,
+        dnaScanner: this.deps.dnaScanner,
+        composerQueue: this.deps.composerQueue,
+        snapshotStore: this.deps.snapshotStore,
+        chatPersistence: this.deps.chatPersistence,
+        currentChatId: this.deps.currentChatId,
+        dependencyGraph: this.deps.dependencyGraph,
+        architectureValidator: this.deps.architectureValidator,
+        gh: this.deps.gh,
+        agentBrowser: this.deps.agentBrowser,
+        currentToolUseId: tu.id
+      };
+      const r = await tool.execute(tu.input, ctx);
+
+      // Invalidate the cached memory digest so the next turn re-fetches it.
+      if (tu.name === 'save_to_memory' || tu.name === 'forget_memory') {
+        this.memoryDigest = '';
+      }
+
+      // Notify the rules engine about any file the agent touched so
+      // path-scoped rules can activate for subsequent turns.
+      if (this.deps.rules) {
+        const FILE_TOUCHING_TOOLS = new Set([
+          'read_file',
+          'write_to_file',
+          'replace_in_file',
+          'list_files'
+        ]);
+        if (FILE_TOUCHING_TOOLS.has(tu.name)) {
+          const rawPath = tu.input['path'];
+          if (typeof rawPath === 'string') {
+            try {
+              this.deps.rules.markTouched([
+                this.deps.workspace.resolvePath(rawPath)
+              ]);
+            } catch {
+              // resolvePath throws when no workspace is open — safe to skip.
+            }
+          }
+        }
+      }
+
+      // Truncate huge results centrally so the agent's history doesn't
+      // balloon past the model's context window after a single `read_file`
+      // on a 500KB log. Tools that own short, structured outputs opt out
+      // via TOOL_NO_TRUNCATE — they don't risk context blow-up.
+      const finalContent = TOOL_NO_TRUNCATE.has(resolvedName)
+        ? r.content
+        : truncateToolOutput(r.content);
+
+      this.emit({
+        type: 'tool-execute-end',
+        id: tu.id,
+        name: tu.name,
+        result: finalContent,
+        isError: !!r.isError,
+      });
+
+      // PostToolUse — fire after successful execution.
+      void this.deps.hooks?.fire('PostToolUse', {
+        name: tu.name,
+        input: tu.input,
+        result: finalContent,
+        isError: !!r.isError,
+      });
+
+      return { content: finalContent, isError: !!r.isError };
+    } catch (err) {
+      const result = err instanceof Error ? err.message : String(err);
+      this.emit({
+        type: 'tool-execute-end',
+        id: tu.id,
+        name: tu.name,
+        result,
+        isError: true
+      });
+
+      // PostToolUseFailure — fire when the tool throws.
+      void this.deps.hooks?.fire('PostToolUseFailure', {
+        name: tu.name,
+        input: tu.input,
+        error: result
+      });
+
+      return { content: result, isError: true };
+    }
+  }
+}
+
+/**
+ * Build the one-line summary shown in the ToolApprovalOverlay.
+ * Specific per-tool so the user sees the actual command, URL, or action
+ * rather than a generic JSON dump.
+ */
+/**
+ * Soft cap for any single tool result fed back into the model. ~32KB ≈
+ * 8k tokens worst-case, which gives the model plenty of payload without
+ * letting a single read_file on a giant log eat the whole window. Tools
+ * that need full output explicitly opt out via TOOL_NO_TRUNCATE.
+ */
+const TOOL_RESULT_MAX_CHARS = 32_000;
+const TOOL_RESULT_HEAD_CHARS = 20_000;
+const TOOL_RESULT_TAIL_CHARS = 8_000;
+
+const TOOL_NO_TRUNCATE: Set<string> = new Set([
+  'attempt_completion',
+  'ask_followup_question',
+  'save_to_memory',
+  'list_memory',
+  'read_memory',
+  'forget_memory',
+  'analyze_project',
+  'update_dna',
+  'compose_changes',
+  'get_context_breakdown',
+  'export_session_audit',
+  'validate_against_rules',
+]);
+
+function truncateToolOutput(content: string): string {
+  if (content.length <= TOOL_RESULT_MAX_CHARS) return content;
+  const dropped = content.length - TOOL_RESULT_HEAD_CHARS - TOOL_RESULT_TAIL_CHARS;
+  return (
+    content.slice(0, TOOL_RESULT_HEAD_CHARS) +
+    `\n\n... [${dropped.toLocaleString('en-US')} characters truncated to keep the context window healthy; ` +
+    `re-run with a narrower path / line range / grep if you need the dropped section] ...\n\n` +
+    content.slice(-TOOL_RESULT_TAIL_CHARS)
+  );
+}
+
+/**
+ * Order-stable JSON stringify for tool-call loop fingerprinting. JSON.stringify
+ * already emits keys in insertion order, but tool inputs may carry the same
+ * fields in different orders depending on how the provider serialised them —
+ * sort the keys so {a:1,b:2} and {b:2,a:1} hash identically.
+ */
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(',')}}`;
+}
+
+function summariseToolCall(name: string, input: Record<string, unknown>): string {
+  switch (name) {
+    case 'Bash':
+    case 'PowerShell': {
+      const cmd = typeof input.command === 'string' ? input.command : '';
+      return `Run: ${cmd.slice(0, 120)}`;
+    }
+    case 'WebFetch': {
+      const url = typeof input.url === 'string' ? input.url : '';
+      return `Fetch: ${url}`;
+    }
+    case 'WebSearch': {
+      const query = typeof input.query === 'string' ? input.query : '';
+      return `Search: ${query}`;
+    }
+    case 'execute_command': {
+      const cmd = typeof input.command === 'string' ? input.command : '';
+      return `Execute: ${cmd.slice(0, 120)}`;
+    }
+    default: {
+      if (name.startsWith('mcp.')) {
+        const parts = name.split('.');
+        const toolPart = parts.slice(2).join('.');
+        return `MCP: ${toolPart || name}`;
+      }
+      return name;
+    }
+  }
+}
+
+/**
+ * Map ToolCapability to the ToolApprovalRequest capability field.
+ * The approval overlay uses this for iconography / colouring.
+ */
+function toolCapabilityToApprovalCap(
+  cap: ToolCapability
+): 'read' | 'edit' | 'write' | 'shell' | 'network' | 'interact' | 'mcp-all' {
+  switch (cap) {
+    case 'read':
+    case 'mcp-read':
+      return 'read';
+    case 'write':
+    case 'log-only':
+      return 'write';
+    case 'execute':
+      return 'shell';
+    case 'mcp-all':
+      return 'mcp-all';
+    case 'interact':
+      return 'interact';
+    case 'subagent':
+      return 'shell';
+    default:
+      return 'shell';
+  }
+}
+
+/**
+ * Map a ToolCapability bucket (from modes.ts) to a ToolCapabilityClass
+ * (from shared/types.ts) for permission-engine decisions.
+ */
+function toolCapabilityToClass(cap: ToolCapability): ToolCapabilityClass {
+  switch (cap) {
+    case 'read':
+    case 'mcp-read':
+      return 'read';
+    case 'write':
+    case 'log-only':
+      return 'edit';
+    case 'execute':
+      return 'execute';
+    case 'mcp-all':
+      // Treat general MCP tools as execute (conservative).
+      return 'execute';
+    case 'subagent':
+    case 'interact':
+    default:
+      return 'read';
+  }
+}
+
+/**
+ * Best-effort error formatter for SDK exceptions. OpenAI's APIError
+ * carries `status` and an `error.message` from the upstream provider;
+ * Anthropic's APIError is similar. We extract enough to give the user
+ * a sensible chat-bubble display and bail to the raw message otherwise.
+ */
+function formatProviderError(err: unknown, providerLabel: string, model: string): string {
+  if (!(err instanceof Error)) {
+    return `${providerLabel} (${model}): ${String(err)}`;
+  }
+  const e = err as Error & {
+    status?: number;
+    error?: { message?: string };
+    response?: { status?: number };
+  };
+  const status = e.status ?? e.response?.status;
+  const apiMsg = e.error?.message;
+  const baseMsg = apiMsg ?? e.message;
+
+  // Common cases — translate to user-actionable copy.
+  if (status === 401 || /unauthor|invalid.*key|incorrect.*key/i.test(baseMsg)) {
+    return `${providerLabel} rejected the API key (HTTP 401). Open Settings and re-enter the key for ${providerLabel}.`;
+  }
+  if (status === 404 || /model.*not.*(found|exist)/i.test(baseMsg)) {
+    return `${providerLabel} doesn't recognise the model "${model}" (HTTP 404). Pick a different model from the model picker.`;
+  }
+  if (status === 429) {
+    return `${providerLabel} rate-limited the request (HTTP 429). Wait a moment and try again, or switch to a different model.`;
+  }
+  if (status === 400) {
+    return `${providerLabel} rejected the request (HTTP 400) for ${model}: ${baseMsg}`;
+  }
+  if (status && status >= 500) {
+    return `${providerLabel} returned a server error (HTTP ${status}). The provider is having issues — try again shortly.`;
+  }
+  // Fallback: keep the raw SDK message but tag the provider/model.
+  return `${providerLabel} (${model}): ${baseMsg}`;
+}
+
+/**
+ * Classify a provider error into a short string for the audit log.
+ * Never throws — unknown errors fall back to 'unknown'.
+ */
+function classifyProviderError(err: unknown): string {
+  if (!(err instanceof Error)) return 'unknown';
+  const e = err as Error & { status?: number; response?: { status?: number } };
+  const status = e.status ?? e.response?.status;
+  if (status === 401) return 'auth';
+  if (status === 429) return 'rate-limit';
+  if (status === 404) return 'model-not-found';
+  if (status === 400) return 'bad-request';
+  if (status && status >= 500) return 'provider-error';
+  if (e.message?.includes('abort')) return 'aborted';
+  return 'unknown';
+}

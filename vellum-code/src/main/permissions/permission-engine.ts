@@ -1,0 +1,108 @@
+import type { OrgPolicy, PermissionMode, ToolCapabilityClass, ToolPermissionDecision } from '../../shared/types';
+import type { PermissionRulesStore } from './rules-store';
+
+/**
+ * PermissionEngine — central authority for tool-execution permission decisions.
+ *
+ * Four modes govern how the agent runs tools:
+ *   ask               — reads are free; every write/destructive tool needs approval
+ *   accept-edits      — edit tools auto-approve; shell + network still ask
+ *   bypass-permissions — all tools auto-approve (warning: no confirmation prompts)
+ *   plan              — read-only; all mutating tools are denied
+ *
+ * The engine is a singleton per chat session, shared between AgentDeps and
+ * the DiffApprovalQueue so both can honour the same mode.
+ */
+export class PermissionEngine {
+  private mode: PermissionMode = 'ask';
+  private rulesStore: PermissionRulesStore | undefined;
+  /** When set, the org policy forces this mode and setMode() is a no-op. */
+  private lockedMode: PermissionMode | null = null;
+
+  setRulesStore(store: PermissionRulesStore): void {
+    this.rulesStore = store;
+  }
+
+  /** Public accessor used by tool-approval flow to persist "Allow & remember"
+   *  rules. Returns undefined when the engine boots without a store wired. */
+  getRulesStore(): PermissionRulesStore | undefined {
+    return this.rulesStore;
+  }
+
+  /**
+   * Apply an org policy snapshot. If the policy forces a permission mode,
+   * lock the engine to that mode and prevent user changes.
+   * Pass null to remove any existing lock.
+   */
+  applyOrgPolicy(policy: OrgPolicy | null): void {
+    if (policy?.forcePermissionMode) {
+      this.lockedMode = policy.forcePermissionMode;
+      this.mode = policy.forcePermissionMode;
+    } else {
+      this.lockedMode = null;
+    }
+  }
+
+  setMode(mode: PermissionMode): void {
+    // Silently ignore when org policy has locked the mode.
+    if (this.lockedMode !== null) return;
+    this.mode = mode;
+  }
+
+  getMode(): PermissionMode {
+    return this.mode;
+  }
+
+  decide(capability: ToolCapabilityClass): ToolPermissionDecision {
+    switch (this.mode) {
+      case 'plan':
+        if (capability === 'read') return { outcome: 'allow', source: 'mode' };
+        return { outcome: 'deny', reason: 'Plan mode is read-only. Switch modes to execute writes or shell commands.', source: 'mode' };
+
+      case 'bypass-permissions':
+        return { outcome: 'allow', source: 'mode' };
+
+      case 'accept-edits':
+        if (capability === 'read' || capability === 'edit') {
+          return { outcome: 'allow', source: 'mode' };
+        }
+        return { outcome: 'ask', source: 'mode' };
+
+      case 'ask':
+      default:
+        if (capability === 'read') return { outcome: 'allow', source: 'mode' };
+        return { outcome: 'ask', source: 'mode' };
+    }
+  }
+
+  /**
+   * Richer decide that consults fine-grained allow/deny rules before
+   * falling back to mode-based logic.
+   *
+   * @param toolName   Tool identifier — 'Bash', 'Read', 'WebFetch', etc.
+   * @param firstArg   First argument extracted by extractFirstArg(), or null.
+   * @param capability Capability class for mode fallback.
+   */
+  decideForTool(
+    toolName: string,
+    firstArg: string | null,
+    capability: ToolCapabilityClass
+  ): ToolPermissionDecision {
+    const ruleResult = this.rulesStore?.resolve(toolName, firstArg);
+    if (ruleResult?.effect === 'deny') {
+      return {
+        outcome: 'deny',
+        reason: `Blocked by rule: ${ruleResult.matched?.pattern ?? 'unknown'}`,
+        source: 'rule'
+      };
+    }
+    if (ruleResult?.effect === 'allow') {
+      return { outcome: 'allow', source: 'rule' };
+    }
+    return this.decide(capability);
+  }
+
+  shouldAutoApproveDiff(): boolean {
+    return this.mode === 'accept-edits' || this.mode === 'bypass-permissions';
+  }
+}

@@ -1,0 +1,1185 @@
+import { ipcMain, BrowserWindow, dialog } from 'electron';
+import fs from 'node:fs/promises';
+import { IPC } from '@shared/ipc-channels';
+import { Agent } from '../agent/agent';
+import { MODES } from '../agent/modes';
+import { getProvider } from '../providers/registry';
+import { toolsForMode } from '../tools/registry';
+import { SecretStore } from '../secrets';
+import { loadAppSettingsSync, saveAppSettings } from '../settings/app-settings';
+import type { VectorEntry } from '../index/vector-store';
+
+/** Lightweight session-state shape consumed by Pulse aggregator. */
+interface SessionInfo {
+  provider: ProviderId;
+  model: string;
+  mode: ModeId;
+  sessionTokens: number;
+}
+import { WorkspaceService } from '../workspace/service';
+import { DiffApprovalQueue } from '../diff/queue';
+import { ComposerQueue } from '../composer/queue';
+import { Compactor } from '../agent/compactor';
+import { DiagnosticsBridge } from '../editor/diagnostics-bridge';
+import type { ClaudeMdLoader } from '../agent/claudemd-loader';
+import type { RulesLoader } from '../rules/loader';
+import type { MemoryStore } from '../memory/store';
+import type { TerminalRunner } from '../tools/types';
+import type { CompactRequest, RichContentBlock, ComposerResponsePayload } from '@shared/types';
+import { logger } from '../core/logger';
+import type { AgentEvent, ModeId, ProviderId } from '@shared/types';
+import type { HookManager } from '../hooks/manager';
+import type { GitService } from '../git/service';
+import type { LspHost } from '../lsp/lsp-host';
+import { workspaceIdFromPath, type ChatPersistence } from '../persistence/chat-store';
+import type { ChatSession } from '@shared/types';
+import type { VectorStore } from '../index/vector-store';
+import type { IndexingPipeline } from '../index/pipeline';
+import { SubagentManager } from '../agent/subagent-manager';
+import { BackgroundManager } from '../background/manager';
+import type { MCPManager } from '../mcp/manager';
+import type { DNAScanner } from '../dna/scanner';
+import type { SnapshotStore } from '../snapshots/store';
+import type { DependencyGraphStore } from '../dependency-graph/store';
+import type { ArchitectureValidator } from '../architecture/validator';
+import type { GhService } from '../gh/service';
+import type { AgentBrowser } from '../browser/agent-browser';
+import type { PermissionEngine } from '../permissions/permission-engine';
+import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
+import type { LLMAuditLog } from '../privacy/llm-audit-log';
+import type { SpendManager } from '../spend/spend-manager';
+
+// ── @codebase mention retrieval ───────────────────────────────────────────────
+
+/** Approximate token count (4 chars ≈ 1 token). */
+function approxTokens(text: string): number {
+  return Math.ceil(text.length / 4);
+}
+
+/**
+ * Parse every `@codebase <query>` token in a message string.
+ * Returns an array of {query, start, end} tuples where [start, end) is the
+ * byte range of the full `@codebase QUERY` span (up to next newline or `@`).
+ */
+function parseCodebaseMentions(text: string): Array<{ query: string; start: number; end: number }> {
+  const results: Array<{ query: string; start: number; end: number }> = [];
+  const re = /@codebase\s+([^\n@]+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const query = (m[1] ?? '').trim();
+    if (query.length > 0) {
+      results.push({ query, start: m.index, end: m.index + m[0].length });
+    }
+  }
+  return results;
+}
+
+/**
+ * Format a single retrieved chunk as a fenced code block with header.
+ */
+function formatChunk(entry: VectorEntry): string {
+  return `\`${entry.path}:${entry.startLine}-${entry.endLine}\`\n\`\`\`\n${entry.content}\n\`\`\``;
+}
+
+const CODEBASE_TOKEN_CAP = 3000;
+const CODEBASE_TOP_K = 5;
+
+/**
+ * Run retrieval for all `@codebase` mentions in `text`.
+ * Returns { augmented, visible } where:
+ *   - `augmented` is what the model sees (context prepended, tokens stripped)
+ *   - `visible`   is what the renderer already showed the user (tokens stripped)
+ *
+ * If no mentions are found both equal `text` unchanged.
+ */
+async function applyCodebaseMentions(
+  text: string,
+  vectorStore: import('../index/vector-store').VectorStore | undefined,
+  indexEmbedder: import('../index/embedders/types').EmbeddingProvider | undefined
+): Promise<{ augmented: string; visible: string }> {
+  const mentions = parseCodebaseMentions(text);
+  if (mentions.length === 0) return { augmented: text, visible: text };
+
+  const contextBlocks: string[] = [];
+  let tokenBudget = CODEBASE_TOKEN_CAP;
+
+  for (const mention of mentions) {
+    let blockText: string;
+
+    if (!vectorStore || !indexEmbedder) {
+      blockText = `@codebase "${mention.query}": (codebase not yet indexed)`;
+    } else {
+      let embeddings: Float32Array[];
+      try {
+        embeddings = await indexEmbedder.embed([mention.query]);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        blockText = `@codebase "${mention.query}": (embedding error — ${msg})`;
+        contextBlocks.push(blockText);
+        continue;
+      }
+
+      const embedding = embeddings[0];
+      if (!embedding || embedding.length === 0) {
+        blockText = `@codebase "${mention.query}": (embedder returned empty vector)`;
+        contextBlocks.push(blockText);
+        continue;
+      }
+
+      const results = await vectorStore.search(
+        Array.from(embedding),
+        CODEBASE_TOP_K,
+        indexEmbedder.modelId
+      );
+
+      if (results.length === 0) {
+        blockText = `@codebase "${mention.query}": (no matches — index may be empty)`;
+        contextBlocks.push(blockText);
+        continue;
+      }
+
+      const chunkLines: string[] = [`<!-- @codebase "${mention.query}" — top ${results.length} match${results.length === 1 ? '' : 'es'} -->`];
+      for (const entry of results) {
+        const chunk = formatChunk(entry);
+        if (approxTokens(chunk) > tokenBudget) break;
+        chunkLines.push(chunk);
+        tokenBudget -= approxTokens(chunk);
+      }
+      blockText = chunkLines.join('\n\n');
+    }
+
+    contextBlocks.push(blockText);
+  }
+
+  // Strip all @codebase tokens from the user-visible text (walk backwards so
+  // offsets stay valid). The model sees the question without the token too —
+  // the retrieved context fully replaces it.
+  let visible = text;
+  for (let i = mentions.length - 1; i >= 0; i--) {
+    const { start, end } = mentions[i]!;
+    // Trim one trailing space if present (cosmetic).
+    const trimEnd = end < visible.length && visible[end] === ' ' ? end + 1 : end;
+    visible = visible.slice(0, start) + visible.slice(trimEnd);
+  }
+  visible = visible.trim();
+
+  const augmented = contextBlocks.length > 0
+    ? `${contextBlocks.join('\n\n')}\n\n---\n\n${visible}`
+    : visible;
+
+  return { augmented, visible };
+}
+
+/**
+ * A `role:'user'` message that carries only tool_result blocks — the
+ * agent loop's reply to a tool-use turn. The UI doesn't count it as a
+ * user turn (no authored text), so any renderer-turn-index → message
+ * mapping must skip it.
+ */
+function isToolResultFrame(content: string | Array<{ type: string }>): boolean {
+  return (
+    typeof content !== 'string' &&
+    content.length > 0 &&
+    content.every((b) => b.type === 'tool_result')
+  );
+}
+
+/**
+ * Flatten a stored tool_result `content` field (either a plain string or
+ * an array of text/image blocks) into a single display string. Image
+ * blocks collapse to a `[image]` marker — the raw base64 is never worth
+ * dumping into the transcript.
+ */
+function flattenToolResultContent(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((b) => {
+        if (b && typeof b === 'object' && 'type' in b) {
+          const block = b as { type: string; text?: string };
+          if (block.type === 'text') return block.text ?? '';
+          if (block.type === 'image') return '[image]';
+        }
+        return '';
+      })
+      .join('');
+  }
+  return '';
+}
+
+/**
+ * Chat IPC handlers. A single Agent instance lives per session; it's
+ * rebuilt when the provider or model changes (key rotation path).
+ * Returns the SubagentManager so the caller can register its IPC handlers.
+ */
+export function registerChatHandlers(
+  mainWindow: BrowserWindow,
+  store: SecretStore,
+  workspace: WorkspaceService,
+  queue: DiffApprovalQueue,
+  terminal: TerminalRunner,
+  claudemd: ClaudeMdLoader,
+  rules: RulesLoader,
+  memory: MemoryStore,
+  hooks: HookManager,
+  git: GitService,
+  lsp?: LspHost,
+  chatPersistence?: ChatPersistence,
+  indexPipeline?: IndexingPipeline,
+  vectorStore?: VectorStore,
+  mcpManager?: MCPManager,
+  dnaScanner?: DNAScanner,
+  snapshotStore?: SnapshotStore,
+  dependencyGraph?: DependencyGraphStore,
+  architectureValidator?: ArchitectureValidator,
+  gh?: GhService,
+  agentBrowser?: AgentBrowser,
+  permissionEngine?: PermissionEngine,
+  auditLog?: LLMAuditLog,
+  spendManager?: SpendManager,
+  toolApprovalQueue?: ToolApprovalQueue
+): {
+  subagentManager: SubagentManager;
+  backgroundManager: BackgroundManager;
+  getAgent: () => Agent | null;
+  getCurrentChatId: () => string | null;
+  /** Returns the currently active provider id. Read live; safe to call
+   *  on any tick. Used by terminal-AI's fast-model resolver. */
+  getCurrentProvider: () => ProviderId;
+  /** Subscribe to session-change events (model / mode / token tally
+   *  updates). Used by Pulse aggregator to fill its Session card without
+   *  ChatManager exposing an event-emitter API. */
+  subscribeSession: (cb: (info: SessionInfo) => void) => () => void;
+  /** Subscribe to tool-execute-end events. Callback receives the tool name.
+   *  Covers both the foreground agent and any agent created after subscription. */
+  subscribeToolExecuted: (cb: (toolName: string) => void) => () => void;
+} {
+  const diagnosticsBridge = new DiagnosticsBridge(mainWindow);
+  const composerQueue = new ComposerQueue(mainWindow);
+  let agent: Agent | null = null;
+  let compactor: Compactor | null = null;
+  // Restore last-active provider+model from AppSettings so the user's choice
+  // survives app restarts. Settings is read sync at startup; we just ask it
+  // again here. Falls back to anthropic + sonnet when nothing's persisted.
+  const _persistedSettings = loadAppSettingsSync();
+  let currentProvider: ProviderId =
+    (_persistedSettings.lastProvider ?? 'anthropic') as ProviderId;
+  let currentModel: string =
+    _persistedSettings.lastModel ?? 'claude-sonnet-4-6';
+  let currentMode: ModeId = 'agent';
+  // Running token tally for the current chat session. Reset whenever the
+  // user starts a new chat (createChat) or switches sessions.
+  const sessionInputTokens = 0;
+  const sessionOutputTokens = 0;
+  // Tiny pub-sub for session-change notifications.
+  const sessionListeners = new Set<(info: SessionInfo) => void>();
+  // Tiny pub-sub for tool-execute-end notifications (feeds Pulse audit card).
+  const toolListeners = new Set<(toolName: string) => void>();
+  const fireSessionChanged = (): void => {
+    const info: SessionInfo = {
+      provider: currentProvider,
+      model: currentModel,
+      mode: currentMode,
+      sessionTokens: sessionInputTokens + sessionOutputTokens,
+    };
+    for (const cb of sessionListeners) {
+      try { cb(info); } catch (err) { logger.warn('[chat] session listener threw:', err); }
+    }
+  };
+  let currentChatId: string | null = null;
+  /** Cached API key — updated whenever ensureAgent resolves the key. */
+  let currentApiKey: string = '';
+
+  // SubagentManager — factory closes over live session state. Each dispatch
+  // snapshots the current provider/model/mode and uses the cached API key
+  // (populated on first ensureAgent call) to build isolated child AgentDeps.
+  const subagentManager = new SubagentManager(
+    () => {
+      const provider = getProvider(currentProvider);
+      if (!provider) throw new Error('No provider available for subagent dispatch.');
+      if (!currentApiKey) throw new Error('API key not yet initialised; send a message first.');
+      const mode = MODES[currentMode];
+      return {
+        provider,
+        apiKey: currentApiKey,
+        model: currentModel,
+        mode,
+        tools: toolsForMode(mode),
+        workspace,
+        mainWindow,
+        diffQueue: queue,
+        terminal,
+        claudemd,
+        rules,
+        memory,
+        hooks,
+        diagnostics: diagnosticsBridge,
+        git,
+        lsp,
+        indexEmbedder: indexPipeline?.getEmbedder(),
+        vectorStore,
+        secrets: store
+      };
+    },
+    mainWindow
+  );
+
+  // BackgroundManager — shares the same deps factory as SubagentManager.
+  const backgroundManager = new BackgroundManager(
+    mainWindow,
+    git,
+    () => {
+      const provider = getProvider(currentProvider);
+      if (!provider) throw new Error('No provider available for background task dispatch.');
+      if (!currentApiKey) throw new Error('API key not yet initialised; send a message first.');
+      const mode = MODES[currentMode];
+      return {
+        provider,
+        apiKey: currentApiKey,
+        model: currentModel,
+        mode,
+        tools: toolsForMode(mode),
+        workspace,
+        mainWindow,
+        diffQueue: queue,
+        terminal,
+        claudemd,
+        rules,
+        memory,
+        hooks,
+        diagnostics: diagnosticsBridge,
+        git,
+        lsp,
+        indexEmbedder: indexPipeline?.getEmbedder(),
+        vectorStore,
+        secrets: store
+      };
+    }
+  );
+
+  // Sessions for which we've already kicked off auto-titling. Prevents the
+  // generator from running on every turn — only the first complete exchange
+  // matters; everything after that is the user's job (they can right-click
+  // → Generate title to refresh).
+  const autoTitledSessions = new Set<string>();
+
+  function broadcast(event: AgentEvent): void {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC.Chat.AgentEvent, event);
+    }
+    // Notify tool-executed listeners so Pulse can tally reads/writes/edits.
+    if (event.type === 'tool-execute-end' && !event.isError) {
+      for (const cb of toolListeners) {
+        try { cb(event.name); } catch { /* ignore */ }
+      }
+    }
+    // Auto-title on the first assistant turn-end for a fresh session. Hub
+    // mode has no manual "Generate title" affordance, so without this the
+    // sidebar entry stays "New chat" forever.
+    if (event.type === 'turn-end' && currentChatId && chatPersistence) {
+      const chatId = currentChatId;
+      if (!autoTitledSessions.has(chatId)) {
+        autoTitledSessions.add(chatId);
+        const session = chatPersistence.getChat(chatId);
+        if (session && session.title === 'New chat') {
+          void autoTitleSession(chatId);
+        }
+      }
+    }
+  }
+
+  async function autoTitleSession(chatId: string): Promise<void> {
+    if (!chatPersistence) return;
+    const history = chatPersistence.loadHistory(chatId);
+    // Need at least one user msg + one assistant reply to summarise.
+    if (history.length < 2) return;
+    const fast = await resolveFastModel();
+    if (!fast) return;
+
+    const tail = history.slice(-4);
+    const snippet = tail
+      .map((m) => {
+        const text =
+          typeof m.content === 'string'
+            ? m.content
+            : (m.content as Array<{ type: string; text?: string }>)
+                .filter((b) => b.type === 'text')
+                .map((b) => b.text ?? '')
+                .join(' ');
+        return `${m.role}: ${text.slice(0, 300)}`;
+      })
+      .join('\n');
+
+    let title: string | null = null;
+    try {
+      const stream = fast.fastProvider.stream(
+        {
+          model: fast.fastModel,
+          system:
+            'You produce short chat titles. Respond with only a 3-5 word title, no punctuation, no quotes.',
+          messages: [
+            { role: 'user', content: `Generate a 3-5 word title for this conversation:\n\n${snippet}` },
+          ],
+          tools: [],
+          toolChoice: { type: 'none' },
+        },
+        fast.fastApiKey
+      );
+      const parts: string[] = [];
+      for await (const chunk of stream) {
+        if (chunk.type === 'text-delta') parts.push(chunk.text);
+      }
+      title = parts.join('').trim().replace(/^["']|["']$/g, '').slice(0, 80) || null;
+    } catch (err) {
+      logger.warn('autoTitleSession stream failed:', err);
+      // Allow a retry on the next turn-end if this one errored out.
+      autoTitledSessions.delete(chatId);
+      return;
+    }
+
+    if (title) {
+      chatPersistence.updateChat(chatId, { title });
+      const updated = chatPersistence.getChat(chatId);
+      if (updated) broadcastSessionChanged(updated);
+    }
+  }
+
+  /**
+   * Pick the cheapest/fastest summarisation model available.
+   * Priority: Anthropic Haiku 4.5 → OpenAI GPT-4o-mini → current provider.
+   */
+  async function resolveFastModel(): Promise<{
+    fastProvider: ReturnType<typeof getProvider> extends undefined ? never : NonNullable<ReturnType<typeof getProvider>>;
+    fastModel: string;
+    fastApiKey: string;
+  } | null> {
+    // Try Haiku first.
+    const anthropicKey = await store.getApiKey('anthropic');
+    if (anthropicKey) {
+      const p = getProvider('anthropic');
+      if (p) return { fastProvider: p, fastModel: 'claude-haiku-4-5-20251001', fastApiKey: anthropicKey };
+    }
+    // Try GPT-4o-mini.
+    const openaiKey = await store.getApiKey('openai');
+    if (openaiKey) {
+      const p = getProvider('openai');
+      if (p) return { fastProvider: p, fastModel: 'gpt-4o-mini', fastApiKey: openaiKey };
+    }
+    // Fall back to current provider's first model.
+    const currentKey = await store.getApiKey(currentProvider);
+    if (currentKey) {
+      const p = getProvider(currentProvider);
+      if (p && p.models.length > 0) {
+        // Prefer the smallest model by inputCostPerMTok.
+        const cheapest = [...p.models].sort((a, b) => a.inputCostPerMTok - b.inputCostPerMTok)[0];
+        if (cheapest) return { fastProvider: p, fastModel: cheapest.id, fastApiKey: currentKey };
+      }
+    }
+    return null;
+  }
+
+  async function ensureAgent(): Promise<Agent | null> {
+    if (agent) return agent;
+    const provider = getProvider(currentProvider);
+    if (!provider) return null;
+    const apiKey = await store.getApiKey(currentProvider);
+    if (!apiKey) return null;
+    // Cache the resolved key so SubagentManager's deps factory can use it synchronously.
+    currentApiKey = apiKey;
+    const mode = MODES[currentMode];
+
+    agent = new Agent({
+      provider,
+      apiKey,
+      model: currentModel,
+      mode,
+      tools: toolsForMode(mode),
+      workspace,
+      mainWindow,
+      diffQueue: queue,
+      terminal,
+      claudemd,
+      rules,
+      memory,
+      hooks,
+      diagnostics: diagnosticsBridge,
+      git,
+      lsp,
+      chatPersistence: chatPersistence ?? undefined,
+      currentChatId: currentChatId ?? undefined,
+      indexEmbedder: indexPipeline?.getEmbedder(),
+      vectorStore,
+      secrets: store,
+      subagentManager,
+      backgroundManager,
+      mcp: mcpManager,
+      dnaScanner,
+      composerQueue,
+      snapshotStore,
+      dependencyGraph,
+      architectureValidator,
+      gh,
+      agentBrowser,
+      permissionEngine,
+      toolApprovalQueue,
+      auditLog,
+      spendManager,
+    });
+
+    // Wire up the compactor. If fast-model resolution fails we proceed
+    // without compaction (graceful degradation).
+    const fast = await resolveFastModel();
+    if (fast) {
+      compactor = new Compactor({
+        agent,
+        fastProvider: fast.fastProvider,
+        fastModel: fast.fastModel,
+        fastApiKey: fast.fastApiKey,
+        mainWindow,
+        mode: () => MODES[currentMode],
+        workspace,
+        claudemd,
+        rules,
+        memory,
+        hooks
+      });
+      agent.updateDeps({ compactor });
+    }
+
+    // SessionStart — fired once when a new agent session is created.
+    void hooks.fire('SessionStart', {});
+
+    agent.on(broadcast);
+    return agent;
+  }
+
+  /**
+   * Ensure a chat session exists before the agent runs. Hub mode lets the
+   * user drop straight into chatting from the welcome screen; without this,
+   * messages are sent through ensureAgent → sendMessage with currentChatId
+   * still null, so nothing persists and no session row appears in the
+   * sidebar. Called from both SendMessage / SendRichMessage entry points.
+   */
+  function ensureChatSession(): void {
+    if (currentChatId || !chatPersistence) return;
+    const root = workspace.getRoot();
+    const wid = root ? workspaceIdFromPath(root) : 'no-workspace';
+    const session = chatPersistence.createChat(wid);
+    currentChatId = session.id;
+    saveAppSettings({ lastActiveChatId: session.id });
+    broadcastSessionChanged(session);
+  }
+
+  ipcMain.handle(IPC.Chat.SendMessage, async (_e, text: string) => {
+    ensureChatSession();
+    // @codebase eager retrieval — run before hook so context is part of the
+    // message the agent sees. The hook always receives the stripped visible text.
+    const { augmented, visible } = await applyCodebaseMentions(
+      text,
+      vectorStore,
+      indexPipeline?.getEmbedder()
+    );
+    const hookText = visible || text;
+
+    // UserPromptSubmit — hooks may block the message before agent picks it up.
+    const blockResult = await hooks.fire('UserPromptSubmit', { text: hookText });
+    if (blockResult?.outcome === 'block') {
+      broadcast({
+        type: 'error',
+        message: blockResult.reason ?? 'Message blocked by hook'
+      });
+      return;
+    }
+
+    const a = await ensureAgent();
+    if (!a) {
+      // No key configured — surface to renderer via a synthetic error event.
+      broadcast({ type: 'error', message: 'No API key configured. Open Settings to add one.' });
+      return;
+    }
+    try {
+      await a.sendMessage(augmented);
+    } catch (err) {
+      logger.error('sendMessage threw:', err);
+    }
+  });
+
+  ipcMain.handle(IPC.Chat.SendRichMessage, async (_e, blocks: RichContentBlock[]) => {
+    ensureChatSession();
+    // @codebase eager retrieval — rewrite text blocks that contain @codebase tokens.
+    // Non-text blocks (images) are passed through unchanged.
+    const rewrittenBlocks: RichContentBlock[] = [];
+    const contextSegments: string[] = [];
+
+    for (const block of blocks) {
+      if (block.type === 'text') {
+        const { augmented, visible } = await applyCodebaseMentions(
+          block.text,
+          vectorStore,
+          indexPipeline?.getEmbedder()
+        );
+        if (augmented !== block.text) {
+          // Retrieval ran — split into context prepend + clean user text.
+          // We'll inject the context as a leading text block after the loop.
+          const separatorIdx = augmented.indexOf('\n\n---\n\n');
+          if (separatorIdx !== -1) {
+            contextSegments.push(augmented.slice(0, separatorIdx));
+            rewrittenBlocks.push({ type: 'text', text: visible });
+          } else {
+            rewrittenBlocks.push({ type: 'text', text: augmented });
+          }
+        } else {
+          rewrittenBlocks.push(block);
+        }
+      } else {
+        rewrittenBlocks.push(block);
+      }
+    }
+
+    // Prepend all retrieved context as the first text block.
+    const finalBlocks: RichContentBlock[] = contextSegments.length > 0
+      ? [{ type: 'text', text: contextSegments.join('\n\n') }, ...rewrittenBlocks]
+      : rewrittenBlocks;
+
+    const textParts = finalBlocks
+      .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+      .map((b) => b.text)
+      .join(' ');
+    const blockResult = await hooks.fire('UserPromptSubmit', { text: textParts });
+    if (blockResult?.outcome === 'block') {
+      broadcast({ type: 'error', message: blockResult.reason ?? 'Message blocked by hook' });
+      return;
+    }
+
+    const a = await ensureAgent();
+    if (!a) {
+      broadcast({ type: 'error', message: 'No API key configured. Open Settings to add one.' });
+      return;
+    }
+
+    // RichContentBlock maps 1:1 to providers/types ContentBlock for text + image.
+    // Image blocks use the same base64 source shape Anthropic expects, so we can
+    // pass them through without conversion. TypeScript treats them as compatible
+    // because both have { type: 'text'; text: string } and the image shape is
+    // structurally identical to what the Anthropic provider adapter expects.
+    try {
+      await a.sendRichMessage(
+        finalBlocks as import('../providers/types').ContentBlock[]
+      );
+    } catch (err) {
+      logger.error('sendRichMessage threw:', err);
+    }
+  });
+
+  ipcMain.handle(IPC.Chat.Abort, () => {
+    agent?.abort();
+  });
+
+  ipcMain.handle(IPC.Chat.Reset, () => {
+    // SessionEnd fires for the current session, then SessionStart for the new one.
+    if (agent) {
+      void hooks.fire('SessionEnd', {});
+    }
+    agent?.reset();
+    agent = null;
+    compactor = null;
+    // Clear currentChatId so the next SendMessage triggers a fresh session.
+    currentChatId = null;
+    saveAppSettings({ lastActiveChatId: null });
+    // SessionStart will fire when the next ensureAgent() runs on SendMessage.
+  });
+
+  ipcMain.handle(IPC.Chat.ChangeMode, (_e, mode: ModeId) => {
+    currentMode = mode;
+    if (agent) {
+      agent.updateDeps({
+        mode: MODES[mode],
+        tools: toolsForMode(MODES[mode])
+      });
+    }
+    fireSessionChanged();
+  });
+
+  ipcMain.handle(IPC.Chat.ChangeModel, (_e, provider: ProviderId, model: string) => {
+    currentProvider = provider;
+    currentModel = model;
+    // Force agent + compactor rebuild on next send so the new key/model takes effect.
+    agent = null;
+    compactor = null;
+    // Persist so the choice survives an app restart. Best-effort — failures
+    // are silent inside saveAppSettings.
+    saveAppSettings({ lastProvider: provider, lastModel: model });
+    fireSessionChanged();
+  });
+
+  // -------------------------------------------------------------------------
+  // Context engineering IPC
+  // -------------------------------------------------------------------------
+
+  ipcMain.handle(IPC.Context.GetBreakdown, () => {
+    if (!compactor) return null;
+    return compactor.buildBreakdown();
+  });
+
+  ipcMain.handle(IPC.Context.CompactRequest, async (_e, req: CompactRequest) => {
+    if (!compactor) return null;
+    try {
+      return await compactor.compact(req);
+    } catch (err) {
+      logger.error('compact request failed:', err);
+      return null;
+    }
+  });
+
+  ipcMain.handle(
+    IPC.Context.SetSectionMuted,
+    (_e, sectionId: string, muted: boolean) => {
+      compactor?.setSectionMuted(sectionId, muted);
+    }
+  );
+
+  // -------------------------------------------------------------------------
+  // Composer — multi-file plan approval
+  // -------------------------------------------------------------------------
+
+  ipcMain.handle(IPC.Composer.Response, (_e, payload: ComposerResponsePayload) => {
+    composerQueue.resolve(payload.id, payload.decision);
+  });
+
+  // -------------------------------------------------------------------------
+  // Edit-and-resubmit — truncate agent history at messageIndex, re-run
+  // -------------------------------------------------------------------------
+
+  ipcMain.handle(
+    IPC.Chat.EditAndResubmit,
+    async (_e, messageIndex: number, newText: string): Promise<void> => {
+      const a = await ensureAgent();
+      if (!a) {
+        broadcast({ type: 'error', message: 'No API key configured. Open Settings to add one.' });
+        return;
+      }
+      // Walk agent.history to find the Nth user-role entry (0-based messageIndex)
+      // and keep only what precedes it, then re-run with newText. Tool_result
+      // frames are role:'user' too — skip them so the count matches the
+      // renderer's turn index (which only counts authored user messages).
+      const history = [...a.getHistory()];
+      let userCount = -1;
+      let sliceEnd = 0;
+      for (let i = 0; i < history.length; i++) {
+        const msg = history[i]!;
+        if (msg.role === 'user' && !isToolResultFrame(msg.content)) {
+          userCount++;
+          if (userCount === messageIndex) {
+            sliceEnd = i;
+            break;
+          }
+        }
+      }
+      a.replaceHistory(history.slice(0, sliceEnd));
+      try {
+        await a.sendMessage(newText);
+      } catch (err) {
+        logger.error('editAndResubmit threw:', err);
+      }
+    }
+  );
+
+  // -------------------------------------------------------------------------
+  // Fork — duplicate the current chat up through a given turn index
+  // -------------------------------------------------------------------------
+
+  ipcMain.handle(
+    IPC.Chat.Fork,
+    (_e, throughMessageIndex: number): string | null => {
+      if (!chatPersistence || !currentChatId) return null;
+      // Map renderer turn index → DB position. loadHistory returns messages in
+      // insertion order; count to the (throughMessageIndex)th authored user
+      // message — skipping the tool_result frames the agent loop interleaves —
+      // and fork everything up to and including that position.
+      const allHistory = chatPersistence.loadHistory(currentChatId);
+      let userCount = -1;
+      let inclusivePos = 0;
+      for (let i = 0; i < allHistory.length; i++) {
+        const msg = allHistory[i]!;
+        if (msg.role === 'user' && !isToolResultFrame(msg.content)) {
+          userCount++;
+          if (userCount === throughMessageIndex) {
+            inclusivePos = i + 1;
+            break;
+          }
+        }
+      }
+      if (inclusivePos === 0) return null;
+      // Build the fork manually with the public API to avoid touching
+      // persistence internals — create a new session and re-append the
+      // first `inclusivePos` messages from the source chat.
+      const src = chatPersistence.getChat(currentChatId);
+      if (!src) return null;
+      const forked = chatPersistence.createChat(src.workspaceId, `${src.title} (fork)`);
+      const msgSlice = allHistory.slice(0, inclusivePos);
+      for (const msg of msgSlice) {
+        chatPersistence.appendMessage(forked.id, msg.role as 'user' | 'assistant', msg.content);
+      }
+      return forked.id;
+    }
+  );
+
+  // -------------------------------------------------------------------------
+  // File system dialogs
+  // -------------------------------------------------------------------------
+
+  ipcMain.handle(
+    IPC.Fs.SaveFileDialog,
+    async (_e, defaultName: string, content: string) => {
+      const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        defaultPath: defaultName,
+        filters: [
+          { name: 'Markdown', extensions: ['md'] },
+          { name: 'All Files', extensions: ['*'] }
+        ]
+      });
+      if (canceled || !filePath) return { saved: false };
+      await fs.writeFile(filePath, content, 'utf-8');
+      return { saved: true, filePath };
+    }
+  );
+
+  // -------------------------------------------------------------------------
+  // Chat sessions — SQLite-backed multi-session persistence
+  // -------------------------------------------------------------------------
+
+  function broadcastSessionChanged(session: ChatSession): void {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC.ChatSessions.Changed, session);
+    }
+  }
+
+  function broadcastSessionRemoved(chatId: string): void {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC.ChatSessions.Removed, chatId);
+    }
+  }
+
+  ipcMain.handle(
+    IPC.ChatSessions.List,
+    (_e, workspaceId: string | null): ChatSession[] => {
+      if (!chatPersistence) return [];
+      // null → cross-workspace listing for the Hub sidebar; specific id →
+      // legacy per-workspace listing kept for compatibility.
+      if (workspaceId === null) return chatPersistence.listAllChats();
+      return chatPersistence.listChats(workspaceId);
+    }
+  );
+
+  ipcMain.handle(
+    IPC.ChatSessions.Create,
+    async (_e, workspaceId: string): Promise<ChatSession | null> => {
+      if (!chatPersistence) return null;
+      // End the old session.
+      if (agent) {
+        void hooks.fire('SessionEnd', {});
+        agent.reset();
+        agent = null;
+        compactor = null;
+      }
+      const session = chatPersistence.createChat(workspaceId);
+      currentChatId = session.id;
+      return session;
+    }
+  );
+
+  ipcMain.handle(IPC.ChatSessions.Switch, async (_e, chatId: string): Promise<void> => {
+    if (!chatPersistence) return;
+    const session = chatPersistence.getChat(chatId);
+    if (!session) return;
+
+    if (agent) {
+      void hooks.fire('SessionEnd', {});
+      agent.reset();
+      agent = null;
+      compactor = null;
+    }
+
+    currentChatId = chatId;
+    saveAppSettings({ lastActiveChatId: chatId });
+
+    // Restore provider/model/mode from session if saved.
+    if (session.provider) currentProvider = session.provider as ProviderId;
+    if (session.model) currentModel = session.model;
+    if (session.mode) currentMode = session.mode as ModeId;
+
+    // Rebuild agent and replay history.
+    const a = await ensureAgent();
+    if (a) {
+      const history = chatPersistence.loadHistory(chatId);
+      a.replaceHistory(history);
+    }
+  });
+
+  ipcMain.handle(IPC.ChatSessions.Delete, (_e, chatId: string): void => {
+    if (!chatPersistence) return;
+    chatPersistence.deleteChat(chatId);
+    if (currentChatId === chatId) {
+      agent?.reset();
+      agent = null;
+      compactor = null;
+      currentChatId = null;
+    }
+    broadcastSessionRemoved(chatId);
+  });
+
+  ipcMain.handle(IPC.ChatSessions.Rename, (_e, chatId: string, title: string): void => {
+    if (!chatPersistence) return;
+    chatPersistence.updateChat(chatId, { title });
+    const updated = chatPersistence.getChat(chatId);
+    if (updated) broadcastSessionChanged(updated);
+  });
+
+  ipcMain.handle(IPC.ChatSessions.SetArchived, (_e, chatId: string, archived: boolean): void => {
+    if (!chatPersistence) return;
+    chatPersistence.setArchived(chatId, !!archived);
+    const updated = chatPersistence.getChat(chatId);
+    if (updated) broadcastSessionChanged(updated);
+  });
+
+  // Markdown export — flattens chat turns into a portable transcript with
+  // YAML frontmatter (title / model / created) and `## User` / `## Assistant`
+  // section headers. Tool calls render as fenced code blocks with the tool
+  // name as the language tag. Used by the chat-strip context menu and the
+  // /export-markdown slash command.
+  ipcMain.handle(
+    IPC.ChatSessions.ExportMarkdown,
+    (_e, chatId: string): string => {
+      if (!chatPersistence) return '';
+      const session = chatPersistence.getChat(chatId);
+      if (!session) return '';
+      const history = chatPersistence.loadHistory(chatId);
+
+      const created = new Date(session.created).toISOString();
+      const lines: string[] = [
+        '---',
+        `title: ${JSON.stringify(session.title)}`,
+        `provider: ${session.provider ?? 'unknown'}`,
+        `model: ${session.model ?? 'unknown'}`,
+        `created: ${created}`,
+        `messages: ${history.length}`,
+        '---',
+        '',
+        `# ${session.title}`,
+        ''
+      ];
+
+      for (const msg of history) {
+        const role = msg.role === 'user' ? '## User' : '## Assistant';
+        lines.push(role, '');
+        for (const block of msg.content) {
+          if (typeof block === 'string') {
+            lines.push(block, '');
+            continue;
+          }
+          const b = block as { type?: string; text?: string; name?: string; input?: unknown; content?: unknown };
+          switch (b.type) {
+            case 'text':
+              lines.push(b.text ?? '', '');
+              break;
+            case 'tool_use':
+              lines.push(
+                '```' + (typeof b.name === 'string' ? b.name : 'tool_use'),
+                JSON.stringify(b.input ?? {}, null, 2),
+                '```',
+                ''
+              );
+              break;
+            case 'tool_result': {
+              const content = typeof b.content === 'string'
+                ? b.content
+                : JSON.stringify(b.content ?? '', null, 2);
+              lines.push('```text', content, '```', '');
+              break;
+            }
+            case 'image':
+              lines.push('_(image attachment)_', '');
+              break;
+            default:
+              lines.push('```json', JSON.stringify(block, null, 2), '```', '');
+          }
+        }
+      }
+      return lines.join('\n');
+    }
+  );
+
+  ipcMain.handle(IPC.ChatSessions.GetLastActive, (): string | null => {
+    if (!chatPersistence) return null;
+    const id = loadAppSettingsSync().lastActiveChatId ?? null;
+    if (!id) return null;
+    // Only return ids that still resolve to a stored chat — otherwise the
+    // renderer would chase a deleted session and end up at a 404.
+    const exists = chatPersistence.getChat(id);
+    return exists ? id : null;
+  });
+
+  ipcMain.handle(
+    IPC.ChatSessions.GetHistory,
+    (_e, chatId: string): import('@shared/types').HistoryTurn[] => {
+      if (!chatPersistence) return [];
+      const messages = chatPersistence.loadHistory(chatId);
+      const turns: import('@shared/types').HistoryTurn[] = [];
+      // Tracks the most recent assistant turn so the tool_result frame
+      // that follows it (stored as role:'user') can back-fill each call's
+      // raw output + error status.
+      let lastAssistant: import('@shared/types').HistoryTurn | undefined;
+      for (const m of messages) {
+        // User messages are stored as either plain strings (text-only
+        // sends) or block arrays — rich sends with images, or the pure
+        // tool_result frame the agent loop appends after running tools.
+        const blocks = typeof m.content === 'string'
+          ? [{ type: 'text' as const, text: m.content }]
+          : m.content;
+        if (m.role === 'user') {
+          // Back-fill tool results onto the preceding assistant turn.
+          for (const b of blocks) {
+            if (b.type !== 'tool_result') continue;
+            const call = lastAssistant?.toolCalls?.find((c) => c.id === b.tool_use_id);
+            if (call) {
+              call.result = flattenToolResultContent(b.content);
+              call.isError = b.is_error === true;
+            }
+          }
+          const userText = blocks
+            .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+            .map((b) => b.text)
+            .join('\n');
+          // A pure tool-result frame carries no user text — nothing to
+          // surface as its own turn once the results are back-filled.
+          if (userText.trim()) turns.push({ kind: 'user', text: userText });
+        } else if (m.role === 'assistant') {
+          const text = blocks
+            .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+            .map((b) => b.text)
+            .join('\n');
+          const thinking = blocks
+            .filter((b): b is { type: 'thinking'; text: string } => b.type === 'thinking')
+            .map((b) => b.text)
+            .join('\n');
+          const toolCalls = blocks
+            .filter(
+              (
+                b
+              ): b is { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> } =>
+                b.type === 'tool_use'
+            )
+            .map((b) => ({ id: b.id, name: b.name, input: b.input ?? {} }));
+          const turn: import('@shared/types').HistoryTurn = {
+            kind: 'assistant',
+            text,
+            thinking: thinking || undefined,
+            toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+          };
+          turns.push(turn);
+          lastAssistant = turn;
+        }
+      }
+      return turns;
+    }
+  );
+
+  ipcMain.handle(
+    IPC.ChatSessions.GenerateTitle,
+    async (_e, chatId: string): Promise<string | null> => {
+      if (!chatPersistence) return null;
+      const history = chatPersistence.loadHistory(chatId);
+      if (history.length === 0) return null;
+
+      const fast = await resolveFastModel();
+      if (!fast) return null;
+
+      const tail = history.slice(-4);
+      const snippet = tail
+        .map((m) => {
+          const text =
+            typeof m.content === 'string'
+              ? m.content
+              : (m.content as Array<{ type: string; text?: string }>)
+                  .filter((b) => b.type === 'text')
+                  .map((b) => b.text ?? '')
+                  .join(' ');
+          return `${m.role}: ${text.slice(0, 300)}`;
+        })
+        .join('\n');
+
+      let title: string | null = null;
+      try {
+        const stream = fast.fastProvider.stream(
+          {
+            model: fast.fastModel,
+            system:
+              'You produce short chat titles. Respond with only a 3-5 word title, no punctuation, no quotes.',
+            messages: [
+              {
+                role: 'user',
+                content: `Generate a 3-5 word title for this conversation:\n\n${snippet}`
+              }
+            ],
+            tools: [],
+            toolChoice: { type: 'none' }
+          },
+          fast.fastApiKey
+        );
+        const parts: string[] = [];
+        for await (const chunk of stream) {
+          if (chunk.type === 'text-delta') parts.push(chunk.text);
+        }
+        title =
+          parts
+            .join('')
+            .trim()
+            .replace(/^["']|["']$/g, '')
+            .slice(0, 80) || null;
+      } catch (err) {
+        logger.warn('GenerateTitle stream failed:', err);
+        return null;
+      }
+
+      if (title) {
+        chatPersistence.updateChat(chatId, { title });
+        const updated = chatPersistence.getChat(chatId);
+        if (updated) broadcastSessionChanged(updated);
+      }
+      return title;
+    }
+  );
+
+  // -------------------------------------------------------------------------
+  // AI authorship — walk all persisted messages for tool calls touching a file
+  // -------------------------------------------------------------------------
+
+  ipcMain.handle(
+    IPC.Chat.GetAIAuthorshipForFile,
+    (_e, filePath: string) => {
+      if (!chatPersistence) return [];
+      return chatPersistence.getAIAuthorshipForFile(filePath);
+    }
+  );
+
+  return {
+    subagentManager,
+    backgroundManager,
+    getAgent: () => agent,
+    getCurrentChatId: () => currentChatId,
+    /** Used by Terminal-AI to pick a fast model bound to the same provider
+     *  the user already has a key for. Always returns the latest value. */
+    getCurrentProvider: () => currentProvider,
+    subscribeSession: (cb) => {
+      sessionListeners.add(cb);
+      // Fire once synchronously so subscribers get the initial state without
+      // having to wait for the next ChangeMode/ChangeModel.
+      try { cb({ provider: currentProvider, model: currentModel, mode: currentMode, sessionTokens: sessionInputTokens + sessionOutputTokens }); } catch { /* ignore */ }
+      return () => sessionListeners.delete(cb);
+    },
+    subscribeToolExecuted: (cb) => {
+      toolListeners.add(cb);
+      return () => toolListeners.delete(cb);
+    }
+  };
+}

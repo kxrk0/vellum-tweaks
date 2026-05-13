@@ -1,0 +1,403 @@
+import { useEffect, useState, useCallback } from 'react';
+import { RotateCcw } from 'lucide-react';
+import { host, type HostMessage } from '@/lib/host';
+import type { AgentEvent } from '@/lib/types';
+import { pushRecentWorkspace } from '@/lib/recent-workspaces';
+import { useWorkspaceSettings } from '@/stores/workspaceSettings';
+import { OnboardingWizard } from './components/onboarding/OnboardingWizard';
+import { FeatureTour, isTourCompleted } from './components/onboarding/FeatureTour';
+import { useChat } from '@/stores/chat';
+import { useLayout } from '@/stores/layout';
+import { bootstrapBackground } from '@/stores/background';
+import { bootstrapSubagents } from '@/stores/subagents';
+import { useChatSessions } from '@/stores/chat-sessions';
+import { OnboardingFlow } from './components/OnboardingFlow';
+import { Settings } from './components/Settings';
+import { useEditor } from '@/stores/editor';
+import { DiffPreviewOverlay } from './components/diff/DiffPreviewOverlay';
+import { ComposerOverlay } from './components/composer/ComposerOverlay';
+import { ToolApprovalOverlay } from './components/permissions/ToolApprovalOverlay';
+import { ContextInspectorOverlay } from './components/context/ContextInspectorOverlay';
+import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
+import { DebateOverlay } from './components/debate/DebateOverlay';
+import { ConversationGraph } from './components/timetravel/ConversationGraph';
+import { PRDetailOverlay } from './components/pr/PRDetailOverlay';
+import { PreCommitChecklist } from './components/precommit/PreCommitChecklist';
+import { WatcherToast } from './components/watcher/WatcherToast';
+import { handleDeepLink } from '@/lib/deep-link-handler';
+import { ChatSharePlaceholder } from './components/share/ChatSharePlaceholder';
+import { registerBuiltInCommands } from '@/lib/command-bootstrap';
+import { useSnapshots } from '@/stores/snapshots';
+import { RecipePalette } from './components/recipes/RecipePalette';
+import { CodemodWizard } from './components/codemod/CodemodWizard';
+import { UpdateBanner } from './components/updater/UpdateBanner';
+import { HubLayout } from './components/hub/HubLayout';
+
+/**
+ * Top-level app shell — Hub-only (GUI-first agent surface).
+ *
+ * Renders <HubLayout /> as the sole UI. The legacy IDE 3-column layout
+ * (FileTree + Monaco + Terminal + ChatTimeline) was retired — Hub is now
+ * the only mode. All shared overlays (diff approval, tool approval,
+ * onboarding, settings) are still rendered above the Hub shell.
+ */
+export function App() {
+  const initialised = useChat((s) => s.initialised);
+  const setInit = useChat((s) => s.setInit);
+  const setBusy = useChat((s) => s.setBusy);
+  const setMode = useChat((s) => s.setMode);
+  const setModel = useChat((s) => s.setModel);
+  const setConfiguredProviders = useChat((s) => s.setConfiguredProviders);
+  const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
+  const setModels = useChat((s) => s.setModels);
+  const applyAgentEvent = useChat((s) => s.applyAgentEvent);
+  const configured = useChat((s) => s.configuredProviders);
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const refreshWorkspaceSettings = useWorkspaceSettings((s) => s.refresh);
+  const resetWorkspaceSettings = useWorkspaceSettings((s) => s.reset);
+
+  const conversationGraphOpen     = useLayout((s) => s.conversationGraphOpen);
+  const setConversationGraphOpen  = useLayout((s) => s.setConversationGraphOpen);
+  const toggleConversationGraph   = useLayout((s) => s.toggleConversationGraphOpen);
+  const recipePaletteOpen         = useLayout((s) => s.recipePaletteOpen);
+  const setRecipePaletteOpen      = useLayout((s) => s.setRecipePaletteOpen);
+  const toggleRecipePalette       = useLayout((s) => s.toggleRecipePalette);
+  const codemodWizardOpen         = useLayout((s) => s.codemodWizardOpen);
+  const setCodemodWizardOpen      = useLayout((s) => s.setCodemodWizardOpen);
+
+  // Modal fallback — used when no workspace is open (no EditorPane to embed into).
+  const [showSettings, setShowSettings] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'providers' | 'memory' | 'rules' | 'hooks' | 'editor' | 'snippets' | 'terminal' | 'index' | 'dna' | 'spend-limits' | undefined>(undefined);
+  const openVirtualTab = useEditor((s) => s.openVirtualTab);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [debateOpen, setDebateOpen] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState(
+    () => localStorage.getItem('vellum.onboarding.complete') === '1'
+  );
+  // FeatureTour kicks in once the user finishes the OnboardingWizard for
+  // the first time. Subsequent boots skip it (tracked in localStorage).
+  const [tourOpen, setTourOpen] = useState(false);
+
+  // Deep-link routing — subscribe to vellum:// protocol activations from main.
+  useEffect(() => {
+    const off = window.api.protocol?.onDeepLink?.((link) => { handleDeepLink(link); });
+    return () => { off?.(); };
+  }, []);
+
+  // Share route — detect #/share/{id} hash and render the placeholder overlay.
+  const [shareId, setShareId] = useState<string | null>(() => {
+    const m = window.location.hash.match(/^#\/share\/(.+)$/);
+    return m?.[1] ?? null;
+  });
+  useEffect(() => {
+    function onHashChange() {
+      const m = window.location.hash.match(/^#\/share\/(.+)$/);
+      setShareId(m?.[1] ?? null);
+    }
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Snapshot store — used for double-Esc rollback.
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const getLatestSnapshot = useSnapshots((s) => s.getLatestSnapshot);
+  const bootstrapSnapshots = useSnapshots((s) => s.bootstrap);
+
+  // Hub mode has no editor surface, so Settings always opens as a top-level
+  // modal regardless of workspace state. The tab selectors below preserve
+  // deep-link routing (e.g. IndexProgressChip → settings:index).
+  const openSettings = useCallback(() => {
+    setSettingsInitialTab(undefined);
+    setShowSettings(true);
+  }, []);
+
+  const openDebate = useCallback(() => setDebateOpen(true), []);
+  const openConversationGraph = useCallback(() => setConversationGraphOpen(true), [setConversationGraphOpen]);
+
+  const openRecipePalette = useCallback(() => setRecipePaletteOpen(true), [setRecipePaletteOpen]);
+  const openCodemodWizard = useCallback(() => setCodemodWizardOpen(true), [setCodemodWizardOpen]);
+
+  // Register built-in commands once on mount.
+  useEffect(() => {
+    return registerBuiltInCommands({ openSettings, openDebate, openConversationGraph, openRecipePalette, openCodemodWizard });
+  }, [openSettings, openDebate, openConversationGraph, openRecipePalette, openCodemodWizard]);
+
+  // Hub sidebar settings shortcut — dispatch vlm:open-settings to open Settings modal.
+  useEffect(() => {
+    function onHubOpenSettings(e: Event) {
+      const detail = (e as CustomEvent<{ tab?: string }>).detail;
+      setSettingsInitialTab(
+        (detail?.tab as typeof settingsInitialTab) ?? undefined
+      );
+      setShowSettings(true);
+    }
+    window.addEventListener('vlm:open-settings', onHubOpenSettings);
+    return () => window.removeEventListener('vlm:open-settings', onHubOpenSettings);
+  }, []);
+
+  // Bootstrap background task manager — fetch initial list + subscribe to updates.
+  useEffect(() => {
+    let unsub: (() => void) | undefined;
+    bootstrapBackground().then((fn) => { unsub = fn; }).catch(() => {/* no-op — main may not have the handler yet */});
+    return () => { unsub?.(); };
+  }, []);
+
+  // Bootstrap subagent dock — mirror of main's SubagentManager (Multitask mode).
+  useEffect(() => {
+    let unsub: (() => void) | undefined;
+    bootstrapSubagents().then((fn) => { unsub = fn; }).catch(() => {/* no-op */});
+    return () => { unsub?.(); };
+  }, []);
+
+  // Prefetch snapshots for the active chat so rewind/double-Esc can act immediately.
+  useEffect(() => {
+    if (activeChatId) void bootstrapSnapshots(activeChatId);
+  }, [activeChatId, bootstrapSnapshots]);
+
+  // Track recent workspaces and refresh per-workspace settings whenever the path changes.
+  useEffect(() => {
+    if (workspaceRoot) {
+      pushRecentWorkspace(workspaceRoot);
+      void refreshWorkspaceSettings(workspaceRoot);
+    } else {
+      resetWorkspaceSettings();
+    }
+  }, [workspaceRoot, refreshWorkspaceSettings, resetWorkspaceSettings]);
+
+  // Rewind toast listener — fired by the double-Esc handler above.
+  const [rewindToast, setRewindToast] = useState<{ turnIndex: number } | null>(null);
+  useEffect(() => {
+    function onRewindToast(e: Event) {
+      const detail = (e as CustomEvent<{ turnIndex: number }>).detail;
+      setRewindToast(detail);
+      setTimeout(() => setRewindToast(null), 2800);
+    }
+    window.addEventListener('vlm:rewind-toast', onRewindToast);
+    return () => window.removeEventListener('vlm:rewind-toast', onRewindToast);
+  }, []);
+
+  // Global keyboard shortcuts — Hub-only set.
+  //   Cmd/Ctrl+Shift+P — command palette
+  //   Cmd/Ctrl+Shift+G — conversation graph
+  //   Cmd/Ctrl+Shift+D — debate overlay
+  //   Cmd/Ctrl+Shift+R — recipe palette
+  //   Cmd/Ctrl+,       — settings modal
+  //   Double-Esc       — instant rollback to latest snapshot
+  useEffect(() => {
+    let lastEscAt = 0;
+
+    function onKeyDown(e: KeyboardEvent) {
+      const isModifier = e.metaKey || e.ctrlKey;
+
+      if (e.key === 'Escape' && !isModifier) {
+        const now = Date.now();
+        const active = document.activeElement;
+        const isInputFocused =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          (active instanceof HTMLElement && active.isContentEditable);
+        if (!isInputFocused && now - lastEscAt < 400) {
+          lastEscAt = 0;
+          if (activeChatId) {
+            const snap = getLatestSnapshot(activeChatId);
+            if (snap) {
+              void window.api.snapshots?.restore(snap.id).then(() => {
+                window.dispatchEvent(new CustomEvent('vlm:rewind-toast', {
+                  detail: { turnIndex: snap.turnIndex }
+                }));
+              });
+            }
+          }
+          return;
+        }
+        lastEscAt = now;
+        return;
+      }
+
+      if (isModifier && e.shiftKey && e.key === 'P') {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+        return;
+      }
+      if (isModifier && e.shiftKey && (e.key === 'G' || e.key === 'g')) {
+        e.preventDefault();
+        toggleConversationGraph();
+        return;
+      }
+      if (isModifier && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+        e.preventDefault();
+        setDebateOpen((o) => !o);
+        return;
+      }
+      if (isModifier && e.shiftKey && (e.key === 'R' || e.key === 'r')) {
+        e.preventDefault();
+        toggleRecipePalette();
+        return;
+      }
+      if (isModifier && !e.shiftKey && e.key === ',') {
+        e.preventDefault();
+        openSettings();
+        return;
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    setDebateOpen,
+    toggleConversationGraph,
+    toggleRecipePalette,
+    activeChatId,
+    getLatestSnapshot,
+    openSettings,
+  ]);
+
+  useEffect(() => {
+    // Agent-event coalescing buffer. Streaming providers fire text-delta /
+    // thinking-delta / tool-input-delta events at network speed (often
+    // 50–200/s for fast providers). Applying each one synchronously
+    // triggered a Zustand mutation → React render → ReactMarkdown reparse
+    // → rail-rerender storm that locked the UI for the full duration of
+    // long responses. We buffer the deltas and flush them on the next
+    // animation frame, capping the render rate at ~60Hz regardless of the
+    // upstream chunk rate. Non-streaming events (turn-started, tool-use,
+    // execute, errors, etc.) are flushed immediately so spinners and
+    // approval prompts don't lag behind.
+    const eventQueue: AgentEvent[] = [];
+    let flushRaf = 0;
+
+    const flushEvents = (): void => {
+      flushRaf = 0;
+      if (eventQueue.length === 0) return;
+      // Drain into Zustand: each call is a sync set(), and Zustand batches
+      // listener notifications across the synchronous block. React 18
+      // batches the resulting renders into one commit, so the entire queue
+      // costs us a single ChatTimeline + active-bubble render.
+      const drained = eventQueue.splice(0);
+      for (const e of drained) applyAgentEvent(e);
+    };
+
+    const queueDelta = (e: AgentEvent): void => {
+      eventQueue.push(e);
+      if (!flushRaf) flushRaf = requestAnimationFrame(flushEvents);
+    };
+
+    const isDelta = (e: AgentEvent): boolean =>
+      e.type === 'text-delta' ||
+      e.type === 'thinking-delta' ||
+      e.type === 'tool-input-delta';
+
+    const off = host.subscribe(onHostMessage);
+    host.send({ type: 'request-init' });
+    return () => {
+      off();
+      if (flushRaf) cancelAnimationFrame(flushRaf);
+    };
+
+    function onHostMessage(msg: HostMessage) {
+      switch (msg.type) {
+        case 'init':
+          setInit(msg.state);
+          return;
+        case 'state-patch':
+          if (msg.patch.busy !== undefined) setBusy(msg.patch.busy);
+          if (msg.patch.mode) setMode(msg.patch.mode);
+          if (msg.patch.provider && msg.patch.model)
+            setModel(msg.patch.provider, msg.patch.model);
+          if (msg.patch.configuredProviders)
+            setConfiguredProviders(msg.patch.configuredProviders);
+          if ('workspaceRoot' in msg.patch)
+            setWorkspaceRoot(msg.patch.workspaceRoot ?? null);
+          return;
+        case 'agent-event': {
+          const e = msg.event;
+          if (isDelta(e)) {
+            queueDelta(e);
+          } else {
+            // Drain pending deltas first so ordering stays intact, then
+            // apply this urgent event in the same microtask.
+            flushEvents();
+            applyAgentEvent(e);
+          }
+          return;
+        }
+        case 'configured-providers':
+          setConfiguredProviders(msg.providers);
+          return;
+        case 'models-list':
+          setModels(msg.provider, msg.models);
+          return;
+        case 'toast':
+          // eslint-disable-next-line no-console
+          console.log(`[${msg.tone}] ${msg.message}`);
+          return;
+      }
+    }
+  }, [
+    setInit,
+    setBusy,
+    setMode,
+    setModel,
+    setConfiguredProviders,
+    setWorkspaceRoot,
+    setModels,
+    applyAgentEvent
+  ]);
+
+  if (!initialised) {
+    return (
+      <div className="flex h-full items-center justify-center bg-bg-base">
+        <div className="text-[12px] text-text-tertiary tracking-[0.18em] uppercase font-mono">
+          Loading…
+        </div>
+      </div>
+    );
+  }
+
+  const hasKey = configured.length > 0;
+
+  // Overlays mounted above the Hub shell — agent events fire regardless of
+  // which surface is focused. QuickFile / Symbol / Goto-line overlays were
+  // removed with the IDE retirement; they targeted the editor pane.
+  const sharedOverlays = (
+    <>
+      <ContextInspectorOverlay />
+      <DiffPreviewOverlay />
+      <ToolApprovalOverlay />
+      <ComposerOverlay />
+      <PreCommitChecklist />
+      <WatcherToast />
+      <UpdateBanner />
+      <DebateOverlay open={debateOpen} onClose={() => setDebateOpen(false)} />
+      <ConversationGraph open={conversationGraphOpen} onClose={() => setConversationGraphOpen(false)} />
+      <PRDetailOverlay />
+      <CommandPaletteOverlay open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <RecipePalette open={recipePaletteOpen} onClose={() => setRecipePaletteOpen(false)} />
+      <CodemodWizard open={codemodWizardOpen} onClose={() => setCodemodWizardOpen(false)} />
+      {rewindToast !== null && (
+        <div className="vlm-rewind-toast" role="status" aria-live="polite">
+          <RotateCcw className="h-3 w-3 shrink-0" />
+          Restored to turn {rewindToast.turnIndex + 1}
+        </div>
+      )}
+      {!onboardingDone && (
+        <OnboardingWizard onComplete={() => {
+          setOnboardingDone(true);
+          if (!isTourCompleted()) {
+            setTimeout(() => setTourOpen(true), 350);
+          }
+        }} />
+      )}
+      {!hasKey && !showSettings && onboardingDone && <OnboardingFlow />}
+      <FeatureTour open={tourOpen} onClose={() => setTourOpen(false)} />
+      {showSettings && (
+        <Settings
+          onClose={() => { setShowSettings(false); setSettingsInitialTab(undefined); }}
+          initialTab={settingsInitialTab}
+        />
+      )}
+      {shareId !== null && <ChatSharePlaceholder shareId={shareId} />}
+    </>
+  );
+
+  return <HubLayout overlays={sharedOverlays} />;
+}

@@ -1,0 +1,458 @@
+import OpenAI from 'openai';
+import type {
+  Provider,
+  StreamRequest,
+  StreamChunk,
+  ModelMetadata,
+  ContentBlock,
+  ToolChoice,
+  StopReason,
+  ProviderId
+} from './types';
+
+/**
+ * OpenAI-compatible provider base.
+ *
+ * Most non-Anthropic providers expose an OpenAI Chat Completions
+ * endpoint — same wire shape, different baseURL. Groq, DeepSeek, and
+ * Google Gemini all ship native OpenAI-compatibility (Google's lives
+ * at `generativelanguage.googleapis.com/v1beta/openai/`). OpenAI itself
+ * obviously fits. OpenRouter is a multi-provider gateway that speaks
+ * the same protocol.
+ *
+ * Rather than copy-pasting the streaming + translation code five
+ * times, this class takes a config bag and produces a fully-featured
+ * Provider implementation. Each concrete provider is just a one-line
+ * `new OpenAICompatibleProvider({ ... })`.
+ */
+
+export interface OpenAICompatibleConfig {
+  id: ProviderId;
+  displayName: string;
+  baseURL: string;
+  /** Static catalogue used when the live fetch fails or hasn't run yet. */
+  staticModels: ModelMetadata[];
+  /** Optional HTTP headers added to every request (e.g. attribution
+   *  headers OpenRouter requires). */
+  defaultHeaders?: Record<string, string>;
+  /** Optional override of the live-models endpoint. Defaults to
+   *  `${baseURL}/models`. Set to `null` to disable live fetch. */
+  modelsEndpoint?: string | null;
+  /** Optional mapper for the live `/models` response. Defaults to a
+   *  generic OpenAI-shape mapper that fills costs as 0 (we don't know
+   *  pricing for arbitrary providers). Override to populate richer
+   *  metadata when the provider exposes it (OpenRouter does). */
+  mapModel?: (raw: unknown) => ModelMetadata | null;
+  /** Optional client-side filter run after mapping. Used to hide
+   *  models we know don't fit (image-only, embedding-only, etc.). */
+  modelFilter?: (m: ModelMetadata) => boolean;
+  /** Sort order for the live list. Defaults to "free first, tools
+   *  first, then alpha by display name". */
+  sortModels?: (a: ModelMetadata, b: ModelMetadata) => number;
+}
+
+export class OpenAICompatibleProvider implements Provider {
+  readonly id: ProviderId;
+  readonly displayName: string;
+  readonly models: ModelMetadata[];
+
+  constructor(private readonly cfg: OpenAICompatibleConfig) {
+    this.id = cfg.id;
+    this.displayName = cfg.displayName;
+    this.models = cfg.staticModels;
+  }
+
+  async fetchAvailableModels(apiKey: string): Promise<ModelMetadata[]> {
+    if (this.cfg.modelsEndpoint === null) return this.cfg.staticModels;
+    const url = this.cfg.modelsEndpoint ?? `${this.cfg.baseURL.replace(/\/$/, '')}/models`;
+    try {
+      const res = await fetch(url, {
+        headers: {
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+          ...(this.cfg.defaultHeaders ?? {})
+        }
+      });
+      if (!res.ok) return this.cfg.staticModels;
+      const json = (await res.json()) as { data?: unknown[] };
+      const raw = json.data ?? [];
+      const mapper = this.cfg.mapModel ?? defaultMapModel;
+      const filter = this.cfg.modelFilter ?? defaultFilter;
+      const sort = this.cfg.sortModels ?? defaultSort;
+      const mapped = raw
+        .map(mapper)
+        .filter((m): m is ModelMetadata => m !== null)
+        .filter(filter);
+      mapped.sort(sort);
+      // Guard against accidentally returning an empty list — the user
+      // ends up staring at "Loading models…" forever otherwise.
+      return mapped.length > 0 ? mapped : this.cfg.staticModels;
+    } catch {
+      return this.cfg.staticModels;
+    }
+  }
+
+  async *stream(req: StreamRequest, apiKey: string): AsyncIterable<StreamChunk> {
+    const client = new OpenAI({
+      apiKey,
+      baseURL: this.cfg.baseURL,
+      defaultHeaders: this.cfg.defaultHeaders
+    });
+
+    const messages = buildOpenAiMessages(req);
+    const tools = (req.tools ?? []).map((t) => ({
+      type: 'function' as const,
+      function: {
+        name: t.name,
+        description: t.description,
+        parameters: t.input_schema
+      }
+    }));
+
+    const stream = await client.chat.completions.create(
+      {
+        model: req.model,
+        messages,
+        ...(tools.length > 0
+          ? { tools, tool_choice: toOpenAiChoice(req.toolChoice) }
+          : {}),
+        stream: true,
+        max_tokens: req.maxTokens ?? 4096,
+        ...(req.temperature !== undefined ? { temperature: req.temperature } : {})
+      },
+      { signal: req.signal }
+    );
+
+    const partialArgs = new Map<number, { id: string; name: string; args: string }>();
+    // Last tool-call index we saw — used when a continuation chunk omits
+    // `index` (some non-OpenAI providers do this; without the fallback the
+    // args land in a phantom tool call and parse as concatenated-JSON garbage).
+    let lastToolIndex = 0;
+    let stopReason: StopReason = 'end_turn';
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let messageStarted = false;
+    // Stateful splitter for `<think>…</think>` tags that arrive across
+    // chunks. Groq's R1 Distill, some Gemini thinking models, and
+    // various OSS models stream reasoning inside this convention rather
+    // than via a separate field.
+    const thinkSplit = createThinkTagSplitter();
+
+    for await (const chunk of stream) {
+      const choice = chunk.choices[0];
+      if (!choice) continue;
+      const delta = choice.delta as {
+        content?: string;
+        /** DeepSeek R1, some OpenRouter reasoning routes, Gemini's
+         *  thinking variants when proxied through OpenAI-compat. */
+        reasoning_content?: string;
+        /** OpenRouter's normalised field name for the same thing. */
+        reasoning?: string;
+        tool_calls?: Array<{
+          index?: number;
+          id?: string;
+          function?: { name?: string; arguments?: string };
+        }>;
+      };
+
+      if (!messageStarted) {
+        messageStarted = true;
+        yield { type: 'message-start', usage: { inputTokens: 0 } };
+      }
+
+      // Reasoning fields surface chain-of-thought directly. Yield as
+      // thinking so the UI's collapsible "Thought for Xs" block picks
+      // it up rather than dumping it into the assistant body.
+      const reasoningChunk = delta.reasoning_content ?? delta.reasoning;
+      if (reasoningChunk) {
+        yield { type: 'thinking-delta', text: reasoningChunk };
+      }
+
+      if (delta.content) {
+        // Run the content through the <think> splitter — most chunks
+        // are pass-through text, but Groq-style models emit reasoning
+        // inside the tag so we re-route it to thinking-delta.
+        for (const piece of thinkSplit.feed(delta.content)) {
+          yield piece;
+        }
+      }
+
+      if (delta.tool_calls) {
+        for (const tc of delta.tool_calls) {
+          const idx = typeof tc.index === 'number' ? tc.index : lastToolIndex;
+          lastToolIndex = idx;
+          let entry = partialArgs.get(idx);
+          if (!entry) {
+            const id = tc.id ?? `call_${idx}_${Date.now()}`;
+            const name = tc.function?.name ?? '';
+            entry = { id, name, args: '' };
+            partialArgs.set(idx, entry);
+            yield { type: 'tool-use-start', id, name };
+          } else if (tc.function?.name && !entry.name) {
+            entry.name = tc.function.name;
+          }
+          if (tc.function?.arguments) {
+            entry.args += tc.function.arguments;
+            yield {
+              type: 'tool-input-delta',
+              id: entry.id,
+              partialJson: tc.function.arguments
+            };
+          }
+        }
+      }
+
+      if (choice.finish_reason) {
+        stopReason = mapStopReason(choice.finish_reason);
+      }
+      if (
+        (chunk as { usage?: { prompt_tokens?: number; completion_tokens?: number } }).usage
+      ) {
+        const u = (
+          chunk as { usage: { prompt_tokens?: number; completion_tokens?: number } }
+        ).usage;
+        inputTokens = u.prompt_tokens ?? inputTokens;
+        outputTokens = u.completion_tokens ?? outputTokens;
+      }
+    }
+
+    // Drain any remainder held in the <think> splitter — usually empty,
+    // but if the model finishes mid-tag we don't want to silently drop
+    // characters.
+    for (const piece of thinkSplit.flush()) {
+      yield piece;
+    }
+
+    for (const [, entry] of partialArgs) {
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = entry.args ? JSON.parse(entry.args) : {};
+      } catch {
+        parsed = { __invalidJson: entry.args };
+      }
+      yield { type: 'tool-use-stop', id: entry.id, finalInput: parsed };
+    }
+
+    yield {
+      type: 'message-stop',
+      stopReason,
+      usage: { inputTokens, outputTokens }
+    };
+  }
+}
+
+/**
+ * Streaming `<think>…</think>` splitter.
+ *
+ * Some providers wrap chain-of-thought in literal `<think>` tags
+ * inside the regular content stream. Groq's R1 Distill is the
+ * canonical example; several OSS models follow the same convention.
+ * The challenge: tags can split across stream chunks (`"<thi"` then
+ * `"nk>"`), so a naive `string.includes` fails. We hold a small tail
+ * buffer that's at most one tag long, emit anything safely past it,
+ * and re-test when more bytes arrive.
+ */
+function createThinkTagSplitter(): {
+  feed: (s: string) => StreamChunk[];
+  flush: () => StreamChunk[];
+} {
+  const OPEN = '<think>';
+  const CLOSE = '</think>';
+  const HOLD = Math.max(OPEN.length, CLOSE.length); // bytes to retain
+  let buffer = '';
+  let inThinking = false;
+
+  const drain = (final: boolean): StreamChunk[] => {
+    const out: StreamChunk[] = [];
+    while (buffer.length > 0) {
+      if (inThinking) {
+        const idx = buffer.indexOf(CLOSE);
+        if (idx === -1) {
+          // No closing tag yet. Emit everything except the last few
+          // bytes (which could be a partial tag).
+          const safe = final ? buffer.length : buffer.length - HOLD;
+          if (safe > 0) {
+            out.push({ type: 'thinking-delta', text: buffer.slice(0, safe) });
+            buffer = buffer.slice(safe);
+          }
+          return out;
+        }
+        if (idx > 0) {
+          out.push({ type: 'thinking-delta', text: buffer.slice(0, idx) });
+        }
+        buffer = buffer.slice(idx + CLOSE.length);
+        inThinking = false;
+      } else {
+        const idx = buffer.indexOf(OPEN);
+        if (idx === -1) {
+          const safe = final ? buffer.length : buffer.length - HOLD;
+          if (safe > 0) {
+            out.push({ type: 'text-delta', text: buffer.slice(0, safe) });
+            buffer = buffer.slice(safe);
+          }
+          return out;
+        }
+        if (idx > 0) {
+          out.push({ type: 'text-delta', text: buffer.slice(0, idx) });
+        }
+        buffer = buffer.slice(idx + OPEN.length);
+        inThinking = true;
+      }
+    }
+    return out;
+  };
+
+  return {
+    feed(s: string): StreamChunk[] {
+      buffer += s;
+      return drain(false);
+    },
+    flush(): StreamChunk[] {
+      return drain(true);
+    }
+  };
+}
+
+/* === Helpers shared between every OpenAI-compatible provider ======== */
+
+function buildOpenAiMessages(req: StreamRequest): OpenAI.ChatCompletionMessageParam[] {
+  const out: OpenAI.ChatCompletionMessageParam[] = [];
+  if (req.system) out.push({ role: 'system', content: req.system });
+  for (const m of req.messages) {
+    if (typeof m.content === 'string') {
+      out.push({ role: m.role as 'user' | 'assistant', content: m.content });
+      continue;
+    }
+    if (m.role === 'assistant') {
+      const text = (m.content as ContentBlock[])
+        .filter((b) => b.type === 'text')
+        .map((b) => (b as { type: 'text'; text: string }).text)
+        .join('');
+      const toolUses = (m.content as ContentBlock[]).filter(
+        (b) => b.type === 'tool_use'
+      ) as Array<{
+        type: 'tool_use';
+        id: string;
+        name: string;
+        input: Record<string, unknown>;
+      }>;
+      out.push({
+        role: 'assistant',
+        content: text || null,
+        ...(toolUses.length > 0
+          ? {
+              tool_calls: toolUses.map((tu) => ({
+                id: tu.id,
+                type: 'function' as const,
+                function: { name: tu.name, arguments: JSON.stringify(tu.input) }
+              }))
+            }
+          : {})
+      } as OpenAI.ChatCompletionMessageParam);
+    } else {
+      const blocks = m.content as ContentBlock[];
+      const toolResults = blocks.filter((b) => b.type === 'tool_result') as Array<{
+        type: 'tool_result';
+        tool_use_id: string;
+        content: string | Array<{ type: 'text'; text: string }>;
+        is_error?: boolean;
+      }>;
+      const textBlocks = blocks.filter((b) => b.type === 'text') as Array<{
+        type: 'text';
+        text: string;
+      }>;
+      for (const tr of toolResults) {
+        const content =
+          typeof tr.content === 'string'
+            ? tr.content
+            : tr.content.map((c) => c.text).join('\n');
+        out.push({
+          role: 'tool',
+          tool_call_id: tr.tool_use_id,
+          content
+        } as OpenAI.ChatCompletionMessageParam);
+      }
+      if (textBlocks.length > 0) {
+        out.push({
+          role: 'user',
+          content: textBlocks.map((t) => t.text).join('\n')
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function toOpenAiChoice(c?: ToolChoice): OpenAI.ChatCompletionToolChoiceOption | undefined {
+  if (!c) return undefined;
+  switch (c.type) {
+    case 'auto':
+      return 'auto';
+    case 'any':
+      return 'required';
+    case 'none':
+      return 'none';
+    case 'tool':
+      return { type: 'function', function: { name: c.name } };
+  }
+}
+
+function mapStopReason(r: string): StopReason {
+  switch (r) {
+    case 'stop':
+      return 'end_turn';
+    case 'tool_calls':
+    case 'function_call':
+      return 'tool_use';
+    case 'length':
+      return 'max_tokens';
+    default:
+      return 'end_turn';
+  }
+}
+
+/**
+ * Default mapper for the OpenAI-style `/models` response. The shape is
+ * basically `{ id, object, created, owned_by }` with no pricing or
+ * capability info, so we have to assume function-calling support and
+ * fill costs as 0 (= "unknown / not free"). Concrete providers can
+ * override by passing `mapModel`.
+ */
+function defaultMapModel(raw: unknown): ModelMetadata | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as { id?: string; context_length?: number; name?: string };
+  if (!r.id) return null;
+  return {
+    id: r.id,
+    displayName: r.name ?? r.id,
+    contextWindow: r.context_length ?? 0,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true
+  };
+}
+
+/**
+ * Default filter — drop models that look unusable for chat (embedding,
+ * audio, image-only). Done by id heuristic since the OpenAI-style
+ * payload doesn't tell us modality.
+ */
+function defaultFilter(m: ModelMetadata): boolean {
+  const id = m.id.toLowerCase();
+  if (id.includes('embedding') || id.includes('embed-')) return false;
+  if (id.includes('whisper') || id.includes('tts-')) return false;
+  if (id.includes('dall-e') || id.includes('image-')) return false;
+  if (id.includes('moderation')) return false;
+  return true;
+}
+
+function defaultSort(a: ModelMetadata, b: ModelMetadata): number {
+  const aFree = a.freeTier ? 0 : 1;
+  const bFree = b.freeTier ? 0 : 1;
+  if (aFree !== bFree) return aFree - bFree;
+  const aTools = a.supportsFunctionCalling ? 0 : 1;
+  const bTools = b.supportsFunctionCalling ? 0 : 1;
+  if (aTools !== bTools) return aTools - bTools;
+  return a.displayName.localeCompare(b.displayName);
+}

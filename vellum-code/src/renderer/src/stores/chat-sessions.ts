@@ -1,0 +1,96 @@
+import { create } from 'zustand';
+import type { ChatSession } from '@shared/types';
+
+interface ChatSessionsState {
+  sessions: ChatSession[];
+  activeChatId: string | null;
+  loading: boolean;
+
+  setSessions(sessions: ChatSession[]): void;
+  setActiveChatId(id: string | null): void;
+  addSession(session: ChatSession): void;
+  removeSession(id: string): void;
+  updateSession(updated: ChatSession): void;
+
+  /**
+   * Fetches the session list for the given workspace from main and
+   * subscribes to the `onChanged` broadcast. Returns the unsubscribe fn
+   * so callers can clean up on unmount.
+   * workspaceId matches `ChatSession.workspaceId` (Worker A's SQLite key).
+   */
+  bootstrap(workspaceId: string | null): () => void;
+}
+
+export const useChatSessions = create<ChatSessionsState>((set) => ({
+  sessions: [],
+  activeChatId: null,
+  loading: false,
+
+  setSessions: (sessions) => set({ sessions }),
+  setActiveChatId: (activeChatId) => set({ activeChatId }),
+
+  addSession: (session) =>
+    set((s) => ({ sessions: [session, ...s.sessions] })),
+
+  removeSession: (id) =>
+    set((s) => ({
+      sessions: s.sessions.filter((sess) => sess.id !== id),
+      activeChatId: s.activeChatId === id ? null : s.activeChatId
+    })),
+
+  updateSession: (updated) =>
+    set((s) => ({
+      sessions: s.sessions.map((sess) => (sess.id === updated.id ? updated : sess))
+    })),
+
+  bootstrap: (workspaceId) => {
+    if (typeof window === 'undefined' || !window.api?.chatSessions) {
+      return () => {};
+    }
+
+    set({ loading: true });
+
+    void window.api.chatSessions.list(workspaceId).then((sessions) => {
+      set({ sessions, loading: false });
+    });
+
+    // Main broadcasts a single ChatSession per change (create / update / fork).
+    // Merge by id — replace existing, prepend if new. We only accept events
+    // matching the bootstrapped workspaceId (or any session when bootstrapped
+    // with null, e.g. the Hub sidebar's cross-workspace view).
+    const unsubChanged = window.api.chatSessions.onChanged((session: ChatSession) => {
+      if (workspaceId !== null && session.workspaceId !== workspaceId) return;
+      set((s) => {
+        const idx = s.sessions.findIndex((sess) => sess.id === session.id);
+        if (idx === -1) {
+          // Brand-new session. If we're sitting in a fresh chat with nothing
+          // active, this is the session the agent just lazily created for it
+          // (on the first message) — adopt it so the sidebar highlights it.
+          return { sessions: [session, ...s.sessions], activeChatId: s.activeChatId ?? session.id };
+        }
+        const next = s.sessions.slice();
+        next[idx] = session;
+        return { sessions: next };
+      });
+    });
+
+    // Main broadcasts a chatId when a session is deleted — drop it from the
+    // list (and clear the highlight if it was active). `onRemoved` is new, so
+    // an out-of-date preload (dev hot-reload skew) may not expose it yet —
+    // degrade to a no-op rather than crashing the sidebar mount.
+    const unsubRemoved =
+      typeof window.api.chatSessions.onRemoved === 'function'
+        ? window.api.chatSessions.onRemoved((chatId: string) => {
+            set((s) => ({
+              sessions: s.sessions.filter((sess) => sess.id !== chatId),
+              activeChatId: s.activeChatId === chatId ? null : s.activeChatId
+            }));
+          })
+        : () => {};
+
+    return () => {
+      unsubChanged();
+      unsubRemoved();
+    };
+  }
+}));

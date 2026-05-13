@@ -1,0 +1,367 @@
+import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import * as path from 'node:path';
+import * as fs from 'node:fs';
+
+// ── Protocol types ───────────────────────────────────────────────────────────
+
+export interface NavigationTree {
+  text: string;
+  kind: string;
+  kindModifiers: string;
+  spans: Array<{ start: { line: number; offset: number }; end: { line: number; offset: number } }>;
+  nameSpan?: { start: { line: number; offset: number }; end: { line: number; offset: number } };
+  childItems?: NavigationTree[];
+}
+
+export interface NavigationItem {
+  name: string;
+  kind: string;
+  kindModifiers: string;
+  matchKind: string;
+  isCaseSensitive: boolean;
+  file: string;
+  start: { line: number; offset: number };
+  end: { line: number; offset: number };
+  containerName?: string;
+  containerKind?: string;
+}
+
+export interface DefinitionInfo {
+  file: string;
+  start: { line: number; offset: number };
+  end: { line: number; offset: number };
+  contextStart?: { line: number; offset: number };
+  contextEnd?: { line: number; offset: number };
+}
+
+export interface ReferenceInfo {
+  file: string;
+  start: { line: number; offset: number };
+  end: { line: number; offset: number };
+  lineText: string;
+  isWriteAccess: boolean;
+  isDefinition: boolean;
+}
+
+export interface QuickInfo {
+  kind: string;
+  kindModifiers: string;
+  start: { line: number; offset: number };
+  end: { line: number; offset: number };
+  displayString: string;
+  documentation?: Array<{ text: string; kind: string }>;
+  tags?: Array<{ name: string; text?: Array<{ text: string; kind: string }> }>;
+}
+
+export interface TextChange {
+  start: { line: number; offset: number };
+  end: { line: number; offset: number };
+  newText: string;
+}
+
+export interface RenameLocation {
+  file: string;
+  locs: Array<{
+    start: { line: number; offset: number };
+    end: { line: number; offset: number };
+    prefixText?: string;
+    suffixText?: string;
+    contextStart?: { line: number; offset: number };
+    contextEnd?: { line: number; offset: number };
+  }>;
+}
+
+export interface CallHierarchyItem {
+  name: string;
+  kind: string;
+  file: string;
+  span: { start: { line: number; offset: number }; end: { line: number; offset: number } };
+  selectionSpan: { start: { line: number; offset: number }; end: { line: number; offset: number } };
+}
+
+export interface CallHierarchyIncomingCall {
+  from: CallHierarchyItem;
+  fromSpans: Array<{ start: { line: number; offset: number }; end: { line: number; offset: number } }>;
+}
+
+export interface CallHierarchyOutgoingCall {
+  to: CallHierarchyItem;
+  fromSpans: Array<{ start: { line: number; offset: number }; end: { line: number; offset: number } }>;
+}
+
+// ── TsServerHost ─────────────────────────────────────────────────────────────
+
+type PendingEntry = {
+  resolve: (value: unknown) => void;
+  reject: (reason: unknown) => void;
+  command: string;
+};
+
+export class TsServerHost {
+  private proc: ChildProcess | null = null;
+  private seq = 0;
+  private pending = new Map<number, PendingEntry>();
+  private buffer = '';
+  private workspaceRoot: string | null = null;
+
+  // ── Lifecycle ──────────────────────────────────────────────────────────────
+
+  async start(workspaceRoot: string): Promise<void> {
+    this.workspaceRoot = workspaceRoot;
+
+    // Resolve tsserver path — prefer workspace-local, fall back to app-local.
+    const tsserverPaths = [
+      path.join(workspaceRoot, 'node_modules', 'typescript', 'lib', 'tsserver.js'),
+      path.join(__dirname, '..', '..', '..', 'node_modules', 'typescript', 'lib', 'tsserver.js')
+    ];
+
+    const tsserverPath = tsserverPaths.find((p) => fs.existsSync(p));
+    if (!tsserverPath) {
+      throw new Error('tsserver not found — install typescript in the project.');
+    }
+
+    this.proc = spawn(process.execPath, [tsserverPath, '--useInferredProjectPerProjectRoot'], {
+      cwd: workspaceRoot,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, TSS_LOG: '' }
+    });
+
+    this.proc.stdout?.setEncoding('utf-8');
+    this.proc.stdout?.on('data', (chunk: string) => this.onData(chunk));
+    this.proc.stderr?.on('data', () => {
+      // tsserver writes diagnostic noise to stderr — swallow it.
+    });
+
+    this.proc.on('exit', () => {
+      // Reject all pending requests.
+      for (const [, entry] of this.pending) {
+        entry.reject(new Error('tsserver process exited'));
+      }
+      this.pending.clear();
+      this.proc = null;
+    });
+
+    // Handshake: configure the server.
+    await this.send('configure', {
+      hostInfo: 'vellum-code',
+      preferences: {
+        includeInlayParameterNameHints: 'none',
+        includeCompletionsForModuleExports: false,
+        allowIncompleteCompletions: false
+      }
+    });
+
+    await this.send('compilerOptionsForInferredProjects', {
+      options: {
+        target: 'ES2022',
+        module: 'CommonJS',
+        strict: true,
+        esModuleInterop: true,
+        allowJs: true,
+        checkJs: false,
+        resolveJsonModule: true
+      }
+    });
+  }
+
+  async stop(): Promise<void> {
+    if (!this.proc) return;
+    try {
+      await this.send('exit', {}).catch(() => undefined);
+    } finally {
+      this.proc.kill();
+      this.proc = null;
+    }
+  }
+
+  async restart(): Promise<void> {
+    const root = this.workspaceRoot;
+    await this.stop();
+    if (root) await this.start(root);
+  }
+
+  // ── Low-level transport ────────────────────────────────────────────────────
+
+  private onData(chunk: string): void {
+    this.buffer += chunk;
+    // tsserver framing: "Content-Length: N\r\n\r\n{json}\n"
+    while (true) {
+      const headerEnd = this.buffer.indexOf('\r\n\r\n');
+      if (headerEnd === -1) break;
+
+      const header = this.buffer.slice(0, headerEnd);
+      const lenMatch = /Content-Length:\s*(\d+)/.exec(header);
+      if (!lenMatch) {
+        // Malformed — discard everything up to the next possible header.
+        this.buffer = this.buffer.slice(headerEnd + 4);
+        continue;
+      }
+
+      const contentLength = parseInt(lenMatch[1] ?? '0', 10);
+      const bodyStart = headerEnd + 4;
+      if (this.buffer.length < bodyStart + contentLength) break; // need more data
+
+      const body = this.buffer.slice(bodyStart, bodyStart + contentLength);
+      this.buffer = this.buffer.slice(bodyStart + contentLength);
+
+      try {
+        const msg = JSON.parse(body) as {
+          type: string;
+          request_seq?: number;
+          success?: boolean;
+          body?: unknown;
+          message?: string;
+        };
+
+        if (msg.type === 'response' && typeof msg.request_seq === 'number') {
+          const entry = this.pending.get(msg.request_seq);
+          if (entry) {
+            this.pending.delete(msg.request_seq);
+            if (msg.success === false) {
+              entry.reject(new Error(msg.message ?? `tsserver error for ${entry.command}`));
+            } else {
+              entry.resolve(msg.body ?? null);
+            }
+          }
+        }
+        // Events (e.g. 'semanticDiag') are intentionally ignored.
+      } catch {
+        // Unparseable body — skip.
+      }
+    }
+  }
+
+  private send<T>(command: string, args: object): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      if (!this.proc?.stdin) {
+        reject(new Error('tsserver not running'));
+        return;
+      }
+      const seq = ++this.seq;
+      this.pending.set(seq, { resolve: resolve as (v: unknown) => void, reject, command });
+      const msg = JSON.stringify({ seq, type: 'request', command, arguments: args });
+      this.proc.stdin.write(msg + '\n');
+    });
+  }
+
+  // ── High-level helpers ─────────────────────────────────────────────────────
+
+  async openFile(filePath: string, fileContent?: string): Promise<void> {
+    const args: { file: string; fileContent?: string; scriptKindName?: string } = { file: filePath };
+    if (fileContent !== undefined) args.fileContent = fileContent;
+    // Detect JSX/TSX.
+    if (filePath.endsWith('.tsx') || filePath.endsWith('.jsx')) args.scriptKindName = 'TSX';
+    await this.send('open', args);
+  }
+
+  async closeFile(filePath: string): Promise<void> {
+    await this.send('close', { file: filePath });
+  }
+
+  async navTree(filePath: string): Promise<NavigationTree> {
+    const body = await this.send<{ childItems?: NavigationTree[] }>('navtree', { file: filePath });
+    // navtree wraps results in a root node; we normalise by returning the root.
+    return body as unknown as NavigationTree;
+  }
+
+  async navtoSearch(query: string): Promise<NavigationItem[]> {
+    const root = this.workspaceRoot ?? '';
+    const body = await this.send<NavigationItem[]>('navto', { searchValue: query, maxResultCount: 30, file: root });
+    return Array.isArray(body) ? body : [];
+  }
+
+  async definition(filePath: string, line: number, col: number): Promise<DefinitionInfo[]> {
+    const body = await this.send<{ definitions?: DefinitionInfo[] }>('definition', {
+      file: filePath,
+      line,
+      offset: col
+    });
+    return (body as { definitions?: DefinitionInfo[] })?.definitions ?? [];
+  }
+
+  async references(filePath: string, line: number, col: number): Promise<ReferenceInfo[]> {
+    const body = await this.send<{ refs?: ReferenceInfo[] }>('references', {
+      file: filePath,
+      line,
+      offset: col
+    });
+    return (body as { refs?: ReferenceInfo[] })?.refs ?? [];
+  }
+
+  async quickInfo(filePath: string, line: number, col: number): Promise<QuickInfo> {
+    const body = await this.send<QuickInfo>('quickinfo', {
+      file: filePath,
+      line,
+      offset: col
+    });
+    return body;
+  }
+
+  async renameLocations(
+    filePath: string,
+    line: number,
+    col: number
+  ): Promise<{ info: { canRename: boolean; displayName: string; fullDisplayName: string }; locs: RenameLocation[] }> {
+    const body = await this.send<{
+      info: { canRename: boolean; displayName: string; fullDisplayName: string };
+      locs: RenameLocation[];
+    }>('rename', {
+      file: filePath,
+      line,
+      offset: col,
+      findInComments: false,
+      findInStrings: false
+    });
+    return body;
+  }
+
+  async prepareCallHierarchy(filePath: string, line: number, col: number): Promise<CallHierarchyItem[]> {
+    const body = await this.send<CallHierarchyItem[]>('prepareCallHierarchy', {
+      file: filePath,
+      line,
+      offset: col
+    });
+    return Array.isArray(body) ? body : [];
+  }
+
+  async incomingCalls(filePath: string, line: number, col: number): Promise<CallHierarchyIncomingCall[]> {
+    const body = await this.send<CallHierarchyIncomingCall[]>('provideCallHierarchyIncomingCalls', {
+      file: filePath,
+      line,
+      offset: col
+    });
+    return Array.isArray(body) ? body : [];
+  }
+
+  async outgoingCalls(filePath: string, line: number, col: number): Promise<CallHierarchyOutgoingCall[]> {
+    const body = await this.send<CallHierarchyOutgoingCall[]>('provideCallHierarchyOutgoingCalls', {
+      file: filePath,
+      line,
+      offset: col
+    });
+    return Array.isArray(body) ? body : [];
+  }
+
+  async supertypes(filePath: string, line: number, col: number): Promise<NavigationTree[]> {
+    const body = await this.send<NavigationTree[]>('supertypes', {
+      file: filePath,
+      line,
+      offset: col
+    });
+    return Array.isArray(body) ? body : [];
+  }
+
+  async subtypes(filePath: string, line: number, col: number): Promise<NavigationTree[]> {
+    const body = await this.send<NavigationTree[]>('subtypes', {
+      file: filePath,
+      line,
+      offset: col
+    });
+    return Array.isArray(body) ? body : [];
+  }
+
+  isRunning(): boolean {
+    return this.proc !== null;
+  }
+}

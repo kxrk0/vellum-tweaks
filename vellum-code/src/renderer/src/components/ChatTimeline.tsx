@@ -1,0 +1,231 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { useChat } from '@/stores/chat';
+import { UserMessage, AssistantMessage } from './MessageBubble';
+import { EmptyState } from './EmptyState';
+import { ConversationStatusBar } from './chat/ConversationStatusBar';
+import { UserChip } from './chat/TurnHeaderChip';
+import { computeStickyOnScroll } from './chat/auto-scroll';
+
+/**
+ * Scrollable chat surface — virtualised with @tanstack/react-virtual.
+ *
+ * Layout: a vertical timeline rail anchors the left margin (8px wide),
+ * each turn rendering its dot inside its own virtual item. Auto-scroll pins
+ * to bottom unless the user scrolls up — then we suspend until they return.
+ *
+ * Height strategy: measureElement (dynamic). Every item mounts with an
+ * estimate of 120px so the initial scroll-height is reasonable; the
+ * virtualizer then re-measures each item via a ResizeObserver callback so
+ * actual heights are always tracked. This handles short user messages and
+ * multi-kilobyte streaming assistant turns equally.
+ *
+ * Sticky-bottom: stickyRef stays true when the user is within 100px of the
+ * bottom. On turns change we queue a rAF (same throttle as before) that
+ * calls virtualizer.scrollToIndex(last) — the virtualizer's own API so it
+ * accounts for the virtual offset correctly.
+ */
+export function ChatTimeline() {
+  const turns = useChat((s) => s.turns);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  // stickyRef.current === true means "auto-scroll should follow new content".
+  // Released only by an active upward user scroll; re-engaged when the user
+  // returns near the bottom OR sends a fresh message.
+  const stickyRef = useRef(true);
+  // Track the previous turn count so we can detect a brand-new user turn
+  // (the user just sent something) and force-scroll regardless of where
+  // they had been reading.
+  const prevTurnCountRef = useRef(turns.length);
+
+  // Pre-compute O(n) per-turn metadata in one pass. Avoids O(n²) per-row
+  // slicing and prevents every bubble from subscribing to the full turns array.
+  const { userTurnIndexAt, lastUserTextAt } = useMemo<{
+    userTurnIndexAt: number[];
+    lastUserTextAt: (string | null)[];
+  }>(() => {
+    const userIndex = new Array<number>(turns.length);
+    const lastText = new Array<string | null>(turns.length);
+    let userCount = -1;
+    let lastUser: string | null = null;
+    for (let i = 0; i < turns.length; i++) {
+      const t = turns[i]!;
+      if (t.kind === 'user') {
+        userCount++;
+        lastUser = t.turn.text;
+      }
+      userIndex[i] = userCount;
+      lastText[i] = lastUser;
+    }
+    return { userTurnIndexAt: userIndex, lastUserTextAt: lastText };
+  }, [turns]);
+
+  const virtualizer = useVirtualizer({
+    count: turns.length,
+    getScrollElement: () => scrollRef.current,
+    // Initial estimate — virtualizer overrides with measured height quickly.
+    estimateSize: () => 120,
+    // measureElement is the dynamic-height idiomatic pattern: each item's
+    // wrapper div carries ref={virtualizer.measureElement}; a ResizeObserver
+    // in the virtualizer fires whenever content changes (streaming growth).
+    measureElement:
+      typeof window !== 'undefined'
+        ? (el) => el.getBoundingClientRect().height
+        : undefined,
+    overscan: 4,
+  });
+
+  // Track scroll position to decide whether to keep auto-scrolling. The hard
+  // case is distinguishing a real user scroll-up from the browser clamping
+  // scrollTop *down* because the virtualizer corrected an over-estimated turn
+  // height — the latter is not a user gesture and must NOT release the pin
+  // (that's the "auto-scroll randomly stops" bug). See computeStickyOnScroll.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let lastTop = el.scrollTop;
+    const onScroll = () => {
+      const currentTop = el.scrollTop;
+      const distance = el.scrollHeight - currentTop - el.clientHeight;
+      stickyRef.current = computeStickyOnScroll(stickyRef.current, {
+        currentTop,
+        lastTop,
+        distance,
+      });
+      lastTop = currentTop;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Force-stick + jump to bottom on every fresh user turn. Even if the
+  // user had scrolled up earlier, sending a new message brings them back
+  // to the live edge — that's the universal "send → I want to see the
+  // reply" expectation.
+  useEffect(() => {
+    const prev = prevTurnCountRef.current;
+    prevTurnCountRef.current = turns.length;
+    if (turns.length <= prev) return;
+    const newest = turns[turns.length - 1];
+    if (!newest || newest.kind !== 'user') return;
+    stickyRef.current = true;
+    const el = scrollRef.current;
+    if (!el) return;
+    // Wait one frame so the virtualizer's outer track has its new height.
+    requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+  }, [turns]);
+
+  // Streaming auto-scroll. Runs synchronously after EVERY commit (no
+  // deps), before paint — catches text-deltas, tool-call expansions,
+  // and diff arrivals uniformly. `scrollTop = scrollHeight` is
+  // idempotent when already at bottom, so the per-frame cost is just
+  // one property read + one write. The virtualizer commits new heights
+  // via its own internal ResizeObserver across two frames; this loop
+  // simply re-pins on each of them, so the final resting position is
+  // always the true bottom regardless of which frame settled the
+  // measurement.
+  useLayoutEffect(() => {
+    if (!stickyRef.current) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  });
+
+  if (turns.length === 0) {
+    return (
+      <div className="relative flex flex-1 flex-col overflow-hidden">
+        <ConversationStatusBar />
+        <EmptyState />
+      </div>
+    );
+  }
+
+  const totalHeight = virtualizer.getTotalSize();
+  const virtualItems = virtualizer.getVirtualItems();
+
+  return (
+    <div className="relative flex flex-1 flex-col overflow-hidden">
+      {/* Sticky status bar — always above the scroll area */}
+      <ConversationStatusBar />
+
+      <div ref={scrollRef} className="relative flex-1 overflow-y-auto">
+        {/*
+          Outer track: fixed height equal to total virtual list height so the
+          scrollbar reflects the real content size. The inner div is translated
+          to the offset of the first rendered item.
+
+          The rail line spans the full outer container height — identical visual
+          result to the original, because the outer div always has the correct
+          full-document height. The rail lives outside the translated inner div
+          so its coordinate space matches the outer wrapper.
+        */}
+        <div
+          ref={innerRef}
+          className="relative mx-auto w-full max-w-[760px] px-4 pt-4 pb-10"
+          style={{ height: `${totalHeight}px` }}
+        >
+          {/* Vertical rail line — full virtual height, same gradient as before */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute left-[18px] top-6 bottom-12 w-px"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.04) 80%, transparent 100%)'
+            }}
+          />
+
+          {/* Virtualised items: translated to the offset of the first visible item */}
+          <div
+            className="absolute top-0 left-0 w-full px-4 pt-4 pb-10"
+            style={{
+              transform: `translateY(${virtualItems[0]?.start ?? 0}px)`
+            }}
+          >
+            <div className="flex flex-col pl-8">
+              {virtualItems.map((vItem) => {
+                const t = turns[vItem.index]!;
+                const isLatest = vItem.index === turns.length - 1;
+                return (
+                  <div
+                    key={t.turn.id}
+                    // measureElement ref — ResizeObserver drives height tracking
+                    ref={virtualizer.measureElement}
+                    data-index={vItem.index}
+                    className="relative pb-3"
+                  >
+                    {/* Codex doesn't print the model name above each
+                        assistant message — the picker pill in the input
+                        already shows it, repeating it inline only adds
+                        noise. We still print a tiny user-side timestamp
+                        chip so the conversation has a rhythm anchor. */}
+                    {t.kind === 'user' && (
+                      <div className="mb-1 flex" aria-hidden>
+                        <div className="ml-auto">
+                          <UserChip ts={t.turn.ts} isLatest={isLatest} />
+                        </div>
+                      </div>
+                    )}
+                    {t.kind === 'user' ? (
+                      <UserMessage
+                        turn={t.turn}
+                        turnIndex={userTurnIndexAt[vItem.index] ?? -1}
+                      />
+                    ) : (
+                      <AssistantMessage
+                        turn={t.turn}
+                        turnIndex={vItem.index}
+                        lastUserText={lastUserTextAt[vItem.index] ?? null}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

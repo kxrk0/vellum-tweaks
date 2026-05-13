@@ -1,0 +1,128 @@
+/**
+ * Projects store — agent-first Hub mode (Phase 46).
+ *
+ * A Project is a named container that groups chat sessions under a single
+ * workspaceRoot. Projects are persisted via IPC to userData/projects.json
+ * in the main process. Each ChatSession already carries a workspaceId;
+ * projects are the UI layer on top of that, providing named grouping,
+ * pinning, and a stable navigation anchor.
+ *
+ * The active project is the one the user is currently viewing in Hub mode.
+ * Switching projects switches the "welcome" headline but does NOT switch the
+ * agent workspace automatically — that still goes through the workspace IPC.
+ */
+
+import { create } from 'zustand';
+import type { Project } from '@shared/types';
+
+const ACTIVE_STORAGE_KEY = 'vellum.hub.activeProjectId';
+
+function loadActiveProjectId(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveActiveProjectId(id: string | null): void {
+  try {
+    if (id === null) {
+      localStorage.removeItem(ACTIVE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(ACTIVE_STORAGE_KEY, id);
+    }
+  } catch {
+    // localStorage unavailable — degrade silently
+  }
+}
+
+interface ProjectsState {
+  projects: Project[];
+  activeProjectId: string | null;
+  loading: boolean;
+
+  setProjects(projects: Project[]): void;
+  setActiveProjectId(id: string | null): void;
+
+  /**
+   * Fetch all projects from main and subscribe to change broadcasts.
+   * Returns unsubscribe fn.
+   */
+  bootstrap(): () => void;
+
+  createProject(name: string, workspaceRoot: string | null): Promise<Project | null>;
+  renameProject(id: string, name: string): Promise<void>;
+  deleteProject(id: string): Promise<void>;
+}
+
+export const useProjects = create<ProjectsState>((set, get) => ({
+  projects: [],
+  activeProjectId: loadActiveProjectId(),
+  loading: false,
+
+  setProjects: (projects) => set({ projects }),
+
+  setActiveProjectId: (id) => {
+    saveActiveProjectId(id);
+    set({ activeProjectId: id });
+  },
+
+  bootstrap: () => {
+    if (typeof window === 'undefined' || !window.api?.projects) {
+      return () => {};
+    }
+
+    set({ loading: true });
+
+    void window.api.projects.list().then((projects) => {
+      set({ projects, loading: false });
+
+      // If stored activeProjectId no longer exists, reset it.
+      const stored = get().activeProjectId;
+      if (stored && !projects.some((p) => p.id === stored)) {
+        saveActiveProjectId(null);
+        set({ activeProjectId: null });
+      }
+    });
+
+    const unsub = window.api.projects.onChanged((projects) => {
+      set({ projects });
+    });
+
+    return unsub;
+  },
+
+  createProject: async (name, workspaceRoot) => {
+    if (!window.api?.projects) return null;
+    try {
+      const project = await window.api.projects.create(name, workspaceRoot);
+      // Main fires projects:changed synchronously before the IPC resolves,
+      // so by the time we get here the bootstrap listener has already set
+      // the new list. Optimistic insertion would duplicate the entry.
+      saveActiveProjectId(project.id);
+      set({ activeProjectId: project.id });
+      return project;
+    } catch {
+      return null;
+    }
+  },
+
+  renameProject: async (id, name) => {
+    if (!window.api?.projects) return;
+    await window.api.projects.rename(id, name);
+  },
+
+  deleteProject: async (id) => {
+    if (!window.api?.projects) return;
+    await window.api.projects.delete(id);
+    set((s) => {
+      const next = s.projects.filter((p) => p.id !== id);
+      const nextActive = s.activeProjectId === id
+        ? (next[0]?.id ?? null)
+        : s.activeProjectId;
+      saveActiveProjectId(nextActive);
+      return { projects: next, activeProjectId: nextActive };
+    });
+  },
+}));

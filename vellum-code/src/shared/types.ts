@@ -1,0 +1,2135 @@
+/**
+ * Shared types — used by both main and renderer. Keep this file free of
+ * any Node-only or browser-only imports; it must compile in both contexts.
+ */
+
+/* ============================================================
+   License / entitlements                                      */
+/* ============================================================ */
+
+export type Tier = 'free' | 'pro' | 'team';
+
+export type Entitlement =
+  | 'background-agents'
+  | 'codebase-map'
+  | 'ai-reviewer'
+  | 'skills-marketplace'
+  | 'org-controls';
+
+export const ENTITLEMENTS: Record<Tier, Entitlement[]> = {
+  free: [],
+  pro: ['background-agents', 'codebase-map', 'ai-reviewer', 'skills-marketplace'],
+  team: ['background-agents', 'codebase-map', 'ai-reviewer', 'skills-marketplace', 'org-controls'],
+};
+
+export interface LicensePayload {
+  tier: Tier;
+  email: string;
+  machineId?: string;
+  /** ms epoch — time of issue. */
+  issuedAt: number;
+  /** ms epoch — 1 year from issue typically. */
+  expiresAt: number;
+  seatId: string;
+}
+
+export interface LicenseStatus {
+  tier: Tier;
+  payload: LicensePayload | null;
+  gracePeriod: boolean;
+}
+
+export type ModeId =
+  | 'ask'
+  | 'plan'
+  | 'debug'
+  | 'multitask'
+  | 'agent'
+  | 'architect'
+  | 'reviewer'
+  | 'tester'
+  | 'investigator'
+  | 'implementer'
+  | 'slow'
+  | 'story';
+
+/* ============================================================
+   Project DNA (Phase 15C)
+   Structural fingerprint of a workspace — naming conventions,
+   style guide, test setup, stack, deploy config, and recent
+   commit patterns. Scanned on demand, cached in userData.
+   ============================================================ */
+
+/** Structural fingerprint of a workspace — mirrors DNAScanner's ProjectDNA. */
+export interface ProjectDNA {
+  scannedAt: number;
+  workspaceRoot: string;
+  naming: {
+    files: 'camelCase' | 'kebab-case' | 'snake_case' | 'PascalCase' | 'mixed';
+    components: 'PascalCase' | 'camelCase' | 'mixed';
+    variables: 'camelCase' | 'snake_case' | 'mixed';
+  };
+  tests: {
+    framework: 'jest' | 'vitest' | 'mocha' | 'jasmine' | 'pytest' | 'none';
+    location: 'co-located' | 'separate' | 'mixed';
+    pattern: string;
+  };
+  style: {
+    indent: 'tab' | '2-space' | '4-space';
+    semicolons: 'always' | 'never' | 'mixed';
+    quotes: 'single' | 'double' | 'mixed';
+    trailingComma: 'all' | 'none' | 'es5';
+    lineLength: number;
+  };
+  stack: {
+    primaryLanguage: string;
+    framework?: string;
+    buildTool?: string;
+    packageManager: 'npm' | 'pnpm' | 'yarn' | 'bun';
+    runtime?: string;
+  };
+  deploy: {
+    hasGitHubActions: boolean;
+    hasDockerfile: boolean;
+    hasVercel: boolean;
+    hasNetlify: boolean;
+    cisays: string[];
+  };
+  recentPatterns: {
+    fixCommitsCount: number;
+    refactorCommitsCount: number;
+    featCommitsCount: number;
+    topFiles: { path: string; commitCount: number }[];
+  };
+  notes: string[];
+}
+
+/* ============================================================
+   Skill engine (Phase 16A)                                   */
+/* ============================================================ */
+
+export interface SkillArgumentDef {
+  name: string;
+  description?: string;
+  default?: string;
+}
+
+export interface SkillFrontmatter {
+  name: string;
+  description: string;
+  paths?: string[];
+  'disable-model-invocation'?: boolean;
+  'allowed-tools'?: string[];
+  context?: 'fork';
+  model?: string;
+  effort?: 'low' | 'medium' | 'high';
+  arguments?: SkillArgumentDef[];
+}
+
+/** Full skill entry — used on the IPC boundary for get/save. */
+export interface SkillEntry {
+  id: string;
+  name: string;
+  description: string;
+  source: 'built-in' | 'user' | 'workspace';
+  /** Absolute path to SKILL.md. */
+  path: string;
+  frontmatter: SkillFrontmatter;
+  rawBody: string;
+}
+
+/** Serialisable summary of a SkillEntry — safe to cross the IPC boundary. */
+export interface SkillSummary {
+  id: string;
+  name: string;
+  description: string;
+  source: 'built-in' | 'user' | 'workspace';
+  /** Glob array from frontmatter.paths — empty means not path-scoped. */
+  paths: string[];
+  /** True when the skill defines at least one argument in frontmatter. */
+  hasArguments: boolean;
+  /** When true the skill is slash-invocable only (no agent tool exposure). */
+  disableModelInvocation: boolean;
+}
+
+/* ============================================================
+   Background task manager (Phase 20B)                        */
+/* ============================================================ */
+
+export type BackgroundTaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'aborted';
+
+export interface BackgroundTaskSummary {
+  id: string;
+  prompt: string;
+  mode: ModeId;
+  status: BackgroundTaskStatus;
+  /** Epoch ms when the task was created. */
+  createdAt: number;
+  /** Epoch ms when the task transitioned to running. */
+  startedAt?: number;
+  /** Epoch ms when the task reached a terminal state. */
+  endedAt?: number;
+  /** Branch the worktree is checked out on (only when isolated). */
+  branch?: string;
+  /** PR URL if one was opened automatically. */
+  prUrl?: string;
+  /** Last N lines of streamed output. */
+  recentOutput?: string[];
+  /** Error message if status is 'failed'. */
+  error?: string;
+}
+
+export interface BackgroundDispatchRequest {
+  prompt: string;
+  mode: ModeId;
+  isolate: boolean;
+  autoPr: boolean;
+  branch?: string;
+}
+
+/* ============================================================
+   Subagent dispatch (Phase 14D)                              */
+/* ============================================================ */
+
+export type SubagentStatus = 'pending' | 'running' | 'completed' | 'aborted' | 'error';
+
+/** Serialisable snapshot of a SubagentSession — the agent ref is stripped. */
+export interface SubagentSummary {
+  id: string;
+  /** The `new_task` tool_use id that spawned this subagent (when known) —
+   *  lets the renderer attach the subagent row beneath that tool card. */
+  parentToolId?: string;
+  /** The dispatched `subagent_type` — an agent-definition name. */
+  agentType: string;
+  prompt: string;
+  /** Underlying mode the subagent ran in (drives tool capabilities). */
+  mode: ModeId;
+  /** Model the subagent actually ran on. */
+  model: string;
+  status: SubagentStatus;
+  result?: string;
+  error?: string;
+  startedAt: number;
+  endedAt?: number;
+}
+
+// ── Semantic index ────────────────────────────────────────────────────────────
+
+export type IndexState = 'idle' | 'running' | 'paused' | 'error';
+
+export interface IndexProgress {
+  state: IndexState;
+  current: number;
+  total: number;
+  rate?: number;
+}
+
+export interface IndexStatus {
+  count: number;
+  progress: IndexProgress;
+}
+
+export type EmbedderProvider = 'openai' | 'voyage' | 'ollama';
+
+export interface EmbedderConfig {
+  provider: EmbedderProvider;
+  modelId?: string;
+  apiKey?: string;
+  ollamaUrl?: string;
+}
+
+/** Snippet entry — VSCode-compat format with optional language scope. */
+export interface SnippetEntry {
+  id: string;
+  prefix: string;
+  description: string;
+  scope?: string[];
+  body: string;
+  source: 'user' | 'workspace';
+}
+
+export type ProviderId =
+  | 'anthropic'
+  | 'openai'
+  | 'google'
+  | 'openrouter'
+  | 'groq'
+  | 'deepseek'
+  | 'ollama';
+
+export type AgentEvent =
+  | { type: 'turn-started' }
+  | { type: 'message-start' }
+  | { type: 'text-delta'; text: string }
+  | { type: 'thinking-delta'; text: string }
+  | { type: 'tool-use-start'; id: string; name: string }
+  | { type: 'tool-input-delta'; id: string; partialJson: string }
+  | { type: 'tool-use-stop'; id: string; finalInput: Record<string, unknown> }
+  | { type: 'tool-execute-start'; id: string; name: string; input: Record<string, unknown> }
+  | { type: 'tool-execute-end'; id: string; name: string; result: string; isError: boolean }
+  | { type: 'turn-end'; stopReason: string }
+  | { type: 'error'; message: string }
+  | { type: 'aborted' };
+
+export interface ModelMetadataMsg {
+  id: string;
+  displayName: string;
+  contextWindow: number;
+  inputCostPerMTok: number;
+  outputCostPerMTok: number;
+  supportsFunctionCalling: boolean;
+  supportsParallelToolUse: boolean;
+  freeTier?: boolean;
+}
+
+export interface UiState {
+  mode: ModeId;
+  provider: ProviderId;
+  model: string;
+  configuredProviders: ProviderId[];
+  workspaceRoot: string | null;
+  busy: boolean;
+}
+
+export interface InitState extends UiState {
+  version: string;
+}
+
+/**
+ * Serialisable content block for the rich send-message IPC path.
+ * Mirrors a subset of providers/types.ts ContentBlock; only the shapes
+ * that can travel over the IPC boundary (no Node-only types).
+ */
+export type RichContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } };
+
+/** webview-ui → main messages (mirrored in preload/index.ts api shape) */
+export type RendererMessage =
+  | { type: 'send-message'; text: string }
+  | { type: 'abort' }
+  | { type: 'reset-chat' }
+  | { type: 'change-mode'; mode: ModeId }
+  | { type: 'change-model'; provider: ProviderId; model: string }
+  | { type: 'set-api-key'; provider: ProviderId; key: string }
+  | { type: 'delete-api-key'; provider: ProviderId }
+  | { type: 'list-models'; provider: ProviderId }
+  | { type: 'open-folder' }
+  | { type: 'request-init' };
+
+/** main → renderer messages */
+export type MainMessage =
+  | { type: 'init'; state: InitState }
+  | { type: 'agent-event'; event: AgentEvent }
+  | { type: 'state-patch'; patch: Partial<UiState> }
+  | { type: 'models-list'; provider: ProviderId; models: ModelMetadataMsg[] }
+  | { type: 'toast'; tone: 'info' | 'success' | 'error'; message: string };
+
+/* ============================================================
+   Workspace / file tree                                         */
+/* ============================================================ */
+
+export interface FileTreeEntry {
+  /** File or directory name (basename only). */
+  name: string;
+  /** Path relative to workspace root, using POSIX separators. */
+  path: string;
+  type: 'file' | 'dir';
+  /** Present only when the directory has been expanded; lazily loaded. */
+  children?: FileTreeEntry[];
+}
+
+/* ============================================================
+   Editor tabs                                                   */
+/* ============================================================ */
+
+export interface EditorOpenedFile {
+  /** Path relative to workspace root, POSIX separators. */
+  path: string;
+  /** UTF-8 file content. */
+  content: string;
+  /** Monaco language id derived from extension (e.g. 'typescript',
+   *  'json', 'markdown'). 'plaintext' fallback. */
+  language: string;
+  /** True if the file is too large for the renderer to safely edit;
+   *  Monaco still mounts but in read-only mode. */
+  readOnly?: boolean;
+}
+
+/* ============================================================
+   Diff approval (tool-driven write preview)                     */
+/* ============================================================ */
+
+/* ============================================================
+   Architecture rules engine (Phase 25A)
+   Workspace-level constraints validated at diff approval.
+   ============================================================ */
+
+export type ArchRuleKind = 'layer' | 'naming' | 'forbidden-import' | 'required-import' | 'custom';
+
+export interface ArchRuleViolation {
+  ruleId: string;
+  ruleKind: ArchRuleKind;
+  severity: 'error' | 'warning' | 'info';
+  /** Workspace-relative POSIX path. */
+  path: string;
+  line?: number;
+  message: string;
+}
+
+export interface ArchLayerDef {
+  name: string;
+  paths: string[];
+  canCall?: string[];
+}
+
+export interface ArchNamingDef {
+  pattern: 'PascalCase' | 'camelCase' | 'kebab-case' | 'snake_case' | 'UPPER_SNAKE';
+  appliesTo: string;
+  target: 'filename' | 'export' | 'class' | 'function';
+}
+
+export interface ArchForbiddenImportDef {
+  source: string;
+  forbidden: string;
+}
+
+export interface ArchRequiredImportDef {
+  source: string;
+  mustImport: string;
+}
+
+export interface ArchRule {
+  id: string;
+  kind: ArchRuleKind;
+  description: string;
+  layers?: ArchLayerDef[];
+  naming?: ArchNamingDef;
+  forbiddenImport?: ArchForbiddenImportDef;
+  requiredImport?: ArchRequiredImportDef;
+  custom?: string;
+  severity: 'error' | 'warning' | 'info';
+}
+
+export interface ArchitectureConfig {
+  rules: ArchRule[];
+}
+
+export interface DiffRequestPayload {
+  /** Correlation id — renderer echoes in DiffResponse so main can
+   *  resolve the right pending tool promise. */
+  id: string;
+  /** Workspace-relative path the tool wants to write. */
+  path: string;
+  /** Current on-disk content. Empty string for new files. */
+  current: string;
+  /** Proposed new content the agent wants to write. */
+  proposed: string;
+  /** Optional human-readable reason from the model (e.g.
+   *  "Adding hero section per your request"). */
+  reason?: string;
+  /** 'create' | 'overwrite' | 'patch' — purely informational, drives
+   *  the overlay's header copy. */
+  kind: 'create' | 'overwrite' | 'patch';
+  /** Architecture rule violations detected against proposed content (Phase 25A). */
+  violations?: ArchRuleViolation[];
+}
+
+export type DiffDecision = 'apply' | 'reject' | 'edit';
+
+export interface DiffResponsePayload {
+  id: string;
+  decision: DiffDecision;
+  /** Present only when decision === 'edit' — the user's manually
+   *  edited version that should land instead of the agent's proposal. */
+  edited?: string;
+}
+
+/* ============================================================
+   Terminal sessions                                             */
+/* ============================================================ */
+
+export interface TerminalProfile {
+  id: string;
+  /** Display name shown in the UI (e.g. 'PowerShell', 'zsh'). */
+  name: string;
+  /** Executable path or name (e.g. 'powershell.exe', '/bin/zsh'). */
+  shell: string;
+  args?: string[];
+  env?: Record<string, string>;
+  /** Override the workspace cwd for this profile. */
+  cwd?: string;
+  /** When true, this is a built-in detected profile (not user-created). */
+  builtin?: boolean;
+}
+
+export interface TerminalCreateOpts {
+  /** Working directory; defaults to workspace root. */
+  cwd?: string;
+  /** Initial dimensions; defaults to 80×24. */
+  cols?: number;
+  rows?: number;
+  /** Pretty title shown in the tab bar. */
+  title?: string;
+  /** When true, the session is reserved for the agent's
+   *  `execute_command` tool and shouldn't show in the user's tab list
+   *  unless they explicitly switch to "show all". */
+  agent?: boolean;
+  /** Profile id to launch. If provided, shell/args/env are taken from
+   *  the profile; `cwd` in the profile is used when no cwd is given here. */
+  profileId?: string;
+}
+
+export interface TerminalSessionMeta {
+  id: string;
+  title: string;
+  cwd: string;
+  cols: number;
+  rows: number;
+  agent: boolean;
+}
+
+export interface TerminalOutputChunk {
+  id: string;
+  /** Raw bytes from pty (or stdout/stderr) as a UTF-8 string. */
+  data: string;
+}
+
+export interface TerminalExitEvent {
+  id: string;
+  /** Exit code; null when killed by signal. */
+  code: number | null;
+  signal?: string;
+}
+
+/* ============================================================
+   Context engineering (auto-compact + inspector)               */
+/* ============================================================ */
+
+/** Categories that consume model context. Used both for the
+ *  Inspector grouping and for compact-time eviction priority. */
+export type ContextCategory =
+  | 'system'      // system prompt
+  | 'claudemd'    // CLAUDE.md hierarchy + path-scoped rules
+  | 'files'       // open editor tab content snapshots in context
+  | 'tools'       // tool result history
+  | 'turns'       // user/assistant message turns
+  | 'memory';     // pinned memory entries
+
+export interface ContextSection {
+  /** Stable id — for selection state, mute toggles. */
+  id: string;
+  /** Human-readable label ("System prompt", "src/main/index.ts"). */
+  label: string;
+  category: ContextCategory;
+  /** Estimated tokens. Per-provider tokenizer used. */
+  tokens: number;
+  /** When true the section is visually marked but still counted —
+   *  Phase 4 only paints UI state; future phases may exclude from
+   *  the prompt entirely. */
+  muted?: boolean;
+  /** Short single-line preview shown in the Inspector row. */
+  preview?: string;
+  /** Optional sub-rows (e.g., individual files under "files"). */
+  children?: ContextSection[];
+  /** Human-readable reason this section is in context. Surfaced as
+   *  tooltip in the Inspector. */
+  reason?: string;
+  /** Last access timestamp in ms since epoch (for implicit decay). */
+  lastAccessed?: number;
+  /** Decay weight 0..1 (1 = fresh, 0 = effectively forgotten).
+   *  Computed as 1 - (daysSinceTouched / 14) clamped to [0, 1]. */
+  decayWeight?: number;
+}
+
+export interface ContextBreakdown {
+  /** Total tokens estimated as currently in the next request. */
+  current: number;
+  /** Hard ceiling from the model's `contextWindow`. */
+  max: number;
+  /** Provider + model the breakdown was computed against. */
+  provider: ProviderId;
+  model: string;
+  sections: ContextSection[];
+  /** Threshold (0..1) at which auto-compact will fire. */
+  autoCompactAt: number;
+  /** True while a compact pass is mid-flight. */
+  compacting: boolean;
+}
+
+export interface CompactRequest {
+  /** Optional steering directive — preserved through the
+   *  summary so the model keeps its focus area intact. */
+  focus?: string;
+  reason: 'auto' | 'manual' | 'hook';
+  /** When `reason === 'auto'`, the percent that triggered. */
+  threshold?: number;
+}
+
+export interface CompactProgress {
+  stage: 'preparing' | 'summarising' | 'rebuilding' | 'done';
+  percent: number;
+  /** Free-text label rendered next to the progress bar. */
+  label: string;
+}
+
+export interface CompactResult {
+  beforeTokens: number;
+  afterTokens: number;
+  /** How many recent turns were preserved verbatim. */
+  preservedTurns: number;
+  /** The compaction summary that replaced older turns. */
+  summary: string;
+  /** ms the compaction ran for. */
+  durationMs: number;
+}
+
+/* ============================================================
+   Memory (auto + manual entries Vellum learns about projects)   */
+/* ============================================================ */
+
+export type MemoryType = 'user' | 'feedback' | 'project' | 'reference';
+
+export interface MemoryEntry {
+  id: string;             // filename slug
+  name: string;           // short title
+  description: string;    // one-liner shown in UI + index
+  type: MemoryType;
+  body: string;           // full markdown content
+  pinned?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MemoryIndex {
+  workspaceRoot: string | null;
+  entries: Pick<MemoryEntry, 'id' | 'name' | 'description' | 'type' | 'pinned' | 'updatedAt'>[];
+}
+
+/* ============================================================
+   Path-scoped rules                                             */
+/* ============================================================ */
+
+export interface RuleEntry {
+  id: string;             // filename
+  name: string;           // from frontmatter
+  description: string;
+  /** Glob array. Empty means "load unconditionally". */
+  paths: string[];
+  /** Markdown body shown to the model. */
+  body: string;
+  /** Whether the rule is currently active (paths matched something
+   *  the agent has touched this session). UI hint only. */
+  active?: boolean;
+  updatedAt: number;
+}
+
+/* ============================================================
+   CLAUDE.md cascade                                             */
+/* ============================================================ */
+
+export type ClaudeMdSource = 'global' | 'ancestor' | 'project' | 'local' | 'subdir' | 'imported';
+
+export interface ClaudeMdFragment {
+  /** Absolute path of the file. */
+  path: string;
+  source: ClaudeMdSource;
+  /** Raw markdown body after @-include resolution. */
+  body: string;
+  /** Token count of the body (estimated). */
+  tokens: number;
+}
+
+export interface ClaudeMdLoaded {
+  fragments: ClaudeMdFragment[];
+  /** Total tokens consumed by the cascade. */
+  totalTokens: number;
+}
+
+/* ============================================================
+   Hooks system — event-driven automation                       */
+/* ============================================================ */
+
+export type HookEvent =
+  | 'SessionStart'
+  | 'SessionEnd'
+  | 'UserPromptSubmit'
+  | 'PreToolUse'
+  | 'PostToolUse'
+  | 'PostToolUseFailure'
+  | 'PostToolBatch'
+  | 'Stop'
+  | 'PreCompact'
+  | 'PostCompact'
+  | 'PermissionRequest'
+  | 'PermissionDenied'
+  | 'TaskCreated'
+  | 'TaskCompleted'
+  | 'SubagentStart'
+  | 'SubagentEnd'
+  | 'FileChanged'
+  | 'CwdChanged'
+  | 'ConfigChange'
+  | 'InstructionsLoaded'
+  | 'WorktreeCreate';
+
+export type HookHandlerKind = 'command' | 'http' | 'prompt' | 'mcp_tool';
+
+export interface HookCommandHandler {
+  type: 'command';
+  /** Shell command. Receives JSON on stdin, may emit JSON on stdout.
+   *  Exit code 2 → action blocked. Exit code 0 → allowed. */
+  command: string;
+  /** Working directory; defaults to workspace root. */
+  cwd?: string;
+  /** Env passthrough. */
+  env?: Record<string, string>;
+  /** Timeout ms. Default 10_000. */
+  timeoutMs?: number;
+}
+
+export interface HookHttpHandler {
+  type: 'http';
+  url: string;
+  method?: 'POST' | 'PUT' | 'PATCH';
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+}
+
+export interface HookPromptHandler {
+  type: 'prompt';
+  /** Prompt template; runs through a cheap model. Output yes/no. */
+  prompt: string;
+  /** Model id; default haiku/4o-mini fallback. */
+  model?: string;
+  /** Provider id override. */
+  provider?: ProviderId;
+}
+
+export interface HookMcpToolHandler {
+  type: 'mcp_tool';
+  /** Server::tool reference, e.g. "filesystem::read_file". */
+  ref: string;
+  /** Args passed to the MCP tool. */
+  args?: Record<string, unknown>;
+}
+
+export type HookHandler =
+  | HookCommandHandler
+  | HookHttpHandler
+  | HookPromptHandler
+  | HookMcpToolHandler;
+
+export interface HookConfig {
+  id: string;
+  name: string;
+  description?: string;
+  event: HookEvent;
+  /** Regex matcher for tool names / event payloads.
+   *  Empty string = wildcard. */
+  matcher: string;
+  enabled: boolean;
+  handler: HookHandler;
+}
+
+export interface HookExecutionResult {
+  hookId: string;
+  outcome: 'allow' | 'block' | 'transform' | 'error' | 'noop';
+  /** Block reason (when outcome='block'). */
+  reason?: string;
+  /** Transformed input (when outcome='transform' — Phase 8+ feature). */
+  transformedInput?: Record<string, unknown>;
+  durationMs: number;
+}
+
+/* ============================================================
+   Diagnostics (Monaco markers bridged to agent tool)           */
+/* ============================================================ */
+
+export interface Diagnostic {
+  /** Workspace-relative path. */
+  path: string;
+  /** 1-based line number. */
+  line: number;
+  /** 1-based column number. */
+  col: number;
+  severity: 'error' | 'warning' | 'info' | 'hint';
+  message: string;
+  /** Optional code from the language service (e.g. TS error number). */
+  code?: string;
+}
+
+/** Request payload: main → renderer asking for current Monaco markers. */
+export interface DiagnosticsRequestPayload {
+  /** UUID correlating the matching response. */
+  id: string;
+  /** When set, restrict to markers whose resource URI contains this string. */
+  pathFilter?: string;
+}
+
+/** Response payload: renderer → main. */
+export interface DiagnosticsResponsePayload {
+  id: string;
+  markers: Diagnostic[];
+}
+
+/* ============================================================
+   Git status (file tree decoration)                          */
+/* ============================================================ */
+
+/** Single-char status codes mirroring simple-git's StatusResult.files[].index / .working_dir. */
+export type GitFileStatus = 'M' | 'A' | 'D' | 'U' | 'R' | '??';
+
+export interface GitStatusFile {
+  /** Workspace-relative path, POSIX separators. For renames, this is the destination path. */
+  path: string;
+  status: GitFileStatus;
+}
+
+export interface GitStatusSummary {
+  /** Current branch name; 'HEAD' when detached. */
+  branch: string;
+  /** Commits ahead of upstream; 0 when unknown. */
+  ahead: number;
+  /** Commits behind upstream; 0 when unknown. */
+  behind: number;
+  files: GitStatusFile[];
+}
+
+/** Single-line inline blame annotation returned by git:blame-line. */
+export interface BlameLineResult {
+  commitHash: string;
+  author: string;
+  /** ISO-8601 author date. */
+  authorTime: string;
+  /** First 72 characters of the commit summary. */
+  summary: string;
+}
+
+/* ============================================================
+   Workspace search                                            */
+/* ============================================================ */
+
+export interface SearchOpts {
+  pattern: string;
+  regex?: boolean;
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
+  /** Glob patterns to include (e.g. ["**\/*.ts"]). Empty = all files. */
+  include?: string[];
+  /** Glob patterns to exclude. */
+  exclude?: string[];
+  /** Max total matches; default 200. */
+  maxMatches?: number;
+}
+
+export interface SearchMatch {
+  /** Workspace-relative path, POSIX separators. */
+  path: string;
+  /** 1-based line number. */
+  line: number;
+  /** 1-based column of match start. */
+  col: number;
+  /** Full content of the matching line. */
+  preview: string;
+  /** Up to 1 line before the match. */
+  before: string[];
+  /** Up to 1 line after the match. */
+  after: string[];
+}
+
+/* ============================================================
+   Chat sessions (SQLite-backed multi-session persistence)    */
+/* ============================================================ */
+
+/**
+ * Hub-mode project — a named container grouping chat sessions under a
+ * shared workspaceRoot. Persisted to userData/projects.json by the main
+ * process. workspaceRoot can be null for "inbox-style" projects with no
+ * associated filesystem folder.
+ */
+export interface Project {
+  id: string;
+  name: string;
+  /** Absolute path to the workspace folder, or null if folder-less. */
+  workspaceRoot: string | null;
+  /** sha1(workspaceRoot) — matches ChatSession.workspaceId so the sidebar can
+   *  group chats under the project without rehashing in the renderer. */
+  workspaceId: string | null;
+  createdAt: number;
+  updatedAt: number;
+  pinned: boolean;
+}
+
+/* ============================================================ */
+
+export interface ChatSession {
+  id: string;
+  workspaceId: string;
+  title: string;
+  created: number;
+  updated: number;
+  provider?: string;
+  model?: string;
+  mode?: string;
+  messageCount: number;
+  /** Archived chats are hidden from the active sidebar lists but kept in
+   *  the database — surfaced only in the "Archived" section. */
+  archived: boolean;
+}
+
+export interface ChatSessionsChangedPayload {
+  workspaceId: string | null;
+  sessions: ChatSession[];
+}
+
+/**
+ * One tool call inside a persisted assistant turn. The `input` is the
+ * model's tool arguments (as stored in the tool_use block); `result` and
+ * `isError` are back-filled from the tool_result frame that follows in
+ * the conversation. `result` is absent only when the call was never
+ * resolved (e.g. the session was interrupted mid-execution).
+ */
+export interface HistoryToolCall {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+  result?: string;
+  isError?: boolean;
+}
+
+/**
+ * Replay payload for switching to a persisted chat. The main process
+ * walks the stored Message[] for the chat and projects it into a flat
+ * sequence of UI turns — user text, assistant text/thinking, and the
+ * tool calls (with their results) so the restored transcript matches
+ * what was on screen live, not a text-only summary.
+ */
+export interface HistoryTurn {
+  kind: 'user' | 'assistant';
+  text: string;
+  thinking?: string;
+  /** Tool calls issued in this assistant turn, in order. Absent on user
+   *  turns and on assistant turns that called no tools. */
+  toolCalls?: HistoryToolCall[];
+}
+
+/** One gutter decoration entry returned by chat:get-ai-authorship-for-file. */
+export interface AIAuthorshipEntry {
+  line: number;
+  sessionId: string;
+  turnIndex: number;
+  model: string;
+  confidence?: number;
+}
+
+/** Per-file coverage data returned by coverage:get-file-coverage. */
+export interface FileCoverage {
+  path: string;
+  totalLines: number;
+  coveredLines: number;
+  uncoveredLines: number[];
+  partiallyCovered: number[];
+}
+
+/* ============================================================
+   LSP (tsserver) shared shapes                               */
+/* ============================================================ */
+
+/** A position in a file returned by an LSP query. */
+export interface LspLocation {
+  /** Absolute path to the file. */
+  path: string;
+  /** 1-based line number. */
+  line: number;
+  /** 1-based column number. */
+  col: number;
+}
+
+/** Definition result — one hit per overload / declaration site. */
+export interface LspDefinition extends LspLocation {}
+
+/** Reference result — one hit per usage site. */
+export interface LspReference extends LspLocation {}
+
+/** Hover tooltip produced by quickInfo. */
+export interface LspHover {
+  /** Formatted type / signature string shown in the hover widget. */
+  displayString: string;
+  /** Optional JSDoc text. */
+  documentation?: string;
+}
+
+/** A single edit site produced by a rename operation. */
+export interface LspRenameLocation extends LspLocation {
+  /** Length of the identifier to replace at (line, col). */
+  length: number;
+}
+
+/** A workspace symbol search result (navto). */
+export interface LspWorkspaceSymbol {
+  name: string;
+  /** tsserver kind string, e.g. "function", "class", "interface". */
+  kind: string;
+  /** Absolute path to the file containing the symbol. */
+  path: string;
+  /** 1-based line number. */
+  line: number;
+  /** 1-based column number. */
+  col: number;
+}
+
+/** A node in the tsserver navtree response. */
+export interface LspNavTreeNode {
+  text: string;
+  kind: string;
+  kindModifiers: string;
+  /** 1-based start line of the node's span. */
+  startLine: number;
+  /** 1-based start column of the node's span. */
+  startCol: number;
+  /** 1-based end line of the node's span. */
+  endLine: number;
+  children?: LspNavTreeNode[];
+}
+
+/** Emitted by main when a file opens whose language server is not installed. */
+export interface LspMissingServerHint {
+  /** Human-readable name, e.g. "Python" or "Rust". */
+  languageName: string;
+  /** The file extension that triggered the hint, e.g. ".py". */
+  extension: string;
+  /** Suggested install command to show in the banner. */
+  installHint: string;
+}
+
+/* ============================================================
+   Tab autocomplete engine (Phase 17B)
+   Fill-in-the-middle completions with optional rationale.
+   ============================================================ */
+
+export type TabProvider = 'anthropic' | 'openai' | 'google' | 'auto';
+export type TabAggressiveness = 'off' | 'conservative' | 'balanced' | 'aggressive';
+
+export interface TabRequest {
+  /** Absolute or workspace-relative file path. */
+  path: string;
+  /** Monaco language id (e.g. 'typescript', 'python'). */
+  language: string;
+  /** Character offset of the cursor in the full document. */
+  offset: number;
+  /** Up to ~50 lines before the cursor. */
+  prefix: string;
+  /** Up to ~10 lines after the cursor. */
+  suffix: string;
+}
+
+export interface TabResponse {
+  /** Completion text to insert at the cursor position. */
+  text: string;
+  /** Optional one-liner explaining why this completion was chosen. */
+  rationale?: string;
+}
+
+export interface TabConfig {
+  enabled: boolean;
+  provider: TabProvider;
+  aggressiveness: TabAggressiveness;
+  /** Language ids for which autocomplete is active. */
+  enabledLanguages: string[];
+}
+
+/* ============================================================
+   Inline AI — Phase 18 (Cmd+K selection editing)
+   ============================================================ */
+
+export interface InlineEditRequest {
+  filePath: string;
+  language: string;
+  /** Full file content (so the model sees full context). */
+  fullContent: string;
+  /** The selected range. */
+  selection: { startLine: number; endLine: number; startCol: number; endCol: number };
+  /** The selected text (extract). */
+  selectedText: string;
+  /** User's instruction. */
+  prompt: string;
+  /** Provider/model overrides; default to user's primary. */
+  provider?: ProviderId;
+  model?: string;
+}
+
+export interface InlineEditResponse {
+  /** Replacement text for the selected range. */
+  replacement: string;
+  /** Optional explanation. */
+  rationale?: string;
+  /** Provider+model used. */
+  provider: string;
+  model: string;
+}
+
+/* ============================================================
+   Composer — multi-file structured agent edits (Phase 19)   */
+/* ============================================================ */
+
+export interface ComposerFileChange {
+  /** Workspace-relative or absolute path. */
+  path: string;
+  action: 'create' | 'modify' | 'delete' | 'rename';
+  /** Destination path when action is "rename". */
+  newPath?: string;
+  /** Proposed full file content (for create/modify). */
+  proposed: string;
+}
+
+export interface ComposerStep {
+  /** 1-based step number. */
+  step: number;
+  /** Short step title. */
+  title: string;
+  /** Markdown description of this step. */
+  description: string;
+  files: ComposerFileChange[];
+}
+
+export interface ComposerPlan {
+  title: string;
+  /** 2-3 sentence description of what the plan accomplishes. */
+  summary: string;
+  steps: ComposerStep[];
+}
+
+export interface ComposerDecision {
+  kind: 'apply' | 'apply-selected' | 'reject';
+  /** Populated when kind === 'apply-selected'. */
+  acceptedFilePaths?: string[];
+  /** Optional user-edited plan (steerable spec — for future use). */
+  editedPlan?: ComposerPlan;
+}
+
+/** IPC broadcast payload: main → renderer. */
+export interface ComposerRequestPayload {
+  id: string;
+  plan: ComposerPlan;
+}
+
+/** IPC invoke payload: renderer → main. */
+export interface ComposerResponsePayload {
+  id: string;
+  decision: ComposerDecision;
+}
+
+/* ============================================================
+   Debate mode + Consensus prompting (Phase 21B)
+   ============================================================ */
+
+export interface DebateParticipant {
+  providerId: ProviderId;
+  modelId: string;
+}
+
+export interface DebateConfig {
+  prompt: string;
+  participants: DebateParticipant[];
+  /** Number of full debate rounds. Default 2. */
+  rounds?: number;
+}
+
+export interface DebateRound {
+  /** Label identifying the participant (e.g. "anthropic/claude-…"). */
+  participantId: string;
+  /** Round index, 1-based. */
+  round: number;
+  text: string;
+  /** Wall-clock ms for this response. */
+  ms: number;
+}
+
+export interface DebateResult {
+  rounds: DebateRound[];
+  /** Highest-agreement passage when detectable via token overlap. */
+  consensus?: string;
+}
+
+export interface ConsensusResult {
+  choices: string[];
+  selected: string;
+  /** matchedCount / threadCount — 0 means no agreement found. */
+  confidence: number;
+}
+
+/* ============================================================
+   Snapshot store — per-turn workspace state (Phase 22A)
+   ============================================================ */
+
+/** Serialisable snapshot summary safe to cross the IPC boundary. */
+export interface SnapshotSummary {
+  id: string;
+  chatId: string;
+  turnIndex: number;
+  ts: number;
+  /** Number of files captured in the manifest. */
+  fileCount: number;
+  /** Bytes consumed by new blobs written for this snapshot. */
+  size: number;
+}
+
+/** A single per-file change entry returned by snapshots:compare. */
+export interface FileChangeSummary {
+  path: string;
+  change: 'added' | 'modified' | 'deleted' | 'renamed';
+}
+
+// ── MCP server management (Phase 14A) ────────────────────────────────────────
+
+/* ============================================================
+   Dependency graph — import-based codebase map (Phase 23A)
+   ============================================================ */
+
+export interface GraphNode {
+  /** Workspace-relative path, POSIX separators. */
+  id: string;
+  /** File size in bytes (for visual weight). */
+  size: number;
+  language: string;
+  /** Top-level export names, best-effort. */
+  exports: string[];
+}
+
+export interface GraphEdge {
+  from: string;
+  to: string;
+  kind: 'static' | 'dynamic' | 'type-only';
+}
+
+export interface DependencyGraph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  workspaceRoot: string;
+  builtAt: number;
+}
+
+export interface MCPServerConfig {
+  name: string;
+  transport: 'stdio' | 'sse';
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  url?: string;
+  enabled: boolean;
+}
+
+/* ============================================================
+   Staged verification (Phase 24A)
+   Runs typecheck / lint / tests sequentially before applying
+   a diff. Streams stage-level progress via IPC broadcast.
+   ============================================================ */
+
+export type VerifyStage = 'typecheck' | 'lint' | 'tests' | 'custom';
+
+export type VerifyStatus = 'idle' | 'running' | 'pass' | 'fail' | 'skipped' | 'error';
+
+export interface VerifyResult {
+  stage: VerifyStage;
+  status: VerifyStatus;
+  output?: string;
+  durationMs?: number;
+  errorCount?: number;
+}
+
+export interface VerifyStageConfig {
+  stage: VerifyStage;
+  enabled: boolean;
+  /** Override default command for this stage. */
+  command?: string;
+}
+
+export interface VerifyConfig {
+  enabled: boolean;
+  stages: VerifyStageConfig[];
+  /** When true, the Apply button in DiffPreviewOverlay is disabled if any stage fails. */
+  blockOnFail: boolean;
+}
+
+export interface MCPServerStatus {
+  name: string;
+  state: 'disconnected' | 'connecting' | 'connected' | 'error';
+  toolCount: number;
+  lastError?: string;
+}
+
+/* ============================================================
+   Pre-Commit Ritual (Phase 24B-A)
+   Five-gate checklist surfaced before git_commit executes.
+   Auto-gates run live checks; manual gates require user input.
+   ============================================================ */
+
+export type PreCommitGateId = 'tests' | 'lint' | 'types' | 'docs' | 'reviewed';
+export type PreCommitGateStatus = 'pending' | 'running' | 'pass' | 'fail' | 'skipped';
+
+export interface PreCommitGate {
+  id: PreCommitGateId;
+  label: string;
+  /** true = result driven by running a command; false = user must check manually */
+  auto: boolean;
+  status: PreCommitGateStatus;
+  detail?: string;
+}
+
+export interface PreCommitChecklistPayload {
+  /** Correlation id — matches PreCommitChecklistResponse.id */
+  id: string;
+  message: string;
+  gates: PreCommitGate[];
+}
+
+export type PreCommitDecision = 'commit' | 'override' | 'cancel';
+
+export interface PreCommitChecklistResponse {
+  id: string;
+  decision: PreCommitDecision;
+  /** Final gate states — used to compose the verified footer in commit message. */
+  gates: PreCommitGate[];
+}
+
+/* ============================================================
+   Build Watcher (Phase 24B-C)
+   Error events broadcast when the build-watcher parses output
+   from a monitored dev-server or test-runner session.
+   ============================================================ */
+
+export interface WatcherErrorEvent {
+  source: 'typescript' | 'eslint' | 'generic';
+  message: string;
+  /** e.g. "src/foo.ts:10:5" — undefined when location cannot be parsed. */
+  location?: string;
+  sessionId: string;
+}
+
+/* ============================================================
+   GitHub Pull Requests (Phase 26B)
+   ============================================================ */
+
+export type GhPRState = 'open' | 'draft' | 'closed' | 'merged';
+export type GhCheckState = 'success' | 'failure' | 'pending' | 'neutral' | 'unknown';
+export type GhReviewState = 'approved' | 'changes_requested' | 'commented' | 'pending' | 'none';
+
+export interface GhPRCommit {
+  sha: string;
+  shortSha: string;
+  message: string;
+  author: string;
+  authoredAt: string;
+}
+
+export interface GhPRFile {
+  path: string;
+  additions: number;
+  deletions: number;
+  patch?: string;
+}
+
+export interface GhPRReviewComment {
+  id: number;
+  author: string;
+  body: string;
+  path?: string;
+  line?: number;
+  createdAt: string;
+}
+
+export interface GhPR {
+  number: number;
+  title: string;
+  state: GhPRState;
+  author: string;
+  /** ISO-8601 */
+  createdAt: string;
+  updatedAt: string;
+  /** Web URL for "open in browser". */
+  url: string;
+  /** Body markdown. */
+  body?: string;
+  checksState: GhCheckState;
+  reviewState: GhReviewState;
+  isDraft: boolean;
+  headRef: string;
+  baseRef: string;
+  commits?: GhPRCommit[];
+  files?: GhPRFile[];
+  reviewComments?: GhPRReviewComment[];
+}
+
+/** Suggested inline comment from the AI reviewer. */
+export interface AiReviewComment {
+  path: string;
+  line: number;
+  severity: 'error' | 'warning' | 'info' | 'suggestion';
+  comment: string;
+}
+
+/* ============================================================
+   Recipes — multi-step agent workflows (Phase 27A)
+   ============================================================ */
+
+export interface RecipeStep {
+  instruction: string;
+  allowedTools?: string[];
+  pauseAfter?: boolean;
+}
+
+export interface RecipeArgument {
+  name: string;
+  description: string;
+  default?: string;
+}
+
+export interface Recipe {
+  id: string;
+  name: string;
+  description: string;
+  source: 'user' | 'workspace';
+  arguments: RecipeArgument[];
+  steps: RecipeStep[];
+  tags: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/* ============================================================
+   Codemod — regex-based workspace codemods (Phase 27B)
+   ============================================================ */
+
+export interface CodemodRule {
+  id: string;
+  name: string;
+  pattern: string;
+  flags: string;
+  replacement: string;
+  scope: string;
+}
+
+export interface CodemodMatch {
+  line: number;
+  before: string;
+  after: string;
+}
+
+export interface CodemodFilePreview {
+  path: string;
+  matches: CodemodMatch[];
+}
+
+export interface CodemodApplyResult {
+  filesChanged: number;
+  replacements: number;
+}
+
+/* ============================================================
+   Workspace settings — .vellum/settings.json per-workspace overrides
+   ============================================================ */
+
+/* ============================================================
+   Auto-updater (electron-updater bridge)
+   Renderer-safe subset types — no electron-updater import needed.
+   ============================================================ */
+
+export interface UpdateInfo {
+  version: string;
+  releaseDate?: string;
+  releaseName?: string;
+  releaseNotes?: string;
+}
+
+export interface UpdateProgress {
+  percent: number;
+  transferred: number;
+  total: number;
+  bytesPerSecond: number;
+}
+
+export type UpdateState =
+  | { status: 'idle' }
+  | { status: 'checking' }
+  | { status: 'available'; info: UpdateInfo }
+  | { status: 'not-available' }
+  | { status: 'downloading'; progress: UpdateProgress }
+  | { status: 'downloaded'; info: UpdateInfo }
+  | { status: 'error'; message: string };
+
+/* ============================================================
+   Deep links — vellum:// custom protocol                    */
+/* ============================================================ */
+
+export type DeepLink =
+  | { kind: 'workspace.open'; path: string }
+  | { kind: 'chat.share'; id: string }
+  | { kind: 'license.activate'; token: string }
+  | { kind: 'unknown'; raw: string };
+
+/* ============================================================
+   Crash reporting                                             */
+/* ============================================================ */
+
+export interface CrashReport {
+  id: string;
+  ts: number;
+  source: 'main' | 'renderer';
+  type: 'uncaught' | 'rejection' | 'react' | 'gpu-process';
+  message: string;
+  stack?: string;
+  context?: Record<string, unknown>;
+}
+
+/* ============================================================
+   Plugin host (Phase 29A)
+   Local plugin system — folder-based extensions that contribute
+   skills, tools, commands, and themes to Vellum.
+   ============================================================ */
+
+export interface PluginManifest {
+  id: string;                   // unique, matches folder name; lowercase + dashes
+  name: string;                 // display name
+  version: string;              // semver
+  description: string;
+  author?: string;
+  homepage?: string;
+  /** Vellum host API version this plugin targets. Currently '1'. */
+  api: '1';
+  /** What this plugin contributes. */
+  contributes?: {
+    skills?: boolean;        // load *.md from skills/
+    tools?: string;          // path to tools.json
+    commands?: string;       // path to commands.json
+    themes?: string[];       // theme css file paths
+  };
+  /** Permissions the plugin asks for. */
+  permissions?: PluginPermission[];
+}
+
+export type PluginPermission =
+  | { kind: 'fs.read'; paths: string[] }
+  | { kind: 'fs.write'; paths: string[] }
+  | { kind: 'net.fetch'; hosts: string[] }
+  | { kind: 'shell.exec'; commands: string[] };
+
+export interface InstalledPlugin {
+  manifest: PluginManifest;
+  /** Absolute folder path. */
+  rootDir: string;
+  enabled: boolean;
+  loadError?: string;
+}
+
+/* ============================================================
+   Plugin marketplace (Phase 29B — browse / install from registry)
+   Types defined here so the preload bridge compiles; Worker B
+   implements the remote registry calls.
+   ============================================================ */
+
+export interface MarketplaceListing {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author?: string;
+  homepage?: string;
+  /** Semver range of the Vellum host API this listing targets. */
+  api: string;
+  /** Download URL for the plugin tarball (.tar.gz). */
+  tarball: string;
+  /** SHA-256 hex digest of the tarball for integrity verification. */
+  sha256: string;
+  /** Total install count — informational. */
+  installs?: number;
+  /** Star rating 0–5 — informational. */
+  rating?: number;
+  /** Tags for filtering (e.g. "productivity", "theme"). */
+  tags?: string[];
+  /** UI-only capability badges (e.g. "fs.read", "shell.exec"). */
+  capabilities?: string[];
+  /** When true, this listing surfaces at the top of the marketplace. */
+  featured?: boolean;
+  /** ISO 8601 date string of last update — informational. */
+  updatedAt?: string;
+}
+
+export interface MarketplaceRegistry {
+  schemaVersion: string;
+  listings: MarketplaceListing[];
+}
+
+export interface WorkspaceSettings {
+  defaultModel?: string;
+  /** Disallow MCP server names (security gate). */
+  disallowMcp?: string[];
+  /** Override hooks dir. */
+  hooksDir?: string;
+  /** Override skills dir. */
+  skillsDir?: string;
+  /** Disable indexing for this workspace. */
+  disableIndexing?: boolean;
+  /** Per-workspace tools allowed list. */
+  allowedTools?: string[];
+  /** Custom env vars exposed to terminal/tools. */
+  env?: Record<string, string>;
+}
+
+/* ============================================================
+   LLM audit log — append-only trust record                    */
+/* ============================================================ */
+
+export interface AuditLLMRequest {
+  id: string;
+  ts: number;
+  provider: string;
+  model: string;
+  chatId?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  redactionCount: number;
+  promptSha256: string; // hex
+  durationMs?: number;
+  status: 'success' | 'error' | 'blocked';
+  errorKind?: string; // e.g. 'rate-limit', 'local-only', 'auth'
+}
+
+/* ============================================================
+   Privacy — local-only egress gate + secret redaction         */
+/* ============================================================ */
+
+export interface PrivacySettings {
+  localOnly: boolean;
+  redactSecrets: boolean;
+  redactPii: boolean;
+  redactFilePaths: boolean;
+  blockTelemetry: boolean;
+  allowedHosts: string[];
+}
+
+export interface RedactionMatch {
+  start: number;
+  end: number;
+  kind: 'api-key' | 'env' | 'email' | 'phone' | 'path' | 'token' | 'aws' | 'private-key';
+  replacement: string;
+}
+
+export interface RedactionResult {
+  text: string;
+  matches: RedactionMatch[];
+}
+
+/* ============================================================
+   Permission modes (Claude Code-style)
+   Controls how aggressively the agent auto-approves tool calls.
+   ============================================================ */
+
+/** Four-mode permission gate for agent tool execution. */
+export type PermissionMode = 'ask' | 'accept-edits' | 'bypass-permissions' | 'plan';
+
+/**
+ * The outcome of a permission check for a given tool capability.
+ * - allow  → proceed without user prompt
+ * - ask    → surface to the user for explicit approval
+ * - deny   → block immediately, do not execute
+ */
+export interface ToolPermissionDecision {
+  outcome: 'allow' | 'ask' | 'deny';
+  reason?: string;
+  /** Whether the decision was driven by the active mode, a specific rule, or the default fallback. */
+  source: 'mode' | 'rule' | 'fallback';
+}
+
+/**
+ * Tool capability classification used by the permission engine.
+ * Every tool in the registry carries one of these tags.
+ */
+export type ToolCapabilityClass = 'read' | 'edit' | 'execute' | 'network' | 'destructive';
+
+/* ============================================================
+   Permission rules — allow/deny overrides for tool invocations
+   ============================================================ */
+
+export interface PermissionRule {
+  /** e.g. 'Bash(git:*)', 'Read(./src/**)', 'WebFetch(api.openai.com/*)' */
+  pattern: string;
+  effect: 'allow' | 'deny';
+  source: 'global' | 'workspace';
+}
+
+export interface PermissionRuleSet {
+  global: PermissionRule[];
+  workspace: PermissionRule[];
+}
+
+/* ============================================================
+   Tool-approval IPC (non-edit tools in 'ask' permission mode)
+   ============================================================ */
+
+/**
+ * Payload broadcast from main → renderer when a non-edit tool call requires
+ * explicit user approval (permission mode 'ask' or 'accept-edits').
+ */
+export interface ToolApprovalRequest {
+  id: string;
+  /** Canonical tool identifier: 'Bash', 'WebFetch', 'mcp.foo.bar', etc. */
+  toolName: string;
+  /** One-line human-readable preview shown prominently in the overlay. */
+  summary: string;
+  /** Optional multi-line context (full command, URL, JSON input, etc.). */
+  details?: string;
+  /** Whether the tool declares itself destructive — surfaces a red indicator. */
+  destructive: boolean;
+  /** Capability class for colouring / iconography. */
+  capability: 'read' | 'edit' | 'write' | 'shell' | 'network' | 'interact' | 'mcp-all';
+}
+
+/**
+ * Response sent from renderer → main via IPC.ToolApproval.Response to
+ * settle the pending Promise inside ToolApprovalQueue.
+ */
+export interface ToolApprovalDecision {
+  id: string;
+  decision: 'allow' | 'deny';
+  /**
+   * When true the front-end also wants to persist an exact-match allow rule
+   * so this tool+arg combo is automatically approved in future sessions.
+   */
+  remember?: boolean;
+}
+
+/* ============================================================
+   Org policy — enterprise fleet management (Phase 30A)
+   Delivered via vellum-org-policy.json by MDM or admin.
+   ============================================================ */
+
+export interface OrgPolicy {
+  schemaVersion: '1';
+  /** Org name shown in Settings → Org Policy. */
+  orgName?: string;
+  /** Contact for help (email or URL) shown when a setting is locked. */
+  contact?: string;
+  /** Allowed providers; empty array = all allowed. */
+  allowedProviders?: string[];
+  /** Allowed model ids; empty array = all allowed. */
+  allowedModels?: string[];
+  /** Force a permission mode and prevent the user from changing it. */
+  forcePermissionMode?: 'ask' | 'accept-edits' | 'bypass-permissions' | 'plan';
+  /** Force local-only network mode. */
+  forceLocalOnly?: boolean;
+  /** Force secret redaction on. */
+  forceRedactSecrets?: boolean;
+  /** Disable specific tool ids. */
+  disabledTools?: string[];
+  /** Disable specific MCP server names. */
+  disabledMcpServers?: string[];
+  /** Disable plugin install (lock the marketplace). */
+  disablePluginInstall?: boolean;
+  /** Disable telemetry/auto-update. */
+  disableTelemetry?: boolean;
+  /** Allow user-level policy file to override system file? */
+  allowUserOverride?: boolean;
+}
+
+export interface ResolvedOrgPolicy {
+  policy: OrgPolicy | null;
+  source: 'system' | 'user' | 'none';
+  /** Each lock describes a specific UI control to disable + a reason text. */
+  locks: OrgPolicyLock[];
+}
+
+export interface OrgPolicyLock {
+  field: string;       // e.g. 'permissionMode', 'localOnly', 'provider:openai'
+  reason: string;      // human-readable
+  contact?: string;
+}
+
+/* ============================================================
+   Spend limits — daily/monthly token budget caps               */
+/* ============================================================ */
+
+export interface SpendLimits {
+  dailyTokens: number | null;     // null = no limit
+  monthlyTokens: number | null;
+  /** Pre-warning thresholds (0..1). When usage exceeds threshold, banner appears. */
+  warnThreshold: number;
+  /** USD price-per-token estimates per model — display only. */
+  priceTable?: Record<string, { input: number; output: number }>; // $ per 1M tokens
+}
+
+export interface SpendUsage {
+  today: { input: number; output: number; total: number };
+  month: { input: number; output: number; total: number };
+  /** Estimated USD spend (uses priceTable). */
+  todayUsd?: number;
+  monthUsd?: number;
+}
+
+export interface SpendStatus {
+  limits: SpendLimits;
+  usage: SpendUsage;
+  blocked: boolean;
+  blockedReason?: 'daily' | 'monthly';
+  warnings: { period: 'daily' | 'monthly'; pct: number }[];
+}
+
+/* ============================================================
+   Security agents — curated static scan agent definitions      */
+/* ============================================================ */
+
+export interface SecurityAgentDefinition {
+  id: string;
+  name: string;
+  description: string;
+  /** Lucide icon name. */
+  icon: string;
+  /** Prompt for the agent. */
+  systemPrompt: string;
+  /** Tools the agent should be allowed to use. */
+  allowedTools: string[];
+  /** Read-only mode? */
+  readOnly: boolean;
+}
+
+export interface SecurityRunRequest {
+  agentId: string;
+}
+
+/* ============================================================
+   Process-wide app settings — read at boot before whenReady,
+   so the toggle requires an app restart to take effect.
+   ============================================================ */
+
+/* ============================================================
+   VSIX Extension loader (limited — themes / grammars / snippets only)
+   No extension host, no activation events, no commands.
+   ============================================================ */
+
+/** Contribution types that are safe to load without an extension host. */
+export type VsixContributionKind = 'themes' | 'grammars' | 'snippets';
+
+/** VSCode/VSIX package.json shape (relevant fields only). */
+export interface VsixManifest {
+  /** Globally unique id, e.g. "dracula-theme.theme-dracula". */
+  id: string;
+  name: string;
+  displayName?: string;
+  version: string;
+  description?: string;
+  publisher: string;
+  /** Author block from package.json. */
+  author?: string | { name: string };
+  homepage?: string;
+  /** Extension contributions. */
+  contributes?: {
+    themes?: VsixThemeContribution[];
+    grammars?: VsixGrammarContribution[];
+    snippets?: VsixSnippetContribution[];
+  };
+  /** Rejected fields — presence of any of these causes install to fail. */
+  main?: string;
+  activationEvents?: string[];
+  extensionDependencies?: string[];
+  commands?: unknown[];
+}
+
+export interface VsixThemeContribution {
+  label: string;
+  uiTheme: 'vs' | 'vs-dark' | 'hc-black';
+  path: string;
+}
+
+export interface VsixGrammarContribution {
+  language?: string;
+  scopeName: string;
+  path: string;
+}
+
+export interface VsixSnippetContribution {
+  language: string;
+  path: string;
+}
+
+/** A fully installed VSIX extension on disk. */
+export interface InstalledExtension {
+  manifest: VsixManifest;
+  /** Absolute folder path under userData/extensions/<publisher>.<name>/. */
+  rootDir: string;
+  enabled: boolean;
+  /** Which contribution kinds were actually found and registered. */
+  kinds: VsixContributionKind[];
+  loadError?: string;
+}
+
+/** Slimmed-down Open VSX registry search result. */
+export interface OpenVsxResult {
+  /** e.g. "dracula-theme.theme-dracula" */
+  extensionId: string;
+  displayName: string;
+  version: string;
+  description?: string;
+  publisher: string;
+  /** Download URL for the .vsix file. */
+  downloadUrl: string;
+  /** Icon URL (may be undefined for many extensions). */
+  iconUrl?: string;
+}
+
+export interface ExtensionInstallResult {
+  ok: boolean;
+  manifest?: VsixManifest;
+  error?: string;
+}
+
+/** Monaco token rule — used in PreparedTheme data. */
+export interface MonacoTokenRule {
+  token: string;
+  foreground?: string;
+  fontStyle?: string;
+}
+
+/** Monaco theme data — passed to monaco.editor.defineTheme() in the renderer. */
+export interface MonacoThemeData {
+  base: 'vs' | 'vs-dark' | 'hc-black';
+  inherit: boolean;
+  rules: MonacoTokenRule[];
+  colors: Record<string, string>;
+}
+
+/** A theme ready to pass to monaco.editor.defineTheme(). */
+export interface PreparedTheme {
+  /** Stable id passed to monaco.editor.setTheme(). */
+  id: string;
+  label: string;
+  data: MonacoThemeData;
+}
+
+/* ============================================================
+   Debug Adapter Protocol — shared types used by main + renderer.
+   ============================================================ */
+
+export interface LaunchConfig {
+  name: string;
+  type: 'node' | 'python' | 'custom';
+  request: 'launch' | 'attach';
+  program?: string;
+  cwd?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  /** Custom adapter binary (overrides type-based detection). */
+  adapter?: string;
+  adapterArgs?: string[];
+  /** For attach configs: host:port of the debug target. */
+  host?: string;
+  port?: number;
+}
+
+export interface Breakpoint {
+  filePath: string;
+  line: number;
+  column?: number;
+  condition?: string;
+  hitCondition?: string;
+  enabled: boolean;
+  verified?: boolean;
+}
+
+export interface DebugSessionState {
+  status: 'idle' | 'starting' | 'running' | 'paused' | 'terminating' | 'error';
+  configName?: string;
+  threadId?: number;
+  pausedReason?: 'breakpoint' | 'step' | 'exception' | 'pause' | 'entry';
+  errorMessage?: string;
+}
+
+export interface DebugFrame {
+  id: number;
+  name: string;
+  filePath?: string;
+  line: number;
+  column: number;
+}
+
+export interface DebugScope {
+  name: string;
+  variablesReference: number;
+  expensive: boolean;
+}
+
+export interface DebugVariable {
+  name: string;
+  value: string;
+  type?: string;
+  variablesReference: number; // 0 = leaf
+}
+
+export interface DebugThread {
+  id: number;
+  name: string;
+}
+
+export interface DebugOutputEvent {
+  category: 'console' | 'stdout' | 'stderr' | 'telemetry' | string;
+  output: string;
+  source?: string;
+  line?: number;
+}
+
+export interface DebugBreakpointEvent {
+  reason: 'changed' | 'new' | 'removed' | string;
+  breakpoint: Breakpoint;
+}
+
+export interface DebugAdapterHint {
+  type: 'node' | 'python';
+  missing: 'adapter';
+  installHint: string;
+}
+
+/* ============================================================ */
+
+export interface AppSettings {
+  /** Hardware (GPU) acceleration. Default true. Toggle requires restart. */
+  hardwareAcceleration: boolean;
+  /** Last active provider — restored on boot so the user's chosen provider
+   *  survives app restarts. Null means "use the default (anthropic)". */
+  lastProvider: ProviderId | null;
+  /** Last active model id paired with lastProvider. */
+  lastModel: string | null;
+  /** Last opened workspace folder. Auto-restored on boot when present
+   *  (and the path still exists). */
+  lastWorkspace: string | null;
+  /** Last active chat session id. Auto-resumed on boot so the user lands
+   *  in the conversation they were last using rather than a blank slate. */
+  lastActiveChatId?: string | null;
+}
+
+/** Portable Git auto-install progress snapshot (Windows only). */
+export interface PortableGitStatus {
+  state:
+    | 'idle'
+    | 'checking'
+    | 'downloading'
+    | 'extracting'
+    | 'installed'
+    | 'failed'
+    | 'unsupported';
+  downloadedBytes: number;
+  totalBytes: number;
+  bashPath: string | null;
+  error: string | null;
+}
+
+/* ============================================================
+   Vellum Pulse — live operational dashboard snapshot.
+
+   The aggregator coalesces signals from spend / audit / git / lsp / watcher /
+   background-agent / chat stores into a single read-mostly snapshot the
+   renderer paints as a 9th sidebar tab. Each card maps 1:1 to a sub-object
+   below. The renderer never queries individual sources — it consumes the
+   snapshot. Aggregator broadcasts a fresh PulseSnapshot whenever any feeder
+   store changes (debounced ~250ms on main side).
+   ============================================================ */
+
+export interface PulseSession {
+  /** Active model id (e.g. "claude-opus-4-7"); null when no chat active. */
+  modelId: string | null;
+  /** Friendly model label for display. */
+  modelLabel: string | null;
+  /** Provider id ("anthropic", "openai", …). */
+  provider: string | null;
+  /** Active chat mode label — agent / plan / chat / debug / etc. Mirrors
+   *  the ModePicker selection rather than the permission gate, since users
+   *  asked which "mode" they're in, not which permissions are active. */
+  mode: string;
+  /** Tokens consumed in the active chat session (input + output). */
+  sessionTokens: number;
+}
+
+export interface PulseSpend {
+  /** Today's USD spend across all chats. */
+  todayUsd: number;
+  /** Daily USD limit; null = no limit. */
+  dailyLimitUsd: number | null;
+  /** USD by day for the last 7 days, oldest first. Length always 7. */
+  last7DaysUsd: number[];
+  /** Whether spend is currently blocked. */
+  blocked: boolean;
+}
+
+export interface PulseGit {
+  /** Whether the current workspace is a git repo. */
+  isRepo: boolean;
+  /** Branch name; empty when detached. */
+  branch: string;
+  /** Commits ahead of upstream. */
+  ahead: number;
+  /** Commits behind upstream. */
+  behind: number;
+  /** Number of staged + unstaged tracked files. */
+  dirtyCount: number;
+  /** Number of untracked files. */
+  untrackedCount: number;
+}
+
+export interface PulseLsp {
+  /** Workspace-wide diagnostic counts. */
+  errors: number;
+  warnings: number;
+  info: number;
+  /** Hint-level diagnostics (style, naming, etc). */
+  hints: number;
+}
+
+export interface PulseAudit {
+  /** Writes/edits/reads in the last 60 minutes. */
+  writesLastHour: number;
+  editsLastHour: number;
+  readsLastHour: number;
+  /** Total LLM requests in the last 60 minutes. */
+  llmRequestsLastHour: number;
+}
+
+export interface PulseWatcherEntry {
+  /** Workspace-relative path. */
+  path: string;
+  /** Event type. */
+  kind: 'created' | 'modified' | 'deleted';
+  /** Unix ms of the event. */
+  ts: number;
+}
+
+export interface PulseAgentEntry {
+  id: string;
+  /** Short title. */
+  title: string;
+  /** Status — running tasks pulse, completed tasks freeze. */
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  /** Unix ms of state change (for sorting). */
+  ts: number;
+}
+
+export interface PulseActivityBucket {
+  /** Bucket boundary, unix ms — start of the 5-minute window. */
+  ts: number;
+  /** Activity score for that window (chats sent + diffs + writes weighted). */
+  score: number;
+}
+
+export interface PulseSnapshot {
+  /** Unix ms when this snapshot was assembled. */
+  ts: number;
+  session: PulseSession;
+  spend: PulseSpend;
+  git: PulseGit;
+  lsp: PulseLsp;
+  audit: PulseAudit;
+  /** Last 10 watcher events, newest first. */
+  watcher: PulseWatcherEntry[];
+  /** Active + recent agents (max 8). */
+  agents: PulseAgentEntry[];
+  /** 12 buckets of 5min each → last 60 minutes. Oldest first. */
+  activity: PulseActivityBucket[];
+}
+

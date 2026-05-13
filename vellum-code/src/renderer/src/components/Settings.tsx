@@ -1,0 +1,745 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowUpRight,
+  Check,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Trash2,
+  X,
+  Zap
+} from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { host } from '@/lib/host';
+import { useChat } from '@/stores/chat';
+import { useWorkspaceSettings } from '@/stores/workspaceSettings';
+import { useEditorSettings } from '@/stores/editor-settings';
+import { PROVIDERS, type ProviderEntry } from '@/lib/providers';
+import type { ProviderId } from '@/lib/types';
+import { BrandMark } from './BrandMark';
+import { MemoryTab } from './settings/MemoryTab';
+import { RulesTab } from './settings/RulesTab';
+import { HooksTab } from './settings/HooksTab';
+import { SnippetsTab } from './settings/SnippetsTab';
+import { TerminalTab } from './settings/TerminalTab';
+import { IndexTab } from './settings/IndexTab';
+import { WebTab } from './settings/WebTab';
+import { MCPTab } from './settings/MCPTab';
+import { DNATab } from './settings/DNATab';
+import { SkillsTab } from './settings/SkillsTab';
+import { TabTab } from './settings/TabTab';
+import { AuditTab } from './settings/AuditTab';
+import { ArchitectureTab } from './settings/ArchitectureTab';
+import { RecipesTab } from './settings/RecipesTab';
+import { SettingsLayout, type SettingsGroup } from './settings/SettingsLayout';
+import { GeneralSection } from './settings/GeneralSection';
+import { AppearanceSection } from './settings/AppearanceSection';
+import { AccountSection } from './settings/AccountSection';
+import { CrashLogSection } from './settings/CrashLogSection';
+import { PermissionRulesSection } from './settings/PermissionRulesSection';
+import { PrivacySection } from './settings/PrivacySection';
+import { LLMAuditSection } from './settings/LLMAuditSection';
+import { MarketplaceBrowser } from './marketplace/MarketplaceBrowser';
+import { PluginManagerSection } from './settings/PluginManagerSection';
+import { OrgPolicySection } from './settings/OrgPolicySection';
+import { SpendLimitsSection } from './settings/SpendLimitsSection';
+import { ExtensionsTab } from './settings/ExtensionsTab';
+
+// The complete set of navigable section ids
+export type SettingsTab =
+  | 'account'
+  | 'general'
+  | 'appearance'
+  | 'providers'
+  | 'memory'
+  | 'rules'
+  | 'skills'
+  | 'recipes'
+  | 'editor'
+  | 'tab'
+  | 'snippets'
+  | 'mcp'
+  | 'web'
+  | 'hooks'
+  | 'terminal'
+  | 'architecture'
+  | 'audit'
+  | 'dna'
+  | 'index'
+  | 'crashes'
+  | 'permission-rules'
+  | 'privacy'
+  | 'llm-audit'
+  | 'marketplace'
+  | 'plugins'
+  | 'extensions'
+  | 'org-policy'
+  | 'spend-limits';
+
+const GROUPS: SettingsGroup[] = [
+  {
+    heading: 'GENERAL',
+    sections: [
+      { id: 'account',      label: 'Account' },
+      { id: 'general',      label: 'General' },
+      { id: 'appearance',   label: 'Appearance' },
+      { id: 'privacy',      label: 'Privacy' },
+      { id: 'spend-limits', label: 'Spend Limits' },
+    ]
+  },
+  {
+    heading: 'AI',
+    sections: [
+      { id: 'providers', label: 'Providers' },
+      { id: 'memory',    label: 'Memory' },
+      { id: 'rules',     label: 'Rules' },
+      { id: 'skills',    label: 'Skills' },
+      { id: 'recipes',   label: 'Recipes' },
+    ]
+  },
+  {
+    heading: 'EDITOR',
+    sections: [
+      { id: 'editor',   label: 'Editor' },
+      { id: 'tab',      label: 'Tab AC' },
+      { id: 'snippets', label: 'Snippets' },
+    ]
+  },
+  {
+    heading: 'INTEGRATIONS',
+    sections: [
+      { id: 'plugins',     label: 'Plugins' },
+      { id: 'marketplace', label: 'Marketplace' },
+      { id: 'extensions',  label: 'Extensions' },
+      { id: 'mcp',         label: 'MCP' },
+      { id: 'web',         label: 'Web' },
+      { id: 'hooks',       label: 'Hooks' },
+      { id: 'terminal',    label: 'Terminal' },
+    ]
+  },
+  {
+    heading: 'QUALITY',
+    sections: [
+      { id: 'architecture',    label: 'Architecture' },
+      { id: 'audit',           label: 'Audit' },
+      { id: 'llm-audit',       label: 'LLM Audit' },
+      { id: 'crashes',         label: 'Crash Log' },
+      { id: 'dna',             label: 'DNA' },
+      { id: 'index',           label: 'Index' },
+      { id: 'permission-rules', label: 'Permission Rules' },
+      { id: 'org-policy',      label: 'Org Policy' },
+    ]
+  }
+];
+
+interface SettingsContentProps {
+  /** Called when user explicitly closes (e.g. "Done" button or tab × from EditorPane). */
+  onClose?: () => void;
+  /** Open directly to a specific section (e.g. 'index' from IndexProgressChip). */
+  initialTab?: SettingsTab;
+}
+
+/**
+ * Pure settings body — layout + sections, no modal chrome.
+ * Renders as a flex column that fills its parent (100%/100%).
+ * Used both inside the editor virtual tab and inside the modal wrapper below.
+ */
+export function SettingsContent({ onClose, initialTab }: SettingsContentProps) {
+  const [activeId, setActiveId] = useState<SettingsTab>(() => {
+    const hash = window.location.hash.replace('#', '') as SettingsTab;
+    const allIds = GROUPS.flatMap((g) => g.sections.map((s) => s.id)) as SettingsTab[];
+    if (allIds.includes(hash)) return hash;
+    if (initialTab) return initialTab;
+    return 'general';
+  });
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Keep URL hash in sync so deep-linking works
+  useEffect(() => {
+    window.location.hash = activeId;
+    return () => {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    };
+  }, [activeId]);
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-bg-base">
+      {/* Compact settings header */}
+      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-border-faint px-3">
+        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-text-tertiary">
+          Vellum Settings
+        </span>
+        <div className="flex-1" />
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-6 items-center rounded px-2 text-[11px] text-text-tertiary transition-colors hover:bg-bg-elevated hover:text-text-primary"
+            aria-label="Close settings tab"
+          >
+            Done
+          </button>
+        )}
+      </header>
+
+      <SettingsLayout
+        groups={GROUPS}
+        activeId={activeId}
+        onActiveIdChange={(id) => setActiveId(id as SettingsTab)}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+      >
+        {activeId === 'account'    && <AccountSection />}
+        {activeId === 'general'    && <GeneralSection />}
+        {activeId === 'appearance' && <AppearanceSection />}
+        {activeId === 'providers'  && <ProvidersTab />}
+        {activeId === 'memory'     && <MemoryTab />}
+        {activeId === 'rules'      && <RulesTab />}
+        {activeId === 'hooks'      && <HooksTab />}
+        {activeId === 'editor'     && <EditorTab />}
+        {activeId === 'snippets'   && <SnippetsTab />}
+        {activeId === 'terminal'   && <TerminalTab />}
+        {activeId === 'index'      && <IndexTab />}
+        {activeId === 'web'        && <WebTab />}
+        {activeId === 'mcp'        && <MCPTab />}
+        {activeId === 'dna'        && <DNATab />}
+        {activeId === 'skills'     && <SkillsTab />}
+        {activeId === 'tab'        && <TabTab />}
+        {activeId === 'audit'        && <AuditTab />}
+        {activeId === 'crashes'      && <CrashLogSection />}
+        {activeId === 'architecture'    && <ArchitectureTab />}
+        {activeId === 'recipes'         && <RecipesTab />}
+        {activeId === 'permission-rules' && <PermissionRulesSection />}
+        {activeId === 'privacy'          && <PrivacySection />}
+        {activeId === 'llm-audit'        && <LLMAuditSection />}
+        {activeId === 'plugins'          && <PluginManagerSection />}
+        {activeId === 'marketplace'      && <MarketplaceBrowser />}
+        {activeId === 'extensions'       && <ExtensionsTab />}
+        {activeId === 'org-policy'       && <OrgPolicySection />}
+        {activeId === 'spend-limits'     && <SpendLimitsSection />}
+      </SettingsLayout>
+    </div>
+  );
+}
+
+interface Props {
+  onClose: () => void;
+  /** Open directly to a specific section (e.g. 'index' from IndexProgressChip). */
+  initialTab?: SettingsTab;
+}
+
+/**
+ * Modal wrapper — renders SettingsContent inside the existing overlay chrome.
+ * Kept for use when no workspace is open (no EditorPane available).
+ */
+export function Settings({ onClose, initialTab }: Props) {
+  return (
+    <div className="absolute inset-0 z-30 flex flex-col bg-bg-base">
+      {/* Header with close button */}
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border-faint px-3">
+        <BrandMark size={22} />
+        <div className="font-display text-[13px] font-semibold tracking-[-0.01em] text-text-primary">
+          Settings
+        </div>
+        <div className="flex-1" />
+        <button
+          type="button"
+          onClick={onClose}
+          className="grid h-7 w-7 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+          aria-label="Close settings"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </header>
+
+      {/* Body — reuse content without the compact header */}
+      <SettingsContent initialTab={initialTab} />
+    </div>
+  );
+}
+
+/* ── Providers tab ────────────────────────────────────────────────── */
+
+function ProvidersTab() {
+  const configured = useChat((s) => s.configuredProviders);
+  const activeProvider = useChat((s) => s.provider);
+  const wsDefaultModel = useWorkspaceSettings((s) => s.settings.defaultModel);
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="w-full max-w-[640px]">
+        {wsDefaultModel && (
+          <div className="mb-4 flex items-center gap-2 rounded-md border border-border-faint bg-bg-surface px-3 py-2">
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-tertiary">
+              from .vellum/settings.json
+            </span>
+            <span className="h-3 w-px bg-border-default" aria-hidden />
+            <span className="text-[12px] text-text-secondary">
+              Default model overridden to{' '}
+              <code className="rounded bg-bg-elevated px-1 py-0.5 font-mono text-[11.5px] text-text-primary">
+                {wsDefaultModel}
+              </code>
+            </span>
+          </div>
+        )}
+        <SectionHeading>Providers</SectionHeading>
+        <p className="mb-4 text-[12px] leading-relaxed text-text-tertiary">
+          Add an API key for each provider you want to use. Keys are
+          stored in VSCode&apos;s SecretStorage (OS keychain) and never
+          leave your machine until a request is made.
+        </p>
+
+        <div className="flex flex-col gap-2.5">
+          {PROVIDERS.map((p) => (
+            <ProviderRow
+              key={p.id}
+              entry={p}
+              configured={configured.includes(p.id)}
+              isActive={p.id === activeProvider}
+            />
+          ))}
+        </div>
+
+        <div className="mt-8">
+          <SectionHeading>Defaults</SectionHeading>
+          <p className="text-[12px] leading-relaxed text-text-tertiary">
+            These come from your VSCode user settings. To edit, run{' '}
+            <span className="font-mono text-[11.5px] text-text-secondary">
+              Vellum: Settings
+            </span>{' '}
+            from the command palette — opens the standard VSCode
+            settings UI filtered to{' '}
+            <span className="font-mono text-[11.5px] text-text-secondary">
+              @ext:vellum.vellum-code
+            </span>
+            .
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SectionHeading({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mb-3 flex items-baseline gap-3">
+      <h2 className="vlm-mono-caps !text-text-tertiary">{children}</h2>
+      <div className="h-px flex-1 bg-border-faint" />
+    </div>
+  );
+}
+
+function ProviderRow({
+  entry,
+  configured,
+  isActive
+}: {
+  entry: ProviderEntry;
+  configured: boolean;
+  isActive: boolean;
+}) {
+  const [draft, setDraft] = useState('');
+  const [revealed, setRevealed] = useState(false);
+  const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const setModel = useChat((s) => s.setModel);
+  const clearProviderModels = useChat((s) => s.clearProviderModels);
+
+  // When the host confirms the key is configured, flip into the
+  // "saved" state briefly so the user gets a visual ack.
+  useEffect(() => {
+    if (savingState !== 'saving') return;
+    if (configured) {
+      setSavingState('saved');
+      setDraft('');
+      const t = setTimeout(() => setSavingState('idle'), 1400);
+      return () => clearTimeout(t);
+    }
+  }, [configured, savingState]);
+
+  const onSave = (): void => {
+    if (!draft.trim()) return;
+    setSavingState('saving');
+    // Local store update so ModelPicker / agent context flips immediately.
+    setModel(entry.id, entry.defaultModel);
+    // Invalidate any previously-cached model list for this provider —
+    // the new key may grant access to a different catalogue, and we
+    // don't want the picker to keep showing stale models.
+    clearProviderModels(entry.id);
+    host.send({ type: 'set-api-key', provider: entry.id, key: draft.trim() });
+    host.send({
+      type: 'change-model',
+      provider: entry.id,
+      model: entry.defaultModel
+    });
+    // Pre-warm the model list against the new key so the next picker
+    // open is instant and surfaces real models, not the static fallback.
+    host.send({ type: 'list-models', provider: entry.id });
+  };
+
+  const onUseAsActive = (): void => {
+    setModel(entry.id, entry.defaultModel);
+    host.send({
+      type: 'change-model',
+      provider: entry.id,
+      model: entry.defaultModel
+    });
+  };
+
+  const onDelete = (): void => {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      setTimeout(() => setConfirmDelete(false), 3000);
+      return;
+    }
+    host.send({ type: 'delete-api-key', provider: entry.id });
+    setConfirmDelete(false);
+  };
+
+  return (
+    <article
+      className={cn(
+        'vlm-surface-card relative overflow-hidden p-3',
+        isActive && 'ring-1 ring-text-primary/20'
+      )}
+    >
+      {/* Active edge marker — thin white slab on the left, identical
+          idiom to the mode picker's active state. */}
+      {isActive && (
+        <span
+          aria-hidden
+          className="absolute inset-y-3 left-0 w-[2px] rounded-r-full"
+          style={{
+            background: 'linear-gradient(180deg, #ffffff 0%, #d4d4d4 100%)',
+            boxShadow: '0 0 8px rgba(255, 255, 255, 0.32)'
+          }}
+        />
+      )}
+
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h3 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
+              {entry.label}
+            </h3>
+            {entry.free && (
+              <span
+                className="rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em] tabular-nums"
+                style={{
+                  background: 'linear-gradient(135deg, #ffffff 0%, #d4d4d4 100%)',
+                  color: '#0a0a0a',
+                  boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.55)'
+                }}
+              >
+                Free
+              </span>
+            )}
+            {configured && (
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.14em] text-success">
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-success"
+                  style={{ boxShadow: '0 0 6px rgba(80,227,194,0.55)' }}
+                />
+                Connected
+              </span>
+            )}
+            {isActive && (
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-primary">
+                · Active
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-text-tertiary">
+            {entry.tagline}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => host.send({ type: 'open-external', url: entry.keyUrl })}
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border-faint px-2 text-[11px] text-text-tertiary transition-colors hover:border-border hover:text-text-secondary"
+        >
+          Get key
+          <ArrowUpRight className="h-3 w-3" />
+        </button>
+      </div>
+
+      {/* Key field row */}
+      <div className="mt-3 flex items-center gap-2">
+        <div className="relative flex-1">
+          <KeyRound className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+          <input
+            type={revealed ? 'text' : 'password'}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onSave();
+            }}
+            placeholder={
+              configured ? 'Replace existing key…' : `Paste ${entry.label} key`
+            }
+            className="h-8 w-full rounded-md border border-border bg-bg-elevated pl-8 pr-9 text-[12.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+          />
+          {draft && (
+            <button
+              type="button"
+              onClick={() => setRevealed((r) => !r)}
+              aria-label={revealed ? 'Hide key' : 'Reveal key'}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted hover:text-text-primary"
+            >
+              {revealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={!draft.trim() || savingState === 'saving'}
+          className="vlm-cta h-8 px-3 text-[12px]"
+        >
+          {savingState === 'saved' ? (
+            <>
+              <Check className="h-3.5 w-3.5" />
+              Saved
+            </>
+          ) : savingState === 'saving' ? (
+            'Saving…'
+          ) : (
+            'Save'
+          )}
+        </button>
+      </div>
+
+      {/* Footer row — only if a key already exists */}
+      {configured && (
+        <div className="mt-2 flex items-center justify-between">
+          {!isActive ? (
+            <button
+              type="button"
+              onClick={onUseAsActive}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-text-tertiary transition-colors hover:bg-bg-elevated hover:text-text-primary"
+            >
+              <Zap className="h-3 w-3" />
+              Use as active
+            </button>
+          ) : (
+            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">
+              Currently active
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onDelete}
+            className={cn(
+              'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition-colors',
+              confirmDelete
+                ? 'bg-[rgba(238,0,0,0.12)] text-danger'
+                : 'text-text-tertiary hover:bg-bg-elevated hover:text-danger'
+            )}
+          >
+            <Trash2 className="h-3 w-3" />
+            {confirmDelete ? 'Click again to confirm' : 'Remove key'}
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
+
+/* ── Editor tab ───────────────────────────────────────────────────── */
+
+function ToggleRow({
+  label,
+  description,
+  checked,
+  onChange
+}: {
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="vlm-settings-row">
+      <div className="min-w-0 flex-1 pr-6">
+        <div className="vlm-settings-row-label">{label}</div>
+        {description && (
+          <div className="vlm-settings-row-desc">{description}</div>
+        )}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className="vlm-toggle"
+        data-checked={checked ? 'true' : 'false'}
+      >
+        <span className="vlm-toggle-thumb" data-checked={checked ? 'true' : 'false'} />
+      </button>
+    </div>
+  );
+}
+
+function NumberRow({
+  label,
+  description,
+  value,
+  min,
+  max,
+  onChange
+}: {
+  label: string;
+  description?: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-medium text-text-primary">{label}</div>
+        {description && (
+          <div className="mt-0.5 text-[11.5px] text-text-tertiary">{description}</div>
+        )}
+      </div>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => {
+          const n = parseInt(e.target.value, 10);
+          if (!isNaN(n)) onChange(n);
+        }}
+        className="h-7 w-16 rounded-md border border-border bg-bg-elevated px-2 text-center text-[12.5px] text-text-primary outline-none focus:border-border-strong"
+      />
+    </div>
+  );
+}
+
+function EditorTab() {
+  const {
+    stickyScroll,             setStickyScroll,
+    inlineBlame,              setInlineBlame,
+    minimap,                  setMinimap,
+    wordWrap,                 setWordWrap,
+    bracketPairColorization,  setBracketPairColorization,
+    fontSize,                 setFontSize,
+    tabSize,                  setTabSize,
+    formatOnSave,             setFormatOnSave,
+    showCoverageHeatmap,      setShowCoverageHeatmap
+  } = useEditorSettings();
+
+  return (
+    <div className="w-full max-w-[640px]">
+      <SectionHeading>Display</SectionHeading>
+      <div className="vlm-settings-card">
+        <ToggleRow
+          label="Sticky Scroll"
+          description="Pin scope headers (functions, classes) at the top of the viewport while scrolling."
+          checked={stickyScroll}
+          onChange={setStickyScroll}
+        />
+        <ToggleRow
+          label="Minimap"
+          description="Show a code overview minimap on the right edge of the editor. Toggle quickly with the map chip (bottom-right) or Ctrl+K M."
+          checked={minimap}
+          onChange={setMinimap}
+        />
+        <ToggleRow
+          label="Word Wrap"
+          description="Wrap long lines at the viewport edge instead of scrolling horizontally. Toggle with Ctrl+K Z or the wrap chip (bottom-right)."
+          checked={wordWrap}
+          onChange={setWordWrap}
+        />
+        <ToggleRow
+          label="Bracket Pair Colorization"
+          description="Colour-match nested brackets, braces, and parentheses at up to 5 nesting levels."
+          checked={bracketPairColorization}
+          onChange={setBracketPairColorization}
+        />
+      </div>
+
+      <div className="mt-6">
+        <SectionHeading>Git</SectionHeading>
+        <div className="vlm-settings-card">
+          <ToggleRow
+            label="Inline Blame"
+            description="Show the last commit author and summary on the active cursor line. Toggle with Ctrl+K B."
+            checked={inlineBlame}
+            onChange={setInlineBlame}
+          />
+        </div>
+      </div>
+
+      <div className="mt-6">
+        <SectionHeading>Coverage</SectionHeading>
+        <div className="vlm-settings-card">
+          <ToggleRow
+            label="Coverage Heatmap"
+            description="Colour-code each line with a gutter strip — green (covered), red (uncovered), yellow (partial). Requires a coverage report under coverage/ (run jest --coverage or equivalent)."
+            checked={showCoverageHeatmap}
+            onChange={setShowCoverageHeatmap}
+          />
+        </div>
+      </div>
+
+      <div className="mt-6">
+        <SectionHeading>Keyboard</SectionHeading>
+        <div className="vlm-settings-card">
+          <div className="vlm-editor-kb-grid">
+            <span className="vlm-editor-kb-label">Find in file</span>
+            <kbd className="vlm-editor-kbd">Ctrl+F</kbd>
+            <span className="vlm-editor-kb-label">Find &amp; Replace</span>
+            <kbd className="vlm-editor-kbd">Ctrl+H</kbd>
+            <span className="vlm-editor-kb-label">Toggle minimap</span>
+            <kbd className="vlm-editor-kbd">Ctrl+K M</kbd>
+            <span className="vlm-editor-kb-label">Toggle word wrap</span>
+            <kbd className="vlm-editor-kbd">Ctrl+K Z</kbd>
+            <span className="vlm-editor-kb-label">Toggle inline blame</span>
+            <kbd className="vlm-editor-kbd">Ctrl+K B</kbd>
+            <span className="vlm-editor-kb-label">Multi-cursor — column down</span>
+            <kbd className="vlm-editor-kbd">Ctrl+Alt+↓</kbd>
+            <span className="vlm-editor-kb-label">Multi-cursor — column up</span>
+            <kbd className="vlm-editor-kbd">Ctrl+Alt+↑</kbd>
+            <span className="vlm-editor-kb-label">Multi-cursor — click</span>
+            <kbd className="vlm-editor-kbd">Alt+Click</kbd>
+            <span className="vlm-editor-kb-label">Inline AI edit</span>
+            <kbd className="vlm-editor-kbd">Ctrl+K</kbd>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6">
+        <SectionHeading>Typography &amp; Formatting</SectionHeading>
+        <div className="vlm-settings-card">
+          <NumberRow
+            label="Font Size"
+            description="Editor font size in pixels (10–20)."
+            value={fontSize}
+            min={10}
+            max={20}
+            onChange={setFontSize}
+          />
+          <NumberRow
+            label="Tab Size"
+            description="Number of spaces per indentation level (1–8)."
+            value={tabSize}
+            min={1}
+            max={8}
+            onChange={setTabSize}
+          />
+          <ToggleRow
+            label="Format on Save"
+            description="Automatically format the file when you save. (Coming soon — placeholder only.)"
+            checked={formatOnSave}
+            onChange={setFormatOnSave}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

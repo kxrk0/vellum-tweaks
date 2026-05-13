@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1",
+  "orgName": "Acme Corp",
+  "contact": "it-help@acme.example",
+  "allowedProviders": ["anthropic", "openai"],
+  "allowedModels": [],
+  "forcePermissionMode": "ask",
+  "forceLocalOnly": false,
+  "forceRedactSecrets": true,
+  "disabledTools": ["bash"],
+  "disabledMcpServers": [],
+  "disablePluginInstall": false,
+  "disableTelemetry": true,
+  "allowUserOverride": false
+}

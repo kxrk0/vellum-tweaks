@@ -1,0 +1,95 @@
+import { BrowserWindow } from 'electron';
+import { IPC } from '@shared/ipc-channels';
+import type { DiffRequestPayload, DiffResponsePayload } from '@shared/types';
+import type { PermissionEngine } from '../permissions/permission-engine';
+
+/**
+ * DiffApprovalQueue — serialises agent write-tool calls through a renderer
+ * confirmation step. Each pending write is assigned a UUID, the renderer
+ * shows a Monaco diff preview, and the tool call's Promise resolves only
+ * when the user makes an explicit decision.
+ *
+ * Lifecycle:
+ *   agent tool → request() → IPC broadcast → renderer overlay
+ *       → user clicks Uygula/Düzenle/Reddet
+ *   → renderer invokes IPC.Diff.Response
+ *   → registerDiffHandlers calls resolve()
+ *   → original tool Promise resolves
+ *   → tool writes (or skips) the file
+ */
+export class DiffApprovalQueue {
+  private pending = new Map<string, (r: DiffResponsePayload) => void>();
+  /** Optional permission engine — when set, auto-resolves in accept-edits / bypass modes. */
+  private permissionEngine: PermissionEngine | null = null;
+
+  constructor(private mainWindow: BrowserWindow) {
+    // Reject all pending requests when the window is destroyed so tool
+    // callers don't hang in a Promise.race-less await forever.
+    mainWindow.on('closed', () => this.rejectAll());
+  }
+
+  /** Wire in the permission engine. Called once after engine is created. */
+  setPermissionEngine(engine: PermissionEngine): void {
+    this.permissionEngine = engine;
+  }
+
+  /**
+   * Broadcast a diff request to the renderer and wait for the user's
+   * decision. Generates a correlation id internally — callers pass
+   * everything except `id`.
+   *
+   * When the permission engine is in accept-edits or bypass-permissions mode,
+   * the request auto-resolves with 'apply' without surfacing the overlay.
+   */
+  request(payload: Omit<DiffRequestPayload, 'id'>): Promise<DiffResponsePayload> {
+    const id = crypto.randomUUID();
+
+    // Short-circuit: auto-approve when mode allows it.
+    if (this.permissionEngine?.shouldAutoApproveDiff()) {
+      return Promise.resolve({ id, decision: 'apply' });
+    }
+
+    const full: DiffRequestPayload = { id, ...payload };
+
+    return new Promise<DiffResponsePayload>((resolve) => {
+      this.pending.set(id, resolve);
+
+      if (!this.mainWindow.isDestroyed()) {
+        this.mainWindow.webContents.send(IPC.Diff.Request, full);
+      } else {
+        // Window already gone — resolve immediately with rejection.
+        this.pending.delete(id);
+        resolve({ id, decision: 'reject' });
+      }
+    });
+  }
+
+  /**
+   * Called by the IPC handler when the renderer fires IPC.Diff.Response.
+   * Looks up the matching resolver and settles its Promise.
+   */
+  resolve(response: DiffResponsePayload): void {
+    const resolver = this.pending.get(response.id);
+    if (!resolver) return; // stale or duplicate — ignore
+    this.pending.delete(response.id);
+    resolver(response);
+  }
+
+  /** Number of write operations currently paused waiting for user input. */
+  pendingCount(): number {
+    return this.pending.size;
+  }
+
+  /** Reject all in-flight requests. Called when the window closes. */
+  private rejectAll(): void {
+    for (const [id, resolver] of this.pending) {
+      resolver({ id, decision: 'reject' });
+    }
+    this.pending.clear();
+  }
+
+  /** Explicit dispose — identical to the window-closed path. */
+  dispose(): void {
+    this.rejectAll();
+  }
+}
