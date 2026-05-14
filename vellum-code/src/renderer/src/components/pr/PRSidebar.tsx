@@ -21,7 +21,7 @@ import {
   useRef,
   type ReactElement,
 } from 'react';
-import { RefreshCw, GitPullRequest } from 'lucide-react';
+import { RefreshCw, GitPullRequest, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { GhPR } from '@shared/types';
 
@@ -226,6 +226,18 @@ function DetailPanel({ pr }: { pr: GhPR }): ReactElement {
 
 // ── Single PR row ─────────────────────────────────────────────────────────────
 
+function openPrOnGitHub(pr: GhPR): void {
+  try {
+    window.open(pr.url, '_blank', 'noreferrer');
+  } catch {
+    window.dispatchEvent(
+      new CustomEvent('vlm:toast', {
+        detail: { tone: 'error', message: `Failed to open #${pr.number} on GitHub` },
+      })
+    );
+  }
+}
+
 function PrRow({ pr }: { pr: GhPR }): ReactElement {
   const [expanded, setExpanded] = useState(false);
 
@@ -245,6 +257,18 @@ function PrRow({ pr }: { pr: GhPR }): ReactElement {
       >
         <span className="vlm-pr-sidebar__row-number">#{pr.number}</span>
         <span className="vlm-pr-sidebar__row-title">{pr.title}</span>
+        <button
+          type="button"
+          className="vlm-pr-sidebar__row-external-btn"
+          title={`Open #${pr.number} on GitHub`}
+          aria-label={`Open #${pr.number} on GitHub`}
+          onClick={(e) => {
+            e.stopPropagation();
+            openPrOnGitHub(pr);
+          }}
+        >
+          <ExternalLink size={12} aria-hidden="true" />
+        </button>
         <CheckDot prNumber={pr.number} />
       </button>
 

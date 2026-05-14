@@ -11461,7 +11461,7 @@ select.vlm-settings-input {
 .vlm-pr-sidebar__row-btn {
   width: 100%;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
   gap: 10px;
   padding: 9px 12px;
@@ -11496,6 +11496,27 @@ select.vlm-settings-input {
 }
 .vlm-pr-sidebar__row-btn:hover .vlm-pr-sidebar__row-title {
   color: var(--text-primary);
+}
+.vlm-pr-sidebar__row-external-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 100ms, color 100ms, background 100ms;
+  flex-shrink: 0;
+}
+.vlm-pr-sidebar__row-btn:hover .vlm-pr-sidebar__row-external-btn {
+  opacity: 1;
+}
+.vlm-pr-sidebar__row-external-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
 }
 .vlm-pr-sidebar__check-dot {
   width: 7px;
@@ -12056,6 +12077,91 @@ select.vlm-settings-input {
   color: var(--text-primary);
   border-color: var(--border-default);
   background: rgba(255, 255, 255, 0.02);
+}
+
+/* === Image attachment thumbnails ===============================
+   Horizontal filmstrip rendered above the chip strip in ChatInput
+   when one or more AttachmentImage attachments exist.
+   ================================================================ */
+.vlm-image-attachments {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 6px 0 4px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.vlm-image-attachments::-webkit-scrollbar { display: none; }
+.vlm-image-attachment {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.30);
+}
+.vlm-image-attachment__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.vlm-image-attachment__remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.72);
+  color: rgba(255, 255, 255, 0.92);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 9px;
+  line-height: 1;
+  transition: background 120ms var(--ease-out-soft);
+}
+.vlm-image-attachment__remove:hover {
+  background: rgba(232, 96, 96, 0.85);
+}
+
+/* === PR row external GitHub link ===============================
+   Tiny ExternalLink button revealed on row hover. Opens the PR's
+   web URL in the default browser.
+   ================================================================ */
+.vlm-pr-sidebar__row-external-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0;
+  transition:
+    opacity 140ms var(--ease-out-soft),
+    color 120ms var(--ease-out-soft),
+    background 120ms var(--ease-out-soft),
+    border-color 120ms var(--ease-out-soft);
+}
+.vlm-pr-sidebar__row-btn:hover .vlm-pr-sidebar__row-external-btn,
+.vlm-pr-sidebar__row-external-btn:focus-visible {
+  opacity: 1;
+}
+.vlm-pr-sidebar__row-external-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-faint);
 }
 
 

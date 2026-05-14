@@ -706,11 +706,36 @@ const workspaceCommand: SlashCommand = {
   }
 };
 
+// /share — serialize the full conversation to Markdown and copy to clipboard.
+const shareCommand: SlashCommand = {
+  id: 'share',
+  label: '/share',
+  description: 'Copy this conversation as Markdown to clipboard',
+  visible: true,
+  async handler({ clearDraft }) {
+    const { turns } = useChat.getState();
+    if (turns.length === 0) {
+      toast('info', 'Empty conversation — nothing to share');
+      return;
+    }
+    const md = serializeTurnsToMarkdown(turns);
+    try {
+      await navigator.clipboard.writeText(md);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', `Copied ${turns.length} turn${turns.length === 1 ? '' : 's'} to clipboard (${Math.ceil(md.length / 1024)}KB)`);
+  }
+};
+
 export const slashCommands: SlashCommand[] = [
   compactCommand,
   clearCommand,
   memoryCommand,
   exportMarkdownCommand,
+  shareCommand,
   commitCommand,
   branchCommand,
   grepCommand,

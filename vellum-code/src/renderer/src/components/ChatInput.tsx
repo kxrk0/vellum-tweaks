@@ -1209,7 +1209,76 @@ export function ChatInput() {
               </div>
             )}
 
-            {/* Attachment strip */}
+            {/* Image thumbnail row — 60×60 previews for pasted/attached images */}
+            {attachments.some((a) => a.kind === 'image') && (
+              <div
+                className="vlm-image-attachments"
+                style={{
+                  display: 'flex',
+                  flexDirection: 'row',
+                  flexWrap: 'nowrap',
+                  overflowX: 'auto',
+                  gap: '8px',
+                  padding: '10px 14px 0',
+                  scrollbarWidth: 'none',
+                }}
+              >
+                {(attachments.filter((a) => a.kind === 'image') as AttachmentImage[]).map((img) => (
+                  <div
+                    key={img.id}
+                    className="vlm-image-attachment"
+                    style={{
+                      position: 'relative',
+                      flexShrink: 0,
+                      width: '60px',
+                      height: '60px',
+                      borderRadius: '4px',
+                      border: '1px solid rgba(255,255,255,0.10)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <img
+                      className="vlm-image-attachment__img"
+                      src={`data:${img.mediaType};base64,${img.base64}`}
+                      alt={img.name}
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        display: 'block',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="vlm-image-attachment__remove"
+                      onClick={() => removeAttachment(img.id)}
+                      aria-label={`Remove ${img.name}`}
+                      style={{
+                        position: 'absolute',
+                        top: '3px',
+                        right: '3px',
+                        width: '16px',
+                        height: '16px',
+                        borderRadius: '50%',
+                        background: 'rgba(0,0,0,0.72)',
+                        border: '1px solid rgba(255,255,255,0.18)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        color: 'rgba(255,255,255,0.85)',
+                        lineHeight: 1,
+                        padding: 0,
+                      }}
+                    >
+                      <X style={{ width: '8px', height: '8px' }} strokeWidth={3} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Attachment strip — file chips + image chips (name/size label row) */}
             {attachments.length > 0 && (
               <div className="vlm-attachment-strip">
                 {attachments.map((att) => (
