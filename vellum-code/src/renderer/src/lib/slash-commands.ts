@@ -499,6 +499,69 @@ const tabsCommand: SlashCommand = {
   }
 };
 
+// /restore — list or restore workspace snapshots by id-prefix.
+const restoreCommand: SlashCommand = {
+  id: 'restore',
+  label: '/restore',
+  description: 'List or restore workspace snapshots (usage: /restore [id-prefix])',
+  args: [{ name: 'id-prefix', description: 'Snapshot id prefix', required: false }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const prefix = rawArgs.trim();
+    const chatId = useChatSessions.getState().activeChatId;
+
+    if (!chatId) {
+      toast('error', 'No active chat session');
+      return;
+    }
+
+    let snapshots: import('@shared/types').SnapshotSummary[];
+    try {
+      snapshots = await window.api.snapshots.list(chatId);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+
+    if (!prefix) {
+      // List mode.
+      if (snapshots.length === 0) {
+        toast('info', 'No snapshots in this session');
+        return;
+      }
+
+      const sorted = [...snapshots].sort((a, b) => b.ts - a.ts).slice(0, 15);
+      const bullets = sorted
+        .map((s) => `- \`${s.id.slice(0, 8)}\` — turn ${s.turnIndex} · ${relativeTime(s.ts)} · ${s.fileCount} files`)
+        .join('\n');
+      const text = `Recent snapshots (newest first):\n${bullets}\n\n(Use /restore <id-prefix> to restore.)`;
+
+      clearDraft();
+      window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+      toast('success', `Listed ${sorted.length} snapshot${sorted.length === 1 ? '' : 's'}`);
+      return;
+    }
+
+    // Restore mode — find first snapshot whose id starts with the given prefix.
+    const match = snapshots.find((s) => s.id.startsWith(prefix));
+    if (!match) {
+      toast('error', `No snapshot matching "${prefix}"`);
+      return;
+    }
+
+    let result: { restored: number; deleted: number };
+    try {
+      result = await window.api.snapshots.restore(match.id);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+
+    clearDraft();
+    toast('success', `Restored ${result.restored} files (${result.deleted} deleted)`);
+  }
+};
+
 // /workspace — switch workspace or list recent ones.
 const workspaceCommand: SlashCommand = {
   id: 'workspace',
@@ -573,7 +636,8 @@ export const slashCommands: SlashCommand[] = [
   helpCommand,
   tabsCommand,
   sessionsCommand,
-  workspaceCommand
+  workspaceCommand,
+  restoreCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────
