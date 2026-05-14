@@ -857,6 +857,89 @@ const mcpRestartCommand: SlashCommand = {
   }
 };
 
+// /abort — cancel the current in-flight agent run.
+const abortCommand: SlashCommand = {
+  id: 'abort',
+  label: '/abort',
+  description: 'Abort the current agent run (same as the Stop button)',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    try {
+      await window.api.chat.abort();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    toast('info', 'Abort signal sent.');
+  }
+};
+
+// /cwd — drop the current workspace root path into chat input (handy for
+// scripting prompts that reference repo-absolute paths).
+const cwdCommand: SlashCommand = {
+  id: 'cwd',
+  label: '/cwd',
+  description: 'Insert the active workspace path into your prompt',
+  visible: true,
+  handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('info', 'No active workspace');
+      return;
+    }
+    clearDraft();
+    window.dispatchEvent(
+      new CustomEvent('vlm:fill-chat-input', { detail: { text: `\`${root}\`` } })
+    );
+    toast('info', 'Workspace path inserted.');
+  }
+};
+
+// /save-memory <body> — quick-save a project-scope memory entry from an
+// arbitrary body text. id + name + description are derived automatically.
+const saveMemoryCommand: SlashCommand = {
+  id: 'save-memory',
+  label: '/save-memory',
+  description: 'Save a quick project memory note (usage: /save-memory <text>)',
+  args: [{ name: 'body', description: 'Memory body', required: true }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const body = rawArgs.trim();
+    if (!body) {
+      toast('error', 'Usage: /save-memory <text>');
+      return;
+    }
+    // Derive id from timestamp + first words; name = first 40 chars; desc = first 80 chars.
+    const slug = body
+      .toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, '')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 4)
+      .join('-');
+    const ts = new Date().toISOString().slice(0, 10);
+    const id = `note-${ts}-${slug || 'auto'}`.slice(0, 80);
+    const firstLine = body.split('\n')[0]!;
+    const name = firstLine.slice(0, 40) + (firstLine.length > 40 ? '…' : '');
+    const description = firstLine.slice(0, 80) + (firstLine.length > 80 ? '…' : '');
+    try {
+      await window.api.memory.save({
+        id,
+        name,
+        description,
+        type: 'project',
+        body
+      });
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', `Saved memory: ${id}`);
+  }
+};
+
 // /pulse — Vellum Pulse snapshot summary (session + spend + git + agents).
 const pulseCommand: SlashCommand = {
   id: 'pulse',
@@ -1269,7 +1352,10 @@ export const slashCommands: SlashCommand[] = [
   pulseCommand,
   recipesCommand,
   dnaCommand,
-  auditExportCommand
+  auditExportCommand,
+  abortCommand,
+  cwdCommand,
+  saveMemoryCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────
