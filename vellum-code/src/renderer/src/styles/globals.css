@@ -11794,12 +11794,18 @@ select.vlm-settings-input {
    Background tasks side-pane in HubSidebar. Mirrors the PR-pane
    shell with its own header + list of BackgroundTaskRow rows.
    ================================================================ */
+/* Hub-side collapsible panes — never steal space from the projects /
+   sessions scroll area below. Bounded to ~46vh with internal scroll
+   so toggling the pane stays additive, not destructive. */
+.vlm-hub-pr-panel,
 .vlm-hub-tasks-panel {
-  /* Wrapper mirrors vlm-hub-pr-panel — inherit layout from sibling pattern */
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
+  max-height: 46vh;
   min-height: 0;
-  height: 100%;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-faint);
 }
 .vlm-hub-tasks-pane {
   display: flex;
