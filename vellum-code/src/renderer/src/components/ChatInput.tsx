@@ -957,6 +957,12 @@ export function ChatInput() {
         mentionNavRef.current?.confirm();
         return;
       }
+      if (e.key === 'Tab') {
+        // Tab inserts the highlighted mention without submitting.
+        e.preventDefault();
+        mentionNavRef.current?.confirm();
+        return;
+      }
       if (e.key === 'Escape') {
         setMentionOpen(false);
         return;
@@ -976,6 +982,12 @@ export function ChatInput() {
         return;
       }
       if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        slashNavRef.current?.confirm();
+        return;
+      }
+      if (e.key === 'Tab') {
+        // Tab inserts the highlighted slash command without submitting.
         e.preventDefault();
         slashNavRef.current?.confirm();
         return;

@@ -11657,3 +11657,42 @@ select.vlm-settings-input {
   color: var(--text-muted);
 }
 
+/* === Jump-to-turn highlight ====================================
+   Transient ~1.5s glow on the targeted virtualizer row when the
+   conversation search overlay (or any other source) dispatches
+   vlm:jump-to-turn. ChatTimeline auto-clears the class.
+   ================================================================ */
+.vlm-turn-row--highlight {
+  animation: vlm-turn-row-flash 1500ms var(--ease-out-soft) both;
+  position: relative;
+}
+.vlm-turn-row--highlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-left: 2px solid rgba(255, 240, 200, 0.85);
+  background: linear-gradient(
+    to right,
+    rgba(255, 240, 200, 0.10),
+    rgba(255, 240, 200, 0) 60%
+  );
+  animation: vlm-turn-row-flash-overlay 1500ms var(--ease-out-soft) both;
+}
+@keyframes vlm-turn-row-flash {
+  0%   { background: rgba(255, 240, 200, 0.00); }
+  10%  { background: rgba(255, 240, 200, 0.06); }
+  100% { background: rgba(255, 240, 200, 0.00); }
+}
+@keyframes vlm-turn-row-flash-overlay {
+  0%   { opacity: 0; }
+  10%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-turn-row--highlight,
+  .vlm-turn-row--highlight::before {
+    animation: none;
+  }
+}
+

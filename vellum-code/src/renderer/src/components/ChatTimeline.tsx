@@ -269,6 +269,9 @@ export function ChatTimeline() {
   // userPinned mirrors !stickyRef as React state so the "Jump to latest" pill
   // can render reactively without forcing layout-effect scroll to re-run.
   const [userPinned, setUserPinned] = useState(false);
+  // Transient highlight for jump-to-turn navigation. Set to the turn index
+  // when a vlm:jump-to-turn event fires; cleared after 1500ms.
+  const [highlightedTurnIndex, setHighlightedTurnIndex] = useState<number | null>(null);
   // Track the previous turn count so we can detect a brand-new user turn
   // (the user just sent something) and force-scroll regardless of where
   // they had been reading.
@@ -346,6 +349,27 @@ export function ChatTimeline() {
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
   }, []);
+
+  // Handle vlm:jump-to-turn events dispatched by ConversationSearchOverlay.
+  // Scrolls the virtualizer to the requested turn index and briefly highlights
+  // the row. userPinned is intentionally left as-is — the jump is a user
+  // action, so we don't forcibly re-engage auto-scroll.
+  useEffect(() => {
+    let clearTimer: ReturnType<typeof setTimeout> | null = null;
+    function onJumpToTurn(e: Event): void {
+      const { turnIndex } = (e as CustomEvent<{ turnIndex: number }>).detail;
+      if (typeof turnIndex !== 'number') return;
+      virtualizer.scrollToIndex(turnIndex, { align: 'center', behavior: 'smooth' });
+      if (clearTimer !== null) clearTimeout(clearTimer);
+      setHighlightedTurnIndex(turnIndex);
+      clearTimer = setTimeout(() => setHighlightedTurnIndex(null), 1500);
+    }
+    window.addEventListener('vlm:jump-to-turn', onJumpToTurn);
+    return () => {
+      window.removeEventListener('vlm:jump-to-turn', onJumpToTurn);
+      if (clearTimer !== null) clearTimeout(clearTimer);
+    };
+  }, [virtualizer]);
 
   // Force-stick + jump to bottom on every fresh user turn. Even if the
   // user had scrolled up earlier, sending a new message brings them back
@@ -449,7 +473,10 @@ export function ChatTimeline() {
                     // measureElement ref — ResizeObserver drives height tracking
                     ref={virtualizer.measureElement}
                     data-index={vItem.index}
-                    className="relative pb-3"
+                    className={
+                      'relative pb-3' +
+                      (highlightedTurnIndex === vItem.index ? ' vlm-turn-row--highlight' : '')
+                    }
                   >
                     {/* Codex doesn't print the model name above each
                         assistant message — the picker pill in the input

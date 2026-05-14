@@ -172,6 +172,13 @@ export function HubSidebar() {
     host.send({ type: 'reset-chat' });
   }, [resetChat, setActiveChatId]);
 
+  // Open PR panel when the welcome screen's quick-action card fires this event.
+  useEffect(() => {
+    const handler = () => setPrPanelOpen(true);
+    window.addEventListener('vellum:open-pr-panel', handler);
+    return () => window.removeEventListener('vellum:open-pr-panel', handler);
+  }, []);
+
   // Hub sidebar lists chats across every project, so bootstrap with null —
   // chat-sessions store treats null as "accept any workspaceId" both for
   // the initial list query and for incoming onChanged broadcasts.
