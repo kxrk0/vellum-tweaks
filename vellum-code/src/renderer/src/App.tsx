@@ -34,6 +34,7 @@ import { UpdateBanner } from './components/updater/UpdateBanner';
 import { HubLayout } from './components/hub/HubLayout';
 import { ShortcutOverlay } from './components/overlays/ShortcutOverlay';
 import { ConversationSearchOverlay } from './components/overlays/ConversationSearchOverlay';
+import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 
 /**
  * Top-level app shell — Hub-only (GUI-first agent surface).
@@ -400,6 +401,7 @@ export function App() {
       {shareId !== null && <ChatSharePlaceholder shareId={shareId} />}
       <ShortcutOverlay />
       <ConversationSearchOverlay />
+      <QuickFileOverlay />
     </>
   );
 

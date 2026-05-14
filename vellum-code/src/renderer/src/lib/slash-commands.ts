@@ -562,6 +562,60 @@ const restoreCommand: SlashCommand = {
   }
 };
 
+// /last-error — find the most recent failed tool call and drop its context into the input.
+const lastErrorCommand: SlashCommand = {
+  id: 'last-error',
+  label: '/last-error',
+  description: 'Inspect the most recent failed tool call',
+  visible: true,
+  handler({ clearDraft }) {
+    const { turns, toolCalls } = useChat.getState();
+
+    let errorTool: import('../stores/chat').ToolCallView | undefined;
+
+    outer: for (let ti = turns.length - 1; ti >= 0; ti--) {
+      const turn = turns[ti];
+      if (!turn || turn.kind !== 'assistant') continue;
+      const ids = turn.turn.toolCallIds;
+      for (let ii = ids.length - 1; ii >= 0; ii--) {
+        const id = ids[ii];
+        if (!id) continue;
+        const tool = toolCalls[id];
+        if (!tool || tool.result === undefined) continue;
+        const resultLower = tool.result.toLowerCase();
+        const finished = tool.status === 'success' || tool.status === 'error';
+        if (
+          tool.isError === true ||
+          tool.status === 'error' ||
+          (finished && (resultLower.includes('error') || resultLower.includes('failed')))
+        ) {
+          errorTool = tool;
+          break outer;
+        }
+      }
+    }
+
+    if (!errorTool) {
+      toast('info', 'No recent tool error in this chat');
+      return;
+    }
+
+    const MAX_BYTES = 2048;
+    const raw = errorTool.result ?? '';
+    const capped = raw.length > MAX_BYTES ? raw.slice(0, MAX_BYTES) + '\n… (truncated)' : raw;
+
+    clearDraft();
+    window.dispatchEvent(
+      new CustomEvent('vlm:fill-chat-input', {
+        detail: {
+          text: `Last error from \`${errorTool.name}\`:\n\`\`\`\n${capped}\n\`\`\`\nPlease diagnose and fix.`
+        }
+      })
+    );
+    toast('success', 'Loaded last error — diagnose this and fix.');
+  }
+};
+
 // /workspace — switch workspace or list recent ones.
 const workspaceCommand: SlashCommand = {
   id: 'workspace',
@@ -637,7 +691,8 @@ export const slashCommands: SlashCommand[] = [
   tabsCommand,
   sessionsCommand,
   workspaceCommand,
-  restoreCommand
+  restoreCommand,
+  lastErrorCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────

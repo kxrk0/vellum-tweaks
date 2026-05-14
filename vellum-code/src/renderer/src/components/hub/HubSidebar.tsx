@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useCallback, useMemo, useState } from 'react';
-import { Plus, Search, Puzzle, Zap, Settings as SettingsIcon, GitPullRequest } from 'lucide-react';
+import { Plus, Search, Puzzle, Zap, Settings as SettingsIcon, GitPullRequest, ListTodo } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
@@ -18,6 +18,7 @@ import { host } from '@/lib/host';
 import { ProjectsSection, openSession } from './ProjectsSection';
 import { ChatRowList } from './ChatRowList';
 import { PrSidebar } from '@/components/pr/PrSidebar';
+import { BackgroundTasksPane } from './BackgroundTasksPane';
 
 // ── Sidebar icon action button ────────────────────────────────────────────────
 
@@ -121,6 +122,7 @@ function ArchivedSection() {
 
 export function HubSidebar() {
   const [prPanelOpen, setPrPanelOpen] = useState(false);
+  const [tasksPanelOpen, setTasksPanelOpen] = useState(false);
 
   const setPaletteOpen = useCallback(() => {
     // Dispatch the same event that App.tsx listens to for the palette.
@@ -179,6 +181,13 @@ export function HubSidebar() {
     return () => window.removeEventListener('vellum:open-pr-panel', handler);
   }, []);
 
+  // Open Tasks panel via programmatic event (e.g. from a welcome card or agent action).
+  useEffect(() => {
+    const handler = () => setTasksPanelOpen(true);
+    window.addEventListener('vellum:open-tasks-panel', handler);
+    return () => window.removeEventListener('vellum:open-tasks-panel', handler);
+  }, []);
+
   // Hub sidebar lists chats across every project, so bootstrap with null —
   // chat-sessions store treats null as "accept any workspaceId" both for
   // the initial list query and for incoming onChanged broadcasts.
@@ -218,12 +227,25 @@ export function HubSidebar() {
             onClick={() => setPrPanelOpen((o) => !o)}
             active={prPanelOpen}
           />
+          <SideAction
+            icon={ListTodo}
+            label="Tasks"
+            onClick={() => setTasksPanelOpen((o) => !o)}
+            active={tasksPanelOpen}
+          />
         </nav>
 
         {/* PR panel — inline, collapsible */}
         {prPanelOpen && (
           <div className="vlm-hub-pr-panel" aria-label="Pull Requests panel">
             <PrSidebar />
+          </div>
+        )}
+
+        {/* Background Tasks panel — inline, collapsible */}
+        {tasksPanelOpen && (
+          <div className="vlm-hub-tasks-panel" aria-label="Background Tasks panel">
+            <BackgroundTasksPane />
           </div>
         )}
 

@@ -11696,3 +11696,170 @@ select.vlm-settings-input {
   }
 }
 
+/* === Ctrl+P quick file picker ==================================
+   Fuzzy file overlay rendered via portal. Triggered by Ctrl+P or
+   the vellum:open-file-picker CustomEvent (welcome card).
+   ================================================================ */
+.vlm-quickfile-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  z-index: 1500;
+  animation: vlm-conv-search-fade 140ms var(--ease-out-soft);
+}
+.vlm-quickfile-panel {
+  position: relative;
+  width: min(92vw, 640px);
+  max-height: 72vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: 10px;
+  box-shadow: 0 16px 56px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  animation: vlm-conv-search-rise 180ms var(--ease-spring);
+}
+.vlm-quickfile-input {
+  width: 100%;
+  padding: 12px 16px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-faint);
+  outline: none;
+  color: var(--text-primary);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.vlm-quickfile-input::placeholder { color: var(--text-muted); }
+.vlm-quickfile-results {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.vlm-quickfile-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 16px;
+  cursor: pointer;
+  border-left: 2px solid transparent;
+  transition: background 100ms, border-color 100ms;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.vlm-quickfile-row:hover,
+.vlm-quickfile-row[data-active='true'] {
+  background: rgba(255, 255, 255, 0.04);
+  border-left-color: rgba(255, 255, 255, 0.55);
+}
+.vlm-quickfile-name { color: var(--text-primary); font-weight: 500; }
+.vlm-quickfile-path { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.vlm-quickfile-empty {
+  padding: 28px 16px;
+  text-align: center;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+.vlm-quickfile-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--border-faint);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+.vlm-quickfile-footer-keys { display: inline-flex; gap: 4px; align-items: center; }
+.vlm-quickfile-footer-keys .vlm-shortcut-overlay-kbd {
+  font-size: 9.5px; min-width: 16px; padding: 0 5px;
+}
+.vlm-quickfile-footer-count { font-variant-numeric: tabular-nums; }
+
+/* === Hub Tasks pane ============================================
+   Background tasks side-pane in HubSidebar. Mirrors the PR-pane
+   shell with its own header + list of BackgroundTaskRow rows.
+   ================================================================ */
+.vlm-hub-tasks-panel {
+  /* Wrapper mirrors vlm-hub-pr-panel — inherit layout from sibling pattern */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.vlm-hub-tasks-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+}
+.vlm-hub-tasks-pane__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-faint);
+  background: rgba(0, 0, 0, 0.10);
+}
+.vlm-hub-tasks-pane__header-icon { color: var(--text-tertiary); }
+.vlm-hub-tasks-pane__title {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  flex: 1;
+}
+.vlm-hub-tasks-pane__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 0 6px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-faint);
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.vlm-hub-tasks-pane__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vlm-hub-tasks-pane__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px;
+  text-align: center;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
