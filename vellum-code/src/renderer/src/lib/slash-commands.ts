@@ -1014,6 +1014,73 @@ const recipesCommand: SlashCommand = {
   }
 };
 
+// /lint — run `npx eslint .` in the workspace, drop the trimmed result
+// into the chat input as a fenced block for the agent to triage.
+const lintCommand: SlashCommand = {
+  id: 'lint',
+  label: '/lint',
+  description: 'Run `npx eslint .` in the workspace; drop output into your prompt',
+  visible: true,
+  async handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    toast('info', 'Running eslint…');
+    let result;
+    try {
+      result = await window.api.terminal.run('npx eslint . --max-warnings 200', root);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim() || '(no output)';
+    const MAX = 8 * 1024;
+    const body = output.length > MAX
+      ? `${output.slice(0, MAX)}\n... (truncated; ${output.length - MAX} more chars)`
+      : output;
+    const status = result.code === 0 ? 'clean (exit 0)' : `failed (exit ${result.code ?? '?'})`;
+    const text = `\`npx eslint .\` — ${status}\n\`\`\`\n${body}\n\`\`\``;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast(result.code === 0 ? 'success' : 'info', `Lint ${status}`);
+  }
+};
+
+// /types — run `npx tsc --noEmit` and drop type errors into the input.
+const typesCommand: SlashCommand = {
+  id: 'types',
+  label: '/types',
+  description: 'Run `npx tsc --noEmit` in the workspace; drop output into your prompt',
+  visible: true,
+  async handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    toast('info', 'Running tsc…');
+    let result;
+    try {
+      result = await window.api.terminal.run('npx tsc --noEmit --pretty false', root);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim() || '(no output)';
+    const MAX = 8 * 1024;
+    const body = output.length > MAX
+      ? `${output.slice(0, MAX)}\n... (truncated; ${output.length - MAX} more chars)`
+      : output;
+    const status = result.code === 0 ? 'clean (exit 0)' : `failed (exit ${result.code ?? '?'})`;
+    const text = `\`npx tsc --noEmit\` — ${status}\n\`\`\`\n${body}\n\`\`\``;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast(result.code === 0 ? 'success' : 'info', `Typecheck ${status}`);
+  }
+};
+
 // /dna-run — kick off a fresh DNA scan (broadcast lands via onChanged).
 const dnaRunCommand: SlashCommand = {
   id: 'dna-run',
@@ -1371,6 +1438,8 @@ export const slashCommands: SlashCommand[] = [
   recipesCommand,
   dnaCommand,
   dnaRunCommand,
+  lintCommand,
+  typesCommand,
   auditExportCommand,
   abortCommand,
   cwdCommand,

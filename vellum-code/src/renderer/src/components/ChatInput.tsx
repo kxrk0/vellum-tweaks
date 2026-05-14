@@ -258,6 +258,9 @@ export function ChatInput() {
   // ── @active-file mention state ────────────────────────────────────
   const activeFileExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // ── @last / @assistant mention state ──────────────────────────────
+  const turnRecallExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Read open tabs from the editor store — all panes, deduped by path,
   // skipping virtual tabs (path starts with "virtual:").
   const editorPanes = useEditor((s) => s.panes);
@@ -533,6 +536,71 @@ export function ChatInput() {
 
     return () => {
       if (errorExpandTimerRef.current) clearTimeout(errorExpandTimerRef.current);
+    };
+  }, [deferredDraft]);
+
+  // ── @last + @assistant token expansion ────────────────────────────
+  // `@last` injects the most recent USER message text; `@assistant`
+  // injects the most recent ASSISTANT message text. Both drawn from
+  // useChat.turns. Capped to keep prompts manageable. 150ms debounce.
+  const TURN_RECALL_MAX_BYTES = 4 * 1024;
+  useEffect(() => {
+    const lastPattern = /(^|\s)@last(\s|$)/;
+    const asstPattern = /(^|\s)@assistant(\s|$)/;
+    const wantLast = lastPattern.test(deferredDraft);
+    const wantAsst = asstPattern.test(deferredDraft);
+    if (!wantLast && !wantAsst) return;
+
+    if (turnRecallExpandTimerRef.current) clearTimeout(turnRecallExpandTimerRef.current);
+    turnRecallExpandTimerRef.current = setTimeout(() => {
+      const { turns } = useChat.getState();
+      let next = deferredDraft;
+
+      if (wantLast) {
+        let lastUserText: string | null = null;
+        for (let i = turns.length - 1; i >= 0; i--) {
+          const t = turns[i];
+          if (t && t.kind === 'user') {
+            lastUserText = t.turn.text;
+            break;
+          }
+        }
+        if (lastUserText === null) {
+          flashError('@last: no previous user message in this chat');
+          return;
+        }
+        const body = lastUserText.length > TURN_RECALL_MAX_BYTES
+          ? `${lastUserText.slice(0, TURN_RECALL_MAX_BYTES)}\n... (truncated)`
+          : lastUserText;
+        const replacement = `Previous user message:\n> ${body.replace(/\n/g, '\n> ')}`;
+        next = next.replace(lastPattern, (_match, pre, post) => `${pre}${replacement}${post}`);
+      }
+
+      if (wantAsst) {
+        let lastAsstText: string | null = null;
+        for (let i = turns.length - 1; i >= 0; i--) {
+          const t = turns[i];
+          if (t && t.kind === 'assistant') {
+            lastAsstText = t.turn.text;
+            break;
+          }
+        }
+        if (lastAsstText === null) {
+          flashError('@assistant: no previous assistant message in this chat');
+          return;
+        }
+        const body = lastAsstText.length > TURN_RECALL_MAX_BYTES
+          ? `${lastAsstText.slice(0, TURN_RECALL_MAX_BYTES)}\n... (truncated)`
+          : lastAsstText;
+        const replacement = `Previous assistant response:\n${body}`;
+        next = next.replace(asstPattern, (_match, pre, post) => `${pre}${replacement}${post}`);
+      }
+
+      if (next !== deferredDraft) setDraft(next);
+    }, 150);
+
+    return () => {
+      if (turnRecallExpandTimerRef.current) clearTimeout(turnRecallExpandTimerRef.current);
     };
   }, [deferredDraft]);
 
