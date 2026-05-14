@@ -43,6 +43,13 @@ export interface SlashCommand {
    * executable via direct typing. Defaults to true.
    */
   visible?: boolean;
+  /**
+   * Optional alternate slugs that the fuzzy matcher will accept in addition
+   * to `id`. The canonical label/id is still what the dropdown displays —
+   * aliases just widen the surface so muscle-memory names (e.g. `eslint`
+   * for `lint`, `tsc` for `types`, `cost` for `usage`) all resolve.
+   */
+  aliases?: string[];
 }
 
 // ── Built-ins ──────────────────────────────────────────────────────────────
@@ -53,6 +60,7 @@ const compactCommand: SlashCommand = {
   description: 'Summarise conversation history to free up context window',
   args: [{ name: 'focus', description: 'Optional topic to preserve verbatim' }],
   visible: true,
+  aliases: ['summarize', 'summarise'],
   async handler({ rawArgs, clearDraft }) {
     clearDraft();
     const focus = rawArgs.trim() || undefined;
@@ -65,6 +73,7 @@ const clearCommand: SlashCommand = {
   label: '/clear',
   description: 'Reset the current chat session',
   visible: true,
+  aliases: ['reset'],
   handler({ clearDraft }) {
     clearDraft();
     host.send({ type: 'reset-chat' });
@@ -411,6 +420,7 @@ const helpCommand: SlashCommand = {
   label: '/help',
   description: 'Show keyboard shortcuts and slash commands',
   visible: true,
+  aliases: ['shortcuts', '?'],
   handler({ clearDraft }) {
     clearDraft();
     window.dispatchEvent(new CustomEvent('vellum:show-shortcuts'));
@@ -662,6 +672,7 @@ const usageCommand: SlashCommand = {
   label: '/usage',
   description: 'Show token usage and cost breakdown',
   visible: true,
+  aliases: ['cost', 'spend'],
   async handler({ clearDraft }) {
     let status: import('@shared/types').SpendStatus | null = null;
     try {
@@ -947,6 +958,7 @@ const pulseCommand: SlashCommand = {
   label: '/pulse',
   description: 'Dump the current Vellum Pulse dashboard snapshot into your prompt',
   visible: true,
+  aliases: ['status', 'dashboard'],
   async handler({ clearDraft }) {
     let snap;
     try {
@@ -1114,6 +1126,7 @@ const changesCommand: SlashCommand = {
   label: '/changes',
   description: 'List every file the agent has written or edited in this chat',
   visible: true,
+  aliases: ['edits', 'modified'],
   handler({ clearDraft }) {
     const { toolCalls, turns } = useChat.getState();
 
@@ -1180,6 +1193,7 @@ const treeCommand: SlashCommand = {
   label: '/tree',
   description: 'Drop an ASCII workspace tree (gitignore-respected) into your prompt',
   visible: true,
+  aliases: ['ls', 'files'],
   async handler({ clearDraft }) {
     let entries;
     try {
@@ -1251,6 +1265,7 @@ const findCommand: SlashCommand = {
   description: 'Full-text search across every saved chat (usage: /find <query>)',
   args: [{ name: 'query', description: 'Search query', required: true }],
   visible: true,
+  aliases: ['search', 'q'],
   async handler({ rawArgs, clearDraft }) {
     const query = rawArgs.trim();
     if (query.length < 2) {
@@ -1289,6 +1304,7 @@ const gitDiffCommand: SlashCommand = {
   label: '/diff',
   description: 'Drop the current git diff (staged + unstaged) into your prompt',
   visible: true,
+  aliases: ['git-diff'],
   async handler({ clearDraft }) {
     const root = useChat.getState().workspaceRoot;
     if (!root) {
@@ -1329,6 +1345,7 @@ const testCommand: SlashCommand = {
   label: '/test',
   description: 'Run `npm test` in the workspace; drop output into your prompt',
   visible: true,
+  aliases: ['npm-test', 'tests'],
   async handler({ clearDraft }) {
     const root = useChat.getState().workspaceRoot;
     if (!root) {
@@ -1362,6 +1379,7 @@ const branchesCommand: SlashCommand = {
   label: '/branches',
   description: 'List local + remote git branches in your prompt',
   visible: true,
+  aliases: ['branch', 'br'],
   async handler({ clearDraft }) {
     const root = useChat.getState().workspaceRoot;
     if (!root) {
@@ -1431,6 +1449,7 @@ const lintCommand: SlashCommand = {
   label: '/lint',
   description: 'Run `npx eslint .` in the workspace; drop output into your prompt',
   visible: true,
+  aliases: ['eslint'],
   async handler({ clearDraft }) {
     const root = useChat.getState().workspaceRoot;
     if (!root) {
@@ -1464,6 +1483,7 @@ const typesCommand: SlashCommand = {
   label: '/types',
   description: 'Run `npx tsc --noEmit` in the workspace; drop output into your prompt',
   visible: true,
+  aliases: ['tsc', 'typecheck'],
   async handler({ clearDraft }) {
     const root = useChat.getState().workspaceRoot;
     if (!root) {
@@ -1977,29 +1997,41 @@ function serializeTurnsToMarkdown(turns: Turn[]): string {
 /**
  * Character-skip fuzzy matching. Case-insensitive. Lower score = better.
  * Returns only commands where every character in `query` appears in
- * order inside `command.id`. Commands with `visible !== false` only.
+ * order inside `command.id` OR any of the command's aliases.
+ * Commands with `visible !== false` only.
  */
 export function fuzzyFilter(query: string, commands: SlashCommand[]): SlashCommand[] {
   const needle = query.toLowerCase();
   if (!needle) return commands.filter((c) => c.visible !== false);
 
-  const scored: Array<{ cmd: SlashCommand; score: number }> = [];
-
-  for (const cmd of commands) {
-    if (cmd.visible === false) continue;
-    const hay = cmd.id.toLowerCase();
+  // Tries to fit `needle` into `hay` as a subsequence; returns the gap-penalty
+  // score (smaller = closer match) or null when no subsequence exists.
+  const subseqScore = (hay: string): number | null => {
     let ni = 0;
     let score = 0;
     for (let hi = 0; hi < hay.length && ni < needle.length; hi++) {
       if (hay[hi] === needle[ni]) {
-        // Reward consecutive matches; penalise gaps.
         score += hi - ni;
         ni++;
       }
     }
-    if (ni === needle.length) {
-      scored.push({ cmd, score });
+    return ni === needle.length ? score : null;
+  };
+
+  const scored: Array<{ cmd: SlashCommand; score: number }> = [];
+
+  for (const cmd of commands) {
+    if (cmd.visible === false) continue;
+    // Best score across id + every alias. Alias matches are penalised a touch
+    // so id matches outrank them on equal subsequence score.
+    let best: number | null = subseqScore(cmd.id.toLowerCase());
+    for (const alias of cmd.aliases ?? []) {
+      const s = subseqScore(alias.toLowerCase());
+      if (s === null) continue;
+      const aliasScore = s + 1;
+      if (best === null || aliasScore < best) best = aliasScore;
     }
+    if (best !== null) scored.push({ cmd, score: best });
   }
 
   scored.sort((a, b) => a.score - b.score);
