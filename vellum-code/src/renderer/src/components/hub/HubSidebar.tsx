@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useCallback, useMemo, useState } from 'react';
-import { Plus, Search, Puzzle, Zap, Settings as SettingsIcon, GitPullRequest, ListTodo } from 'lucide-react';
+import { Plus, Search, Puzzle, Zap, Settings as SettingsIcon, GitPullRequest, ListTodo, FolderOpen } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
@@ -19,6 +19,61 @@ import { ProjectsSection, openSession } from './ProjectsSection';
 import { ChatRowList } from './ChatRowList';
 import { PrSidebar } from '@/components/pr/PrSidebar';
 import { BackgroundTasksPane } from './BackgroundTasksPane';
+
+// ── Workspace breadcrumb ──────────────────────────────────────────────────────
+
+/** Split on both `/` and `\` so Windows absolute paths work correctly. */
+function splitPath(p: string): string[] {
+  return p.split(/[\\/]/).filter(Boolean);
+}
+
+/**
+ * Truncate a path string to at most `maxLen` characters.
+ * Prefers end-truncation with an ellipsis so the deepest segment stays readable.
+ * e.g. "C:/Users/oguz/Desktop/OptimizeToday" → "C:/Users/oguz/Desktop/Op…"
+ */
+function truncatePath(p: string, maxLen: number): string {
+  if (p.length <= maxLen) return p;
+  return p.slice(0, maxLen - 1) + '…';
+}
+
+function WorkspaceCrumb() {
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+
+  const parts = workspaceRoot ? splitPath(workspaceRoot) : [];
+  const basename = parts.length > 0 ? (parts[parts.length - 1] ?? '') : '';
+  // Parent is everything before the last segment, re-joined with the OS separator
+  // that was actually used. We normalise to `/` for display.
+  const parentRaw = parts.length > 1 ? parts.slice(0, -1).join('/') : null;
+  const parent = parentRaw ? truncatePath(parentRaw, 36) : null;
+
+  const handleClick = useCallback(async () => {
+    const chosen = await window.api?.workspace?.openFolder();
+    if (!chosen) return;
+    useChat.getState().setWorkspaceRoot(chosen);
+    await window.api?.workspace?.openAtPath(chosen);
+  }, []);
+
+  return (
+    <button
+      type="button"
+      className="vlm-hub-workspace-crumb"
+      onClick={() => void handleClick()}
+      title={workspaceRoot ?? 'Pick a workspace folder'}
+      aria-label="Switch workspace"
+    >
+      <FolderOpen className="vlm-hub-workspace-crumb__icon" />
+      <span className="vlm-hub-workspace-crumb__text">
+        <span className="vlm-hub-workspace-crumb__name">
+          {basename || 'No workspace'}
+        </span>
+        {parent && (
+          <span className="vlm-hub-workspace-crumb__path">{parent}</span>
+        )}
+      </span>
+    </button>
+  );
+}
 
 // ── Sidebar icon action button ────────────────────────────────────────────────
 
@@ -203,8 +258,9 @@ export function HubSidebar() {
   return (
     <>
       <aside className="vlm-hub-sidebar">
-        {/* New chat */}
+        {/* Workspace + New chat */}
         <div className="vlm-hub-sidebar-top">
+          <WorkspaceCrumb />
           <button
             type="button"
             className="vlm-hub-new-chat-btn"

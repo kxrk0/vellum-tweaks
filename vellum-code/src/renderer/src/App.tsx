@@ -36,6 +36,8 @@ import { HubLayout } from './components/hub/HubLayout';
 import { ShortcutOverlay } from './components/overlays/ShortcutOverlay';
 import { ConversationSearchOverlay } from './components/overlays/ConversationSearchOverlay';
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
+import { HooksFiredListener } from './components/listeners/HooksFiredListener';
+import { SpendBlockedModal } from './components/SpendBlockedModal';
 
 /**
  * Top-level app shell — Hub-only (GUI-first agent surface).
@@ -417,6 +419,8 @@ export function App() {
       <ShortcutOverlay />
       <ConversationSearchOverlay />
       <QuickFileOverlay />
+      <HooksFiredListener />
+      <SpendBlockedModal />
     </>
   );
 
