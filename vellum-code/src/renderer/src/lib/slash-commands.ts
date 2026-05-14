@@ -1014,6 +1014,40 @@ const recipesCommand: SlashCommand = {
   }
 };
 
+// /git-log — recent commits via terminal.run, dropped as a markdown list.
+const gitLogCommand: SlashCommand = {
+  id: 'git-log',
+  label: '/git-log',
+  description: 'Drop the last 20 git commits into your prompt',
+  visible: true,
+  async handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    let result;
+    try {
+      result = await window.api.terminal.run(
+        'git log --oneline --decorate -20 --no-color',
+        root
+      );
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim();
+    if (!output || result.code !== 0) {
+      toast('info', 'git log produced no output (is this a git repo?)');
+      return;
+    }
+    const text = `Last 20 commits:\n\`\`\`\n${output}\n\`\`\``;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', 'Loaded recent commits.');
+  }
+};
+
 // /lint — run `npx eslint .` in the workspace, drop the trimmed result
 // into the chat input as a fenced block for the agent to triage.
 const lintCommand: SlashCommand = {
@@ -1440,6 +1474,7 @@ export const slashCommands: SlashCommand[] = [
   dnaRunCommand,
   lintCommand,
   typesCommand,
+  gitLogCommand,
   auditExportCommand,
   abortCommand,
   cwdCommand,

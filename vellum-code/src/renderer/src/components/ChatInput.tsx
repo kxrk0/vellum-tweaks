@@ -261,6 +261,10 @@ export function ChatInput() {
   // ── @last / @assistant mention state ──────────────────────────────
   const turnRecallExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // ── @memory / @rule mention state ─────────────────────────────────
+  const [resourceFetching, setResourceFetching] = useState(false);
+  const resourceFetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Read open tabs from the editor store — all panes, deduped by path,
   // skipping virtual tabs (path starts with "virtual:").
   const editorPanes = useEditor((s) => s.panes);
@@ -602,6 +606,54 @@ export function ChatInput() {
     return () => {
       if (turnRecallExpandTimerRef.current) clearTimeout(turnRecallExpandTimerRef.current);
     };
+  }, [deferredDraft]);
+
+  // ── @memory <id> / @rule <name> token expansion ───────────────────
+  // Fetch a single memory entry or rule by id and inline its body as a
+  // fenced block. 200ms debounce + in-flight guard.
+  useEffect(() => {
+    const memoryPattern = /(^|\s)@memory\s+([^\s]+)(\s|$)/;
+    const rulePattern = /(^|\s)@rule\s+([^\s]+)(\s|$)/;
+    const memMatch = memoryPattern.exec(deferredDraft);
+    const ruleMatch = rulePattern.exec(deferredDraft);
+    if (!memMatch && !ruleMatch) return;
+    if (resourceFetching) return;
+
+    if (resourceFetchTimerRef.current) clearTimeout(resourceFetchTimerRef.current);
+    resourceFetchTimerRef.current = setTimeout(async () => {
+      setResourceFetching(true);
+      try {
+        let next = deferredDraft;
+        if (memMatch) {
+          const id = memMatch[2]!;
+          const entry = await window.api.memory.get(id).catch(() => null);
+          if (!entry) {
+            flashError(`@memory: no entry "${id}"`);
+            return;
+          }
+          const replacement = `Memory \`${entry.id}\` (${entry.type}):\n${entry.body}`;
+          next = next.replace(memoryPattern, (_m, pre, post) => `${pre}${replacement}${post}`);
+        }
+        if (ruleMatch) {
+          const id = ruleMatch[2]!;
+          const rule = await window.api.rules.get(id).catch(() => null);
+          if (!rule) {
+            flashError(`@rule: no rule "${id}"`);
+            return;
+          }
+          const replacement = `Rule \`${rule.id}\` (${rule.name}):\n${rule.body}`;
+          next = next.replace(rulePattern, (_m, pre, post) => `${pre}${replacement}${post}`);
+        }
+        if (next !== deferredDraft) setDraft(next);
+      } finally {
+        setResourceFetching(false);
+      }
+    }, 200);
+
+    return () => {
+      if (resourceFetchTimerRef.current) clearTimeout(resourceFetchTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deferredDraft]);
 
   // ── @active-file token expansion ──────────────────────────────────
