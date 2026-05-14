@@ -141,36 +141,108 @@ function mcpVariant(statuses: McpMap): McpPillVariant {
 
 function McpStatusPill() {
   const statuses = useMcpStatus();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [busyName, setBusyName] = useState<string | null>(null);
   const all = Object.values(statuses);
+
+  // Close on outside click + Esc when open.
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent): void => {
+      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const toggleServer = useCallback(async (name: string, currentState: string) => {
+    setBusyName(name);
+    try {
+      if (currentState === 'connected' || currentState === 'connecting') {
+        await window.api.mcp.stop(name);
+      } else {
+        await window.api.mcp.start(name);
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      window.dispatchEvent(new CustomEvent('vlm:toast', { detail: { tone: 'error', message: reason } }));
+    } finally {
+      setBusyName(null);
+    }
+  }, []);
+
+  const openSettings = useCallback(() => {
+    setOpen(false);
+    document.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'mcp' } }));
+  }, []);
 
   if (all.length === 0) return null;
 
   const connected = all.filter((s) => s.state === 'connected').length;
   const total = all.length;
   const variant = mcpVariant(statuses);
-
   const label = connected < total ? `${connected}/${total} MCP` : `${total} MCP`;
-
-  const titleLines = all
-    .map((s) => `${s.name}: ${s.state}${s.lastError ? ` — ${s.lastError}` : ''}`)
-    .join('\n');
-
-  const handleClick = useCallback(() => {
-    document.dispatchEvent(
-      new CustomEvent('vlm:open-settings', { detail: { tab: 'mcp' } })
-    );
-  }, []);
+  const sortedServers = [...all].sort((a, b) => a.name.localeCompare(b.name));
 
   return (
-    <button
-      type="button"
-      className={`vlm-chat-status-mcp-pill vlm-chat-status-mcp-pill--${variant}`}
-      title={titleLines}
-      onClick={handleClick}
-    >
-      <span aria-hidden className="vlm-chat-status-mcp-pill__dot" />
-      {label}
-    </button>
+    <div ref={containerRef} className="vlm-chat-status-mcp-container">
+      <button
+        type="button"
+        className={`vlm-chat-status-mcp-pill vlm-chat-status-mcp-pill--${variant}`}
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        <span aria-hidden className="vlm-chat-status-mcp-pill__dot" />
+        {label}
+      </button>
+      {open && (
+        <div className="vlm-mcp-dropdown" role="menu">
+          <div className="vlm-mcp-dropdown__title">MCP servers</div>
+          <ul className="vlm-mcp-dropdown__list">
+            {sortedServers.map((s) => {
+              const stateColor = s.state === 'connected' ? 'ok'
+                : s.state === 'connecting' ? 'warn'
+                : s.state === 'error' ? 'err' : 'idle';
+              const isBusy = busyName === s.name;
+              const isOn = s.state === 'connected' || s.state === 'connecting';
+              return (
+                <li key={s.name} className="vlm-mcp-dropdown__row">
+                  <span className={`vlm-mcp-dropdown__dot vlm-mcp-dropdown__dot--${stateColor}`} aria-hidden />
+                  <span className="vlm-mcp-dropdown__name" title={s.lastError ?? undefined}>
+                    {s.name}
+                  </span>
+                  <span className="vlm-mcp-dropdown__state">{s.state}</span>
+                  <button
+                    type="button"
+                    className={`vlm-mcp-dropdown__toggle ${isOn ? 'is-on' : 'is-off'}`}
+                    onClick={() => void toggleServer(s.name, s.state)}
+                    disabled={isBusy}
+                  >
+                    {isBusy ? '…' : isOn ? 'Stop' : 'Start'}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <button
+            type="button"
+            className="vlm-mcp-dropdown__footer-btn"
+            onClick={openSettings}
+          >
+            Manage in Settings →
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

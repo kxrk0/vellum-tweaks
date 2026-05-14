@@ -12195,4 +12195,147 @@ select.vlm-settings-input {
   .vlm-chat-surface::before { transition: none; }
 }
 
+/* === MCP server toggle dropdown =================================
+   Click the MCP status pill to open an anchored panel listing every
+   configured server with per-row start/stop toggles.
+   ================================================================ */
+.vlm-chat-status-mcp-container {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.vlm-mcp-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 900;
+  min-width: 260px;
+  max-width: 360px;
+  padding: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.55);
+  font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  color: var(--text-secondary);
+  animation: vlm-mcp-dropdown-rise 140ms var(--ease-out-soft);
+}
+@keyframes vlm-mcp-dropdown-rise {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.vlm-mcp-dropdown__title {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 4px 6px 8px;
+}
+.vlm-mcp-dropdown__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vlm-mcp-dropdown__row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 6px;
+  border-radius: 4px;
+  transition: background 100ms;
+}
+.vlm-mcp-dropdown__row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.vlm-mcp-dropdown__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 5px currentColor;
+  flex-shrink: 0;
+}
+.vlm-mcp-dropdown__dot--ok   { color: rgba(76, 200, 110, 0.85); }
+.vlm-mcp-dropdown__dot--warn { color: rgba(232, 180, 76, 0.85); }
+.vlm-mcp-dropdown__dot--err  { color: rgba(232, 96, 96, 0.85); }
+.vlm-mcp-dropdown__dot--idle { color: rgba(255, 255, 255, 0.18); box-shadow: none; }
+.vlm-mcp-dropdown__name {
+  font-size: 12px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vlm-mcp-dropdown__state {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.vlm-mcp-dropdown__toggle {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: color 120ms, background 120ms, border-color 120ms;
+  background: transparent;
+  border: 1px solid var(--border-faint);
+}
+.vlm-mcp-dropdown__toggle.is-off {
+  color: rgba(170, 230, 190, 0.85);
+  border-color: rgba(120, 200, 140, 0.30);
+}
+.vlm-mcp-dropdown__toggle.is-off:hover:not(:disabled) {
+  background: rgba(120, 200, 140, 0.10);
+  color: rgba(190, 240, 200, 1);
+}
+.vlm-mcp-dropdown__toggle.is-on {
+  color: rgba(230, 170, 170, 0.85);
+  border-color: rgba(200, 130, 130, 0.30);
+}
+.vlm-mcp-dropdown__toggle.is-on:hover:not(:disabled) {
+  background: rgba(200, 130, 130, 0.10);
+  color: rgba(245, 190, 190, 1);
+}
+.vlm-mcp-dropdown__toggle:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.vlm-mcp-dropdown__footer-btn {
+  margin-top: 6px;
+  width: 100%;
+  padding: 5px 6px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: center;
+  transition: color 120ms, border-color 120ms, background 120ms;
+}
+.vlm-mcp-dropdown__footer-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-default);
+  background: rgba(255, 255, 255, 0.02);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-mcp-dropdown { animation: none; }
+}
+
 
