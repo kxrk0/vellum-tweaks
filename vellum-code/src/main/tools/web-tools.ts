@@ -147,17 +147,49 @@ export const postUrlTool: Tool = {
 };
 
 // ---------------------------------------------------------------------------
-// web_search (Tavily)
+// web_search (DuckDuckGo HTML — no API key)
 // ---------------------------------------------------------------------------
 
-interface TavilyResult {
+interface SearchHit {
   title: string;
   url: string;
-  content: string;
+  snippet: string;
 }
 
-interface TavilyResponse {
-  results: TavilyResult[];
+/** DuckDuckGo HTML endpoint wraps result URLs in a redirect of the form
+ *  /l/?uddg=<encoded>&rut=…. Unwrap it back to the raw URL. */
+function unwrapDdgUrl(href: string): string {
+  if (!href) return '';
+  try {
+    // Some hrefs are protocol-relative (//duckduckgo.com/l/?uddg=…); upgrade.
+    const abs = href.startsWith('//') ? `https:${href}` : href;
+    const u = new URL(abs, 'https://duckduckgo.com');
+    if (u.hostname.endsWith('duckduckgo.com') && u.pathname === '/l/') {
+      const target = u.searchParams.get('uddg');
+      if (target) return decodeURIComponent(target);
+    }
+    return abs;
+  } catch {
+    return href;
+  }
+}
+
+function parseDdgHtml(html: string, limit: number): SearchHit[] {
+  const dom = new JSDOM(html);
+  const doc = dom.window.document;
+  const out: SearchHit[] = [];
+  const blocks = doc.querySelectorAll('div.result.results_links');
+  blocks.forEach((el) => {
+    if (out.length >= limit) return;
+    const a = el.querySelector<HTMLAnchorElement>('a.result__a');
+    const snip = el.querySelector('.result__snippet');
+    if (!a) return;
+    const title = (a.textContent ?? '').trim();
+    const url = unwrapDdgUrl(a.getAttribute('href') ?? '');
+    const snippet = ((snip?.textContent ?? '') as string).trim().replace(/\s+/g, ' ');
+    if (title && url) out.push({ title, url, snippet });
+  });
+  return out;
 }
 
 export const webSearchTool: Tool = {
@@ -166,7 +198,7 @@ export const webSearchTool: Tool = {
   definition: {
     name: 'web_search',
     description:
-      'Search the web via Tavily and return ranked results with snippets. Requires a Tavily API key configured in Settings → Web.',
+      'Search the web (DuckDuckGo HTML — no API key required) and return ranked results with title, URL, and snippet.',
     input_schema: {
       type: 'object',
       properties: {
@@ -179,55 +211,48 @@ export const webSearchTool: Tool = {
       required: ['query']
     }
   },
-  async execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
-    const query = input['query'] as string;
+  async execute(input: Record<string, unknown>, _ctx: ToolContext): Promise<ToolResult> {
+    const query = (input['query'] as string | undefined)?.trim();
     const maxResults = Math.min((input['maxResults'] as number | undefined) ?? 10, 20);
-
-    const apiKey = await ctx.secrets?.getKey('tavily');
-    if (!apiKey) {
-      return {
-        content: 'Tavily API key not configured. Open Settings → Web to add one.',
-        isError: false
-      };
+    if (!query) {
+      return { content: 'Query is required.', isError: true };
     }
 
     let res: Response;
     try {
-      res = await fetchWithTimeout('https://api.tavily.com/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          api_key: apiKey,
-          query,
-          search_depth: 'basic',
-          max_results: maxResults
-        }),
-        timeoutMs: 30_000
-      });
+      res = await fetchWithTimeout(
+        `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
+        {
+          method: 'GET',
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; VellumSearch/1.0)',
+            Accept: 'text/html,application/xhtml+xml'
+          },
+          timeoutMs: 30_000
+        }
+      );
     } catch (err) {
-      return { content: `Network error: ${err instanceof Error ? err.message : String(err)}`, isError: true };
+      return {
+        content: `Network error: ${err instanceof Error ? err.message : String(err)}`,
+        isError: true
+      };
     }
 
     if (!res.ok) {
-      const body = await drainBody(res);
-      return { content: `Tavily error ${res.status}: ${body}`, isError: true };
+      return { content: `DuckDuckGo returned ${res.status} ${res.statusText}`, isError: true };
     }
 
-    let data: TavilyResponse;
-    try {
-      data = (await res.json()) as TavilyResponse;
-    } catch {
-      return { content: 'Tavily returned non-JSON response.', isError: true };
+    const html = await drainBody(res);
+    const hits = parseDdgHtml(html, maxResults);
+
+    if (hits.length === 0) {
+      return { content: `No results found for "${query}".` };
     }
 
-    if (!data.results || data.results.length === 0) {
-      return { content: 'No results found.' };
-    }
-
-    const formatted = data.results
-      .map((r) => `${r.title}\n${r.url}\n${r.content}`)
-      .join('\n---\n');
-    return { content: formatted };
+    const formatted = hits
+      .map((h, i) => `${i + 1}. ${h.title}\n   ${h.url}\n   ${h.snippet}`)
+      .join('\n\n');
+    return { content: `Search results for "${query}":\n\n${formatted}` };
   }
 };
 

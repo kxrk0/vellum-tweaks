@@ -47,26 +47,42 @@ export class AgentBrowser {
   async navigate(url: string): Promise<void> {
     const win = await this.getOrCreate();
     await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const settle = (fn: () => void): void => {
+        if (settled) return;
+        settled = true;
+        fn();
+      };
+
       const timeout = setTimeout(
-        () => reject(new Error(`navigate: timed out after 30 s loading ${url}`)),
+        () => settle(() => reject(new Error(`navigate: timed out after 30 s loading ${url}`))),
         30_000
       );
 
       const onLoad = (): void => {
         clearTimeout(timeout);
         win.webContents.off('did-fail-load', onFail);
-        resolve();
+        settle(resolve);
       };
-      const onFail = (_e: Electron.Event, code: number, desc: string): void => {
+      const onFail = (_e: Electron.Event, code: number, desc: string, _u: string, isMainFrame: boolean): void => {
+        // ERR_ABORTED (-3) fires on every cross-origin redirect AND on iframe
+        // navigations that the main frame doesn't care about. Treat it as
+        // benign: the real `did-finish-load` will fire after the redirect
+        // target loads. Sub-frame failures are also informational.
+        if (code === -3 || !isMainFrame) return;
         clearTimeout(timeout);
         win.webContents.off('did-finish-load', onLoad);
-        reject(new Error(`navigate: failed to load ${url} — ${desc} (${code})`));
+        settle(() => reject(new Error(`navigate: failed to load ${url} — ${desc} (${code})`)));
       };
 
-      win.webContents.once('did-finish-load', onLoad);
-      win.webContents.once('did-fail-load', onFail);
+      win.webContents.on('did-finish-load', onLoad);
+      win.webContents.on('did-fail-load', onFail);
 
-      win.loadURL(url).catch(reject);
+      win.loadURL(url).catch((err) => {
+        // loadURL rejects on ERR_ABORTED too — same benign redirect case.
+        if (typeof err?.message === 'string' && err.message.includes('ERR_ABORTED')) return;
+        settle(() => reject(err));
+      });
     });
   }
 
