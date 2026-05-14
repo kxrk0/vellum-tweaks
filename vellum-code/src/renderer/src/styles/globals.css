@@ -12338,4 +12338,46 @@ select.vlm-settings-input {
   .vlm-mcp-dropdown { animation: none; }
 }
 
+/* === Background tasks count badge ===============================
+   Sibling of MCP pill in status bar. Visible only when one or more
+   pending / running background tasks exist. Click → opens Tasks pane.
+   ================================================================ */
+.vlm-chat-status-tasks-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  margin-left: 8px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: rgba(190, 220, 255, 0.92);
+  background: rgba(160, 200, 255, 0.06);
+  border: 1px solid rgba(160, 200, 255, 0.28);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    color 120ms var(--ease-out-soft),
+    border-color 120ms var(--ease-out-soft),
+    background 120ms var(--ease-out-soft);
+  animation: vlm-tasks-badge-pulse 2400ms var(--ease-out-soft) infinite;
+}
+.vlm-chat-status-tasks-badge:hover {
+  color: rgba(220, 240, 255, 1);
+  border-color: rgba(160, 200, 255, 0.50);
+  background: rgba(160, 200, 255, 0.12);
+}
+.vlm-chat-status-tasks-badge__count {
+  font-weight: 600;
+}
+@keyframes vlm-tasks-badge-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(160, 200, 255, 0); }
+  50%      { box-shadow: 0 0 0 3px rgba(160, 200, 255, 0.10); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-chat-status-tasks-badge { animation: none; }
+}
+
 

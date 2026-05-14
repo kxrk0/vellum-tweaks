@@ -250,6 +250,11 @@ export function ChatInput() {
   const [symbolExpanding, setSymbolExpanding] = useState(false);
   const symbolExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // ── @error mention state ──────────────────────────────────────────
+  // No expansion is async (store read only); the timer just debounces
+  // mid-typing so we don't replace while the user keeps writing.
+  const errorExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Read open tabs from the editor store — all panes, deduped by path,
   // skipping virtual tabs (path starts with "virtual:").
   const editorPanes = useEditor((s) => s.panes);
@@ -474,6 +479,59 @@ export function ChatInput() {
     // reactive trigger. editorPanes and deferredDraft drive re-runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deferredDraft, editorPanes]);
+
+  // ── @error token expansion ────────────────────────────────────────
+  // When the draft contains a bare `@error` token, walk the current chat
+  // store in reverse for the most recent failed tool call (isError, or
+  // status==='error', or success-with-error-keyword) and inject its
+  // result as a fenced markdown block. 150ms debounce so we don't
+  // replace mid-typing.
+  const ERROR_MAX_BYTES = 2 * 1024;
+  useEffect(() => {
+    const pattern = /(^|\s)@error(\s|$)/;
+    if (!pattern.test(deferredDraft)) return;
+
+    if (errorExpandTimerRef.current) clearTimeout(errorExpandTimerRef.current);
+    errorExpandTimerRef.current = setTimeout(() => {
+      const { turns, toolCalls } = useChat.getState();
+      let failed: { name: string; result: string } | null = null;
+      outer: for (let i = turns.length - 1; i >= 0; i--) {
+        const t = turns[i];
+        if (!t || t.kind !== 'assistant') continue;
+        const ids = t.turn.toolCallIds;
+        for (let j = ids.length - 1; j >= 0; j--) {
+          const id = ids[j];
+          if (!id) continue;
+          const tool = toolCalls[id];
+          if (!tool || tool.result === undefined) continue;
+          const r = String(tool.result);
+          const looksError =
+            tool.isError === true ||
+            tool.status === 'error' ||
+            (tool.status === 'success' && /\b(error|failed)\b/i.test(r));
+          if (looksError) {
+            failed = { name: tool.name, result: r };
+            break outer;
+          }
+        }
+      }
+      if (!failed) {
+        flashError('@error: no recent failed tool call in this chat');
+        return;
+      }
+      let body = failed.result;
+      if (body.length > ERROR_MAX_BYTES) {
+        body = `${body.slice(0, ERROR_MAX_BYTES)}\n... (truncated; ${body.length - ERROR_MAX_BYTES} more chars)`;
+      }
+      const replacement = `Last error from \`${failed.name}\`:\n\`\`\`\n${body}\n\`\`\``;
+      const next = deferredDraft.replace(pattern, (_match, pre, post) => `${pre}${replacement}${post}`);
+      setDraft(next);
+    }, 150);
+
+    return () => {
+      if (errorExpandTimerRef.current) clearTimeout(errorExpandTimerRef.current);
+    };
+  }, [deferredDraft]);
 
   // ── @symbol token expansion ───────────────────────────────────────
   // When the draft contains a completed `@symbol <name>` token (name is

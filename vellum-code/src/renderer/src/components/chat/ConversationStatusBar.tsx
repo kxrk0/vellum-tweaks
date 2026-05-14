@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { X, GitPullRequest } from 'lucide-react';
+import { X, GitPullRequest, Workflow } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useSpend } from '@/stores/spend';
 import { useDiff } from '@/stores/diff';
+import { useBackground } from '@/stores/background';
 import { host } from '@/lib/host';
 import type { MCPServerStatus } from '@shared/types';
 
@@ -86,6 +87,37 @@ function useTokenTally(): string | null {
 }
 
 const tokenFmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+// ---------------------------------------------------------------------------
+// Background tasks badge — shows count of pending/running tasks. Click opens
+// the Hub Tasks pane (HubSidebar listens for vellum:open-tasks-panel).
+// ---------------------------------------------------------------------------
+
+function BackgroundTasksBadge() {
+  const tasks = useBackground((s) => s.tasks);
+  const live = tasks.filter((t) => t.status === 'pending' || t.status === 'running');
+  if (live.length === 0) return null;
+
+  const onClick = useCallback(() => {
+    window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+  }, []);
+
+  const title = live
+    .map((t) => `${t.status === 'running' ? '●' : '○'} ${t.prompt.slice(0, 60)}`)
+    .join('\n');
+
+  return (
+    <button
+      type="button"
+      className="vlm-chat-status-tasks-badge"
+      title={title}
+      onClick={onClick}
+    >
+      <Workflow size={11} aria-hidden />
+      <span className="vlm-chat-status-tasks-badge__count">{live.length}</span>
+    </button>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // MCP status pill
@@ -404,6 +436,7 @@ function ConversationStatusBarInner() {
         )}
         <CostPill />
         <McpStatusPill />
+        <BackgroundTasksBadge />
         <DiffQueueBadge />
         {tokenTally && (
           <span className="vlm-chat-status-tokens">{tokenTally}</span>
