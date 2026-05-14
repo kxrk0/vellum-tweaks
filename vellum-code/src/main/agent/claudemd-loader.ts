@@ -82,22 +82,26 @@ export class ClaudeMdLoader {
   private async scan(workspaceRoot: string | null): Promise<ClaudeMdFragment[]> {
     const fragments: ClaudeMdFragment[] = [];
 
-    // 1. Global
-    const globalPath = path.join(os.homedir(), '.vellum', 'CLAUDE.md');
-    await this.tryLoad(globalPath, 'global', fragments);
+    // 1. Global — CLAUDE.md then AGENTS.md
+    const globalDir = path.join(os.homedir(), '.vellum');
+    await this.tryLoad(path.join(globalDir, 'CLAUDE.md'), 'global', fragments);
+    await this.tryLoad(path.join(globalDir, 'AGENTS.md'), 'global', fragments);
 
     if (workspaceRoot) {
       // 2. Ancestor directories (from filesystem root down to parent of workspaceRoot)
       const ancestors = this.ancestorPaths(workspaceRoot);
       for (const dir of ancestors) {
         await this.tryLoad(path.join(dir, 'CLAUDE.md'), 'ancestor', fragments);
+        await this.tryLoad(path.join(dir, 'AGENTS.md'), 'ancestor', fragments);
       }
 
-      // 3. Project
+      // 3. Project — CLAUDE.md then AGENTS.md
       await this.tryLoad(path.join(workspaceRoot, 'CLAUDE.md'), 'project', fragments);
+      await this.tryLoad(path.join(workspaceRoot, 'AGENTS.md'), 'project', fragments);
 
-      // 4. Local override
+      // 4. Local override — CLAUDE.md.local then AGENTS.md.local
       await this.tryLoad(path.join(workspaceRoot, 'CLAUDE.md.local'), 'local', fragments);
+      await this.tryLoad(path.join(workspaceRoot, 'AGENTS.md.local'), 'local', fragments);
     }
 
     return fragments;
@@ -212,10 +216,16 @@ export class ClaudeMdLoader {
     this.stopWatcher();
 
     // Build the list of paths to watch.
-    const paths: string[] = [path.join(os.homedir(), '.vellum', 'CLAUDE.md')];
+    const globalDir = path.join(os.homedir(), '.vellum');
+    const paths: string[] = [
+      path.join(globalDir, 'CLAUDE.md'),
+      path.join(globalDir, 'AGENTS.md'),
+    ];
     if (workspaceRoot) {
       paths.push(path.join(workspaceRoot, 'CLAUDE.md'));
+      paths.push(path.join(workspaceRoot, 'AGENTS.md'));
       paths.push(path.join(workspaceRoot, 'CLAUDE.md.local'));
+      paths.push(path.join(workspaceRoot, 'AGENTS.md.local'));
     }
 
     let chokidar: typeof import('chokidar') | null = null;

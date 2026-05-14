@@ -4,6 +4,9 @@
   "description": "Agentic AI coding companion — multi-provider, standalone Electron app.",
   "license": "MIT",
   "main": "./out/main/index.js",
+  "bin": {
+    "vellum": "bin/vellum-cli.mjs"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "start": "electron-vite preview",

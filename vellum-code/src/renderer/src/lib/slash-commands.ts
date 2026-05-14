@@ -654,6 +654,89 @@ const inspectCommand: SlashCommand = {
   }
 };
 
+// /usage — show token usage and cost breakdown.
+const usageCommand: SlashCommand = {
+  id: 'usage',
+  label: '/usage',
+  description: 'Show token usage and cost breakdown',
+  visible: true,
+  async handler({ clearDraft }) {
+    let status: import('@shared/types').SpendStatus | null = null;
+    try {
+      status = await window.api.spend.getStatus();
+    } catch {
+      // fall through
+    }
+
+    if (
+      !status ||
+      (status.usage.today.total === 0 && status.usage.month.total === 0)
+    ) {
+      toast('info', 'No usage data yet.');
+      return;
+    }
+
+    const { provider, model } = useChat.getState();
+
+    // Look up model metadata — models.list() is a cheap snapshot call.
+    let meta: import('@shared/types').ModelMetadataMsg | undefined;
+    if (provider && model) {
+      try {
+        const models = await window.api.models.list(provider);
+        meta = models.find((m) => m.id === model);
+      } catch {
+        // non-fatal — we'll just omit pricing
+      }
+    }
+
+    const fmt = new Intl.NumberFormat('en-US', {
+      notation: 'compact',
+      maximumFractionDigits: 1
+    });
+
+    const { today, month } = status.usage;
+    const { dailyTokens, monthlyTokens } = status.limits;
+
+    const todayUsd =
+      status.usage.todayUsd != null
+        ? ` ($${status.usage.todayUsd.toFixed(2)})`
+        : '';
+    const monthUsd =
+      status.usage.monthUsd != null
+        ? ` ($${status.usage.monthUsd.toFixed(2)})`
+        : '';
+
+    const limitsLine =
+      dailyTokens != null || monthlyTokens != null
+        ? [
+            dailyTokens != null ? `${fmt.format(dailyTokens)} daily` : null,
+            monthlyTokens != null ? `${fmt.format(monthlyTokens)} monthly` : null
+          ]
+            .filter(Boolean)
+            .join(' / ')
+        : 'no limits set';
+
+    const providerLabel = provider || 'unknown';
+    const modelLabel = meta ? meta.displayName : model || 'unknown';
+    const pricingLabel =
+      meta
+        ? ` ($${meta.inputCostPerMTok}/$${meta.outputCostPerMTok} per 1M tokens)`
+        : '';
+
+    const text = [
+      'Usage breakdown:',
+      `- **Today**: ${fmt.format(today.input)} input / ${fmt.format(today.output)} output${todayUsd}`,
+      `- **Month**: ${fmt.format(month.input)} input / ${fmt.format(month.output)} output${monthUsd}`,
+      `- **Limits**: ${limitsLine}`,
+      `- **Active**: ${providerLabel} · ${modelLabel}${pricingLabel}`
+    ].join('\n');
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', 'Usage breakdown loaded.');
+  }
+};
+
 // /workspace — switch workspace or list recent ones.
 const workspaceCommand: SlashCommand = {
   id: 'workspace',
@@ -756,7 +839,8 @@ export const slashCommands: SlashCommand[] = [
   workspaceCommand,
   restoreCommand,
   lastErrorCommand,
-  inspectCommand
+  inspectCommand,
+  usageCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────
