@@ -10,14 +10,17 @@
  * components are reused unchanged — they work without the IDE sidebar.
  */
 
-import { type CSSProperties, useState } from 'react';
-import { FolderOpen, Search, GitCompareArrows, GitPullRequest } from 'lucide-react';
+import { type CSSProperties, useCallback, useMemo, useState } from 'react';
+import { FolderOpen, Search, GitCompareArrows, GitPullRequest, MessageSquare, Pin } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useProjects } from '@/stores/projects';
+import { useChatSessions } from '@/stores/chat-sessions';
+import { usePinnedChats } from '@/stores/pinned-chats';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
 import { ConnectorCards } from './ConnectorCards';
 import { ProjectIntroCard } from './ProjectIntroCard';
+import { openSession } from './ProjectsSection';
 
 // ── Quick-action card definitions ─────────────────────────────────────────────
 
@@ -190,6 +193,143 @@ function projectDisplayName(name: string | null | undefined): string {
   return name;
 }
 
+// ── Recent chats row — top 4 non-archived sessions, pinned first ──────────────
+
+function timeAgo(ts: number): string {
+  const diff = Date.now() - ts;
+  const m = Math.floor(diff / 60_000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 7) return `${d}d ago`;
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function RecentChatsRow() {
+  const allSessions = useChatSessions((s) => s.sessions);
+  const setActive = useChatSessions((s) => s.setActiveChatId);
+  const loadTurns = useChat((s) => s.loadTurns);
+  const pinned = usePinnedChats((s) => s.pinned);
+
+  const recent = useMemo(() => {
+    const live = allSessions.filter((s) => !s.archived);
+    const pin = live.filter((s) => pinned.has(s.id));
+    const rest = live.filter((s) => !pinned.has(s.id));
+    return [...pin, ...rest]
+      .sort((a, b) => {
+        const aPinned = pinned.has(a.id) ? 1 : 0;
+        const bPinned = pinned.has(b.id) ? 1 : 0;
+        if (aPinned !== bPinned) return bPinned - aPinned;
+        return b.updated - a.updated;
+      })
+      .slice(0, 4);
+  }, [allSessions, pinned]);
+
+  const onOpen = useCallback(
+    (id: string) => void openSession(id, loadTurns, setActive),
+    [loadTurns, setActive]
+  );
+
+  if (recent.length === 0) return null;
+
+  return (
+    <div className="vlm-hub-recent-chats" style={{ width: '100%', maxWidth: '720px' }}>
+      <div
+        style={{
+          fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
+          fontSize: '10px',
+          fontWeight: 600,
+          letterSpacing: '0.08em',
+          textTransform: 'uppercase',
+          color: 'rgba(255,255,255,0.38)',
+          marginBottom: '6px'
+        }}
+      >
+        Resume recent
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+        {recent.map((sess) => (
+          <RecentChatPill
+            key={sess.id}
+            title={sess.title || 'Untitled chat'}
+            subtitle={timeAgo(sess.updated)}
+            pinned={pinned.has(sess.id)}
+            onClick={() => onOpen(sess.id)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RecentChatPill({
+  title,
+  subtitle,
+  pinned,
+  onClick
+}: {
+  title: string;
+  subtitle: string;
+  pinned: boolean;
+  onClick: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <button
+      type="button"
+      className="vlm-hub-recent-chat"
+      onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      title={title}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px',
+        padding: '10px 12px',
+        background: hovered ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.022)',
+        border: `1px solid ${hovered ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.055)'}`,
+        borderRadius: '10px',
+        cursor: 'pointer',
+        textAlign: 'left',
+        transition: 'background 160ms ease, border-color 160ms ease'
+      }}
+    >
+      <span style={{ color: 'rgba(255,255,255,0.50)', display: 'flex', flexShrink: 0 }}>
+        {pinned ? <Pin size={13} strokeWidth={1.8} /> : <MessageSquare size={13} strokeWidth={1.5} />}
+      </span>
+      <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+        <span
+          style={{
+            fontFamily: "'Geist Variable', ui-sans-serif, system-ui, sans-serif",
+            fontSize: '12.5px',
+            fontWeight: 500,
+            color: 'rgba(255,255,255,0.90)',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis'
+          }}
+        >
+          {title}
+        </span>
+        <span
+          style={{
+            fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
+            fontSize: '9.5px',
+            color: 'rgba(255,255,255,0.36)',
+            letterSpacing: '0.02em',
+            marginTop: '2px'
+          }}
+        >
+          {subtitle}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function HubCenter() {
   const turns = useChat((s) => s.turns);
   const hasMessages = turns.length > 0;
@@ -233,6 +373,7 @@ export function HubCenter() {
           </div>
 
           <ProjectIntroCard />
+          <RecentChatsRow />
           <WelcomeQuickActions />
           <ConnectorCards />
         </div>
