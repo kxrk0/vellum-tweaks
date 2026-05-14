@@ -118,7 +118,6 @@ import { VsixLoader } from './extensions/vsix-loader';
 import { registerExtensionHandlers } from './ipc/extensions';
 import { registerDebugHandlers, onWorkspaceChanged as onDebugWorkspaceChanged } from './ipc/debug';
 import { registerProjectHandlers } from './ipc/projects';
-import { registerWebHandlers } from './ipc/web';
 
 // Crash reporter — instantiated before app.whenReady so uncaught exceptions
 // during module initialisation are captured.
@@ -281,7 +280,6 @@ if (!gotLock) {
     registerEditorHandlers(workspace);
     registerSecretsHandlers(store);
     registerModelsHandlers(store);
-    registerWebHandlers();
     registerCrashHandlers(crashReporter);
     registerLLMAuditHandlers(llmAuditLog, () => mainWindow);
 
