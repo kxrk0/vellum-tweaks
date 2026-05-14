@@ -292,6 +292,9 @@ export const IPC = {
     /** invoke(): string | null — last-active chat id from AppSettings.
      *  Returns null if missing or the referenced session was deleted. */
     GetLastActive: 'chat-sessions:get-last-active',
+    /** invoke(query, limit?): ChatSearchHit[] — FTS5 search across all
+     *  messages.body. Returns up to `limit` chat ids with snippet context. */
+    Search: 'chat-sessions:search',
     /** Main → renderer broadcast: ChatSession updated (title change, etc.). */
     Changed: 'chat-sessions:changed'
   },

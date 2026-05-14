@@ -4,6 +4,7 @@ import { IPC } from '@shared/ipc-channels';
 import { Agent } from '../agent/agent';
 import { MODES } from '../agent/modes';
 import { getProvider } from '../providers/registry';
+import type { Provider } from '../providers/types';
 import { toolsForMode } from '../tools/registry';
 import { SecretStore } from '../secrets';
 import { loadAppSettingsSync, saveAppSettings } from '../settings/app-settings';
@@ -48,6 +49,9 @@ import type { PermissionEngine } from '../permissions/permission-engine';
 import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
 import type { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { SpendManager } from '../spend/spend-manager';
+import { FileStateTracker } from '../agent/file-state-tracker';
+import { FileStateWatcher } from '../agent/file-watcher';
+import { WorkspaceSettingsLoader } from '../settings/workspace-settings';
 
 // ── @codebase mention retrieval ───────────────────────────────────────────────
 
@@ -253,9 +257,29 @@ export function registerChatHandlers(
   /** Subscribe to tool-execute-end events. Callback receives the tool name.
    *  Covers both the foreground agent and any agent created after subscription. */
   subscribeToolExecuted: (cb: (toolName: string) => void) => () => void;
+  /** (Re)start the workspace file watcher on a new root. Call whenever the
+   *  workspace changes so the watcher tracks the correct directory. */
+  restartFileWatcher: (workspaceRoot: string) => void;
+  /** Expose the FileStateWatcher so diff handlers can subscribe to external
+   *  file changes while a diff approval overlay is open. */
+  getFileStateWatcher: () => FileStateWatcher;
+  /** Resolve the active provider + model + key — identical closure to the
+   *  compactor summariser, exposed so git handlers can reuse it without
+   *  duplicating the provider/model state. */
+  resolveFastModel: () => Promise<{ fastProvider: Provider; fastModel: string; fastApiKey: string } | null>;
 } {
   const diagnosticsBridge = new DiagnosticsBridge(mainWindow);
   const composerQueue = new ComposerQueue(mainWindow);
+  // Shared file-state tracker — one instance per registerChatHandlers lifetime.
+  // Passed into every Agent so read_file can detect stale content.
+  const fileStateTracker = new FileStateTracker();
+  const fileStateWatcher = new FileStateWatcher(fileStateTracker);
+  // Start watching immediately if a workspace is already open.
+  const _initialRoot = workspace.getRoot();
+  if (_initialRoot) fileStateWatcher.start(_initialRoot);
+  // Workspace settings loader — reads .vellum/settings.json for the active workspace.
+  // Used to apply per-workspace provider/model/mode overrides on workspace change.
+  const wsSettingsLoader = new WorkspaceSettingsLoader();
   let agent: Agent | null = null;
   let compactor: Compactor | null = null;
   // Restore last-active provider+model from AppSettings so the user's choice
@@ -267,6 +291,9 @@ export function registerChatHandlers(
   let currentModel: string =
     _persistedSettings.lastModel ?? 'claude-sonnet-4-6';
   let currentMode: ModeId = 'agent';
+  // Whether the current provider/model/mode were overridden by workspace settings.
+  // Cleared when the user manually calls ChangeModel or ChangeMode.
+  let wsOverrideActive = false;
   // Running token tally for the current chat session. Reset whenever the
   // user starts a new chat (createChat) or switches sessions.
   const sessionInputTokens = 0;
@@ -448,41 +475,27 @@ export function registerChatHandlers(
    * Pick the cheapest/fastest summarisation model available.
    * Priority: Anthropic Haiku 4.5 → OpenAI GPT-4o-mini → current provider.
    */
-  async function resolveFastModel(): Promise<{
-    fastProvider: ReturnType<typeof getProvider> extends undefined ? never : NonNullable<ReturnType<typeof getProvider>>;
-    fastModel: string;
-    fastApiKey: string;
-  } | null> {
-    // Try Haiku first.
-    const anthropicKey = await store.getApiKey('anthropic');
-    if (anthropicKey) {
-      const p = getProvider('anthropic');
-      if (p) return { fastProvider: p, fastModel: 'claude-haiku-4-5-20251001', fastApiKey: anthropicKey };
-    }
-    // Try GPT-4o-mini.
-    const openaiKey = await store.getApiKey('openai');
-    if (openaiKey) {
-      const p = getProvider('openai');
-      if (p) return { fastProvider: p, fastModel: 'gpt-4o-mini', fastApiKey: openaiKey };
-    }
-    // Fall back to current provider's first model.
-    const currentKey = await store.getApiKey(currentProvider);
-    if (currentKey) {
-      const p = getProvider(currentProvider);
-      if (p && p.models.length > 0) {
-        // Prefer the smallest model by inputCostPerMTok.
-        const cheapest = [...p.models].sort((a, b) => a.inputCostPerMTok - b.inputCostPerMTok)[0];
-        if (cheapest) return { fastProvider: p, fastModel: cheapest.id, fastApiKey: currentKey };
-      }
-    }
-    return null;
+  /**
+   * Resolve the model for one-off summarisation tasks. Uses the user's
+   * currently-selected provider + model + key — same as the active agent,
+   * so any provider with a configured key works.
+   */
+  async function resolveFastModel(): Promise<{ fastProvider: Provider; fastModel: string; fastApiKey: string } | null> {
+    const p = getProvider(currentProvider);
+    if (!p) return null;
+    const workspaceRoot = workspace.getRoot() ?? undefined;
+    const apiKey = await store.getApiKey(currentProvider, workspaceRoot);
+    if (!apiKey) return null;
+    return { fastProvider: p, fastModel: currentModel, fastApiKey: apiKey };
   }
 
   async function ensureAgent(): Promise<Agent | null> {
     if (agent) return agent;
     const provider = getProvider(currentProvider);
     if (!provider) return null;
-    const apiKey = await store.getApiKey(currentProvider);
+    // Pass the workspace path so workspace-scoped keys take priority over global.
+    const workspaceRoot = workspace.getRoot() ?? undefined;
+    const apiKey = await store.getApiKey(currentProvider, workspaceRoot);
     if (!apiKey) return null;
     // Cache the resolved key so SubagentManager's deps factory can use it synchronously.
     currentApiKey = apiKey;
@@ -524,27 +537,30 @@ export function registerChatHandlers(
       toolApprovalQueue,
       auditLog,
       spendManager,
+      fileStateTracker,
     });
 
-    // Wire up the compactor. If fast-model resolution fails we proceed
-    // without compaction (graceful degradation).
-    const fast = await resolveFastModel();
-    if (fast) {
-      compactor = new Compactor({
-        agent,
-        fastProvider: fast.fastProvider,
-        fastModel: fast.fastModel,
-        fastApiKey: fast.fastApiKey,
-        mainWindow,
-        mode: () => MODES[currentMode],
-        workspace,
-        claudemd,
-        rules,
-        memory,
-        hooks
-      });
-      agent.updateDeps({ compactor });
-    }
+    // Wire up the compactor. The summariser is a lazy closure — it picks
+    // up whatever provider + model the user is currently on every time
+    // compact() runs, so a mid-session model switch is honoured.
+    compactor = new Compactor({
+      agent,
+      summariser: async () => {
+        const p = getProvider(currentProvider);
+        if (!p) return null;
+        const apiKey = await store.getApiKey(currentProvider, workspace.getRoot() ?? undefined);
+        if (!apiKey) return null;
+        return { provider: p, model: currentModel, apiKey };
+      },
+      mainWindow,
+      mode: () => MODES[currentMode],
+      workspace,
+      claudemd,
+      rules,
+      memory,
+      hooks
+    });
+    agent.updateDeps({ compactor });
 
     // SessionStart — fired once when a new agent session is created.
     void hooks.fire('SessionStart', {});
@@ -691,6 +707,9 @@ export function registerChatHandlers(
 
   ipcMain.handle(IPC.Chat.ChangeMode, (_e, mode: ModeId) => {
     currentMode = mode;
+    // Manual override — disable workspace override so a subsequent workspace
+    // switch doesn't silently revert the user's explicit choice this session.
+    wsOverrideActive = false;
     if (agent) {
       agent.updateDeps({
         mode: MODES[mode],
@@ -703,6 +722,8 @@ export function registerChatHandlers(
   ipcMain.handle(IPC.Chat.ChangeModel, (_e, provider: ProviderId, model: string) => {
     currentProvider = provider;
     currentModel = model;
+    // Manual override — disable workspace override.
+    wsOverrideActive = false;
     // Force agent + compactor rebuild on next send so the new key/model takes effect.
     agent = null;
     compactor = null;
@@ -1020,6 +1041,14 @@ export function registerChatHandlers(
   });
 
   ipcMain.handle(
+    IPC.ChatSessions.Search,
+    (_e, query: string, limit?: number): import('@shared/types').ChatSearchHit[] => {
+      if (!chatPersistence) return [];
+      return chatPersistence.searchChats(query, limit ?? 30);
+    }
+  );
+
+  ipcMain.handle(
     IPC.ChatSessions.GetHistory,
     (_e, chatId: string): import('@shared/types').HistoryTurn[] => {
       if (!chatPersistence) return [];
@@ -1180,6 +1209,47 @@ export function registerChatHandlers(
     subscribeToolExecuted: (cb) => {
       toolListeners.add(cb);
       return () => toolListeners.delete(cb);
-    }
+    },
+    restartFileWatcher: (workspaceRoot: string) => {
+      fileStateWatcher.start(workspaceRoot);
+      // Apply workspace-scoped provider/model/mode overrides whenever the
+      // workspace changes — but only if the user hasn't manually chosen this
+      // session (wsOverrideActive tracks whether a ws-driven override is live).
+      // We fire-and-forget; failures are non-fatal.
+      void wsSettingsLoader.load(workspaceRoot).then((wsSettings) => {
+        const hadOverride = wsOverrideActive;
+        const willOverride =
+          !!wsSettings.defaultProvider ||
+          !!wsSettings.defaultModel ||
+          !!wsSettings.defaultMode;
+
+        if (!willOverride && hadOverride) {
+          // Workspace changed to one without overrides — revert to persisted.
+          const persisted = loadAppSettingsSync();
+          currentProvider = (persisted.lastProvider ?? 'anthropic') as ProviderId;
+          currentModel = persisted.lastModel ?? 'claude-sonnet-4-6';
+          currentMode = 'agent';
+          wsOverrideActive = false;
+          agent = null;
+          compactor = null;
+          fireSessionChanged();
+          return;
+        }
+
+        if (!willOverride) return;
+
+        if (wsSettings.defaultProvider) currentProvider = wsSettings.defaultProvider;
+        if (wsSettings.defaultModel) currentModel = wsSettings.defaultModel;
+        if (wsSettings.defaultMode) currentMode = wsSettings.defaultMode;
+        wsOverrideActive = true;
+        // Rebuild agent so the new provider/model takes effect immediately.
+        agent = null;
+        compactor = null;
+        wsSettingsLoader.invalidate(workspaceRoot);
+        fireSessionChanged();
+      });
+    },
+    getFileStateWatcher: () => fileStateWatcher,
+    resolveFastModel: () => resolveFastModel(),
   };
 }

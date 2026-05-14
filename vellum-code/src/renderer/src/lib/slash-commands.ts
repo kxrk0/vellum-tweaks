@@ -1096,6 +1096,46 @@ const pinCommand: SlashCommand = {
   }
 };
 
+// /find <query> — FTS5 search across all stored chats; drops top hits into the input
+// as a markdown list. <mark> wrappers from the snippet are flattened to plain text.
+const findCommand: SlashCommand = {
+  id: 'find',
+  label: '/find',
+  description: 'Full-text search across every saved chat (usage: /find <query>)',
+  args: [{ name: 'query', description: 'Search query', required: true }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const query = rawArgs.trim();
+    if (query.length < 2) {
+      toast('error', 'Usage: /find <query> (≥ 2 characters)');
+      return;
+    }
+    let hits;
+    try {
+      hits = await window.api.chatSessions.search(query, 20);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!hits || hits.length === 0) {
+      toast('info', `No matches for "${query}"`);
+      return;
+    }
+    // Resolve chat titles in one pass via the in-memory store cache.
+    const sessions = useChatSessions.getState().sessions;
+    const titleFor = (chatId: string): string =>
+      sessions.find((s) => s.id === chatId)?.title ?? chatId.slice(0, 8);
+    const stripMark = (s: string): string => s.replace(/<\/?mark>/g, '');
+    const bullets = hits
+      .map((h) => `- **${titleFor(h.chatId)}** — ${stripMark(h.snippet).trim()}`)
+      .join('\n');
+    const text = `Chat search results for \`${query}\` (${hits.length}):\n\n${bullets}`;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('success', `Found ${hits.length} match${hits.length === 1 ? '' : 'es'}`);
+  }
+};
+
 // /diff — drops the current working-tree diff into chat input (staged + unstaged).
 const gitDiffCommand: SlashCommand = {
   id: 'diff',
@@ -1669,6 +1709,7 @@ export const slashCommands: SlashCommand[] = [
   gitDiffCommand,
   testCommand,
   branchesCommand,
+  findCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,

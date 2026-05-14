@@ -45,6 +45,7 @@ import type {
   LspNavTreeNode,
   LspMissingServerHint,
   ChatSession,
+  ChatSearchHit,
   HistoryTurn,
   RichContentBlock,
   BlameLineResult,
@@ -303,6 +304,8 @@ interface VellumCodeApi {
     getHistory(id: string): Promise<HistoryTurn[]>;
     /** Persisted last-active chat id, or null if absent / deleted. */
     getLastActive(): Promise<string | null>;
+    /** FTS5 search over messages.body across every session. */
+    search(query: string, limit?: number): Promise<ChatSearchHit[]>;
     onChanged(cb: (session: ChatSession) => void): () => void;
     /** Main → renderer broadcast when a session is deleted (passes its id). */
     onRemoved(cb: (chatId: string) => void): () => void;

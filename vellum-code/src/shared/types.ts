@@ -138,6 +138,54 @@ export interface SkillEntry {
   rawBody: string;
 }
 
+/* ============================================================
+   Agent profile management — .vellum/agents/<name>.md         */
+/* ============================================================ */
+
+/**
+ * Serialisable agent definition — mirrors the `AgentDef` shape that
+ * `agent-defs.ts` loads from `.vellum/agents/<name>.md` files. The
+ * renderer's AgentsTab consumes this via IPC.
+ */
+export interface AgentDef {
+  name: string;
+  description: string;
+  /** ModeId at runtime; typed as string here so the shared layer
+   *  doesn't pull in the ModeId union just for serialisation. */
+  mode: string;
+  tools: string[];
+  model: string;
+  instructions: string;
+  source: 'builtin' | 'user' | 'project';
+  /** Absolute path to the .md file, or null for builtins. */
+  path: string | null;
+}
+
+/**
+ * Payload for `IPC.Agents.Save`. Mirrors the AgentDef frontmatter the
+ * loader parses, plus a `scope` field that picks the destination dir
+ * (`project` → `<workspace>/.vellum/agents/`, `user` → `~/.vellum/agents/`).
+ * The renderer's `AgentsTab` collects this from the inline editor.
+ */
+export interface AgentSavePayload {
+  /** Filename stem AND the resolved subagent_type id. */
+  name: string;
+  /** One-line "when to use this agent" — surfaces to the model. */
+  description: string;
+  /** Underlying mode id (any ModeId); the loader validates and falls
+   *  back to 'agent' on unknown values. Typed as string here so renderer
+   *  doesn't have to import the ModeId union. */
+  mode: string;
+  /** Comma-separated tool allowlist. Empty string = inherit mode default. */
+  tools: string;
+  /** `inherit` | `fast` | a literal model id. Default `inherit`. */
+  model: string;
+  /** Free-form system-prompt body, written below the frontmatter. */
+  instructions: string;
+  /** `project` writes to the current workspace; `user` writes to home. */
+  scope?: 'project' | 'user';
+}
+
 /** Serialisable summary of a SkillEntry — safe to cross the IPC boundary. */
 export interface SkillSummary {
   id: string;
@@ -437,12 +485,24 @@ export interface DiffRequestPayload {
 
 export type DiffDecision = 'apply' | 'reject' | 'edit';
 
+/** Broadcast from main when a tracked file changes on disk while a diff
+ *  request for that path is pending in the approval overlay. */
+export interface DiffExternalChangePayload {
+  /** Matches the id of the active DiffRequestPayload. */
+  id: string;
+  /** Absolute or workspace-relative path, same form as DiffRequestPayload.path. */
+  path: string;
+}
+
 export interface DiffResponsePayload {
   id: string;
   decision: DiffDecision;
   /** Present only when decision === 'edit' — the user's manually
    *  edited version that should land instead of the agent's proposal. */
   edited?: string;
+  /** True when the user clicked "Force apply" after the external-change
+   *  warning banner — the write tool should note it overwrote an external edit. */
+  externalChangeOverride?: boolean;
 }
 
 /* ============================================================
@@ -881,6 +941,15 @@ export interface ChatSession {
 export interface ChatSessionsChangedPayload {
   workspaceId: string | null;
   sessions: ChatSession[];
+}
+
+/**
+ * One row of a FTS5 chat-search result. `snippet` already contains <mark>
+ * delimiters around the matched terms (16-token context window).
+ */
+export interface ChatSearchHit {
+  chatId: string;
+  snippet: string;
 }
 
 /**
@@ -1562,6 +1631,15 @@ export interface MarketplaceRegistry {
 
 export interface WorkspaceSettings {
   defaultModel?: string;
+  /** Workspace-scoped default provider. Overrides the global last-used provider
+   *  when this workspace is active. Set via Settings → Workspace tab. */
+  defaultProvider?: ProviderId;
+  /** Workspace-scoped default mode id. */
+  defaultMode?: ModeId;
+  /** Providers that have a workspace-scoped API key stored in SecretStore.
+   *  The actual key lives under `workspace:<workspaceId>:<providerId>`.
+   *  The record value is always `true` — the map is used as a Set. */
+  providerKeyOverrides?: Partial<Record<ProviderId, true>>;
   /** Disallow MCP server names (security gate). */
   disallowMcp?: string[];
   /** Override hooks dir. */
@@ -1772,6 +1850,36 @@ export interface SpendStatus {
   blocked: boolean;
   blockedReason?: 'daily' | 'monthly';
   warnings: { period: 'daily' | 'monthly'; pct: number }[];
+}
+
+export type SpendWindow = 'today' | 'month';
+
+export interface SpendModelRow {
+  model: string;
+  provider: string;
+  input: number;
+  output: number;
+  total: number;
+  usd?: number;
+}
+
+export interface SpendChatRow {
+  chatId: string;
+  chatTitle: string;
+  tokens: number;
+  usd?: number;
+}
+
+export interface SpendToolRow {
+  toolName: string;
+  calls: number;
+}
+
+export interface SpendBreakdown {
+  window: SpendWindow;
+  byModel: SpendModelRow[];
+  byChat: SpendChatRow[];
+  byTool: SpendToolRow[];
 }
 
 /* ============================================================

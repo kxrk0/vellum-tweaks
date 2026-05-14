@@ -46,6 +46,7 @@ import type {
   LspNavTreeNode,
   RichContentBlock,
   ChatSession,
+  ChatSearchHit,
   HistoryTurn,
   SnippetEntry,
   IndexProgress,
@@ -564,6 +565,8 @@ export const api = {
       ipcRenderer.invoke(IPC.ChatSessions.GetHistory, chatId),
     getLastActive: (): Promise<string | null> =>
       ipcRenderer.invoke(IPC.ChatSessions.GetLastActive),
+    search: (query: string, limit?: number): Promise<ChatSearchHit[]> =>
+      ipcRenderer.invoke(IPC.ChatSessions.Search, query, limit),
     onChanged: (cb: (session: ChatSession) => void): (() => void) => {
       const handler = (_e: Electron.IpcRendererEvent, session: ChatSession): void =>
         cb(session);
