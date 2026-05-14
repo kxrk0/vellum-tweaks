@@ -255,6 +255,9 @@ export function ChatInput() {
   // mid-typing so we don't replace while the user keeps writing.
   const errorExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // ── @active-file mention state ────────────────────────────────────
+  const activeFileExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Read open tabs from the editor store — all panes, deduped by path,
   // skipping virtual tabs (path starts with "virtual:").
   const editorPanes = useEditor((s) => s.panes);
@@ -530,6 +533,39 @@ export function ChatInput() {
 
     return () => {
       if (errorExpandTimerRef.current) clearTimeout(errorExpandTimerRef.current);
+    };
+  }, [deferredDraft]);
+
+  // ── @active-file token expansion ──────────────────────────────────
+  // Inject the active editor tab's path + content (capped) as a fenced
+  // block. Works in IDE mode; in Hub mode falls back to a friendly
+  // message. 150ms debounce mirrors the other @-mention patterns.
+  const ACTIVE_FILE_MAX_BYTES = 4 * 1024;
+  useEffect(() => {
+    const pattern = /(^|\s)@active-file(\s|$)/;
+    if (!pattern.test(deferredDraft)) return;
+
+    if (activeFileExpandTimerRef.current) clearTimeout(activeFileExpandTimerRef.current);
+    activeFileExpandTimerRef.current = setTimeout(() => {
+      const ed = useEditor.getState();
+      const pane = ed.panes.find((p) => p.id === ed.activePaneId) ?? ed.panes[0];
+      const tab = pane?.tabs.find((t) => t.id === pane.activeTabId);
+      if (!tab || !tab.path || tab.path.startsWith('virtual:')) {
+        flashError('@active-file: no editor file is focused');
+        return;
+      }
+      const lang = tab.language || '';
+      let body = tab.content ?? '';
+      if (body.length > ACTIVE_FILE_MAX_BYTES) {
+        body = `${body.slice(0, ACTIVE_FILE_MAX_BYTES)}\n... (truncated; ${body.length - ACTIVE_FILE_MAX_BYTES} more chars)`;
+      }
+      const replacement = `Active file \`${tab.path}\`:\n\`\`\`${lang}\n${body}\n\`\`\``;
+      const next = deferredDraft.replace(pattern, (_match, pre, post) => `${pre}${replacement}${post}`);
+      setDraft(next);
+    }, 150);
+
+    return () => {
+      if (activeFileExpandTimerRef.current) clearTimeout(activeFileExpandTimerRef.current);
     };
   }, [deferredDraft]);
 

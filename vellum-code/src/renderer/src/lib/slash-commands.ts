@@ -1014,6 +1014,24 @@ const recipesCommand: SlashCommand = {
   }
 };
 
+// /dna-run — kick off a fresh DNA scan (broadcast lands via onChanged).
+const dnaRunCommand: SlashCommand = {
+  id: 'dna-run',
+  label: '/dna-run',
+  description: 'Re-scan project DNA in the background',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    try {
+      await window.api.dna.run();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    toast('info', 'DNA scan kicked off — broadcast will land when done.');
+  }
+};
+
 // /dna — drop a compact project DNA fingerprint into chat input.
 const dnaCommand: SlashCommand = {
   id: 'dna',
@@ -1352,6 +1370,7 @@ export const slashCommands: SlashCommand[] = [
   pulseCommand,
   recipesCommand,
   dnaCommand,
+  dnaRunCommand,
   auditExportCommand,
   abortCommand,
   cwdCommand,
