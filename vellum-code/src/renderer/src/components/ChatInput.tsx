@@ -265,6 +265,10 @@ export function ChatInput() {
   const [resourceFetching, setResourceFetching] = useState(false);
   const resourceFetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // ── @todo mention state ───────────────────────────────────────────
+  const [todoExpanding, setTodoExpanding] = useState(false);
+  const todoExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Read open tabs from the editor store — all panes, deduped by path,
   // skipping virtual tabs (path starts with "virtual:").
   const editorPanes = useEditor((s) => s.panes);
@@ -652,6 +656,45 @@ export function ChatInput() {
 
     return () => {
       if (resourceFetchTimerRef.current) clearTimeout(resourceFetchTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredDraft]);
+
+  // ── @todo token expansion ─────────────────────────────────────────
+  // Uses workspace.search() to locate TODO / FIXME / XXX comments and
+  // inlines the top hits as a markdown list. 250ms debounce + guard.
+  useEffect(() => {
+    const pattern = /(^|\s)@todo(\s|$)/;
+    if (!pattern.test(deferredDraft)) return;
+    if (todoExpanding) return;
+
+    if (todoExpandTimerRef.current) clearTimeout(todoExpandTimerRef.current);
+    todoExpandTimerRef.current = setTimeout(async () => {
+      setTodoExpanding(true);
+      try {
+        const results = await window.api.workspace
+          .search({ pattern: '\\b(TODO|FIXME|XXX)\\b' })
+          .catch(() => []);
+        if (!results || results.length === 0) {
+          flashError('@todo: no TODO / FIXME / XXX markers in workspace');
+          return;
+        }
+        const shown = results.slice(0, 25);
+        const lines = shown.map((hit) => {
+          const text = (hit.preview ?? '').trim().slice(0, 140);
+          return `- \`${hit.path}:${hit.line}\` — ${text}`;
+        });
+        const more = results.length > shown.length ? `\n\n(+${results.length - shown.length} more)` : '';
+        const replacement = `Open TODOs (${results.length}):\n${lines.join('\n')}${more}`;
+        const next = deferredDraft.replace(pattern, (_m, pre, post) => `${pre}${replacement}${post}`);
+        setDraft(next);
+      } finally {
+        setTodoExpanding(false);
+      }
+    }, 250);
+
+    return () => {
+      if (todoExpandTimerRef.current) clearTimeout(todoExpandTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deferredDraft]);

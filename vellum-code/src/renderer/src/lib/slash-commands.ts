@@ -13,6 +13,7 @@ import { useChatSessions } from '../stores/chat-sessions';
 import { useProjects } from '../stores/projects';
 import { usePermissions } from '../stores/permissions';
 import { useEditor } from '../stores/editor';
+import { usePinnedChats } from '../stores/pinned-chats';
 import type { Turn } from '../stores/chat';
 import type { ChatSession } from '@shared/types';
 
@@ -1014,6 +1015,25 @@ const recipesCommand: SlashCommand = {
   }
 };
 
+// /pin — toggles the pinned state of the currently active chat session.
+const pinCommand: SlashCommand = {
+  id: 'pin',
+  label: '/pin',
+  description: 'Pin (or unpin) the active chat session',
+  visible: true,
+  handler({ clearDraft }) {
+    const id = useChatSessions.getState().activeChatId;
+    if (!id) {
+      toast('error', 'No active chat session');
+      return;
+    }
+    clearDraft();
+    const wasPinned = usePinnedChats.getState().isPinned(id);
+    usePinnedChats.getState().toggle(id);
+    toast('success', wasPinned ? 'Unpinned chat' : 'Pinned chat');
+  }
+};
+
 // /git-log — recent commits via terminal.run, dropped as a markdown list.
 const gitLogCommand: SlashCommand = {
   id: 'git-log',
@@ -1475,6 +1495,7 @@ export const slashCommands: SlashCommand[] = [
   lintCommand,
   typesCommand,
   gitLogCommand,
+  pinCommand,
   auditExportCommand,
   abortCommand,
   cwdCommand,
