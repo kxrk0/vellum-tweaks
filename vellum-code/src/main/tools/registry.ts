@@ -2,7 +2,7 @@ import type { Tool } from './types';
 import type { ModeConfig, ToolCapability } from '../agent/modes';
 import type { MCPManager } from '../mcp/manager';
 import { mcpToolsAsVellumTools } from './mcp-bridge';
-import { readFileTool, writeToFileTool, replaceInFileTool } from './file-ops';
+import { readFileTool, writeToFileTool, replaceInFileTool, multiEditFileTool } from './file-ops';
 import { listFilesTool, searchFilesTool } from './search';
 import { executeCommandTool } from './exec';
 import { askFollowupQuestionTool, attemptCompletionTool } from './interaction';
@@ -100,6 +100,7 @@ import {
 } from './gh-tools';
 import { applyRecipeTool } from './recipe-tool';
 import { codemodRunTool } from './codemod-tool';
+import { searchChatHistoryTool } from './chat-search-tool';
 
 /**
  * Central tool registry. Day 1: 8 native tools + 2 context-engineering tools.
@@ -113,6 +114,7 @@ const ALL: Tool[] = [
   searchFilesTool,
   writeToFileTool,
   replaceInFileTool,
+  multiEditFileTool,
   executeCommandTool,
   askFollowupQuestionTool,
   attemptCompletionTool,
@@ -204,7 +206,8 @@ const ALL: Tool[] = [
   ghPrDiffTool,
   prSplitTool,
   applyRecipeTool,
-  codemodRunTool
+  codemodRunTool,
+  searchChatHistoryTool
 ];
 
 export function getTool(name: string, mcpManager?: MCPManager): Tool | undefined {
