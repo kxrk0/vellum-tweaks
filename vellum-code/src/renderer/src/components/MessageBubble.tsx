@@ -10,18 +10,21 @@ import {
   CircleSlash,
   Brain,
   Pencil,
-  GitBranch,
+  GitFork,
   RotateCcw,
+  History,
   FileText,
   ChevronDown,
   Play,
   Edit2,
-  X as XIcon
+  X as XIcon,
+  RefreshCw
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { AssistantTurn, UserTurn } from '@/stores/chat';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
+import { openSession } from './hub/ProjectsSection';
 import { useSnapshots } from '@/stores/snapshots';
 import { ToolCallCard } from './ToolCallCard';
 import { ToolCallSummary } from './chat/ToolCallSummary';
@@ -175,12 +178,22 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
   const [draft, setDraft] = useState(turn.text);
   const [rewindConfirm, setRewindConfirm] = useState(false);
   const [rewinding, setRewinding] = useState(false);
+  const [forkConfirm, setForkConfirm] = useState(false);
+  const [forking, setForking] = useState(false);
+  const [snapshotConfirm, setSnapshotConfirm] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editTurnAt = useChat((s) => s.editTurnAt);
+  const loadTurns = useChat((s) => s.loadTurns);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const getSnapshotForTurn = useSnapshots((s) => s.getSnapshotForTurn);
   const bootstrapSnapshots = useSnapshots((s) => s.bootstrap);
+  // Exact-match: only show the snapshot marker when this turn has its own snapshot.
+  const snapshotByChat = useSnapshots((s) => s.byChat);
+  const exactSnapshot = activeChatId
+    ? (snapshotByChat[activeChatId] ?? []).find((snap) => snap.turnIndex === turnIndex) ?? null
+    : null;
 
   // Auto-size textarea on mount + content change.
   useEffect(() => {
@@ -223,13 +236,29 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
     [cancelEdit, submitEdit]
   );
 
-  const handleFork = useCallback(async () => {
-    const newChatId = await window.api.chat.fork(turnIndex);
-    if (!newChatId) return;
-    // Switch to the new session — Worker A's switch handler loads history.
-    await window.api.chatSessions?.switch(newChatId);
-    setActiveChatId(newChatId);
-  }, [turnIndex, setActiveChatId]);
+  const handleForkConfirm = useCallback(async () => {
+    setForking(true);
+    try {
+      const newChatId = await window.api.chat.fork(turnIndex);
+      if (!newChatId) {
+        window.dispatchEvent(new CustomEvent('vlm:toast', {
+          detail: { tone: 'error', message: 'Fork failed — no session returned.' }
+        }));
+        return;
+      }
+      await openSession(newChatId, loadTurns, setActiveChatId);
+      window.dispatchEvent(new CustomEvent('vlm:toast', {
+        detail: { tone: 'success', message: 'Forked. Now in new session.' }
+      }));
+    } catch {
+      window.dispatchEvent(new CustomEvent('vlm:toast', {
+        detail: { tone: 'error', message: 'Fork failed.' }
+      }));
+    } finally {
+      setForking(false);
+      setForkConfirm(false);
+    }
+  }, [turnIndex, loadTurns, setActiveChatId]);
 
   // Bootstrap snapshots for this chat when the button is first shown.
   useEffect(() => {
@@ -252,6 +281,35 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
     }
   }, [activeChatId, getSnapshotForTurn, turnIndex]);
 
+  const handleSnapshotRestore = useCallback(async () => {
+    if (!exactSnapshot) {
+      setSnapshotConfirm(false);
+      return;
+    }
+    setRestoring(true);
+    try {
+      const result = await window.api.snapshots?.restore(exactSnapshot.id);
+      window.dispatchEvent(new CustomEvent('vlm:toast', {
+        detail: {
+          tone: 'success',
+          message: result
+            ? `Restored ${result.restored} file${result.restored !== 1 ? 's' : ''} (${result.deleted} deleted)`
+            : 'Workspace restored.'
+        }
+      }));
+    } catch (err) {
+      window.dispatchEvent(new CustomEvent('vlm:toast', {
+        detail: {
+          tone: 'error',
+          message: err instanceof Error ? err.message : 'Restore failed.'
+        }
+      }));
+    } finally {
+      setRestoring(false);
+      setSnapshotConfirm(false);
+    }
+  }, [exactSnapshot]);
+
   return (
     <div className="vlm-user-message-wrapper flex justify-end animate-rise">
       <div className="vlm-surface-card vlm-user-message-bubble max-w-[85%] px-2.5 py-1.5 text-[12.5px] leading-[1.55] text-text-primary">
@@ -270,11 +328,22 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
             type="button"
             className="vlm-user-action-btn"
             title="Fork conversation from here"
-            aria-label="Fork conversation"
-            onClick={() => { void handleFork(); }}
+            aria-label="Fork conversation from here"
+            onClick={() => setForkConfirm(true)}
           >
-            <GitBranch className="h-3 w-3" />
+            <GitFork className="h-3 w-3" />
           </button>
+          {exactSnapshot && (
+            <button
+              type="button"
+              className="vlm-snapshot-marker-btn vlm-user-action-btn"
+              title="Restore workspace to this point"
+              aria-label="Restore workspace snapshot"
+              onClick={() => setSnapshotConfirm(true)}
+            >
+              <History className="h-3 w-3" />
+            </button>
+          )}
           <button
             type="button"
             className="vlm-rewind-btn vlm-user-action-btn"
@@ -308,6 +377,60 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
                 disabled={rewinding}
               >
                 {rewinding ? 'Rewinding…' : 'Rewind'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Inline fork confirm overlay */}
+        {forkConfirm && (
+          <div className="vlm-fork-confirm" role="alertdialog" aria-label="Confirm fork">
+            <p className="vlm-fork-confirm-text">
+              Fork conversation from this message?
+            </p>
+            <div className="vlm-fork-confirm-actions">
+              <button
+                type="button"
+                className="vlm-fork-confirm-cancel"
+                onClick={() => setForkConfirm(false)}
+                disabled={forking}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="vlm-fork-confirm-ok"
+                onClick={() => { void handleForkConfirm(); }}
+                disabled={forking}
+              >
+                {forking ? 'Forking…' : 'Fork'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Inline snapshot restore confirm overlay */}
+        {snapshotConfirm && exactSnapshot && (
+          <div className="vlm-snapshot-confirm" role="alertdialog" aria-label="Confirm snapshot restore">
+            <p className="vlm-snapshot-confirm-text">
+              Restore workspace to this point? ({exactSnapshot.fileCount} file{exactSnapshot.fileCount !== 1 ? 's' : ''})
+            </p>
+            <div className="vlm-snapshot-confirm-actions">
+              <button
+                type="button"
+                className="vlm-snapshot-confirm-no"
+                onClick={() => setSnapshotConfirm(false)}
+                disabled={restoring}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="vlm-snapshot-confirm-yes"
+                onClick={() => { void handleSnapshotRestore(); }}
+                disabled={restoring}
+              >
+                {restoring ? 'Restoring…' : 'Restore'}
               </button>
             </div>
           </div>
@@ -570,6 +693,19 @@ function inferStatus(line: string): DetectedFile['status'] {
 }
 
 /* ============================================================
+   KbdHint — inline keyboard shortcut badge used in plan footer
+   ============================================================ */
+
+function KbdHint({ keys, label }: { keys: string; label: string }) {
+  return (
+    <span className="vlm-plan-kbd-hint">
+      <kbd className="vlm-plan-kbd">{keys}</kbd>
+      <span className="vlm-plan-kbd-label">{label}</span>
+    </span>
+  );
+}
+
+/* ============================================================
    PlanReviewCard — structured plan review UI
    ============================================================ */
 
@@ -578,12 +714,19 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
   const [editedRaw, setEditedRaw] = useState(initialPlan);
   const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set());
   const [editMode, setEditMode]   = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  // execState: null = idle, 'submitted' = approved/rejected, 'regenerating' = feedback sent
+  const [execState, setExecState] = useState<null | 'submitted' | 'regenerating'>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const regenTextareaRef = useRef<HTMLTextAreaElement>(null);
   // Re-parse when user saves edits
   const [livePlan, setLivePlan]   = useState<ParsedPlan>(plan);
 
+  // Regenerate feedback pane state
+  const [regenMode, setRegenMode] = useState(false);
+  const [regenFeedback, setRegenFeedback] = useState('');
+
   const setMode  = useChat((s) => s.setMode);
+  const currentMode = useChat((s) => s.mode);
 
   // Auto-size edit textarea
   useEffect(() => {
@@ -592,6 +735,13 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   }, [editMode, editedRaw]);
+
+  // Auto-focus regen textarea when pane opens
+  useEffect(() => {
+    if (regenMode && regenTextareaRef.current) {
+      regenTextareaRef.current.focus();
+    }
+  }, [regenMode]);
 
   const toggleStep = useCallback((n: number) => {
     setExpandedSteps((prev) => {
@@ -608,11 +758,11 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
     // 2. Sync main process — change-mode first, then send the plan body
     host.send({ type: 'change-mode', mode: 'agent' });
     host.send({ type: 'send-message', text: editedRaw.trim() });
-    setSubmitted(true);
+    setExecState('submitted');
   }, [setMode, editedRaw]);
 
   const handleReject = useCallback(() => {
-    setSubmitted(true);
+    setExecState('submitted');
   }, []);
 
   const handleSaveEdit = useCallback(() => {
@@ -624,11 +774,84 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
     void window.api.editor.openFile(relPath);
   }, []);
 
-  if (submitted) {
+  const handleRegenSubmit = useCallback(() => {
+    const feedback = regenFeedback.trim();
+    if (!feedback) return;
+
+    // Ensure we remain in plan mode — don't drift to agent
+    if (currentMode !== 'plan') {
+      setMode('plan');
+      host.send({ type: 'change-mode', mode: 'plan' });
+    }
+
+    const prompt = `Revise the previous plan with this feedback:\n\n${feedback}\n\nFor reference, the previous plan was:\n\n${livePlan.raw}\n\nKeep the same \`[PLAN_READY]\` marker conventions. If the feedback rejects the whole approach, propose a different plan rather than minor edits.`;
+
+    host.send({ type: 'send-message', text: prompt });
+    setExecState('regenerating');
+  }, [regenFeedback, livePlan.raw, currentMode, setMode]);
+
+  // Keyboard shortcuts: a=approve, r=reject, e=edit, g=regenerate
+  // Only fire when no input/textarea has focus (to avoid interfering with typing)
+  useEffect(() => {
+    if (execState !== null) return;
+
+    const onKey = (e: KeyboardEvent): void => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement).isContentEditable) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      switch (e.key) {
+        case 'a':
+          e.preventDefault();
+          handleApprove();
+          break;
+        case 'r':
+          e.preventDefault();
+          handleReject();
+          break;
+        case 'e':
+          e.preventDefault();
+          setEditMode((v) => !v);
+          break;
+        case 'g':
+          e.preventDefault();
+          setRegenMode((v) => {
+            // If opening, focus will happen via the useEffect above
+            return !v;
+          });
+          break;
+        case 'Escape':
+          if (regenMode) {
+            e.preventDefault();
+            setRegenMode(false);
+          } else if (editMode) {
+            e.preventDefault();
+            setEditMode(false);
+          }
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [execState, handleApprove, handleReject, regenMode, editMode]);
+
+  if (execState === 'submitted') {
     return (
       <div className="flex items-center gap-2 rounded-md border border-[var(--border-faint)] bg-[var(--bg-surface)] px-3 py-1.5 mt-2">
         <Check className="h-3 w-3 text-[var(--success)]" />
         <span className="vlm-mono-caps text-[9.5px]">Plan submitted</span>
+      </div>
+    );
+  }
+
+  if (execState === 'regenerating') {
+    return (
+      <div className="flex items-center gap-2 rounded-md border border-[var(--border-faint)] bg-[var(--bg-surface)] px-3 py-1.5 mt-2">
+        <RefreshCw className="h-3 w-3 text-[var(--text-muted)] animate-spin" />
+        <span className="vlm-mono-caps text-[9.5px]">Regenerating with feedback&hellip;</span>
       </div>
     );
   }
@@ -749,6 +972,48 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
         </div>
       )}
 
+      {/* ── Regenerate feedback pane ── */}
+      {regenMode && (
+        <div className="vlm-plan-regen-pane">
+          <textarea
+            ref={regenTextareaRef}
+            value={regenFeedback}
+            onChange={(e) => setRegenFeedback(e.target.value)}
+            className="vlm-plan-regen-textarea"
+            placeholder="What should change about this plan? e.g. 'add a step for migration scripts' or 'skip the legacy auth path'."
+            spellCheck={false}
+            rows={3}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                handleRegenSubmit();
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setRegenMode(false);
+              }
+            }}
+          />
+          <div className="vlm-plan-edit-actions">
+            <button
+              type="button"
+              className="vlm-plan-edit-cancel"
+              onClick={() => setRegenMode(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="vlm-plan-edit-save"
+              onClick={handleRegenSubmit}
+              disabled={!regenFeedback.trim()}
+            >
+              Regenerate plan
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ── Action bar ── */}
       <footer className="vlm-plan-card-footer">
         <button
@@ -771,6 +1036,16 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
         </button>
         <button
           type="button"
+          className="vlm-plan-btn-regen"
+          onClick={() => setRegenMode((v) => !v)}
+          aria-pressed={regenMode}
+          title="Regenerate plan with feedback"
+        >
+          <RefreshCw size={11} />
+          Regenerate
+        </button>
+        <button
+          type="button"
           className="vlm-cta vlm-plan-btn-approve"
           onClick={handleApprove}
           autoFocus
@@ -778,6 +1053,13 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
           <Play size={11} />
           Approve plan &amp; execute
         </button>
+        {/* Keyboard hint cluster */}
+        <span className="vlm-plan-kbd-hints">
+          <KbdHint keys="a" label="approve" />
+          <KbdHint keys="r" label="reject" />
+          <KbdHint keys="e" label="edit" />
+          <KbdHint keys="g" label="regenerate" />
+        </span>
       </footer>
     </div>
   );
@@ -1124,6 +1406,71 @@ function useSmoothReveal(text: string, streaming: boolean): string {
   return revealed;
 }
 
+/**
+ * Collapse constants — threshold triggers fold; head/tail sizes control
+ * how many lines are shown when collapsed.
+ */
+const COLLAPSE_THRESHOLD = 50; // newline count that triggers fold
+const COLLAPSE_HEAD = 20;      // lines shown at top when collapsed
+const COLLAPSE_TAIL = 20;      // lines shown at bottom when collapsed
+
+/**
+ * Inline styles for the collapse fold UI elements. Using inline styles
+ * here because globals.css is owned by the user — the semantic class
+ * names (`vlm-assistant-collapse-*`) are applied for external CSS hooks
+ * but the baseline appearance is self-contained.
+ */
+const FOLD_ROW_STYLE: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  padding: '6px 10px',
+  margin: '6px 0',
+  borderTop: '1px solid var(--border-faint, rgba(255,255,255,0.07))',
+  borderBottom: '1px solid var(--border-faint, rgba(255,255,255,0.07))',
+  cursor: 'pointer',
+  userSelect: 'none' as const,
+  borderRadius: '3px',
+  background: 'var(--bg-elevated, rgba(255,255,255,0.03))',
+};
+
+const FOLD_COUNT_STYLE: React.CSSProperties = {
+  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
+  fontSize: '11px',
+  color: 'var(--text-muted, rgba(255,255,255,0.35))',
+  letterSpacing: '0.03em',
+};
+
+const FOLD_ACTION_STYLE: React.CSSProperties = {
+  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
+  fontSize: '11px',
+  color: 'var(--text-tertiary, rgba(255,255,255,0.45))',
+  background: 'none',
+  border: 'none',
+  padding: '0',
+  cursor: 'pointer',
+  textDecoration: 'underline',
+  textDecorationColor: 'var(--border-faint, rgba(255,255,255,0.15))',
+  textUnderlineOffset: '2px',
+  letterSpacing: '0.03em',
+};
+
+const COLLAPSE_TRIGGER_STYLE: React.CSSProperties = {
+  display: 'inline-block',
+  marginTop: '8px',
+  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
+  fontSize: '11px',
+  color: 'var(--text-muted, rgba(255,255,255,0.35))',
+  background: 'none',
+  border: 'none',
+  padding: '0',
+  cursor: 'pointer',
+  textDecoration: 'underline',
+  textDecorationColor: 'var(--border-faint, rgba(255,255,255,0.15))',
+  textUnderlineOffset: '2px',
+  letterSpacing: '0.03em',
+};
+
 function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
   const [copied, setCopied] = useState(false);
   const revealed = useSmoothReveal(text, streaming);
@@ -1135,32 +1482,112 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
   const textRef = useRef(text);
   textRef.current = text;
 
+  // ── Collapse state ────────────────────────────────────────────────────
+  // `expanded` tracks whether the user has opened the fold. It resets to
+  // false whenever a NEW streaming turn begins (streaming flips true→false
+  // on the previous turn's end, then the next turn starts fresh).
+  // We intentionally do NOT reset on `streaming === true` because the
+  // expanded state should survive re-renders during the same stream.
+  const [expanded, setExpanded] = useState(false);
+  const prevStreamingRef = useRef(streaming);
+
+  // When a new stream begins (streaming goes false→true), reset expanded
+  // so the incoming turn starts collapsed once it finishes streaming.
+  useEffect(() => {
+    if (!prevStreamingRef.current && streaming) {
+      setExpanded(false);
+    }
+    prevStreamingRef.current = streaming;
+  }, [streaming]);
+
+  // Determine whether to apply the fold. Only after streaming ends and
+  // the text is genuinely long enough.
+  const lines = display.split('\n');
+  const lineCount = lines.length;
+  const isLong = !streaming && lineCount > COLLAPSE_THRESHOLD;
+  const middleLineCount = isLong ? lineCount - COLLAPSE_HEAD - COLLAPSE_TAIL : 0;
+
+  // Segment the text for collapsed view.
+  const headText = isLong ? lines.slice(0, COLLAPSE_HEAD).join('\n') : '';
+  const tailText = isLong ? lines.slice(lineCount - COLLAPSE_TAIL).join('\n') : '';
+
   const handleCopy = useCallback(() => {
     void navigator.clipboard.writeText(textRef.current);
     setCopied(true);
     setTimeout(() => setCopied(false), 1400);
   }, []);
 
+  // Shared markdown renderer — used for both full and split views so the
+  // pipeline (REMARK_PLUGINS + ANSWER_MARKDOWN) is always identical.
+  const renderMarkdown = (src: string, withCaret = false) => (
+    <div className="prose-vellum vlm-md-root text-[13.5px] leading-[1.6] text-text-primary">
+      {/* Always render through ReactMarkdown — including mid-stream — so
+         bold / inline code / lists / fenced blocks visually settle the
+         moment their markers appear, instead of waiting for the closing
+         token. The agent-event coalescer in App.tsx already caps the
+         delta firing rate at ~60Hz, and our `components` map + remark
+         plugin list are module-level constants so react-markdown sees
+         identical refs on every render and short-circuits work where
+         it can. Code-block Shiki highlighting is itself async, so it
+         naturally settles only when the streamed code stops changing. */}
+      <ReactMarkdown
+        remarkPlugins={REMARK_PLUGINS}
+        components={ANSWER_MARKDOWN}
+      >
+        {src}
+      </ReactMarkdown>
+      {withCaret && <span className="vlm-caret" />}
+    </div>
+  );
+
   return (
     <div className="group relative">
-      <div className="prose-vellum vlm-md-root text-[13.5px] leading-[1.6] text-text-primary">
-        {/* Always render through ReactMarkdown — including mid-stream — so
-           bold / inline code / lists / fenced blocks visually settle the
-           moment their markers appear, instead of waiting for the closing
-           token. The agent-event coalescer in App.tsx already caps the
-           delta firing rate at ~60Hz, and our `components` map + remark
-           plugin list are module-level constants so react-markdown sees
-           identical refs on every render and short-circuits work where
-           it can. Code-block Shiki highlighting is itself async, so it
-           naturally settles only when the streamed code stops changing. */}
-        <ReactMarkdown
-          remarkPlugins={REMARK_PLUGINS}
-          components={ANSWER_MARKDOWN}
-        >
-          {display}
-        </ReactMarkdown>
-        {streaming && <span className="vlm-caret" />}
-      </div>
+      {isLong && !expanded ? (
+        // ── Collapsed view ──────────────────────────────────────────────
+        <>
+          {renderMarkdown(headText)}
+          {/* Fold indicator row */}
+          <div
+            className="vlm-assistant-collapse-fold"
+            style={FOLD_ROW_STYLE}
+            role="button"
+            tabIndex={0}
+            aria-label={`Show ${middleLineCount} hidden lines`}
+            onClick={() => setExpanded(true)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(true); } }}
+          >
+            <span className="vlm-assistant-collapse-fold__count" style={FOLD_COUNT_STYLE}>
+              &hellip;&nbsp;{middleLineCount} line{middleLineCount !== 1 ? 's' : ''} hidden
+            </span>
+            <button
+              type="button"
+              className="vlm-assistant-collapse-fold__action"
+              style={FOLD_ACTION_STYLE}
+              onClick={(e) => { e.stopPropagation(); setExpanded(true); }}
+              tabIndex={-1}
+            >
+              Show full response
+            </button>
+          </div>
+          {renderMarkdown(tailText)}
+        </>
+      ) : (
+        // ── Full (or streaming) view ────────────────────────────────────
+        <>
+          {renderMarkdown(display, streaming)}
+          {/* Collapse trigger — only after expansion of a long turn */}
+          {isLong && expanded && (
+            <button
+              type="button"
+              className="vlm-assistant-collapse-trigger"
+              style={COLLAPSE_TRIGGER_STYLE}
+              onClick={() => setExpanded(false)}
+            >
+              Collapse
+            </button>
+          )}
+        </>
+      )}
       <button
         type="button"
         onClick={handleCopy}

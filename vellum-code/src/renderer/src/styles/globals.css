@@ -3280,6 +3280,20 @@ select.vlm-settings-input {
 }
 
 /* =========================================================
+   Restored-draft hint — ephemeral one-liner above textarea
+   ========================================================= */
+
+.vlm-restored-draft-hint {
+  border-bottom: 1px solid var(--vlm-soft-border);
+  animation: vlm-hint-fade-in 0.2s ease;
+}
+
+@keyframes vlm-hint-fade-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* =========================================================
    Attachment strip — above the composer textarea
    ========================================================= */
 
@@ -3826,6 +3840,79 @@ select.vlm-settings-input {
     animation: none;
     opacity: 1;
   }
+}
+
+/* ── Hub welcome — project intro card (DNA-driven) ──────────────────── */
+/* Mounted above ConnectorCards on the welcome state. Hidden until DNA
+   scan resolves. Mono pills for detected stack + clickable starter
+   prompts that fill the chat input. */
+
+.vlm-hub-intro-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 720px;
+  margin: 8px auto 4px auto;
+  padding: 12px 14px;
+  background: var(--vlm-soft-bg);
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 10px;
+}
+
+.vlm-hub-intro-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.vlm-hub-intro-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+
+.vlm-hub-intro-pill-sep {
+  margin: 0 2px;
+  color: var(--text-muted);
+}
+
+.vlm-hub-intro-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vlm-hub-intro-suggestion {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.vlm-hub-intro-suggestion:hover {
+  border-color: var(--vlm-soft-border-hover);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--text-primary);
 }
 
 /* === Skills tab ==================================================
@@ -5068,6 +5155,73 @@ select.vlm-settings-input {
 .vlm-rewind-confirm-ok:not(:disabled):hover {
   background: rgba(245, 166, 35, 0.2);
   border-color: rgba(245, 166, 35, 0.5);
+}
+
+/* ── Inline fork confirm overlay ────────────────────────────────── */
+/* Mirrors the rewind-confirm pattern; accent is the text-secondary
+   monokrom tone rather than amber — forking is non-destructive. */
+.vlm-fork-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  animation: vlm-tt-fade-in 120ms var(--ease-out-soft) forwards;
+}
+
+.vlm-fork-confirm-text {
+  font-family: 'Geist Mono Variable', monospace;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.vlm-fork-confirm-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.vlm-fork-confirm-cancel,
+.vlm-fork-confirm-ok {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 5px;
+  font-family: 'Geist Variable', sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 100ms, border-color 100ms, color 100ms;
+}
+.vlm-fork-confirm-cancel:disabled,
+.vlm-fork-confirm-ok:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.vlm-fork-confirm-cancel {
+  background: transparent;
+  border: 1px solid var(--border-default);
+  color: var(--text-tertiary);
+}
+.vlm-fork-confirm-cancel:not(:disabled):hover {
+  background: var(--bg-overlay);
+  color: var(--text-primary);
+}
+
+.vlm-fork-confirm-ok {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--text-primary);
+}
+.vlm-fork-confirm-ok:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 /* ── Rewind toast (double-Esc) ───────────────────────────────────── */
@@ -7028,12 +7182,103 @@ select.vlm-settings-input {
   background: var(--bg-elevated);
 }
 
+/* Regenerate — ghost secondary, same shape as Edit */
+.vlm-plan-btn-regen {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border-faint);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: 'Geist Variable', sans-serif;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    color 120ms var(--ease-out-soft),
+    border-color 120ms var(--ease-out-soft),
+    background 120ms var(--ease-out-soft);
+}
+.vlm-plan-btn-regen:hover,
+.vlm-plan-btn-regen[aria-pressed="true"] {
+  color: var(--text-secondary);
+  border-color: var(--border-default);
+  background: var(--bg-elevated);
+}
+
 /* Approve — push Reject/Edit left, CTA pins right */
 .vlm-plan-btn-approve {
   margin-left: auto;
   height: 30px;
   font-size: 12px;
   padding: 0 14px;
+}
+
+/* ── Regenerate feedback pane ────────────────────────────────────── */
+.vlm-plan-regen-pane {
+  border-top: 1px solid var(--border-faint);
+  padding: 10px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vlm-plan-regen-textarea {
+  width: 100%;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: 5px;
+  color: var(--text-primary);
+  font-family: 'Geist Variable', sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 7px 10px;
+  resize: none;
+  outline: none;
+  transition: border-color 120ms var(--ease-out-soft);
+}
+.vlm-plan-regen-textarea::placeholder {
+  color: var(--text-muted);
+}
+.vlm-plan-regen-textarea:focus {
+  border-color: var(--border-strong);
+}
+
+/* ── KbdHint badge cluster ───────────────────────────────────────── */
+.vlm-plan-kbd-hints {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 6px;
+}
+
+.vlm-plan-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.vlm-plan-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--border-faint);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.vlm-plan-kbd-label {
+  color: var(--text-muted);
+  font-family: 'Geist Variable', sans-serif;
+  font-size: 10px;
 }
 
 /* ================================================================
@@ -7410,6 +7655,56 @@ select.vlm-settings-input {
 /* Word-wrap chip sits 28px to the left of the minimap chip */
 .vlm-editor-wrap-chip {
   right: 40px;
+}
+
+/* ── Diagnostics status pill — bottom-left of the editor area ───── */
+/* Shown when Monaco has ≥1 error/warning marker for the open file.  */
+.vlm-editor-diag-pill {
+  position: absolute;
+  bottom: 20px;
+  left: 12px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border-faint);
+  background: var(--bg-surface);
+  font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  pointer-events: all;
+  transition:
+    border-color 100ms var(--ease-out-soft),
+    color 100ms var(--ease-out-soft),
+    background 100ms var(--ease-out-soft);
+}
+.vlm-editor-diag-pill:hover {
+  border-color: var(--border-default);
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+}
+.vlm-editor-diag-pill.has-errors {
+  border-color: rgba(239, 68, 68, 0.25);
+  color: rgba(252, 165, 165, 0.85);
+}
+.vlm-editor-diag-pill.has-errors:hover {
+  border-color: rgba(239, 68, 68, 0.5);
+  color: rgb(252, 165, 165);
+  background: rgba(239, 68, 68, 0.07);
+}
+.vlm-editor-diag-pill__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
 }
 
 /* ── Keyboard shortcut reference table ───────────────────────────── */
@@ -9783,6 +10078,48 @@ select.vlm-settings-input {
   color: var(--danger);
 }
 
+/* ── verify-fix button ──────────────────────────────────────────────────── */
+
+.vlm-verify-fix-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.7);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.vlm-verify-fix-btn:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.vlm-verify-fix-btn:active {
+  transform: translateY(1px);
+}
+
+.vlm-verify-fix-path {
+  opacity: 0.45;
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
 @keyframes vlm-spin {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
@@ -10017,5 +10354,901 @@ select.vlm-settings-input {
 .vlm-hub-dna-cta:disabled {
   opacity: 0.55;
   cursor: progress;
+}
+
+/* === Streaming tok/s rate chip in the status bar ===============
+   Lives in the right slot of .vlm-chat-status-bar, before the
+   cumulative token tally. Geist Mono, tabular-nums, muted but
+   slightly brighter than the tally to read as a live signal.
+   ================================================================ */
+.vlm-chat-status-tok-rate {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* === Jump-to-latest pill ========================================
+   Floats at the bottom-right of ChatTimeline's outer container
+   (absolute, so it doesn't consume layout space). Appears only
+   when userPinned && streaming. Translucent charcoal surface +
+   backdrop-blur + hairline border — consistent with Vellum
+   monokrom surface language.
+   ================================================================ */
+.vlm-jump-pill {
+  position: absolute;
+  bottom: 24px;
+  right: 20px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border-default);
+  background: rgba(22, 22, 22, 0.82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: -0.008em;
+  color: var(--text-secondary);
+  cursor: pointer;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+  transition:
+    border-color 120ms var(--ease-out-soft),
+    color 120ms var(--ease-out-soft),
+    background 120ms var(--ease-out-soft);
+  animation: vlm-jump-pill-enter 180ms var(--ease-spring) both;
+}
+.vlm-jump-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  background: rgba(30, 30, 30, 0.92);
+}
+.vlm-jump-pill:active {
+  transform: translateY(1px);
+}
+
+@keyframes vlm-jump-pill-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vlm-jump-pill {
+    animation: none;
+  }
+}
+
+/* === Session cost pill in the status bar ======================
+   Sibling of .vlm-chat-status-tok-rate. Renders today's token
+   total + estimated $ cost. Subtle pill, only visible when
+   today.total > 0 (component-side gate).
+   ================================================================ */
+.vlm-chat-status-cost-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  margin-left: 8px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  cursor: help;
+  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft);
+}
+.vlm-chat-status-cost-pill:hover {
+  color: var(--text-secondary);
+  border-color: var(--border-soft, var(--border-faint));
+}
+
+/* === Inline before/after diff in tool result cards =============
+   Toggle button + scrollable diff block rendered inside
+   ToolCallCard for write_to_file / replace_in_file / multi_edit_file.
+   ================================================================ */
+.vlm-tool-diff-wrapper {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vlm-tool-diff-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft), background 120ms var(--ease-out-soft);
+}
+.vlm-tool-diff-toggle:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.02);
+}
+.vlm-tool-diff-block {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px 0;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--border-faint);
+  border-radius: 6px;
+  white-space: pre;
+  tab-size: 2;
+}
+.vlm-tool-diff-line-add,
+.vlm-tool-diff-line-del,
+.vlm-tool-diff-line-context,
+.vlm-tool-diff-line-sep {
+  display: block;
+  padding: 0 10px;
+  color: var(--text-secondary);
+  border-left: 2px solid transparent;
+}
+.vlm-tool-diff-line-add {
+  background: rgba(64, 192, 96, 0.10);
+  border-left-color: rgba(64, 192, 96, 0.55);
+  color: #d6f0dc;
+}
+.vlm-tool-diff-line-del {
+  background: rgba(255, 80, 80, 0.10);
+  border-left-color: rgba(255, 80, 80, 0.55);
+  color: #f5d4d4;
+}
+.vlm-tool-diff-line-context {
+  color: rgba(255, 255, 255, 0.45);
+}
+.vlm-tool-diff-line-sep {
+  color: var(--text-muted);
+  text-align: center;
+  padding: 1px 0;
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.01);
+}
+
+/* === Keyboard shortcut + slash command overlay (Ctrl+/) =========
+   Centered modal listing app keybindings, command keybindings,
+   and registered slash commands. Mounted at the renderer root,
+   toggled by Ctrl+/ keybinding.
+   ================================================================ */
+.vlm-shortcut-overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1500;
+  animation: vlm-shortcut-overlay-fade 140ms var(--ease-out-soft);
+}
+.vlm-shortcut-overlay-panel {
+  position: relative;
+  width: min(92vw, 640px);
+  max-height: 80vh;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: 10px;
+  box-shadow: 0 16px 56px rgba(0, 0, 0, 0.6);
+  padding: 20px 22px 24px;
+  font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  color: var(--text-primary);
+  animation: vlm-shortcut-overlay-rise 180ms var(--ease-spring);
+}
+.vlm-shortcut-overlay-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft);
+}
+.vlm-shortcut-overlay-close:hover {
+  color: var(--text-primary);
+  border-color: var(--border-faint);
+}
+.vlm-shortcut-overlay-section + .vlm-shortcut-overlay-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-faint);
+}
+.vlm-shortcut-overlay-section-title {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 0 0 10px;
+}
+.vlm-shortcut-overlay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 5px 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.vlm-shortcut-overlay-row:hover {
+  color: var(--text-primary);
+}
+.vlm-shortcut-overlay-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.vlm-shortcut-overlay-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 1px 6px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-faint);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  line-height: 1.4;
+}
+
+@keyframes vlm-shortcut-overlay-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes vlm-shortcut-overlay-rise {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vlm-shortcut-overlay-backdrop,
+  .vlm-shortcut-overlay-panel {
+    animation: none;
+  }
+}
+
+/* === MCP server status pill ====================================
+   Sibling of cost / tok-rate pills inside .vlm-chat-status-right.
+   Dot color reflects fleet state: ok | warn | err | idle.
+   ================================================================ */
+.vlm-chat-status-mcp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  margin-left: 8px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    color 120ms var(--ease-out-soft),
+    border-color 120ms var(--ease-out-soft),
+    background 120ms var(--ease-out-soft);
+}
+.vlm-chat-status-mcp-pill:hover {
+  color: var(--text-secondary);
+  border-color: var(--border-soft, var(--border-faint));
+  background: rgba(255, 255, 255, 0.04);
+}
+.vlm-chat-status-mcp-pill__dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  flex-shrink: 0;
+}
+.vlm-chat-status-mcp-pill--ok   .vlm-chat-status-mcp-pill__dot { color: rgba(76, 200, 110, 0.85); }
+.vlm-chat-status-mcp-pill--warn .vlm-chat-status-mcp-pill__dot { color: rgba(232, 180, 76, 0.85); }
+.vlm-chat-status-mcp-pill--err  .vlm-chat-status-mcp-pill__dot { color: rgba(232, 96, 96, 0.85); }
+.vlm-chat-status-mcp-pill--idle .vlm-chat-status-mcp-pill__dot { color: rgba(255, 255, 255, 0.20); box-shadow: none; }
+
+/* === Snapshot marker beside user messages =======================
+   Composes with .vlm-user-action-btn (already styled). Adds the
+   inline confirm overlay shown after clicking the marker.
+   ================================================================ */
+.vlm-snapshot-marker-btn {
+  /* Inherits vlm-user-action-btn — no extra styling needed today,
+     reserved class name for future variations (badge dot, etc). */
+}
+
+.vlm-snapshot-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  animation: vlm-tt-fade-in 120ms var(--ease-out-soft) forwards;
+}
+.vlm-snapshot-confirm-text {
+  font-family: 'Geist Mono Variable', monospace;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+  margin: 0;
+}
+.vlm-snapshot-confirm-actions {
+  display: flex;
+  gap: 6px;
+}
+.vlm-snapshot-confirm-no,
+.vlm-snapshot-confirm-yes {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 5px;
+  font-family: 'Geist Variable', sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 100ms, border-color 100ms, color 100ms;
+}
+.vlm-snapshot-confirm-no:disabled,
+.vlm-snapshot-confirm-yes:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.vlm-snapshot-confirm-no {
+  background: transparent;
+  border: 1px solid var(--border-default);
+  color: var(--text-tertiary);
+}
+.vlm-snapshot-confirm-no:not(:disabled):hover {
+  background: var(--bg-overlay);
+  color: var(--text-primary);
+}
+.vlm-snapshot-confirm-yes {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--text-primary);
+}
+.vlm-snapshot-confirm-yes:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+/* === Conversation search overlay (Ctrl+Shift+F) ================
+   Cross-session full-text search. Mounted at App root.
+   Panel layout: header (input + close) → results list → footer keys.
+   ================================================================ */
+.vlm-conv-search-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  z-index: 1500;
+  animation: vlm-conv-search-fade 140ms var(--ease-out-soft);
+}
+.vlm-conv-search-panel {
+  position: relative;
+  width: min(92vw, 720px);
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: 10px;
+  box-shadow: 0 16px 56px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  animation: vlm-conv-search-rise 180ms var(--ease-spring);
+}
+.vlm-conv-search-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-faint);
+}
+.vlm-conv-search-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.vlm-conv-search-input::placeholder {
+  color: var(--text-muted);
+}
+.vlm-conv-search-close {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft);
+}
+.vlm-conv-search-close:hover {
+  color: var(--text-primary);
+  border-color: var(--border-faint);
+}
+.vlm-conv-search-results {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.vlm-conv-search-result-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 16px;
+  cursor: pointer;
+  border-left: 2px solid transparent;
+  transition: background 100ms, border-color 100ms;
+}
+.vlm-conv-search-result-row:hover,
+.vlm-conv-search-result-row[data-active='true'] {
+  background: rgba(255, 255, 255, 0.04);
+  border-left-color: rgba(255, 255, 255, 0.55);
+}
+.vlm-conv-search-session-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.vlm-conv-search-turn-badge {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  border: 1px solid var(--border-faint);
+}
+.vlm-conv-search-snippet {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vlm-conv-search-snippet mark {
+  background: rgba(255, 230, 110, 0.20);
+  color: rgba(255, 240, 200, 0.95);
+  border-radius: 2px;
+  padding: 0 1px;
+  font-weight: 600;
+}
+.vlm-conv-search-empty,
+.vlm-conv-search-searching {
+  padding: 28px 16px;
+  text-align: center;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+.vlm-conv-search-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border-faint);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+.vlm-conv-search-footer-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.vlm-conv-search-footer-keys .vlm-shortcut-overlay-kbd {
+  font-size: 9.5px;
+  min-width: 16px;
+  padding: 0 5px;
+}
+
+@keyframes vlm-conv-search-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes vlm-conv-search-rise {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vlm-conv-search-backdrop,
+  .vlm-conv-search-panel {
+    animation: none;
+  }
+}
+
+/* === Re-run execute_command output ==============================
+   Button + appended output blocks under an execute_command tool
+   card. Each rerun appends a new block; runs accumulate.
+   ================================================================ */
+.vlm-tool-rerun-root {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vlm-tool-rerun-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    color 120ms var(--ease-out-soft),
+    border-color 120ms var(--ease-out-soft),
+    background 120ms var(--ease-out-soft);
+}
+.vlm-tool-rerun-btn:not(:disabled):hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.02);
+}
+.vlm-tool-rerun-btn:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.vlm-tool-rerun-btn-spinner {
+  animation: vlm-spin 800ms linear infinite;
+}
+@keyframes vlm-spin {
+  to { transform: rotate(360deg); }
+}
+.vlm-tool-rerun-output {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--border-faint);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+.vlm-tool-rerun-output-header {
+  padding: 5px 10px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.02);
+  border-bottom: 1px solid var(--border-faint);
+}
+.vlm-tool-rerun-output-body {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 240px;
+  overflow: auto;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* === Long assistant response auto-collapse =====================
+   Fold indicator shown between head/tail line halves; collapse
+   button appears below the expanded text.
+   ================================================================ */
+.vlm-assistant-collapse-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 10px 0;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border-top: 1px solid var(--border-faint);
+  border-bottom: 1px solid var(--border-faint);
+  cursor: pointer;
+  text-align: left;
+  transition: background 120ms var(--ease-out-soft);
+}
+.vlm-assistant-collapse-fold:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.vlm-assistant-collapse-fold__count {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.vlm-assistant-collapse-fold__action {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  transition: color 120ms var(--ease-out-soft), text-decoration-color 120ms var(--ease-out-soft);
+}
+.vlm-assistant-collapse-fold:hover .vlm-assistant-collapse-fold__action {
+  color: var(--text-primary);
+  text-decoration-color: var(--text-primary);
+}
+.vlm-assistant-collapse-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 3px 9px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft);
+}
+.vlm-assistant-collapse-trigger:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+/* === Live elapsed timer on running tool calls ==================
+   Tiny mono badge after the spinner in vlm-tool-event-header.
+   Only renders after the first second; ticks every 1s.
+   ================================================================ */
+.vlm-tool-elapsed {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 0 5px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-tertiary);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-faint);
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+/* === Chat mode indicator pill ==================================
+   Top-left of ChatTimeline next to ConversationStatusBar.
+   Colored dot encodes the current mode; label uses Geist Mono caps.
+   ================================================================ */
+.vlm-mode-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 8px;
+  margin-right: 8px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.vlm-mode-indicator__dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: 0 0 7px currentColor;
+  flex-shrink: 0;
+  /* backgroundColor set inline per-mode in JSX */
+}
+.vlm-mode-indicator__label {
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+}
+
+/* === Long tool result auto-collapse ============================
+   Mirrors vlm-assistant-collapse-fold styling. Applied inside
+   ToolResultPreview when the tool name is in COLLAPSIBLE_TOOLS.
+   ================================================================ */
+.vlm-tool-result-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 8px 0;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.02);
+  border-top: 1px solid var(--border-faint);
+  border-bottom: 1px solid var(--border-faint);
+  cursor: pointer;
+  text-align: left;
+  transition: background 120ms var(--ease-out-soft);
+}
+.vlm-tool-result-fold:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.vlm-tool-result-fold__count {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.vlm-tool-result-fold__action {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  transition: color 120ms var(--ease-out-soft), text-decoration-color 120ms var(--ease-out-soft);
+}
+.vlm-tool-result-fold:hover .vlm-tool-result-fold__action {
+  color: var(--text-primary);
+  text-decoration-color: var(--text-primary);
+}
+.vlm-tool-result-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 2px 8px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft);
+}
+.vlm-tool-result-trigger:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+/* === Diff approval queue badge =================================
+   Sibling of cost / MCP pill inside .vlm-chat-status-right.
+   Only renders when count > 0; subtle pulse to attract attention.
+   ================================================================ */
+.vlm-chat-status-diff-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  margin-left: 8px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    color 120ms var(--ease-out-soft),
+    border-color 120ms var(--ease-out-soft),
+    background 120ms var(--ease-out-soft);
+}
+.vlm-chat-status-diff-badge:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.06);
+}
+.vlm-chat-status-diff-badge--has-pending {
+  color: rgba(255, 220, 160, 0.92);
+  border-color: rgba(255, 200, 120, 0.30);
+  background: rgba(255, 200, 120, 0.06);
+  animation: vlm-diff-badge-pulse 2400ms var(--ease-out-soft) infinite;
+}
+.vlm-chat-status-diff-badge--has-pending:hover {
+  color: rgba(255, 235, 200, 1);
+  border-color: rgba(255, 215, 140, 0.55);
+  background: rgba(255, 200, 120, 0.12);
+}
+.vlm-chat-status-diff-badge__count {
+  font-weight: 600;
+}
+
+@keyframes vlm-diff-badge-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 200, 120, 0); }
+  50%      { box-shadow: 0 0 0 3px rgba(255, 200, 120, 0.10); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vlm-chat-status-diff-badge--has-pending {
+    animation: none;
+  }
 }
 

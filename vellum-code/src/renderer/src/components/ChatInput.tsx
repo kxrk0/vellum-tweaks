@@ -1,7 +1,9 @@
 import { useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
 import { ArrowUp, Square, Mic, Plus, Image, FileText, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { useChat } from '@/stores/chat';
+import { useChat, draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
+import { useChatSessions } from '@/stores/chat-sessions';
+import { useEditor } from '@/stores/editor';
 import { host } from '@/lib/host';
 import { ModePicker } from './ModePicker';
 import { ModelPicker } from './ModelPicker';
@@ -71,6 +73,76 @@ function isVisionCapable(modelId: string): boolean {
   return VISION_PATTERNS.some((p) => p.test(modelId));
 }
 
+// ── Draft persistence ──────────────────────────────────────────────────────
+
+const DRAFT_MAX_BYTES = 50 * 1024; // 50 KB cap
+
+/**
+ * Debounced localStorage persistence for the draft, scoped to the active
+ * chat session. Returns a boolean indicating whether the draft was restored
+ * from storage on mount (used to show the "Restored unsent draft" hint).
+ */
+function useDraftPersistence(
+  draft: string,
+  setDraft: (s: string) => void,
+  activeChatId: string | null
+): { wasRestored: boolean; truncated: boolean } {
+  const restoredRef = useRef(false);
+  const truncatedRef = useRef(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Track the chatId we loaded a draft from so we don't re-restore after the
+  // user clears it manually.
+  const loadedForRef = useRef<string | null>(undefined as unknown as null);
+
+  // On mount and on chatId change: restore draft from localStorage if the
+  // current draft is empty (don't overwrite in-progress keystrokes).
+  useEffect(() => {
+    const key = draftStorageKey(activeChatId);
+    // Only restore once per chatId change.
+    if (loadedForRef.current === activeChatId) return;
+    loadedForRef.current = activeChatId;
+
+    const stored = lsGet(key);
+    if (stored && stored.length > 0 && draft === '') {
+      restoredRef.current = true;
+      truncatedRef.current = false;
+      setDraft(stored);
+    } else {
+      restoredRef.current = false;
+      truncatedRef.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeChatId]);
+
+  // Debounced write on every draft change.
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      const key = draftStorageKey(activeChatId);
+      if (!draft) {
+        lsRemove(key);
+      } else {
+        // Encode to UTF-8 to get true byte count.
+        const encoded = new TextEncoder().encode(draft);
+        if (encoded.length > DRAFT_MAX_BYTES) {
+          // Decode the first 50 KB (safe slice at char boundary via decode).
+          const slice = encoded.slice(0, DRAFT_MAX_BYTES);
+          const truncated = new TextDecoder().decode(slice);
+          lsSet(key, truncated);
+        } else {
+          lsSet(key, draft);
+        }
+      }
+    }, 500);
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, activeChatId]);
+
+  return { wasRestored: restoredRef.current, truncated: truncatedRef.current };
+}
+
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function formatBytes(n: number): string {
@@ -125,6 +197,7 @@ export function ChatInput() {
   const busy = useChat((s) => s.busy);
   const appendUserTurn = useChat((s) => s.appendUserTurn);
   const model = useChat((s) => s.model);
+  const activeChatId = useChatSessions((s) => s.activeChatId);
   const ref = useRef<HTMLTextAreaElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const slashNavRef = useRef<SlashDropdownNav | null>(null);
@@ -134,8 +207,47 @@ export function ChatInput() {
   const [dragging, setDragging] = useState(false);
   const dragCounterRef = useRef(0);
 
+  // ── Draft persistence (localStorage, debounced 500ms) ─────────────
+  const { wasRestored, truncated } = useDraftPersistence(draft, setDraft, activeChatId);
+  // Show the "Restored unsent draft" hint only while wasRestored is true and
+  // the user hasn't typed a character or dismissed it yet.
+  const [restoredHintVisible, setRestoredHintVisible] = useState(false);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Surface the hint the first time wasRestored flips to true.
+  useEffect(() => {
+    if (wasRestored) {
+      setRestoredHintVisible(true);
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+      hintTimerRef.current = setTimeout(() => setRestoredHintVisible(false), 4000);
+    }
+    return () => {
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wasRestored]);
+
   // ── Diff-as-spec state ────────────────────────────────────────────
   const [diffDetected, setDiffDetected] = useState(false);
+
+  // ── @diff mention state ───────────────────────────────────────────
+  // True while the `git diff HEAD` fetch is in-flight (after @diff detected).
+  const [diffExpanding, setDiffExpanding] = useState(false);
+  const diffExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // ── @open-tabs mention state ──────────────────────────────────────
+  // True while the tab-list expansion is in-flight (debounce settle).
+  const [openTabsExpanding, setOpenTabsExpanding] = useState(false);
+  const openTabsExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // ── @symbol mention state ─────────────────────────────────────────
+  // True while the LSP workspace symbol lookup is in-flight.
+  const [symbolExpanding, setSymbolExpanding] = useState(false);
+  const symbolExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Read open tabs from the editor store — all panes, deduped by path,
+  // skipping virtual tabs (path starts with "virtual:").
+  const editorPanes = useEditor((s) => s.panes);
 
   // ── Voice recording state ─────────────────────────────────────────
   const [isRecording, setIsRecording] = useState(false);
@@ -222,6 +334,176 @@ export function ChatInput() {
   // True when the draft contains a completed `@codebase <query>` token
   // (i.e. `@codebase` followed by at least one non-whitespace character).
   const codebaseActive = /@codebase\s+\S/.test(deferredDraft);
+
+  // ── @diff token expansion ─────────────────────────────────────────
+  // When the draft contains a completed `@diff` token (bare word — not
+  // `@diffusion` etc.), fetch `git diff HEAD` and inline it as a fenced
+  // code block. The 150ms debounce prevents a fetch on every keystroke
+  // while the user is still typing the word.
+  const DIFF_MAX_BYTES = 12 * 1024; // 12 KB hard cap
+  useEffect(() => {
+    const diffPattern = /(^|\s)@diff(\s|$)/;
+    if (!diffPattern.test(deferredDraft)) return;
+    if (diffExpanding) return; // already fetching
+
+    if (diffExpandTimerRef.current) clearTimeout(diffExpandTimerRef.current);
+    diffExpandTimerRef.current = setTimeout(async () => {
+      setDiffExpanding(true);
+      try {
+        const rawDiff = await window.api.git.getDiff();
+        let diffContent: string;
+        if (!rawDiff || rawDiff.trim() === '') {
+          diffContent = '(working tree clean — no diff)';
+        } else {
+          const encoder = new TextEncoder();
+          const bytes = encoder.encode(rawDiff).length;
+          if (bytes > DIFF_MAX_BYTES) {
+            const sliced = encoder.encode(rawDiff).slice(0, DIFF_MAX_BYTES);
+            diffContent = `${new TextDecoder().decode(sliced)}\n... (truncated; ${bytes - DIFF_MAX_BYTES} more chars)`;
+          } else {
+            diffContent = rawDiff;
+          }
+        }
+        const replacement = `\`\`\`\ndiff\n${diffContent}\n\`\`\``;
+        // Preserve any leading/trailing whitespace around the token.
+        const next = deferredDraft.replace(/(^|\s)@diff(\s|$)/, (_match, pre, post) => `${pre}${replacement}${post}`);
+        setDraft(next);
+      } catch (err) {
+        flashError(`@diff failed: ${err instanceof Error ? err.message : String(err)}`);
+        // Leave the @diff token in place so the user can see what went wrong.
+      } finally {
+        setDiffExpanding(false);
+      }
+    }, 150);
+
+    return () => {
+      if (diffExpandTimerRef.current) clearTimeout(diffExpandTimerRef.current);
+    };
+    // diffExpanding is intentionally omitted — it's an in-flight guard, not
+    // a reactive trigger. Only deferredDraft drives re-runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredDraft]);
+
+  // ── @open-tabs token expansion ────────────────────────────────────
+  // When the draft contains a bare `@open-tabs` token, collect all open
+  // editor tab paths (workspace-relative, POSIX) across every pane and
+  // inline them as a markdown bullet list. The 150ms debounce matches
+  // the @diff pattern — fast typing won't fire until the user pauses.
+  const OPEN_TABS_MAX = 20;
+  useEffect(() => {
+    const openTabsPattern = /(^|\s)@open-tabs(\s|$)/;
+    if (!openTabsPattern.test(deferredDraft)) return;
+    if (openTabsExpanding) return; // already settling
+
+    if (openTabsExpandTimerRef.current) clearTimeout(openTabsExpandTimerRef.current);
+    openTabsExpandTimerRef.current = setTimeout(() => {
+      setOpenTabsExpanding(true);
+
+      // Collect unique, non-virtual tab paths across all panes.
+      const seen = new Set<string>();
+      const paths: string[] = [];
+      for (const pane of editorPanes) {
+        for (const tab of pane.tabs) {
+          if (tab.kind === 'virtual') continue;
+          if (!seen.has(tab.path)) {
+            seen.add(tab.path);
+            paths.push(tab.path);
+          }
+        }
+      }
+
+      let replacement: string;
+      if (paths.length === 0) {
+        replacement = '(no editor tabs open)';
+      } else {
+        const capped = paths.slice(0, OPEN_TABS_MAX);
+        const overflow = paths.length - OPEN_TABS_MAX;
+        const bullets = capped.map((p) => `- \`${p}\``).join('\n');
+        const trailer = overflow > 0 ? `\n- ...and ${overflow} more` : '';
+        replacement = `Open editor tabs:\n${bullets}${trailer}`;
+      }
+
+      const next = deferredDraft.replace(
+        /(^|\s)@open-tabs(\s|$)/,
+        (_match, pre, post) => `${pre}${replacement}${post}`
+      );
+      setDraft(next);
+      setOpenTabsExpanding(false);
+    }, 150);
+
+    return () => {
+      if (openTabsExpandTimerRef.current) clearTimeout(openTabsExpandTimerRef.current);
+    };
+    // openTabsExpanding is intentionally omitted — in-flight guard, not a
+    // reactive trigger. editorPanes and deferredDraft drive re-runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredDraft, editorPanes]);
+
+  // ── @symbol token expansion ───────────────────────────────────────
+  // When the draft contains a completed `@symbol <name>` token (name is
+  // at least one non-whitespace character), call LSP workspaceSymbol and
+  // replace the token with the top-3 results as a markdown block.
+  // 200ms debounce — matches the spec requirement and avoids triggering
+  // mid-word while the user is still typing the symbol name.
+  //
+  // tsserver kind strings (already human-readable — no numeric mapping needed):
+  // "function" | "class" | "method" | "var" | "const" | "interface" |
+  // "enum" | "type" | "module" | "alias" | "let" | "parameter" | …
+  // We capitalise the first letter for display polish.
+  useEffect(() => {
+    const symbolPattern = /(^|\s)@symbol\s+([^\s]+)(\s|$)/;
+    const match = symbolPattern.exec(deferredDraft);
+    if (!match) return;
+    if (symbolExpanding) return; // already in-flight
+
+    const symbolName = match[2]!;
+
+    if (symbolExpandTimerRef.current) clearTimeout(symbolExpandTimerRef.current);
+    symbolExpandTimerRef.current = setTimeout(async () => {
+      setSymbolExpanding(true);
+      try {
+        const results = await window.api.lsp.workspaceSymbol(symbolName);
+        if (!results || results.length === 0) {
+          flashError(`No symbol named "${symbolName}"`);
+          // Leave the token in place — user can correct the name.
+          return;
+        }
+
+        const top = results.slice(0, 3);
+        const lines = top.map((sym) => {
+          const kindDisplay = sym.kind
+            ? sym.kind.charAt(0).toUpperCase() + sym.kind.slice(1)
+            : 'Symbol';
+          // path is absolute; show just the last two segments for readability.
+          const displayPath = sym.path.replace(/\\/g, '/').split('/').slice(-2).join('/');
+          return `- \`${displayPath}:${sym.line}\` — ${kindDisplay} \`${sym.name}\``;
+        });
+
+        const header = top.length === 1
+          ? `Symbol \`${top[0]!.name}\` (${top[0]!.kind ?? 'symbol'}):`
+          : `Symbol \`${symbolName}\` — top ${top.length} matches:`;
+
+        const replacement = `${header}\n${lines.join('\n')}`;
+
+        const next = deferredDraft.replace(
+          /(^|\s)@symbol\s+([^\s]+)(\s|$)/,
+          (_m, pre, _name, post) => `${pre}${replacement}${post}`
+        );
+        setDraft(next);
+      } catch (err) {
+        flashError(`@symbol failed: ${err instanceof Error ? err.message : String(err)}`);
+        // Leave the token — user can retry.
+      } finally {
+        setSymbolExpanding(false);
+      }
+    }, 200);
+
+    return () => {
+      if (symbolExpandTimerRef.current) clearTimeout(symbolExpandTimerRef.current);
+    };
+    // symbolExpanding is an in-flight guard, not a reactive trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredDraft]);
 
   // Auto-grow up to ~14 lines (280px). The "auto" + scrollHeight pattern
   // forces a synchronous layout in the keystroke event handler — the single
@@ -544,6 +826,8 @@ export function ChatInput() {
       host.send({ type: 'send-rich-message', blocks });
     }
 
+    // Clear the persisted draft now that the message has been dispatched.
+    lsRemove(draftStorageKey(activeChatId));
     setDraft('');
     setAttachments([]);
   };
@@ -720,6 +1004,57 @@ export function ChatInput() {
               </div>
             )}
 
+            {/* @diff expanding badge — shown while git diff is in-flight */}
+            {diffExpanding && (
+              <div
+                className="flex items-center gap-1.5 px-[18px] py-2"
+                style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
+              >
+                <span
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
+                >
+                  <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden className="animate-spin">
+                    <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" strokeDasharray="28" strokeDashoffset="10" strokeLinecap="round" />
+                  </svg>
+                  Fetching git diff…
+                </span>
+              </div>
+            )}
+
+            {/* @open-tabs expanding badge — shown during the 150ms debounce settle */}
+            {openTabsExpanding && (
+              <div
+                className="flex items-center gap-1.5 px-[18px] py-2"
+                style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
+              >
+                <span
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
+                >
+                  <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden className="animate-spin">
+                    <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" strokeDasharray="28" strokeDashoffset="10" strokeLinecap="round" />
+                  </svg>
+                  Expanding open tabs…
+                </span>
+              </div>
+            )}
+
+            {/* @symbol expanding badge — shown while LSP workspace symbol lookup is in-flight */}
+            {symbolExpanding && (
+              <div
+                className="flex items-center gap-1.5 px-[18px] py-2"
+                style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
+              >
+                <span
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
+                >
+                  <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden className="animate-spin">
+                    <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" strokeDasharray="28" strokeDashoffset="10" strokeLinecap="round" />
+                  </svg>
+                  Looking up symbol…
+                </span>
+              </div>
+            )}
+
             {/* Diff-as-spec chip */}
             {diffDetected && (
               <div
@@ -773,6 +1108,23 @@ export function ChatInput() {
               </div>
             )}
 
+            {/* Restored-draft hint — shown for 4s after mount-restore */}
+            {restoredHintVisible && (
+              <div className="vlm-restored-draft-hint flex items-center justify-between px-[18px] py-1.5">
+                <span className="text-[11px] text-text-muted">
+                  {truncated ? 'Restored truncated draft' : 'Restored unsent draft'}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Dismiss restored draft hint"
+                  onClick={() => setRestoredHintVisible(false)}
+                  className="ml-2 shrink-0 text-text-muted transition-colors hover:text-text-secondary"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+
             {/* Composer textarea */}
             <textarea
               ref={ref}
@@ -786,6 +1138,8 @@ export function ChatInput() {
                 // letting React paint the keystroke first and run the side
                 // effects in idle time.
                 setDraft(value);
+                // Dismiss the "Restored draft" hint on first new keystroke.
+                if (restoredHintVisible) setRestoredHintVisible(false);
               }}
               onKeyDown={onKey}
               onPaste={onPaste}

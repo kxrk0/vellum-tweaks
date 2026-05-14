@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   ChevronRight,
   Loader2,
@@ -12,14 +12,96 @@ import {
   TerminalSquare,
   HelpCircle,
   Flag,
+  Wrench,
+  RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
+import { host } from '@/lib/host';
 import { StreamingFilePreview } from './StreamingFilePreview';
-import { parseDiffPreview, countDiff } from './chat/diff-preview';
+import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview';
 import { AskFollowupCard } from './AskFollowupCard';
 import { AttemptCompletionCard } from './AttemptCompletionCard';
+import type { VerifyStage } from '@shared/types';
+
+// ── verify-fix marker parsing ─────────────────────────────────────────────────
+//
+// The file-ops tools (write_to_file / replace_in_file / multi_edit_file) append
+// this HTML comment to the tool result when post-write typecheck/lint finds
+// failures. We parse it here, strip it from the displayed text, and render a
+// "Fix these errors" button below the result.
+//
+// Marker format (must match autoVerifyAfterWrite in file-ops.ts):
+//   <!--vlm:verify-fix\n{JSON}\n-->
+// where JSON is: { path: string; failures: { stage: VerifyStage; errorCount?: number }[] }
+
+interface VerifyFixData {
+  path: string;
+  failures: Array<{ stage: VerifyStage; errorCount: number | undefined }>;
+}
+
+function parseVerifyFixMarker(result: string): { display: string; fix: VerifyFixData | null } {
+  const markerRe = /\n\n<!--vlm:verify-fix\n([\s\S]*?)\n-->/;
+  const match = markerRe.exec(result);
+  if (!match) return { display: result, fix: null };
+  try {
+    const fix = JSON.parse(match[1] ?? '') as VerifyFixData;
+    if (!fix.path || !Array.isArray(fix.failures)) return { display: result, fix: null };
+    const display = result.slice(0, match.index);
+    return { display, fix };
+  } catch {
+    return { display: result, fix: null };
+  }
+}
+
+function buildFixPrompt(fix: VerifyFixData): string {
+  const lines = fix.failures.map((f) => {
+    const count = f.errorCount != null ? ` (${f.errorCount} error${f.errorCount !== 1 ? 's' : ''})` : '';
+    return `- ${f.stage}${count}`;
+  });
+  return (
+    `The verify run after my last edit to \`${fix.path}\` reported failures:\n\n` +
+    lines.join('\n') +
+    `\n\nRead the file, run \`run_tsc\` to see specifics, then fix the errors.`
+  );
+}
+
+// ── ToolElapsed ───────────────────────────────────────────────────────────────
+//
+// Tiny ticking badge that shows elapsed time while a tool is in-flight.
+// Appears only after the tool has been running for ≥ 1 second so fast tools
+// never flash a "0s" badge. Formats as "Xs" under a minute, "Ym Zs" above.
+// The component is self-contained: it reads wall-clock on mount and ticks
+// via a 1 s interval. Clears the interval on unmount.
+//
+// `startedAt` should be `tool.createdAt` (ms epoch). When absent (history
+// replay), the ref fallback records `Date.now()` at mount time so the timer
+// still ticks correctly — it just starts from 0 rather than the real origin.
+
+interface ToolElapsedProps {
+  startedAt: number | undefined;
+}
+
+function ToolElapsed({ startedAt }: ToolElapsedProps) {
+  const mountRef = useRef(Date.now());
+  const origin = startedAt ?? mountRef.current;
+  const [elapsed, setElapsed] = useState(() => Date.now() - origin);
+
+  useEffect(() => {
+    const id = setInterval(() => setElapsed(Date.now() - origin), 1000);
+    return () => clearInterval(id);
+  }, [origin]);
+
+  if (elapsed < 1000) return null;
+
+  const totalSecs = Math.floor(elapsed / 1000);
+  const mins = Math.floor(totalSecs / 60);
+  const secs = totalSecs % 60;
+  const label = mins > 0 ? `${mins}m ${secs}s` : `${totalSecs}s`;
+
+  return <span className="vlm-tool-elapsed">{label}</span>;
+}
 
 const TOOL_ICONS: Record<string, typeof FileText> = {
   read_file: FileText,
@@ -60,13 +142,38 @@ export function ToolCallCard({ toolId }: Props) {
   // Parsed file-mutation diff (when this tool is a write/replace). Memoised
   // off `tool` so it only re-derives when a new chunk arrives.
   const fileDiff = useMemo(() => {
-    if (!tool || (tool.name !== 'write_to_file' && tool.name !== 'replace_in_file')) return null;
-    return parseDiffPreview(
-      tool.name,
-      tool.finalInput as Record<string, unknown> | undefined,
-      tool.partialJson
-    );
+    if (!tool) return null;
+    if (tool.name === 'write_to_file' || tool.name === 'replace_in_file') {
+      return parseDiffPreview(
+        tool.name,
+        tool.finalInput as Record<string, unknown> | undefined,
+        tool.partialJson
+      );
+    }
+    if (tool.name === 'multi_edit_file') {
+      const input = tool.finalInput;
+      if (!input) return null;
+      const filePath = typeof input['path'] === 'string' ? input['path'] : '';
+      const edits = Array.isArray(input['edits'])
+        ? (input['edits'] as Array<Record<string, unknown>>)
+        : [];
+      if (edits.length === 0) return null;
+      const lines: DiffLine[] = [];
+      edits.forEach((edit, idx) => {
+        if (idx > 0) lines.push({ no: null, kind: 'sep', text: '' });
+        const oldText = typeof edit['old'] === 'string' ? edit['old'] : '';
+        const newText = typeof edit['new'] === 'string' ? edit['new'] : '';
+        oldText.split('\n').forEach((text, i) => lines.push({ no: i + 1, kind: 'del', text }));
+        newText.split('\n').forEach((text, i) => lines.push({ no: i + 1, kind: 'add', text }));
+      });
+      return { filePath, lines };
+    }
+    return null;
   }, [tool]);
+
+  // Per-card diff expansion state — stays local, never lifted to the store.
+  const [diffOpen, setDiffOpen] = useState(false);
+  const toggleDiff = useCallback(() => setDiffOpen((o) => !o), []);
 
   // A file write often streams the whole tool call AND completes the write
   // inside a single React commit, so the "Creating x …" frame would never
@@ -131,7 +238,10 @@ export function ToolCallCard({ toolId }: Props) {
         <Icon className="vlm-tool-event-icon" strokeWidth={1.6} />
         <span className="vlm-tool-event-label">{label}</span>
         {live && (
-          <Loader2 className="vlm-tool-event-spinner" strokeWidth={2} />
+          <>
+            <Loader2 className="vlm-tool-event-spinner" strokeWidth={2} />
+            <ToolElapsed startedAt={tool.createdAt} />
+          </>
         )}
         {showError && !live && (
           <AlertCircle className="vlm-tool-event-error" strokeWidth={2} />
@@ -182,32 +292,333 @@ export function ToolCallCard({ toolId }: Props) {
             </>
           )}
           {tool.result !== undefined && (
-            <div className="vlm-tool-event-result group">
-              {!tool.isError && activeTerminalId && (
-                <button
-                  type="button"
-                  onClick={() => handleSendToTerminal(tool.result!)}
-                  className="vlm-tool-event-result-action"
-                  title="Send result to active terminal"
-                  aria-label="Send to terminal"
-                >
-                  Send to terminal →
-                </button>
-              )}
-              <pre
-                className={cn(
-                  'vlm-tool-event-output',
-                  tool.isError && 'is-error'
-                )}
-              >
-                {tool.result}
-              </pre>
-            </div>
+            <ToolResultPreview
+              toolName={tool.name}
+              result={tool.result}
+              isError={tool.isError}
+              activeTerminalId={activeTerminalId ?? null}
+              onSendToTerminal={handleSendToTerminal}
+            />
           )}
+          {(tool.name === 'execute_command' || tool.name === 'open_terminal') &&
+            tool.result !== undefined &&
+            typeof tool.finalInput?.['command'] === 'string' &&
+            tool.finalInput['command'].length > 0 && (
+              <ExecuteCommandRerunBlock command={tool.finalInput['command'] as string} />
+            )}
             </div>
           </div>
         </div>
       )}
+
+      {/* Inline diff expansion — only for completed file-mutation calls with
+          usable diff content. Rendered outside the disclosure body so the
+          toggle is always visible regardless of whether the user has opened
+          the details panel. */}
+      {fileDiff && fileDiff.lines.length > 0 && !live && (
+        <InlineDiffBlock
+          toolName={tool.name}
+          lines={fileDiff.lines}
+          open={diffOpen}
+          onToggle={toggleDiff}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── InlineDiffBlock ───────────────────────────────────────────────────────────
+//
+// Expandable before/after diff for write_to_file, replace_in_file, and
+// multi_edit_file. Renders below the tool event row, outside the main
+// disclosure body. Toggle state is local (useState) — never lifted to the store.
+//
+// CSS classes for the consumer to style:
+//   vlm-tool-diff-toggle      — the "Show diff" / "Hide diff" button
+//   vlm-tool-diff-block       — the outer container (max-height + overflow-y: auto)
+//   vlm-tool-diff-line-add    — addition line  (green tint bg, white text)
+//   vlm-tool-diff-line-del    — deletion line  (red tint bg, white text)
+//   vlm-tool-diff-line-context — context line  (no tint, dimmer text)
+//   vlm-tool-diff-line-sep    — hunk separator (dimmer, centered ellipsis)
+
+const WRITE_LINE_LIMIT = 200;
+
+interface InlineDiffBlockProps {
+  toolName: string;
+  lines: readonly DiffLine[];
+  open: boolean;
+  onToggle: () => void;
+}
+
+function InlineDiffBlock({ toolName: _toolName, lines, open, onToggle }: InlineDiffBlockProps) {
+  const truncated = lines.length > WRITE_LINE_LIMIT;
+  const visibleLines = truncated ? lines.slice(0, WRITE_LINE_LIMIT) : lines;
+  const hiddenCount = lines.length - visibleLines.length;
+
+  return (
+    <div className="vlm-tool-diff-wrapper">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="vlm-tool-diff-toggle"
+        aria-expanded={open}
+      >
+        {open ? 'Hide diff' : 'Show diff'}
+      </button>
+      {open && (
+        <div className="vlm-tool-diff-block" aria-label="File diff">
+          <pre>
+            {visibleLines.map((line, idx) => {
+              if (line.kind === 'sep') {
+                return (
+                  <div key={idx} className="vlm-tool-diff-line-sep">
+                    {'···'}
+                  </div>
+                );
+              }
+              const prefix = line.kind === 'add' ? '+ ' : line.kind === 'del' ? '- ' : '  ';
+              const cls =
+                line.kind === 'add'
+                  ? 'vlm-tool-diff-line-add'
+                  : line.kind === 'del'
+                    ? 'vlm-tool-diff-line-del'
+                    : 'vlm-tool-diff-line-context';
+              return (
+                <div key={idx} className={cls}>
+                  {prefix}{line.text}
+                </div>
+              );
+            })}
+            {truncated && (
+              <div className="vlm-tool-diff-line-context">
+                {'  '}... ({hiddenCount} more line{hiddenCount !== 1 ? 's' : ''})
+              </div>
+            )}
+          </pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── ToolResultPreview ─────────────────────────────────────────────────────────
+//
+// Renders the tool result text. When the result carries a vlm:verify-fix marker,
+// the marker is stripped from the display and a "Fix these errors" button appears
+// below the output. Clicking the button dispatches a pre-built prompt asking the
+// agent to read the file, run run_tsc, and fix the errors; the button is hidden
+// immediately after click to prevent double-dispatch.
+//
+// For tools listed in COLLAPSIBLE_TOOLS, long output (>50 lines) is folded:
+// the first 20 lines + a clickable fold indicator + the last 20 lines are shown
+// by default. Clicking the fold expands to the full text. The collapse state is
+// local (useState) — never lifted to the store.
+
+// Tools whose plain-text output should be auto-collapsed when long.
+// Excluded: write_to_file, replace_in_file, multi_edit_file (StreamingFilePreview),
+// ask_followup_question, attempt_completion (custom card), open_terminal (short ack).
+const COLLAPSIBLE_TOOLS = new Set([
+  'execute_command',
+  'read_file',
+  'search_files',
+  'list_files',
+  'git_diff',
+  'git_status',
+  'git_log',
+]);
+
+const FOLD_THRESHOLD = 50; // lines above this get folded
+const FOLD_HEAD = 20;      // lines shown before the fold
+const FOLD_TAIL = 20;      // lines shown after the fold
+
+interface ToolResultBodyProps {
+  text: string;
+  isError: boolean | undefined;
+}
+
+function ToolResultBody({ text, isError }: ToolResultBodyProps) {
+  const [expanded, setExpanded] = useState(false);
+
+  const lines = useMemo(() => text.split('\n'), [text]);
+  const shouldFold = lines.length > FOLD_THRESHOLD;
+
+  if (!shouldFold || expanded) {
+    return (
+      <>
+        <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
+          {text}
+        </pre>
+        {shouldFold && expanded && (
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            className="vlm-tool-result-trigger"
+          >
+            Collapse
+          </button>
+        )}
+      </>
+    );
+  }
+
+  const head = lines.slice(0, FOLD_HEAD).join('\n');
+  const tail = lines.slice(lines.length - FOLD_TAIL).join('\n');
+  const hidden = lines.length - FOLD_HEAD - FOLD_TAIL;
+
+  return (
+    <>
+      <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
+        {head}
+      </pre>
+      <button
+        type="button"
+        onClick={() => setExpanded(true)}
+        className="vlm-tool-result-fold"
+        aria-label={`Show ${hidden} hidden lines`}
+      >
+        <span className="vlm-tool-result-fold__count">{hidden} lines hidden</span>
+        <span className="vlm-tool-result-fold__action">Show full output</span>
+      </button>
+      <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
+        {tail}
+      </pre>
+    </>
+  );
+}
+
+interface ToolResultPreviewProps {
+  toolName: string;
+  result: string;
+  isError: boolean | undefined;
+  activeTerminalId: string | null;
+  onSendToTerminal: (result: string) => void;
+}
+
+function ToolResultPreview({ toolName, result, isError, activeTerminalId, onSendToTerminal }: ToolResultPreviewProps) {
+  const [fixSent, setFixSent] = useState(false);
+  const { display, fix } = useMemo(() => parseVerifyFixMarker(result), [result]);
+
+  const handleFix = useCallback(() => {
+    if (!fix || fixSent) return;
+    setFixSent(true);
+    host.send({ type: 'send-message', text: buildFixPrompt(fix) });
+  }, [fix, fixSent]);
+
+  const useCollapse = COLLAPSIBLE_TOOLS.has(toolName);
+
+  return (
+    <div className="vlm-tool-event-result group">
+      {!isError && activeTerminalId && (
+        <button
+          type="button"
+          onClick={() => onSendToTerminal(display)}
+          className="vlm-tool-event-result-action"
+          title="Send result to active terminal"
+          aria-label="Send to terminal"
+        >
+          Send to terminal →
+        </button>
+      )}
+      {useCollapse ? (
+        <ToolResultBody text={display} isError={isError} />
+      ) : (
+        <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
+          {display}
+        </pre>
+      )}
+      {fix && !fixSent && (
+        <button
+          type="button"
+          onClick={handleFix}
+          className="vlm-verify-fix-btn"
+          aria-label={`Fix verify failures in ${fix.path}`}
+        >
+          <Wrench size={12} strokeWidth={2} />
+          <span>
+            Fix {fix.failures.map((f) => {
+              const count = f.errorCount != null ? ` ${f.errorCount}` : '';
+              return `${f.stage}${count}`;
+            }).join(' · ')} errors
+          </span>
+          <span className="vlm-verify-fix-path">{fix.path}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── ExecuteCommandRerunBlock ──────────────────────────────────────────────────
+//
+// Appended below the original execute_command result. Shows a "Run again"
+// button that replays the exact command via window.api.terminal.run() in a
+// fresh session (no sessionId → ephemeral). Each successful re-run appends a
+// new output block below the previous ones — runs accumulate rather than
+// replace, so the user can see progression across attempts.
+//
+// CSS classes (all styled in globals.css — DO NOT add inline styles here):
+//   vlm-tool-rerun-btn          — the RefreshCw icon button
+//   vlm-tool-rerun-output       — outer wrapper for each re-run result
+//   vlm-tool-rerun-output-header — small "Re-run output (exit N)" label
+//   vlm-tool-rerun-output-body  — <pre> monospace output text
+
+interface RerunResult {
+  output: string;
+  code: number | null;
+}
+
+interface ExecuteCommandRerunBlockProps {
+  command: string;
+}
+
+function ExecuteCommandRerunBlock({ command }: ExecuteCommandRerunBlockProps) {
+  const [running, setRunning] = useState(false);
+  const [results, setResults] = useState<RerunResult[]>([]);
+
+  const handleRerun = useCallback(async () => {
+    if (running) return;
+    setRunning(true);
+    try {
+      const res = await window.api.terminal.run(command);
+      setResults((prev) => [...prev, { output: res.output, code: res.code }]);
+      const label = truncate(`Re-ran: ${command}`, 60);
+      window.dispatchEvent(
+        new CustomEvent('vlm:toast', { detail: { tone: 'info', message: label } })
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      window.dispatchEvent(
+        new CustomEvent('vlm:toast', { detail: { tone: 'error', message: `Re-run failed: ${msg}` } })
+      );
+    } finally {
+      setRunning(false);
+    }
+  }, [command, running]);
+
+  return (
+    <div className="vlm-tool-rerun-root">
+      <button
+        type="button"
+        onClick={() => { void handleRerun(); }}
+        disabled={running}
+        className="vlm-tool-rerun-btn"
+        title={`Re-run: ${command}`}
+        aria-label="Run command again"
+      >
+        {running ? (
+          <Loader2 size={12} strokeWidth={2} className="vlm-tool-rerun-btn-spinner" />
+        ) : (
+          <RefreshCw size={12} strokeWidth={2} />
+        )}
+        <span>Run again</span>
+      </button>
+      {results.map((r, idx) => (
+        <div key={idx} className="vlm-tool-rerun-output">
+          <div className="vlm-tool-rerun-output-header">
+            Re-run output (exit {r.code ?? '?'})
+          </div>
+          <pre className="vlm-tool-rerun-output-body">{r.output || '(no output)'}</pre>
+        </div>
+      ))}
     </div>
   );
 }

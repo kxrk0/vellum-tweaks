@@ -16,7 +16,10 @@ export const IPC = {
     GetAllFiles: 'workspace:get-all-files',
     Search: 'workspace:search',
     /** invoke(workspacePath: string): WorkspaceSettings — loads .vellum/settings.json. */
-    GetSettings: 'workspace:get-settings'
+    GetSettings: 'workspace:get-settings',
+    /** invoke(workspacePath: string, patch: Partial<WorkspaceSettings>): void — deep-merges
+     *  the patch into .vellum/settings.json and invalidates the loader cache. */
+    SaveSettings: 'workspace:save-settings'
   },
   Chat: {
     SendMessage: 'chat:send-message',
@@ -46,7 +49,12 @@ export const IPC = {
     ListConfigured: 'secrets:list-configured',
     GetGeneric: 'secrets:get-generic',
     SetGeneric: 'secrets:set-generic',
-    DeleteGeneric: 'secrets:delete-generic'
+    DeleteGeneric: 'secrets:delete-generic',
+    /** Workspace-scoped key variants — pass workspacePath as extra arg. */
+    GetWorkspaceKey: 'secrets:get-workspace-key',
+    SetWorkspaceKey: 'secrets:set-workspace-key',
+    DeleteWorkspaceKey: 'secrets:delete-workspace-key',
+    ListWorkspaceKeys: 'secrets:list-workspace-keys'
   },
   Models: {
     List: 'models:list'
@@ -73,7 +81,13 @@ export const IPC = {
     Request: 'diff:request',
     /** invoke from renderer: { id, decision, edited? } resolves the
      *  pending tool-side promise in main. */
-    Response: 'diff:response'
+    Response: 'diff:response',
+    /** Main → renderer broadcast: { id, path } — the file being reviewed changed
+     *  on disk while the overlay was open. */
+    ExternalChange: 'diff:external-change',
+    /** invoke from renderer: id — asks main to re-read the file and re-broadcast
+     *  the pending diff request with the fresh on-disk content as the new baseline. */
+    RefreshCurrent: 'diff:refresh-current',
   },
   /**
    * Terminal pane — multi-session PTY (or child_process fallback)
@@ -201,7 +215,16 @@ export const IPC = {
     /** Main → renderer broadcast: GitStatusSummary when changed. */
     StatusUpdate: 'git:status-update',
     /** invoke(path, line): BlameLineResult | null — single-line porcelain blame. */
-    BlameLine: 'git:blame-line'
+    BlameLine: 'git:blame-line',
+    /** invoke(): string — generates a Conventional Commit message from staged diff. */
+    GenerateCommitMessage: 'git:generate-commit-message',
+    /** invoke({ name, checkout? }): void — create a local branch (default: also check out). */
+    CreateBranch: 'git:create-branch',
+    /** invoke(name): void — check out an existing branch. */
+    Checkout: 'git:checkout',
+    /** invoke(): string — returns the full `git diff` of the workspace (unstaged + staged).
+     *  Returns an empty string when the tree is clean. Throws if no workspace is open. */
+    GetDiff: 'git:get-diff'
   },
   /**
    * Hooks system — event-driven automation. Settings UI manages
@@ -359,6 +382,24 @@ export const IPC = {
     Execute: 'skills:execute',
     /** Main → renderer broadcast: SkillSummary[] after any change. */
     Changed: 'skills:changed'
+  },
+
+  /**
+   * Agent profile management — `.vellum/agents/<name>.md` files.
+   * Builtins (`agent` / `plan` / `general-purpose` / etc.) are read-only;
+   * Save/Delete refuse to touch them. Scope is `project` (workspace
+   * `.vellum/agents/`) or `user` (`~/.vellum/agents/`); list aggregates
+   * both plus builtins.
+   */
+  Agents: {
+    /** invoke(): AgentDef[] — read-only union of all sources. */
+    List: 'agents:list',
+    /** invoke(payload: AgentSavePayload): { ok: boolean; error?: string } */
+    Save: 'agents:save',
+    /** invoke(name: string): { ok: boolean; error?: string } */
+    Delete: 'agents:delete',
+    /** Main → renderer broadcast: AgentDef[] after Save or Delete. */
+    Changed: 'agents:changed'
   },
 
   /**
@@ -781,6 +822,8 @@ export const IPC = {
     SetLimits: 'spend:set-limits',
     /** Main → renderer broadcast: SpendStatus after any change. */
     Changed: 'spend:changed',
+    /** invoke(window: SpendWindow): SpendBreakdown */
+    Breakdown: 'spend:breakdown',
   },
 
   /**

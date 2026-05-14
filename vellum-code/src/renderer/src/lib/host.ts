@@ -98,6 +98,8 @@ import type {
   ResolvedOrgPolicy,
   SpendLimits,
   SpendStatus,
+  SpendBreakdown,
+  SpendWindow,
   SecurityAgentDefinition,
   SecurityRunRequest,
   PulseSnapshot,
@@ -133,6 +135,7 @@ interface VellumCodeApi {
     getAllFiles(): Promise<{ path: string; name: string }[]>;
     search(opts: SearchOpts): Promise<SearchMatch[]>;
     getSettings(workspacePath: string): Promise<WorkspaceSettings>;
+    saveSettings(workspacePath: string, patch: Partial<WorkspaceSettings>): Promise<WorkspaceSettings>;
     /** UI-driven FS ops — context menu, drag-drop, keyboard shortcuts. */
     fs: {
       createFile(relPath: string): Promise<void>;
@@ -173,6 +176,11 @@ interface VellumCodeApi {
     getGeneric(key: string): Promise<string | null>;
     setGeneric(key: string, value: string): Promise<boolean>;
     deleteGeneric(key: string): Promise<boolean>;
+    /** Workspace-scoped key variants — stored under workspace:<wid>:<provider>. */
+    getWorkspaceKey(provider: ProviderId, workspacePath: string): Promise<string | null>;
+    setWorkspaceKey(provider: ProviderId, key: string, workspacePath: string): Promise<boolean>;
+    deleteWorkspaceKey(provider: ProviderId, workspacePath: string): Promise<boolean>;
+    listWorkspaceKeys(workspacePath: string): Promise<ProviderId[]>;
   };
   models: {
     list(provider: ProviderId): Promise<ModelMetadataMsg[]>;
@@ -180,6 +188,8 @@ interface VellumCodeApi {
   diff: {
     onRequest(cb: (req: DiffRequestPayload) => void): () => void;
     respond(response: DiffResponsePayload): Promise<void>;
+    onExternalChange(cb: (payload: { id: string; path: string }) => void): () => void;
+    refreshCurrent(id: string): Promise<void>;
   };
   toolApproval: {
     onRequest(cb: (req: ToolApprovalRequest) => void): () => void;
@@ -243,6 +253,17 @@ interface VellumCodeApi {
     getStatus(): Promise<GitStatusSummary | null>;
     onStatusUpdate(cb: (summary: GitStatusSummary | null) => void): () => void;
     blameLine(filePath: string, line: number): Promise<BlameLineResult | null>;
+    /** Generate a Conventional Commit message from the staged diff.
+     *  Throws if nothing is staged or no API key is configured. */
+    generateCommitMessage(): Promise<string>;
+    /** Create a branch (and checkout by default). Throws on invalid
+     *  name or when no workspace is open. */
+    createBranch(payload: { name: string; checkout?: boolean }): Promise<void>;
+    /** Checkout an existing branch. Throws when no workspace is open. */
+    checkout(name: string): Promise<void>;
+    /** Full `git diff HEAD` for the current workspace. Empty string = clean tree.
+     *  Throws when no workspace is open. */
+    getDiff(): Promise<string>;
   };
   lsp: {
     definition(filePath: string, line: number, col: number): Promise<LspLocation[]>;
@@ -325,6 +346,13 @@ interface VellumCodeApi {
     delete(id: string): Promise<void>;
     execute(skillId: string, args: Record<string, string>): Promise<string>;
     onChanged(cb: (summaries: SkillSummary[]) => void): () => void;
+  };
+  /** Agent profile CRUD — .vellum/agents/<name>.md files. */
+  agents: {
+    list(): Promise<import('@shared/types').AgentDef[]>;
+    save(payload: import('@shared/types').AgentSavePayload): Promise<{ ok: boolean; error?: string }>;
+    delete(name: string): Promise<{ ok: boolean; error?: string }>;
+    onChanged(cb: (defs: import('@shared/types').AgentDef[]) => void): () => void;
   };
   /** Tab autocomplete engine — Phase 17B. */
   tab: {
@@ -522,6 +550,7 @@ interface VellumCodeApi {
     getStatus(): Promise<SpendStatus>;
     setLimits(patch: Partial<SpendLimits>): Promise<void>;
     onChanged(cb: (status: SpendStatus) => void): () => void;
+    breakdown(spendWindow: SpendWindow): Promise<SpendBreakdown>;
   };
   /** Security review agents — curated LLM-based workspace scanners. */
   securityAgents: {

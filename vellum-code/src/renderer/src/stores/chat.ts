@@ -3,8 +3,27 @@ import type { AgentEvent, ModeId, ProviderId } from '../lib/types';
 import type { ContextBreakdown } from '@shared/types';
 import type { ModelMetadataMsg } from '../lib/host';
 import { reduceChatEvent } from '../lib/chat-reducer';
+import { useChatSessions } from './chat-sessions';
 
 export { shouldStartThinkingTimer } from '../lib/chat-reducer';
+
+// ── Draft persistence helpers ──────────────────────────────────────────────
+
+/** localStorage key scoped to a chat session (or the transient no-session state). */
+export function draftStorageKey(chatId: string | null): string {
+  return chatId ? `vellum.draft.${chatId}` : 'vellum.draft.no-session';
+}
+
+/** Safe localStorage wrappers — swallow throws for private-mode / storage quota. */
+export function lsGet(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+export function lsSet(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* quota / private mode */ }
+}
+export function lsRemove(key: string): void {
+  try { localStorage.removeItem(key); } catch { /* private mode */ }
+}
 
 /**
  * Chat store — single source of truth for the rendered conversation.
@@ -95,6 +114,9 @@ interface ChatState {
   tokenUsage: ContextBreakdown | null;
   /** Whether the ContextInspectorOverlay is shown. */
   contextInspectorOpen: boolean;
+  /** Rolling tokens/sec estimate during active streaming. 0 when not streaming.
+   *  Computed from a 3-second sliding window of char deltas; chars / 4 ≈ tokens. */
+  streamingTokenRate: number;
 
   // Mutators
   setDraft(s: string): void;
@@ -121,6 +143,29 @@ interface ChatState {
   setTokenUsage(b: ContextBreakdown | null): void;
   setContextInspectorOpen(open: boolean): void;
   toggleContextInspector(): void;
+  /** Push a char count into the sliding-window rate estimator. Called on
+   *  every text-delta / thinking-delta by applyAgentEvent. */
+  _pushStreamingChars(charCount: number): void;
+  /** Reset the rate to 0 — called on turn-end / error / aborted. */
+  _resetStreamingRate(): void;
+}
+
+// Sliding-window state lives outside Zustand (mutable, not rendered directly).
+// Each entry is [timestamp_ms, token_count] where token_count = chars / 4.
+const _streamWindow: [number, number][] = [];
+const STREAM_WINDOW_MS = 3000;
+
+function _computeRate(): number {
+  const now = Date.now();
+  const cutoff = now - STREAM_WINDOW_MS;
+  // Drop stale entries in-place (oldest first).
+  let i = 0;
+  while (i < _streamWindow.length && (_streamWindow[i]?.[0] ?? 0) < cutoff) i++;
+  if (i > 0) _streamWindow.splice(0, i);
+  if (_streamWindow.length === 0) return 0;
+  const totalTokens = _streamWindow.reduce((sum, entry) => sum + (entry[1] ?? 0), 0);
+  const windowSecs = (now - (_streamWindow[0]?.[0] ?? now)) / 1000;
+  return windowSecs > 0 ? totalTokens / windowSecs : 0;
 }
 
 export const useChat = create<ChatState>((set) => ({
@@ -138,6 +183,7 @@ export const useChat = create<ChatState>((set) => ({
   draft: '',
   tokenUsage: null,
   contextInspectorOpen: false,
+  streamingTokenRate: 0,
 
   setDraft: (s) => set({ draft: s }),
   setMode: (mode) => set({ mode }),
@@ -171,6 +217,16 @@ export const useChat = create<ChatState>((set) => ({
   setContextInspectorOpen: (open) => set({ contextInspectorOpen: open }),
   toggleContextInspector: () => set((s) => ({ contextInspectorOpen: !s.contextInspectorOpen })),
 
+  _pushStreamingChars: (charCount) => {
+    const tokens = charCount / 4;
+    _streamWindow.push([Date.now(), tokens]);
+    set({ streamingTokenRate: _computeRate() });
+  },
+  _resetStreamingRate: () => {
+    _streamWindow.splice(0, _streamWindow.length);
+    set({ streamingTokenRate: 0 });
+  },
+
   appendUserTurn: (text) => {
     const id = `u-${Date.now().toString(36)}`;
     set((s) => ({
@@ -178,10 +234,30 @@ export const useChat = create<ChatState>((set) => ({
     }));
   },
 
-  applyAgentEvent: (event) =>
-    set((state) => reduceChatEvent(state, event)),
+  applyAgentEvent: (event) => {
+    set((state) => reduceChatEvent(state, event));
+    // Maintain the token-rate sliding window alongside the reducer.
+    if (event.type === 'text-delta' || event.type === 'thinking-delta') {
+      const charCount = event.text.length;
+      _streamWindow.push([Date.now(), charCount / 4]);
+      set({ streamingTokenRate: _computeRate() });
+    } else if (
+      event.type === 'turn-end' ||
+      event.type === 'error' ||
+      event.type === 'aborted'
+    ) {
+      _streamWindow.splice(0, _streamWindow.length);
+      set({ streamingTokenRate: 0 });
+    }
+  },
 
-  resetChat: () => set({ turns: [], toolCalls: {} }),
+  resetChat: () => {
+    // Clear the persisted draft for the session that's being reset so stale
+    // text doesn't surface if the user starts a new session with the same id.
+    const { activeChatId } = useChatSessions.getState();
+    lsRemove(draftStorageKey(activeChatId));
+    set({ turns: [], toolCalls: {} });
+  },
 
   loadTurns: (turns, toolCalls) => set({ turns, toolCalls }),
 

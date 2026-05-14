@@ -9,6 +9,8 @@
 
 import { host } from './host';
 import { useChat } from '../stores/chat';
+import { useChatSessions } from '../stores/chat-sessions';
+import { usePermissions } from '../stores/permissions';
 import type { Turn } from '../stores/chat';
 
 export interface SlashCommandArg {
@@ -100,11 +102,324 @@ const exportMarkdownCommand: SlashCommand = {
   }
 };
 
+function toast(tone: 'success' | 'error' | 'info', message: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('vlm:toast', { detail: { tone, message } }));
+}
+
+const commitCommand: SlashCommand = {
+  id: 'commit',
+  label: '/commit',
+  description: 'Generate a Conventional Commit message from staged changes',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    let message: string;
+    try {
+      message = await window.api.git.generateCommitMessage();
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      toast('error', reason);
+      return;
+    }
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: message } }));
+    toast('success', 'Commit message generated. Review and send.');
+  }
+};
+
+const branchCommand: SlashCommand = {
+  id: 'branch',
+  label: '/branch',
+  description: 'Create and check out a new git branch (usage: /branch <name>)',
+  args: [{ name: 'name', description: 'Branch name', required: true }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const name = rawArgs.trim();
+    if (!name) {
+      toast('error', 'Usage: /branch <name>');
+      return;
+    }
+    clearDraft();
+    try {
+      await window.api.git.createBranch({ name, checkout: true });
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      toast('error', reason);
+      return;
+    }
+    toast('success', `Created and checked out branch ${name}`);
+  }
+};
+
+const grepCommand: SlashCommand = {
+  id: 'grep',
+  label: '/grep',
+  description: 'Search the workspace and drop matches into your prompt',
+  args: [{ name: 'query', description: 'Search query', required: true }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const query = rawArgs.trim();
+    if (!query) {
+      toast('error', 'Usage: /grep <query>');
+      return;
+    }
+    clearDraft();
+    let results;
+    try {
+      results = await window.api.workspace.search({ pattern: query });
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!results || results.length === 0) {
+      toast('info', `No matches for "${query}"`);
+      return;
+    }
+    const shown = results.slice(0, 20);
+    const lines = shown.map((hit) => {
+      const text = hit.preview.trim().slice(0, 160);
+      return `- \`${hit.path}:${hit.line}\` — ${text}`;
+    });
+    const more = results.length > shown.length ? `\n\n(+${results.length - shown.length} more)` : '';
+    const md = `/grep results for \`${query}\`:\n\n${lines.join('\n')}${more}`;
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: md } }));
+    toast('success', `Pasted ${shown.length} match${shown.length === 1 ? '' : 'es'}`);
+  }
+};
+
+const titleCommand: SlashCommand = {
+  id: 'title',
+  label: '/title',
+  description: 'Regenerate the title for this conversation',
+  visible: true,
+  async handler({ clearDraft }) {
+    const chatId = useChatSessions.getState().activeChatId;
+    if (!chatId) {
+      toast('error', 'No active chat session');
+      return;
+    }
+    clearDraft();
+    let newTitle: string | null;
+    try {
+      newTitle = await window.api.chatSessions.generateTitle(chatId);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!newTitle) {
+      toast('error', 'Could not generate a title — history may be empty');
+      return;
+    }
+    toast('success', `Title regenerated: ${newTitle}`);
+  }
+};
+
+const modelCommand: SlashCommand = {
+  id: 'model',
+  label: '/model',
+  description: 'Switch the active model (e.g. /model claude-opus-4-7)',
+  args: [{ name: 'modelId', description: 'Model id', required: true }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const arg = rawArgs.trim();
+    if (!arg) {
+      toast('error', 'Usage: /model <modelId>');
+      return;
+    }
+    // Support optional "provider:model" syntax; otherwise inherit current provider.
+    let provider: string;
+    let modelId: string;
+    const colonIdx = arg.indexOf(':');
+    if (colonIdx !== -1) {
+      provider = arg.slice(0, colonIdx).trim();
+      modelId = arg.slice(colonIdx + 1).trim();
+    } else {
+      provider = useChat.getState().provider;
+      modelId = arg;
+    }
+    if (!modelId) {
+      toast('error', 'Usage: /model <modelId>');
+      return;
+    }
+    clearDraft();
+    try {
+      await window.api.chat.changeModel(provider as import('./types').ProviderId, modelId);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    toast('success', `Switched to ${modelId}`);
+  }
+};
+
+// /yolo — bypass-permissions mode (auto-approve every tool call).
+// PermissionMode has no 'yolo' literal; 'bypass-permissions' is the equivalent.
+const yoloCommand: SlashCommand = {
+  id: 'yolo',
+  label: '/yolo',
+  description: 'Auto-approve every tool call — yolo mode',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    try {
+      await usePermissions.getState().setMode('bypass-permissions');
+      toast('success', 'Permission mode: yolo (auto-approve all)');
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  }
+};
+
+// /ask — most restrictive mode; confirm every tool call.
+const askPermissionCommand: SlashCommand = {
+  id: 'ask',
+  label: '/ask',
+  description: 'Confirm every tool call before running',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    try {
+      await usePermissions.getState().setMode('ask');
+      toast('success', 'Permission mode: ask (confirm every tool call)');
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  }
+};
+
+// /accept-edits — auto-approve file edits; ask for other tools.
+const acceptEditsCommand: SlashCommand = {
+  id: 'accept-edits',
+  label: '/accept-edits',
+  description: 'Auto-approve file edits only',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    try {
+      await usePermissions.getState().setMode('accept-edits');
+      toast('success', 'Permission mode: accept-edits (auto-approve file edits)');
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  }
+};
+
+// /hooks — opens the Hooks settings tab.
+const hooksCommand: SlashCommand = {
+  id: 'hooks',
+  label: '/hooks',
+  description: 'Open the Hooks settings tab',
+  visible: true,
+  handler({ clearDraft }) {
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'hooks' } }));
+    toast('info', 'Opening Hooks settings…');
+  }
+};
+
+// /mcp — opens the MCP servers settings tab.
+const mcpCommand: SlashCommand = {
+  id: 'mcp',
+  label: '/mcp',
+  description: 'Open the MCP server settings tab',
+  visible: true,
+  handler({ clearDraft }) {
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'mcp' } }));
+    toast('info', 'Opening MCP settings…');
+  }
+};
+
+// /copy — copies the last assistant message text to the clipboard.
+const copyCommand: SlashCommand = {
+  id: 'copy',
+  label: '/copy',
+  description: 'Copy the last assistant response to clipboard',
+  visible: true,
+  async handler({ clearDraft }) {
+    const { turns } = useChat.getState();
+    const lastAssistant = [...turns].reverse().find((t) => t.kind === 'assistant');
+    if (!lastAssistant || lastAssistant.kind !== 'assistant') {
+      toast('error', 'No assistant message to copy');
+      return;
+    }
+    const text = lastAssistant.turn.text;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', 'Copied last response to clipboard');
+  }
+};
+
+// /retry — prefills the input with the last user message so the user can resend it.
+const retryCommand: SlashCommand = {
+  id: 'retry',
+  label: '/retry',
+  description: 'Resend the last user message',
+  visible: true,
+  handler({ clearDraft }) {
+    const { turns } = useChat.getState();
+    const lastUser = [...turns].reverse().find((t) => t.kind === 'user');
+    if (!lastUser || lastUser.kind !== 'user') {
+      toast('error', 'No user message to retry');
+      return;
+    }
+    const text = lastUser.turn.text;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', 'Loaded last prompt — press Enter to resend');
+  }
+};
+
+// /snapshots — opens the Snapshots settings tab.
+const snapshotsCommand: SlashCommand = {
+  id: 'snapshots',
+  label: '/snapshots',
+  description: 'Open the Snapshots panel',
+  visible: true,
+  handler({ clearDraft }) {
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'snapshots' } }));
+    toast('info', 'Opening Snapshots…');
+  }
+};
+
+// /verify — opens the staged-verification settings tab.
+const verifyCommand: SlashCommand = {
+  id: 'verify',
+  label: '/verify',
+  description: 'Open the staged-verification settings',
+  visible: true,
+  handler({ clearDraft }) {
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'verify' } }));
+    toast('info', 'Opening Verify settings…');
+  }
+};
+
 export const slashCommands: SlashCommand[] = [
   compactCommand,
   clearCommand,
   memoryCommand,
-  exportMarkdownCommand
+  exportMarkdownCommand,
+  commitCommand,
+  branchCommand,
+  grepCommand,
+  titleCommand,
+  modelCommand,
+  yoloCommand,
+  askPermissionCommand,
+  acceptEditsCommand,
+  hooksCommand,
+  mcpCommand,
+  snapshotsCommand,
+  verifyCommand,
+  copyCommand,
+  retryCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────

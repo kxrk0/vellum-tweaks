@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useChat } from '@/stores/chat';
 import { UserMessage, AssistantMessage } from './MessageBubble';
@@ -6,6 +6,31 @@ import { EmptyState } from './EmptyState';
 import { ConversationStatusBar } from './chat/ConversationStatusBar';
 import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
+
+const MODE_COLORS: Record<string, string> = {
+  ask:          '#aab4ff',
+  plan:         '#ffd28a',
+  agent:        '#ffffff',
+  debug:        '#ff9494',
+  code:         '#9be0c2',
+  design:       '#ffaee8',
+};
+
+function ModeIndicator() {
+  const mode = useChat((s) => s.mode);
+  const dotColor = MODE_COLORS[mode] ?? '#ffffff';
+  return (
+    <div className="vlm-mode-indicator">
+      <span
+        className="vlm-mode-indicator__dot"
+        style={{ backgroundColor: dotColor }}
+      />
+      <span className="vlm-mode-indicator__label">
+        MODE: {mode.toUpperCase()}
+      </span>
+    </div>
+  );
+}
 
 /**
  * Scrollable chat surface — virtualised with @tanstack/react-virtual.
@@ -27,16 +52,32 @@ import { computeStickyOnScroll } from './chat/auto-scroll';
  */
 export function ChatTimeline() {
   const turns = useChat((s) => s.turns);
+  const streaming = useChat((s) => {
+    const last = s.turns[s.turns.length - 1];
+    return last?.kind === 'assistant' && last.turn.streaming;
+  });
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   // stickyRef.current === true means "auto-scroll should follow new content".
   // Released only by an active upward user scroll; re-engaged when the user
   // returns near the bottom OR sends a fresh message.
   const stickyRef = useRef(true);
+  // userPinned mirrors !stickyRef as React state so the "Jump to latest" pill
+  // can render reactively without forcing layout-effect scroll to re-run.
+  const [userPinned, setUserPinned] = useState(false);
   // Track the previous turn count so we can detect a brand-new user turn
   // (the user just sent something) and force-scroll regardless of where
   // they had been reading.
   const prevTurnCountRef = useRef(turns.length);
+
+  // Jump to latest — smooth-scrolls to bottom and re-engages auto-scroll.
+  const jumpToLatest = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    stickyRef.current = true;
+    setUserPinned(false);
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, []);
 
   // Pre-compute O(n) per-turn metadata in one pass. Avoids O(n²) per-row
   // slicing and prevents every bubble from subscribing to the full turns array.
@@ -87,11 +128,15 @@ export function ChatTimeline() {
     const onScroll = () => {
       const currentTop = el.scrollTop;
       const distance = el.scrollHeight - currentTop - el.clientHeight;
-      stickyRef.current = computeStickyOnScroll(stickyRef.current, {
+      const nextSticky = computeStickyOnScroll(stickyRef.current, {
         currentTop,
         lastTop,
         distance,
       });
+      if (nextSticky !== stickyRef.current) {
+        stickyRef.current = nextSticky;
+        setUserPinned(!nextSticky);
+      }
       lastTop = currentTop;
     };
     el.addEventListener('scroll', onScroll, { passive: true });
@@ -109,6 +154,7 @@ export function ChatTimeline() {
     const newest = turns[turns.length - 1];
     if (!newest || newest.kind !== 'user') return;
     stickyRef.current = true;
+    setUserPinned(false);
     const el = scrollRef.current;
     if (!el) return;
     // Wait one frame so the virtualizer's outer track has its new height.
@@ -136,7 +182,10 @@ export function ChatTimeline() {
   if (turns.length === 0) {
     return (
       <div className="relative flex flex-1 flex-col overflow-hidden">
-        <ConversationStatusBar />
+        <div className="flex items-center">
+          <ModeIndicator />
+          <ConversationStatusBar />
+        </div>
         <EmptyState />
       </div>
     );
@@ -147,8 +196,11 @@ export function ChatTimeline() {
 
   return (
     <div className="relative flex flex-1 flex-col overflow-hidden">
-      {/* Sticky status bar — always above the scroll area */}
-      <ConversationStatusBar />
+      {/* Sticky status bar + mode indicator — always above the scroll area */}
+      <div className="flex items-center">
+        <ModeIndicator />
+        <ConversationStatusBar />
+      </div>
 
       <div ref={scrollRef} className="relative flex-1 overflow-y-auto">
         {/*
@@ -226,6 +278,19 @@ export function ChatTimeline() {
           </div>
         </div>
       </div>
+
+      {/* Jump-to-latest pill — floats at the bottom-right of the timeline,
+          visible only when the user has scrolled away during active streaming. */}
+      {userPinned && streaming && (
+        <button
+          type="button"
+          onClick={jumpToLatest}
+          className="vlm-jump-pill"
+          aria-label="Jump to latest message"
+        >
+          ↓ Jump to latest
+        </button>
+      )}
     </div>
   );
 }

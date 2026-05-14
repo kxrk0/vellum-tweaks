@@ -22,6 +22,8 @@ import type { DiagnosticsRequestPayload } from '@shared/types';
 import { Breadcrumbs } from './Breadcrumbs';
 import { InlineEditOverlay, type InlineEditState } from './InlineEditOverlay';
 import { SettingsContent } from '@/components/Settings';
+import { registerVellumActions } from '@/lib/monaco-vellum-actions';
+import { attachDiagnosticsActions, subscribeDiagnostics } from '@/lib/monaco-diagnostics';
 
 // ============================================================
 // Monaco theme
@@ -457,6 +459,42 @@ function MonacoPane({ pane, isActive }: MonacoPaneProps): ReactElement {
     return window.api.lsp.onMissingServer((hint) => setMissingServer(hint));
   }, []);
 
+  // Diagnostics pill — count of error + warning markers for the open file.
+  const [diagCounts, setDiagCounts] = useState<{ errors: number; warnings: number }>({
+    errors: 0,
+    warnings: 0,
+  });
+  const diagSubRef = useRef<Monaco.IDisposable | null>(null);
+
+  // Re-subscribe when tab changes so the pill reflects the active file.
+  useEffect(() => {
+    diagSubRef.current?.dispose();
+    diagSubRef.current = null;
+    setDiagCounts({ errors: 0, warnings: 0 });
+
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco) return;
+
+    diagSubRef.current = subscribeDiagnostics(editor, monaco, (markers) => {
+      let errors = 0;
+      let warnings = 0;
+      for (const m of markers) {
+        if (m.severity === monaco.MarkerSeverity.Error) errors++;
+        else if (m.severity === monaco.MarkerSeverity.Warning) warnings++;
+      }
+      setDiagCounts({ errors, warnings });
+    });
+
+    return () => {
+      diagSubRef.current?.dispose();
+      diagSubRef.current = null;
+    };
+    // Keyed on tab identity — not on content. Re-subscribing on every
+    // keystroke would be wasteful; Monaco fires onDidChangeMarkers anyway.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pane.activeTabId]);
+
   // Drag state: which tab is being dragged over in this strip
   const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
   const [stripDragOver, setStripDragOver] = useState(false);
@@ -690,6 +728,23 @@ function MonacoPane({ pane, isActive }: MonacoPaneProps): ReactElement {
     monacoRef.current = monaco;
     ensureTheme(monaco);
     monaco.editor.setTheme('vellum-dark');
+
+    // ── Vellum context-menu actions + diagnostics code actions ──────────────
+    registerVellumActions(editor);
+    attachDiagnosticsActions(editor, monaco);
+
+    // Seed the diagnostics pill subscription for the first tab (the useEffect
+    // below fires after mount but editorRef may not be set yet at that point).
+    diagSubRef.current?.dispose();
+    diagSubRef.current = subscribeDiagnostics(editor, monaco, (markers) => {
+      let errors = 0;
+      let warnings = 0;
+      for (const m of markers) {
+        if (m.severity === monaco.MarkerSeverity.Error) errors++;
+        else if (m.severity === monaco.MarkerSeverity.Warning) warnings++;
+      }
+      setDiagCounts({ errors, warnings });
+    });
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       void handleSaveRef.current();
@@ -1258,6 +1313,31 @@ function MonacoPane({ pane, isActive }: MonacoPaneProps): ReactElement {
               scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 }
             }}
           />
+
+          {/* Diagnostics status pill — bottom-left corner */}
+          {(diagCounts.errors > 0 || diagCounts.warnings > 0) && (
+            <button
+              type="button"
+              title="Run Ask Vellum to fix from the editor context menu (right-click or Cmd+.)"
+              aria-label={`${diagCounts.errors} errors, ${diagCounts.warnings} warnings — Ask Vellum to fix`}
+              className={cn('vlm-editor-diag-pill', diagCounts.errors > 0 && 'has-errors')}
+              onClick={() => {
+                // Trigger Monaco's code-action menu at the current cursor position.
+                editorRef.current?.getAction('editor.action.quickFix')?.run();
+              }}
+            >
+              <span className="vlm-editor-diag-pill__dot" aria-hidden="true" />
+              {diagCounts.errors > 0 && (
+                <span>{diagCounts.errors} error{diagCounts.errors !== 1 ? 's' : ''}</span>
+              )}
+              {diagCounts.errors > 0 && diagCounts.warnings > 0 && (
+                <span aria-hidden="true">·</span>
+              )}
+              {diagCounts.warnings > 0 && (
+                <span>{diagCounts.warnings} warning{diagCounts.warnings !== 1 ? 's' : ''}</span>
+              )}
+            </button>
+          )}
 
           {/* Minimap toggle chip — bottom-right corner */}
           <button

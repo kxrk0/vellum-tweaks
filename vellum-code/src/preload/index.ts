@@ -101,6 +101,8 @@ import type {
   ResolvedOrgPolicy,
   SpendLimits,
   SpendStatus,
+  SpendBreakdown,
+  SpendWindow,
   SecurityAgentDefinition,
   SecurityRunRequest,
   LspMissingServerHint,
@@ -146,6 +148,8 @@ export const api = {
       ipcRenderer.invoke(IPC.Workspace.Search, opts),
     getSettings: (workspacePath: string): Promise<WorkspaceSettings> =>
       ipcRenderer.invoke(IPC.Workspace.GetSettings, workspacePath),
+    saveSettings: (workspacePath: string, patch: Partial<WorkspaceSettings>): Promise<WorkspaceSettings> =>
+      ipcRenderer.invoke(IPC.Workspace.SaveSettings, workspacePath, patch),
 
     /** UI-driven FS operations — context menu, drag-drop, keyboard shortcuts. */
     fs: {
@@ -210,7 +214,16 @@ export const api = {
     setGeneric: (key: string, value: string): Promise<boolean> =>
       ipcRenderer.invoke(IPC.Secrets.SetGeneric, key, value),
     deleteGeneric: (key: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.Secrets.DeleteGeneric, key)
+      ipcRenderer.invoke(IPC.Secrets.DeleteGeneric, key),
+    /** Workspace-scoped key variants — stored under workspace:<wid>:<provider>. */
+    getWorkspaceKey: (provider: ProviderId, workspacePath: string): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.Secrets.GetWorkspaceKey, provider, workspacePath),
+    setWorkspaceKey: (provider: ProviderId, key: string, workspacePath: string): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.Secrets.SetWorkspaceKey, provider, key, workspacePath),
+    deleteWorkspaceKey: (provider: ProviderId, workspacePath: string): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.Secrets.DeleteWorkspaceKey, provider, workspacePath),
+    listWorkspaceKeys: (workspacePath: string): Promise<ProviderId[]> =>
+      ipcRenderer.invoke(IPC.Secrets.ListWorkspaceKeys, workspacePath)
   },
 
   models: {
@@ -244,7 +257,19 @@ export const api = {
     /** Send the user's decision back to main; resolves the tool's
      *  pending promise so it can either write or abort. */
     respond: (response: DiffResponsePayload): Promise<void> =>
-      ipcRenderer.invoke(IPC.Diff.Response, response)
+      ipcRenderer.invoke(IPC.Diff.Response, response),
+    /** Subscribe to external-change notifications. Returns unsubscribe fn.
+     *  Main fires this when the file under review changes on disk. */
+    onExternalChange: (cb: (payload: { id: string; path: string }) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, payload: { id: string; path: string }): void =>
+        cb(payload);
+      ipcRenderer.on(IPC.Diff.ExternalChange, handler);
+      return () => ipcRenderer.off(IPC.Diff.ExternalChange, handler);
+    },
+    /** Re-read the current file from disk and re-broadcast the diff request
+     *  with fresh `current` content. Does NOT resolve the pending tool promise. */
+    refreshCurrent: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Diff.RefreshCurrent, id),
   },
 
   /**
@@ -462,7 +487,22 @@ export const api = {
     },
     /** Single-line inline blame. Returns null when path is not in a git repo. */
     blameLine: (filePath: string, line: number): Promise<BlameLineResult | null> =>
-      ipcRenderer.invoke(IPC.Git.BlameLine, filePath, line)
+      ipcRenderer.invoke(IPC.Git.BlameLine, filePath, line),
+    /** Generate a Conventional Commit message from the staged diff. Throws
+     *  if there are no staged changes or no API key is configured. */
+    generateCommitMessage: (): Promise<string> =>
+      ipcRenderer.invoke(IPC.Git.GenerateCommitMessage),
+    /** Create a local branch in the current workspace. When `checkout` is
+     *  omitted or true the new branch is also checked out. */
+    createBranch: (payload: { name: string; checkout?: boolean }): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.CreateBranch, payload),
+    /** Check out an existing branch in the current workspace. */
+    checkout: (name: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.Checkout, name),
+    /** Return the full `git diff HEAD` for the current workspace.
+     *  Resolves with an empty string when the tree is clean. */
+    getDiff: (): Promise<string> =>
+      ipcRenderer.invoke(IPC.Git.GetDiff)
   },
 
   /**
@@ -1251,7 +1291,10 @@ export const api = {
       const handler = (_e: Electron.IpcRendererEvent, status: SpendStatus): void => cb(status);
       ipcRenderer.on(IPC.Spend.Changed, handler);
       return () => ipcRenderer.off(IPC.Spend.Changed, handler);
-    }
+    },
+    /** invoke(window): SpendBreakdown — per-model / per-chat / per-tool breakdown. */
+    breakdown: (spendWindow: SpendWindow): Promise<SpendBreakdown> =>
+      ipcRenderer.invoke(IPC.Spend.Breakdown, spendWindow),
   },
 
   /**

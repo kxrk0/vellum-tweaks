@@ -1,7 +1,10 @@
-import { memo, useCallback, useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { X, GitPullRequest } from 'lucide-react';
 import { useChat } from '@/stores/chat';
+import { useSpend } from '@/stores/spend';
+import { useDiff } from '@/stores/diff';
 import { host } from '@/lib/host';
+import type { MCPServerStatus } from '@shared/types';
 
 /**
  * ConversationStatusBar — sticky 24px bar above the virtualised list.
@@ -82,6 +85,187 @@ function useTokenTally(): string | null {
   return `${total} tok`;
 }
 
+const tokenFmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+// ---------------------------------------------------------------------------
+// MCP status pill
+// ---------------------------------------------------------------------------
+
+type McpMap = Record<string, MCPServerStatus>;
+
+function useMcpStatus(): McpMap {
+  const [statuses, setStatuses] = useState<McpMap>({});
+  const didInit = useRef(false);
+
+  useEffect(() => {
+    if (didInit.current) return;
+    didInit.current = true;
+
+    if (typeof window === 'undefined' || !window.api) return;
+    const api = window.api;
+
+    // Seed from config list so we know all configured names immediately.
+    api.mcp.listServers().then((servers) => {
+      setStatuses((prev) => {
+        const next = { ...prev };
+        for (const s of servers) {
+          if (!next[s.name]) {
+            next[s.name] = { name: s.name, state: 'disconnected', toolCount: 0 };
+          }
+        }
+        return next;
+      });
+    }).catch(() => {});
+
+    // Live status stream.
+    const unsub = api.mcp.onStatusUpdate((status: MCPServerStatus) => {
+      setStatuses((prev) => ({ ...prev, [status.name]: status }));
+    });
+
+    return () => { unsub(); };
+  }, []);
+
+  return statuses;
+}
+
+type McpPillVariant = 'ok' | 'warn' | 'err' | 'idle';
+
+function mcpVariant(statuses: McpMap): McpPillVariant {
+  const all = Object.values(statuses);
+  if (all.length === 0) return 'idle';
+  if (all.some((s) => s.state === 'error')) return 'err';
+  if (all.some((s) => s.state === 'connecting')) return 'warn';
+  if (all.every((s) => s.state === 'connected')) return 'ok';
+  return 'idle';
+}
+
+function McpStatusPill() {
+  const statuses = useMcpStatus();
+  const all = Object.values(statuses);
+
+  if (all.length === 0) return null;
+
+  const connected = all.filter((s) => s.state === 'connected').length;
+  const total = all.length;
+  const variant = mcpVariant(statuses);
+
+  const label = connected < total ? `${connected}/${total} MCP` : `${total} MCP`;
+
+  const titleLines = all
+    .map((s) => `${s.name}: ${s.state}${s.lastError ? ` — ${s.lastError}` : ''}`)
+    .join('\n');
+
+  const handleClick = useCallback(() => {
+    document.dispatchEvent(
+      new CustomEvent('vlm:open-settings', { detail: { tab: 'mcp' } })
+    );
+  }, []);
+
+  return (
+    <button
+      type="button"
+      className={`vlm-chat-status-mcp-pill vlm-chat-status-mcp-pill--${variant}`}
+      title={titleLines}
+      onClick={handleClick}
+    >
+      <span aria-hidden className="vlm-chat-status-mcp-pill__dot" />
+      {label}
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Diff queue badge
+// ---------------------------------------------------------------------------
+
+function useDiffQueueCount(): number {
+  // Start with 1 if there's already an active diff when this mounts.
+  const initialActive = useDiff.getState().active;
+  const [count, setCount] = useState<number>(initialActive !== null ? 1 : 0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.api) return;
+
+    // Each inbound diff request bumps the counter.
+    const unsubReq = window.api.diff.onRequest(() => {
+      setCount((c) => c + 1);
+    });
+
+    // When the overlay clears the active diff (after respond), decrement.
+    const unsubStore = useDiff.subscribe((state, prev) => {
+      if (prev.active !== null && state.active === null) {
+        setCount((c) => Math.max(0, c - 1));
+      }
+    });
+
+    return () => {
+      unsubReq();
+      unsubStore();
+    };
+  }, []);
+
+  return count;
+}
+
+function DiffQueueBadge() {
+  const count = useDiffQueueCount();
+
+  const handleClick = useCallback(() => {
+    document.dispatchEvent(new CustomEvent('vlm:focus-diff-overlay'));
+  }, []);
+
+  if (count === 0) return null;
+
+  return (
+    <button
+      type="button"
+      className={`vlm-chat-status-diff-badge vlm-chat-status-diff-badge--has-pending`}
+      title={`${count} pending diff${count !== 1 ? 's' : ''} — click to review`}
+      onClick={handleClick}
+    >
+      <GitPullRequest className="h-3 w-3" aria-hidden />
+      <span className="vlm-chat-status-diff-badge__count">{count}</span>
+    </button>
+  );
+}
+
+function CostPill() {
+  const status = useSpend((s) => s.status);
+  const init = useSpend((s) => s.init);
+
+  useEffect(() => {
+    let unsub: (() => void) | undefined;
+    init().then((fn) => { unsub = fn; }).catch(() => {});
+    return () => { unsub?.(); };
+  }, [init]);
+
+  if (!status) return null;
+
+  const { input, output, total } = status.usage.today;
+  if (total === 0) return null;
+
+  const cost = (input * 3 + output * 15) / 1_000_000;
+  const costLabel = cost === 0 ? '$0.00' : cost < 0.01 ? '<$0.01' : `$${cost.toFixed(2)}`;
+  const tokLabel = tokenFmt.format(total);
+  const titleText = `Input: ${input.toLocaleString()} tok · Output: ${output.toLocaleString()} tok`;
+
+  return (
+    <span
+      className="vlm-chat-status-cost-pill"
+      title={titleText}
+    >
+      {tokLabel} · {costLabel}
+    </span>
+  );
+}
+
+function useStreamingRate(): string | null {
+  const rate = useChat((s) => s.streamingTokenRate);
+  const busy = useChat((s) => s.busy);
+  if (!busy || rate < 1) return null;
+  return `${Math.round(rate)} tok/s`;
+}
+
 function stateLabel(state: BarState): string {
   if (state === 'idle') return 'Idle';
   if (state === 'thinking') return 'Thinking';
@@ -95,6 +279,7 @@ function stateLabel(state: BarState): string {
 function ConversationStatusBarInner() {
   const barState = useBarState();
   const tokenTally = useTokenTally();
+  const streamingRate = useStreamingRate();
   const busy = useChat((s) => s.busy);
 
   // "Done" flashes for 1.5s then returns to idle.
@@ -142,6 +327,12 @@ function ConversationStatusBarInner() {
 
       {/* Right side */}
       <span className="vlm-chat-status-right">
+        {streamingRate && (
+          <span className="vlm-chat-status-tok-rate">{streamingRate}</span>
+        )}
+        <CostPill />
+        <McpStatusPill />
+        <DiffQueueBadge />
         {tokenTally && (
           <span className="vlm-chat-status-tokens">{tokenTally}</span>
         )}

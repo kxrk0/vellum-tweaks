@@ -2,16 +2,25 @@ import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type { GitStatusPoller } from '../git/status-poller';
 import type { GitService } from '../git/service';
+import type { WorkspaceService } from '../workspace/service';
 import type { BlameLineResult } from '@shared/types';
 import { logger } from '../core/logger';
+import { generateCommitMessage } from '../git/commit-message-generator';
+import type { Provider } from '../providers/types';
 
 /**
  * registerGitHandlers — wires the Git IPC namespace.
  *
- * IPC.Git.Status:     renderer invoke → latest cached GitStatusSummary.
- * IPC.Git.BlameLine:  renderer invoke(path, line) → BlameLineResult | null.
+ * IPC.Git.Status:                renderer invoke → latest cached GitStatusSummary.
+ * IPC.Git.BlameLine:             renderer invoke(path, line) → BlameLineResult | null.
+ * IPC.Git.GenerateCommitMessage: renderer invoke() → Conventional Commit string.
  */
-export function registerGitHandlers(poller: GitStatusPoller, gitService: GitService): void {
+export function registerGitHandlers(
+  poller: GitStatusPoller,
+  gitService: GitService,
+  workspace: WorkspaceService,
+  summariser: () => Promise<{ provider: Provider; model: string; apiKey: string } | null>
+): void {
   ipcMain.handle(IPC.Git.Status, () => {
     try {
       return poller.getLatest();
@@ -36,6 +45,49 @@ export function registerGitHandlers(poller: GitStatusPoller, gitService: GitServ
     } catch {
       return null;
     }
+  });
+
+  ipcMain.handle(IPC.Git.GenerateCommitMessage, async (): Promise<string> => {
+    return generateCommitMessage({ gitService, workspace, summariser });
+  });
+
+  // /branch <name> slash command — create + checkout in one call.
+  ipcMain.handle(
+    IPC.Git.CreateBranch,
+    async (_e, payload: { name: string; checkout?: boolean }): Promise<void> => {
+      const root = workspace.getRoot();
+      if (!root) throw new Error('No workspace open.');
+      const name = payload.name?.trim();
+      if (!name) throw new Error('Branch name is required.');
+      // Reject obviously bad names — git would reject most of these too but
+      // we surface a friendly message instead of a raw git error.
+      if (/[\s~^:?*\[\\]/.test(name)) {
+        throw new Error(`Invalid branch name "${name}": no spaces or special chars (~^:?*[\\).`);
+      }
+      const git = gitService.for(root);
+      if (payload.checkout === false) {
+        await git.branch([name]);
+      } else {
+        await git.checkoutLocalBranch(name);
+      }
+    },
+  );
+
+  ipcMain.handle(IPC.Git.Checkout, async (_e, name: string): Promise<void> => {
+    const root = workspace.getRoot();
+    if (!root) throw new Error('No workspace open.');
+    if (!name?.trim()) throw new Error('Branch name is required.');
+    const git = gitService.for(root);
+    await git.checkout([name.trim()]);
+  });
+
+  ipcMain.handle(IPC.Git.GetDiff, async (): Promise<string> => {
+    const root = workspace.getRoot();
+    if (!root) throw new Error('No workspace open.');
+    const git = gitService.for(root);
+    // Combine unstaged and staged diffs into one output. `git diff HEAD` covers both.
+    const diff = await git.diff(['HEAD']);
+    return diff;
   });
 }
 
