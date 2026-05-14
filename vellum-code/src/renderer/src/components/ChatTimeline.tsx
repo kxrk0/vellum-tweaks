@@ -256,6 +256,7 @@ function ModeIndicator() {
  */
 export function ChatTimeline() {
   const turns = useChat((s) => s.turns);
+  const currentMode = useChat((s) => s.mode);
   const streaming = useChat((s) => {
     const last = s.turns[s.turns.length - 1];
     return last?.kind === 'assistant' && last.turn.streaming;
@@ -409,7 +410,7 @@ export function ChatTimeline() {
 
   if (turns.length === 0) {
     return (
-      <div className="relative flex flex-1 flex-col overflow-hidden">
+      <div className="relative flex flex-1 flex-col overflow-hidden vlm-chat-surface" data-mode={currentMode}>
         <div className="flex items-center">
           <ModeIndicator />
           <ConversationStatusBar />
@@ -423,7 +424,7 @@ export function ChatTimeline() {
   const virtualItems = virtualizer.getVirtualItems();
 
   return (
-    <div className="relative flex flex-1 flex-col overflow-hidden">
+    <div className="relative flex flex-1 flex-col overflow-hidden vlm-chat-surface" data-mode={currentMode}>
       {/* Sticky status bar + mode indicator — always above the scroll area */}
       <div className="flex items-center">
         <ModeIndicator />

@@ -857,6 +857,99 @@ const mcpRestartCommand: SlashCommand = {
   }
 };
 
+// /pr — list open PRs (no arg) or drop a single PR's summary into the chat input.
+const prCommand: SlashCommand = {
+  id: 'pr',
+  label: '/pr',
+  description: 'List open PRs (no arg) or load a single PR by number',
+  args: [{ name: 'number', description: 'PR number', required: false }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    let available: boolean;
+    try {
+      available = await window.api.pr.available();
+    } catch {
+      available = false;
+    }
+    if (!available) {
+      toast('error', 'GitHub CLI (gh) not detected on this machine');
+      return;
+    }
+
+    const arg = rawArgs.trim();
+
+    // No arg → list recent open PRs.
+    if (!arg) {
+      let prs: { number: number; title: string; author: string; isDraft: boolean; url: string; state: string }[];
+      try {
+        prs = await window.api.pr.list({ state: 'open', limit: 20 });
+      } catch (err) {
+        toast('error', err instanceof Error ? err.message : String(err));
+        return;
+      }
+      if (prs.length === 0) {
+        toast('info', 'No open PRs in this repository');
+        return;
+      }
+      const bullets = prs
+        .map((p) => {
+          const draft = p.isDraft ? ' *(draft)*' : '';
+          return `- **#${p.number}** ${p.title}${draft} — @${p.author}`;
+        })
+        .join('\n');
+      const text = `Open PRs:\n\n${bullets}\n\n(Use \`/pr <number>\` to load full details.)`;
+      clearDraft();
+      window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+      toast('info', `Listed ${prs.length} open PR${prs.length === 1 ? '' : 's'}`);
+      return;
+    }
+
+    // With arg → fetch a single PR's full body + commits + files.
+    const num = Number.parseInt(arg, 10);
+    if (!Number.isFinite(num) || num <= 0) {
+      toast('error', `Invalid PR number: "${arg}"`);
+      return;
+    }
+    let pr: import('@shared/types').GhPR;
+    try {
+      pr = await window.api.pr.view(num);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const files = pr.files
+      ? pr.files
+          .slice(0, 20)
+          .map((f) => `- \`${f.path}\` (+${f.additions} / -${f.deletions})`)
+          .join('\n')
+      : '';
+    const commitLines = pr.commits
+      ? pr.commits
+          .slice(0, 8)
+          .map((c) => `- \`${c.shortSha}\` ${c.message.split('\n')[0]}`)
+          .join('\n')
+      : '';
+    const body = pr.body ? pr.body.slice(0, 2000) : '_(no description)_';
+    const text = [
+      `# PR #${pr.number} — ${pr.title}`,
+      ``,
+      `**Author:** @${pr.author} · **${pr.headRef}** → **${pr.baseRef}** · ${pr.state}${pr.isDraft ? ' (draft)' : ''}`,
+      ``,
+      `## Description`,
+      body,
+      commitLines ? `\n## Commits\n${commitLines}` : '',
+      files ? `\n## Files changed\n${files}` : '',
+      ``,
+      `_Web: ${pr.url}_`
+    ]
+      .filter(Boolean)
+      .join('\n');
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Loaded PR #${pr.number}`);
+  }
+};
+
 // /clear-archived — bulk-delete every archived session in the current workspace.
 const clearArchivedCommand: SlashCommand = {
   id: 'clear-archived',
@@ -1025,7 +1118,8 @@ export const slashCommands: SlashCommand[] = [
   skillsCommand,
   forgetCommand,
   exportJsonCommand,
-  clearArchivedCommand
+  clearArchivedCommand,
+  prCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────

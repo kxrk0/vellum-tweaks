@@ -12164,4 +12164,35 @@ select.vlm-settings-input {
   border-color: var(--border-faint);
 }
 
+/* === Chat surface mode tint ====================================
+   Subtle 1px accent strip at the top of the chat timeline reflecting
+   the active mode. Matches the dot colors used in vlm-mode-indicator.
+   ================================================================ */
+.vlm-chat-surface {
+  position: relative;
+}
+.vlm-chat-surface::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+  background: transparent;
+  box-shadow: none;
+  transition: background 200ms var(--ease-out-soft), box-shadow 200ms var(--ease-out-soft);
+  z-index: 5;
+}
+.vlm-chat-surface[data-mode='plan']::before  { background: rgba(255, 210, 138, 0.55); box-shadow: 0 0 14px rgba(255, 210, 138, 0.18); }
+.vlm-chat-surface[data-mode='debug']::before { background: rgba(255, 148, 148, 0.55); box-shadow: 0 0 14px rgba(255, 148, 148, 0.18); }
+.vlm-chat-surface[data-mode='ask']::before   { background: rgba(170, 180, 255, 0.55); box-shadow: 0 0 14px rgba(170, 180, 255, 0.18); }
+/* agent / multitask / persona / tone modes keep the default white-only accent
+   to preserve the canonical charcoal monokrom design language; only the modes
+   with a meaningful semantic distinction (plan/debug/ask) tint the surface. */
+
+@media (prefers-reduced-motion: reduce) {
+  .vlm-chat-surface::before { transition: none; }
+}
+
 
