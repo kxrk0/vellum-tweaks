@@ -1,7 +1,8 @@
-import { useCallback, useState, type ReactNode } from 'react';
-import { MessageSquare, Pencil, Archive, ArchiveRestore, Copy, Trash2 } from 'lucide-react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { MessageSquare, Pencil, Archive, ArchiveRestore, Copy, Trash2, Pin, PinOff } from 'lucide-react';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
+import { usePinnedChats } from '@/stores/pinned-chats';
 import type { ChatSession } from '@shared/types';
 import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
 import { RenameInput } from '@/components/chat/ChatSessionStrip';
@@ -48,9 +49,24 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
   const removeSession = useChatSessions((s) => s.removeSession);
   const updateSession = useChatSessions((s) => s.updateSession);
   const resetChat = useChat((s) => s.resetChat);
+  const pinned = usePinnedChats((s) => s.pinned);
+  const togglePin = usePinnedChats((s) => s.toggle);
 
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
+
+  // Pinned sessions float to the top while preserving the caller's relative
+  // order among each group (pinned / unpinned).
+  const orderedSessions = useMemo(() => {
+    if (pinned.size === 0) return sessions;
+    const pinnedList: ChatSession[] = [];
+    const restList: ChatSession[] = [];
+    for (const s of sessions) {
+      if (pinned.has(s.id)) pinnedList.push(s);
+      else restList.push(s);
+    }
+    return [...pinnedList, ...restList];
+  }, [sessions, pinned]);
 
   const handleDelete = useCallback(async (id: string) => {
     if (!window.api?.chatSessions) return;
@@ -80,29 +96,35 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
   }, [sessions, updateSession]);
 
   const buildItems = useCallback(
-    (sess: ChatSession): Array<ChatRowMenuItem | 'separator'> => [
-      { icon: Pencil, label: 'Rename chat', onClick: () => setRenamingId(sess.id) },
-      sess.archived
-        ? { icon: ArchiveRestore, label: 'Unarchive chat', onClick: () => void handleSetArchived(sess.id, false) }
-        : { icon: Archive, label: 'Archive chat', onClick: () => void handleSetArchived(sess.id, true) },
-      { icon: Copy, label: 'Copy session ID', onClick: () => void navigator.clipboard.writeText(sess.id) },
-      'separator',
-      { icon: Trash2, label: 'Delete chat', onClick: () => void handleDelete(sess.id), danger: true },
-    ],
-    [handleSetArchived, handleDelete]
+    (sess: ChatSession): Array<ChatRowMenuItem | 'separator'> => {
+      const isPinned = pinned.has(sess.id);
+      return [
+        isPinned
+          ? { icon: PinOff, label: 'Unpin chat', onClick: () => togglePin(sess.id) }
+          : { icon: Pin, label: 'Pin chat', onClick: () => togglePin(sess.id) },
+        { icon: Pencil, label: 'Rename chat', onClick: () => setRenamingId(sess.id) },
+        sess.archived
+          ? { icon: ArchiveRestore, label: 'Unarchive chat', onClick: () => void handleSetArchived(sess.id, false) }
+          : { icon: Archive, label: 'Archive chat', onClick: () => void handleSetArchived(sess.id, true) },
+        { icon: Copy, label: 'Copy session ID', onClick: () => void navigator.clipboard.writeText(sess.id) },
+        'separator',
+        { icon: Trash2, label: 'Delete chat', onClick: () => void handleDelete(sess.id), danger: true },
+      ];
+    },
+    [handleSetArchived, handleDelete, pinned, togglePin]
   );
 
-  if (sessions.length === 0 && !emptyLabel && !footer) return null;
+  if (orderedSessions.length === 0 && !emptyLabel && !footer) return null;
 
-  const menuSession = menu ? sessions.find((s) => s.id === menu.id) : null;
+  const menuSession = menu ? orderedSessions.find((s) => s.id === menu.id) : null;
 
   return (
     <>
       <ul className="vlm-hub-chat-list" role="list">
-        {sessions.length === 0 && emptyLabel && (
+        {orderedSessions.length === 0 && emptyLabel && (
           <li className="vlm-hub-chat-empty">{emptyLabel}</li>
         )}
-        {sessions.map((sess) => (
+        {orderedSessions.map((sess) => (
           <li key={sess.id}>
             {renamingId === sess.id ? (
               <div className="vlm-hub-chat-row is-renaming">
@@ -118,7 +140,7 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
             ) : (
               <button
                 type="button"
-                className={`vlm-hub-chat-row ${activeChatId === sess.id ? 'is-active' : ''}`}
+                className={`vlm-hub-chat-row ${activeChatId === sess.id ? 'is-active' : ''}${pinned.has(sess.id) ? ' is-pinned' : ''}`}
                 onClick={() => onSelect(sess.id)}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -126,7 +148,11 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                 }}
                 title={sess.title || 'Untitled chat'}
               >
-                <MessageSquare className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                {pinned.has(sess.id) ? (
+                  <Pin className="h-3 w-3 shrink-0 text-[var(--text-secondary)]" />
+                ) : (
+                  <MessageSquare className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                )}
                 <span className="vlm-hub-chat-title">{sess.title || 'Untitled chat'}</span>
                 <span className="vlm-hub-chat-time">{timeAgo(sess.updated)}</span>
               </button>

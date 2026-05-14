@@ -12380,4 +12380,17 @@ select.vlm-settings-input {
   .vlm-chat-status-tasks-badge { animation: none; }
 }
 
+/* === Pinned chat row visual cue =================================
+   Pinned sessions surface to the top of every Hub chat list (sort
+   handled in ChatRowList.useMemo). The row gets a faint left border
+   accent so the user can scan-recognise pinned items.
+   ================================================================ */
+.vlm-hub-chat-row.is-pinned {
+  border-left: 2px solid rgba(255, 255, 255, 0.18);
+  padding-left: calc(0.5rem - 2px);
+}
+.vlm-hub-chat-row.is-pinned.is-active {
+  border-left-color: rgba(255, 255, 255, 0.55);
+}
+
 
