@@ -1015,6 +1015,68 @@ const recipesCommand: SlashCommand = {
   }
 };
 
+// /git — drops `git status --short --branch` into the chat input.
+const gitStatusCommand: SlashCommand = {
+  id: 'git',
+  label: '/git',
+  description: 'Show workspace git status (short + branch)',
+  visible: true,
+  async handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    let result;
+    try {
+      result = await window.api.terminal.run('git status --short --branch --no-color', root);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim();
+    if (!output || result.code !== 0) {
+      toast('info', 'git status produced no output (is this a git repo?)');
+      return;
+    }
+    const text = `Git status:\n\`\`\`\n${output}\n\`\`\``;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', 'Loaded git status.');
+  }
+};
+
+// /git-stash — drops `git stash list` into the chat input.
+const gitStashCommand: SlashCommand = {
+  id: 'git-stash',
+  label: '/git-stash',
+  description: 'Show the git stash list',
+  visible: true,
+  async handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    let result;
+    try {
+      result = await window.api.terminal.run('git stash list --no-color', root);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim();
+    if (!output) {
+      toast('info', 'Stash is empty');
+      return;
+    }
+    const text = `Git stash:\n\`\`\`\n${output}\n\`\`\``;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', 'Loaded stash list.');
+  }
+};
+
 // /pin — toggles the pinned state of the currently active chat session.
 const pinCommand: SlashCommand = {
   id: 'pin',
@@ -1495,6 +1557,8 @@ export const slashCommands: SlashCommand[] = [
   lintCommand,
   typesCommand,
   gitLogCommand,
+  gitStatusCommand,
+  gitStashCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,
