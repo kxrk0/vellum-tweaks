@@ -118,6 +118,7 @@ import { VsixLoader } from './extensions/vsix-loader';
 import { registerExtensionHandlers } from './ipc/extensions';
 import { registerDebugHandlers, onWorkspaceChanged as onDebugWorkspaceChanged } from './ipc/debug';
 import { registerProjectHandlers } from './ipc/projects';
+import { registerWebHandlers } from './ipc/web';
 
 // Crash reporter — instantiated before app.whenReady so uncaught exceptions
 // during module initialisation are captured.
@@ -280,6 +281,7 @@ if (!gotLock) {
     registerEditorHandlers(workspace);
     registerSecretsHandlers(store);
     registerModelsHandlers(store);
+    registerWebHandlers();
     registerCrashHandlers(crashReporter);
     registerLLMAuditHandlers(llmAuditLog, () => mainWindow);
 
@@ -321,7 +323,8 @@ if (!gotLock) {
     // createWindow() has already run at this point — getWindow() is safe here.
     const diffQueue = new DiffApprovalQueue(getWindow());
     diffQueue.setPermissionEngine(permissionEngine);
-    registerDiffHandlers(diffQueue);
+    // registerDiffHandlers is called after registerChatHandlers so we can
+    // pass the FileStateWatcher for the external-change guard.
 
     // Tool-approval queue — gates non-edit tool calls in 'ask' / 'accept-edits' modes.
     const toolApprovalQueue = new ToolApprovalQueue(getWindow());
@@ -375,7 +378,9 @@ if (!gotLock) {
     gitStatusPoller = new GitStatusPoller(getWindow(), gitService);
     gitStatusPoller.setWorkspace(workspace.getRoot());
     gitStatusPoller.start(5000);
-    registerGitHandlers(gitStatusPoller, gitService);
+    // registerGitHandlers is called after registerChatHandlers so we can pass
+    // the resolveFastModel closure from chatResult (needed for commit-message
+    // generation). The poller and gitService are captured here and forwarded.
 
     // LSP IPC handlers — registered unconditionally; they degrade gracefully
     // if tsserver hasn't started yet (e.g. no workspace open on boot).
@@ -465,6 +470,7 @@ if (!gotLock) {
 
     // Chat persistence — SQLite database initialised once, closed on app exit.
     const chatPersistence = new ChatPersistence(getDb());
+    spendManager.setChatPersistence(chatPersistence);
 
     // Snapshot store — per-turn workspace state engine (Phase 22A).
     const snapshotStore = new SnapshotStore(getDb(), workspace);
@@ -532,6 +538,25 @@ if (!gotLock) {
       logger.error('[FATAL] registerChatHandlers threw:', err);
       throw err;
     }
+
+    // Wire diff handlers with watcher now that chatResult is available.
+    // The FileStateWatcher enables the external-change guard in the overlay.
+    registerDiffHandlers(diffQueue, getWindow(), chatResult.getFileStateWatcher());
+
+    // Git IPC handlers — registered here (after chatResult) so we can pass the
+    // resolveFastModel closure for commit-message generation.
+    registerGitHandlers(gitStatusPoller!, gitService, workspace, async () => {
+      const fast = await chatResult.resolveFastModel();
+      if (!fast) return null;
+      return { provider: fast.fastProvider, model: fast.fastModel, apiKey: fast.fastApiKey };
+    });
+
+    // Hook the file watcher into workspace changes so it tracks the new root.
+    const _prevOnWorkspaceChangedForFileWatcher = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedForFileWatcher(root);
+      chatResult.restartFileWatcher(root);
+    };
 
     // PR sidebar handlers — Phase 26A.
     registerPrHandlers(ghService);

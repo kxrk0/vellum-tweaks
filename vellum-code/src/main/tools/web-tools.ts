@@ -236,7 +236,7 @@ export const webSearchTool: Tool = {
 // ---------------------------------------------------------------------------
 
 /** Minimal HTML-to-Markdown pass that handles headings, paragraphs, links, lists, code. */
-function htmlToMarkdown(html: string): string {
+export function htmlToMarkdown(html: string): string {
   return html
     // Headings
     .replace(/<h1[^>]*>(.*?)<\/h1>/gis, '\n# $1\n')
@@ -272,6 +272,35 @@ function htmlToMarkdown(html: string): string {
     .trim();
 }
 
+/**
+ * Shared helper — fetch a URL and return its main content as Markdown text.
+ * Used by both the `web_fetch_markdown` agent tool and the `web:fetch` IPC
+ * handler that backs the @web mention in ChatInput.
+ *
+ * Returns a string on success. Throws on network error or non-2xx response.
+ */
+export async function fetchUrlAsMarkdown(url: string): Promise<string> {
+  const res = await fetchWithTimeout(url, {
+    method: 'GET',
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VellumFetcher/1.0)' },
+    timeoutMs: 30_000
+  });
+
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} ${res.statusText}`);
+  }
+
+  const html = await drainBody(res);
+
+  const dom = new JSDOM(html, { url });
+  const reader = new Readability(dom.window.document);
+  const article = reader.parse();
+
+  const source = article?.content ?? html;
+  const title = article?.title ? `# ${article.title}\n\n` : '';
+  return title + htmlToMarkdown(source);
+}
+
 export const webFetchMarkdownTool: Tool = {
   capability: 'read',
   destructive: false,
@@ -290,30 +319,12 @@ export const webFetchMarkdownTool: Tool = {
   async execute(input: Record<string, unknown>, _ctx: ToolContext): Promise<ToolResult> {
     const url = input['url'] as string;
 
-    let res: Response;
+    let markdown: string;
     try {
-      res = await fetchWithTimeout(url, {
-        method: 'GET',
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VellumFetcher/1.0)' },
-        timeoutMs: 30_000
-      });
+      markdown = await fetchUrlAsMarkdown(url);
     } catch (err) {
       return { content: `Network error: ${err instanceof Error ? err.message : String(err)}`, isError: true };
     }
-
-    if (!res.ok) {
-      return { content: `HTTP ${res.status} ${res.statusText}`, isError: true };
-    }
-
-    const html = await drainBody(res);
-
-    const dom = new JSDOM(html, { url });
-    const reader = new Readability(dom.window.document);
-    const article = reader.parse();
-
-    const source = article?.content ?? html;
-    const title = article?.title ? `# ${article.title}\n\n` : '';
-    const markdown = title + htmlToMarkdown(source);
 
     return { content: truncateBody(markdown, THIRTY_TWO_KB) };
   }

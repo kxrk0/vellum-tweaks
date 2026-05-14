@@ -11252,3 +11252,45 @@ select.vlm-settings-input {
   }
 }
 
+/* === Tool result actions row + copy button ====================
+   Action row at the top of ToolResultPreview — groups "Send to
+   terminal" and the new Copy button.
+   ================================================================ */
+.vlm-tool-event-result-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.vlm-tool-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    color 120ms var(--ease-out-soft),
+    border-color 120ms var(--ease-out-soft),
+    background 120ms var(--ease-out-soft);
+}
+.vlm-tool-copy-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.02);
+}
+.vlm-tool-copy-btn--copied,
+.vlm-tool-copy-btn--copied:hover {
+  color: rgba(120, 220, 150, 0.95);
+  border-color: rgba(120, 220, 150, 0.32);
+  background: rgba(120, 220, 150, 0.06);
+}
+

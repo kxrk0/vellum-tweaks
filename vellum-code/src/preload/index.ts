@@ -1520,6 +1520,11 @@ export const api = {
       return () => ipcRenderer.off(IPC.Projects.Changed, handler);
     },
   },
+  /** Web fetch — backs the @web <url> mention in ChatInput. */
+  web: {
+    fetch: (url: string): Promise<string> =>
+      ipcRenderer.invoke(IPC.Web.Fetch, url),
+  },
 } as const;
 
 /* eslint-disable-next-line @typescript-eslint/no-unused-vars */

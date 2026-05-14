@@ -619,6 +619,10 @@ interface VellumCodeApi {
     getLoaded(): Promise<ClaudeMdLoaded>;
     onChanged(cb: (loaded: ClaudeMdLoaded) => void): () => void;
   };
+  /** Web fetch — backs the @web <url> mention in ChatInput. */
+  web: {
+    fetch(url: string): Promise<string>;
+  };
 }
 
 export type HostMessage =

@@ -235,6 +235,11 @@ export function ChatInput() {
   const [diffExpanding, setDiffExpanding] = useState(false);
   const diffExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // ── @web mention state ────────────────────────────────────────────
+  // True while the URL fetch + Readability parse is in-flight.
+  const [webExpanding, setWebExpanding] = useState(false);
+  const webExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // ── @open-tabs mention state ──────────────────────────────────────
   // True while the tab-list expansion is in-flight (debounce settle).
   const [openTabsExpanding, setOpenTabsExpanding] = useState(false);
@@ -502,6 +507,60 @@ export function ChatInput() {
       if (symbolExpandTimerRef.current) clearTimeout(symbolExpandTimerRef.current);
     };
     // symbolExpanding is an in-flight guard, not a reactive trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredDraft]);
+
+  // ── @web <url> token expansion ────────────────────────────────────
+  // When the draft contains a completed `@web <url>` token (URL begins with
+  // http:// or https://), fetch the page via IPC and inline the readable text
+  // as a markdown block. 200ms debounce — same as @symbol.
+  const WEB_MAX_BYTES = 16 * 1024; // 16 KB hard cap per the spec
+  useEffect(() => {
+    const webPattern = /(^|\s)@web\s+(https?:\/\/[^\s]+)(\s|$)/;
+    const match = webPattern.exec(deferredDraft);
+    if (!match) return;
+    if (webExpanding) return; // already in-flight
+
+    const url = match[2]!;
+
+    if (webExpandTimerRef.current) clearTimeout(webExpandTimerRef.current);
+    webExpandTimerRef.current = setTimeout(async () => {
+      setWebExpanding(true);
+      try {
+        const rawText = await window.api.web.fetch(url);
+
+        let content: string;
+        if (!rawText || rawText.trim() === '') {
+          content = `(no readable content at ${url})`;
+        } else {
+          const encoder = new TextEncoder();
+          const bytes = encoder.encode(rawText).length;
+          if (bytes > WEB_MAX_BYTES) {
+            const sliced = encoder.encode(rawText).slice(0, WEB_MAX_BYTES);
+            const decoded = new TextDecoder().decode(sliced);
+            content = `Content from \`${url}\`:\n\`\`\`\n${decoded}\n... (truncated; ${bytes - WEB_MAX_BYTES} more chars)\n\`\`\``;
+          } else {
+            content = `Content from \`${url}\`:\n\`\`\`\n${rawText}\n\`\`\``;
+          }
+        }
+
+        const next = deferredDraft.replace(
+          /(^|\s)@web\s+(https?:\/\/[^\s]+)(\s|$)/,
+          (_m, pre, _url, post) => `${pre}${content}${post}`
+        );
+        setDraft(next);
+      } catch (err) {
+        flashError(`@web failed: ${err instanceof Error ? err.message : String(err)}`);
+        // Leave the @web token in place so the user can see what went wrong.
+      } finally {
+        setWebExpanding(false);
+      }
+    }, 200);
+
+    return () => {
+      if (webExpandTimerRef.current) clearTimeout(webExpandTimerRef.current);
+    };
+    // webExpanding is an in-flight guard, not a reactive trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deferredDraft]);
 
@@ -1051,6 +1110,23 @@ export function ChatInput() {
                     <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" strokeDasharray="28" strokeDashoffset="10" strokeLinecap="round" />
                   </svg>
                   Looking up symbol…
+                </span>
+              </div>
+            )}
+
+            {/* @web expanding badge — shown while the URL is being fetched */}
+            {webExpanding && (
+              <div
+                className="flex items-center gap-1.5 px-[18px] py-2"
+                style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
+              >
+                <span
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
+                >
+                  <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden className="animate-spin">
+                    <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" strokeDasharray="28" strokeDashoffset="10" strokeLinecap="round" />
+                  </svg>
+                  Fetching web page…
                 </span>
               </div>
             )}

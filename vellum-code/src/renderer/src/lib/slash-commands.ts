@@ -11,6 +11,7 @@ import { host } from './host';
 import { useChat } from '../stores/chat';
 import { useChatSessions } from '../stores/chat-sessions';
 import { usePermissions } from '../stores/permissions';
+import { useEditor } from '../stores/editor';
 import type { Turn } from '../stores/chat';
 
 export interface SlashCommandArg {
@@ -401,6 +402,51 @@ const verifyCommand: SlashCommand = {
   }
 };
 
+// /help — opens the keyboard shortcuts / slash-command overlay.
+const helpCommand: SlashCommand = {
+  id: 'help',
+  label: '/help',
+  description: 'Show keyboard shortcuts and slash commands',
+  visible: true,
+  handler({ clearDraft }) {
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vellum:show-shortcuts'));
+  }
+};
+
+// /tabs — drops the list of currently-open editor tabs into the chat input.
+const tabsCommand: SlashCommand = {
+  id: 'tabs',
+  label: '/tabs',
+  description: 'List open editor tabs in your prompt',
+  visible: true,
+  handler({ clearDraft }) {
+    const panes = useEditor.getState().panes;
+    const seen = new Set<string>();
+    const paths: string[] = [];
+    for (const pane of panes) {
+      for (const tab of pane.tabs) {
+        if (!tab.path || tab.path.startsWith('virtual:') || seen.has(tab.path)) continue;
+        seen.add(tab.path);
+        paths.push(tab.path);
+      }
+    }
+    if (paths.length === 0) {
+      toast('info', 'No editor tabs open');
+      return;
+    }
+    const CAP = 30;
+    const shown = paths.slice(0, CAP);
+    const overflow = paths.length - shown.length;
+    const bullets = shown.map((p) => `- \`${p}\``).join('\n');
+    const suffix = overflow > 0 ? `\n\n(+${overflow} more)` : '';
+    const text = `Open editor tabs:\n${bullets}${suffix}`;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('success', `Loaded ${shown.length} tab${shown.length === 1 ? '' : 's'}`);
+  }
+};
+
 export const slashCommands: SlashCommand[] = [
   compactCommand,
   clearCommand,
@@ -419,7 +465,9 @@ export const slashCommands: SlashCommand[] = [
   snapshotsCommand,
   verifyCommand,
   copyCommand,
-  retryCommand
+  retryCommand,
+  helpCommand,
+  tabsCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────

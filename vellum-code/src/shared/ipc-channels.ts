@@ -977,6 +977,17 @@ export const IPC = {
   },
 
   /**
+   * Web fetch — renderer-accessible HTTP GET that extracts readable
+   * text from a URL via Readability + HTML-to-Markdown (same pipeline
+   * as the `web_fetch_markdown` agent tool). Used by the @web mention
+   * in ChatInput to inline page content before sending.
+   */
+  Web: {
+    /** invoke(url: string): string — fetched page as clean Markdown text. */
+    Fetch: 'web:fetch',
+  },
+
+  /**
    * Portable Git auto-installer (Windows only). Main downloads Git for
    * Windows on first launch when no system Git Bash is detected, so
    * agent commands have a `&&`-capable shell out of the box.

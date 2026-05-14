@@ -14,6 +14,8 @@ import {
   Flag,
   Wrench,
   RefreshCw,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat, type ToolCallView } from '@/stores/chat';
@@ -64,6 +66,62 @@ function buildFixPrompt(fix: VerifyFixData): string {
     `The verify run after my last edit to \`${fix.path}\` reported failures:\n\n` +
     lines.join('\n') +
     `\n\nRead the file, run \`run_tsc\` to see specifics, then fix the errors.`
+  );
+}
+
+// ── CopyResultButton ──────────────────────────────────────────────────────────
+//
+// Clipboard copy for tool result text. Renders a small button with a Copy icon
+// that briefly swaps to a Check icon + "Copied" label on success, then reverts
+// after 1.5 s. Errors are surfaced via the vlm:toast event bus. Placed in the
+// same action row as "Send to terminal →" inside ToolResultPreview.
+
+interface CopyResultButtonProps {
+  text: string;
+}
+
+function CopyResultButton({ text }: CopyResultButtonProps) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleCopy = useCallback(async () => {
+    if (copied) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      timerRef.current = setTimeout(() => setCopied(false), 1500);
+      window.dispatchEvent(
+        new CustomEvent('vlm:toast', { detail: { tone: 'success', message: 'Copied tool result' } })
+      );
+    } catch {
+      window.dispatchEvent(
+        new CustomEvent('vlm:toast', { detail: { tone: 'error', message: 'Copy failed' } })
+      );
+    }
+  }, [copied, text]);
+
+  // Clear pending timer on unmount to avoid setState-after-unmount.
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  return (
+    <button
+      type="button"
+      onClick={() => { void handleCopy(); }}
+      className={cn('vlm-tool-copy-btn', copied && 'vlm-tool-copy-btn--copied')}
+      title="Copy result to clipboard"
+      aria-label="Copy tool result"
+    >
+      {copied ? (
+        <Check size={12} strokeWidth={2} />
+      ) : (
+        <Copy size={12} strokeWidth={2} />
+      )}
+      <span>{copied ? 'Copied' : 'Copy'}</span>
+    </button>
   );
 }
 
@@ -298,6 +356,7 @@ export function ToolCallCard({ toolId }: Props) {
               isError={tool.isError}
               activeTerminalId={activeTerminalId ?? null}
               onSendToTerminal={handleSendToTerminal}
+              finalInput={tool.finalInput as Record<string, unknown> | undefined}
             />
           )}
           {(tool.name === 'execute_command' || tool.name === 'open_terminal') &&
@@ -427,6 +486,23 @@ const COLLAPSIBLE_TOOLS = new Set([
   'git_log',
 ]);
 
+// Tools for which CopyResultButton is shown. Includes all COLLAPSIBLE_TOOLS
+// plus the file-mutation tools (copy their result text, or finalInput.content
+// for write_to_file when the final file content is available).
+const COPYABLE_TOOLS = new Set([
+  'execute_command',
+  'read_file',
+  'search_files',
+  'list_files',
+  'git_diff',
+  'git_status',
+  'git_log',
+  'write_to_file',
+  'replace_in_file',
+  'multi_edit_file',
+  // generic / MCP tools also get copy when they have a non-empty result string
+]);
+
 const FOLD_THRESHOLD = 50; // lines above this get folded
 const FOLD_HEAD = 20;      // lines shown before the fold
 const FOLD_TAIL = 20;      // lines shown after the fold
@@ -492,9 +568,11 @@ interface ToolResultPreviewProps {
   isError: boolean | undefined;
   activeTerminalId: string | null;
   onSendToTerminal: (result: string) => void;
+  /** finalInput from the ToolCallView — used to source write_to_file file content for copy. */
+  finalInput?: Record<string, unknown>;
 }
 
-function ToolResultPreview({ toolName, result, isError, activeTerminalId, onSendToTerminal }: ToolResultPreviewProps) {
+function ToolResultPreview({ toolName, result, isError, activeTerminalId, onSendToTerminal, finalInput }: ToolResultPreviewProps) {
   const [fixSent, setFixSent] = useState(false);
   const { display, fix } = useMemo(() => parseVerifyFixMarker(result), [result]);
 
@@ -506,19 +584,39 @@ function ToolResultPreview({ toolName, result, isError, activeTerminalId, onSend
 
   const useCollapse = COLLAPSIBLE_TOOLS.has(toolName);
 
+  // Determine copy text:
+  // - write_to_file: prefer the final file content from finalInput.content
+  // - all others: use the display text (verify-fix marker already stripped)
+  // - suppress copy entirely when result is empty or non-string (edge guard)
+  const copyText = useMemo((): string | null => {
+    if (!display.trim()) return null;
+    if (toolName === 'write_to_file' && typeof finalInput?.['content'] === 'string') {
+      const content = finalInput['content'] as string;
+      return content.trim() ? content : display;
+    }
+    return display;
+  }, [toolName, display, finalInput]);
+
+  // Show copy button for COPYABLE_TOOLS, or any unknown tool that produced a
+  // non-empty result (generic MCP tools, run_tsc, etc.)
+  const showCopy = copyText !== null && (COPYABLE_TOOLS.has(toolName) || !COLLAPSIBLE_TOOLS.has(toolName));
+
   return (
     <div className="vlm-tool-event-result group">
-      {!isError && activeTerminalId && (
-        <button
-          type="button"
-          onClick={() => onSendToTerminal(display)}
-          className="vlm-tool-event-result-action"
-          title="Send result to active terminal"
-          aria-label="Send to terminal"
-        >
-          Send to terminal →
-        </button>
-      )}
+      <div className="vlm-tool-event-result-actions">
+        {!isError && activeTerminalId && (
+          <button
+            type="button"
+            onClick={() => onSendToTerminal(display)}
+            className="vlm-tool-event-result-action"
+            title="Send result to active terminal"
+            aria-label="Send to terminal"
+          >
+            Send to terminal →
+          </button>
+        )}
+        {showCopy && <CopyResultButton text={copyText!} />}
+      </div>
       {useCollapse ? (
         <ToolResultBody text={display} isError={isError} />
       ) : (
