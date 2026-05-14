@@ -857,6 +857,152 @@ const mcpRestartCommand: SlashCommand = {
   }
 };
 
+// /pulse — Vellum Pulse snapshot summary (session + spend + git + agents).
+const pulseCommand: SlashCommand = {
+  id: 'pulse',
+  label: '/pulse',
+  description: 'Dump the current Vellum Pulse dashboard snapshot into your prompt',
+  visible: true,
+  async handler({ clearDraft }) {
+    let snap;
+    try {
+      snap = await window.api.pulse.getSnapshot();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const session = snap.session;
+    const sessionLine = session.modelId
+      ? `${session.provider} · ${session.modelLabel ?? session.modelId}`
+      : '(no active chat)';
+    const spendLine = snap.spend.dailyLimitUsd != null
+      ? `$${snap.spend.todayUsd.toFixed(2)} / $${snap.spend.dailyLimitUsd.toFixed(2)} daily${snap.spend.blocked ? ' — **blocked**' : ''}`
+      : `$${snap.spend.todayUsd.toFixed(2)} today (no limit)`;
+    const gitLine = snap.git.isRepo
+      ? `**${snap.git.branch || 'detached'}** · ${snap.git.ahead}↑ / ${snap.git.behind}↓`
+      : '(not a git repo)';
+    const agentLines = snap.agents.length === 0
+      ? '_(none)_'
+      : snap.agents.slice(0, 5).map((a) => `  - ${a.status} · ${a.title}`).join('\n');
+    const lspTotal = snap.lsp.errors + snap.lsp.warnings + snap.lsp.info + snap.lsp.hints;
+    const text = [
+      `# Vellum Pulse`,
+      ``,
+      `- **Active**: ${sessionLine}`,
+      `- **Spend**: ${spendLine}`,
+      `- **Git**: ${gitLine}`,
+      `- **LSP**: ${lspTotal} diagnostics (${snap.lsp.errors} errors / ${snap.lsp.warnings} warnings)`,
+      `- **Audit (last hour)**: ${snap.audit.llmRequestsLastHour} LLM · ${snap.audit.writesLastHour} writes · ${snap.audit.editsLastHour} edits · ${snap.audit.readsLastHour} reads`,
+      `- **Agents**:`,
+      agentLines
+    ].join('\n');
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', 'Pulse snapshot loaded.');
+  }
+};
+
+// /recipes — list saved recipes as markdown into chat input.
+const recipesCommand: SlashCommand = {
+  id: 'recipes',
+  label: '/recipes',
+  description: 'List saved recipes for this workspace',
+  visible: true,
+  async handler({ clearDraft }) {
+    let list;
+    try {
+      list = await window.api.recipes.list();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!list || list.length === 0) {
+      toast('info', 'No recipes saved');
+      return;
+    }
+    const sorted = [...list].sort((a, b) => a.name.localeCompare(b.name));
+    const bullets = sorted
+      .map((r) => `- \`${r.id}\` — **${r.name}** *(${r.source})*: ${r.description || '(no description)'}`)
+      .join('\n');
+    const text = `Recipes (${sorted.length}):\n\n${bullets}`;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Listed ${sorted.length} recipe${sorted.length === 1 ? '' : 's'}`);
+  }
+};
+
+// /dna — drop a compact project DNA fingerprint into chat input.
+const dnaCommand: SlashCommand = {
+  id: 'dna',
+  label: '/dna',
+  description: 'Show the project DNA fingerprint (naming, tests, style)',
+  visible: true,
+  async handler({ clearDraft }) {
+    let dna;
+    try {
+      dna = await window.api.dna.get();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!dna) {
+      toast('info', 'No DNA scan yet — open the DNA settings tab to run one');
+      return;
+    }
+    const text = [
+      `# Project DNA`,
+      ``,
+      `_Scanned ${new Date(dna.scannedAt).toLocaleString()}_`,
+      ``,
+      `## Naming`,
+      `- **Files**: ${dna.naming.files}`,
+      `- **Components**: ${dna.naming.components}`,
+      `- **Variables**: ${dna.naming.variables}`,
+      ``,
+      `## Tests`,
+      `- **Framework**: ${dna.tests.framework}`,
+      `- **Location**: ${dna.tests.location}`,
+      `- **Pattern**: \`${dna.tests.pattern}\``,
+      ``,
+      `## Style`,
+      `- **Indent**: ${dna.style.indent}`
+    ].join('\n');
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', 'DNA fingerprint loaded.');
+  }
+};
+
+// /audit-export — copy the LLM audit log as JSON to clipboard.
+const auditExportCommand: SlashCommand = {
+  id: 'audit-export',
+  label: '/audit-export',
+  description: 'Copy the full LLM audit log as JSON to clipboard',
+  visible: true,
+  async handler({ clearDraft }) {
+    let json: string;
+    try {
+      json = await window.api.llmAudit.exportJson();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!json || json.trim() === '' || json.trim() === '[]') {
+      toast('info', 'Audit log is empty');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(json);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    const kb = Math.max(1, Math.ceil(json.length / 1024));
+    toast('success', `Copied audit log (${kb}KB)`);
+  }
+};
+
 // /pr — list open PRs (no arg) or drop a single PR's summary into the chat input.
 const prCommand: SlashCommand = {
   id: 'pr',
@@ -1119,7 +1265,11 @@ export const slashCommands: SlashCommand[] = [
   forgetCommand,
   exportJsonCommand,
   clearArchivedCommand,
-  prCommand
+  prCommand,
+  pulseCommand,
+  recipesCommand,
+  dnaCommand,
+  auditExportCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────
