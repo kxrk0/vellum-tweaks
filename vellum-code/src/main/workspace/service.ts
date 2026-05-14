@@ -89,7 +89,7 @@ export class WorkspaceService {
       return this.allFilesCache.files;
     }
 
-    const ignoreRules = await loadGitignoreRules(root);
+    const ignoreRules = await loadIgnoreRules(root);
     const files: FlatFileEntry[] = [];
     await this.walkForAllFiles(root, root, ignoreRules, files);
 
@@ -103,8 +103,8 @@ export class WorkspaceService {
     parentRules: GitignoreRules,
     out: FlatFileEntry[]
   ): Promise<void> {
-    // Merge any nested .gitignore in this dir.
-    const rules = dir === root ? parentRules : await mergeGitignoreRules(dir, parentRules);
+    // Merge any nested .gitignore / .vellumignore in this dir.
+    const rules = dir === root ? parentRules : await mergeIgnoreRules(dir, parentRules);
 
     let children: string[];
     try {
@@ -303,24 +303,29 @@ export class WorkspaceService {
   }
 }
 
-// ── Gitignore helpers ────────────────────────────────────────────────────────
+// ── Ignore helpers (.gitignore + .vellumignore) ──────────────────────────────
 
 interface GitignoreRules {
   patterns: Array<{ regex: RegExp; negated: boolean }>;
 }
 
-async function loadGitignoreRules(dir: string): Promise<GitignoreRules> {
-  const file = path.join(dir, '.gitignore');
-  try {
-    const raw = await fs.readFile(file, 'utf-8');
-    return parseGitignore(raw);
-  } catch {
-    return { patterns: [] };
+const IGNORE_FILES = ['.gitignore', '.vellumignore'] as const;
+
+async function loadIgnoreRules(dir: string): Promise<GitignoreRules> {
+  const patterns: GitignoreRules['patterns'] = [];
+  for (const name of IGNORE_FILES) {
+    try {
+      const raw = await fs.readFile(path.join(dir, name), 'utf-8');
+      patterns.push(...parseGitignore(raw).patterns);
+    } catch {
+      // Missing file — skip.
+    }
   }
+  return { patterns };
 }
 
-async function mergeGitignoreRules(dir: string, parent: GitignoreRules): Promise<GitignoreRules> {
-  const nested = await loadGitignoreRules(dir);
+async function mergeIgnoreRules(dir: string, parent: GitignoreRules): Promise<GitignoreRules> {
+  const nested = await loadIgnoreRules(dir);
   return { patterns: [...parent.patterns, ...nested.patterns] };
 }
 

@@ -1096,6 +1096,113 @@ const pinCommand: SlashCommand = {
   }
 };
 
+// /diff — drops the current working-tree diff into chat input (staged + unstaged).
+const gitDiffCommand: SlashCommand = {
+  id: 'diff',
+  label: '/diff',
+  description: 'Drop the current git diff (staged + unstaged) into your prompt',
+  visible: true,
+  async handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    let staged, unstaged;
+    try {
+      [staged, unstaged] = await Promise.all([
+        window.api.terminal.run('git diff --cached --no-color --stat -U3', root),
+        window.api.terminal.run('git diff --no-color --stat -U3', root)
+      ]);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const stagedOut = (staged.output || '').trim();
+    const unstagedOut = (unstaged.output || '').trim();
+    if (!stagedOut && !unstagedOut) {
+      toast('info', 'Working tree is clean.');
+      return;
+    }
+    const MAX = 16 * 1024;
+    const cap = (s: string): string =>
+      s.length > MAX ? `${s.slice(0, MAX)}\n... (truncated; ${s.length - MAX} more chars)` : s;
+    const blocks: string[] = [];
+    if (stagedOut) blocks.push(`### Staged\n\`\`\`diff\n${cap(stagedOut)}\n\`\`\``);
+    if (unstagedOut) blocks.push(`### Unstaged\n\`\`\`diff\n${cap(unstagedOut)}\n\`\`\``);
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: blocks.join('\n\n') } }));
+    toast('info', 'Loaded git diff.');
+  }
+};
+
+// /test — run `npm test` (or the workspace test script) and drop the trimmed output.
+const testCommand: SlashCommand = {
+  id: 'test',
+  label: '/test',
+  description: 'Run `npm test` in the workspace; drop output into your prompt',
+  visible: true,
+  async handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    toast('info', 'Running npm test…');
+    let result;
+    try {
+      result = await window.api.terminal.run('npm test --silent', root);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim() || '(no output)';
+    const MAX = 8 * 1024;
+    const body = output.length > MAX
+      ? `${output.slice(0, MAX)}\n... (truncated; ${output.length - MAX} more chars)`
+      : output;
+    const status = result.code === 0 ? 'passed (exit 0)' : `failed (exit ${result.code ?? '?'})`;
+    const text = `\`npm test\` — ${status}\n\`\`\`\n${body}\n\`\`\``;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast(result.code === 0 ? 'success' : 'info', `Tests ${status}`);
+  }
+};
+
+// /branches — list local + remote git branches as a markdown bullet list.
+const branchesCommand: SlashCommand = {
+  id: 'branches',
+  label: '/branches',
+  description: 'List local + remote git branches in your prompt',
+  visible: true,
+  async handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    let result;
+    try {
+      result = await window.api.terminal.run(
+        'git branch --all --no-color --sort=-committerdate',
+        root
+      );
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim();
+    if (!output || result.code !== 0) {
+      toast('info', 'git branch produced no output (is this a git repo?)');
+      return;
+    }
+    const text = `Git branches (newest commit first):\n\`\`\`\n${output}\n\`\`\``;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', 'Loaded branches.');
+  }
+};
+
 // /git-log — recent commits via terminal.run, dropped as a markdown list.
 const gitLogCommand: SlashCommand = {
   id: 'git-log',
@@ -1559,6 +1666,9 @@ export const slashCommands: SlashCommand[] = [
   gitLogCommand,
   gitStatusCommand,
   gitStashCommand,
+  gitDiffCommand,
+  testCommand,
+  branchesCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,
