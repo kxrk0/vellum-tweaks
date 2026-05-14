@@ -9,14 +9,15 @@
  *   5. Settings at bottom
  */
 
-import { useEffect, useCallback, useMemo } from 'react';
-import { Plus, Search, Puzzle, Zap, Settings as SettingsIcon } from 'lucide-react';
+import { useEffect, useCallback, useMemo, useState } from 'react';
+import { Plus, Search, Puzzle, Zap, Settings as SettingsIcon, GitPullRequest } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { host } from '@/lib/host';
 import { ProjectsSection, openSession } from './ProjectsSection';
 import { ChatRowList } from './ChatRowList';
+import { PrSidebar } from '@/components/pr/PrSidebar';
 
 // ── Sidebar icon action button ────────────────────────────────────────────────
 
@@ -119,6 +120,8 @@ function ArchivedSection() {
 // ── Main export ───────────────────────────────────────────────────────────────
 
 export function HubSidebar() {
+  const [prPanelOpen, setPrPanelOpen] = useState(false);
+
   const setPaletteOpen = useCallback(() => {
     // Dispatch the same event that App.tsx listens to for the palette.
     window.dispatchEvent(
@@ -199,10 +202,23 @@ export function HubSidebar() {
 
         {/* Quick actions */}
         <nav className="vlm-hub-sidebar-actions" aria-label="Hub actions">
-          <SideAction icon={Search}  label="Search"      onClick={setPaletteOpen} />
-          <SideAction icon={Puzzle}  label="Plugins"     onClick={openPlugins} />
-          <SideAction icon={Zap}     label="Automations" onClick={openAutomations} />
+          <SideAction icon={Search}          label="Search"         onClick={setPaletteOpen} />
+          <SideAction icon={Puzzle}          label="Plugins"        onClick={openPlugins} />
+          <SideAction icon={Zap}             label="Automations"    onClick={openAutomations} />
+          <SideAction
+            icon={GitPullRequest}
+            label="Pull Requests"
+            onClick={() => setPrPanelOpen((o) => !o)}
+            active={prPanelOpen}
+          />
         </nav>
+
+        {/* PR panel — inline, collapsible */}
+        {prPanelOpen && (
+          <div className="vlm-hub-pr-panel" aria-label="Pull Requests panel">
+            <PrSidebar />
+          </div>
+        )}
 
         {/* Scrollable middle: projects + standalone chats */}
         <div className="vlm-hub-sidebar-scroll">

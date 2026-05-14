@@ -1,112 +1,114 @@
-import { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useUpdater } from '@/stores/updater';
 
 /**
- * Floating update notification banner — mounts top-right (z-[150]).
- * Visible only when the updater state is actionable: available, downloading,
- * downloaded, or error. Idle / checking / not-available are silent.
+ * Sticky top-of-window update banner.
+ *
+ * Three variants driven by UpdateState.status:
+ *   - "downloaded"  → version info + Install Now + Dismiss
+ *   - "downloading" → progress bar + version (if known from prior "available")
+ *   - "error"       → red-tinted message + Retry
+ *
+ * Dismiss is session-only (component-local boolean) — reappears on next boot.
  */
 export function UpdateBanner() {
   const state = useUpdater((s) => s.state);
-  const setState = useUpdater((s) => s.setState);
   const subscribe = useUpdater((s) => s.subscribe);
+  const [dismissed, setDismissed] = useState(false);
+
+  // Remember the last version string seen from "available" or "downloaded" so
+  // the "downloading" variant can display it even though that state carries no
+  // UpdateInfo (only UpdateProgress).
+  const lastVersionRef = useRef<string | null>(null);
+  if (state.status === 'available' || state.status === 'downloaded') {
+    lastVersionRef.current = state.info.version;
+  }
 
   useEffect(() => {
     const unsub = subscribe();
     return unsub;
   }, [subscribe]);
 
-  const visible =
-    state.status === 'available' ||
-    state.status === 'downloading' ||
-    state.status === 'downloaded' ||
-    state.status === 'error';
+  // Un-dismiss when a new download cycle starts so the banner resurfaces.
+  useEffect(() => {
+    if (state.status === 'downloaded' || state.status === 'downloading') {
+      setDismissed(false);
+    }
+  }, [state.status]);
 
-  if (!visible) return null;
+  const isVisible =
+    !dismissed &&
+    (state.status === 'downloaded' ||
+      state.status === 'downloading' ||
+      state.status === 'error');
 
-  const handleDownload = () => {
-    void window.api.updater.download();
-  };
+  if (!isVisible) return null;
 
-  const handleInstall = () => {
-    void window.api.updater.installNow();
-  };
-
-  const handleDismiss = () => {
-    setState({ status: 'idle' });
-  };
+  const modifierClass =
+    state.status === 'downloading'
+      ? 'vlm-update-banner--downloading'
+      : state.status === 'downloaded'
+        ? 'vlm-update-banner--downloaded'
+        : 'vlm-update-banner--error';
 
   return (
-    <div
-      className="fixed top-4 right-4 z-[150] flex items-center gap-3 rounded-[10px] px-[14px] py-[10px] text-sm"
-      style={{
-        background: 'var(--bg-elev)',
-        border: '1px solid var(--border-faint)',
-        boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
-        maxWidth: 360
-      }}
-    >
-      {state.status === 'available' && (
+    <div className={`vlm-update-banner ${modifierClass}`} role="status" aria-live="polite">
+      {/* ── downloaded ── */}
+      {state.status === 'downloaded' && (
         <>
-          <span className="text-text-secondary">
-            v{state.info.version} available
+          <span className="vlm-update-banner__message">
+            Update v{state.info.version} ready — restart to install
           </span>
-          <span className="text-text-muted">·</span>
-          <button
-            onClick={handleDownload}
-            className="text-text-primary font-medium hover:opacity-70 transition-opacity"
-          >
-            Download
-          </button>
+          <div className="vlm-update-banner__actions">
+            <button
+              className="vlm-update-banner__btn vlm-update-banner__btn--primary"
+              onClick={() => void window.api.updater.installNow()}
+            >
+              Install now
+            </button>
+            <button
+              className="vlm-update-banner__btn vlm-update-banner__btn--ghost"
+              onClick={() => setDismissed(true)}
+            >
+              Dismiss
+            </button>
+          </div>
         </>
       )}
 
+      {/* ── downloading ── */}
       {state.status === 'downloading' && (
-        <div className="flex flex-col gap-1.5 w-full">
-          <span className="text-text-secondary">
-            Downloading… {Math.round(state.progress.percent)}%
+        <>
+          <span className="vlm-update-banner__message">
+            {lastVersionRef.current
+              ? `Downloading v${lastVersionRef.current}…`
+              : 'Downloading update…'}
           </span>
-          <div
-            className="h-[2px] rounded-full overflow-hidden"
-            style={{ background: 'var(--border-faint)' }}
-          >
+          <div className="vlm-update-banner__progress" aria-hidden="true">
             <div
-              className="h-full rounded-full transition-all duration-300"
+              className="vlm-update-banner__progress-fill"
               style={{
-                width: `${state.progress.percent}%`,
-                background: '#ffffff'
+                transform: `scaleX(${(state.progress.percent ?? 0) / 100})`,
               }}
             />
           </div>
-        </div>
-      )}
-
-      {state.status === 'downloaded' && (
-        <>
-          <span className="text-text-secondary">Update ready</span>
-          <span className="text-text-muted">·</span>
-          <button
-            onClick={handleInstall}
-            className="text-text-primary font-medium hover:opacity-70 transition-opacity"
-          >
-            Restart
-          </button>
         </>
       )}
 
+      {/* ── error ── */}
       {state.status === 'error' && (
         <>
-          <span className="text-text-secondary truncate">
-            Update failed · {state.message}
+          <span className="vlm-update-banner__message">
+            Update check failed: {state.message}
           </span>
-          <button
-            onClick={handleDismiss}
-            className="ml-auto shrink-0 text-text-muted hover:text-text-primary transition-colors"
-            aria-label="Dismiss"
-          >
-            <X size={13} />
-          </button>
+          <div className="vlm-update-banner__actions">
+            <button
+              className="vlm-update-banner__btn vlm-update-banner__btn--ghost"
+              onClick={() => void window.api.updater.check()}
+            >
+              Retry
+            </button>
+          </div>
         </>
       )}
     </div>

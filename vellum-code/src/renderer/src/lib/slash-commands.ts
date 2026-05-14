@@ -499,6 +499,58 @@ const tabsCommand: SlashCommand = {
   }
 };
 
+// /workspace — switch workspace or list recent ones.
+const workspaceCommand: SlashCommand = {
+  id: 'workspace',
+  label: '/workspace',
+  description: 'Switch to a recent workspace (or list recent paths if no path given)',
+  args: [{ name: 'path', description: 'Absolute path to switch to', required: false }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const path = rawArgs.trim();
+
+    if (path) {
+      // Direct open — attempt to switch workspace immediately.
+      let result: string | null;
+      try {
+        result = await window.api.workspace.openAtPath(path);
+      } catch (err) {
+        toast('error', err instanceof Error ? err.message : String(err));
+        return;
+      }
+      clearDraft();
+      if (result === null) {
+        toast('error', `Cannot open path: ${path}`);
+      } else {
+        toast('success', `Switched to ${path}`);
+      }
+      return;
+    }
+
+    // No argument — list recent workspaces.
+    let folders: string[];
+    try {
+      folders = await window.api.workspace.recentFolders();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+
+    if (folders.length === 0) {
+      toast('info', 'No recent workspaces');
+      return;
+    }
+
+    const shown = folders.slice(0, 10);
+    const bullets = shown.map((f, i) => `- ${i + 1}. \`${f}\``).join('\n');
+    const text = `Recent workspaces:\n${bullets}\n\n(Use /workspace <path> to switch.)`;
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Listed ${shown.length} recent workspace${shown.length === 1 ? '' : 's'}`);
+  }
+};
+
 export const slashCommands: SlashCommand[] = [
   compactCommand,
   clearCommand,
@@ -520,7 +572,8 @@ export const slashCommands: SlashCommand[] = [
   retryCommand,
   helpCommand,
   tabsCommand,
-  sessionsCommand
+  sessionsCommand,
+  workspaceCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────

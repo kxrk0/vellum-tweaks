@@ -1,235 +1,420 @@
-import { useEffect, type ReactElement } from 'react';
-import { RefreshCw, GitPullRequest, ExternalLink, CheckCircle2, XCircle, Clock, GitMerge } from 'lucide-react';
+/**
+ * PrSidebar — Pull Request list pane for the Hub sidebar.
+ *
+ * Availability check first: if gh CLI is missing, renders an install prompt.
+ * Otherwise fetches open PRs (limit 30) and renders a scrollable row list.
+ *
+ * Per-row: lazy-loads CI check state on mount via window.api.pr.checks()
+ * and displays a color dot. Clicking a row expands a detail panel that
+ * lazy-loads window.api.pr.view() for metadata and window.api.pr.diff()
+ * on demand into a collapsible <pre>.
+ *
+ * CSS classes follow the vlm-pr-sidebar__* BEM namespace.
+ * pr.comment is not surfaced here — it requires file/line context only
+ * meaningful inside a diff review overlay, not a list pane.
+ */
+
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+  type ReactElement,
+} from 'react';
+import { RefreshCw, GitPullRequest } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { usePR } from '@/stores/pr';
-import type { GhPR, GhPRState, GhCheckState } from '@shared/types';
+import type { GhPR } from '@shared/types';
 
-// ── Relative time helper ──────────────────────────────────────────────────────
+// ── Local types ───────────────────────────────────────────────────────────────
 
-function relativeTime(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days}d ago`;
-  return `${Math.floor(days / 30)}mo ago`;
+type ChecksState = 'ok' | 'pending' | 'fail' | 'none';
+
+interface PrState {
+  /** null = not yet checked; false = gh unavailable; true = available */
+  available: boolean | null;
+  prs: GhPR[];
+  loading: boolean;
+  error: string | null;
 }
 
-// ── State chip ────────────────────────────────────────────────────────────────
+// ── Checks dot (lazy per-row mount) ──────────────────────────────────────────
 
-function StateChip({ state }: { state: GhPRState }): ReactElement {
-  return (
-    <span
-      className={cn(
-        'vlm-pr-state-chip vlm-mono-caps shrink-0',
-        state === 'open' && 'is-open',
-        state === 'merged' && 'is-merged',
-        state === 'closed' && 'is-closed',
-        state === 'draft' && 'is-draft'
-      )}
-    >
-      {state === 'merged' ? 'merged' : state}
-    </span>
-  );
-}
+function CheckDot({ prNumber }: { prNumber: number }): ReactElement {
+  const [state, setState] = useState<ChecksState>('none');
 
-// ── Checks dot ────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    const api = window.api?.pr;
+    if (!api?.checks) return;
+    let cancelled = false;
+    void api.checks(prNumber).then((checks) => {
+      if (cancelled) return;
+      if (checks.length === 0) { setState('none'); return; }
+      const hasFail = checks.some(
+        (c) => c.conclusion === 'failure' || c.conclusion === 'timed_out'
+      );
+      const hasPending = checks.some(
+        (c) =>
+          c.status === 'in_progress' ||
+          c.status === 'queued' ||
+          (c.conclusion === '' && c.status !== 'completed')
+      );
+      if (hasFail) setState('fail');
+      else if (hasPending) setState('pending');
+      else setState('ok');
+    }).catch(() => { if (!cancelled) setState('none'); });
+    return () => { cancelled = true; };
+  }, [prNumber]);
 
-function ChecksDot({ state }: { state: GhCheckState }): ReactElement {
-  const label = {
-    success: 'checks passed',
-    failure: 'checks failed',
-    pending: 'checks pending',
-    neutral: 'checks neutral',
-    unknown: 'no checks'
-  }[state] ?? 'unknown';
+  const label =
+    state === 'ok'      ? 'Checks passed'
+    : state === 'fail'  ? 'Checks failed'
+    : state === 'pending' ? 'Checks pending'
+    : 'No checks';
 
   return (
     <span
       aria-label={label}
       title={label}
       className={cn(
-        'vlm-pr-checks-dot shrink-0',
-        state === 'success' && 'is-success',
-        state === 'failure' && 'is-failure',
-        state === 'pending' && 'is-pending',
+        'vlm-pr-sidebar__check-dot',
+        state === 'ok'      && 'vlm-pr-sidebar__check-dot--ok',
+        state === 'pending' && 'vlm-pr-sidebar__check-dot--pending',
+        state === 'fail'    && 'vlm-pr-sidebar__check-dot--fail',
+        (state === 'none')  && 'vlm-pr-sidebar__check-dot--none',
+      )}
+    />
+  );
+}
+
+// ── Expanded detail panel ─────────────────────────────────────────────────────
+
+function DetailPanel({ pr }: { pr: GhPR }): ReactElement {
+  const [detail, setDetail] = useState<GhPR | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [diffText, setDiffText] = useState<string | null>(null);
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [diffError, setDiffError] = useState(false);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const fetched = useRef(false);
+
+  // Fetch full PR detail exactly once.
+  useEffect(() => {
+    if (fetched.current) return;
+    fetched.current = true;
+
+    const api = window.api?.pr;
+    if (!api?.view) { setDetail(pr); return; }
+
+    setDetailLoading(true);
+    void api.view(pr.number)
+      .then((d) => { setDetail(d); setDetailLoading(false); })
+      .catch(() => { setDetail(pr); setDetailLoading(false); });
+  }, [pr]);
+
+  const handleViewDiff = useCallback(async () => {
+    // Already loaded — just toggle visibility.
+    if (diffText !== null) { setDiffOpen((o) => !o); return; }
+    const api = window.api?.pr;
+    if (!api?.diff) return;
+    setDiffLoading(true);
+    setDiffError(false);
+    try {
+      const text = await api.diff(pr.number);
+      setDiffText(text);
+      setDiffOpen(true);
+    } catch {
+      setDiffError(true);
+    } finally {
+      setDiffLoading(false);
+    }
+  }, [diffText, pr.number]);
+
+  const active = detail ?? pr;
+
+  return (
+    <div className="vlm-pr-sidebar__detail">
+      {detailLoading && (
+        <div className="vlm-pr-sidebar__detail-spinner" aria-label="Loading">
+          <span className="vlm-pr-sidebar__spinner" />
+        </div>
+      )}
+
+      {!detailLoading && (
+        <>
+          <dl className="vlm-pr-sidebar__detail-meta">
+            <div className="vlm-pr-sidebar__detail-row">
+              <dt>Author</dt>
+              <dd>{active.author}</dd>
+            </div>
+            <div className="vlm-pr-sidebar__detail-row">
+              <dt>Branch</dt>
+              <dd className="vlm-pr-sidebar__detail-mono">
+                {active.headRef} → {active.baseRef}
+              </dd>
+            </div>
+            <div className="vlm-pr-sidebar__detail-row">
+              <dt>State</dt>
+              <dd>{active.state}</dd>
+            </div>
+            {active.files !== undefined && active.files.length > 0 && (
+              <div className="vlm-pr-sidebar__detail-row">
+                <dt>Changes</dt>
+                <dd>
+                  <span className="vlm-pr-sidebar__detail-add">
+                    +{active.files.reduce((acc, f) => acc + f.additions, 0)}
+                  </span>
+                  {' / '}
+                  <span className="vlm-pr-sidebar__detail-del">
+                    -{active.files.reduce((acc, f) => acc + f.deletions, 0)}
+                  </span>
+                  {` in ${active.files.length} file${active.files.length !== 1 ? 's' : ''}`}
+                </dd>
+              </div>
+            )}
+            {active.body && (
+              <div className="vlm-pr-sidebar__detail-row vlm-pr-sidebar__detail-row--desc">
+                <dt>Description</dt>
+                <dd>
+                  {active.body.length > 260
+                    ? active.body.slice(0, 260) + '…'
+                    : active.body}
+                </dd>
+              </div>
+            )}
+          </dl>
+
+          <button
+            type="button"
+            className="vlm-pr-sidebar__diff-btn"
+            onClick={() => void handleViewDiff()}
+            disabled={diffLoading}
+          >
+            {diffLoading ? (
+              <><span className="vlm-pr-sidebar__spinner" /> Loading…</>
+            ) : diffText !== null && diffOpen ? (
+              'Hide diff'
+            ) : (
+              'View diff'
+            )}
+          </button>
+
+          {diffError && (
+            <p className="vlm-pr-sidebar__diff-error">Failed to load diff.</p>
+          )}
+
+          {diffText !== null && diffOpen && (
+            <pre className="vlm-pr-sidebar__diff-block" aria-label="Unified diff">
+              {diffText.split('\n').map((line, i) => (
+                <span
+                  key={i}
+                  className={cn(
+                    line.startsWith('+') && !line.startsWith('+++') && 'vlm-pr-sidebar__diff-line--add',
+                    line.startsWith('-') && !line.startsWith('---') && 'vlm-pr-sidebar__diff-line--del',
+                    line.startsWith('@@') && 'vlm-pr-sidebar__diff-line--hunk',
+                  )}
+                >
+                  {line}{'\n'}
+                </span>
+              ))}
+            </pre>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ── Single PR row ─────────────────────────────────────────────────────────────
+
+function PrRow({ pr }: { pr: GhPR }): ReactElement {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div
+      role="listitem"
+      className={cn(
+        'vlm-pr-sidebar__row',
+        expanded && 'vlm-pr-sidebar__row--expanded',
       )}
     >
-      {state === 'success' && <CheckCircle2 className="h-3 w-3" />}
-      {state === 'failure' && <XCircle className="h-3 w-3" />}
-      {state === 'pending' && <Clock className="h-3 w-3" />}
-      {(state === 'neutral' || state === 'unknown') && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
-    </span>
+      <button
+        type="button"
+        className="vlm-pr-sidebar__row-btn"
+        onClick={() => setExpanded((e) => !e)}
+        aria-expanded={expanded}
+      >
+        <span className="vlm-pr-sidebar__row-number">#{pr.number}</span>
+        <span className="vlm-pr-sidebar__row-title">{pr.title}</span>
+        <CheckDot prNumber={pr.number} />
+      </button>
+
+      {expanded && <DetailPanel pr={pr} />}
+    </div>
   );
 }
 
-// ── Author avatar (placeholder initial) ──────────────────────────────────────
+// ── Empty / error states ──────────────────────────────────────────────────────
 
-function AuthorAvatar({ name }: { name: string }): ReactElement {
-  const initial = name.charAt(0).toUpperCase();
-  return (
-    <span className="vlm-pr-avatar" aria-label={name} title={name}>
-      {initial}
-    </span>
-  );
-}
-
-// ── PR Card ───────────────────────────────────────────────────────────────────
-
-interface PRCardProps {
-  pr: GhPR;
-  active: boolean;
-  onSelect: (n: number) => void;
-}
-
-function PRCard({ pr, active, onSelect }: PRCardProps): ReactElement {
-  const handleOpenBrowser = (e: React.MouseEvent): void => {
-    e.stopPropagation();
-    // Electron shell.openExternal via window.open or api bridge
-    window.open(pr.url, '_blank');
-  };
-
-  return (
-    <button
-      type="button"
-      className={cn('vlm-pr-card group', active && 'is-active')}
-      onClick={() => onSelect(pr.number)}
-    >
-      {/* Top row: number + state + checks */}
-      <div className="flex items-center gap-1.5 overflow-hidden">
-        <span className="vlm-mono-caps shrink-0 text-text-muted">#{pr.number}</span>
-        <StateChip state={pr.state} />
-        <ChecksDot state={pr.checksState} />
-        <span className="flex-1" />
-        {/* Reviewer state */}
-        {pr.reviewState === 'approved' && (
-          <span className="vlm-pr-review-chip is-approved vlm-mono-caps">approved</span>
-        )}
-        {pr.reviewState === 'changes_requested' && (
-          <span className="vlm-pr-review-chip is-changes vlm-mono-caps">changes</span>
-        )}
-        {/* Open in browser on hover */}
-        <button
-          type="button"
-          className="vlm-pr-ext-btn opacity-0 transition-opacity group-hover:opacity-100"
-          onClick={handleOpenBrowser}
-          aria-label="Open in browser"
-          title="Open in browser"
-        >
-          <ExternalLink className="h-3 w-3" />
-        </button>
-      </div>
-
-      {/* PR title */}
-      <div className="mt-1 truncate text-left text-[12.5px] leading-tight text-text-primary">
-        {pr.title}
-      </div>
-
-      {/* Bottom row: author + time */}
-      <div className="mt-1.5 flex items-center gap-1.5">
-        <AuthorAvatar name={pr.author} />
-        <span className="truncate text-[11px] text-text-muted">{pr.author}</span>
-        <span className="flex-1" />
-        <span className="shrink-0 text-[10.5px] text-text-muted">{relativeTime(pr.updatedAt)}</span>
-      </div>
-    </button>
-  );
-}
-
-// ── Empty state ───────────────────────────────────────────────────────────────
-
-function EmptyState({ available }: { available: boolean | null }): ReactElement {
-  if (available === false) {
+function EmptyView({
+  available,
+  error,
+  onRetry,
+}: {
+  available: boolean | null;
+  error: string | null;
+  onRetry: () => void;
+}): ReactElement {
+  // Checking…
+  if (available === null) {
     return (
-      <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">
-        <GitPullRequest className="h-8 w-8 text-text-muted opacity-40" />
-        <p className="text-[12px] leading-relaxed text-text-muted">
-          Install the{' '}
+      <div className="vlm-pr-sidebar__empty" aria-live="polite">
+        <span className="vlm-pr-sidebar__spinner" />
+      </div>
+    );
+  }
+
+  // gh not installed.
+  if (!available) {
+    return (
+      <div className="vlm-pr-sidebar__empty">
+        <GitPullRequest className="vlm-pr-sidebar__empty-icon" aria-hidden="true" />
+        <p className="vlm-pr-sidebar__empty-text">
+          GitHub CLI not detected — install{' '}
           <a
             href="https://cli.github.com"
             target="_blank"
             rel="noreferrer"
-            className="text-text-secondary underline underline-offset-2 hover:text-text-primary"
+            className="vlm-pr-sidebar__empty-link"
           >
-            GitHub CLI (gh)
+            gh
           </a>{' '}
-          and authenticate with{' '}
-          <code className="rounded bg-bg-overlay px-1 py-px font-mono text-[11px]">gh auth login</code>{' '}
-          to use Pull Requests.
+          and run{' '}
+          <code className="vlm-pr-sidebar__empty-code">gh auth login</code>{' '}
+          to use this pane.
         </p>
       </div>
     );
   }
 
-  if (available === null) {
+  // Fetch error.
+  if (error) {
     return (
-      <div className="flex items-center justify-center py-10">
-        <span className="h-4 w-4 animate-spin rounded-full border border-text-muted border-t-transparent" />
+      <div className="vlm-pr-sidebar__empty">
+        <p className="vlm-pr-sidebar__empty-text">
+          Failed to load PRs: {error}
+        </p>
+        <button type="button" className="vlm-pr-sidebar__retry-btn" onClick={onRetry}>
+          Retry
+        </button>
       </div>
     );
   }
 
+  // Loaded, no open PRs.
   return (
-    <div className="px-4 py-10 text-center text-[12px] text-text-muted">
-      No pull requests found.
+    <div className="vlm-pr-sidebar__empty">
+      <p className="vlm-pr-sidebar__empty-text">No open PRs in this repository.</p>
     </div>
   );
 }
 
-// ── PRSidebar ─────────────────────────────────────────────────────────────────
+// ── PrSidebar ─────────────────────────────────────────────────────────────────
 
-export function PRSidebar(): ReactElement {
-  const available = usePR((s) => s.available);
-  const prs = usePR((s) => s.prs);
-  const loading = usePR((s) => s.loading);
-  const activePrNumber = usePR((s) => s.activePrNumber);
-  const bootstrap = usePR((s) => s.bootstrap);
-  const refresh = usePR((s) => s.refresh);
-  const setActivePr = usePR((s) => s.setActivePr);
+export function PrSidebar(): ReactElement {
+  const [state, setState] = useState<PrState>({
+    available: null,
+    prs: [],
+    loading: false,
+    error: null,
+  });
 
-  useEffect(() => {
-    void bootstrap();
-  }, [bootstrap]);
+  const fetchPrs = useCallback(async () => {
+    const api = window.api?.pr;
+    if (!api?.list) return;
+    setState((s) => ({ ...s, loading: true, error: null }));
+    try {
+      const prs = await api.list({ state: 'open', limit: 30 });
+      setState((s) => ({ ...s, prs, loading: false }));
+    } catch (err) {
+      setState((s) => ({ ...s, loading: false, error: String(err) }));
+    }
+  }, []);
+
+  const bootstrap = useCallback(async () => {
+    const api = window.api?.pr;
+    if (!api?.available) {
+      setState((s) => ({ ...s, available: false }));
+      return;
+    }
+    try {
+      const ok = await api.available();
+      setState((s) => ({ ...s, available: ok }));
+      if (ok) await fetchPrs();
+    } catch {
+      setState((s) => ({ ...s, available: false }));
+    }
+  }, [fetchPrs]);
+
+  // Run once on mount.
+  useEffect(() => { void bootstrap(); }, [bootstrap]);
+
+  const handleRefresh = useCallback(() => {
+    if (state.available === false) void bootstrap();
+    else void fetchPrs();
+  }, [state.available, bootstrap, fetchPrs]);
+
+  const showList = state.available === true && !state.error && state.prs.length > 0;
+  const showEmpty =
+    !state.loading &&
+    (state.available !== true || !!state.error || state.prs.length === 0);
 
   return (
-    <div className="vlm-pr-sidebar flex h-full flex-col overflow-hidden bg-bg-surface">
+    <div className="vlm-pr-sidebar">
       {/* Header */}
-      <div className="flex h-9 shrink-0 items-center border-b border-border-faint px-3">
-        <span className="vlm-mono-caps flex-1 text-text-muted">
+      <div className="vlm-pr-sidebar__header">
+        <span className="vlm-pr-sidebar__header-title">
           Pull Requests
-          {prs.length > 0 && (
-            <span className="ml-1.5 text-text-tertiary">({prs.length})</span>
+          {state.prs.length > 0 && (
+            <span className="vlm-pr-sidebar__header-count">({state.prs.length})</span>
           )}
         </span>
         <button
           type="button"
-          onClick={() => void refresh()}
+          className="vlm-pr-sidebar__refresh-btn"
+          onClick={handleRefresh}
+          disabled={state.loading}
           aria-label="Refresh pull requests"
-          className="grid h-5 w-5 place-items-center rounded text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
-          disabled={loading}
+          title="Refresh"
         >
-          <RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} />
+          <RefreshCw
+            className={cn(
+              'vlm-pr-sidebar__refresh-icon',
+              state.loading && 'is-spinning',
+            )}
+            aria-hidden="true"
+          />
         </button>
       </div>
 
-      {/* Body */}
-      <div className="flex-1 overflow-y-auto">
-        {prs.length === 0 ? (
-          <EmptyState available={available} />
-        ) : (
-          <div className="flex flex-col gap-px p-2">
-            {prs.map((pr) => (
-              <PRCard
-                key={pr.number}
-                pr={pr}
-                active={activePrNumber === pr.number}
-                onSelect={setActivePr}
-              />
-            ))}
+      {/* List body */}
+      <div className="vlm-pr-sidebar__list" role="list" aria-label="Open pull requests">
+        {/* Loading spinner while first fetch runs */}
+        {state.loading && state.prs.length === 0 && (
+          <div className="vlm-pr-sidebar__empty" aria-live="polite">
+            <span className="vlm-pr-sidebar__spinner" />
           </div>
+        )}
+
+        {showList && state.prs.map((pr) => (
+          <PrRow key={pr.number} pr={pr} />
+        ))}
+
+        {showEmpty && (
+          <EmptyView
+            available={state.available}
+            error={state.error}
+            onRetry={handleRefresh}
+          />
         )}
       </div>
     </div>
