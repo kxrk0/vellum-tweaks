@@ -14,6 +14,7 @@ import { useProjects } from '../stores/projects';
 import { usePermissions } from '../stores/permissions';
 import { useEditor } from '../stores/editor';
 import type { Turn } from '../stores/chat';
+import type { ChatSession } from '@shared/types';
 
 export interface SlashCommandArg {
   name: string;
@@ -813,6 +814,184 @@ const shareCommand: SlashCommand = {
   }
 };
 
+// /audit — opens the LLM audit log tab in settings (no UI here, just nav).
+const auditCommand: SlashCommand = {
+  id: 'audit',
+  label: '/audit',
+  description: 'Open the LLM audit log settings tab',
+  visible: true,
+  handler({ clearDraft }) {
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'llm-audit' } }));
+    toast('info', 'Opening LLM audit…');
+  }
+};
+
+// /mcp-restart — restarts every configured MCP server in parallel.
+const mcpRestartCommand: SlashCommand = {
+  id: 'mcp-restart',
+  label: '/mcp-restart',
+  description: 'Restart every configured MCP server',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    let servers: { name: string }[];
+    try {
+      servers = await window.api.mcp.listServers();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (servers.length === 0) {
+      toast('info', 'No MCP servers configured');
+      return;
+    }
+    const results = await Promise.allSettled(servers.map((s) => window.api.mcp.restart(s.name)));
+    const ok = results.filter((r) => r.status === 'fulfilled').length;
+    const failed = results.length - ok;
+    if (failed === 0) {
+      toast('success', `Restarted ${ok} MCP server${ok === 1 ? '' : 's'}`);
+    } else {
+      toast('error', `Restarted ${ok}, ${failed} failed — check Settings → MCP`);
+    }
+  }
+};
+
+// /clear-archived — bulk-delete every archived session in the current workspace.
+const clearArchivedCommand: SlashCommand = {
+  id: 'clear-archived',
+  label: '/clear-archived',
+  description: 'Permanently delete every archived chat session in this workspace',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    const activeProjectId = (() => {
+      try {
+        const projects = useProjects.getState();
+        const project = projects.projects.find((p) => p.id === projects.activeProjectId);
+        return project?.workspaceId ?? null;
+      } catch {
+        return null;
+      }
+    })();
+
+    let sessions: ChatSession[];
+    try {
+      sessions = await window.api.chatSessions.list(activeProjectId);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+
+    const archived = sessions.filter((s) => s.archived);
+    if (archived.length === 0) {
+      toast('info', 'No archived sessions to clear');
+      return;
+    }
+
+    const results = await Promise.allSettled(
+      archived.map((s) => window.api.chatSessions.delete(s.id))
+    );
+    const deleted = results.filter((r) => r.status === 'fulfilled').length;
+    const failed = results.length - deleted;
+    if (failed === 0) {
+      toast('success', `Deleted ${deleted} archived session${deleted === 1 ? '' : 's'}`);
+    } else {
+      toast('error', `Deleted ${deleted}, ${failed} failed`);
+    }
+  }
+};
+
+// /forget <id> — delete a single memory entry by id.
+const forgetCommand: SlashCommand = {
+  id: 'forget',
+  label: '/forget',
+  description: 'Delete a memory entry by id (usage: /forget <id>)',
+  args: [{ name: 'id', description: 'Memory entry id', required: true }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const id = rawArgs.trim();
+    if (!id) {
+      toast('error', 'Usage: /forget <memory-id>');
+      return;
+    }
+    clearDraft();
+    try {
+      await window.api.memory.delete(id);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    toast('success', `Forgot memory "${id}"`);
+  }
+};
+
+// /export-json — copy the current chat as a JSON blob to clipboard.
+const exportJsonCommand: SlashCommand = {
+  id: 'export-json',
+  label: '/export-json',
+  description: 'Copy this conversation as JSON to clipboard (for scripts)',
+  visible: true,
+  async handler({ clearDraft }) {
+    const { turns, toolCalls, provider, model, mode } = useChat.getState();
+    if (turns.length === 0) {
+      toast('info', 'Empty conversation — nothing to export');
+      return;
+    }
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      provider,
+      model,
+      mode,
+      turns,
+      toolCalls
+    };
+    const json = JSON.stringify(payload, null, 2);
+    try {
+      await navigator.clipboard.writeText(json);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    const kb = Math.max(1, Math.ceil(json.length / 1024));
+    toast('success', `Copied ${turns.length} turn${turns.length === 1 ? '' : 's'} as JSON (${kb}KB)`);
+  }
+};
+
+// /skills — drops a markdown list of every loaded skill into the chat input.
+const skillsCommand: SlashCommand = {
+  id: 'skills',
+  label: '/skills',
+  description: 'List loaded skills (user + workspace + built-in)',
+  visible: true,
+  async handler({ clearDraft }) {
+    let summaries: { id: string; description?: string; scope?: string }[];
+    try {
+      summaries = (await window.api.skills.list().catch(() => [])) as typeof summaries;
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!summaries || summaries.length === 0) {
+      toast('info', 'No skills loaded');
+      return;
+    }
+    const sorted = [...summaries].sort((a, b) => a.id.localeCompare(b.id));
+    const bullets = sorted
+      .map((s) => {
+        const scope = s.scope ? ` *(${s.scope})*` : '';
+        const desc = s.description ? ` — ${s.description}` : '';
+        return `- \`/${s.id}\`${scope}${desc}`;
+      })
+      .join('\n');
+    const text = `Loaded skills (${sorted.length}):\n\n${bullets}\n\n(Type a skill slug to invoke it.)`;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Listed ${sorted.length} skill${sorted.length === 1 ? '' : 's'}`);
+  }
+};
+
 export const slashCommands: SlashCommand[] = [
   compactCommand,
   clearCommand,
@@ -829,8 +1008,10 @@ export const slashCommands: SlashCommand[] = [
   acceptEditsCommand,
   hooksCommand,
   mcpCommand,
+  mcpRestartCommand,
   snapshotsCommand,
   verifyCommand,
+  auditCommand,
   copyCommand,
   retryCommand,
   helpCommand,
@@ -840,7 +1021,11 @@ export const slashCommands: SlashCommand[] = [
   restoreCommand,
   lastErrorCommand,
   inspectCommand,
-  usageCommand
+  usageCommand,
+  skillsCommand,
+  forgetCommand,
+  exportJsonCommand,
+  clearArchivedCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────
