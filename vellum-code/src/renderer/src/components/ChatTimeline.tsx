@@ -6,28 +6,232 @@ import { EmptyState } from './EmptyState';
 import { ConversationStatusBar } from './chat/ConversationStatusBar';
 import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
+import { MODES } from '@/lib/types';
+import type { ModeId } from '@/lib/types';
+import { host } from '@/lib/host';
+
+// Styles for the interactive mode-indicator pill and its dropdown.
+// Injected once into <head> so they coexist with the user-owned globals.css.
+const INDICATOR_STYLES = `
+button.vlm-mode-indicator {
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border-faint, rgba(255,255,255,0.08));
+  transition: border-color 140ms ease, background 140ms ease;
+}
+button.vlm-mode-indicator:hover,
+button.vlm-mode-indicator:focus-visible {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.18);
+  outline: none;
+}
+button.vlm-mode-indicator:focus-visible {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.vlm-mode-indicator__chevron {
+  font-size: 7px;
+  line-height: 1;
+  opacity: 0.4;
+  margin-left: 2px;
+}
+.vlm-mode-indicator-dropdown {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 900;
+  min-width: 180px;
+  background: #1a1a1e;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.6), 0 1px 4px rgba(0,0,0,0.4);
+  padding: 4px 0;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+}
+.vlm-mode-indicator-dropdown__group {
+  display: flex;
+  flex-direction: column;
+}
+.vlm-mode-indicator-dropdown__separator {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.06);
+  margin: 3px 0;
+}
+.vlm-mode-indicator-dropdown__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 12px;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  text-align: left;
+  color: rgba(255,255,255,0.5);
+  transition: background 100ms ease, color 100ms ease;
+}
+.vlm-mode-indicator-dropdown__row:hover,
+.vlm-mode-indicator-dropdown__row:focus-visible {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  outline: none;
+}
+.vlm-mode-indicator-dropdown__row--active {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.04);
+}
+.vlm-mode-indicator-dropdown__row-label {
+  flex: 1;
+}
+.vlm-mode-indicator-dropdown__active-mark {
+  font-size: 8px;
+  opacity: 0.7;
+  margin-left: auto;
+}
+`.trim();
+
+/** Inject component-owned styles once per app session. */
+function useIndicatorStyles(): void {
+  useEffect(() => {
+    const id = 'vlm-mode-indicator-styles';
+    if (document.getElementById(id)) return;
+    const el = document.createElement('style');
+    el.id = id;
+    el.textContent = INDICATOR_STYLES;
+    document.head.appendChild(el);
+  }, []);
+}
 
 const MODE_COLORS: Record<string, string> = {
   ask:          '#aab4ff',
   plan:         '#ffd28a',
   agent:        '#ffffff',
   debug:        '#ff9494',
+  multitask:    '#9be0c2',
+  architect:    '#c4b5fd',
+  reviewer:     '#86efac',
+  tester:       '#fdba74',
+  investigator: '#67e8f9',
+  implementer:  '#fb7185',
+  slow:         '#d9f99d',
+  story:        '#ffaee8',
+  // legacy keys kept for historical colour data
   code:         '#9be0c2',
   design:       '#ffaee8',
 };
 
+function toast(message: string): void {
+  window.dispatchEvent(new CustomEvent('vlm:toast', { detail: { tone: 'info', message } }));
+}
+
 function ModeIndicator() {
+  useIndicatorStyles();
   const mode = useChat((s) => s.mode);
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const dotColor = MODE_COLORS[mode] ?? '#ffffff';
+
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: PointerEvent): void {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
+  // Close on Escape
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent): void {
+      if (e.key === 'Escape') setOpen(false);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  function selectMode(id: ModeId): void {
+    host.send({ type: 'change-mode', mode: id });
+    toast(`Mode: ${id}`);
+    setOpen(false);
+  }
+
+  // Group modes for visual separation
+  const groups = ['core', 'persona', 'tone'] as const;
+
   return (
-    <div className="vlm-mode-indicator">
-      <span
-        className="vlm-mode-indicator__dot"
-        style={{ backgroundColor: dotColor }}
-      />
-      <span className="vlm-mode-indicator__label">
-        MODE: {mode.toUpperCase()}
-      </span>
+    <div className="vlm-mode-indicator-container" ref={containerRef} style={{ position: 'relative' }}>
+      <button
+        type="button"
+        className="vlm-mode-indicator"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        <span
+          className="vlm-mode-indicator__dot"
+          style={{ backgroundColor: dotColor }}
+        />
+        <span className="vlm-mode-indicator__label">
+          MODE: {mode.toUpperCase()}
+        </span>
+        <span className="vlm-mode-indicator__chevron" aria-hidden>
+          {open ? '▲' : '▼'}
+        </span>
+      </button>
+
+      {open && (
+        <div
+          className="vlm-mode-indicator-dropdown"
+          role="listbox"
+          aria-label="Select mode"
+        >
+          {groups.map((group, gi) => {
+            const groupModes = MODES.filter((m) => m.group === group);
+            return (
+              <div key={group} className="vlm-mode-indicator-dropdown__group">
+                {gi > 0 && <div className="vlm-mode-indicator-dropdown__separator" />}
+                {groupModes.map((m) => {
+                  const isActive = m.id === mode;
+                  const color = MODE_COLORS[m.id] ?? '#ffffff';
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      className={
+                        'vlm-mode-indicator-dropdown__row' +
+                        (isActive ? ' vlm-mode-indicator-dropdown__row--active' : '')
+                      }
+                      onClick={() => selectMode(m.id)}
+                    >
+                      <span
+                        className="vlm-mode-indicator__dot"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span className="vlm-mode-indicator-dropdown__row-label">
+                        {m.id.toUpperCase()}
+                      </span>
+                      {isActive && (
+                        <span className="vlm-mode-indicator-dropdown__active-mark" aria-hidden>
+                          ✓
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -10,6 +10,7 @@
 import { host } from './host';
 import { useChat } from '../stores/chat';
 import { useChatSessions } from '../stores/chat-sessions';
+import { useProjects } from '../stores/projects';
 import { usePermissions } from '../stores/permissions';
 import { useEditor } from '../stores/editor';
 import type { Turn } from '../stores/chat';
@@ -414,6 +415,57 @@ const helpCommand: SlashCommand = {
   }
 };
 
+// ── Relative-time helper (used by /sessions) ───────────────────────────────
+
+function relativeTime(ts: number): string {
+  const diffMs = Date.now() - ts;
+  const diffSec = Math.floor(diffMs / 1000);
+  if (diffSec < 60) return 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+// /sessions — lists recent non-archived sessions in this workspace.
+const sessionsCommand: SlashCommand = {
+  id: 'sessions',
+  label: '/sessions',
+  description: 'List recent sessions in this workspace',
+  visible: true,
+  handler({ clearDraft }) {
+    const { sessions } = useChatSessions.getState();
+
+    // Resolve current workspace via the active project.
+    const { projects, activeProjectId } = useProjects.getState();
+    const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
+    const workspaceId = activeProject?.workspaceId ?? null;
+
+    const filtered = sessions
+      .filter((s) => !s.archived && (workspaceId === null || s.workspaceId === workspaceId))
+      .sort((a, b) => b.updated - a.updated)
+      .slice(0, 15);
+
+    if (filtered.length === 0) {
+      toast('info', 'No saved sessions in this workspace');
+      return;
+    }
+
+    const bullets = filtered
+      .map((s, i) => `- ${i + 1}. \`${s.title}\` — ${relativeTime(s.updated)}`)
+      .join('\n');
+    const text = `Recent sessions:\n${bullets}`;
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:open-sessions-picker'));
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Listed ${filtered.length} session${filtered.length === 1 ? '' : 's'} — use Ctrl+Shift+F to jump`);
+  }
+};
+
 // /tabs — drops the list of currently-open editor tabs into the chat input.
 const tabsCommand: SlashCommand = {
   id: 'tabs',
@@ -467,7 +519,8 @@ export const slashCommands: SlashCommand[] = [
   copyCommand,
   retryCommand,
   helpCommand,
-  tabsCommand
+  tabsCommand,
+  sessionsCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────

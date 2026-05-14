@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
-import { ArrowUp, Square, Mic, Plus, Image, FileText, X } from 'lucide-react';
+import { ArrowUp, Square, Mic, MicOff, Loader2, Plus, Image, FileText, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat, draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -263,45 +263,59 @@ export function ChatInput() {
 
   const startRecording = useCallback(async () => {
     if (isRecording || isTranscribing) return;
+    let stream: MediaStream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-      audioChunksRef.current = [];
-      const mr = new MediaRecorder(stream, { mimeType: 'audio/webm' });
-      mr.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunksRef.current.push(e.data);
-      };
-      mediaRecorderRef.current = mr;
-      mr.start();
-      setIsRecording(true);
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      flashError('Microphone access denied.');
+      flashError('Microphone permission denied');
+      return;
     }
+    mediaStreamRef.current = stream;
+    audioChunksRef.current = [];
+    // Prefer webm; fall back to browser default (e.g. Safari uses audio/mp4).
+    const opts: MediaRecorderOptions = MediaRecorder.isTypeSupported('audio/webm')
+      ? { mimeType: 'audio/webm' }
+      : {};
+    const mr = new MediaRecorder(stream, opts);
+    mr.ondataavailable = (e) => {
+      if (e.data.size > 0) audioChunksRef.current.push(e.data);
+    };
+    mediaRecorderRef.current = mr;
+    mr.start();
+    setIsRecording(true);
   }, [isRecording, isTranscribing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stopRecording = useCallback(() => {
     const mr = mediaRecorderRef.current;
     if (!mr || mr.state === 'inactive') return;
+    // Capture the resolved format before the recorder is nulled out.
+    const resolvedFormat: 'webm' | 'mp3' | 'wav' = mr.mimeType.includes('webm') ? 'webm' : 'wav';
     mr.onstop = async () => {
       const stream = mediaStreamRef.current;
       stream?.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
       mediaRecorderRef.current = null;
 
-      const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+      const blobType = resolvedFormat === 'webm' ? 'audio/webm' : 'audio/wav';
+      const blob = new Blob(audioChunksRef.current, { type: blobType });
       audioChunksRef.current = [];
-      if (blob.size === 0) { setIsRecording(false); return; }
+      if (blob.size === 0) {
+        setIsRecording(false);
+        flashError('No audio captured — try again.');
+        return;
+      }
 
       setIsRecording(false);
       setIsTranscribing(true);
       try {
         const ab = await blob.arrayBuffer();
         const base64 = btoa(String.fromCharCode(...new Uint8Array(ab)));
-        const transcript = await window.api.voice.transcribe(base64, 'webm');
+        const transcript = await window.api.voice.transcribe(base64, resolvedFormat);
         if (transcript) {
-            const cur = ref.current?.value ?? '';
-            setDraft(cur ? cur + ' ' + transcript : transcript);
-          }
+          const cur = ref.current?.value ?? '';
+          setDraft(cur ? cur + ' ' + transcript : transcript);
+          flashError(`Transcribed ${transcript.length} chars`);
+        }
       } catch {
         flashError('Voice transcription failed. Check your OpenAI API key.');
       } finally {
@@ -1249,6 +1263,7 @@ export function ChatInput() {
                 <MicButton
                   isRecording={isRecording}
                   isTranscribing={isTranscribing}
+                  busy={busy}
                   onStart={startRecording}
                   onStop={stopRecording}
                 />
@@ -1393,39 +1408,71 @@ function AttachmentChip({ att, onRemove }: { att: Attachment; onRemove: () => vo
 
 // ── MicButton ──────────────────────────────────────────────────────────────
 
+/**
+ * Push-to-talk mic button. States: idle → recording → transcribing → idle.
+ *
+ * CSS modifiers applied to the outer <button>:
+ *   vlm-mic-btn                base
+ *   vlm-mic-btn--recording     red glow, MicOff icon + pulsing dot
+ *   vlm-mic-btn--transcribing  muted, Loader2 spinner
+ *
+ * The recording dot (.vlm-mic-btn__dot) sits as a sibling to the icon,
+ * positioned absolutely via the relative wrapper so it doesn't push layout.
+ */
 function MicButton({
   isRecording,
   isTranscribing,
+  busy,
   onStart,
-  onStop
+  onStop,
 }: {
   isRecording: boolean;
   isTranscribing: boolean;
+  busy: boolean;
   onStart: () => void;
   onStop: () => void;
 }) {
+  const isDisabled = busy || isTranscribing;
+  const label = isRecording
+    ? 'Release to transcribe'
+    : isTranscribing
+    ? 'Transcribing…'
+    : 'Hold to record voice input';
+
   return (
     <button
       type="button"
-      title={isRecording ? 'Release to transcribe' : isTranscribing ? 'Transcribing…' : 'Hold to record voice input'}
-      aria-label={isRecording ? 'Release to transcribe' : 'Hold to record voice input'}
+      title={label}
+      aria-label={label}
       aria-pressed={isRecording}
-      disabled={isTranscribing}
+      disabled={isDisabled}
       className={cn(
-        'vlm-mic-btn vlm-soft-icon-btn inline-flex h-7 w-7 shrink-0 items-center justify-center',
+        'vlm-mic-btn relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors',
         isRecording
-          ? 'is-recording'
+          ? 'vlm-mic-btn--recording is-recording'
           : isTranscribing
-          ? 'cursor-wait text-text-muted/60'
-          : 'text-text-tertiary hover:text-text-primary'
+          ? 'vlm-mic-btn--transcribing cursor-wait text-text-muted'
+          : 'text-text-tertiary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30'
       )}
-      onMouseDown={onStart}
-      onMouseUp={onStop}
+      onMouseDown={isDisabled ? undefined : onStart}
+      onMouseUp={isRecording ? onStop : undefined}
       onMouseLeave={isRecording ? onStop : undefined}
-      onTouchStart={(e) => { e.preventDefault(); onStart(); }}
-      onTouchEnd={(e) => { e.preventDefault(); onStop(); }}
+      onTouchStart={(e) => { if (!isDisabled) { e.preventDefault(); onStart(); } }}
+      onTouchEnd={(e) => { if (isRecording) { e.preventDefault(); onStop(); } }}
     >
-      <Mic className="h-3.5 w-3.5" />
+      {isRecording ? (
+        <>
+          <MicOff className="h-3.5 w-3.5" />
+          <span
+            className="vlm-mic-btn__dot pointer-events-none absolute -right-0.5 -top-0.5 h-2 w-2 animate-pulse rounded-full bg-red-500"
+            aria-hidden="true"
+          />
+        </>
+      ) : isTranscribing ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      ) : (
+        <Mic className="h-3.5 w-3.5" />
+      )}
     </button>
   );
 }
