@@ -1096,6 +1096,153 @@ const pinCommand: SlashCommand = {
   }
 };
 
+// /changes — list every file the agent has touched in this chat, deduplicated and
+// ordered by latest write. Pulls from useChat.toolCalls so it doesn't need IPC.
+const WRITE_TOOLS = new Set([
+  'write_to_file',
+  'replace_in_file',
+  'multi_edit_file',
+  'delete_file',
+  'delete_directory',
+  'rename_file',
+  'copy_file',
+  'create_directory'
+]);
+
+const changesCommand: SlashCommand = {
+  id: 'changes',
+  label: '/changes',
+  description: 'List every file the agent has written or edited in this chat',
+  visible: true,
+  handler({ clearDraft }) {
+    const { toolCalls, turns } = useChat.getState();
+
+    // Walk turns in order so the resulting list preserves the timeline.
+    const order: string[] = [];
+    const seen = new Set<string>();
+    const opByPath = new Map<string, Set<string>>();
+
+    for (const t of turns) {
+      if (t.kind !== 'assistant') continue;
+      for (const id of t.turn.toolCallIds) {
+        const call = toolCalls[id];
+        if (!call || !WRITE_TOOLS.has(call.name)) continue;
+        if (call.isError === true) continue;
+        const input = (call.finalInput ?? {}) as Record<string, unknown>;
+        // rename_file uses {from, to}; others use {path}.
+        const target = (input['to'] as string | undefined)
+          ?? (input['path'] as string | undefined);
+        if (!target) continue;
+        if (!seen.has(target)) {
+          seen.add(target);
+          order.push(target);
+        }
+        const ops = opByPath.get(target) ?? new Set<string>();
+        ops.add(call.name);
+        opByPath.set(target, ops);
+      }
+    }
+
+    if (order.length === 0) {
+      toast('info', 'No agent file edits in this chat yet');
+      return;
+    }
+
+    const labelFor = (name: string): string => {
+      if (name === 'write_to_file') return 'write';
+      if (name === 'replace_in_file') return 'edit';
+      if (name === 'multi_edit_file') return 'multi-edit';
+      if (name === 'delete_file' || name === 'delete_directory') return 'delete';
+      if (name === 'rename_file') return 'rename';
+      if (name === 'copy_file') return 'copy';
+      if (name === 'create_directory') return 'mkdir';
+      return name;
+    };
+
+    const bullets = order
+      .map((p) => {
+        const ops = [...(opByPath.get(p) ?? [])].map(labelFor).join(', ');
+        return `- \`${p}\` *(${ops})*`;
+      })
+      .join('\n');
+    const text = `Files changed by the agent in this chat (${order.length}):\n\n${bullets}`;
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('success', `Loaded ${order.length} changed file${order.length === 1 ? '' : 's'}`);
+  }
+};
+
+// /tree — build an ASCII workspace tree (gitignore-respected) and drop it
+// into chat input. Caps at 400 entries to stay under the prompt budget.
+const treeCommand: SlashCommand = {
+  id: 'tree',
+  label: '/tree',
+  description: 'Drop an ASCII workspace tree (gitignore-respected) into your prompt',
+  visible: true,
+  async handler({ clearDraft }) {
+    let entries;
+    try {
+      entries = await window.api.workspace.getAllFiles();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!entries || entries.length === 0) {
+      toast('info', 'No files in workspace');
+      return;
+    }
+
+    const CAP = 400;
+    const capped = entries.slice(0, CAP);
+
+    // Build a nested map from path segments → child map.
+    interface Node { children: Map<string, Node>; isFile: boolean }
+    const root: Node = { children: new Map(), isFile: false };
+
+    for (const e of capped) {
+      const segs = e.path.split('/');
+      let cur = root;
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i]!;
+        let child = cur.children.get(seg);
+        if (!child) {
+          child = { children: new Map(), isFile: i === segs.length - 1 };
+          cur.children.set(seg, child);
+        }
+        cur = child;
+      }
+    }
+
+    const lines: string[] = [];
+    const walk = (node: Node, prefix: string): void => {
+      const names = [...node.children.keys()].sort((a, b) => {
+        const aDir = !node.children.get(a)!.isFile;
+        const bDir = !node.children.get(b)!.isFile;
+        if (aDir && !bDir) return -1;
+        if (!aDir && bDir) return 1;
+        return a.localeCompare(b);
+      });
+      names.forEach((name, idx) => {
+        const child = node.children.get(name)!;
+        const isLast = idx === names.length - 1;
+        const branch = isLast ? '└── ' : '├── ';
+        lines.push(`${prefix}${branch}${name}${child.isFile ? '' : '/'}`);
+        walk(child, prefix + (isLast ? '    ' : '│   '));
+      });
+    };
+    walk(root, '');
+
+    const overflow = entries.length - capped.length;
+    const trailer = overflow > 0 ? `\n... (+${overflow} more files not shown)` : '';
+    const text = `Workspace tree (${capped.length}${overflow > 0 ? '/' + entries.length : ''} files):\n\`\`\`\n${lines.join('\n')}${trailer}\n\`\`\``;
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('success', `Loaded tree (${capped.length} files)`);
+  }
+};
+
 // /find <query> — FTS5 search across all stored chats; drops top hits into the input
 // as a markdown list. <mark> wrappers from the snippet are flattened to plain text.
 const findCommand: SlashCommand = {
@@ -1710,6 +1857,8 @@ export const slashCommands: SlashCommand[] = [
   testCommand,
   branchesCommand,
   findCommand,
+  changesCommand,
+  treeCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,
