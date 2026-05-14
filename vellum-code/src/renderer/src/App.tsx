@@ -15,6 +15,7 @@ import { OnboardingFlow } from './components/OnboardingFlow';
 import { Settings } from './components/Settings';
 import { useEditor } from '@/stores/editor';
 import { DiffPreviewOverlay } from './components/diff/DiffPreviewOverlay';
+import { useDiff } from '@/stores/diff';
 import { ComposerOverlay } from './components/composer/ComposerOverlay';
 import { ToolApprovalOverlay } from './components/permissions/ToolApprovalOverlay';
 import { ContextInspectorOverlay } from './components/context/ContextInspectorOverlay';
@@ -136,6 +137,20 @@ export function App() {
     }
     window.addEventListener('vlm:open-settings', onHubOpenSettings);
     return () => window.removeEventListener('vlm:open-settings', onHubOpenSettings);
+  }, []);
+
+  // Focus-diff-overlay event — fired by the diff-approval badge in ConversationStatusBar.
+  // If a diff is currently pending the overlay is already visible (fixed-position); a
+  // no-op is correct. When the queue is empty we surface a brief info toast instead.
+  useEffect(() => {
+    function onFocusDiffOverlay() {
+      if (useDiff.getState().active !== null) return;
+      window.dispatchEvent(
+        new CustomEvent('vlm:toast', { detail: { tone: 'info', message: 'No diff request is currently active.' } })
+      );
+    }
+    window.addEventListener('vlm:focus-diff-overlay', onFocusDiffOverlay);
+    return () => window.removeEventListener('vlm:focus-diff-overlay', onFocusDiffOverlay);
   }, []);
 
   // Bootstrap background task manager — fetch initial list + subscribe to updates.

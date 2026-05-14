@@ -263,6 +263,23 @@ export function ChatInput() {
 
   const startRecording = useCallback(async () => {
     if (isRecording || isTranscribing) return;
+
+    // API key precheck — show requesting-permission state while IPC resolves.
+    setIsTranscribing(true);
+    let configured: string[] = [];
+    try {
+      configured = await window.api.secrets.listConfigured();
+    } catch {
+      // If the IPC itself fails, treat as no keys configured.
+    } finally {
+      setIsTranscribing(false);
+    }
+    if (!configured.includes('openai')) {
+      flashError('Voice transcription needs an OpenAI API key — opening settings.');
+      window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'providers' } }));
+      return;
+    }
+
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });

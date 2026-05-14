@@ -616,6 +616,44 @@ const lastErrorCommand: SlashCommand = {
   }
 };
 
+// /inspect — fires vlm:open-inspector and drops a compact context summary into the input.
+const inspectCommand: SlashCommand = {
+  id: 'inspect',
+  label: '/inspect',
+  description: 'Show or open the context inspector breakdown',
+  visible: true,
+  async handler({ clearDraft }) {
+    window.dispatchEvent(new CustomEvent('vlm:open-inspector'));
+
+    let breakdown: import('@shared/types').ContextBreakdown | null = null;
+    try {
+      breakdown = await window.api.context.getBreakdown();
+    } catch {
+      // fall through to toast fallback
+    }
+
+    if (!breakdown || breakdown.current === 0) {
+      toast('info', 'Context inspector ready — no token usage yet.');
+      return;
+    }
+
+    const usedK = (breakdown.current / 1000).toFixed(1);
+    const maxK = (breakdown.max / 1000).toFixed(0);
+    const pct = Math.round((breakdown.current / breakdown.max) * 100);
+
+    const sectionSummary = breakdown.sections
+      .slice(0, 3)
+      .map((s) => `${s.label} ${(s.tokens / 1000).toFixed(1)}k`)
+      .join(' · ');
+
+    const text = `Context: ${usedK}k / ${maxK}k tokens (${pct}% used) — ${sectionSummary}.`;
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', 'Context breakdown loaded.');
+  }
+};
+
 // /workspace — switch workspace or list recent ones.
 const workspaceCommand: SlashCommand = {
   id: 'workspace',
@@ -692,7 +730,8 @@ export const slashCommands: SlashCommand[] = [
   sessionsCommand,
   workspaceCommand,
   restoreCommand,
-  lastErrorCommand
+  lastErrorCommand,
+  inspectCommand
 ];
 
 // ── Skill commands ─────────────────────────────────────────────────────────
