@@ -37,6 +37,7 @@ import { ShortcutOverlay } from './components/overlays/ShortcutOverlay';
 import { ConversationSearchOverlay } from './components/overlays/ConversationSearchOverlay';
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { WorkspaceSwitcherOverlay } from './components/overlays/WorkspaceSwitcherOverlay';
+import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { HooksFiredListener } from './components/listeners/HooksFiredListener';
 import { SpendBlockedModal } from './components/SpendBlockedModal';
 
@@ -442,12 +443,14 @@ export function App() {
         />
       )}
       {shareId !== null && <ChatSharePlaceholder shareId={shareId} />}
-      <ShortcutOverlay />
-      <ConversationSearchOverlay />
-      <QuickFileOverlay />
-      <WorkspaceSwitcherOverlay />
-      <HooksFiredListener />
-      <SpendBlockedModal />
+      {/* Each overlay gets its own ErrorBoundary so a single overlay
+          crashing doesn't take down the rest of the renderer. */}
+      <ErrorBoundary fallback={() => null}><ShortcutOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><ConversationSearchOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><QuickFileOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><WorkspaceSwitcherOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><HooksFiredListener /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><SpendBlockedModal /></ErrorBoundary>
     </>
   );
 
