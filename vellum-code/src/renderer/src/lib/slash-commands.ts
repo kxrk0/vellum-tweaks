@@ -1187,6 +1187,12 @@ const pulseCommand: SlashCommand = {
       ? '_(none)_'
       : snap.agents.slice(0, 5).map((a) => `  - ${a.status} · ${a.title}`).join('\n');
     const lspTotal = snap.lsp.errors + snap.lsp.warnings + snap.lsp.info + snap.lsp.hints;
+
+    // Scope reminder + permission mode for the current chat.
+    const activeChatId = useChatSessions.getState().activeChatId;
+    const scopeText = activeChatId ? useScope.getState().get(activeChatId).trim() : '';
+    const scopeLine = scopeText ? `_${scopeText}_` : '_(none)_';
+
     const text = [
       `# Vellum Pulse`,
       ``,
@@ -1194,6 +1200,7 @@ const pulseCommand: SlashCommand = {
       `- **Spend**: ${spendLine}`,
       `- **Git**: ${gitLine}`,
       `- **LSP**: ${lspTotal} diagnostics (${snap.lsp.errors} errors / ${snap.lsp.warnings} warnings)`,
+      `- **Scope**: ${scopeLine}`,
       `- **Audit (last hour)**: ${snap.audit.llmRequestsLastHour} LLM · ${snap.audit.writesLastHour} writes · ${snap.audit.editsLastHour} edits · ${snap.audit.readsLastHour} reads`,
       `- **Agents**:`,
       agentLines
