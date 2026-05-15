@@ -33,6 +33,7 @@ const HTTP_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   'get_workspace_tree',
   'read_package_json',
   'count_matches',
+  'current_time',
   'read_recent_logs',
   'git_status',
   'git_log',
