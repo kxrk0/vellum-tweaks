@@ -1732,17 +1732,27 @@ function TokenChip({ draft }: { draft: string }) {
     maximumFractionDigits: 1,
   });
   return (
-    <span
-      className="vlm-mono-caps shrink-0 select-none rounded-full px-1.5 py-0.5 text-[10px]"
+    <button
+      type="button"
+      onClick={() => {
+        // Run /estimate against the current draft to show the full
+        // breakdown. We can't reach into slash-commands.ts from here
+        // without circular deps; dispatch a synthetic input change so
+        // the user sees the action.
+        window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
+          detail: { text: '/estimate' },
+        }));
+      }}
+      className="vlm-mono-caps shrink-0 select-none rounded-full px-1.5 py-0.5 text-[10px] transition-colors hover:bg-[var(--bg-overlay)]"
       style={{
         color: 'var(--text-muted)',
         background: 'var(--bg-elevated)',
         border: '1px solid var(--border-faint)',
       }}
-      title={`Heuristic estimate · ${trimmed.length} chars · ${(trimmed.match(/\S+/g) ?? []).length} words. Run /estimate for full breakdown.`}
+      title={`Heuristic estimate · ${trimmed.length} chars · ${(trimmed.match(/\S+/g) ?? []).length} words. Click to insert /estimate.`}
     >
       ~{fmt.format(tokens)} tok
-    </span>
+    </button>
   );
 }
 
