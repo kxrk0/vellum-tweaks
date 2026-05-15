@@ -71,7 +71,7 @@ export function buildPluginTool(contribution: PluginToolContribution): Tool {
       // present (host validator already rejects both-set, but belt + braces).
       if (contribution.script) {
         const scriptPath = path.resolve(contribution.rootDir, contribution.script);
-        const r = await runPluginScript(scriptPath, input, timeoutMs);
+        const r = await runPluginScript(scriptPath, input, timeoutMs, ctx.signal);
         return {
           content: cap(r.content, OUTPUT_CHAR_CAP),
           ...(r.isError ? { isError: true as const } : {}),

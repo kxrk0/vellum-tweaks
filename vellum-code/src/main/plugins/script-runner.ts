@@ -55,7 +55,8 @@ const { workerData, parentPort } = require('worker_threads');
 export async function runPluginScript(
   scriptPath: string,
   input: Record<string, unknown>,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<PluginScriptResult> {
   return new Promise<PluginScriptResult>((resolve) => {
     const worker = new Worker(HARNESS_CODE, {
@@ -74,9 +75,28 @@ export async function runPluginScript(
       fn();
     };
 
+    // External abort (user pressed /abort or the agent loop signalled cancel)
+    // → terminate the worker immediately rather than waiting for the
+    // timeoutMs ceiling.
+    const onAbort = (): void => {
+      settle(() => {
+        void worker.terminate().catch(() => {});
+        resolve({
+          content: 'plugin script cancelled by abort signal.',
+          isError: true,
+        });
+      });
+    };
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+
     const timer = setTimeout(() => {
       settle(() => {
         void worker.terminate().catch(() => {});
+        signal?.removeEventListener('abort', onAbort);
         resolve({
           content: `plugin script timed out after ${Math.round(timeoutMs / 1000)}s.`,
           isError: true,
@@ -86,6 +106,7 @@ export async function runPluginScript(
 
     worker.on('message', (msg: { ok: boolean; result?: PluginScriptResult; error?: string }) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       settle(() => {
         void worker.terminate().catch(() => {});
         if (msg.ok && msg.result) {
@@ -101,6 +122,7 @@ export async function runPluginScript(
 
     worker.on('error', (err) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       settle(() => {
         void worker.terminate().catch(() => {});
         resolve({
@@ -113,6 +135,7 @@ export async function runPluginScript(
     worker.on('exit', (code) => {
       if (code !== 0) {
         clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
         settle(() =>
           resolve({
             content: `plugin script worker exited with code ${code} (memory limit, possibly?)`,
