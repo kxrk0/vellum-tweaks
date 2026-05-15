@@ -1,0 +1,130 @@
+import type { Tool, ToolContext, ToolResult } from './types';
+import type { PluginToolContribution } from '@shared/types';
+
+const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
+const HARD_TIMEOUT_CAP_MS = 30 * 60 * 1000;
+const OUTPUT_CHAR_CAP = 32_768;
+
+/** Characters allowed in a substituted value without escaping. Conservative
+ *  set that works across both POSIX shells and PowerShell. Anything outside
+ *  this set fails the call rather than escaping — declarative plugins
+ *  should not be silently quoting user-controlled input. */
+const SAFE_VALUE = /^[A-Za-z0-9._:/-]*$/;
+
+/** Tokens of the form {{name}} we'll substitute. Restricted to identifier
+ *  characters so a template can't accidentally match longer braces. */
+const TEMPLATE_TOKEN = /\{\{([a-zA-Z_][a-zA-Z0-9_]*)\}\}/g;
+
+/**
+ * Convert one PluginToolContribution into a Vellum Tool. The execute()
+ * function:
+ *   1. Iterates `{{varname}}` tokens in the command template
+ *   2. Pulls each var from the input object, validates against SAFE_VALUE
+ *   3. Substitutes (or returns isError if any value contains unsafe chars
+ *      or is missing)
+ *   4. Runs the resulting command via ctx.terminal.run with the plugin's
+ *      timeout (capped at HARD_TIMEOUT_CAP_MS)
+ *
+ * Failures, timeouts, missing inputs all surface as structured tool
+ * errors so the agent can recover.
+ */
+export function buildPluginTool(contribution: PluginToolContribution): Tool {
+  const capability = contribution.capability ?? 'execute';
+  const timeoutMs = Math.min(
+    contribution.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    HARD_TIMEOUT_CAP_MS
+  );
+
+  // Default schema is no-args; declared schema is normalised to the
+  // ToolDefinition shape (always object-typed with a properties map).
+  const declared = contribution.input_schema ?? null;
+  const declaredProps =
+    declared && typeof declared['properties'] === 'object' && declared['properties'] !== null
+      ? (declared['properties'] as Record<string, unknown>)
+      : {};
+  const declaredRequired = Array.isArray(declared?.['required'])
+    ? (declared!['required'] as string[])
+    : undefined;
+  const inputSchema = {
+    type: 'object' as const,
+    properties: declaredProps,
+    ...(declaredRequired ? { required: declaredRequired } : {}),
+  };
+
+  return {
+    capability,
+    destructive: false,
+    definition: {
+      name: contribution.id,
+      description: `${contribution.description}  [plugin: ${contribution.pluginId}]`,
+      input_schema: inputSchema,
+    },
+    async execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+      const root = ctx.workspace.getRoot();
+      if (!root) {
+        return { content: `${contribution.id}: no workspace folder open.`, isError: true };
+      }
+
+      let cmd: string;
+      try {
+        cmd = renderCommand(contribution.command, input);
+      } catch (err) {
+        return {
+          content: `${contribution.id}: ${err instanceof Error ? err.message : String(err)}`,
+          isError: true,
+        };
+      }
+
+      const result = await ctx.terminal.run(cmd, root, {
+        signal: ctx.signal,
+        timeoutMs,
+      });
+
+      if (result.timedOut) {
+        return {
+          content: `${contribution.id} timed out after ${Math.round(timeoutMs / 1000)}s.\n\n${
+            cap(result.output, OUTPUT_CHAR_CAP) || '(no output)'
+          }`,
+          isError: true,
+        };
+      }
+
+      const body = cap(result.output, OUTPUT_CHAR_CAP) || '(no output)';
+      const status = result.code === 0 ? 'OK' : `exit ${result.code ?? '?'}`;
+      const text = `\`${cmd}\` — ${status}\n\n${body}`;
+      return result.code === 0 ? { content: text } : { content: text, isError: true };
+    },
+  };
+}
+
+function renderCommand(template: string, input: Record<string, unknown>): string {
+  // First pass: enumerate referenced names; fail fast on unsafe values.
+  const referenced = new Set<string>();
+  for (const m of template.matchAll(TEMPLATE_TOKEN)) {
+    referenced.add(m[1]!);
+  }
+
+  for (const name of referenced) {
+    const raw = input[name];
+    if (raw === undefined || raw === null) {
+      throw new Error(`missing required template variable "${name}"`);
+    }
+    const value = typeof raw === 'string' ? raw : String(raw);
+    if (!SAFE_VALUE.test(value)) {
+      throw new Error(
+        `template variable "${name}" contains characters outside the safe set [A-Za-z0-9._:/-]`
+      );
+    }
+  }
+
+  return template.replace(TEMPLATE_TOKEN, (_, name: string) => {
+    const raw = input[name];
+    return typeof raw === 'string' ? raw : String(raw);
+  });
+}
+
+function cap(s: string, max: number): string {
+  if (!s) return s;
+  if (s.length <= max) return s;
+  return `${s.slice(0, max)}\n... (truncated; ${s.length - max} more chars)`;
+}

@@ -1,0 +1,19 @@
+[
+  {
+    "id": "example_echo",
+    "description": "Echo a string back through the shell. Demonstrates the v1.5 declarative tool format.",
+    "capability": "read",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "Text to echo. Restricted to [A-Za-z0-9._:/-]."
+        }
+      },
+      "required": ["message"]
+    },
+    "command": "echo {{message}}",
+    "timeoutMs": 5000
+  }
+]

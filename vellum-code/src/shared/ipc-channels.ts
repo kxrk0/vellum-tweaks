@@ -791,6 +791,8 @@ export const IPC = {
     /** invoke(): PluginCommandContribution[] — declarative slash commands
      *  contributed by every enabled plugin, flattened. */
     GetCommands: 'plugins:get-commands',
+    /** invoke(): PluginToolContribution[] — declarative agent tools (v1.5). */
+    GetTools: 'plugins:get-tools',
   },
 
   /**

@@ -78,6 +78,10 @@ export function registerPluginHandlers(
   ipcMain.handle(IPC.Plugins.GetCommands, async () => {
     return pluginHost.commandContributions();
   });
+
+  ipcMain.handle(IPC.Plugins.GetTools, async () => {
+    return pluginHost.toolContributions();
+  });
 }
 
 /**

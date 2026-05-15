@@ -16,7 +16,9 @@ import type {
   InstalledPlugin,
   PluginManifest,
   PluginCommandDef,
-  PluginCommandContribution
+  PluginCommandContribution,
+  PluginToolDef,
+  PluginToolContribution
 } from '../../shared/types';
 
 const STATE_FILE = 'plugins-state.json';
@@ -178,6 +180,46 @@ export class PluginHost {
     return out;
   }
 
+  /**
+   * Aggregate every enabled plugin's declarative tool contributions
+   * (v1.5 SDK). Reads each plugin's `contributes.tools` JSON file lazily.
+   * Same defensive validation pattern as commandContributions().
+   */
+  async toolContributions(): Promise<PluginToolContribution[]> {
+    const out: PluginToolContribution[] = [];
+    for (const p of this.plugins.values()) {
+      if (!p.enabled || p.loadError) continue;
+      const rel = p.manifest.contributes?.tools;
+      if (!rel) continue;
+      const filePath = path.join(p.rootDir, rel);
+      let raw: string;
+      try {
+        raw = await fs.readFile(filePath, 'utf8');
+      } catch {
+        continue;
+      }
+      let defs: unknown;
+      try {
+        defs = JSON.parse(raw);
+      } catch (err) {
+        console.warn(`[plugins] ${p.manifest.id}: invalid tools JSON — ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+      if (!Array.isArray(defs)) {
+        console.warn(`[plugins] ${p.manifest.id}: tools JSON must be an array`);
+        continue;
+      }
+      for (const d of defs) {
+        if (!isPluginToolDef(d)) {
+          console.warn(`[plugins] ${p.manifest.id}: skipping malformed tool def`);
+          continue;
+        }
+        out.push({ ...d, pluginId: p.manifest.id });
+      }
+    }
+    return out;
+  }
+
   /** Returns absolute paths of all enabled plugin theme CSS files. */
   themeFiles(): string[] {
     const paths: string[] = [];
@@ -273,5 +315,18 @@ function isPluginCommandDef(v: unknown): v is PluginCommandDef {
   if (typeof r['description'] !== 'string') return false;
   if (typeof r['body'] !== 'string') return false;
   if (r['label'] !== undefined && typeof r['label'] !== 'string') return false;
+  return true;
+}
+
+function isPluginToolDef(v: unknown): v is PluginToolDef {
+  if (typeof v !== 'object' || v === null) return false;
+  const r = v as Record<string, unknown>;
+  // Agent tool names use snake_case in the model-facing API.
+  if (typeof r['id'] !== 'string' || !/^[a-z][a-z0-9_]{1,63}$/.test(r['id'])) return false;
+  if (typeof r['description'] !== 'string') return false;
+  if (typeof r['command'] !== 'string' || r['command'].length === 0) return false;
+  if (r['input_schema'] !== undefined && (typeof r['input_schema'] !== 'object' || r['input_schema'] === null)) return false;
+  if (r['capability'] !== undefined && r['capability'] !== 'read' && r['capability'] !== 'execute') return false;
+  if (r['timeoutMs'] !== undefined && (typeof r['timeoutMs'] !== 'number' || !Number.isFinite(r['timeoutMs']))) return false;
   return true;
 }

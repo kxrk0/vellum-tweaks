@@ -219,9 +219,20 @@ const ALL: Tool[] = [
   showFileToUserTool
 ];
 
+/** Plugin-contributed tools (v1.5 SDK). Set by main/index.ts after the
+ *  plugin host finishes loading; re-set on every plugin onChange so
+ *  enable/disable/uninstall surfaces immediately. */
+let pluginTools: Tool[] = [];
+
+export function setPluginTools(tools: Tool[]): void {
+  pluginTools = tools;
+}
+
 export function getTool(name: string, mcpManager?: MCPManager): Tool | undefined {
   const found = ALL.find((t) => t.definition.name === name);
   if (found) return found;
+  const fromPlugin = pluginTools.find((t) => t.definition.name === name);
+  if (fromPlugin) return fromPlugin;
   if (mcpManager) {
     return mcpToolsAsVellumTools(mcpManager).find((t) => t.definition.name === name);
   }
@@ -233,10 +244,15 @@ export function allTools(mcpManager?: MCPManager): Tool[] {
 }
 
 /**
- * Returns all static tools plus any MCP-bridged tools from connected servers.
+ * Returns all static tools plus plugin-contributed tools plus any
+ * MCP-bridged tools from connected servers.
  */
 export function getAllTools(mcpManager?: MCPManager): Tool[] {
-  return [...ALL, ...(mcpManager ? mcpToolsAsVellumTools(mcpManager) : [])];
+  return [
+    ...ALL,
+    ...pluginTools,
+    ...(mcpManager ? mcpToolsAsVellumTools(mcpManager) : []),
+  ];
 }
 
 /**

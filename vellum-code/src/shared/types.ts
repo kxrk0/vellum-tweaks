@@ -1609,6 +1609,36 @@ export interface PluginCommandContribution extends PluginCommandDef {
   pluginId: string;
 }
 
+/**
+ * One declarative agent tool contributed by a plugin (v1.5 SDK). Loaded
+ * from `contributes.tools` (a path to a JSON file). The `command` field
+ * is a shell template; tokens of the form `{{name}}` are substituted
+ * with the corresponding input field at invocation time. Inputs are
+ * shell-escaped before substitution to prevent injection.
+ *
+ * No JS execution — pure shell template. Capability defaults to
+ * `execute` so the permission engine treats these like execute_command
+ * (user can approve / deny each invocation).
+ */
+export interface PluginToolDef {
+  /** Tool name shown to the model. Lowercase + underscores, e.g. "rust_clippy_check". */
+  id: string;
+  description: string;
+  /** JSON Schema object for input validation. Optional — defaults to no-args. */
+  input_schema?: Record<string, unknown>;
+  /** Shell command template. Tokens `{{varname}}` substituted at runtime. */
+  command: string;
+  /** Default capability is 'execute'. */
+  capability?: 'read' | 'execute';
+  /** Optional override timeout (default 5 minutes, hard cap 30 min). */
+  timeoutMs?: number;
+}
+
+/** Plugin tool def annotated with its source plugin id, for IPC + registry. */
+export interface PluginToolContribution extends PluginToolDef {
+  pluginId: string;
+}
+
 export interface InstalledPlugin {
   manifest: PluginManifest;
   /** Absolute folder path. */

@@ -1,7 +1,7 @@
-# Vellum Plugin SDK — v1
+# Vellum Plugin SDK — v1.5
 
 This folder is a complete reference plugin showing every contribution
-type supported by the v1 plugin host.
+type supported by the v1.5 plugin host.
 
 ## Layout
 
@@ -41,7 +41,8 @@ my-plugin/
 ```
 
 - `skills: true` — Vellum loads every `*.md` file under `skills/` as a skill.
-- `tools: "<path>"` — _reserved for v2; ignored in v1_.
+- `tools: "<path>"` — path to a JSON array of declarative agent tools (v1.5;
+  see `tools.json` for the schema).
 - `commands: "<path>"` — path to a JSON array of declarative slash commands
   (see `commands.json` in this plugin for the schema).
 - `themes: [<paths>]` — additional CSS files to inject into the renderer.
@@ -65,6 +66,29 @@ after the command name. Example:
 …with a `$ARGS` placeholder will inject `world!` at the substitution
 point.
 
+## tools.json schema (v1.5)
+
+Array of objects with:
+
+| field         | type   | required | notes                                              |
+|---------------|--------|----------|----------------------------------------------------|
+| `id`          | string | yes      | snake_case agent-tool name                         |
+| `description` | string | yes      | shown to the model in its tool list                |
+| `command`     | string | yes      | shell template; `{{varname}}` tokens substituted   |
+| `input_schema`| object | no       | JSON Schema for the tool's args (default: no args) |
+| `capability`  | enum   | no       | `"read"` or `"execute"` (default `"execute"`)      |
+| `timeoutMs`   | number | no       | per-call timeout (default 5 min, cap 30 min)       |
+
+**Safety**: substituted values must match `[A-Za-z0-9._:/-]*`. Anything
+else (spaces, quotes, semicolons, shell metacharacters) fails the call
+with a structured tool error — declarative plugins never silently
+quote/escape user input. If your tool needs arbitrary string arguments,
+wait for the v2 SDK or write a Vellum tool natively.
+
+**Permission flow**: tools run through `ctx.terminal.run`, so they
+respect the workspace permission engine like any other execute-capable
+tool. `capability: "read"` keeps them available in read-only modes.
+
 ## Installing locally for development
 
 1. Put your plugin folder anywhere on disk.
@@ -76,7 +100,8 @@ point.
 
 ## Future SDK versions
 
-v2 will add `script: "main.mjs"` for sandboxed JS execution and the
-`tools: "tools.json"` contribution surface for declaring agent tools.
-v1 is intentionally declarative-only — no JS execution, no remote
-fetch — to keep the trust boundary tight.
+v2 will add `script: "main.mjs"` for sandboxed JS execution — useful
+when a tool needs arbitrary string args, multi-step logic, or to call
+back into the host API. v1.5 is intentionally pure-declarative
+(no JS execution, no remote fetch, conservative substitution rules)
+to keep the trust boundary tight.

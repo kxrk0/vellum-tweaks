@@ -101,6 +101,8 @@ import { registerPrivacyHandlers } from './ipc/privacy';
 import { LLMAuditLog } from './privacy/llm-audit-log';
 import { registerLLMAuditHandlers } from './ipc/llm-audit';
 import { PluginHost } from './plugins/plugin-host';
+import { setPluginTools } from './tools/registry';
+import { buildPluginTool } from './tools/plugin-tool-builder';
 import { registerPluginHandlers } from './ipc/plugins';
 import { PluginInstaller } from './plugins/installer';
 import { registerMarketplaceHandlers } from './ipc/marketplace';
@@ -672,6 +674,21 @@ if (!gotLock) {
     const pluginHost = new PluginHost();
     await pluginHost.load();
     registerPluginHandlers(pluginHost, () => mainWindow);
+
+    // Plugin tool contributions — v1.5 SDK. Re-rebuild on every plugin
+    // change so install / enable / disable / uninstall surfaces in the
+    // agent's tool list immediately, no app restart required.
+    async function refreshPluginTools(): Promise<void> {
+      try {
+        const contributions = await pluginHost.toolContributions();
+        setPluginTools(contributions.map(buildPluginTool));
+      } catch (err) {
+        logger.warn('[plugins] refreshPluginTools failed:', err);
+        setPluginTools([]);
+      }
+    }
+    await refreshPluginTools();
+    pluginHost.onChange(() => void refreshPluginTools());
 
     // Plugin marketplace — remote registry browser + tarball install pipeline.
     const pluginInstaller = new PluginInstaller(pluginHost);
