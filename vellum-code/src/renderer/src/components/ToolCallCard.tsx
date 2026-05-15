@@ -495,6 +495,7 @@ const COLLAPSIBLE_TOOLS = new Set([
   'search_chat_history',
   'read_chat',
   'read_recent_logs',
+  'list_recent_chats',
 ]);
 
 // Tools for which CopyResultButton is shown. Includes all COLLAPSIBLE_TOOLS
@@ -519,6 +520,7 @@ const COPYABLE_TOOLS = new Set([
   'search_chat_history',
   'read_chat',
   'read_recent_logs',
+  'list_recent_chats',
   'write_to_file',
   'replace_in_file',
   'multi_edit_file',

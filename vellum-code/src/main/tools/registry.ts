@@ -102,6 +102,7 @@ import { applyRecipeTool } from './recipe-tool';
 import { codemodRunTool } from './codemod-tool';
 import { searchChatHistoryTool, readChatTool } from './chat-search-tool';
 import { readRecentLogsTool } from './logs-tool';
+import { getSessionInfoTool, listRecentChatsTool } from './context-tools';
 
 /**
  * Central tool registry. Day 1: 8 native tools + 2 context-engineering tools.
@@ -210,7 +211,9 @@ const ALL: Tool[] = [
   codemodRunTool,
   searchChatHistoryTool,
   readChatTool,
-  readRecentLogsTool
+  readRecentLogsTool,
+  getSessionInfoTool,
+  listRecentChatsTool
 ];
 
 export function getTool(name: string, mcpManager?: MCPManager): Tool | undefined {
