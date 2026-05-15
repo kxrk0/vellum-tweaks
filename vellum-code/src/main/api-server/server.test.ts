@@ -83,6 +83,14 @@ describe('ApiServer', () => {
           return null;
         },
       }),
+      toolRunner: () => ({
+        allowed: new Set(['ok_tool']),
+        describe: () => [{ name: 'ok_tool', description: 'fake', capability: 'read' }],
+        run: async (name: string, input: Record<string, unknown>) => {
+          if (name !== 'ok_tool') throw new Error('unreachable');
+          return { content: `ran with ${JSON.stringify(input)}` };
+        },
+      }),
     });
     await server.start(PORT);
   });
@@ -193,6 +201,31 @@ describe('ApiServer', () => {
     const { status, body } = await postJson('/v1/recipes/empty/run', {});
     expect(status).toBe(400);
     expect(body.error).toMatch(/no steps/);
+  });
+
+  it('GET /v1/tools returns the allowlist descriptors', async () => {
+    const { status, body } = await fetchJson('/v1/tools');
+    expect(status).toBe(200);
+    expect(body.tools).toHaveLength(1);
+    expect(body.tools[0].name).toBe('ok_tool');
+  });
+
+  it('POST /v1/tools/:name 403s when the tool is not in the allowlist', async () => {
+    const { status, body } = await postJson('/v1/tools/secret_tool', { input: {} });
+    expect(status).toBe(403);
+    expect(body.error).toMatch(/not exposed/);
+  });
+
+  it('POST /v1/tools/ok_tool returns the run() result', async () => {
+    const { status, body } = await postJson('/v1/tools/ok_tool', { input: { q: 42 } });
+    expect(status).toBe(200);
+    expect(body.content).toBe('ran with {"q":42}');
+  });
+
+  it('POST /v1/tools/ok_tool accepts empty body', async () => {
+    const { status, body } = await postJson('/v1/tools/ok_tool', '');
+    expect(status).toBe(200);
+    expect(body.content).toBe('ran with {}');
   });
 
   it('returns 405 for PUT (not GET or POST)', async () => {

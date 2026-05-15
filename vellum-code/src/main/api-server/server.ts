@@ -12,10 +12,9 @@ import { logger } from '../core/logger';
 /**
  * Local HTTP API server — Phase B "vellum serve" foundation.
  *
- * v1 / v1.1 / v1.2 scope: read endpoints + chat dispatch + recipe
- * trigger. Localhost-only binding (127.0.0.1); no auth (security
- * boundary is the loopback interface). Designed for local scripting,
- * status dashboards, IDE integrations, automation runners.
+ * v1 / v1.1 / v1.2 / v1.3 scope: read endpoints + chat dispatch +
+ * recipe trigger + per-tool invocation. Localhost-only binding
+ * (127.0.0.1); no auth (security boundary is the loopback interface).
  *
  * Routes:
  *   GET  /v1/status              → { ok, version, port, startedAt }
@@ -26,11 +25,18 @@ import { logger } from '../core/logger';
  *   GET  /v1/spend/series?days=N → SpendDayPoint[]                       (v1.2)
  *   GET  /v1/plugins             → InstalledPlugin[]                     (v1.2)
  *   GET  /v1/recipes             → Recipe[]                              (v1.2)
+ *   GET  /v1/tools               → { tools: ToolDescriptor[] }           (v1.3)
  *   POST /v1/chat/send           → { queued: true } — body { message }
  *   POST /v1/recipes/:id/run     → { queued: true, steps: N }            (v1.2)
+ *   POST /v1/tools/:name         → { content, isError? } — body { input } (v1.3)
  *
  * All getters are evaluated per-call so the server can start before the
  * chat handler / plugin host / etc. register their deps.
+ *
+ * v1.3 per-tool invocation policy: only an allowlisted set of read
+ * tools is exposed. main/index.ts builds the `runTool` callable so the
+ * api-server stays unaware of ToolContext internals; the route handler
+ * checks the allowlist and forwards.
  */
 export interface ApiServerDeps {
   chatPersistence: ChatPersistence | null;
@@ -42,6 +48,15 @@ export interface ApiServerDeps {
   recipeStore?: () => {
     list: () => Promise<unknown[]>;
     get: (id: string) => Promise<unknown | null>;
+  } | null;
+  toolRunner?: () => {
+    /** Names of tools the runner will accept. Anything else 403s. */
+    allowed: ReadonlySet<string>;
+    /** Tool descriptors for the GET /v1/tools index. */
+    describe(): Array<{ name: string; description: string; capability: string }>;
+    /** Execute by name. Throws on unknown/disallowed names. */
+    run(name: string, input: Record<string, unknown>):
+      Promise<{ content: string; isError?: boolean }>;
   } | null;
 }
 
@@ -117,6 +132,8 @@ export class ApiServer {
         if (path === '/v1/chat/send') return this.routeChatSend(req, res);
         const runMatch = path.match(/^\/v1\/recipes\/([^/]+)\/run$/);
         if (runMatch) return this.routeRecipeRun(res, decodeURIComponent(runMatch[1]!));
+        const toolMatch = path.match(/^\/v1\/tools\/([^/]+)$/);
+        if (toolMatch) return this.routeToolInvoke(req, res, decodeURIComponent(toolMatch[1]!));
         return this.respond(res, 404, { error: 'Not found', path });
       }
 
@@ -132,6 +149,7 @@ export class ApiServer {
       if (path === '/v1/spend/series') return this.routeSpendSeries(res, url);
       if (path === '/v1/plugins') return this.routePlugins(res);
       if (path === '/v1/recipes') return this.routeRecipes(res);
+      if (path === '/v1/tools') return this.routeToolsList(res);
       return this.respond(res, 404, { error: 'Not found', path });
     } catch (err) {
       logger.error('[api-server] handler threw:', err);
@@ -289,6 +307,71 @@ export class ApiServer {
     }
     const recipes = await store.list();
     this.respond(res, 200, { recipes });
+  }
+
+  private routeToolsList(res: http.ServerResponse): void {
+    const runner = this.deps.toolRunner?.();
+    if (!runner) {
+      this.respond(res, 503, { error: 'tool runner not initialised' });
+      return;
+    }
+    this.respond(res, 200, { tools: runner.describe() });
+  }
+
+  private async routeToolInvoke(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    name: string
+  ): Promise<void> {
+    const runner = this.deps.toolRunner?.();
+    if (!runner) {
+      this.respond(res, 503, { error: 'tool runner not initialised' });
+      return;
+    }
+    if (!runner.allowed.has(name)) {
+      this.respond(res, 403, {
+        error: 'tool not exposed over HTTP',
+        name,
+        allowed: [...runner.allowed].sort(),
+      });
+      return;
+    }
+
+    let body: string;
+    try {
+      body = await readJsonBody(req, 64 * 1024);
+    } catch (err) {
+      this.respond(res, 413, {
+        error: 'Body too large or unreadable',
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
+    let payload: { input?: unknown } = {};
+    if (body.trim()) {
+      try {
+        payload = JSON.parse(body) as { input?: unknown };
+      } catch (err) {
+        this.respond(res, 400, {
+          error: 'Invalid JSON',
+          message: err instanceof Error ? err.message : String(err),
+        });
+        return;
+      }
+    }
+    const input = typeof payload.input === 'object' && payload.input !== null
+      ? (payload.input as Record<string, unknown>)
+      : {};
+
+    try {
+      const result = await runner.run(name, input);
+      this.respond(res, 200, result);
+    } catch (err) {
+      this.respond(res, 500, {
+        error: 'tool execution failed',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   private async routeRecipeRun(res: http.ServerResponse, id: string): Promise<void> {

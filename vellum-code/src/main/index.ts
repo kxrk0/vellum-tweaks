@@ -108,6 +108,7 @@ import { PluginInstaller } from './plugins/installer';
 import { registerMarketplaceHandlers } from './ipc/marketplace';
 import { SpendManager } from './spend/spend-manager';
 import { ApiServer } from './api-server/server';
+import { buildHttpToolRunner } from './api-server/tool-runner';
 import { registerApiServerHandlers } from './ipc/api-server';
 import { registerSpendHandlers } from './ipc/spend';
 import { registerSecurityAgentHandlers } from './ipc/security-agents';
@@ -487,6 +488,7 @@ if (!gotLock) {
       chatDispatcher: () => getChatDispatcher(),
       pluginHost: () => apiPluginHostRef,
       recipeStore: () => apiRecipeStoreRef,
+      toolRunner: () => buildHttpToolRunner(workspace, gitService, chatPersistence),
     });
     // Late-bound refs — populated after PluginHost.load() / once recipes
     // are imported. The route handlers read these per-call.
