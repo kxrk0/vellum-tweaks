@@ -1283,6 +1283,73 @@ const pushCommand: SlashCommand = {
   }
 };
 
+// /save-recipe <name> — capture every user prompt from the current chat
+// as a multi-step Recipe (Phase 27A). One step per user turn, preserving
+// order. Description defaults to the chat title; tags are derived from
+// `#tag` tokens in any of the prompts.
+const saveRecipeCommand: SlashCommand = {
+  id: 'save-recipe',
+  label: '/save-recipe',
+  description: 'Save the current chat as a reusable Recipe (usage: /save-recipe <name>)',
+  args: [{ name: 'name', description: 'Recipe name', required: true }],
+  visible: true,
+  aliases: ['save-as-recipe'],
+  async handler({ rawArgs, clearDraft }) {
+    const name = rawArgs.trim();
+    if (!name) {
+      toast('error', 'Usage: /save-recipe <name>');
+      return;
+    }
+
+    const { turns } = useChat.getState();
+    const userTurns = turns
+      .filter((t): t is Extract<typeof t, { kind: 'user' }> => t.kind === 'user')
+      .map((t) => t.turn.text.trim())
+      .filter((s) => s.length > 0);
+
+    if (userTurns.length === 0) {
+      toast('error', 'No user prompts in this chat to save.');
+      return;
+    }
+
+    const chatId = useChatSessions.getState().activeChatId;
+    const sessions = useChatSessions.getState().sessions;
+    const session = chatId ? sessions.find((s) => s.id === chatId) ?? null : null;
+
+    const tagSet = new Set<string>();
+    for (const t of userTurns) {
+      for (const m of t.matchAll(/(?:^|\s)#([a-z0-9][a-z0-9-]*)/gi)) {
+        tagSet.add((m[1] ?? '').toLowerCase());
+      }
+    }
+
+    const id = `recipe-${Date.now().toString(36)}-${name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32)}`;
+
+    const recipe = {
+      id,
+      name,
+      description: session?.title ?? `Saved from chat ${chatId ?? '(unsaved)'}`,
+      source: 'user' as const,
+      arguments: [],
+      steps: userTurns.map((instruction) => ({ instruction })),
+      tags: [...tagSet],
+    };
+
+    try {
+      await window.api.recipes.save(recipe);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', `Saved recipe "${name}" with ${userTurns.length} step${userTurns.length === 1 ? '' : 's'}`);
+  }
+};
+
 // /doctor — comprehensive system health snapshot for support / debugging.
 // Runs in parallel: git version, node, npm, plugin count, MCP servers,
 // API server status, recent log lines summary. Output as markdown into
@@ -2352,6 +2419,7 @@ export const slashCommands: SlashCommand[] = [
   scopeCommand,
   estimateCommand,
   doctorCommand,
+  saveRecipeCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,
