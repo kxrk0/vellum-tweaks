@@ -38,6 +38,8 @@ const STATIC_BINDINGS: StaticBinding[] = [
   // App-level global
   { description: 'This overlay (shortcuts + commands)', keys: ['Ctrl', '/'] },
   { description: 'Command palette', keys: ['Ctrl', 'Shift', 'P'] },
+  { description: 'Quick file picker', keys: ['Ctrl', 'P'] },
+  { description: 'Workspace switcher', keys: ['Ctrl', 'Shift', 'W'] },
   { description: 'Settings', keys: ['Ctrl', ','] },
   { description: 'Open Time Machine', keys: ['Ctrl', 'Shift', 'G'] },
   { description: 'Debate overlay', keys: ['Ctrl', 'Shift', 'D'] },
@@ -53,8 +55,12 @@ const STATIC_BINDINGS: StaticBinding[] = [
 
 export function ShortcutOverlay() {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
 
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => {
+    setOpen(false);
+    setQuery('');
+  }, []);
 
   // Toggle via Ctrl+/ (bail inside text inputs so Monaco comment-toggle works).
   useEffect(() => {
@@ -90,13 +96,25 @@ export function ShortcutOverlay() {
 
   if (!open) return null;
 
+  const q = query.trim().toLowerCase();
+  const matches = (hay: string): boolean => !q || hay.toLowerCase().includes(q);
+
   // Pull visible commands that have a keybinding from the live registry.
   const registryBindings = commandRegistry
     .list()
-    .filter((cmd) => cmd.visible !== false && cmd.keybinding !== undefined);
+    .filter(
+      (cmd) =>
+        cmd.visible !== false &&
+        cmd.keybinding !== undefined &&
+        matches(cmd.label)
+    );
 
-  // Visible slash commands (static + skill).
-  const visibleSlashCommands = slashCommands.filter((c) => c.visible !== false);
+  // Visible slash commands (static + skill), filtered by id + description.
+  const visibleSlashCommands = slashCommands.filter(
+    (c) => c.visible !== false && (matches(c.id) || matches(c.description) || matches((c.aliases ?? []).join(' ')))
+  );
+
+  const filteredStatic = STATIC_BINDINGS.filter((b) => matches(b.description) || matches(b.keys.join(' ')));
 
   return createPortal(
     <div
@@ -129,15 +147,31 @@ export function ShortcutOverlay() {
           </button>
         </div>
 
+        {/* Filter input */}
+        <div
+          className="border-b px-5 py-2"
+          style={{ borderColor: 'var(--border-faint)' }}
+        >
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Filter shortcuts, slash commands, descriptions…"
+            className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--text-muted)]"
+            style={{ color: 'var(--text-primary)' }}
+            autoFocus
+          />
+        </div>
+
         {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto py-2">
 
           {/* ── Section 1: Global app shortcuts (static list) ──────────── */}
-          <div className="vlm-shortcut-overlay-section">
+          {filteredStatic.length > 0 && <div className="vlm-shortcut-overlay-section">
             <div className="vlm-shortcut-overlay-section-title">
               App Shortcuts
             </div>
-            {STATIC_BINDINGS.map((binding) => (
+            {filteredStatic.map((binding) => (
               <div
                 key={binding.keys.join('+')}
                 className="vlm-shortcut-overlay-row"
@@ -154,7 +188,7 @@ export function ShortcutOverlay() {
                 </span>
               </div>
             ))}
-          </div>
+          </div>}
 
           {/* ── Section 2: Command registry bindings ───────────────────── */}
           {registryBindings.length > 0 && (
