@@ -2707,6 +2707,60 @@ const testCommand: SlashCommand = {
   }
 };
 
+// /branches-merged — list local branches already merged into main/master,
+// safe candidates for cleanup. Doesn't delete anything; just reports.
+const branchesMergedCommand: SlashCommand = {
+  id: 'branches-merged',
+  label: '/branches-merged',
+  description: 'List local branches already merged into main (cleanup candidates)',
+  visible: true,
+  aliases: ['merged-branches'],
+  async handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    // Try `main` first, fall back to `master`. Pipe through awk-equiv
+    // splitting in pure shell to keep this cross-platform: just take
+    // git's output and filter in JS.
+    let result;
+    try {
+      result = await window.api.terminal.run('git branch --merged main --no-color', root);
+      if (result.code !== 0) {
+        result = await window.api.terminal.run('git branch --merged master --no-color', root);
+      }
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim();
+    if (!output) {
+      toast('info', 'No merged branches (or not a git repo).');
+      return;
+    }
+    const candidates = output
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith('*'))
+      .filter((line) => line !== 'main' && line !== 'master');
+    if (candidates.length === 0) {
+      toast('info', 'No merged branches eligible for cleanup.');
+      return;
+    }
+    const lines = [
+      `Local branches already merged (${candidates.length}) — safe to delete:`,
+      '',
+      ...candidates.map((b) => `- \`${b}\``),
+      '',
+      `_Delete one with: git branch -d <name>_`,
+    ];
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } }));
+    toast('info', `Listed ${candidates.length} merged branch(es).`);
+  }
+};
+
 // /branches — list local + remote git branches as a markdown bullet list.
 const branchesCommand: SlashCommand = {
   id: 'branches',
@@ -3378,6 +3432,7 @@ export const slashCommands: SlashCommand[] = [
   gitTagCommand,
   testCommand,
   branchesCommand,
+  branchesMergedCommand,
   findCommand,
   jumpCommand,
   changesCommand,
