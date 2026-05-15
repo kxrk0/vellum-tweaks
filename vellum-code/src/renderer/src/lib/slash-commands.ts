@@ -981,6 +981,32 @@ const workspaceCommand: SlashCommand = {
 };
 
 // /share — serialize the full conversation to Markdown and copy to clipboard.
+// /copy-id — copy the raw chat id to clipboard. Pairs with /jump (which
+// takes id-prefixes) and /run-recipe; the agent can also pull the id
+// from get_session_info, but humans usually want it copyable in one tap.
+const copyIdCommand: SlashCommand = {
+  id: 'copy-id',
+  label: '/copy-id',
+  description: 'Copy the current chat id to clipboard',
+  visible: true,
+  aliases: ['id', 'chat-id'],
+  async handler({ clearDraft }) {
+    const id = useChatSessions.getState().activeChatId;
+    if (!id) {
+      toast('error', 'No active chat session');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(id);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', `Copied ${id.slice(0, 8)}…`);
+  }
+};
+
 // /copy-link — copy a vellum://chat/<id> deep link for the active chat
 // to clipboard. The receiving Vellum instance handles the link via the
 // existing protocol IPC (chat.share kind).
@@ -3418,6 +3444,7 @@ export const slashCommands: SlashCommand[] = [
   exportMarkdownCommand,
   shareCommand,
   copyLinkCommand,
+  copyIdCommand,
   commitCommand,
   branchCommand,
   grepCommand,
