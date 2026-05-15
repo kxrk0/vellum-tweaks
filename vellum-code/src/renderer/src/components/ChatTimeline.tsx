@@ -4,6 +4,9 @@ import { useChat } from '@/stores/chat';
 import { UserMessage, AssistantMessage } from './MessageBubble';
 import { EmptyState } from './EmptyState';
 import { ConversationStatusBar } from './chat/ConversationStatusBar';
+import { useScope } from '@/stores/scope';
+import { useChatSessions } from '@/stores/chat-sessions';
+import { X as XIcon } from 'lucide-react';
 import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
 import { MODES } from '@/lib/types';
@@ -430,6 +433,8 @@ export function ChatTimeline() {
         <ModeIndicator />
         <ConversationStatusBar />
       </div>
+      <ScopeChip />
+
 
       <div ref={scrollRef} className="relative flex-1 overflow-y-auto">
         {/*
@@ -523,6 +528,48 @@ export function ChatTimeline() {
           ↓ Jump to latest
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * Visible reminder of the per-chat scope sticky (set via /scope <text>).
+ * Hidden when no scope is set; clicking the × clears it. Sits right below
+ * the conversation status bar, on a single line, in muted text — meant
+ * to be glanceable, not to compete with the chat content.
+ */
+function ScopeChip() {
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const scope = useScope((s) => (activeChatId ? s.scopes[activeChatId] ?? '' : ''));
+  const clear = useScope((s) => s.clear);
+  if (!scope) return null;
+  return (
+    <div
+      className="flex items-center gap-2 px-3 py-1 text-[11px]"
+      style={{
+        color: 'var(--text-muted)',
+        background: 'var(--bg-elevated)',
+        borderBottom: '1px solid var(--border-faint)',
+      }}
+    >
+      <span className="vlm-mono-caps shrink-0" style={{ color: 'var(--text-tertiary)' }}>
+        scope
+      </span>
+      <span
+        className="min-w-0 flex-1 truncate"
+        style={{ fontFamily: "'Newsreader Variable', Georgia, serif", fontStyle: 'italic' }}
+      >
+        {scope}
+      </span>
+      <button
+        type="button"
+        onClick={() => activeChatId && clear(activeChatId)}
+        className="shrink-0 grid h-4 w-4 place-items-center rounded hover:bg-[var(--bg-overlay)]"
+        aria-label="Clear scope"
+        title="Clear scope (/scope)"
+      >
+        <XIcon size={11} />
+      </button>
     </div>
   );
 }
