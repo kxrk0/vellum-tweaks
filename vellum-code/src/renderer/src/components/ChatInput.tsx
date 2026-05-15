@@ -272,6 +272,10 @@ export function ChatInput() {
   const [todoExpanding, setTodoExpanding] = useState(false);
   const todoExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // ── @chat <id-prefix> mention state ───────────────────────────────
+  const [chatRecallExpanding, setChatRecallExpanding] = useState(false);
+  const chatRecallExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Read open tabs from the editor store — all panes, deduped by path,
   // skipping virtual tabs (path starts with "virtual:").
   const editorPanes = useEditor((s) => s.panes);
@@ -698,6 +702,65 @@ export function ChatInput() {
 
     return () => {
       if (todoExpandTimerRef.current) clearTimeout(todoExpandTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredDraft]);
+
+  // ── @chat <id-prefix> token expansion ─────────────────────────────
+  // Inline the recent transcript of another saved chat. The id prefix
+  // matches against ChatSession.id (uuid-ish); first match wins. Caps
+  // the inlined transcript at ~4 KB to bound the prompt budget.
+  useEffect(() => {
+    const pattern = /(^|\s)@chat\s+([a-zA-Z0-9_-]+)(\s|$)/;
+    const match = pattern.exec(deferredDraft);
+    if (!match) return;
+    if (chatRecallExpanding) return;
+
+    if (chatRecallExpandTimerRef.current) clearTimeout(chatRecallExpandTimerRef.current);
+    chatRecallExpandTimerRef.current = setTimeout(async () => {
+      setChatRecallExpanding(true);
+      try {
+        const prefix = match[2]!.toLowerCase();
+        const sessions = useChatSessions.getState().sessions;
+        const target = sessions.find((s) => s.id.toLowerCase().startsWith(prefix));
+        if (!target) {
+          flashError(`@chat: no session matches "${prefix}"`);
+          return;
+        }
+        let history;
+        try {
+          history = await window.api.chatSessions.getHistory(target.id);
+        } catch (err) {
+          flashError(`@chat: ${err instanceof Error ? err.message : String(err)}`);
+          return;
+        }
+        const CAP = 4 * 1024;
+        const lines: string[] = [`Chat \`${target.title}\` (${target.id.slice(0, 8)}):`];
+        let totalLen = lines[0]!.length;
+        for (const turn of history) {
+          if (turn.kind !== 'user' && turn.kind !== 'assistant') continue;
+          const header = turn.kind === 'user' ? 'You' : 'Vellum';
+          const body = turn.text.trim();
+          if (!body) continue;
+          const snippet = body.length > 400 ? `${body.slice(0, 400)}…` : body;
+          const piece = `\n\n**${header}:** ${snippet}`;
+          if (totalLen + piece.length > CAP) {
+            lines.push('\n\n_(transcript truncated — load full via /run-recipe or read_chat tool)_');
+            break;
+          }
+          lines.push(piece);
+          totalLen += piece.length;
+        }
+        const replacement = lines.join('');
+        const next = deferredDraft.replace(pattern, (_m, pre, post) => `${pre}${replacement}${post}`);
+        if (next !== deferredDraft) setDraft(next);
+      } finally {
+        setChatRecallExpanding(false);
+      }
+    }, 200);
+
+    return () => {
+      if (chatRecallExpandTimerRef.current) clearTimeout(chatRecallExpandTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deferredDraft]);
