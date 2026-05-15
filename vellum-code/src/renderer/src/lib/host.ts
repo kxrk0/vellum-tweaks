@@ -268,6 +268,9 @@ interface VellumCodeApi {
     /** Stage all tracked changes (when addAll, default true) and commit
      *  locally. Pre-commit hooks still run; never pushes. */
     commit(payload: { message: string; addAll?: boolean }): Promise<{ hash: string; branch: string }>;
+    /** Push the current branch to `remote` (default `origin`). Refuses
+     *  main/master unless `force:true`; uses --force-with-lease when forced. */
+    push(payload?: { remote?: string; force?: boolean }): Promise<{ branch: string; output: string }>;
   };
   lsp: {
     definition(filePath: string, line: number, col: number): Promise<LspLocation[]>;

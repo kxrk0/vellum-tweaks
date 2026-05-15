@@ -1257,6 +1257,29 @@ const treeCommand: SlashCommand = {
   }
 };
 
+// /push — push the current branch to origin. Refuses main/master without
+// `--force`; uses --force-with-lease when forced (never plain --force).
+const pushCommand: SlashCommand = {
+  id: 'push',
+  label: '/push',
+  description: 'Push the current branch to origin (refuses main/master without --force)',
+  args: [{ name: 'flags', description: 'Optional: --force (only used on protected branches)' }],
+  visible: true,
+  aliases: ['git-push'],
+  async handler({ rawArgs, clearDraft }) {
+    const force = /--force\b|--yes-force\b/.test(rawArgs);
+    let result;
+    try {
+      result = await window.api.git.push({ force });
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', `Pushed ${result.branch} → origin`);
+  }
+};
+
 // /auto-commit — generate a Conventional Commit message and commit locally
 // in one shot. Never pushes. Pre-commit hooks still run; user is expected
 // to have a clean working tree for unrelated paths or accept the staging.
@@ -2028,6 +2051,7 @@ export const slashCommands: SlashCommand[] = [
   treeCommand,
   initAgentsCommand,
   autoCommitCommand,
+  pushCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,

@@ -113,6 +113,37 @@ export function registerGitHandlers(
       return { hash: result.commit, branch: result.branch };
     }
   );
+
+  // Push current branch. Refuses main/master without explicit force, and
+  // never force-pushes silently — `--force` is only added when the caller
+  // sets force:true (i.e. user just typed `/push --force`).
+  ipcMain.handle(
+    IPC.Git.Push,
+    async (
+      _e,
+      payload: { remote?: string; force?: boolean } | undefined
+    ): Promise<{ branch: string; output: string }> => {
+      const root = workspace.getRoot();
+      if (!root) throw new Error('No workspace open.');
+      const git = gitService.for(root);
+      const status = await git.status();
+      const branch = status.current;
+      if (!branch) throw new Error('Detached HEAD — checkout a branch first.');
+
+      const remote = payload?.remote?.trim() || 'origin';
+      const force = payload?.force === true;
+      const isProtectedBranch = branch === 'main' || branch === 'master';
+      if (isProtectedBranch && !force) {
+        throw new Error(
+          `Refusing to push "${branch}" without explicit force. Pass force:true if you really mean it.`
+        );
+      }
+      const args = ['push', remote, branch];
+      if (force) args.push('--force-with-lease');
+      const output = await git.raw(args);
+      return { branch, output: output.trim() };
+    }
+  );
 }
 
 /**

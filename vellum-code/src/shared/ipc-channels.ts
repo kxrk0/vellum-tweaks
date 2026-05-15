@@ -227,7 +227,11 @@ export const IPC = {
     GetDiff: 'git:get-diff',
     /** invoke({ message, addAll? }): { hash, branch } — stage (when addAll, default true)
      *  and commit. Does NOT push. Throws when no workspace is open / nothing to commit. */
-    Commit: 'git:commit'
+    Commit: 'git:commit',
+    /** invoke({ remote?, force? }): { branch, output } — push the current
+     *  branch to the named remote (default `origin`). Refuses main/master
+     *  unless force is explicitly true. Never force-pushes silently. */
+    Push: 'git:push'
   },
   /**
    * Hooks system — event-driven automation. Settings UI manages

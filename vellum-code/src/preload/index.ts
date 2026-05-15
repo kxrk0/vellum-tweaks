@@ -507,7 +507,10 @@ export const api = {
     /** Stage (when addAll, default true) and commit locally. Never pushes.
      *  Throws when no workspace is open or nothing is staged. */
     commit: (payload: { message: string; addAll?: boolean }): Promise<{ hash: string; branch: string }> =>
-      ipcRenderer.invoke(IPC.Git.Commit, payload)
+      ipcRenderer.invoke(IPC.Git.Commit, payload),
+    /** Push the current branch. Refuses main/master without force. */
+    push: (payload?: { remote?: string; force?: boolean }): Promise<{ branch: string; output: string }> =>
+      ipcRenderer.invoke(IPC.Git.Push, payload ?? {})
   },
 
   /**
