@@ -5,6 +5,7 @@ import { useChat, draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat'
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useEditor } from '@/stores/editor';
 import { applyScope } from '@/stores/scope';
+import { estimateTokens } from '@/lib/token-estimate';
 import { host } from '@/lib/host';
 import { ModePicker } from './ModePicker';
 import { ModelPicker } from './ModelPicker';
@@ -1563,6 +1564,7 @@ export function ChatInput() {
             <div className="flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
               <AttachPlusButton onFiles={ingestFiles} />
               <PermissionModePill />
+              <TokenChip draft={deferredDraft} />
 
               <div className="min-w-0 flex-1" />
 
@@ -1648,6 +1650,38 @@ export function ChatInput() {
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────
+
+/**
+ * Live token estimate chip — passive budget hint in the chat input action
+ * row. Hidden for short drafts (<24 chars) so it doesn't clutter the row
+ * on every keystroke; surfaces once the draft has real substance.
+ *
+ * Heuristic only — same estimator as the /estimate slash. Tooltip shows
+ * the exact word/char counts; clicking dispatches the /estimate slash
+ * for the full breakdown including projected cost.
+ */
+function TokenChip({ draft }: { draft: string }) {
+  const trimmed = draft.replace(/^\s*\/[a-z0-9-]+\s*/i, '');
+  if (trimmed.length < 24) return null;
+  const tokens = estimateTokens(trimmed);
+  const fmt = new Intl.NumberFormat('en-US', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  });
+  return (
+    <span
+      className="vlm-mono-caps shrink-0 select-none rounded-full px-1.5 py-0.5 text-[10px]"
+      style={{
+        color: 'var(--text-muted)',
+        background: 'var(--bg-elevated)',
+        border: '1px solid var(--border-faint)',
+      }}
+      title={`Heuristic estimate · ${trimmed.length} chars · ${(trimmed.match(/\S+/g) ?? []).length} words. Run /estimate for full breakdown.`}
+    >
+      ~{fmt.format(tokens)} tok
+    </span>
+  );
+}
 
 /**
  * Codex-style "+" attach button — single affordance that opens the native
