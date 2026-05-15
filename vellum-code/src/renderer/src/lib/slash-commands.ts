@@ -929,6 +929,33 @@ const workspaceCommand: SlashCommand = {
 };
 
 // /share — serialize the full conversation to Markdown and copy to clipboard.
+// /copy-link — copy a vellum://chat/<id> deep link for the active chat
+// to clipboard. The receiving Vellum instance handles the link via the
+// existing protocol IPC (chat.share kind).
+const copyLinkCommand: SlashCommand = {
+  id: 'copy-link',
+  label: '/copy-link',
+  description: 'Copy a vellum:// deep link to this chat to clipboard',
+  visible: true,
+  aliases: ['link', 'share-link'],
+  async handler({ clearDraft }) {
+    const id = useChatSessions.getState().activeChatId;
+    if (!id) {
+      toast('error', 'No active chat session');
+      return;
+    }
+    const url = `vellum://chat/${id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', `Copied ${url}`);
+  }
+};
+
 const shareCommand: SlashCommand = {
   id: 'share',
   label: '/share',
@@ -3047,6 +3074,7 @@ export const slashCommands: SlashCommand[] = [
   memoryCommand,
   exportMarkdownCommand,
   shareCommand,
+  copyLinkCommand,
   commitCommand,
   branchCommand,
   grepCommand,
