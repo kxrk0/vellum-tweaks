@@ -15,6 +15,7 @@ import { usePermissions } from '../stores/permissions';
 import { useEditor } from '../stores/editor';
 import { usePinnedChats } from '../stores/pinned-chats';
 import { useScope } from '../stores/scope';
+import { useStarred } from '../stores/starred';
 import { classifyPromptForMode } from './auto-mode';
 import { estimateTokens, estimateInputCostUsd, formatUsd } from './token-estimate';
 import { sparkline } from './sparkline';
@@ -1611,6 +1612,42 @@ const estimateCommand: SlashCommand = {
   }
 };
 
+// /starred — list every starred (bookmarked) assistant response from
+// the active chat, with a 240-char preview. Pairs with the star icon
+// on assistant bubble hover.
+const starredCommand: SlashCommand = {
+  id: 'starred',
+  label: '/starred',
+  description: 'List bookmarked responses in this chat',
+  visible: true,
+  aliases: ['bookmarks', 'stars'],
+  handler({ clearDraft }) {
+    const chatId = useChatSessions.getState().activeChatId;
+    const indices = useStarred.getState().forChat(chatId);
+    if (indices.length === 0) {
+      toast('info', 'No starred responses in this chat — hover an assistant message and click the star.');
+      return;
+    }
+    const { turns } = useChat.getState();
+    const lines: string[] = [];
+    for (const i of indices) {
+      const t = turns[i];
+      if (!t || t.kind !== 'assistant') continue;
+      const text = (t.turn.text ?? '').replace(/\s+/g, ' ').trim();
+      const preview = text.length > 240 ? `${text.slice(0, 240)}…` : (text || '(empty)');
+      lines.push(`- **turn ${i}**: ${preview}`);
+    }
+    if (lines.length === 0) {
+      toast('info', 'Starred turns are not in the current chat history (stale ids).');
+      return;
+    }
+    const text = `Starred responses (${lines.length}):\n\n${lines.join('\n')}`;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('success', `Loaded ${lines.length} star${lines.length === 1 ? '' : 's'}`);
+  }
+};
+
 // /scope <text> — pin a sticky scope note onto this chat. It auto-prepends
 // to every outgoing user message as `[Scope: …]` so the agent stays inside
 // the boundary you set. Run `/scope` with no args to clear it.
@@ -2549,6 +2586,7 @@ export const slashCommands: SlashCommand[] = [
   serveCommand,
   pluginsCommand,
   scopeCommand,
+  starredCommand,
   estimateCommand,
   sparkCommand,
   doctorCommand,

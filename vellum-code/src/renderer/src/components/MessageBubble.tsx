@@ -18,7 +18,8 @@ import {
   Play,
   Edit2,
   X as XIcon,
-  RefreshCw
+  RefreshCw,
+  Star
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { AssistantTurn, UserTurn } from '@/stores/chat';
@@ -30,6 +31,7 @@ import { ToolCallCard } from './ToolCallCard';
 import { ToolCallSummary } from './chat/ToolCallSummary';
 import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
+import { useStarred } from '@/stores/starred';
 import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
 import { host } from '@/lib/host';
 
@@ -527,8 +529,43 @@ function AssistantMessageInner({
     [allSubagents, turn.toolCallIds]
   );
 
+  // Star bookmark — scoped per (chatId, turnIndex). Subscribed via
+  // useStarred so the icon updates on toggle without ChatTimeline re-render.
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const starred = useStarred((s) => s.starred.has(`${activeChatId ?? '_'}:${turnIndex}`));
+  const toggleStar = useStarred((s) => s.toggle);
+
   return (
-    <div className="flex flex-col gap-3 animate-rise">
+    <div
+      className={cn('group flex flex-col gap-3 animate-rise relative')}
+      style={
+        starred
+          ? {
+              borderLeft: '2px solid var(--accent, var(--text-primary))',
+              paddingLeft: 8,
+              marginLeft: -10,
+            }
+          : undefined
+      }
+    >
+      {/* Hover toolbar — currently just the star toggle. Top-right of the
+          bubble; opacity transitions on group hover so it doesn't compete
+          with the message content. */}
+      <button
+        type="button"
+        onClick={() => toggleStar(activeChatId, turnIndex)}
+        className={cn(
+          'absolute right-1 top-0 z-10 grid h-6 w-6 place-items-center rounded',
+          'transition-opacity duration-150',
+          starred ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+          'hover:bg-[var(--bg-elevated)]'
+        )}
+        style={{ color: starred ? 'var(--text-primary)' : 'var(--text-muted)' }}
+        aria-label={starred ? 'Unstar message' : 'Star message'}
+        title={starred ? 'Unstar' : 'Star this response'}
+      >
+        <Star size={12} fill={starred ? 'currentColor' : 'none'} />
+      </button>
       {turn.thinking && (
         <ThinkingBlock
           text={turn.thinking}
