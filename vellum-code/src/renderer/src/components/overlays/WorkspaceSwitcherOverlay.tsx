@@ -79,15 +79,16 @@ export function WorkspaceSwitcherOverlay() {
       });
   }, []);
 
-  // Mount / unmount listeners for the custom event + Esc inside the overlay.
+  // Mount / unmount listeners for the custom event. openOverlay() already
+  // calls setOpen(true) — bind once on mount so we don't rebuild the
+  // listener on every open/close transition.
   useEffect(() => {
     const onOpen = (): void => {
-      if (!open) openOverlay();
-      setOpen(true);
+      openOverlay();
     };
     window.addEventListener('vellum:open-workspace-switcher', onOpen);
     return () => window.removeEventListener('vellum:open-workspace-switcher', onOpen);
-  }, [open, openOverlay]);
+  }, [openOverlay]);
 
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus());
