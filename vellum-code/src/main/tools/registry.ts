@@ -61,7 +61,7 @@ import {
   abortBackgroundTaskTool,
   mergeBackgroundBranchTool
 } from './background-tools';
-import { npmSearchTool, npmInstallTool, npmUninstallTool } from './npm-tools';
+import { npmSearchTool, npmInstallTool, npmUninstallTool, runNpmScriptTool } from './npm-tools';
 import {
   takeScreenshotTool,
   openInBrowserTool,
@@ -174,6 +174,7 @@ const ALL: Tool[] = [
   npmSearchTool,
   npmInstallTool,
   npmUninstallTool,
+  runNpmScriptTool,
   takeScreenshotTool,
   openInBrowserTool,
   browserNavigateTool,

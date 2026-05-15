@@ -196,8 +196,17 @@ export const npmInstallTool: Tool = {
 
     const devFlag = dev ? '--save-dev ' : '';
     const cmd = `npm install ${devFlag}${packages.join(' ')}`;
-    const { code, output } = await ctx.terminal.run(cmd, root);
+    const { code, output, timedOut } = await ctx.terminal.run(cmd, root, {
+      signal: ctx.signal,
+      timeoutMs: 10 * 60 * 1000,
+    });
 
+    if (timedOut) {
+      return {
+        content: `npm install timed out after 10 minutes.\n\n${output || '(no output)'}`,
+        isError: true,
+      };
+    }
     if (code !== 0 && code !== null) {
       return {
         content: `npm install exited with code ${code}.\n\n${output || '(no output)'}`,
@@ -205,7 +214,7 @@ export const npmInstallTool: Tool = {
       };
     }
 
-    return { content: output || '(no output)' };
+    return { content: (output || '(no output)') + '\n\nNext: re-run run_tsc and the test suite to confirm the new dep wires up.' };
   }
 };
 
@@ -257,8 +266,17 @@ export const npmUninstallTool: Tool = {
     }
 
     const cmd = `npm uninstall ${packages.join(' ')}`;
-    const { code, output } = await ctx.terminal.run(cmd, root);
+    const { code, output, timedOut } = await ctx.terminal.run(cmd, root, {
+      signal: ctx.signal,
+      timeoutMs: 5 * 60 * 1000,
+    });
 
+    if (timedOut) {
+      return {
+        content: `npm uninstall timed out after 5 minutes.\n\n${output || '(no output)'}`,
+        isError: true,
+      };
+    }
     if (code !== 0 && code !== null) {
       return {
         content: `npm uninstall exited with code ${code}.\n\n${output || '(no output)'}`,
@@ -268,4 +286,109 @@ export const npmUninstallTool: Tool = {
 
     return { content: output || '(no output)' };
   }
+};
+
+/* ------------------------------------------------------------------ */
+/* run_npm_script                                                       */
+/* ------------------------------------------------------------------ */
+
+interface PackageJsonShape {
+  scripts?: Record<string, string>;
+}
+
+export const runNpmScriptTool: Tool = {
+  capability: 'execute',
+  destructive: false,
+  definition: {
+    name: 'run_npm_script',
+    description: [
+      'Run an npm script defined in the workspace package.json.',
+      'When `name` is omitted, returns the list of available scripts instead of running anything.',
+      'Use this for declared workflows (test, lint, build, dev, …); fall back to execute_command for ad-hoc shell.',
+    ].join(' '),
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: {
+          type: 'string',
+          description: 'Script name as defined in package.json scripts. Omit to list available scripts.',
+        },
+        args: {
+          type: 'string',
+          description: 'Optional extra args passed after `--` to the underlying command.',
+        },
+        timeoutMs: {
+          type: 'number',
+          description: 'Override timeout in milliseconds. Default 10 minutes.',
+        },
+      },
+      required: [],
+    },
+  },
+  async execute(input, ctx) {
+    const root = ctx.workspace.getRoot();
+    if (!root) {
+      return { content: 'run_npm_script: no workspace folder open.', isError: true };
+    }
+
+    const pkgPath = path.join(root, 'package.json');
+    let pkgRaw: string;
+    try {
+      pkgRaw = await fs.readFile(pkgPath, 'utf-8');
+    } catch (err) {
+      return {
+        content: `run_npm_script: failed to read package.json — ${err instanceof Error ? err.message : String(err)}`,
+        isError: true,
+      };
+    }
+
+    let parsed: PackageJsonShape;
+    try {
+      parsed = JSON.parse(pkgRaw) as PackageJsonShape;
+    } catch (err) {
+      return {
+        content: `run_npm_script: package.json is not valid JSON — ${err instanceof Error ? err.message : String(err)}`,
+        isError: true,
+      };
+    }
+
+    const scripts = parsed.scripts ?? {};
+    const scriptNames = Object.keys(scripts).sort();
+
+    const requested = typeof input['name'] === 'string' ? (input['name'] as string).trim() : '';
+    if (!requested) {
+      if (scriptNames.length === 0) {
+        return { content: 'package.json defines no scripts.' };
+      }
+      const lines = scriptNames.map((n) => `- ${n}: ${scripts[n]}`);
+      return { content: `Available npm scripts (${scriptNames.length}):\n${lines.join('\n')}` };
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(scripts, requested)) {
+      const hint = scriptNames.length > 0 ? `\nKnown scripts: ${scriptNames.join(', ')}` : '';
+      return {
+        content: `run_npm_script: no script named "${requested}" in package.json.${hint}`,
+        isError: true,
+      };
+    }
+
+    const extra = typeof input['args'] === 'string' ? (input['args'] as string).trim() : '';
+    const cmd = extra ? `npm run ${requested} -- ${extra}` : `npm run ${requested}`;
+    const timeoutMs = Math.min(Number(input['timeoutMs'] ?? 10 * 60 * 1000) || 10 * 60 * 1000, 30 * 60 * 1000);
+
+    const { code, output, timedOut } = await ctx.terminal.run(cmd, root, {
+      signal: ctx.signal,
+      timeoutMs,
+    });
+
+    if (timedOut) {
+      return {
+        content: `\`${cmd}\` timed out after ${Math.round(timeoutMs / 1000)}s.\n\n${output || '(no output)'}`,
+        isError: true,
+      };
+    }
+    const status = code === 0 ? 'OK' : `exit ${code ?? '?'}`;
+    const text = `\`${cmd}\` — ${status}\n\n${output || '(no output)'}`;
+    return code === 0 ? { content: text } : { content: text, isError: true };
+  },
 };
