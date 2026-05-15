@@ -33,11 +33,53 @@ if (!process.execArgv.includes('--experimental-transform-types')) {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 async function main() {
+  // Pre-flag handling (--version, --help) before we touch loader hooks —
+  // these should answer fast without spinning up the agent runtime.
+  const rawArgs = process.argv.slice(2);
+  if (rawArgs.includes('--version') || rawArgs.includes('-v')) {
+    const { default: fs } = await import('node:fs');
+    const { fileURLToPath } = await import('node:url');
+    const { default: path } = await import('node:path');
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+      process.stdout.write(`vellum ${pkg.version}\n`);
+    } catch {
+      process.stdout.write('vellum (version unknown — package.json missing)\n');
+    }
+    process.exit(0);
+  }
+  if (rawArgs.includes('--help') || rawArgs.includes('-h')) {
+    process.stdout.write([
+      'vellum — headless agent runner',
+      '',
+      'Usage:',
+      '  vellum --task <text> --provider <id> --model <id> [--workspace <path>] [--mode <name>] [--json]',
+      '',
+      'Required:',
+      '  --task <text>           User prompt',
+      '  --provider <id>         anthropic | openai | google | openrouter | groq | deepseek | ollama',
+      '  --model <id>            Provider-specific model identifier',
+      '',
+      'Optional:',
+      '  --workspace <path>      Workspace root (default: cwd)',
+      '  --mode <name>           ask | plan | agent (default: ask, read-only)',
+      '  --json                  Emit AgentEvent JSON-lines instead of human-readable',
+      '  --version, -v           Print version and exit',
+      '  --help, -h              This help',
+      '',
+      'API keys come from env vars: ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY,',
+      'OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY.',
+      '',
+    ].join('\n'));
+    process.exit(0);
+  }
+
   // Register module loader hooks: @shared alias, .ts extension, electron mocks.
   await setupModuleHooks();
 
   // Parse CLI args.
-  const args = parseArgs(process.argv.slice(2));
+  const args = parseArgs(rawArgs);
 
   // Validate required args.
   if (!args.task) fatal('--task is required');
