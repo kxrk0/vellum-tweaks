@@ -1657,6 +1657,47 @@ const sparkCommand: SlashCommand = {
   }
 };
 
+// /info <tool-name> — surface a single tool's full definition. Reads
+// the live registry via the agent-loop's allTools (no IPC needed since
+// the chat already received the same payload at boot).
+//
+// Currently routes through `/v1/tools` style discovery by calling the
+// list-capabilities path renderer-side: we don't have a direct registry
+// getter exposed to renderer, so this is a thin wrapper that dispatches
+// the list_capabilities tool would produce. Fallback: just print
+// the chosen tool name as a slug for the model to look up.
+const infoCommand: SlashCommand = {
+  id: 'info',
+  label: '/info',
+  description: 'Show a tool definition (usage: /info <tool_name>)',
+  args: [{ name: 'tool', description: 'Agent tool name', required: true }],
+  visible: true,
+  aliases: ['tool-info', 'describe'],
+  handler({ rawArgs, clearDraft }) {
+    const name = rawArgs.trim();
+    if (!name) {
+      toast('error', 'Usage: /info <tool_name>');
+      return;
+    }
+    // We don't currently mirror the tool registry into the renderer, so
+    // the most useful thing the slash can do is queue a prompt asking
+    // the agent to call list_capabilities (or describe the tool from
+    // its own awareness). Drops a templated prompt into the input.
+    const text = [
+      `Describe the agent tool \`${name}\` in detail:`,
+      `- exact input schema (every field, every type)`,
+      `- capability tier (read/write/execute/interact)`,
+      `- one example call with sane arguments`,
+      `- one common failure mode`,
+      ``,
+      `Use list_capabilities first to confirm the tool exists, then read its definition.`,
+    ].join('\n');
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Loaded info prompt for ${name}.`);
+  }
+};
+
 // /api-keys — show which providers have a key configured + workspace-
 // scoped overrides. Never prints actual key values; only presence flags.
 const apiKeysCommand: SlashCommand = {
@@ -3010,6 +3051,7 @@ export const slashCommands: SlashCommand[] = [
   sparkCommand,
   profileCommand,
   apiKeysCommand,
+  infoCommand,
   doctorCommand,
   saveRecipeCommand,
   runRecipeCommand,
