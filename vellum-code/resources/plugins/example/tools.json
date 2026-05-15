@@ -18,7 +18,7 @@
   },
   {
     "id": "example_script",
-    "description": "Run the plugin's own bundled script. Demonstrates the {{plugin_root}} reserved template variable for v1.6.",
+    "description": "Run the plugin's own bundled script via the shell. Demonstrates the {{plugin_root}} reserved template variable for v1.6.",
     "capability": "read",
     "input_schema": {
       "type": "object",
@@ -32,5 +32,22 @@
     },
     "command": "node {{plugin_root}}/scripts/echo.mjs {{query}}",
     "timeoutMs": 15000
+  },
+  {
+    "id": "example_count",
+    "description": "Count characters / words / lines in arbitrary text. Demonstrates the v2 worker_threads script backend — input is JSON-passed (no shell escaping), runs with 64MB memory cap.",
+    "capability": "read",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Free-form text. Anything goes — no SAFE_VALUE check on script inputs."
+        }
+      },
+      "required": ["text"]
+    },
+    "script": "scripts/count.mjs",
+    "timeoutMs": 10000
   }
 ]

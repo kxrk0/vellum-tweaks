@@ -145,6 +145,34 @@ describe('PluginHost.commandContributions', () => {
     expect(out[0]?.command).toBe('echo {{x}}');
   });
 
+  it('toolContributions surfaces script-backed tools and drops both-set defs', async () => {
+    await writePlugin('mixed', {
+      manifest: {
+        id: 'mixed', name: 'M', version: '1.0.0', description: 'm', api: '1',
+        contributes: { tools: 'tools.json' },
+      },
+    });
+    await fs.writeFile(
+      path.join(pluginsDir, 'mixed', 'tools.json'),
+      JSON.stringify([
+        // valid command-only
+        { id: 'cmd_one', description: 'c', command: 'echo 1' },
+        // valid script-only
+        { id: 'script_one', description: 's', script: 'main.mjs' },
+        // invalid: both set — must be dropped
+        { id: 'both', description: 'b', command: 'echo', script: 'main.mjs' },
+        // invalid: neither set — must be dropped
+        { id: 'neither', description: 'n' },
+      ]),
+      'utf8'
+    );
+    const host = new PluginHost();
+    await host.load();
+    const out = await host.toolContributions();
+    const ids = out.map((c) => c.id).sort();
+    expect(ids).toEqual(['cmd_one', 'script_one']);
+  });
+
   it('returns empty array when commands.json is invalid JSON (logs, never throws)', async () => {
     const dir = path.join(pluginsDir, 'broken');
     await fs.mkdir(dir, { recursive: true });

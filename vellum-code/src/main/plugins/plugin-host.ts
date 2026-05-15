@@ -324,7 +324,12 @@ function isPluginToolDef(v: unknown): v is PluginToolDef {
   // Agent tool names use snake_case in the model-facing API.
   if (typeof r['id'] !== 'string' || !/^[a-z][a-z0-9_]{1,63}$/.test(r['id'])) return false;
   if (typeof r['description'] !== 'string') return false;
-  if (typeof r['command'] !== 'string' || r['command'].length === 0) return false;
+
+  // Backend XOR — exactly one of {command, script}.
+  const hasCommand = typeof r['command'] === 'string' && (r['command'] as string).length > 0;
+  const hasScript = typeof r['script'] === 'string' && (r['script'] as string).length > 0;
+  if (hasCommand === hasScript) return false; // both or neither = invalid
+
   if (r['input_schema'] !== undefined && (typeof r['input_schema'] !== 'object' || r['input_schema'] === null)) return false;
   if (r['capability'] !== undefined && r['capability'] !== 'read' && r['capability'] !== 'execute') return false;
   if (r['timeoutMs'] !== undefined && (typeof r['timeoutMs'] !== 'number' || !Number.isFinite(r['timeoutMs']))) return false;

@@ -1,5 +1,7 @@
+import * as path from 'node:path';
 import type { Tool, ToolContext, ToolResult } from './types';
 import type { PluginToolContribution } from '@shared/types';
+import { runPluginScript } from '../plugins/script-runner';
 
 const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
 const HARD_TIMEOUT_CAP_MS = 30 * 60 * 1000;
@@ -63,6 +65,25 @@ export function buildPluginTool(contribution: PluginToolContribution): Tool {
       const root = ctx.workspace.getRoot();
       if (!root) {
         return { content: `${contribution.id}: no workspace folder open.`, isError: true };
+      }
+
+      // v2 path — script binding takes precedence when both are somehow
+      // present (host validator already rejects both-set, but belt + braces).
+      if (contribution.script) {
+        const scriptPath = path.resolve(contribution.rootDir, contribution.script);
+        const r = await runPluginScript(scriptPath, input, timeoutMs);
+        return {
+          content: cap(r.content, OUTPUT_CHAR_CAP),
+          ...(r.isError ? { isError: true as const } : {}),
+        };
+      }
+
+      // v1.5/v1.6 path — shell template.
+      if (!contribution.command) {
+        return {
+          content: `${contribution.id}: tool def has neither command nor script.`,
+          isError: true,
+        };
       }
 
       let cmd: string;

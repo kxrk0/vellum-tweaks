@@ -1,7 +1,7 @@
-# Vellum Plugin SDK — v1.6
+# Vellum Plugin SDK — v2
 
 This folder is a complete reference plugin showing every contribution
-type supported by the v1.6 plugin host.
+type supported by the v2 plugin host.
 
 ## Layout
 
@@ -66,15 +66,17 @@ after the command name. Example:
 …with a `$ARGS` placeholder will inject `world!` at the substitution
 point.
 
-## tools.json schema (v1.5)
+## tools.json schema (v2)
 
-Array of objects with:
+Array of objects. Every tool picks **one** execution backend — either
+`command` (shell template, v1.5) or `script` (worker_threads JS, v2):
 
 | field         | type   | required | notes                                              |
 |---------------|--------|----------|----------------------------------------------------|
 | `id`          | string | yes      | snake_case agent-tool name                         |
 | `description` | string | yes      | shown to the model in its tool list                |
-| `command`     | string | yes      | shell template; `{{varname}}` tokens substituted   |
+| `command`     | string | XOR      | shell template; `{{varname}}` tokens substituted   |
+| `script`      | string | XOR      | ES module path (relative to plugin root)           |
 | `input_schema`| object | no       | JSON Schema for the tool's args (default: no args) |
 | `capability`  | enum   | no       | `"read"` or `"execute"` (default `"execute"`)      |
 | `timeoutMs`   | number | no       | per-call timeout (default 5 min, cap 30 min)       |
@@ -119,10 +121,29 @@ do arbitrary work in JS while keeping the manifest declarative.
    invocation; edits to `vellum-plugin.json` require restarting the
    app (the host caches manifests at boot).
 
+## Script backend (v2)
+
+When `script` is set instead of `command`, Vellum runs the tool inside
+a Node `worker_threads` Worker:
+
+- Plugin module is imported by absolute path; must export
+  `export function execute(input)` (sync or async).
+- `input` is the agent's argument object — JSON-passed via
+  structured clone, so anything serializable is fine (no SAFE_VALUE
+  check on script inputs the way shell templates require).
+- Return value: `string` or `{ content: string, isError?: boolean }`.
+- Memory cap: 64 MB old generation / 16 MB young.
+- Timeout (`timeoutMs`) is enforced via `worker.terminate()` — overrun
+  surfaces as a structured error to the agent.
+- Worker has access to Node built-ins (fs, http, child_process). True
+  FS / network isolation is a v2.x ship.
+
+Example: see `scripts/count.mjs` + its `tools.json` entry.
+
 ## Future SDK versions
 
-v2 will add `script: "main.mjs"` for sandboxed JS execution — useful
-when a tool needs arbitrary string args, multi-step logic, or to call
-back into the host API. v1.5 is intentionally pure-declarative
-(no JS execution, no remote fetch, conservative substitution rules)
-to keep the trust boundary tight.
+v2.x will add an opt-in capability model: declare what the script
+needs (`fs.read`, `net.fetch`) and the worker context is restricted
+to match. v3 will expose a limited host-API channel so plugins can
+call back into Vellum for things like reading workspace files
+through the existing permission engine.

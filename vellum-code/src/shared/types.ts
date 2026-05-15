@@ -1610,15 +1610,25 @@ export interface PluginCommandContribution extends PluginCommandDef {
 }
 
 /**
- * One declarative agent tool contributed by a plugin (v1.5 SDK). Loaded
- * from `contributes.tools` (a path to a JSON file). The `command` field
- * is a shell template; tokens of the form `{{name}}` are substituted
- * with the corresponding input field at invocation time. Inputs are
- * shell-escaped before substitution to prevent injection.
+ * One declarative agent tool contributed by a plugin. Two execution
+ * backends are supported (mutually exclusive — must specify exactly
+ * one):
  *
- * No JS execution — pure shell template. Capability defaults to
- * `execute` so the permission engine treats these like execute_command
- * (user can approve / deny each invocation).
+ *  - `command` (v1.5): shell template with `{{varname}}` substitution.
+ *    Conservative character set ([A-Za-z0-9._:/-]) on user-controlled
+ *    inputs; runs via the workspace terminal.
+ *  - `script` (v2.0): path (relative to the plugin root) to an ES
+ *    module exporting `execute(input)`. Runs in a Node `worker_threads`
+ *    Worker with memory cap (64 MB old / 16 MB young) and the tool's
+ *    timeoutMs enforcing termination.
+ *
+ * The script path goes through the same SAFE_VALUE check as command
+ * tokens; user-controlled input flows through structured-clone to the
+ * worker, so it isn't shell-substituted at all (no injection surface).
+ *
+ * No JS execution beyond the user's own script — the worker has access
+ * to Node built-ins but no Vellum host API. Future v2.x may expose a
+ * limited host-API channel via parentPort messaging.
  */
 export interface PluginToolDef {
   /** Tool name shown to the model. Lowercase + underscores, e.g. "rust_clippy_check". */
@@ -1626,8 +1636,10 @@ export interface PluginToolDef {
   description: string;
   /** JSON Schema object for input validation. Optional — defaults to no-args. */
   input_schema?: Record<string, unknown>;
-  /** Shell command template. Tokens `{{varname}}` substituted at runtime. */
-  command: string;
+  /** Shell command template. Mutually exclusive with `script`. */
+  command?: string;
+  /** ES-module path relative to the plugin root. Mutually exclusive with `command`. */
+  script?: string;
   /** Default capability is 'execute'. */
   capability?: 'read' | 'execute';
   /** Optional override timeout (default 5 minutes, hard cap 30 min). */
