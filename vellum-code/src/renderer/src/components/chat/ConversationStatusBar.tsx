@@ -120,6 +120,57 @@ function BackgroundTasksBadge() {
 }
 
 // ---------------------------------------------------------------------------
+// API server running indicator — shows a small pill when /serve is up.
+// Click toasts the URL for quick copy-into-script. Hidden when off.
+// ---------------------------------------------------------------------------
+
+function ApiServerBadge() {
+  const [running, setRunning] = useState<{ port: number } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function tick(): Promise<void> {
+      try {
+        const status = await window.api?.apiServer?.status();
+        if (cancelled) return;
+        if (status?.running && typeof status.port === 'number') {
+          setRunning({ port: status.port });
+        } else {
+          setRunning(null);
+        }
+      } catch {
+        if (!cancelled) setRunning(null);
+      }
+    }
+    void tick();
+    // Poll every 5s — server lifecycle is rare; tight polling is unnecessary.
+    const id = setInterval(() => void tick(), 5_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, []);
+
+  if (!running) return null;
+  const url = `http://127.0.0.1:${running.port}`;
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard.writeText(url);
+        window.dispatchEvent(new CustomEvent('vlm:toast', {
+          detail: { tone: 'info', message: `Copied ${url}` },
+        }));
+      }}
+      className="vlm-chat-status-cost-pill"
+      title={`API server listening on ${url}. Click to copy URL.`}
+    >
+      api :{running.port}
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // MCP status pill
 // ---------------------------------------------------------------------------
 
@@ -435,6 +486,7 @@ function ConversationStatusBarInner() {
           <span className="vlm-chat-status-tok-rate">{streamingRate}</span>
         )}
         <CostPill />
+        <ApiServerBadge />
         <McpStatusPill />
         <BackgroundTasksBadge />
         <DiffQueueBadge />
