@@ -556,9 +556,9 @@ function AssistantMessageInner({
         onClick={() => toggleStar(activeChatId, turnIndex)}
         className={cn(
           'absolute right-1 top-0 z-10 grid h-6 w-6 place-items-center rounded',
-          'transition-opacity duration-150',
-          starred ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
-          'hover:bg-[var(--bg-elevated)]'
+          'transition-all duration-200 ease-out',
+          starred ? 'opacity-100 scale-100' : 'opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100',
+          'hover:bg-[var(--bg-elevated)] active:scale-95'
         )}
         style={{ color: starred ? 'var(--text-primary)' : 'var(--text-muted)' }}
         aria-label={starred ? 'Unstar message' : 'Star message'}
