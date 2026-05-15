@@ -106,6 +106,7 @@ import type {
   SpendStatus,
   SpendBreakdown,
   SpendWindow,
+  SpendDayPoint,
   SecurityAgentDefinition,
   SecurityRunRequest,
   LspMissingServerHint,
@@ -1331,6 +1332,9 @@ export const api = {
     /** invoke(window): SpendBreakdown — per-model / per-chat / per-tool breakdown. */
     breakdown: (spendWindow: SpendWindow): Promise<SpendBreakdown> =>
       ipcRenderer.invoke(IPC.Spend.Breakdown, spendWindow),
+    /** invoke(days): SpendDayPoint[] — daily UTC token-usage series. */
+    dailySeries: (days: number): Promise<SpendDayPoint[]> =>
+      ipcRenderer.invoke(IPC.Spend.DailySeries, days),
   },
 
   /**

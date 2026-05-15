@@ -103,6 +103,7 @@ import type {
   SpendStatus,
   SpendBreakdown,
   SpendWindow,
+  SpendDayPoint,
   SecurityAgentDefinition,
   SecurityRunRequest,
   PulseSnapshot,
@@ -573,6 +574,9 @@ interface VellumCodeApi {
     setLimits(patch: Partial<SpendLimits>): Promise<void>;
     onChanged(cb: (status: SpendStatus) => void): () => void;
     breakdown(spendWindow: SpendWindow): Promise<SpendBreakdown>;
+    /** Daily UTC token-usage series; empty buckets included so sparkline
+     *  rendering doesn't need separate gap handling. Days capped at 90. */
+    dailySeries(days: number): Promise<SpendDayPoint[]>;
   };
   /** Security review agents — curated LLM-based workspace scanners. */
   securityAgents: {

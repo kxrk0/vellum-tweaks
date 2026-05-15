@@ -17,6 +17,7 @@ import { usePinnedChats } from '../stores/pinned-chats';
 import { useScope } from '../stores/scope';
 import { classifyPromptForMode } from './auto-mode';
 import { estimateTokens, estimateInputCostUsd, formatUsd } from './token-estimate';
+import { sparkline } from './sparkline';
 import type { Turn } from '../stores/chat';
 import type { ChatSession } from '@shared/types';
 
@@ -1416,6 +1417,71 @@ const saveRecipeCommand: SlashCommand = {
   }
 };
 
+// /spark — text-mode token-usage sparkline for the last N days (default 14).
+// Reads SpendManager.dailySeries; renders with Unicode block characters
+// (▁▂▃▄▅▆▇█). Sticks to the canonical charcoal+Geist-Mono design — no
+// floating chart panel, no SVG injection.
+const sparkCommand: SlashCommand = {
+  id: 'spark',
+  label: '/spark',
+  description: 'Show a token-usage sparkline for the last N days (default 14)',
+  args: [{ name: 'days', description: 'Number of days (1-90)', required: false }],
+  visible: true,
+  aliases: ['chart', 'sparkline'],
+  async handler({ rawArgs, clearDraft }) {
+    let days = 14;
+    const arg = rawArgs.trim();
+    if (arg) {
+      const parsed = Number.parseInt(arg, 10);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        days = Math.min(parsed, 90);
+      }
+    }
+
+    let series;
+    try {
+      series = await window.api.spend.dailySeries(days);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!series || series.length === 0) {
+      toast('info', 'No usage history yet.');
+      return;
+    }
+
+    const totals = series.map((p) => p.total);
+    const inputs = series.map((p) => p.input);
+    const outputs = series.map((p) => p.output);
+    const sumTotal = totals.reduce((a, b) => a + b, 0);
+    const sumUsd = series.reduce((a, p) => a + (p.usd ?? 0), 0);
+
+    const fmt = new Intl.NumberFormat('en-US', {
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    });
+
+    const first = series[0]?.date ?? '';
+    const last = series[series.length - 1]?.date ?? '';
+
+    const lines = [
+      `Token usage — last ${series.length} day${series.length === 1 ? '' : 's'} (${first} → ${last}):`,
+      '',
+      '```',
+      `total  ${sparkline(totals)}   max ${fmt.format(Math.max(...totals))}/day`,
+      `input  ${sparkline(inputs)}   max ${fmt.format(Math.max(...inputs))}/day`,
+      `output ${sparkline(outputs)}   max ${fmt.format(Math.max(...outputs))}/day`,
+      '```',
+      '',
+      `Sum: ${fmt.format(sumTotal)} tokens${sumUsd > 0 ? ` · ${formatUsd(sumUsd)}` : ''}`,
+    ];
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } }));
+    toast('info', `Loaded ${series.length}-day usage chart.`);
+  }
+};
+
 // /doctor — comprehensive system health snapshot for support / debugging.
 // Runs in parallel: git version, node, npm, plugin count, MCP servers,
 // API server status, recent log lines summary. Output as markdown into
@@ -2484,6 +2550,7 @@ export const slashCommands: SlashCommand[] = [
   pluginsCommand,
   scopeCommand,
   estimateCommand,
+  sparkCommand,
   doctorCommand,
   saveRecipeCommand,
   runRecipeCommand,

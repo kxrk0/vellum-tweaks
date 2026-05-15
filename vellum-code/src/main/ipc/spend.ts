@@ -1,6 +1,6 @@
 import { ipcMain, BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { SpendLimits, SpendStatus } from '../../shared/types';
+import type { SpendLimits, SpendStatus, SpendBreakdown, SpendWindow } from '../../shared/types';
 import type { SpendManager } from '../spend/spend-manager';
 
 /**
@@ -22,6 +22,14 @@ export function registerSpendHandlers(
   ipcMain.handle(IPC.Spend.SetLimits, async (_e, patch: Partial<SpendLimits>): Promise<void> => {
     await spendManager.setLimits(patch);
   });
+
+  ipcMain.handle(IPC.Spend.Breakdown, async (_e, spendWindow: SpendWindow): Promise<SpendBreakdown> =>
+    spendManager.breakdown(spendWindow)
+  );
+
+  ipcMain.handle(IPC.Spend.DailySeries, async (_e, days: number) =>
+    spendManager.dailySeries(days)
+  );
 
   // Broadcast Changed after limits change.
   spendManager.onChange(() => {

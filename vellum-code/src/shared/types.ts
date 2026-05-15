@@ -1719,6 +1719,17 @@ export interface WorkspaceSettings {
    LLM audit log — append-only trust record                    */
 /* ============================================================ */
 
+/** One bucket in a daily token-usage time series. `date` is ISO date
+ *  YYYY-MM-DD in UTC; counts are sums across every recorded request
+ *  whose `ts` fell inside that UTC day. */
+export interface SpendDayPoint {
+  date: string;
+  input: number;
+  output: number;
+  total: number;
+  usd?: number;
+}
+
 export interface AuditLLMRequest {
   id: string;
   ts: number;

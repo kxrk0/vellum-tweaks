@@ -855,6 +855,9 @@ export const IPC = {
     Changed: 'spend:changed',
     /** invoke(window: SpendWindow): SpendBreakdown */
     Breakdown: 'spend:breakdown',
+    /** invoke(days: number): SpendDayPoint[] — UTC daily token-usage
+     *  series for the last N days (capped at 90), empty buckets included. */
+    DailySeries: 'spend:daily-series',
   },
 
   /**
