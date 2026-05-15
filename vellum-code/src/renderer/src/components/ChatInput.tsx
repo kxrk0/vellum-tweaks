@@ -1649,7 +1649,7 @@ export function ChatInput() {
             <div className="flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
               <AttachPlusButton onFiles={ingestFiles} />
               <PermissionModePill />
-              <TokenChip draft={deferredDraft} />
+              <TokenChip draft={deferredDraft} model={model} />
 
               <div className="min-w-0 flex-1" />
 
@@ -1745,7 +1745,7 @@ export function ChatInput() {
  * the exact word/char counts; clicking dispatches the /estimate slash
  * for the full breakdown including projected cost.
  */
-function TokenChip({ draft }: { draft: string }) {
+function TokenChip({ draft, model }: { draft: string; model: string }) {
   const trimmed = draft.replace(/^\s*\/[a-z0-9-]+\s*/i, '');
   if (trimmed.length < 24) return null;
   const tokens = estimateTokens(trimmed);
@@ -1753,14 +1753,21 @@ function TokenChip({ draft }: { draft: string }) {
     notation: 'compact',
     maximumFractionDigits: 1,
   });
+  const chars = trimmed.length;
+  const words = (trimmed.match(/\S+/g) ?? []).length;
+  const title = [
+    `Heuristic input estimate`,
+    `· ${tokens.toLocaleString()} tokens`,
+    `· ${chars.toLocaleString()} chars`,
+    `· ${words.toLocaleString()} words`,
+    model ? `· model: ${model}` : null,
+    ``,
+    `Click to insert /estimate for the full cost breakdown.`,
+  ].filter(Boolean).join('\n');
   return (
     <button
       type="button"
       onClick={() => {
-        // Run /estimate against the current draft to show the full
-        // breakdown. We can't reach into slash-commands.ts from here
-        // without circular deps; dispatch a synthetic input change so
-        // the user sees the action.
         window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
           detail: { text: '/estimate' },
         }));
@@ -1771,7 +1778,7 @@ function TokenChip({ draft }: { draft: string }) {
         background: 'var(--bg-elevated)',
         border: '1px solid var(--border-faint)',
       }}
-      title={`Heuristic estimate · ${trimmed.length} chars · ${(trimmed.match(/\S+/g) ?? []).length} words. Click to insert /estimate.`}
+      title={title}
     >
       ~{fmt.format(tokens)} tok
     </button>
