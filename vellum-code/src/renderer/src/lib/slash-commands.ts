@@ -222,6 +222,7 @@ const titleCommand: SlashCommand = {
   label: '/title',
   description: 'Regenerate the title for this conversation',
   visible: true,
+  aliases: ['rename-chat'],
   async handler({ clearDraft }) {
     const chatId = useChatSessions.getState().activeChatId;
     if (!chatId) {
@@ -366,6 +367,7 @@ const copyCommand: SlashCommand = {
   label: '/copy',
   description: 'Copy the last assistant response to clipboard',
   visible: true,
+  aliases: ['cp', 'last'],
   async handler({ clearDraft }) {
     const { turns } = useChat.getState();
     const lastAssistant = [...turns].reverse().find((t) => t.kind === 'assistant');
@@ -391,6 +393,7 @@ const retryCommand: SlashCommand = {
   label: '/retry',
   description: 'Resend the last user message',
   visible: true,
+  aliases: ['redo', 'again'],
   handler({ clearDraft }) {
     const { turns } = useChat.getState();
     const lastUser = [...turns].reverse().find((t) => t.kind === 'user');
@@ -825,6 +828,7 @@ const shareCommand: SlashCommand = {
   label: '/share',
   description: 'Copy this conversation as Markdown to clipboard',
   visible: true,
+  aliases: ['export-clipboard', 'md-copy'],
   async handler({ clearDraft }) {
     const { turns } = useChat.getState();
     if (turns.length === 0) {
