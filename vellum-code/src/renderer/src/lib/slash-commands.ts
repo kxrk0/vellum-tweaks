@@ -2412,6 +2412,45 @@ const initAgentsCommand: SlashCommand = {
   }
 };
 
+// /jump <id-prefix> — switch to a saved chat by id-prefix or title-substring
+// match. Pairs with /find (which dumps results into the input); /jump goes
+// straight to the chat instead of inserting a markdown list.
+const jumpCommand: SlashCommand = {
+  id: 'jump',
+  label: '/jump',
+  description: 'Switch to a chat by id prefix or title substring (usage: /jump <q>)',
+  args: [{ name: 'query', description: 'Chat id prefix or title fragment', required: true }],
+  visible: true,
+  aliases: ['goto'],
+  async handler({ rawArgs, clearDraft }) {
+    const q = rawArgs.trim();
+    if (!q) {
+      toast('error', 'Usage: /jump <id-prefix or title fragment>');
+      return;
+    }
+    const lq = q.toLowerCase();
+    const sessions = useChatSessions.getState().sessions;
+    // Prefer id-prefix matches first, then title-substring.
+    const idMatch = sessions.find((s) => s.id.toLowerCase().startsWith(lq));
+    const titleMatch = !idMatch
+      ? sessions.find((s) => s.title.toLowerCase().includes(lq))
+      : null;
+    const target = idMatch ?? titleMatch;
+    if (!target) {
+      toast('error', `No chat matches "${q}"`);
+      return;
+    }
+    try {
+      await window.api.chatSessions.switch(target.id);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', `Switched to "${target.title}"`);
+  }
+};
+
 // /find <query> — FTS5 search across all stored chats; drops top hits into the input
 // as a markdown list. <mark> wrappers from the snippet are flattened to plain text.
 const findCommand: SlashCommand = {
@@ -3122,6 +3161,7 @@ export const slashCommands: SlashCommand[] = [
   testCommand,
   branchesCommand,
   findCommand,
+  jumpCommand,
   changesCommand,
   treeCommand,
   initAgentsCommand,
