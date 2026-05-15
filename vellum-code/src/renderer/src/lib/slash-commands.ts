@@ -1283,6 +1283,72 @@ const pushCommand: SlashCommand = {
   }
 };
 
+// /run-recipe <id> — load a saved recipe's first step into the chat input
+// (with $arg placeholders intact so the user can fill them before sending).
+// Pairs with /save-recipe. To run all steps headlessly the user can ask
+// the agent: "apply recipe X" — the apply_recipe agent tool walks them.
+const runRecipeCommand: SlashCommand = {
+  id: 'run-recipe',
+  label: '/run-recipe',
+  description: 'Load a saved recipe step-by-step (usage: /run-recipe <id>)',
+  args: [{ name: 'id', description: 'Recipe id', required: true }],
+  visible: true,
+  aliases: ['recipe'],
+  async handler({ rawArgs, clearDraft }) {
+    const arg = rawArgs.trim();
+    if (!arg) {
+      toast('error', 'Usage: /run-recipe <id>');
+      return;
+    }
+
+    let recipe;
+    try {
+      recipe = await window.api.recipes.get(arg);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+
+    if (!recipe) {
+      // Fallback: case-insensitive name match against the full list.
+      let list: import('@shared/types').Recipe[];
+      try {
+        list = await window.api.recipes.list();
+      } catch {
+        list = [];
+      }
+      recipe = list.find(
+        (r) => r.id.toLowerCase() === arg.toLowerCase()
+          || r.name.toLowerCase() === arg.toLowerCase()
+      ) ?? null;
+    }
+
+    if (!recipe) {
+      toast('error', `No recipe matching "${arg}".`);
+      return;
+    }
+
+    if (recipe.steps.length === 0) {
+      toast('error', `Recipe "${recipe.name}" has no steps.`);
+      return;
+    }
+
+    const first = recipe.steps[0]!;
+    const argHint = recipe.arguments.length > 0
+      ? `\n\n_Args: ${recipe.arguments
+          .map((a: import('@shared/types').RecipeArgument) =>
+            `${a.name}${a.default ? ` (default: ${a.default})` : ''}`)
+          .join(', ')}_`
+      : '';
+    const text = `${first.instruction}${argHint}`;
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    const more = recipe.steps.length > 1 ? ` (1 of ${recipe.steps.length} steps)` : '';
+    toast('info', `Loaded "${recipe.name}"${more}`);
+  }
+};
+
 // /save-recipe <name> — capture every user prompt from the current chat
 // as a multi-step Recipe (Phase 27A). One step per user turn, preserving
 // order. Description defaults to the chat title; tags are derived from
@@ -2420,6 +2486,7 @@ export const slashCommands: SlashCommand[] = [
   estimateCommand,
   doctorCommand,
   saveRecipeCommand,
+  runRecipeCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,
