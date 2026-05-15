@@ -1483,6 +1483,90 @@ const sparkCommand: SlashCommand = {
   }
 };
 
+// /profile — per-chat performance + tool-distribution metrics. Reads
+// useChat for the in-memory turn series; aggregates tool call counts
+// by tool name. Pure renderer-side; doesn't query the audit log.
+const profileCommand: SlashCommand = {
+  id: 'profile',
+  label: '/profile',
+  description: 'Show metrics for the current chat: turns, tool distribution',
+  visible: true,
+  aliases: ['metrics', 'stats'],
+  handler({ clearDraft }) {
+    const { turns, toolCalls } = useChat.getState();
+    if (turns.length === 0) {
+      toast('info', 'Empty chat — no metrics to show.');
+      return;
+    }
+
+    let userTurns = 0;
+    let assistantTurns = 0;
+    let totalChars = 0;
+    let errors = 0;
+    let totalThinking = 0;
+    const toolByName = new Map<string, { ok: number; err: number }>();
+
+    for (const t of turns) {
+      if (t.kind === 'user') {
+        userTurns++;
+        totalChars += t.turn.text.length;
+      } else {
+        assistantTurns++;
+        if (t.turn.text) totalChars += t.turn.text.length;
+        if (t.turn.thinking) totalThinking += t.turn.thinking.length;
+        if (t.turn.error) errors++;
+        for (const id of t.turn.toolCallIds) {
+          const tool = toolCalls[id];
+          if (!tool) continue;
+          const entry = toolByName.get(tool.name) ?? { ok: 0, err: 0 };
+          if (tool.isError === true || tool.status === 'error') entry.err++;
+          else entry.ok++;
+          toolByName.set(tool.name, entry);
+        }
+      }
+    }
+
+    const topTools = [...toolByName.entries()]
+      .map(([name, c]) => ({ name, total: c.ok + c.err, ok: c.ok, err: c.err }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 10);
+
+    const fmt = new Intl.NumberFormat('en-US', {
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    });
+
+    const lines = [
+      `# Chat profile`,
+      ``,
+      `## Turns`,
+      `- user: ${userTurns}`,
+      `- assistant: ${assistantTurns}`,
+      `- errors: ${errors}`,
+      ``,
+      `## Volume`,
+      `- visible text: ${fmt.format(totalChars)} chars`,
+      `- thinking text: ${fmt.format(totalThinking)} chars`,
+      ``,
+    ];
+
+    if (topTools.length === 0) {
+      lines.push('## Tools', '', '_(no tool calls)_');
+    } else {
+      lines.push('## Top tools', '');
+      for (const t of topTools) {
+        const errSuffix = t.err > 0 ? ` (${t.err} err)` : '';
+        lines.push(`- \`${t.name}\`: ${t.total}${errSuffix}`);
+      }
+    }
+
+    const text = lines.join('\n');
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Profile: ${userTurns} user / ${assistantTurns} assistant turns`);
+  }
+};
+
 // /doctor — comprehensive system health snapshot for support / debugging.
 // Runs in parallel: git version, node, npm, plugin count, MCP servers,
 // API server status, recent log lines summary. Output as markdown into
@@ -2589,6 +2673,7 @@ export const slashCommands: SlashCommand[] = [
   starredCommand,
   estimateCommand,
   sparkCommand,
+  profileCommand,
   doctorCommand,
   saveRecipeCommand,
   runRecipeCommand,
