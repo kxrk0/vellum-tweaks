@@ -1978,6 +1978,40 @@ const scopeCommand: SlashCommand = {
   }
 };
 
+// /install-plugin <path> — install a plugin from an absolute folder path
+// or a .zip file on disk. Wraps window.api.plugins.install.
+const installPluginCommand: SlashCommand = {
+  id: 'install-plugin',
+  label: '/install-plugin',
+  description: 'Install a plugin from a local folder or .zip (usage: /install-plugin <path>)',
+  args: [{ name: 'path', description: 'Absolute path to plugin folder or .zip', required: true }],
+  visible: true,
+  aliases: ['plugin-install'],
+  async handler({ rawArgs, clearDraft }) {
+    const p = rawArgs.trim();
+    if (!p) {
+      toast('error', 'Usage: /install-plugin <absolute-path>');
+      return;
+    }
+    const isZip = /\.zip$/i.test(p);
+    let result;
+    try {
+      result = await window.api.plugins.install(
+        isZip ? { zipPath: p } : { folderPath: p }
+      );
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!result.ok) {
+      toast('error', result.error ?? 'Install failed');
+      return;
+    }
+    clearDraft();
+    toast('success', `Installed plugin from ${p}`);
+  }
+};
+
 // /plugins — list installed plugins. Plugin contributions are merged on
 // boot by loadPluginCommands(); this slash is the user-facing inventory.
 const pluginsCommand: SlashCommand = {
@@ -2969,6 +3003,7 @@ export const slashCommands: SlashCommand[] = [
   pushCommand,
   serveCommand,
   pluginsCommand,
+  installPluginCommand,
   scopeCommand,
   starredCommand,
   estimateCommand,
