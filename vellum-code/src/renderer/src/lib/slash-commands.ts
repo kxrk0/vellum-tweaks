@@ -594,6 +594,72 @@ const restoreCommand: SlashCommand = {
   }
 };
 
+// /last-tool — drops the most recent tool call's full input + output
+// into the chat input. Complement to /last-error which filters for
+// failures only; /last-tool fires for the most recent call regardless
+// of status, useful for "show me exactly what that last tool returned".
+const lastToolCommand: SlashCommand = {
+  id: 'last-tool',
+  label: '/last-tool',
+  description: 'Inspect the most recent tool call (input + output)',
+  visible: true,
+  aliases: ['last-call'],
+  handler({ clearDraft }) {
+    const { turns, toolCalls } = useChat.getState();
+    let last: import('../stores/chat').ToolCallView | undefined;
+
+    outer: for (let ti = turns.length - 1; ti >= 0; ti--) {
+      const turn = turns[ti];
+      if (!turn || turn.kind !== 'assistant') continue;
+      const ids = turn.turn.toolCallIds;
+      for (let ii = ids.length - 1; ii >= 0; ii--) {
+        const id = ids[ii];
+        if (!id) continue;
+        const t = toolCalls[id];
+        if (t && t.result !== undefined) {
+          last = t;
+          break outer;
+        }
+      }
+    }
+
+    if (!last) {
+      toast('info', 'No tool calls in this chat yet.');
+      return;
+    }
+
+    const MAX_RESULT = 4096;
+    const raw = last.result ?? '';
+    const capped = raw.length > MAX_RESULT
+      ? `${raw.slice(0, MAX_RESULT)}\n... (truncated; ${raw.length - MAX_RESULT} more chars)`
+      : raw;
+
+    const inputJson = JSON.stringify(last.finalInput ?? {}, null, 2);
+    const statusLine = last.isError === true || last.status === 'error' ? 'ERROR' : (last.status ?? 'unknown');
+
+    const text = [
+      `Last tool call:`,
+      ``,
+      `- name: \`${last.name}\``,
+      `- status: ${statusLine}`,
+      ``,
+      `**Input:**`,
+      '```json',
+      inputJson,
+      '```',
+      ``,
+      `**Output:**`,
+      '```',
+      capped,
+      '```',
+    ].join('\n');
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Loaded last call: ${last.name}`);
+  }
+};
+
 // /last-error — find the most recent failed tool call and drop its context into the input.
 const lastErrorCommand: SlashCommand = {
   id: 'last-error',
@@ -2871,6 +2937,7 @@ export const slashCommands: SlashCommand[] = [
   workspaceCommand,
   restoreCommand,
   lastErrorCommand,
+  lastToolCommand,
   inspectCommand,
   usageCommand,
   skillsCommand,
