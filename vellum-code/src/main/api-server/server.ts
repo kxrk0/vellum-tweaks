@@ -116,6 +116,17 @@ export class ApiServer {
     const method = req.method ?? 'GET';
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${this.port}`);
 
+    // Defense in depth — we already bind to 127.0.0.1, but rejecting
+    // anything except localhost-flavoured Host headers closes off DNS
+    // rebinding attacks where a malicious page in the user's browser
+    // resolves a hostile DNS name to 127.0.0.1 and then POSTs to it.
+    if (!isLocalhostHost(req.headers.host)) {
+      return this.respond(res, 421, {
+        error: 'Host header not allowed — localhost only',
+        host: req.headers.host ?? null,
+      });
+    }
+
     if (method === 'OPTIONS') {
       res.writeHead(204, this.corsHeaders());
       res.end();
@@ -423,6 +434,21 @@ export class ApiServer {
     });
     res.end(JSON.stringify(body));
   }
+}
+
+/** Accept only Host headers that point at the local loopback. Catches
+ *  the common DNS-rebinding shape ("Host: evil.com" resolving to
+ *  127.0.0.1) while staying tolerant of explicit port suffixes. */
+function isLocalhostHost(host: string | undefined): boolean {
+  if (!host) return false;
+  // Strip port suffix so "localhost:3839" and "127.0.0.1:3839" both pass.
+  const justHost = host.split(':')[0]?.toLowerCase() ?? '';
+  return (
+    justHost === '127.0.0.1' ||
+    justHost === '::1' ||
+    justHost === 'localhost' ||
+    justHost === '[::1]'
+  );
 }
 
 /** Read a request body into a string, capping at `maxBytes` to bound

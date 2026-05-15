@@ -228,6 +228,24 @@ describe('ApiServer', () => {
     expect(body.content).toBe('ran with {}');
   });
 
+  it('rejects requests with a non-localhost Host header (DNS-rebind defense)', async () => {
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: PORT,
+          path: '/v1/status',
+          method: 'GET',
+          headers: { Host: 'evil.com' },
+        },
+        (res) => resolve(res.statusCode ?? 0)
+      );
+      req.on('error', reject);
+      req.end();
+    });
+    expect(status).toBe(421);
+  });
+
   it('returns 405 for PUT (not GET or POST)', async () => {
     const status = await new Promise<number>((resolve, reject) => {
       const req = http.request(
