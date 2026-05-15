@@ -2002,6 +2002,33 @@ const profileCommand: SlashCommand = {
   }
 };
 
+// /log-tail [n] — pull the last N lines from main.log via the agent's
+// read_recent_logs tool indirectly. Renderer can't read userData logs
+// directly without IPC; the agent path is the simpler route.
+//
+// Implementation: just queues a prompt asking the agent to call
+// read_recent_logs. Functions as a typed shortcut.
+const logTailCommand: SlashCommand = {
+  id: 'log-tail',
+  label: '/log-tail',
+  description: 'Ask the agent to surface recent log lines (usage: /log-tail [N])',
+  args: [{ name: 'lines', description: 'Number of lines (default 100, max 500)', required: false }],
+  visible: true,
+  aliases: ['tail-logs'],
+  handler({ rawArgs, clearDraft }) {
+    const arg = rawArgs.trim();
+    let n = 100;
+    if (arg) {
+      const parsed = Number.parseInt(arg, 10);
+      if (Number.isFinite(parsed) && parsed > 0) n = Math.min(parsed, 500);
+    }
+    const text = `Use the read_recent_logs tool to show me the last ${n} lines of main.log. If there are any error or warn entries, group them at the top.`;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Queued log-tail request (${n} lines).`);
+  }
+};
+
 // /doctor — comprehensive system health snapshot for support / debugging.
 // Runs in parallel: git version, node, npm, plugin count, MCP servers,
 // API server status, recent log lines summary. Output as markdown into
@@ -3452,6 +3479,7 @@ export const slashCommands: SlashCommand[] = [
   profileCommand,
   apiKeysCommand,
   infoCommand,
+  logTailCommand,
   doctorCommand,
   saveRecipeCommand,
   runRecipeCommand,
