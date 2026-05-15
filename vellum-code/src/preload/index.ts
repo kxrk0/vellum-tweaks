@@ -98,6 +98,7 @@ import type {
   RedactionResult,
   AuditLLMRequest,
   InstalledPlugin,
+  PluginCommandContribution,
   MarketplaceListing,
   MarketplaceRegistry,
   ResolvedOrgPolicy,
@@ -1251,6 +1252,10 @@ export const api = {
     /** invoke(): string[] — absolute paths of enabled plugin theme CSS files. */
     getThemeFiles: (): Promise<string[]> =>
       ipcRenderer.invoke(IPC.Plugins.GetThemeFiles),
+    /** invoke(): PluginCommandContribution[] — declarative slash commands
+     *  contributed by every enabled plugin. */
+    getCommands: (): Promise<PluginCommandContribution[]> =>
+      ipcRenderer.invoke(IPC.Plugins.GetCommands),
     /** Subscribe to plugin list change broadcasts. Returns unsubscribe fn. */
     onChanged: (cb: (plugins: InstalledPlugin[]) => void): (() => void) => {
       const handler = (_e: Electron.IpcRendererEvent, plugins: InstalledPlugin[]): void =>

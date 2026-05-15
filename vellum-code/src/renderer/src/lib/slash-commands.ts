@@ -1281,6 +1281,39 @@ const pushCommand: SlashCommand = {
   }
 };
 
+// /plugins — list installed plugins. Plugin contributions are merged on
+// boot by loadPluginCommands(); this slash is the user-facing inventory.
+const pluginsCommand: SlashCommand = {
+  id: 'plugins',
+  label: '/plugins',
+  description: 'List installed plugins (Phase 29A host)',
+  visible: true,
+  aliases: ['list-plugins'],
+  async handler({ clearDraft }) {
+    let installed;
+    try {
+      installed = await window.api.plugins.list();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!installed || installed.length === 0) {
+      toast('info', 'No plugins installed.');
+      return;
+    }
+    const lines = installed
+      .map((p) => {
+        const state = p.loadError ? `error: ${p.loadError}` : p.enabled ? 'enabled' : 'disabled';
+        return `- **${p.manifest.name}** \`${p.manifest.id}\` v${p.manifest.version} — _${state}_\n  ${p.manifest.description}`;
+      })
+      .join('\n');
+    const text = `Installed plugins (${installed.length}):\n\n${lines}`;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Listed ${installed.length} plugin${installed.length === 1 ? '' : 's'}`);
+  }
+};
+
 // /serve — start (or stop / status) the local HTTP API server.
 //   /serve            → toggle (start if stopped, stop if running)
 //   /serve <port>     → start on the given port (overrides toggle)
@@ -2150,6 +2183,7 @@ export const slashCommands: SlashCommand[] = [
   autoCommitCommand,
   pushCommand,
   serveCommand,
+  pluginsCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,
@@ -2223,6 +2257,44 @@ export async function loadSkillCommands(): Promise<void> {
         clearDraft();
         const args = parseArgs(rawArgs);
         await window.api.skills.execute(skill.id, args);
+      }
+    };
+    slashCommands.push(cmd);
+  }
+}
+
+/**
+ * Merge declarative slash commands contributed by enabled plugins.
+ * `body` substitution: any occurrence of `$ARGS` is replaced with the
+ * raw text the user typed after the command id. The (substituted) body
+ * is dumped into the chat input for the user to send.
+ *
+ * Call on boot AND whenever the plugin list changes (window.api.plugins.onChanged).
+ */
+export async function loadPluginCommands(): Promise<void> {
+  if (typeof window === 'undefined' || !window.api?.plugins?.getCommands) return;
+
+  const contributions = await window.api.plugins.getCommands().catch(() => []);
+
+  // Drop any previously registered plugin commands before re-adding.
+  for (let i = slashCommands.length - 1; i >= 0; i--) {
+    if (slashCommands[i]!.id.startsWith('plugin.')) {
+      slashCommands.splice(i, 1);
+    }
+  }
+
+  for (const def of contributions) {
+    const cmd: SlashCommand = {
+      id: `plugin.${def.id}`,
+      label: def.label ?? `/${def.id}`,
+      description: `${def.description}  [${def.pluginId}]`,
+      visible: true,
+      aliases: [def.id],
+      handler({ rawArgs, clearDraft }) {
+        const body = def.body.replace(/\$ARGS\b/g, rawArgs.trim());
+        clearDraft();
+        window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: body } }));
+        toast('info', `Loaded /${def.id} from plugin "${def.pluginId}"`);
       }
     };
     slashCommands.push(cmd);

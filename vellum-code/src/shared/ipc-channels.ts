@@ -784,6 +784,9 @@ export const IPC = {
     Changed: 'plugins:changed',
     /** invoke(): string[] — absolute paths to enabled plugin theme CSS files. */
     GetThemeFiles: 'plugins:get-theme-files',
+    /** invoke(): PluginCommandContribution[] — declarative slash commands
+     *  contributed by every enabled plugin, flattened. */
+    GetCommands: 'plugins:get-commands',
   },
 
   /**

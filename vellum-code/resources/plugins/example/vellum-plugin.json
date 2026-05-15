@@ -1,11 +1,12 @@
 {
   "id": "vellum-example",
   "name": "Vellum Example",
-  "version": "1.0.0",
-  "description": "A starter plugin showing the manifest format and skill authoring.",
+  "version": "1.1.0",
+  "description": "Starter plugin: declares both a skill and a slash command, demonstrating the v1 SDK surface.",
   "author": "Vellum",
   "api": "1",
   "contributes": {
-    "skills": true
+    "skills": true,
+    "commands": "commands.json"
   }
 }

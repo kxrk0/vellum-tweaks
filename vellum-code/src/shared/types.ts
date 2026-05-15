@@ -1583,6 +1583,32 @@ export type PluginPermission =
   | { kind: 'net.fetch'; hosts: string[] }
   | { kind: 'shell.exec'; commands: string[] };
 
+/**
+ * One declarative slash command contributed by a plugin. Loaded from
+ * `contributes.commands` (a path to a JSON file relative to the plugin
+ * root). The `body` field is a markdown template that the renderer's
+ * slash handler drops into the chat input when the user types `/id`.
+ *
+ * v1 is purely declarative — no JS execution. Future SDK versions can
+ * add a `script` field that runs in a sandboxed worker.
+ */
+export interface PluginCommandDef {
+  /** Slash command id WITHOUT the leading slash, e.g. "translate". */
+  id: string;
+  /** Human label shown in the dropdown, defaults to "/<id>". */
+  label?: string;
+  description: string;
+  /** Markdown body inserted into the chat input on invocation. May
+   *  reference `$ARGS` to substitute everything the user typed after
+   *  the command name. */
+  body: string;
+}
+
+/** A plugin command def annotated with its source plugin id, for IPC. */
+export interface PluginCommandContribution extends PluginCommandDef {
+  pluginId: string;
+}
+
 export interface InstalledPlugin {
   manifest: PluginManifest;
   /** Absolute folder path. */

@@ -12,7 +12,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';
-import type { InstalledPlugin, PluginManifest } from '../../shared/types';
+import type {
+  InstalledPlugin,
+  PluginManifest,
+  PluginCommandDef,
+  PluginCommandContribution
+} from '../../shared/types';
 
 const STATE_FILE = 'plugins-state.json';
 
@@ -129,6 +134,50 @@ export class PluginHost {
     await this.installFromDir(folderPath, manifest);
   }
 
+  /**
+   * Aggregate every enabled plugin's declarative slash command contributions.
+   * Reads each plugin's `contributes.commands` JSON file lazily on call —
+   * cheap (single JSON parse per plugin) and lets edits surface on next
+   * call without restarting the host.
+   *
+   * Invalid contributions (bad shape, missing fields) are dropped with a
+   * console warning; one bad plugin doesn't break the rest.
+   */
+  async commandContributions(): Promise<PluginCommandContribution[]> {
+    const out: PluginCommandContribution[] = [];
+    for (const p of this.plugins.values()) {
+      if (!p.enabled || p.loadError) continue;
+      const rel = p.manifest.contributes?.commands;
+      if (!rel) continue;
+      const filePath = path.join(p.rootDir, rel);
+      let raw: string;
+      try {
+        raw = await fs.readFile(filePath, 'utf8');
+      } catch {
+        continue;
+      }
+      let defs: unknown;
+      try {
+        defs = JSON.parse(raw);
+      } catch (err) {
+        console.warn(`[plugins] ${p.manifest.id}: invalid commands JSON — ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+      if (!Array.isArray(defs)) {
+        console.warn(`[plugins] ${p.manifest.id}: commands JSON must be an array`);
+        continue;
+      }
+      for (const d of defs) {
+        if (!isPluginCommandDef(d)) {
+          console.warn(`[plugins] ${p.manifest.id}: skipping malformed command def`);
+          continue;
+        }
+        out.push({ ...d, pluginId: p.manifest.id });
+      }
+    }
+    return out;
+  }
+
   /** Returns absolute paths of all enabled plugin theme CSS files. */
   themeFiles(): string[] {
     const paths: string[] = [];
@@ -186,6 +235,9 @@ export class PluginHost {
   /**
    * Copy the bundled example plugin into <userData>/plugins/vellum-example
    * only on the very first launch (when no entries exist in the plugins dir).
+   *
+   * (Note: the helper below also exposes the type-guard used to filter
+   * declarative command contributions.)
    */
   private async seedExample(): Promise<void> {
     const dest = path.join(this.pluginsDir, 'vellum-example');
@@ -212,4 +264,14 @@ export class PluginHost {
       // Bundled example not found — skip silently. Non-fatal.
     }
   }
+}
+
+function isPluginCommandDef(v: unknown): v is PluginCommandDef {
+  if (typeof v !== 'object' || v === null) return false;
+  const r = v as Record<string, unknown>;
+  if (typeof r['id'] !== 'string' || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(r['id'])) return false;
+  if (typeof r['description'] !== 'string') return false;
+  if (typeof r['body'] !== 'string') return false;
+  if (r['label'] !== undefined && typeof r['label'] !== 'string') return false;
+  return true;
 }

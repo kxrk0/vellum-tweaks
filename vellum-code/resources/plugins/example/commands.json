@@ -1,0 +1,7 @@
+[
+  {
+    "id": "example-hello",
+    "description": "Insert a friendly greeting into the chat input ($ARGS is substituted)",
+    "body": "Hello from the Vellum example plugin!\n\nUser arg: $ARGS\n\nThis text was inserted by a declarative plugin slash command. Edit `commands.json` in the plugin folder to change it."
+  }
+]

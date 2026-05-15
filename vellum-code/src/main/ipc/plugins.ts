@@ -74,6 +74,10 @@ export function registerPluginHandlers(
   ipcMain.handle(IPC.Plugins.GetThemeFiles, () => {
     return pluginHost.themeFiles();
   });
+
+  ipcMain.handle(IPC.Plugins.GetCommands, async () => {
+    return pluginHost.commandContributions();
+  });
 }
 
 /**

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { cn } from '@/lib/cn';
 import { Popover } from './Popover';
-import { fuzzyFilter, loadSkillCommands, type SlashCommand } from '@/lib/slash-commands';
+import { fuzzyFilter, loadSkillCommands, loadPluginCommands, type SlashCommand } from '@/lib/slash-commands';
 import { slashCommands } from '@/lib/slash-commands';
 
 /** Keyboard nav API surfaced to ChatInput via navRef. */
@@ -42,6 +42,17 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
     if (typeof window === 'undefined' || !window.api?.skills) return;
     const unsub = window.api.skills.onChanged(() => {
       void loadSkillCommands().then(bumpSkillTick);
+    });
+    return unsub;
+  }, [bumpSkillTick]);
+
+  // Load plugin command contributions on mount; re-sync when the plugin
+  // list changes (install / uninstall / enable / disable).
+  useEffect(() => {
+    void loadPluginCommands().then(bumpSkillTick);
+    if (typeof window === 'undefined' || !window.api?.plugins) return;
+    const unsub = window.api.plugins.onChanged(() => {
+      void loadPluginCommands().then(bumpSkillTick);
     });
     return unsub;
   }, [bumpSkillTick]);

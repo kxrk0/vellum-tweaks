@@ -95,6 +95,7 @@ import type {
   RedactionResult,
   AuditLLMRequest,
   InstalledPlugin,
+  PluginCommandContribution,
   MarketplaceListing,
   MarketplaceRegistry,
   ResolvedOrgPolicy,
@@ -548,6 +549,8 @@ interface VellumCodeApi {
       zipData?: ArrayBuffer;
     }): Promise<{ ok: boolean; error?: string }>;
     getThemeFiles(): Promise<string[]>;
+    /** Declarative slash commands contributed by enabled plugins. */
+    getCommands(): Promise<PluginCommandContribution[]>;
     onChanged(cb: (plugins: InstalledPlugin[]) => void): () => void;
   };
   /** Plugin marketplace — remote registry browser + tarball install pipeline. */
