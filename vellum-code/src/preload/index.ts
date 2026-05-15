@@ -47,6 +47,7 @@ import type {
   RichContentBlock,
   ChatSession,
   ChatSearchHit,
+  ApiServerStatus,
   HistoryTurn,
   SnippetEntry,
   IndexProgress,
@@ -511,6 +512,19 @@ export const api = {
     /** Push the current branch. Refuses main/master without force. */
     push: (payload?: { remote?: string; force?: boolean }): Promise<{ branch: string; output: string }> =>
       ipcRenderer.invoke(IPC.Git.Push, payload ?? {})
+  },
+
+  /**
+   * Local HTTP API server — Phase B "vellum serve". Read-only JSON
+   * endpoints on 127.0.0.1; started on demand via /serve slash.
+   */
+  apiServer: {
+    status: (): Promise<ApiServerStatus> =>
+      ipcRenderer.invoke(IPC.ApiServer.Status),
+    start: (port?: number): Promise<ApiServerStatus> =>
+      ipcRenderer.invoke(IPC.ApiServer.Start, port),
+    stop: (): Promise<ApiServerStatus> =>
+      ipcRenderer.invoke(IPC.ApiServer.Stop),
   },
 
   /**

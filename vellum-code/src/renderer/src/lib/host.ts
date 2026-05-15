@@ -46,6 +46,7 @@ import type {
   LspMissingServerHint,
   ChatSession,
   ChatSearchHit,
+  ApiServerStatus,
   HistoryTurn,
   RichContentBlock,
   BlameLineResult,
@@ -271,6 +272,13 @@ interface VellumCodeApi {
     /** Push the current branch to `remote` (default `origin`). Refuses
      *  main/master unless `force:true`; uses --force-with-lease when forced. */
     push(payload?: { remote?: string; force?: boolean }): Promise<{ branch: string; output: string }>;
+  };
+  /** Local HTTP API server — Phase B "vellum serve". Read-only JSON
+   *  endpoints on 127.0.0.1; started on demand. */
+  apiServer: {
+    status(): Promise<ApiServerStatus>;
+    start(port?: number): Promise<ApiServerStatus>;
+    stop(): Promise<ApiServerStatus>;
   };
   lsp: {
     definition(filePath: string, line: number, col: number): Promise<LspLocation[]>;

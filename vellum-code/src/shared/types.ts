@@ -2111,6 +2111,18 @@ export interface AppSettings {
   /** Last active chat session id. Auto-resumed on boot so the user lands
    *  in the conversation they were last using rather than a blank slate. */
   lastActiveChatId?: string | null;
+  /** When true, the local HTTP API server boots on app ready. Bound to
+   *  127.0.0.1 only — never exposed to other hosts. Default false. */
+  apiServerEnabled?: boolean;
+  /** Port the local HTTP API server binds to. Default 3839. */
+  apiServerPort?: number;
+}
+
+/** Status snapshot for the local HTTP API server. */
+export interface ApiServerStatus {
+  running: boolean;
+  port: number | null;
+  startedAt: number | null;
 }
 
 /** Portable Git auto-install progress snapshot (Windows only). */

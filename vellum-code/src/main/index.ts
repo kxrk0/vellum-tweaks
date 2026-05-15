@@ -105,6 +105,8 @@ import { registerPluginHandlers } from './ipc/plugins';
 import { PluginInstaller } from './plugins/installer';
 import { registerMarketplaceHandlers } from './ipc/marketplace';
 import { SpendManager } from './spend/spend-manager';
+import { ApiServer } from './api-server/server';
+import { registerApiServerHandlers } from './ipc/api-server';
 import { registerSpendHandlers } from './ipc/spend';
 import { registerSecurityAgentHandlers } from './ipc/security-agents';
 import { OrgPolicyLoader } from './org/policy-loader';
@@ -469,6 +471,24 @@ if (!gotLock) {
     // Chat persistence — SQLite database initialised once, closed on app exit.
     const chatPersistence = new ChatPersistence(getDb());
     spendManager.setChatPersistence(chatPersistence);
+
+    // Local HTTP API server — Phase B "vellum serve". Read-only JSON
+    // endpoints on 127.0.0.1, started on demand via /serve slash.
+    const apiServer = new ApiServer({
+      chatPersistence,
+      workspace,
+      git: gitService,
+      spend: spendManager,
+    });
+    registerApiServerHandlers(apiServer);
+    // Auto-boot when the user has opted in via AppSettings.
+    const initialApiSettings = loadAppSettingsSync();
+    if (initialApiSettings.apiServerEnabled) {
+      const port = initialApiSettings.apiServerPort ?? 3839;
+      apiServer.start(port).catch((err) => {
+        logger.warn('[api-server] auto-start failed:', err);
+      });
+    }
 
     // Snapshot store — per-turn workspace state engine (Phase 22A).
     const snapshotStore = new SnapshotStore(getDb(), workspace);

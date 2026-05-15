@@ -1281,6 +1281,66 @@ const pushCommand: SlashCommand = {
   }
 };
 
+// /serve — start (or stop / status) the local HTTP API server.
+//   /serve            → toggle (start if stopped, stop if running)
+//   /serve <port>     → start on the given port (overrides toggle)
+//   /serve stop       → stop
+//   /serve status     → show current status
+const serveCommand: SlashCommand = {
+  id: 'serve',
+  label: '/serve',
+  description: 'Start / stop the local HTTP API server (read-only, 127.0.0.1)',
+  args: [{ name: 'port|stop|status', description: 'Port (e.g. 3839), "stop", or "status"' }],
+  visible: true,
+  aliases: ['api-server'],
+  async handler({ rawArgs, clearDraft }) {
+    const arg = rawArgs.trim().toLowerCase();
+    try {
+      let status = await window.api.apiServer.status();
+
+      if (arg === 'status' || (!arg && status.running === false && false /* never */)) {
+        const lines = [
+          `- running: ${status.running}`,
+          `- port: ${status.port ?? '(stopped)'}`,
+          `- started: ${status.startedAt ? new Date(status.startedAt).toISOString() : '(never)'}`,
+        ];
+        clearDraft();
+        window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
+          detail: { text: `API server:\n${lines.join('\n')}` }
+        }));
+        toast('info', `API server ${status.running ? `running on :${status.port}` : 'stopped'}`);
+        return;
+      }
+
+      if (arg === 'stop') {
+        status = await window.api.apiServer.stop();
+        clearDraft();
+        toast('success', 'API server stopped.');
+        return;
+      }
+
+      // Start (or restart on a new port).
+      let port: number | undefined;
+      const portMatch = arg.match(/^\d+$/);
+      if (portMatch) port = parseInt(arg, 10);
+
+      if (status.running && !port) {
+        // No port given + already running → toggle to stop.
+        status = await window.api.apiServer.stop();
+        clearDraft();
+        toast('success', 'API server stopped.');
+        return;
+      }
+
+      status = await window.api.apiServer.start(port);
+      clearDraft();
+      toast('success', `API server listening on http://127.0.0.1:${status.port}`);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  }
+};
+
 // /auto — classify the current draft and switch permission mode to match.
 // Rule-based, zero LLM cost. Pairs with /ask, /accept-edits, /yolo as the
 // fourth permission-mode toggle.
@@ -2089,6 +2149,7 @@ export const slashCommands: SlashCommand[] = [
   autoModeCommand,
   autoCommitCommand,
   pushCommand,
+  serveCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,

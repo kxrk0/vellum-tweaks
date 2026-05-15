@@ -234,6 +234,18 @@ export const IPC = {
     Push: 'git:push'
   },
   /**
+   * Local HTTP API server — Phase B "vellum serve". Localhost-only,
+   * read-only JSON endpoints. Renderer drives lifecycle from /serve slash.
+   */
+  ApiServer: {
+    /** invoke(): ApiServerStatus */
+    Status: 'api-server:status',
+    /** invoke(port?: number): ApiServerStatus — boot or restart on port. */
+    Start: 'api-server:start',
+    /** invoke(): ApiServerStatus */
+    Stop: 'api-server:stop',
+  },
+  /**
    * Hooks system — event-driven automation. Settings UI manages
    * config; HookManager runs them at lifecycle events.
    */
