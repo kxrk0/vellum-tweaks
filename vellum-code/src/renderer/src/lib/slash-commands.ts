@@ -498,6 +498,40 @@ const sessionsCommand: SlashCommand = {
   }
 };
 
+// /show <path> — open a file in the editor pane via window.api.editor.
+// Renderer-side companion to the show_file_to_user agent tool — same
+// effect but reachable by the user directly.
+const showCommand: SlashCommand = {
+  id: 'show',
+  label: '/show',
+  description: 'Open a file in the editor pane (usage: /show <path>)',
+  args: [{ name: 'path', description: 'File path relative to workspace root', required: true }],
+  visible: true,
+  aliases: ['open-file'],
+  async handler({ rawArgs, clearDraft }) {
+    const p = rawArgs.trim();
+    if (!p) {
+      toast('error', 'Usage: /show <path>');
+      return;
+    }
+    let opened;
+    try {
+      opened = await window.api.editor.openFile(p);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    try {
+      useEditor.getState().openTab(opened);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', `Opened ${p}`);
+  }
+};
+
 // /tabs — drops the list of currently-open editor tabs into the chat input.
 const tabsCommand: SlashCommand = {
   id: 'tabs',
@@ -3008,6 +3042,7 @@ export const slashCommands: SlashCommand[] = [
   retryCommand,
   helpCommand,
   tabsCommand,
+  showCommand,
   sessionsCommand,
   workspaceCommand,
   restoreCommand,
