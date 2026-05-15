@@ -16,6 +16,7 @@ import { useEditor } from '../stores/editor';
 import { usePinnedChats } from '../stores/pinned-chats';
 import { useScope } from '../stores/scope';
 import { classifyPromptForMode } from './auto-mode';
+import { estimateTokens, estimateInputCostUsd, formatUsd } from './token-estimate';
 import type { Turn } from '../stores/chat';
 import type { ChatSession } from '@shared/types';
 
@@ -1282,6 +1283,58 @@ const pushCommand: SlashCommand = {
   }
 };
 
+// /estimate — fast heuristic token + cost estimate for the current draft.
+// Pulls active model pricing from the provider's model list. Not exact —
+// the provider returns real usage post-call; this is for budget UX.
+const estimateCommand: SlashCommand = {
+  id: 'estimate',
+  label: '/estimate',
+  description: 'Estimate input tokens + projected cost for the current draft',
+  visible: true,
+  aliases: ['tokens', 'budget'],
+  async handler({ clearDraft }) {
+    const { draft, provider, model } = useChat.getState();
+    const text = draft.replace(/^\s*\/estimate\s*/i, '').trim();
+    if (!text) {
+      toast('info', 'Empty draft — nothing to estimate.');
+      return;
+    }
+
+    const tokens = estimateTokens(text);
+
+    let inputCostPerMTok: number | undefined;
+    let modelLabel = model || '(unknown)';
+    if (provider && model) {
+      try {
+        const models = await window.api.models.list(provider);
+        const meta = models.find((m) => m.id === model);
+        if (meta) {
+          inputCostPerMTok = meta.inputCostPerMTok;
+          modelLabel = meta.displayName;
+        }
+      } catch {
+        // non-fatal
+      }
+    }
+
+    const cost = estimateInputCostUsd(tokens, inputCostPerMTok);
+    const fmt = new Intl.NumberFormat('en-US', {
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    });
+    const lines = [
+      `Draft estimate (heuristic, not exact):`,
+      `- length: ${text.length} chars, ${(text.match(/\S+/g) ?? []).length} words`,
+      `- input tokens: ~${fmt.format(tokens)}`,
+      `- model: ${modelLabel}${inputCostPerMTok != null ? ` ($${inputCostPerMTok}/M)` : ''}`,
+      `- projected input cost: ${formatUsd(cost)}`,
+    ];
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } }));
+    toast('info', `≈${fmt.format(tokens)} tokens · ${formatUsd(cost)}`);
+  }
+};
+
 // /scope <text> — pin a sticky scope note onto this chat. It auto-prepends
 // to every outgoing user message as `[Scope: …]` so the agent stays inside
 // the boundary you set. Run `/scope` with no args to clear it.
@@ -2220,6 +2273,7 @@ export const slashCommands: SlashCommand[] = [
   serveCommand,
   pluginsCommand,
   scopeCommand,
+  estimateCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,
