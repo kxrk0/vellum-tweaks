@@ -212,6 +212,22 @@ function flattenToolResultContent(content: unknown): string {
 }
 
 /**
+ * Module-level handle on the live send pipeline. Bound by
+ * registerChatHandlers; out-of-process callers (HTTP API server) read it
+ * via getChatDispatcher() so messages routed in over HTTP take the same
+ * codebase-retrieval + hooks + agent path as IPC SendMessage.
+ *
+ * Null until the chat handler is registered (early in app boot).
+ */
+let _chatDispatcher: ((text: string) => Promise<void>) | null = null;
+
+/** Read the live send-message dispatcher, or null when chat handlers
+ *  haven't registered yet. */
+export function getChatDispatcher(): ((text: string) => Promise<void>) | null {
+  return _chatDispatcher;
+}
+
+/**
  * Chat IPC handlers. A single Agent instance lives per session; it's
  * rebuilt when the provider or model changes (key rotation path).
  * Returns the SubagentManager so the caller can register its IPC handlers.
@@ -586,7 +602,11 @@ export function registerChatHandlers(
     broadcastSessionChanged(session);
   }
 
-  ipcMain.handle(IPC.Chat.SendMessage, async (_e, text: string) => {
+  // Shared send pipeline. Both the IPC SendMessage handler and the
+  // module-level dispatcher (used by the HTTP API server) route through
+  // this single function so the agent loop, hooks, codebase retrieval,
+  // and broadcast surface stay in lockstep.
+  async function dispatchUserText(text: string): Promise<void> {
     ensureChatSession();
     // @codebase eager retrieval — run before hook so context is part of the
     // message the agent sees. The hook always receives the stripped visible text.
@@ -618,7 +638,15 @@ export function registerChatHandlers(
     } catch (err) {
       logger.error('sendMessage threw:', err);
     }
-  });
+  }
+
+  // Register the dispatcher at module scope so out-of-process callers
+  // (HTTP API server) can route through the exact same send path. Stays
+  // bound to the latest registerChatHandlers invocation (single-instance
+  // app, so practically just the one).
+  _chatDispatcher = dispatchUserText;
+
+  ipcMain.handle(IPC.Chat.SendMessage, (_e, text: string) => dispatchUserText(text));
 
   ipcMain.handle(IPC.Chat.SendRichMessage, async (_e, blocks: RichContentBlock[]) => {
     ensureChatSession();

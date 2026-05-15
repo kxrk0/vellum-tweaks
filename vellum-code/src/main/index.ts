@@ -23,7 +23,7 @@ import { RulesLoader } from './rules/loader';
 import { registerWindowHandlers } from './ipc/window';
 import { registerWorkspaceHandlers } from './ipc/workspace';
 import { registerSecretsHandlers } from './ipc/secrets';
-import { registerChatHandlers } from './ipc/chat';
+import { registerChatHandlers, getChatDispatcher } from './ipc/chat';
 import { registerDiffHandlers } from './ipc/diff';
 import { registerModelsHandlers } from './ipc/models';
 import { registerEditorHandlers } from './ipc/editor';
@@ -474,13 +474,15 @@ if (!gotLock) {
     const chatPersistence = new ChatPersistence(getDb());
     spendManager.setChatPersistence(chatPersistence);
 
-    // Local HTTP API server — Phase B "vellum serve". Read-only JSON
-    // endpoints on 127.0.0.1, started on demand via /serve slash.
+    // Local HTTP API server — Phase B "vellum serve". JSON endpoints on
+    // 127.0.0.1, started on demand via /serve slash. v1.1: POST chat/send
+    // routed through the live chat dispatcher (registered later in boot).
     const apiServer = new ApiServer({
       chatPersistence,
       workspace,
       git: gitService,
       spend: spendManager,
+      chatDispatcher: () => getChatDispatcher(),
     });
     registerApiServerHandlers(apiServer);
     // Auto-boot when the user has opted in via AppSettings.

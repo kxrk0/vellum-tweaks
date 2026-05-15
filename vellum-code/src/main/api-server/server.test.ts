@@ -9,6 +9,7 @@ vi.mock('electron', () => ({
 }));
 
 const PORT = 38_400 + Math.floor(Math.random() * 100);
+let dispatcherCalls: string[] = [];
 
 function fetchJson(path: string): Promise<{ status: number; body: any }> {
   return new Promise((resolve, reject) => {
@@ -27,6 +28,36 @@ function fetchJson(path: string): Promise<{ status: number; body: any }> {
   });
 }
 
+function postJson(path: string, body: unknown): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const payload = typeof body === 'string' ? body : JSON.stringify(body);
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: PORT,
+        path,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c) => chunks.push(Buffer.from(c)));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf-8');
+          try {
+            resolve({ status: res.statusCode ?? 0, body: text ? JSON.parse(text) : null });
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
 describe('ApiServer', () => {
   let server: ApiServer;
 
@@ -40,6 +71,9 @@ describe('ApiServer', () => {
         for: () => ({ status: async () => ({ current: 'main', modified: [], created: [], deleted: [], renamed: [], staged: [], not_added: [] }) }),
       } as any,
       spend: null,
+      chatDispatcher: () => async (text: string) => {
+        dispatcherCalls.push(text);
+      },
     });
     await server.start(PORT);
   });
@@ -86,5 +120,45 @@ describe('ApiServer', () => {
     expect(s.running).toBe(true);
     expect(s.port).toBe(PORT);
     expect(s.startedAt).toBeGreaterThan(0);
+  });
+
+  it('POST /v1/chat/send queues the message via the dispatcher', async () => {
+    dispatcherCalls = [];
+    const { status, body } = await postJson('/v1/chat/send', { message: 'hello world' });
+    expect(status).toBe(202);
+    expect(body.queued).toBe(true);
+    // Fire-and-forget; give the microtask queue a beat to run.
+    await new Promise((r) => setTimeout(r, 10));
+    expect(dispatcherCalls).toEqual(['hello world']);
+  });
+
+  it('POST /v1/chat/send 400s on empty message', async () => {
+    const { status, body } = await postJson('/v1/chat/send', { message: '   ' });
+    expect(status).toBe(400);
+    expect(body.error).toMatch(/non-empty/);
+  });
+
+  it('POST /v1/chat/send 400s on malformed JSON', async () => {
+    const { status, body } = await postJson('/v1/chat/send', 'not json');
+    expect(status).toBe(400);
+    expect(body.error).toMatch(/invalid json/i);
+  });
+
+  it('POST to unknown path returns 404', async () => {
+    const { status, body } = await postJson('/v1/does-not-exist', {});
+    expect(status).toBe(404);
+    expect(body.error).toBe('Not found');
+  });
+
+  it('returns 405 for PUT (not GET or POST)', async () => {
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port: PORT, path: '/v1/status', method: 'PUT' },
+        (res) => resolve(res.statusCode ?? 0)
+      );
+      req.on('error', reject);
+      req.end();
+    });
+    expect(status).toBe(405);
   });
 });

@@ -12,25 +12,30 @@ import { logger } from '../core/logger';
 /**
  * Local HTTP API server — Phase B "vellum serve" foundation.
  *
- * v1 scope: read-only JSON endpoints, localhost-only binding (127.0.0.1),
- * no auth (security boundary is the loopback interface). Designed for
- * local scripting, status dashboards, IDE integrations.
+ * v1 / v1.1 scope: read endpoints + a single fire-and-forget write
+ * endpoint that routes through the live chat dispatcher. Localhost-only
+ * binding (127.0.0.1); no auth (security boundary is the loopback
+ * interface). Designed for local scripting, status dashboards, IDE
+ * integrations, automation runners.
  *
  * Routes:
- *   GET  /v1/status     → { ok, version, port, startedAt }
- *   GET  /v1/workspace  → { root, branch?, dirty? }
- *   GET  /v1/chats      → ChatSession[] for active workspace
- *   GET  /v1/chats/:id  → { session, messageCount, lastUpdated }
- *   GET  /v1/spend      → SpendStatus
+ *   GET  /v1/status         → { ok, version, port, startedAt }
+ *   GET  /v1/workspace      → { root, branch?, dirty? }
+ *   GET  /v1/chats          → ChatSession[]
+ *   GET  /v1/chats/:id      → { session, messageCount }
+ *   GET  /v1/spend          → SpendStatus
+ *   POST /v1/chat/send      → { queued: true } — body { message: string }
  *
- * Future ships will add POST endpoints for chat send + tool invocation
- * once the agent loop is refactored to expose a non-IPC entry point.
+ * `chatDispatcher` is a getter (not a value) because the chat handler
+ * may not be registered yet when the server starts; the closure reads
+ * the live function on every call.
  */
 export interface ApiServerDeps {
   chatPersistence: ChatPersistence | null;
   workspace: WorkspaceService;
   git: GitService;
   spend: SpendManager | null;
+  chatDispatcher: () => ((text: string) => Promise<void>) | null;
 }
 
 export class ApiServer {
@@ -89,18 +94,24 @@ export class ApiServer {
     const method = req.method ?? 'GET';
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${this.port}`);
 
-    // Reject anything other than GET for the read-only v1.
-    if (method !== 'GET' && method !== 'OPTIONS') {
-      return this.respond(res, 405, { error: 'Method not allowed' });
-    }
     if (method === 'OPTIONS') {
       res.writeHead(204, this.corsHeaders());
       res.end();
       return;
     }
+    if (method !== 'GET' && method !== 'POST') {
+      return this.respond(res, 405, { error: 'Method not allowed' });
+    }
 
     try {
       const path = url.pathname;
+
+      if (method === 'POST') {
+        if (path === '/v1/chat/send') return this.routeChatSend(req, res);
+        return this.respond(res, 404, { error: 'Not found', path });
+      }
+
+      // method === 'GET' from here on.
       if (path === '/v1/status') return this.routeStatus(res);
       if (path === '/v1/workspace') return this.routeWorkspace(res);
       if (path === '/v1/chats') return this.routeChats(res);
@@ -117,6 +128,53 @@ export class ApiServer {
         message: err instanceof Error ? err.message : String(err),
       });
     }
+  }
+
+  private async routeChatSend(
+    req: http.IncomingMessage,
+    res: http.ServerResponse
+  ): Promise<void> {
+    const dispatcher = this.deps.chatDispatcher();
+    if (!dispatcher) {
+      return this.respond(res, 503, { error: 'chat dispatcher not ready' });
+    }
+
+    let body: string;
+    try {
+      body = await readJsonBody(req, 64 * 1024);
+    } catch (err) {
+      return this.respond(res, 413, {
+        error: 'Body too large or unreadable',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    let payload: { message?: unknown };
+    try {
+      payload = JSON.parse(body) as { message?: unknown };
+    } catch (err) {
+      return this.respond(res, 400, {
+        error: 'Invalid JSON',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    const message = typeof payload.message === 'string' ? payload.message.trim() : '';
+    if (!message) {
+      return this.respond(res, 400, { error: 'message field required (non-empty string)' });
+    }
+    if (message.length > 32 * 1024) {
+      return this.respond(res, 413, { error: 'message exceeds 32 KB cap' });
+    }
+
+    // Fire-and-forget. The dispatcher handles its own errors via the
+    // chat broadcast channel — the HTTP caller doesn't wait for the
+    // agent loop to complete.
+    dispatcher(message).catch((err) => {
+      logger.error('[api-server] dispatcher threw:', err);
+    });
+
+    return this.respond(res, 202, { queued: true });
   }
 
   private routeStatus(res: http.ServerResponse): void {
@@ -193,7 +251,7 @@ export class ApiServer {
     // Localhost-only: allow any origin since the bind already restricts hosts.
     return {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
     };
   }
@@ -205,4 +263,25 @@ export class ApiServer {
     });
     res.end(JSON.stringify(body));
   }
+}
+
+/** Read a request body into a string, capping at `maxBytes` to bound
+ *  memory use on hostile or runaway callers. Rejects when the cap is
+ *  exceeded; resolves with the buffered string when the stream ends. */
+function readJsonBody(req: http.IncomingMessage, maxBytes: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    req.on('data', (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error(`body exceeds ${maxBytes} byte cap`));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
+    req.on('error', reject);
+  });
 }
