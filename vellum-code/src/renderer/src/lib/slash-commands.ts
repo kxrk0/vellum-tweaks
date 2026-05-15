@@ -2055,6 +2055,35 @@ const logTailCommand: SlashCommand = {
   }
 };
 
+// /check-update — manually trigger the auto-updater to check for new
+// releases. Pairs with the existing UpdateAvailableModal flow.
+const checkUpdateCommand: SlashCommand = {
+  id: 'check-update',
+  label: '/check-update',
+  description: 'Check for app updates now (manual trigger)',
+  visible: true,
+  aliases: ['update'],
+  async handler({ clearDraft }) {
+    if (!window.api.updater?.check) {
+      toast('error', 'Updater not available in this build.');
+      return;
+    }
+    let state;
+    try {
+      state = await window.api.updater.check();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    if ((state as { status?: string })?.status === 'available') {
+      toast('success', 'Update available — see the modal.');
+    } else {
+      toast('info', 'No updates available right now.');
+    }
+  }
+};
+
 // /doctor — comprehensive system health snapshot for support / debugging.
 // Runs in parallel: git version, node, npm, plugin count, MCP servers,
 // API server status, recent log lines summary. Output as markdown into
@@ -3551,6 +3580,7 @@ export const slashCommands: SlashCommand[] = [
   apiKeysCommand,
   infoCommand,
   logTailCommand,
+  checkUpdateCommand,
   doctorCommand,
   saveRecipeCommand,
   runRecipeCommand,
