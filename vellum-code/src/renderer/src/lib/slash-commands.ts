@@ -142,6 +142,7 @@ const commitCommand: SlashCommand = {
   label: '/commit',
   description: 'Generate a Conventional Commit message from staged changes',
   visible: true,
+  aliases: ['cm'],
   async handler({ clearDraft }) {
     clearDraft();
     let message: string;
@@ -149,7 +150,12 @@ const commitCommand: SlashCommand = {
       message = await window.api.git.generateCommitMessage();
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      toast('error', reason);
+      // Common case: nothing staged — surface a more actionable hint.
+      if (/staged|empty|nothing/i.test(reason)) {
+        toast('info', 'Nothing staged. Try `git add -A` first, or /auto-commit for stage+commit in one shot.');
+      } else {
+        toast('error', reason);
+      }
       return;
     }
     window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: message } }));
