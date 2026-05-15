@@ -73,16 +73,28 @@ const compactCommand: SlashCommand = {
   }
 };
 
+/** Track the last /clear invocation timestamp so the second within 4s
+ *  confirms; the first arms. Prevents accidental wipes. */
+let _lastClearArmedAt = 0;
+
 const clearCommand: SlashCommand = {
   id: 'clear',
   label: '/clear',
-  description: 'Reset the current chat session',
+  description: 'Reset the current chat session (type twice within 4s to confirm)',
   visible: true,
   aliases: ['reset'],
   handler({ clearDraft }) {
+    const now = Date.now();
+    if (now - _lastClearArmedAt > 4_000) {
+      _lastClearArmedAt = now;
+      toast('info', 'Press /clear again within 4s to confirm reset.');
+      return;
+    }
+    _lastClearArmedAt = 0;
     clearDraft();
     host.send({ type: 'reset-chat' });
     useChat.getState().resetChat();
+    toast('success', 'Chat reset.');
   }
 };
 
