@@ -2943,6 +2943,35 @@ const dnaCommand: SlashCommand = {
   }
 };
 
+// /audit-clear — wipe the entire LLM audit log. Two-tap confirm pattern
+// (same as /clear) since this is destructive.
+let _lastAuditClearArmedAt = 0;
+
+const auditClearCommand: SlashCommand = {
+  id: 'audit-clear',
+  label: '/audit-clear',
+  description: 'Wipe the LLM audit log (type twice within 4s to confirm)',
+  visible: true,
+  aliases: ['clear-audit'],
+  async handler({ clearDraft }) {
+    const now = Date.now();
+    if (now - _lastAuditClearArmedAt > 4_000) {
+      _lastAuditClearArmedAt = now;
+      toast('info', 'Press /audit-clear again within 4s to wipe the log.');
+      return;
+    }
+    _lastAuditClearArmedAt = 0;
+    try {
+      await window.api.llmAudit.clear();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', 'LLM audit log cleared.');
+  }
+};
+
 // /audit-export — copy the LLM audit log as JSON to clipboard.
 const auditExportCommand: SlashCommand = {
   id: 'audit-export',
@@ -3279,6 +3308,7 @@ export const slashCommands: SlashCommand[] = [
   runRecipeCommand,
   pinCommand,
   auditExportCommand,
+  auditClearCommand,
   abortCommand,
   cwdCommand,
   saveMemoryCommand
