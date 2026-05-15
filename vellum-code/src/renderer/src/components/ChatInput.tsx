@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 import { useChat, draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useEditor } from '@/stores/editor';
-import { applyScope } from '@/stores/scope';
+import { applyScope, useScope } from '@/stores/scope';
 import { estimateTokens } from '@/lib/token-estimate';
 import { host } from '@/lib/host';
 import { ModePicker } from './ModePicker';
@@ -703,6 +703,28 @@ export function ChatInput() {
     return () => {
       if (todoExpandTimerRef.current) clearTimeout(todoExpandTimerRef.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredDraft]);
+
+  // ── @scope token expansion ────────────────────────────────────────
+  // Replaces the bare `@scope` token with the current chat's pinned scope
+  // text (set via /scope). Silently no-ops when no scope is set so the
+  // user sees their typed @scope stay in place — they can /scope it
+  // first, then re-issue the message.
+  useEffect(() => {
+    const pattern = /(^|\s)@scope(\s|$)/;
+    if (!pattern.test(deferredDraft)) return;
+    const scope = activeChatId
+      ? useScope.getState().get(activeChatId).trim()
+      : '';
+    if (!scope) {
+      flashError('@scope: no scope set on this chat — try /scope <text>');
+      return;
+    }
+    const next = deferredDraft.replace(pattern, (_match, pre, post) =>
+      `${pre}_Scope: ${scope}_${post}`
+    );
+    if (next !== deferredDraft) setDraft(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deferredDraft]);
 
