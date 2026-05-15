@@ -36,6 +36,7 @@ import { HubLayout } from './components/hub/HubLayout';
 import { ShortcutOverlay } from './components/overlays/ShortcutOverlay';
 import { ConversationSearchOverlay } from './components/overlays/ConversationSearchOverlay';
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
+import { WorkspaceSwitcherOverlay } from './components/overlays/WorkspaceSwitcherOverlay';
 import { HooksFiredListener } from './components/listeners/HooksFiredListener';
 import { SpendBlockedModal } from './components/SpendBlockedModal';
 
@@ -274,6 +275,11 @@ export function App() {
         toggleRecipePalette();
         return;
       }
+      if (isModifier && e.shiftKey && (e.key === 'W' || e.key === 'w')) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('vellum:open-workspace-switcher'));
+        return;
+      }
       if (isModifier && !e.shiftKey && e.key === ',') {
         e.preventDefault();
         openSettings();
@@ -439,6 +445,7 @@ export function App() {
       <ShortcutOverlay />
       <ConversationSearchOverlay />
       <QuickFileOverlay />
+      <WorkspaceSwitcherOverlay />
       <HooksFiredListener />
       <SpendBlockedModal />
     </>
