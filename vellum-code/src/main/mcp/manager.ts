@@ -135,6 +135,26 @@ export class MCPManager {
       const transport = this.buildTransport(entry.config);
       await entry.client.connect(transport);
 
+      // If the transport dies (server process crashes, stdio pipe
+      // closes, SSE stream drops) the client's onclose fires. Without
+      // this listener we kept stale 'connected' status while subsequent
+      // tool calls silently 503'd. Now we flip to 'disconnected' so
+      // /pulse and the MCP status pill show the truth, and surface a
+      // friendly toast so the user knows to /mcp-restart.
+      entry.client.onclose = (): void => {
+        if (entry.status.state === 'disconnected') return; // explicit stop()
+        logger.warn(`[MCPManager] server "${name}" closed unexpectedly`);
+        entry.tools = [];
+        this.setStatus(name, {
+          state: 'error',
+          toolCount: 0,
+          lastError: 'transport closed unexpectedly — server may have crashed',
+        });
+      };
+      entry.client.onerror = (err: Error): void => {
+        logger.warn(`[MCPManager] server "${name}" error:`, err.message);
+      };
+
       const result = await entry.client.listTools();
       const tools: McpToolMeta[] = result.tools.map((t) => ({
         serverName: sanitizeName(name),
