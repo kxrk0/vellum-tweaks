@@ -14,6 +14,7 @@ import { useProjects } from '../stores/projects';
 import { usePermissions } from '../stores/permissions';
 import { useEditor } from '../stores/editor';
 import { usePinnedChats } from '../stores/pinned-chats';
+import { classifyPromptForMode } from './auto-mode';
 import type { Turn } from '../stores/chat';
 import type { ChatSession } from '@shared/types';
 
@@ -1280,6 +1281,41 @@ const pushCommand: SlashCommand = {
   }
 };
 
+// /auto — classify the current draft and switch permission mode to match.
+// Rule-based, zero LLM cost. Pairs with /ask, /accept-edits, /yolo as the
+// fourth permission-mode toggle.
+const autoModeCommand: SlashCommand = {
+  id: 'auto',
+  label: '/auto',
+  description: 'Auto-pick permission mode by classifying the current draft',
+  visible: true,
+  aliases: ['classify'],
+  async handler({ clearDraft }) {
+    const draft = useChat.getState().draft.replace(/^\s*\/auto\s*/i, '').trim();
+    const result = classifyPromptForMode(draft);
+
+    if (result.confidence === 'low') {
+      toast('info', `Auto-mode: ${result.reason}`);
+      // Still apply the default so the user gets predictable behavior.
+    }
+
+    try {
+      await usePermissions.getState().setMode(result.recommendedMode);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    const label = {
+      'ask': 'ask (confirm every tool)',
+      'accept-edits': 'accept-edits (auto-approve edits)',
+      'bypass-permissions': 'yolo (auto-approve everything)',
+      'plan': 'plan (read-only planning)',
+    }[result.recommendedMode];
+    toast('success', `Auto → ${label}. ${result.reason}`);
+  }
+};
+
 // /auto-commit — generate a Conventional Commit message and commit locally
 // in one shot. Never pushes. Pre-commit hooks still run; user is expected
 // to have a clean working tree for unrelated paths or accept the staging.
@@ -2050,6 +2086,7 @@ export const slashCommands: SlashCommand[] = [
   changesCommand,
   treeCommand,
   initAgentsCommand,
+  autoModeCommand,
   autoCommitCommand,
   pushCommand,
   pinCommand,
