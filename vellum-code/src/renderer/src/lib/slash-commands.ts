@@ -2188,10 +2188,18 @@ const allStarredCommand: SlashCommand = {
     const sessions = useChatSessions.getState().sessions;
     const titleFor = (id: string): string =>
       sessions.find((s) => s.id === id)?.title ?? id.slice(0, 8);
+    const updatedFor = (id: string): number =>
+      sessions.find((s) => s.id === id)?.updated ?? 0;
+
+    // Sort chats by most-recently-updated so the newest stars float to the
+    // top of the list. Within a chat, sort turn indices ascending so the
+    // earliest starred response shows first.
+    const orderedChats = [...byChat.entries()]
+      .sort((a, b) => updatedFor(b[0]) - updatedFor(a[0]));
 
     const lines: string[] = [`Starred responses across ${byChat.size} chat${byChat.size === 1 ? '' : 's'}:`, ''];
-    for (const [chatId, indices] of byChat) {
-      const sorted = indices.sort((a, b) => a - b);
+    for (const [chatId, indices] of orderedChats) {
+      const sorted = [...indices].sort((a, b) => a - b);
       lines.push(`- **${titleFor(chatId)}** \`${chatId.slice(0, 8)}\` — turn${sorted.length === 1 ? '' : 's'} ${sorted.join(', ')}`);
     }
     clearDraft();
