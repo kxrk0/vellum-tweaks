@@ -497,6 +497,9 @@ const COLLAPSIBLE_TOOLS = new Set([
   'read_recent_logs',
   'list_recent_chats',
   'list_capabilities',
+  'get_workspace_tree',
+  'read_package_json',
+  'count_matches',
   'run_npm_script',
 ]);
 
@@ -524,11 +527,15 @@ const COPYABLE_TOOLS = new Set([
   'read_recent_logs',
   'list_recent_chats',
   'list_capabilities',
+  'get_workspace_tree',
+  'read_package_json',
+  'count_matches',
   'run_npm_script',
   'write_to_file',
   'replace_in_file',
   'multi_edit_file',
   'apply_unified_diff',
+  'delete_lines',
   // generic / MCP tools also get copy when they have a non-empty result string
 ]);
 
