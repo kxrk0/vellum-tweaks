@@ -224,7 +224,10 @@ export const IPC = {
     Checkout: 'git:checkout',
     /** invoke(): string — returns the full `git diff` of the workspace (unstaged + staged).
      *  Returns an empty string when the tree is clean. Throws if no workspace is open. */
-    GetDiff: 'git:get-diff'
+    GetDiff: 'git:get-diff',
+    /** invoke({ message, addAll? }): { hash, branch } — stage (when addAll, default true)
+     *  and commit. Does NOT push. Throws when no workspace is open / nothing to commit. */
+    Commit: 'git:commit'
   },
   /**
    * Hooks system — event-driven automation. Settings UI manages

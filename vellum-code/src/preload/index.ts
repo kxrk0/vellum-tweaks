@@ -503,7 +503,11 @@ export const api = {
     /** Return the full `git diff HEAD` for the current workspace.
      *  Resolves with an empty string when the tree is clean. */
     getDiff: (): Promise<string> =>
-      ipcRenderer.invoke(IPC.Git.GetDiff)
+      ipcRenderer.invoke(IPC.Git.GetDiff),
+    /** Stage (when addAll, default true) and commit locally. Never pushes.
+     *  Throws when no workspace is open or nothing is staged. */
+    commit: (payload: { message: string; addAll?: boolean }): Promise<{ hash: string; branch: string }> =>
+      ipcRenderer.invoke(IPC.Git.Commit, payload)
   },
 
   /**

@@ -89,6 +89,30 @@ export function registerGitHandlers(
     const diff = await git.diff(['HEAD']);
     return diff;
   });
+
+  // Local-only commit. Pre-commit hooks still run; never pushes to remote.
+  ipcMain.handle(
+    IPC.Git.Commit,
+    async (
+      _e,
+      payload: { message: string; addAll?: boolean }
+    ): Promise<{ hash: string; branch: string }> => {
+      const root = workspace.getRoot();
+      if (!root) throw new Error('No workspace open.');
+      const message = payload?.message?.trim();
+      if (!message) throw new Error('Commit message is required.');
+      const git = gitService.for(root);
+      if (payload.addAll !== false) {
+        await git.add('-A');
+      }
+      const status = await git.status();
+      if (status.staged.length === 0 && status.created.length === 0 && status.renamed.length === 0 && status.deleted.length === 0) {
+        throw new Error('Nothing to commit — staging area is empty.');
+      }
+      const result = await git.commit(message);
+      return { hash: result.commit, branch: result.branch };
+    }
+  );
 }
 
 /**

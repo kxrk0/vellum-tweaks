@@ -265,6 +265,9 @@ interface VellumCodeApi {
     /** Full `git diff HEAD` for the current workspace. Empty string = clean tree.
      *  Throws when no workspace is open. */
     getDiff(): Promise<string>;
+    /** Stage all tracked changes (when addAll, default true) and commit
+     *  locally. Pre-commit hooks still run; never pushes. */
+    commit(payload: { message: string; addAll?: boolean }): Promise<{ hash: string; branch: string }>;
   };
   lsp: {
     definition(filePath: string, line: number, col: number): Promise<LspLocation[]>;

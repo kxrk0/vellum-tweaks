@@ -1257,6 +1257,40 @@ const treeCommand: SlashCommand = {
   }
 };
 
+// /auto-commit — generate a Conventional Commit message and commit locally
+// in one shot. Never pushes. Pre-commit hooks still run; user is expected
+// to have a clean working tree for unrelated paths or accept the staging.
+const autoCommitCommand: SlashCommand = {
+  id: 'auto-commit',
+  label: '/auto-commit',
+  description: 'Generate a commit message and commit locally (does not push)',
+  visible: true,
+  aliases: ['commit-now', 'ac'],
+  async handler({ clearDraft }) {
+    let message: string;
+    try {
+      message = await window.api.git.generateCommitMessage();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!message.trim()) {
+      toast('error', 'Generated commit message was empty.');
+      return;
+    }
+    let result;
+    try {
+      result = await window.api.git.commit({ message, addAll: true });
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    const short = result.hash ? result.hash.slice(0, 7) : '(no hash)';
+    toast('success', `Committed ${short} on ${result.branch}: ${message.split('\n')[0]}`);
+  }
+};
+
 // /init-agents — scaffold an AGENTS.md at the workspace root from project DNA
 // + package.json scripts. Refuses to clobber an existing file.
 const initAgentsCommand: SlashCommand = {
@@ -1993,6 +2027,7 @@ export const slashCommands: SlashCommand[] = [
   changesCommand,
   treeCommand,
   initAgentsCommand,
+  autoCommitCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,
