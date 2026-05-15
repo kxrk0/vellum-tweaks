@@ -1526,6 +1526,44 @@ const sparkCommand: SlashCommand = {
   }
 };
 
+// /api-keys — show which providers have a key configured + workspace-
+// scoped overrides. Never prints actual key values; only presence flags.
+const apiKeysCommand: SlashCommand = {
+  id: 'api-keys',
+  label: '/api-keys',
+  description: 'Show which providers have an API key configured',
+  visible: true,
+  aliases: ['keys', 'providers'],
+  async handler({ clearDraft }) {
+    let configured: string[] = [];
+    try {
+      configured = (await window.api.secrets.listConfigured()) as string[];
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const all: Array<{ id: string; label: string; envHint: string }> = [
+      { id: 'anthropic', label: 'Anthropic', envHint: 'ANTHROPIC_API_KEY' },
+      { id: 'openai', label: 'OpenAI', envHint: 'OPENAI_API_KEY' },
+      { id: 'google', label: 'Google (Gemini)', envHint: 'GEMINI_API_KEY' },
+      { id: 'openrouter', label: 'OpenRouter', envHint: 'OPENROUTER_API_KEY' },
+      { id: 'groq', label: 'Groq', envHint: 'GROQ_API_KEY' },
+      { id: 'deepseek', label: 'DeepSeek', envHint: 'DEEPSEEK_API_KEY' },
+      { id: 'ollama', label: 'Ollama (local)', envHint: '(local — no key)' },
+    ];
+    const set = new Set(configured);
+    const lines: string[] = ['# Provider keys', ''];
+    for (const p of all) {
+      const flag = set.has(p.id) ? '✅' : '·';
+      lines.push(`- ${flag} **${p.label}** (\`${p.id}\`) — env hint: \`${p.envHint}\``);
+    }
+    lines.push('', '_Keys are stored encrypted via DPAPI (Windows) — values never leave the machine._');
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } }));
+    toast('info', `${configured.length} provider${configured.length === 1 ? '' : 's'} configured`);
+  }
+};
+
 // /profile — per-chat performance + tool-distribution metrics. Reads
 // useChat for the in-memory turn series; aggregates tool call counts
 // by tool name. Pure renderer-side; doesn't query the audit log.
@@ -2803,6 +2841,7 @@ export const slashCommands: SlashCommand[] = [
   estimateCommand,
   sparkCommand,
   profileCommand,
+  apiKeysCommand,
   doctorCommand,
   saveRecipeCommand,
   runRecipeCommand,
