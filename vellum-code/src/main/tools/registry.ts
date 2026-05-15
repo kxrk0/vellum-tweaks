@@ -100,7 +100,7 @@ import {
 } from './gh-tools';
 import { applyRecipeTool } from './recipe-tool';
 import { codemodRunTool } from './codemod-tool';
-import { searchChatHistoryTool } from './chat-search-tool';
+import { searchChatHistoryTool, readChatTool } from './chat-search-tool';
 
 /**
  * Central tool registry. Day 1: 8 native tools + 2 context-engineering tools.
@@ -207,7 +207,8 @@ const ALL: Tool[] = [
   prSplitTool,
   applyRecipeTool,
   codemodRunTool,
-  searchChatHistoryTool
+  searchChatHistoryTool,
+  readChatTool
 ];
 
 export function getTool(name: string, mcpManager?: MCPManager): Tool | undefined {

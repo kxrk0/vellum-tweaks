@@ -65,3 +65,87 @@ export const searchChatHistoryTool: Tool = {
     };
   },
 };
+
+const READ_CHAT_MAX_CHARS = 32_768;
+
+/**
+ * read_chat — pull the full transcript of one saved chat session by id.
+ * Companion to search_chat_history: the model searches, picks a hit, then
+ * reads the full conversation. Output is plain markdown (You / Vellum
+ * headers) capped at 32 KB to stay inside the prompt budget.
+ *
+ * Tool-result frames inside the source history are flattened to "(tool: X)"
+ * placeholders so the agent doesn't get re-tangled in stale tool I/O.
+ */
+export const readChatTool: Tool = {
+  capability: 'read',
+  destructive: false,
+  definition: {
+    name: 'read_chat',
+    description: [
+      "Read the full transcript of a saved chat session by its id.",
+      "Pair with search_chat_history: search → pick a chatId → call read_chat to get",
+      "the actual conversation text. Output capped at 32 KB; tool results are stubbed.",
+    ].join(' '),
+    input_schema: {
+      type: 'object',
+      properties: {
+        chat_id: {
+          type: 'string',
+          description: 'The chat session id (uuid-like). Comes from search_chat_history output.',
+        },
+      },
+      required: ['chat_id'],
+    },
+  },
+  async execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+    const chatId = String(input['chat_id'] ?? '').trim();
+    if (!chatId) {
+      return { content: 'read_chat: chat_id is required.', isError: true };
+    }
+    if (!ctx.chatPersistence) {
+      return { content: 'read_chat: chat persistence is unavailable in this session.', isError: true };
+    }
+    const session = ctx.chatPersistence.getChat(chatId);
+    if (!session) {
+      return { content: `read_chat: no session with id "${chatId}".`, isError: true };
+    }
+    const messages = ctx.chatPersistence.loadHistory(chatId);
+    if (messages.length === 0) {
+      return { content: `Chat "${session.title}" has no recorded messages.` };
+    }
+
+    const out: string[] = [`# ${session.title}`, ''];
+
+    for (const m of messages) {
+      const blocks = typeof m.content === 'string'
+        ? [{ type: 'text' as const, text: m.content }]
+        : m.content;
+
+      const textParts: string[] = [];
+      for (const b of blocks) {
+        if (b.type === 'text') {
+          if (b.text) textParts.push(b.text);
+        } else if (b.type === 'thinking') {
+          // Drop chain-of-thought from the replay — too noisy.
+          continue;
+        } else if (b.type === 'tool_use') {
+          textParts.push(`(tool: ${b.name})`);
+        } else if (b.type === 'tool_result') {
+          textParts.push('(tool result elided)');
+        }
+      }
+      const joined = textParts.join('\n').trim();
+      if (!joined) continue;
+
+      out.push(m.role === 'user' ? '## You' : '## Vellum', '', joined, '');
+    }
+
+    const body = out.join('\n');
+    const trimmed = body.length > READ_CHAT_MAX_CHARS
+      ? body.slice(0, READ_CHAT_MAX_CHARS) + `\n\n... (truncated; ${body.length - READ_CHAT_MAX_CHARS} more chars)`
+      : body;
+
+    return { content: trimmed };
+  },
+};
