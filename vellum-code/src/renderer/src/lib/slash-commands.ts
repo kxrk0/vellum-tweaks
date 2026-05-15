@@ -792,6 +792,58 @@ const inspectCommand: SlashCommand = {
   }
 };
 
+// /spend-set <daily|monthly> <tokens> — adjust spend limits without
+// opening Settings. Use 'off' or '0' to disable the limit.
+const spendSetCommand: SlashCommand = {
+  id: 'spend-set',
+  label: '/spend-set',
+  description: 'Set a token limit (usage: /spend-set daily|monthly <N|off>)',
+  args: [{ name: 'period', description: 'daily or monthly', required: true }],
+  visible: true,
+  aliases: ['set-limit'],
+  async handler({ rawArgs, clearDraft }) {
+    const parts = rawArgs.trim().split(/\s+/);
+    if (parts.length < 2) {
+      toast('error', 'Usage: /spend-set <daily|monthly> <tokens|off>');
+      return;
+    }
+    const period = parts[0]?.toLowerCase();
+    const valueRaw = parts[1]?.toLowerCase() ?? '';
+    if (period !== 'daily' && period !== 'monthly') {
+      toast('error', `period must be daily or monthly, got "${period}"`);
+      return;
+    }
+    let value: number | null;
+    if (valueRaw === 'off' || valueRaw === '0' || valueRaw === 'none') {
+      value = null;
+    } else {
+      // Accept e.g. 100k, 1m, 250000.
+      const m = valueRaw.match(/^(\d+(?:\.\d+)?)(k|m)?$/i);
+      if (!m) {
+        toast('error', `unrecognised amount "${valueRaw}" — try 100k, 1m, or 250000`);
+        return;
+      }
+      const base = Number.parseFloat(m[1]!);
+      const mult = m[2]?.toLowerCase() === 'k' ? 1_000 : m[2]?.toLowerCase() === 'm' ? 1_000_000 : 1;
+      value = Math.round(base * mult);
+    }
+    const patch = period === 'daily'
+      ? { dailyTokens: value }
+      : { monthlyTokens: value };
+    try {
+      await window.api.spend.setLimits(patch);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    const fmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+    toast('success', value === null
+      ? `${period} limit cleared`
+      : `${period} limit set to ${fmt.format(value)} tokens`);
+  }
+};
+
 // /usage — show token usage and cost breakdown.
 const usageCommand: SlashCommand = {
   id: 'usage',
@@ -3182,6 +3234,7 @@ export const slashCommands: SlashCommand[] = [
   lastToolCommand,
   inspectCommand,
   usageCommand,
+  spendSetCommand,
   skillsCommand,
   forgetCommand,
   exportJsonCommand,
