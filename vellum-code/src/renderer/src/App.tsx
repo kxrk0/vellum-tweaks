@@ -186,6 +186,21 @@ export function App() {
     }
   }, [workspaceRoot, refreshWorkspaceSettings, resetWorkspaceSettings]);
 
+  // Reflect the active workspace + chat title in the window title bar so
+  // OS task-switchers / dock previews surface the right context.
+  const activeChatTitle = useChatSessions(
+    (s) => s.sessions.find((sess) => sess.id === s.activeChatId)?.title ?? null
+  );
+  useEffect(() => {
+    const parts: string[] = ['Vellum Code'];
+    if (workspaceRoot) {
+      const name = workspaceRoot.split(/[/\\]/).filter(Boolean).pop() ?? workspaceRoot;
+      parts.push(name);
+    }
+    if (activeChatTitle) parts.push(activeChatTitle);
+    document.title = parts.join(' · ');
+  }, [workspaceRoot, activeChatTitle]);
+
   // Agent-driven focus-file: when the agent calls show_file_to_user, main
   // broadcasts editor:focus. We load the file via the existing editor IPC
   // and mount it as a tab so the user immediately sees what the agent is
