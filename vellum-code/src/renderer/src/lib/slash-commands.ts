@@ -1075,6 +1075,55 @@ const gitStatusCommand: SlashCommand = {
   }
 };
 
+// /git-tag <name> — create an annotated git tag pointing at HEAD. Refuses
+// existing names (no overwrite) and validates the name against git's
+// reasonable subset.
+const gitTagCommand: SlashCommand = {
+  id: 'git-tag',
+  label: '/git-tag',
+  description: 'Create an annotated git tag at HEAD (usage: /git-tag <name>)',
+  args: [{ name: 'name', description: 'Tag name (e.g. v1.2.0)', required: true }],
+  visible: true,
+  aliases: ['tag'],
+  async handler({ rawArgs, clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    const name = rawArgs.trim();
+    if (!name) {
+      toast('error', 'Usage: /git-tag <name>');
+      return;
+    }
+    // Git tag-name rules: no spaces, no leading -, no .., no '@{', no ASCII
+    // controls. Conservative subset that covers the typical v1.2.3 pattern.
+    if (!/^[A-Za-z0-9._\/-]+$/.test(name) || name.startsWith('-') || name.includes('..')) {
+      toast('error', `Invalid tag name "${name}"`);
+      return;
+    }
+    let result;
+    try {
+      // -a creates an annotated tag; -m supplies a message so the tag
+      // shows up in `git log --decorate` cleanly.
+      result = await window.api.terminal.run(
+        `git tag -a "${name}" -m "tag ${name}"`,
+        root
+      );
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (result.code !== 0) {
+      const out = (result.output || '').trim();
+      toast('error', `git tag failed (exit ${result.code}): ${out || '(no output)'}`);
+      return;
+    }
+    clearDraft();
+    toast('success', `Tagged HEAD as ${name}.`);
+  }
+};
+
 // /git-restore <path> — undo working-tree changes for a file via
 // `git restore`. Validates the path stays inside the workspace (the
 // resolvePath check happens main-side; here we sanity-check chars).
@@ -2837,6 +2886,7 @@ export const slashCommands: SlashCommand[] = [
   gitStashCommand,
   gitDiffCommand,
   gitRestoreCommand,
+  gitTagCommand,
   testCommand,
   branchesCommand,
   findCommand,
