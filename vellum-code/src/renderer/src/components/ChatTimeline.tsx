@@ -545,7 +545,7 @@ function ScopeChip() {
   if (!scope) return null;
   return (
     <div
-      className="flex items-center gap-2 px-3 py-1 text-[11px]"
+      className="flex items-center gap-2 px-3 py-1 text-[11px] animate-rise"
       style={{
         color: 'var(--text-muted)',
         background: 'var(--bg-elevated)',
