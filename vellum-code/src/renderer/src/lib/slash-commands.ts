@@ -1639,17 +1639,19 @@ const saveRecipeCommand: SlashCommand = {
 const sparkCommand: SlashCommand = {
   id: 'spark',
   label: '/spark',
-  description: 'Show a token-usage sparkline for the last N days (default 14)',
-  args: [{ name: 'days', description: 'Number of days (1-90)', required: false }],
+  description: 'Token-usage sparkline (usage: /spark [days] [usd])',
+  args: [{ name: 'days', description: 'Number of days (1-90); "usd" switches to dollar view', required: false }],
   visible: true,
   aliases: ['chart', 'sparkline'],
   async handler({ rawArgs, clearDraft }) {
     let days = 14;
-    const arg = rawArgs.trim();
-    if (arg) {
-      const parsed = Number.parseInt(arg, 10);
+    const tokens = rawArgs.trim().split(/\s+/).filter(Boolean);
+    const usdMode = tokens.some((t) => t.toLowerCase() === 'usd' || t.toLowerCase() === 'cost');
+    for (const t of tokens) {
+      const parsed = Number.parseInt(t, 10);
       if (Number.isFinite(parsed) && parsed > 0) {
         days = Math.min(parsed, 90);
+        break;
       }
     }
 
@@ -1679,17 +1681,32 @@ const sparkCommand: SlashCommand = {
     const first = series[0]?.date ?? '';
     const last = series[series.length - 1]?.date ?? '';
 
-    const lines = [
-      `Token usage — last ${series.length} day${series.length === 1 ? '' : 's'} (${first} → ${last}):`,
-      '',
-      '```',
-      `total  ${sparkline(totals)}   max ${fmt.format(Math.max(...totals))}/day`,
-      `input  ${sparkline(inputs)}   max ${fmt.format(Math.max(...inputs))}/day`,
-      `output ${sparkline(outputs)}   max ${fmt.format(Math.max(...outputs))}/day`,
-      '```',
-      '',
-      `Sum: ${fmt.format(sumTotal)} tokens${sumUsd > 0 ? ` · ${formatUsd(sumUsd)}` : ''}`,
-    ];
+    const lines: string[] = [];
+    if (usdMode) {
+      const usds = series.map((p) => p.usd ?? 0);
+      const sum = usds.reduce((a, b) => a + b, 0);
+      lines.push(
+        `Daily cost — last ${series.length} day${series.length === 1 ? '' : 's'} (${first} → ${last}):`,
+        '',
+        '```',
+        `cost  ${sparkline(usds)}   max ${formatUsd(Math.max(...usds))}/day`,
+        '```',
+        '',
+        `Sum: ${formatUsd(sum)}`,
+      );
+    } else {
+      lines.push(
+        `Token usage — last ${series.length} day${series.length === 1 ? '' : 's'} (${first} → ${last}):`,
+        '',
+        '```',
+        `total  ${sparkline(totals)}   max ${fmt.format(Math.max(...totals))}/day`,
+        `input  ${sparkline(inputs)}   max ${fmt.format(Math.max(...inputs))}/day`,
+        `output ${sparkline(outputs)}   max ${fmt.format(Math.max(...outputs))}/day`,
+        '```',
+        '',
+        `Sum: ${fmt.format(sumTotal)} tokens${sumUsd > 0 ? ` · ${formatUsd(sumUsd)}` : ''}`,
+      );
+    }
 
     clearDraft();
     window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } }));
