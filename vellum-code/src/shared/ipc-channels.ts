@@ -68,7 +68,11 @@ export const IPC = {
     /** invoke: read a file → returns { content, language, path }. */
     OpenFile: 'editor:open-file',
     /** invoke: persist a tab's content. */
-    SaveFile: 'editor:save-file'
+    SaveFile: 'editor:save-file',
+    /** Main → renderer broadcast: { path, line? } — agent-driven request
+     *  to bring a file into the editor pane and (optionally) scroll to a
+     *  line. Surfaced via window.api.editor.onFocus(). */
+    Focus: 'editor:focus'
   },
   /**
    * Diff approval — the agent's write_to_file / replace_in_file tools

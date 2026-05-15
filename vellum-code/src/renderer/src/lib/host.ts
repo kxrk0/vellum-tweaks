@@ -152,6 +152,8 @@ interface VellumCodeApi {
   editor: {
     openFile(relPath: string): Promise<EditorOpenedFile>;
     saveFile(relPath: string, content: string): Promise<void>;
+    /** Subscribe to agent-driven focus-file broadcasts. */
+    onFocus(cb: (req: { path: string; line?: number }) => void): () => void;
   };
   chat: {
     sendMessage(text: string): Promise<void>;

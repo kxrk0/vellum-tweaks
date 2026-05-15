@@ -242,7 +242,14 @@ export const api = {
     openFile: (relPath: string): Promise<EditorOpenedFile> =>
       ipcRenderer.invoke(IPC.Editor.OpenFile, relPath),
     saveFile: (relPath: string, content: string): Promise<void> =>
-      ipcRenderer.invoke(IPC.Editor.SaveFile, relPath, content)
+      ipcRenderer.invoke(IPC.Editor.SaveFile, relPath, content),
+    /** Subscribe to agent-driven focus-file broadcasts. Returns unsubscribe fn. */
+    onFocus: (cb: (req: { path: string; line?: number }) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, req: { path: string; line?: number }): void =>
+        cb(req);
+      ipcRenderer.on(IPC.Editor.Focus, handler);
+      return () => ipcRenderer.off(IPC.Editor.Focus, handler);
+    }
   },
 
   /**

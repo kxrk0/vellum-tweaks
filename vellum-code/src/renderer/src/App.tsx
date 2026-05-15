@@ -184,6 +184,26 @@ export function App() {
     }
   }, [workspaceRoot, refreshWorkspaceSettings, resetWorkspaceSettings]);
 
+  // Agent-driven focus-file: when the agent calls show_file_to_user, main
+  // broadcasts editor:focus. We load the file via the existing editor IPC
+  // and mount it as a tab so the user immediately sees what the agent is
+  // pointing at.
+  useEffect(() => {
+    const unsub = window.api.editor.onFocus(async (req) => {
+      try {
+        const opened = await window.api.editor.openFile(req.path);
+        useEditor.getState().openTab(opened);
+        // Future: scroll Monaco to req.line. Tabs API doesn't expose that
+        // hook today; the file is open + selected, which is the main win.
+      } catch {
+        window.dispatchEvent(new CustomEvent('vlm:toast', {
+          detail: { tone: 'error', message: `Could not open ${req.path}` }
+        }));
+      }
+    });
+    return unsub;
+  }, []);
+
   // Rewind toast listener — fired by the double-Esc handler above.
   const [rewindToast, setRewindToast] = useState<{ turnIndex: number } | null>(null);
   useEffect(() => {

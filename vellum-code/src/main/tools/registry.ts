@@ -103,6 +103,7 @@ import { codemodRunTool } from './codemod-tool';
 import { searchChatHistoryTool, readChatTool } from './chat-search-tool';
 import { readRecentLogsTool } from './logs-tool';
 import { getSessionInfoTool, listRecentChatsTool } from './context-tools';
+import { showFileToUserTool } from './show-file-tool';
 
 /**
  * Central tool registry. Day 1: 8 native tools + 2 context-engineering tools.
@@ -214,7 +215,8 @@ const ALL: Tool[] = [
   readChatTool,
   readRecentLogsTool,
   getSessionInfoTool,
-  listRecentChatsTool
+  listRecentChatsTool,
+  showFileToUserTool
 ];
 
 export function getTool(name: string, mcpManager?: MCPManager): Tool | undefined {
