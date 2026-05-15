@@ -1283,6 +1283,83 @@ const pushCommand: SlashCommand = {
   }
 };
 
+// /doctor — comprehensive system health snapshot for support / debugging.
+// Runs in parallel: git version, node, npm, plugin count, MCP servers,
+// API server status, recent log lines summary. Output as markdown into
+// the chat input.
+const doctorCommand: SlashCommand = {
+  id: 'doctor',
+  label: '/doctor',
+  description: 'Run a system health snapshot (versions, services, sizes)',
+  visible: true,
+  aliases: ['diagnose', 'health'],
+  async handler({ clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    toast('info', 'Running diagnostics…');
+
+    const tryRun = async (cmd: string): Promise<string> => {
+      if (!root) return '(no workspace)';
+      try {
+        const r = await window.api.terminal.run(cmd, root);
+        return (r.output || '').trim().split('\n')[0] ?? '(empty)';
+      } catch (err) {
+        return `error: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    };
+
+    const [
+      gitVersion,
+      nodeVersion,
+      npmVersion,
+      plugins,
+      mcp,
+      apiServer,
+    ] = await Promise.all([
+      tryRun('git --version'),
+      tryRun('node --version'),
+      tryRun('npm --version'),
+      window.api.plugins.list().catch(() => []),
+      window.api.mcp.listServers().catch(() => []),
+      window.api.apiServer.status().catch(() => ({ running: false, port: null, startedAt: null })),
+    ]);
+
+    const enabledPlugins = plugins.filter((p) => p.enabled && !p.loadError).length;
+    const erroredPlugins = plugins.filter((p) => !!p.loadError).length;
+    const mcpRunning = mcp.length;
+
+    const lines = [
+      `# Vellum Doctor`,
+      ``,
+      `_${new Date().toISOString()}_`,
+      ``,
+      `## Toolchain`,
+      `- git: ${gitVersion}`,
+      `- node: ${nodeVersion}`,
+      `- npm: ${npmVersion}`,
+      ``,
+      `## Workspace`,
+      `- root: ${root ?? '(none)'}`,
+      ``,
+      `## Plugins`,
+      `- installed: ${plugins.length}`,
+      `- enabled: ${enabledPlugins}`,
+      `- with load errors: ${erroredPlugins}`,
+      ``,
+      `## MCP`,
+      `- configured servers: ${mcpRunning}`,
+      ``,
+      `## API server`,
+      `- running: ${apiServer.running}`,
+      `- port: ${apiServer.port ?? '(stopped)'}`,
+    ];
+
+    const text = lines.join('\n');
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('success', 'Diagnostics loaded.');
+  }
+};
+
 // /estimate — fast heuristic token + cost estimate for the current draft.
 // Pulls active model pricing from the provider's model list. Not exact —
 // the provider returns real usage post-call; this is for budget UX.
@@ -2274,6 +2351,7 @@ export const slashCommands: SlashCommand[] = [
   pluginsCommand,
   scopeCommand,
   estimateCommand,
+  doctorCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,
