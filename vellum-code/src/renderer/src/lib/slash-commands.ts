@@ -1063,6 +1063,49 @@ const gitStatusCommand: SlashCommand = {
   }
 };
 
+// /git-restore <path> — undo working-tree changes for a file via
+// `git restore`. Validates the path stays inside the workspace (the
+// resolvePath check happens main-side; here we sanity-check chars).
+const gitRestoreCommand: SlashCommand = {
+  id: 'git-restore',
+  label: '/git-restore',
+  description: 'Discard working-tree changes for a file (usage: /git-restore <path>)',
+  args: [{ name: 'path', description: 'Workspace-relative path', required: true }],
+  visible: true,
+  aliases: ['undo-file', 'restore'],
+  async handler({ rawArgs, clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    const p = rawArgs.trim();
+    if (!p) {
+      toast('error', 'Usage: /git-restore <path>');
+      return;
+    }
+    // Reject shell-special chars in the path; the agent / file picker
+    // produces clean paths, the user typing the slash needs the same hygiene.
+    if (!/^[A-Za-z0-9._/\\-]+$/.test(p)) {
+      toast('error', `Unsafe path: "${p}"`);
+      return;
+    }
+    let result;
+    try {
+      result = await window.api.terminal.run(`git restore -- "${p}"`, root);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (result.code !== 0) {
+      toast('error', `git restore failed (exit ${result.code}): ${(result.output || '').trim() || '(no output)'}`);
+      return;
+    }
+    clearDraft();
+    toast('success', `Restored ${p} from index.`);
+  }
+};
+
 // /git-stash — drops `git stash list` into the chat input.
 const gitStashCommand: SlashCommand = {
   id: 'git-stash',
@@ -2743,6 +2786,7 @@ export const slashCommands: SlashCommand[] = [
   gitStatusCommand,
   gitStashCommand,
   gitDiffCommand,
+  gitRestoreCommand,
   testCommand,
   branchesCommand,
   findCommand,
