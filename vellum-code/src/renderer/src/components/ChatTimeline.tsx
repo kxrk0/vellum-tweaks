@@ -565,12 +565,21 @@ function ScopeChip() {
       <span className="vlm-mono-caps shrink-0" style={{ color: 'var(--text-tertiary)' }}>
         scope
       </span>
-      <span
-        className="min-w-0 flex-1 truncate"
+      <button
+        type="button"
+        onClick={() => {
+          // Re-open the scope in the input prefixed with /scope so the
+          // user can edit it without losing context.
+          window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
+            detail: { text: `/scope ${scope}` },
+          }));
+        }}
+        className="min-w-0 flex-1 truncate text-left hover:text-[var(--text-primary)] transition-colors"
         style={{ fontFamily: "'Newsreader Variable', Georgia, serif", fontStyle: 'italic' }}
+        title="Click to edit scope"
       >
         {scope}
-      </span>
+      </button>
       <button
         type="button"
         onClick={() => activeChatId && clear(activeChatId)}
