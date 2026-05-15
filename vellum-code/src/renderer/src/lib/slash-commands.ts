@@ -1387,6 +1387,45 @@ const gitStashCommand: SlashCommand = {
   }
 };
 
+// /clone-chat — fork the current chat at its last turn, creating a new
+// session with the same history. Useful for "I want to try a different
+// approach without losing this conversation". Different from /pin
+// (which marks a chat important).
+const cloneChatCommand: SlashCommand = {
+  id: 'clone-chat',
+  label: '/clone-chat',
+  description: 'Duplicate the current chat as a new session at its last turn',
+  visible: true,
+  aliases: ['duplicate', 'fork-chat'],
+  async handler({ clearDraft }) {
+    const { turns } = useChat.getState();
+    if (turns.length === 0) {
+      toast('info', 'Nothing to clone — chat is empty.');
+      return;
+    }
+    // Fork through the last message — use turn count - 1.
+    const lastIdx = turns.length - 1;
+    let newId: string | null;
+    try {
+      newId = await window.api.chat.fork(lastIdx);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!newId) {
+      toast('error', 'Fork returned no new chat id.');
+      return;
+    }
+    try {
+      await window.api.chatSessions.switch(newId);
+    } catch {
+      /* still report success — the chat was created */
+    }
+    clearDraft();
+    toast('success', `Cloned chat (${newId.slice(0, 8)})`);
+  }
+};
+
 // /pin — toggles the pinned state of the currently active chat session.
 const pinCommand: SlashCommand = {
   id: 'pin',
@@ -3279,6 +3318,7 @@ export const slashCommands: SlashCommand[] = [
   changelogCommand,
   gitStatusCommand,
   gitStashCommand,
+  cloneChatCommand,
   gitDiffCommand,
   gitRestoreCommand,
   gitTagCommand,
