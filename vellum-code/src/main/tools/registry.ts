@@ -107,6 +107,7 @@ import { showFileToUserTool } from './show-file-tool';
 import { applyUnifiedDiffTool } from './unified-diff-tool';
 import { listCapabilitiesTool } from './list-capabilities-tool';
 import { getWorkspaceTreeTool } from './workspace-tree-tool';
+import { readPackageJsonTool } from './package-json-tool';
 
 /**
  * Central tool registry. Day 1: 8 native tools + 2 context-engineering tools.
@@ -222,7 +223,8 @@ const ALL: Tool[] = [
   showFileToUserTool,
   applyUnifiedDiffTool,
   listCapabilitiesTool,
-  getWorkspaceTreeTool
+  getWorkspaceTreeTool,
+  readPackageJsonTool
 ];
 
 /** Plugin-contributed tools (v1.5 SDK). Set by main/index.ts after the
