@@ -17,7 +17,12 @@ export function registerApiServerHandlers(server: ApiServer): void {
       return await server.start(targetPort);
     } catch (err) {
       logger.error('[api-server] start failed:', err);
-      throw new Error(`Failed to start API server on port ${targetPort}: ${err instanceof Error ? err.message : String(err)}`);
+      const raw = err instanceof Error ? err.message : String(err);
+      // Surface a friendlier hint for the common EADDRINUSE case.
+      const friendly = /EADDRINUSE|address already in use/i.test(raw)
+        ? `Port ${targetPort} is already in use. Try /serve <other-port>, or stop the conflicting process.`
+        : `Failed to start API server on port ${targetPort}: ${raw}`;
+      throw new Error(friendly);
     }
   });
 
