@@ -2192,6 +2192,90 @@ const branchesCommand: SlashCommand = {
   }
 };
 
+// /changelog [from-ref] — format git log between from-ref..HEAD as a
+// grouped markdown changelog (feat / fix / chore / refactor / docs /
+// test / other). Default from-ref is the previous tag, falling back to
+// HEAD~20 when no tags exist.
+const changelogCommand: SlashCommand = {
+  id: 'changelog',
+  label: '/changelog',
+  description: 'Generate a markdown changelog from git log (default: since last tag)',
+  args: [{ name: 'from-ref', description: 'Optional ref/tag/sha to diff from', required: false }],
+  visible: true,
+  aliases: ['since'],
+  async handler({ rawArgs, clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+
+    let fromRef = rawArgs.trim();
+    if (!fromRef) {
+      try {
+        const r = await window.api.terminal.run('git describe --tags --abbrev=0', root);
+        if (r.code === 0) fromRef = (r.output || '').trim();
+      } catch {
+        // fall through
+      }
+      if (!fromRef) fromRef = 'HEAD~20';
+    }
+
+    const safe = /^[a-zA-Z0-9._/-]+$/.test(fromRef);
+    if (!safe) {
+      toast('error', `Unsafe ref: "${fromRef}"`);
+      return;
+    }
+
+    let result;
+    try {
+      result = await window.api.terminal.run(
+        `git log --no-color --pretty=format:%h%x09%s ${fromRef}..HEAD`,
+        root
+      );
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim();
+    if (!output || result.code !== 0) {
+      toast('info', `No commits since ${fromRef} (or invalid ref).`);
+      return;
+    }
+
+    const buckets: Record<string, string[]> = {
+      feat: [], fix: [], chore: [], refactor: [], docs: [], test: [], perf: [], style: [], other: [],
+    };
+    for (const line of output.split('\n')) {
+      const tab = line.indexOf('\t');
+      if (tab < 0) continue;
+      const sha = line.slice(0, tab);
+      const msg = line.slice(tab + 1);
+      const m = msg.match(/^(feat|fix|chore|refactor|docs|test|perf|style)(\([^)]+\))?:\s*(.+)/i);
+      if (m) {
+        const kind = (m[1] ?? '').toLowerCase();
+        const scope = m[2] ?? '';
+        const body = m[3] ?? '';
+        (buckets[kind] ?? buckets.other!).push(`- \`${sha}\` ${scope ? `${scope.slice(1, -1)}: ` : ''}${body}`);
+      } else {
+        buckets.other!.push(`- \`${sha}\` ${msg}`);
+      }
+    }
+
+    const order = ['feat', 'fix', 'refactor', 'perf', 'docs', 'test', 'style', 'chore', 'other'] as const;
+    const sections: string[] = [`# Changelog`, ``, `_${fromRef}..HEAD_`, ``];
+    for (const kind of order) {
+      const items = buckets[kind] ?? [];
+      if (items.length === 0) continue;
+      sections.push(`## ${kind[0]!.toUpperCase() + kind.slice(1)}`, '', ...items, '');
+    }
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: sections.join('\n') } }));
+    toast('info', `Generated changelog since ${fromRef}.`);
+  }
+};
+
 // /git-log — recent commits via terminal.run, dropped as a markdown list.
 const gitLogCommand: SlashCommand = {
   id: 'git-log',
@@ -2655,6 +2739,7 @@ export const slashCommands: SlashCommand[] = [
   lintCommand,
   typesCommand,
   gitLogCommand,
+  changelogCommand,
   gitStatusCommand,
   gitStashCommand,
   gitDiffCommand,
