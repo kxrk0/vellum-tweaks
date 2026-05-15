@@ -40,6 +40,7 @@ const STATIC_BINDINGS: StaticBinding[] = [
   { description: 'Command palette', keys: ['Ctrl', 'Shift', 'P'] },
   { description: 'Quick file picker', keys: ['Ctrl', 'P'] },
   { description: 'Workspace switcher', keys: ['Ctrl', 'Shift', 'W'] },
+  { description: 'Star current assistant message (hover, then click)', keys: ['Star icon'] },
   { description: 'Settings', keys: ['Ctrl', ','] },
   { description: 'Open Time Machine', keys: ['Ctrl', 'Shift', 'G'] },
   { description: 'Debate overlay', keys: ['Ctrl', 'Shift', 'D'] },
