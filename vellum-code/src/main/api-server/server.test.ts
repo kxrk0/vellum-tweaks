@@ -74,6 +74,15 @@ describe('ApiServer', () => {
       chatDispatcher: () => async (text: string) => {
         dispatcherCalls.push(text);
       },
+      pluginHost: () => ({ list: () => [{ manifest: { id: 'test', name: 'Test' } }] }),
+      recipeStore: () => ({
+        list: async () => [{ id: 'r1', name: 'Recipe One', steps: [{ instruction: 'do thing' }] }],
+        get: async (id: string) => {
+          if (id === 'r1') return { id: 'r1', name: 'Recipe One', steps: [{ instruction: 'do thing' }] };
+          if (id === 'empty') return { id: 'empty', name: 'Empty', steps: [] };
+          return null;
+        },
+      }),
     });
     await server.start(PORT);
   });
@@ -148,6 +157,42 @@ describe('ApiServer', () => {
     const { status, body } = await postJson('/v1/does-not-exist', {});
     expect(status).toBe(404);
     expect(body.error).toBe('Not found');
+  });
+
+  it('GET /v1/plugins returns the installed list', async () => {
+    const { status, body } = await fetchJson('/v1/plugins');
+    expect(status).toBe(200);
+    expect(body.plugins).toHaveLength(1);
+    expect(body.plugins[0].manifest.id).toBe('test');
+  });
+
+  it('GET /v1/recipes returns the saved recipes', async () => {
+    const { status, body } = await fetchJson('/v1/recipes');
+    expect(status).toBe(200);
+    expect(body.recipes).toHaveLength(1);
+    expect(body.recipes[0].id).toBe('r1');
+  });
+
+  it('POST /v1/recipes/:id/run dispatches the first step', async () => {
+    dispatcherCalls = [];
+    const { status, body } = await postJson('/v1/recipes/r1/run', {});
+    expect(status).toBe(202);
+    expect(body.queued).toBe(true);
+    expect(body.steps).toBe(1);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(dispatcherCalls).toEqual(['do thing']);
+  });
+
+  it('POST /v1/recipes/missing/run returns 404', async () => {
+    const { status, body } = await postJson('/v1/recipes/missing/run', {});
+    expect(status).toBe(404);
+    expect(body.error).toMatch(/not found/i);
+  });
+
+  it('POST /v1/recipes/empty/run returns 400', async () => {
+    const { status, body } = await postJson('/v1/recipes/empty/run', {});
+    expect(status).toBe(400);
+    expect(body.error).toMatch(/no steps/);
   });
 
   it('returns 405 for PUT (not GET or POST)', async () => {

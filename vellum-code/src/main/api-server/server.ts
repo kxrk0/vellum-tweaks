@@ -12,23 +12,25 @@ import { logger } from '../core/logger';
 /**
  * Local HTTP API server — Phase B "vellum serve" foundation.
  *
- * v1 / v1.1 scope: read endpoints + a single fire-and-forget write
- * endpoint that routes through the live chat dispatcher. Localhost-only
- * binding (127.0.0.1); no auth (security boundary is the loopback
- * interface). Designed for local scripting, status dashboards, IDE
- * integrations, automation runners.
+ * v1 / v1.1 / v1.2 scope: read endpoints + chat dispatch + recipe
+ * trigger. Localhost-only binding (127.0.0.1); no auth (security
+ * boundary is the loopback interface). Designed for local scripting,
+ * status dashboards, IDE integrations, automation runners.
  *
  * Routes:
- *   GET  /v1/status         → { ok, version, port, startedAt }
- *   GET  /v1/workspace      → { root, branch?, dirty? }
- *   GET  /v1/chats          → ChatSession[]
- *   GET  /v1/chats/:id      → { session, messageCount }
- *   GET  /v1/spend          → SpendStatus
- *   POST /v1/chat/send      → { queued: true } — body { message: string }
+ *   GET  /v1/status              → { ok, version, port, startedAt }
+ *   GET  /v1/workspace           → { root, branch?, dirty? }
+ *   GET  /v1/chats               → ChatSession[]
+ *   GET  /v1/chats/:id           → { session, messageCount }
+ *   GET  /v1/spend               → SpendStatus
+ *   GET  /v1/spend/series?days=N → SpendDayPoint[]                       (v1.2)
+ *   GET  /v1/plugins             → InstalledPlugin[]                     (v1.2)
+ *   GET  /v1/recipes             → Recipe[]                              (v1.2)
+ *   POST /v1/chat/send           → { queued: true } — body { message }
+ *   POST /v1/recipes/:id/run     → { queued: true, steps: N }            (v1.2)
  *
- * `chatDispatcher` is a getter (not a value) because the chat handler
- * may not be registered yet when the server starts; the closure reads
- * the live function on every call.
+ * All getters are evaluated per-call so the server can start before the
+ * chat handler / plugin host / etc. register their deps.
  */
 export interface ApiServerDeps {
   chatPersistence: ChatPersistence | null;
@@ -36,6 +38,11 @@ export interface ApiServerDeps {
   git: GitService;
   spend: SpendManager | null;
   chatDispatcher: () => ((text: string) => Promise<void>) | null;
+  pluginHost?: () => { list: () => unknown[] } | null;
+  recipeStore?: () => {
+    list: () => Promise<unknown[]>;
+    get: (id: string) => Promise<unknown | null>;
+  } | null;
 }
 
 export class ApiServer {
@@ -108,6 +115,8 @@ export class ApiServer {
 
       if (method === 'POST') {
         if (path === '/v1/chat/send') return this.routeChatSend(req, res);
+        const runMatch = path.match(/^\/v1\/recipes\/([^/]+)\/run$/);
+        if (runMatch) return this.routeRecipeRun(res, decodeURIComponent(runMatch[1]!));
         return this.respond(res, 404, { error: 'Not found', path });
       }
 
@@ -120,6 +129,9 @@ export class ApiServer {
         return this.routeChatById(res, id);
       }
       if (path === '/v1/spend') return this.routeSpend(res);
+      if (path === '/v1/spend/series') return this.routeSpendSeries(res, url);
+      if (path === '/v1/plugins') return this.routePlugins(res);
+      if (path === '/v1/recipes') return this.routeRecipes(res);
       return this.respond(res, 404, { error: 'Not found', path });
     } catch (err) {
       logger.error('[api-server] handler threw:', err);
@@ -243,6 +255,71 @@ export class ApiServer {
     }
     const status = await this.deps.spend.status();
     this.respond(res, 200, status);
+  }
+
+  private async routeSpendSeries(res: http.ServerResponse, url: URL): Promise<void> {
+    if (!this.deps.spend) {
+      this.respond(res, 503, { error: 'spend manager not initialised' });
+      return;
+    }
+    const daysRaw = url.searchParams.get('days');
+    const days = daysRaw ? Number.parseInt(daysRaw, 10) : 14;
+    if (!Number.isFinite(days) || days <= 0) {
+      this.respond(res, 400, { error: '`days` must be a positive integer' });
+      return;
+    }
+    const series = await this.deps.spend.dailySeries(days);
+    this.respond(res, 200, { series });
+  }
+
+  private routePlugins(res: http.ServerResponse): void {
+    const host = this.deps.pluginHost?.();
+    if (!host) {
+      this.respond(res, 503, { error: 'plugin host not initialised' });
+      return;
+    }
+    this.respond(res, 200, { plugins: host.list() });
+  }
+
+  private async routeRecipes(res: http.ServerResponse): Promise<void> {
+    const store = this.deps.recipeStore?.();
+    if (!store) {
+      this.respond(res, 503, { error: 'recipe store not initialised' });
+      return;
+    }
+    const recipes = await store.list();
+    this.respond(res, 200, { recipes });
+  }
+
+  private async routeRecipeRun(res: http.ServerResponse, id: string): Promise<void> {
+    const store = this.deps.recipeStore?.();
+    if (!store) {
+      this.respond(res, 503, { error: 'recipe store not initialised' });
+      return;
+    }
+    const dispatcher = this.deps.chatDispatcher();
+    if (!dispatcher) {
+      this.respond(res, 503, { error: 'chat dispatcher not ready' });
+      return;
+    }
+    const recipe = (await store.get(id)) as
+      | { name: string; steps: Array<{ instruction: string }> }
+      | null;
+    if (!recipe) {
+      this.respond(res, 404, { error: 'recipe not found', id });
+      return;
+    }
+    if (recipe.steps.length === 0) {
+      this.respond(res, 400, { error: 'recipe has no steps', id });
+      return;
+    }
+    // Dispatch the first step into the chat agent. Multi-step replay
+    // happens via the agent's apply_recipe tool — see /run-recipe in
+    // the renderer for the human-in-the-loop variant.
+    dispatcher(recipe.steps[0]!.instruction).catch((err) => {
+      logger.error('[api-server] recipe dispatcher threw:', err);
+    });
+    this.respond(res, 202, { queued: true, recipeId: id, steps: recipe.steps.length });
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────

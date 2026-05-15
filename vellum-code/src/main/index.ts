@@ -477,13 +477,26 @@ if (!gotLock) {
     // Local HTTP API server — Phase B "vellum serve". JSON endpoints on
     // 127.0.0.1, started on demand via /serve slash. v1.1: POST chat/send
     // routed through the live chat dispatcher (registered later in boot).
+    // v1.2: spend series + plugins + recipes read endpoints + POST
+    // /v1/recipes/:id/run trigger.
     const apiServer = new ApiServer({
       chatPersistence,
       workspace,
       git: gitService,
       spend: spendManager,
       chatDispatcher: () => getChatDispatcher(),
+      pluginHost: () => apiPluginHostRef,
+      recipeStore: () => apiRecipeStoreRef,
     });
+    // Late-bound refs — populated after PluginHost.load() / once recipes
+    // are imported. The route handlers read these per-call.
+    let apiPluginHostRef: { list: () => unknown[] } | null = null;
+    let apiRecipeStoreRef: {
+      list: () => Promise<unknown[]>;
+      get: (id: string) => Promise<unknown | null>;
+    } | null = null;
+    // Recipe store is a module singleton — bind immediately.
+    apiRecipeStoreRef = recipeStore;
     registerApiServerHandlers(apiServer);
     // Auto-boot when the user has opted in via AppSettings.
     const initialApiSettings = loadAppSettingsSync();
@@ -676,6 +689,8 @@ if (!gotLock) {
     const pluginHost = new PluginHost();
     await pluginHost.load();
     registerPluginHandlers(pluginHost, () => mainWindow);
+    // Wire plugin host into the HTTP API ref now that it's loaded.
+    apiPluginHostRef = pluginHost;
 
     // Plugin tool contributions — v1.5 SDK. Re-rebuild on every plugin
     // change so install / enable / disable / uninstall surfaces in the
