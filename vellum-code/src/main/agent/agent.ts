@@ -199,14 +199,16 @@ export class Agent {
   /** Cached memory digest — invalidated after save_to_memory / forget_memory. */
   private memoryDigest: string = '';
   /**
-   * Recent tool-call fingerprints — last 3 (name, input) pairs in order.
-   * When the same fingerprint appears three turns in a row, executeTool
-   * short-circuits with a diagnostic result instead of actually running
-   * the tool. Cheap defense against free-tier model loops where the same
-   * `read_file({path:"foo"})` is emitted ad infinitum because the model
-   * never updates its hypothesis from prior results.
+   * Rolling window of recent tool-execute *results* — (fingerprint, isError).
+   * Pre-execute check looks at the tail-3 for two patterns:
+   *   - All same fp + all isError → Tier 2 HARD stop (sets `stuck`)
+   *   - All same fp (no error req) → Tier 1 SOFT block (returns hint, loop continues)
    */
-  private recentToolCalls: string[] = [];
+  private recentResults: Array<{ fp: string; isError: boolean }> = [];
+
+  /** Set by executeTool when persistent failure detected. runLoop reads
+   *  this after each turn and exits with stopReason 'tool-stuck'. */
+  private stuck = false;
 
   constructor(private deps: AgentDeps) {}
 
@@ -246,6 +248,8 @@ export class Agent {
   reset(): void {
     this.history = [];
     this.deps.fileStateTracker?.clear();
+    this.recentResults = [];
+    this.stuck = false;
     this.abort();
   }
 
@@ -300,11 +304,41 @@ export class Agent {
     // wants to call tools. Once we get 'end_turn' (or an error) we exit.
     // Hard cap at 25 iterations to avoid runaway loops on broken models.
     const MAX_ITER = 25;
+    // Wall-clock watchdog. A hung tool (network call without timeout,
+    // a stuck PTY, a misbehaving MCP server) can pin the loop forever.
+    // Bound total runtime at 15 minutes; abort + surface the cause so
+    // the user knows what happened.
+    const MAX_WALLCLOCK_MS = 15 * 60 * 1000;
+    const loopStart = Date.now();
+    this.stuck = false;
     for (let iter = 0; iter < MAX_ITER; iter++) {
+      if (Date.now() - loopStart > MAX_WALLCLOCK_MS) {
+        this.abort();
+        this.emit({
+          type: 'error',
+          message:
+            `Stopped — agent loop exceeded the ${Math.round(MAX_WALLCLOCK_MS / 60_000)}-minute wall-clock budget. ` +
+            'A tool call likely hung. Check the audit log for the last in-flight tool, then retry.',
+        });
+        return 'wallclock-exceeded';
+      }
       const stopReason = await this.singleTurn();
 
       // Broadcast live token usage to the Inspector after every turn.
       this.deps.compactor?.broadcastUsage();
+
+      // Tier-2 self-correction: executeTool flips `stuck` when a tool
+      // failed three times in a row with identical input. Exit cleanly
+      // instead of waiting for the 25-iter cap.
+      if (this.stuck) {
+        this.emit({
+          type: 'error',
+          message:
+            'Stopped — same tool failed three times with identical input. ' +
+            'The model needs a different approach or your input.',
+        });
+        return 'tool-stuck';
+      }
 
       // Auto-compact fires before the next iteration when context is full.
       // We only compact between turns (never mid-stream) and skip if the
@@ -659,39 +693,50 @@ export class Agent {
     // (`replace_in_file`, `read_file`, `execute_command`). We accept both.
     const resolvedName = TOOL_ALIASES[tu.name] ?? tu.name;
 
-    // Loop guard. Skip for terminal / status-style tools where repeating
-    // the same call is legitimate (e.g. compactor re-summarising on each
-    // hop) — match only on the tools that are expensive when looped.
+    // Two-tier self-correction guard.
+    //   Tier 1 — SOFT: last 2 same fp → 3rd identical call returns hint.
+    //   Tier 2 — HARD: last 3 same fp + all isError → sets `stuck`, runLoop
+    //                  exits with 'tool-stuck' after this turn.
     const fingerprint = `${resolvedName}::${stableStringify(tu.input)}`;
-    this.recentToolCalls.push(fingerprint);
-    if (this.recentToolCalls.length > 3) this.recentToolCalls.shift();
-    if (
-      this.recentToolCalls.length === 3 &&
-      this.recentToolCalls[0] === fingerprint &&
-      this.recentToolCalls[1] === fingerprint &&
-      resolvedName !== 'ask_followup_question' &&
-      resolvedName !== 'attempt_completion'
-    ) {
-      // Reset so a different tool call afterwards isn't penalised.
-      this.recentToolCalls = [];
-      const msg =
-        `Tool "${resolvedName}" was invoked three times in a row with identical input. ` +
-        `This usually means the previous results aren't being incorporated — try a different tool, ` +
-        `different arguments, or summarise what you've learned and ask the user.`;
-      this.emit({
-        type: 'tool-execute-start',
-        id: tu.id,
-        name: tu.name,
-        input: tu.input,
-      });
-      this.emit({
-        type: 'tool-execute-end',
-        id: tu.id,
-        name: tu.name,
-        result: msg,
-        isError: true,
-      });
-      return { content: msg, isError: true };
+    const exempt =
+      resolvedName === 'ask_followup_question' ||
+      resolvedName === 'attempt_completion';
+    const tail3 = this.recentResults.slice(-3);
+    const tail2 = this.recentResults.slice(-2);
+
+    if (!exempt) {
+      // Tier 2 — persistent failure: kill the loop.
+      if (
+        tail3.length === 3 &&
+        tail3.every((r) => r.fp === fingerprint && r.isError)
+      ) {
+        this.stuck = true;
+        const msg =
+          `Stopped: "${resolvedName}" failed three times in a row with the same ` +
+          `input. The agent loop will end. Reassess the approach — read different ` +
+          `files, change arguments, or ask the user before retrying.`;
+        this.emit({ type: 'tool-execute-start', id: tu.id, name: tu.name, input: tu.input });
+        this.emit({ type: 'tool-execute-end', id: tu.id, name: tu.name, result: msg, isError: true });
+        this.recentResults.push({ fp: fingerprint, isError: true });
+        if (this.recentResults.length > 5) this.recentResults.shift();
+        return { content: msg, isError: true };
+      }
+
+      // Tier 1 — identical-call repeat: nudge the model, keep looping.
+      if (
+        tail2.length === 2 &&
+        tail2.every((r) => r.fp === fingerprint)
+      ) {
+        const msg =
+          `Tool "${resolvedName}" was just invoked twice with identical input. ` +
+          `Skipping the third identical call — try different arguments, a ` +
+          `different tool, or summarise what you've learned.`;
+        this.emit({ type: 'tool-execute-start', id: tu.id, name: tu.name, input: tu.input });
+        this.emit({ type: 'tool-execute-end', id: tu.id, name: tu.name, result: msg, isError: true });
+        this.recentResults.push({ fp: fingerprint, isError: true });
+        if (this.recentResults.length > 5) this.recentResults.shift();
+        return { content: msg, isError: true };
+      }
     }
 
     const tool = this.deps.tools.find((t) => t.definition.name === resolvedName) ??
@@ -906,6 +951,10 @@ export class Agent {
         isError: !!r.isError,
       });
 
+      // Track result for the Tier-1/Tier-2 self-correction guard.
+      this.recentResults.push({ fp: fingerprint, isError: !!r.isError });
+      if (this.recentResults.length > 5) this.recentResults.shift();
+
       return { content: finalContent, isError: !!r.isError };
     } catch (err) {
       const result = err instanceof Error ? err.message : String(err);
@@ -923,6 +972,10 @@ export class Agent {
         input: tu.input,
         error: result
       });
+
+      // Track failure for the Tier-2 self-correction guard.
+      this.recentResults.push({ fp: fingerprint, isError: true });
+      if (this.recentResults.length > 5) this.recentResults.shift();
 
       return { content: result, isError: true };
     }
