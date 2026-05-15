@@ -4,6 +4,7 @@ import { cn } from '@/lib/cn';
 import { useChat, draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useEditor } from '@/stores/editor';
+import { applyScope } from '@/stores/scope';
 import { host } from '@/lib/host';
 import { ModePicker } from './ModePicker';
 import { ModelPicker } from './ModelPicker';
@@ -1125,13 +1126,18 @@ export function ChatInput() {
     }
     appendUserTurn(displayParts.join('\n'));
 
+    // Per-chat scope sticky: prepend the saved scope note to the outgoing
+    // text so the agent sees it on every turn, without polluting the
+    // rendered user-turn display.
+    const scopedText = applyScope(activeChatId, text);
+
     if (attachments.length === 0) {
-      host.send({ type: 'send-message', text });
+      host.send({ type: 'send-message', text: scopedText });
     } else {
       // Build RichContentBlock array.
       const blocks: RichContentBlock[] = [];
       // Text block first (may be empty if only attachments).
-      const messageText = buildMessageText(text, attachments);
+      const messageText = buildMessageText(scopedText, attachments);
       if (messageText) blocks.push({ type: 'text', text: messageText });
       // Image blocks.
       for (const att of attachments) {

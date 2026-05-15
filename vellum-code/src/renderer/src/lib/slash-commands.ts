@@ -14,6 +14,7 @@ import { useProjects } from '../stores/projects';
 import { usePermissions } from '../stores/permissions';
 import { useEditor } from '../stores/editor';
 import { usePinnedChats } from '../stores/pinned-chats';
+import { useScope } from '../stores/scope';
 import { classifyPromptForMode } from './auto-mode';
 import type { Turn } from '../stores/chat';
 import type { ChatSession } from '@shared/types';
@@ -1281,6 +1282,40 @@ const pushCommand: SlashCommand = {
   }
 };
 
+// /scope <text> — pin a sticky scope note onto this chat. It auto-prepends
+// to every outgoing user message as `[Scope: …]` so the agent stays inside
+// the boundary you set. Run `/scope` with no args to clear it.
+const scopeCommand: SlashCommand = {
+  id: 'scope',
+  label: '/scope',
+  description: 'Pin a sticky scope note for this chat (no arg → clear)',
+  args: [{ name: 'text', description: 'Scope hint (e.g. "auth migration only")' }],
+  visible: true,
+  aliases: ['focus', 'sticky'],
+  handler({ rawArgs, clearDraft }) {
+    const chatId = useChatSessions.getState().activeChatId;
+    if (!chatId) {
+      toast('error', 'No active chat session');
+      return;
+    }
+    const text = rawArgs.trim();
+    if (!text) {
+      const current = useScope.getState().get(chatId);
+      if (!current) {
+        toast('info', 'No scope set on this chat.');
+        return;
+      }
+      useScope.getState().clear(chatId);
+      clearDraft();
+      toast('success', `Cleared scope: "${current}"`);
+      return;
+    }
+    useScope.getState().set(chatId, text);
+    clearDraft();
+    toast('success', `Scope set: "${text}" — auto-prepended to every send`);
+  }
+};
+
 // /plugins — list installed plugins. Plugin contributions are merged on
 // boot by loadPluginCommands(); this slash is the user-facing inventory.
 const pluginsCommand: SlashCommand = {
@@ -2184,6 +2219,7 @@ export const slashCommands: SlashCommand[] = [
   pushCommand,
   serveCommand,
   pluginsCommand,
+  scopeCommand,
   pinCommand,
   auditExportCommand,
   abortCommand,
