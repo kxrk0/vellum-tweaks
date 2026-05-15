@@ -67,7 +67,7 @@ export function buildPluginTool(contribution: PluginToolContribution): Tool {
 
       let cmd: string;
       try {
-        cmd = renderCommand(contribution.command, input);
+        cmd = renderCommand(contribution.command, input, contribution.rootDir);
       } catch (err) {
         return {
           content: `${contribution.id}: ${err instanceof Error ? err.message : String(err)}`,
@@ -97,14 +97,32 @@ export function buildPluginTool(contribution: PluginToolContribution): Tool {
   };
 }
 
-function renderCommand(template: string, input: Record<string, unknown>): string {
-  // First pass: enumerate referenced names; fail fast on unsafe values.
+/** Reserved template variables resolved from host state, never from the
+ *  caller's input. These bypass SAFE_VALUE because the host controls the
+ *  value (e.g. an absolute path on the user's machine). */
+function buildReservedVars(rootDir: string): Record<string, string> {
+  return {
+    plugin_root: rootDir,
+  };
+}
+
+function renderCommand(
+  template: string,
+  input: Record<string, unknown>,
+  rootDir: string
+): string {
+  const reserved = buildReservedVars(rootDir);
+
+  // First pass: enumerate referenced names; reserved tokens skip the
+  // SAFE_VALUE check (host-controlled). User-controlled tokens fail
+  // fast on unsafe characters.
   const referenced = new Set<string>();
   for (const m of template.matchAll(TEMPLATE_TOKEN)) {
     referenced.add(m[1]!);
   }
 
   for (const name of referenced) {
+    if (name in reserved) continue;
     const raw = input[name];
     if (raw === undefined || raw === null) {
       throw new Error(`missing required template variable "${name}"`);
@@ -118,6 +136,7 @@ function renderCommand(template: string, input: Record<string, unknown>): string
   }
 
   return template.replace(TEMPLATE_TOKEN, (_, name: string) => {
+    if (name in reserved) return reserved[name]!;
     const raw = input[name];
     return typeof raw === 'string' ? raw : String(raw);
   });

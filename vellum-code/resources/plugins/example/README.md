@@ -1,7 +1,7 @@
-# Vellum Plugin SDK — v1.5
+# Vellum Plugin SDK — v1.6
 
 This folder is a complete reference plugin showing every contribution
-type supported by the v1.5 plugin host.
+type supported by the v1.6 plugin host.
 
 ## Layout
 
@@ -88,6 +88,27 @@ wait for the v2 SDK or write a Vellum tool natively.
 **Permission flow**: tools run through `ctx.terminal.run`, so they
 respect the workspace permission engine like any other execute-capable
 tool. `capability: "read"` keeps them available in read-only modes.
+
+### Reserved template variables (v1.6)
+
+`{{plugin_root}}` resolves to the absolute path of the plugin's
+installed directory. Reserved variables bypass the SAFE_VALUE check
+(the host controls the value, not user input), so the substituted path
+can contain spaces or `:` characters that user-typed input cannot.
+
+Use this to invoke a script bundled inside your plugin:
+
+```json
+{
+  "id": "example_script",
+  "description": "...",
+  "command": "node {{plugin_root}}/scripts/echo.mjs {{query}}",
+  "input_schema": { ... }
+}
+```
+
+The plugin can then ship `scripts/echo.mjs` next to its manifest and
+do arbitrary work in JS while keeping the manifest declarative.
 
 ## Installing locally for development
 

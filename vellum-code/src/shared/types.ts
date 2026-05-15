@@ -1634,9 +1634,14 @@ export interface PluginToolDef {
   timeoutMs?: number;
 }
 
-/** Plugin tool def annotated with its source plugin id, for IPC + registry. */
+/** Plugin tool def annotated with its source plugin id + absolute root
+ *  dir, for IPC + registry. The rootDir lets the tool builder substitute
+ *  the reserved `{{plugin_root}}` template variable so plugins can ship
+ *  their own scripts and invoke them via the declarative command path
+ *  (e.g. `node {{plugin_root}}/main.mjs {{query}}`). */
 export interface PluginToolContribution extends PluginToolDef {
   pluginId: string;
+  rootDir: string;
 }
 
 export interface InstalledPlugin {

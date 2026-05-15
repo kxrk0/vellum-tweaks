@@ -214,7 +214,7 @@ export class PluginHost {
           console.warn(`[plugins] ${p.manifest.id}: skipping malformed tool def`);
           continue;
         }
-        out.push({ ...d, pluginId: p.manifest.id });
+        out.push({ ...d, pluginId: p.manifest.id, rootDir: p.rootDir });
       }
     }
     return out;

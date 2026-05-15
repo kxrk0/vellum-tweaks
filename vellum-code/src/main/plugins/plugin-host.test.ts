@@ -117,6 +117,34 @@ describe('PluginHost.commandContributions', () => {
     expect(out).toEqual([]);
   });
 
+  it('toolContributions surfaces rootDir alongside each tool def', async () => {
+    await writePlugin('toolish', {
+      manifest: {
+        id: 'toolish', name: 'T', version: '1.0.0', description: 't', api: '1',
+        contributes: { tools: 'tools.json' },
+      },
+    });
+    // Write a tools.json manually since the writePlugin helper only supports commandsJson.
+    await fs.writeFile(
+      path.join(pluginsDir, 'toolish', 'tools.json'),
+      JSON.stringify([
+        {
+          id: 'demo_echo',
+          description: 'echo',
+          command: 'echo {{x}}',
+        },
+      ]),
+      'utf8'
+    );
+    const host = new PluginHost();
+    await host.load();
+    const out = await host.toolContributions();
+    expect(out).toHaveLength(1);
+    expect(out[0]?.pluginId).toBe('toolish');
+    expect(out[0]?.rootDir).toBe(path.join(pluginsDir, 'toolish'));
+    expect(out[0]?.command).toBe('echo {{x}}');
+  });
+
   it('returns empty array when commands.json is invalid JSON (logs, never throws)', async () => {
     const dir = path.join(pluginsDir, 'broken');
     await fs.mkdir(dir, { recursive: true });

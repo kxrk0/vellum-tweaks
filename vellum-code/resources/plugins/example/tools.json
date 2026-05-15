@@ -1,7 +1,7 @@
 [
   {
     "id": "example_echo",
-    "description": "Echo a string back through the shell. Demonstrates the v1.5 declarative tool format.",
+    "description": "Echo a string back through the shell. Demonstrates safe template substitution.",
     "capability": "read",
     "input_schema": {
       "type": "object",
@@ -15,5 +15,22 @@
     },
     "command": "echo {{message}}",
     "timeoutMs": 5000
+  },
+  {
+    "id": "example_script",
+    "description": "Run the plugin's own bundled script. Demonstrates the {{plugin_root}} reserved template variable for v1.6.",
+    "capability": "read",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Argument passed to the script."
+        }
+      },
+      "required": ["query"]
+    },
+    "command": "node {{plugin_root}}/scripts/echo.mjs {{query}}",
+    "timeoutMs": 15000
   }
 ]

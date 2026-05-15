@@ -23,6 +23,7 @@ function basicContribution(over: Partial<PluginToolContribution> = {}): PluginTo
     description: 'A demo tool',
     command: 'echo {{message}}',
     pluginId: 'demo',
+    rootDir: '/fake/plugins/demo',
     ...over,
   };
 }
@@ -107,6 +108,23 @@ describe('buildPluginTool', () => {
     // hard-cap constant in the implementation.
     expect(high).toBeDefined();
     expect(low).toBeDefined();
+  });
+
+  it('substitutes {{plugin_root}} from the contribution rootDir without SAFE_VALUE check', async () => {
+    let observed = '';
+    const t = buildPluginTool(basicContribution({
+      command: 'node {{plugin_root}}/main.mjs {{query}}',
+      rootDir: '/abs/path with-special:chars/plugins/demo',
+    }));
+    await t.execute({ query: 'hello' }, mockCtx({
+      terminal: {
+        run: async (cmd: string) => {
+          observed = cmd;
+          return { code: 0, output: '', timedOut: false };
+        },
+      } as any,
+    }));
+    expect(observed).toBe('node /abs/path with-special:chars/plugins/demo/main.mjs hello');
   });
 
   it('reports a structured error on timeout', async () => {

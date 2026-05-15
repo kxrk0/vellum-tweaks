@@ -1,8 +1,8 @@
 {
   "id": "vellum-example",
   "name": "Vellum Example",
-  "version": "1.2.0",
-  "description": "Starter plugin: skills + declarative slash commands + declarative agent tools (v1.5 SDK).",
+  "version": "1.3.0",
+  "description": "Starter plugin: skills + declarative slash commands + declarative tools + bundled JS script (v1.6 SDK).",
   "author": "Vellum",
   "api": "1",
   "contributes": {
