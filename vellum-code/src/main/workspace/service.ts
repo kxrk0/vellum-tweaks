@@ -44,9 +44,22 @@ export class WorkspaceService {
   }
 
   resolvePath(relOrAbs: string): string {
-    if (path.isAbsolute(relOrAbs)) return relOrAbs;
     if (!this.currentRoot) throw new Error('No workspace folder open.');
-    return path.join(this.currentRoot, relOrAbs);
+    // Normalise + resolve so `..` segments collapse and we end up with a
+    // single absolute canonical path. Then require it starts with
+    // currentRoot (with a separator boundary so /work and /workspace
+    // don't both pass).
+    const resolved = path.isAbsolute(relOrAbs)
+      ? path.resolve(relOrAbs)
+      : path.resolve(this.currentRoot, relOrAbs);
+    const rootCanon = path.resolve(this.currentRoot);
+    const sep = path.sep;
+    if (resolved !== rootCanon && !resolved.startsWith(rootCanon + sep)) {
+      throw new Error(
+        `Path "${relOrAbs}" escapes the workspace root.`
+      );
+    }
+    return resolved;
   }
 
   async listFiles(relPath: string = '.', recursive: boolean = true): Promise<FileEntry[]> {
