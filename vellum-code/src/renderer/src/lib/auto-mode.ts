@@ -21,28 +21,40 @@ export interface AutoModeRecommendation {
 
 // Strong destructive verbs → require explicit per-tool approval.
 const DESTRUCTIVE = [
+  // English
   'delete', 'remove', 'wipe', 'drop', 'purge', 'destroy',
   'force-push', 'force push', 'reset --hard', 'git reset',
   'deploy', 'release', 'publish',
   'uninstall', 'rm -rf', 'rmdir',
-  'kill', 'terminate',
+  'kill', 'terminate', 'truncate',
+  // Turkish
+  'sil', 'kaldır', 'kaldir', 'temizle', 'yayınla', 'yayinla',
 ];
 
 // File-mutating verbs (and Turkish equivalents) → auto-approve edits, ask for the rest.
 const EDIT = [
+  // English
   'refactor', 'rename', 'fix', 'add', 'edit', 'change', 'update', 'modify',
   'write', 'create', 'implement', 'wire', 'extract', 'replace', 'patch',
-  'migrate', 'port', 'convert', 'translate',
-  'ekle', 'düzelt', 'değiştir', 'güncelle', 'yaz', 'oluştur', 'taşı',
+  'migrate', 'port', 'convert', 'translate', 'rewrite', 'reformat',
+  'extend', 'introduce', 'split', 'merge',
+  // Turkish
+  'ekle', 'düzelt', 'duzelt', 'değiştir', 'degistir', 'güncelle', 'guncelle',
+  'yaz', 'oluştur', 'olustur', 'taşı', 'tasi', 'uygula',
+  'yeniden yaz', 'düzelt', 'bağla', 'bagla',
 ];
 
 // Read-only verbs (and Turkish equivalents) → safe to bypass permissions.
 const READ_ONLY = [
+  // English question / inspect verbs
   'what', 'why', 'how', 'where', 'which', 'who',
   'show', 'show me', 'find', 'search', 'list', 'explain', 'describe',
   'summarize', 'summarise', 'read', 'view', 'inspect', 'check',
-  'audit', 'analyze', 'analyse', 'review',
-  'nedir', 'nasıl', 'nerede', 'göster', 'bul', 'listele', 'açıkla', 'oku', 'incele',
+  'audit', 'analyze', 'analyse', 'review', 'compare', 'measure',
+  // Turkish
+  'nedir', 'nasıl', 'nasil', 'nerede', 'hangi', 'kim',
+  'göster', 'goster', 'bul', 'listele', 'açıkla', 'acikla',
+  'oku', 'incele', 'özetle', 'ozetle', 'karşılaştır', 'karsilastir',
 ];
 
 // Phrases that strongly imply destructive intent regardless of surrounding words.
