@@ -552,6 +552,16 @@ function ScopeChip() {
         borderBottom: '1px solid var(--border-faint)',
       }}
     >
+      <span
+        aria-hidden
+        className="shrink-0 rounded-full"
+        style={{
+          width: 6,
+          height: 6,
+          background: 'var(--text-tertiary)',
+          boxShadow: '0 0 0 2px var(--bg-elevated)',
+        }}
+      />
       <span className="vlm-mono-caps shrink-0" style={{ color: 'var(--text-tertiary)' }}>
         scope
       </span>
