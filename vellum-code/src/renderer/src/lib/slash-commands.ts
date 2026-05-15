@@ -2033,6 +2033,48 @@ const estimateCommand: SlashCommand = {
   }
 };
 
+// /all-starred — list every starred message across EVERY chat (not just
+// the active one). Reads the localStorage Set, groups by chatId, prints
+// chat titles + turn indices. Companion to /starred.
+const allStarredCommand: SlashCommand = {
+  id: 'all-starred',
+  label: '/all-starred',
+  description: 'List every bookmarked response across all chats',
+  visible: true,
+  aliases: ['all-stars', 'global-stars'],
+  handler({ clearDraft }) {
+    const starredSet = useStarred.getState().starred;
+    if (starredSet.size === 0) {
+      toast('info', 'No starred responses yet.');
+      return;
+    }
+    // Group by chatId.
+    const byChat = new Map<string, number[]>();
+    for (const key of starredSet) {
+      const idx = key.indexOf(':');
+      if (idx < 0) continue;
+      const chatId = key.slice(0, idx);
+      const turnIdx = Number.parseInt(key.slice(idx + 1), 10);
+      if (!Number.isFinite(turnIdx)) continue;
+      const list = byChat.get(chatId) ?? [];
+      list.push(turnIdx);
+      byChat.set(chatId, list);
+    }
+    const sessions = useChatSessions.getState().sessions;
+    const titleFor = (id: string): string =>
+      sessions.find((s) => s.id === id)?.title ?? id.slice(0, 8);
+
+    const lines: string[] = [`Starred responses across ${byChat.size} chat${byChat.size === 1 ? '' : 's'}:`, ''];
+    for (const [chatId, indices] of byChat) {
+      const sorted = indices.sort((a, b) => a - b);
+      lines.push(`- **${titleFor(chatId)}** \`${chatId.slice(0, 8)}\` — turn${sorted.length === 1 ? '' : 's'} ${sorted.join(', ')}`);
+    }
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } }));
+    toast('info', `${starredSet.size} starred across ${byChat.size} chat${byChat.size === 1 ? '' : 's'}`);
+  }
+};
+
 // /starred — list every starred (bookmarked) assistant response from
 // the active chat, with a 240-char preview. Pairs with the star icon
 // on assistant bubble hover.
@@ -3173,6 +3215,7 @@ export const slashCommands: SlashCommand[] = [
   installPluginCommand,
   scopeCommand,
   starredCommand,
+  allStarredCommand,
   estimateCommand,
   sparkCommand,
   profileCommand,
