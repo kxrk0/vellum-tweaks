@@ -2819,6 +2819,52 @@ const changelogCommand: SlashCommand = {
   }
 };
 
+// /touched <since> — list every file touched in commits since the given
+// time window. `since` is forwarded to `git log --since`; default "2 days
+// ago". Useful for "what did we change this sprint?" reviews.
+const touchedCommand: SlashCommand = {
+  id: 'touched',
+  label: '/touched',
+  description: 'List files touched in recent commits (usage: /touched [since])',
+  args: [{ name: 'since', description: 'git --since window, e.g. "2 days ago"', required: false }],
+  visible: true,
+  aliases: ['files-changed'],
+  async handler({ rawArgs, clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    const since = rawArgs.trim() || '2 days ago';
+    // Conservative subset on the since string — letters, digits, spaces,
+    // hyphens, periods. Rejects backticks / shell metachars.
+    if (!/^[A-Za-z0-9 ._-]+$/.test(since)) {
+      toast('error', `Unsafe --since value: "${since}"`);
+      return;
+    }
+    let result;
+    try {
+      result = await window.api.terminal.run(
+        `git log --name-only --no-color --pretty=format: --since="${since}"`,
+        root
+      );
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim();
+    if (!output || result.code !== 0) {
+      toast('info', `No commits since "${since}".`);
+      return;
+    }
+    const unique = [...new Set(output.split('\n').map((s) => s.trim()).filter(Boolean))].sort();
+    const lines = [`Files touched since "${since}" (${unique.length}):`, '', ...unique.map((p) => `- \`${p}\``)];
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } }));
+    toast('info', `Listed ${unique.length} files.`);
+  }
+};
+
 // /git-log — recent commits via terminal.run, dropped as a markdown list.
 const gitLogCommand: SlashCommand = {
   id: 'git-log',
@@ -3316,6 +3362,7 @@ export const slashCommands: SlashCommand[] = [
   typesCommand,
   gitLogCommand,
   changelogCommand,
+  touchedCommand,
   gitStatusCommand,
   gitStashCommand,
   cloneChatCommand,
