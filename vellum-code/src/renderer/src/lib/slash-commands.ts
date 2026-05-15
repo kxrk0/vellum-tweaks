@@ -3404,6 +3404,41 @@ const exportJsonCommand: SlashCommand = {
   }
 };
 
+// /snippets-list — list every editor snippet (user + workspace scope) as
+// a markdown table. Useful audit when triaging "why isn't my snippet
+// firing?" or for sharing the registered set.
+const snippetsListCommand: SlashCommand = {
+  id: 'snippets-list',
+  label: '/snippets-list',
+  description: 'List every registered Monaco snippet (user + workspace)',
+  visible: true,
+  aliases: ['snippets'],
+  async handler({ clearDraft }) {
+    let entries;
+    try {
+      entries = await window.api.snippets.list();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!entries || entries.length === 0) {
+      toast('info', 'No snippets registered.');
+      return;
+    }
+    const sorted = [...entries].sort((a, b) => a.prefix.localeCompare(b.prefix));
+    const lines = [
+      `Snippets (${sorted.length}):`,
+      '',
+      ...sorted.map((s) =>
+        `- \`${s.prefix}\` — ${s.description || '(no description)'} *(${s.source}${s.scope ? `, scope: ${s.scope.join(',')}` : ''})*`
+      ),
+    ];
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } }));
+    toast('info', `Listed ${sorted.length} snippet${sorted.length === 1 ? '' : 's'}.`);
+  }
+};
+
 // /skills — drops a markdown list of every loaded skill into the chat input.
 const skillsCommand: SlashCommand = {
   id: 'skills',
@@ -3473,6 +3508,7 @@ export const slashCommands: SlashCommand[] = [
   usageCommand,
   spendSetCommand,
   skillsCommand,
+  snippetsListCommand,
   forgetCommand,
   exportJsonCommand,
   clearArchivedCommand,
