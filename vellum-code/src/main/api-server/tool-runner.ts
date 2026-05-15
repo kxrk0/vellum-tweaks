@@ -30,6 +30,7 @@ const HTTP_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   'list_recent_chats',
   'get_session_info',
   'list_capabilities',
+  'get_workspace_tree',
   'read_recent_logs',
   'git_status',
   'git_log',
