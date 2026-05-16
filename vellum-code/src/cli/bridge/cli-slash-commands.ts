@@ -315,6 +315,125 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'draft',
+    description: 'Compose a multi-line message in $EDITOR, submit on save',
+    tags: ['core'],
+    async run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const editor = process.env['EDITOR'] ?? (process.platform === 'win32' ? 'notepad' : 'nano');
+      const tmp = path.join(os.tmpdir(), `vellum-draft-${Date.now()}.md`);
+      try {
+        fs.writeFileSync(tmp, '<!-- Write your message below; save + exit to send. -->\n\n', 'utf8');
+        const r = spawnSync(editor, [tmp], { stdio: 'inherit' });
+        if (r.status !== 0) return ctx.notice('(editor exited non-zero — nothing sent)', 'yellow');
+        const body = fs.readFileSync(tmp, 'utf8')
+          .split('\n')
+          .filter((l) => !l.startsWith('<!--'))
+          .join('\n')
+          .trim();
+        if (!body) return ctx.notice('(empty draft — nothing sent)', 'yellow');
+        await ctx.bridge.submit(body);
+      } catch (err) {
+        ctx.notice(`/draft failed: ${(err as Error).message}`, 'red');
+      } finally {
+        try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
+      }
+    },
+  },
+  {
+    id: 'memory-import',
+    description: 'Import a markdown file as a memory entry',
+    usage: '<path>',
+    tags: ['plugins'],
+    async run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const file = args.trim();
+      if (!file) return ctx.notice('Usage: /memory-import <path>', 'yellow');
+      try {
+        const abs = path.resolve(ctx.workspace, file);
+        const body = fs.readFileSync(abs, 'utf8');
+        const name = path.basename(file, path.extname(file));
+        const id = await ctx.bridge.saveMemory(body, { name });
+        ctx.notice(`imported ${file} as memory ${id}`, 'white');
+      } catch (err) {
+        ctx.notice(`/memory-import failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'shell',
+    description: 'Run a shell command in the workspace (5s timeout)',
+    usage: '<cmd>',
+    tags: ['workspace'],
+    run(args, ctx) {
+      const cmd = args.trim();
+      if (!cmd) return ctx.notice('Usage: /shell <command>', 'yellow');
+      try {
+        const out = execSync(cmd, {
+          cwd: ctx.workspace,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          encoding: 'utf8',
+          timeout: 5_000,
+        });
+        ctx.notice(out.trim() || '(no output)');
+      } catch (err) {
+        const e = err as { stdout?: Buffer; stderr?: Buffer; status?: number };
+        const out = String(e.stdout || '') + String(e.stderr || '');
+        ctx.notice(`(exit ${e.status ?? 1})\n${out.trim()}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'search-tools',
+    description: 'Fuzzy-match tool descriptions',
+    usage: '<query>',
+    tags: ['system'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const query = args.trim().toLowerCase();
+      if (!query) return ctx.notice('Usage: /search-tools <query>', 'yellow');
+      const hits = ctx.bridge.listTools().filter((t) =>
+        t.name.toLowerCase().includes(query) ||
+        t.description.toLowerCase().includes(query)
+      );
+      if (hits.length === 0) return ctx.notice(`(no tools match "${query}")`, 'yellow');
+      ctx.notice(hits.slice(0, 12).map((t) => `  ${t.name.padEnd(28)} ${t.description}`));
+    },
+  },
+  {
+    id: 'sessions-archive-old',
+    description: 'Archive chats older than N days (default 30)',
+    usage: '[days]',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const days = Math.max(1, parseInt(args.trim(), 10) || 30);
+      const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+      const all = ctx.bridge.listSessions(200);
+      let archived = 0;
+      for (const s of all) {
+        if (s.updated < cutoff && !s.archived) {
+          if (ctx.bridge.archiveChat(s.id)) archived++;
+        }
+      }
+      ctx.notice(`archived ${archived} session(s) older than ${days}d`, 'yellow');
+    },
+  },
+  {
+    id: 'clear-history',
+    description: 'Wipe the local prompt history.json (irreversible)',
+    tags: ['system'],
+    run(_a, ctx) {
+      const file = path.join(os.homedir(), '.vellum', 'cli', 'history.json');
+      try {
+        fs.unlinkSync(file);
+        ctx.notice('prompt history wiped', 'yellow');
+      } catch {
+        ctx.notice('(nothing to clear)', 'gray');
+      }
+    },
+  },
+  {
     id: 'shortcut-help',
     description: 'Print non-slash keyboard shortcuts for the REPL',
     tags: ['core'],
