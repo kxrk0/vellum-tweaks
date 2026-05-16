@@ -128,6 +128,27 @@ export const cliSlashCommands: CliSlash[] = [
       ctx.notice('Abort requested.', 'yellow');
     },
   },
+  {
+    id: 'compact',
+    description: 'Summarise the middle of the history to free context',
+    tags: ['core'],
+    async run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      try {
+        ctx.notice('compacting…', 'gray');
+        const r = await ctx.bridge.compact();
+        ctx.notice([
+          `compact done in ${r.durationMs}ms`,
+          `  before  ~${r.beforeTokens} tok`,
+          `  after   ~${r.afterTokens} tok`,
+          `  saved   ~${Math.max(0, r.beforeTokens - r.afterTokens)} tok`,
+          `  kept    ${r.preservedTurns} recent turns`,
+        ], 'white');
+      } catch (err) {
+        ctx.notice(`/compact failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
 
   // ────────────────────────── Mode / Provider / Model ──────────
   {

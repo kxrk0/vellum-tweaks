@@ -63,6 +63,14 @@ export interface ContextStats {
   estTokens: number;
 }
 
+export interface CompactSummary {
+  beforeTokens: number;
+  afterTokens: number;
+  preservedTurns: number;
+  durationMs: number;
+  summary: string;
+}
+
 export interface AgentBridge {
   workspace: string;
   /** Snapshot of the active provider id. Updated by setProvider(). */
@@ -82,6 +90,8 @@ export interface AgentBridge {
   getHistory(): readonly Message[];
   reset(): Promise<void>;
   shutdown(): void;
+  /** Manual compaction trigger — summarises the middle history block. */
+  compact(): Promise<CompactSummary>;
 
   // Runtime switching ----------------------------------------------
   setProvider(id: ProviderId): Promise<void>;
@@ -224,14 +234,21 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     chatId = null;
   }
 
-  const agentDeps = {
+  // A no-op BrowserWindow stub for subsystems (Compactor, MCP) that
+  // still call `webContents.send` for IPC broadcasts.
+  const stubWindow = {
+    isDestroyed: () => false,
+    webContents: { send: () => {} },
+  } as unknown;
+
+  const agentDeps: Record<string, unknown> = {
     provider,
     apiKey,
     model,
     mode,
     tools,
     workspace,
-    mainWindow: null,
+    mainWindow: stubWindow,
     diffQueue,
     terminal,
     chatPersistence: persistence ?? undefined,
@@ -259,6 +276,42 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     } catch {
       /* fresh session */
     }
+  }
+
+  // ── Compactor — auto-compact at 75% fill + manual /compact slash ─
+  // Wire after the agent so the compactor can read its history; share
+  // a closure over the mutable provider/model/apiKey refs so a
+  // mid-session switch picks up automatically.
+  type CompactorLike = {
+    compact: (req: { reason: string }) => Promise<{
+      beforeTokens: number;
+      afterTokens: number;
+      preservedTurns: number;
+      durationMs: number;
+      summary: string;
+    }>;
+    isCompacting: () => boolean;
+  };
+  let compactor: CompactorLike | null = null;
+  try {
+    const compactorMod = await import(urlForSrc('agent/compactor.ts'));
+    const CompactorClass = compactorMod.Compactor as new (deps: unknown) => CompactorLike;
+    compactor = new CompactorClass({
+      agent,
+      summariser: async () => {
+        const p = providerRegistry.getProvider(providerId);
+        if (!p || !apiKey) return null;
+        return { provider: p, model, apiKey };
+      },
+      mainWindow: stubWindow,
+      mode: () => modesMod.getMode(modeId),
+      workspace,
+    });
+    agentDeps['compactor'] = compactor;
+    // Refresh deps so auto-compact path on the agent picks it up too.
+    agent.updateDeps({ compactor });
+  } catch {
+    compactor = null;
   }
 
   // ── Config-change subscription bus ───────────────────────────────
@@ -295,6 +348,20 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     abort: () => agent.abort(),
     on: (fn) => agent.on(fn),
     getHistory: () => agent.getHistory(),
+
+    compact: async () => {
+      if (!compactor) {
+        throw new Error('Compactor unavailable (failed to load at boot).');
+      }
+      const r = await compactor.compact({ reason: 'manual' });
+      return {
+        beforeTokens: r.beforeTokens,
+        afterTokens: r.afterTokens,
+        preservedTurns: r.preservedTurns,
+        durationMs: r.durationMs,
+        summary: r.summary,
+      };
+    },
 
     reset: async () => {
       agent.reset();
