@@ -1180,6 +1180,44 @@ const agentsCommand: SlashCommand = {
   }
 };
 
+// /agents-kill <id-prefix> — abort a running subagent by id-prefix.
+// Pairs with /agents (list).
+const agentsKillCommand: SlashCommand = {
+  id: 'agents-kill',
+  label: '/agents-kill',
+  description: 'Abort a running subagent by id-prefix',
+  args: [{ name: 'id', description: 'Subagent id (or prefix)', required: true }],
+  visible: true,
+  aliases: ['kill-agent'],
+  async handler({ rawArgs, clearDraft }) {
+    const prefix = rawArgs.trim().toLowerCase();
+    if (!prefix) {
+      toast('error', 'Usage: /agents-kill <id-prefix>');
+      return;
+    }
+    let agents;
+    try {
+      agents = await window.api.subagents.list();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const target = agents.find((a) => a.id.toLowerCase().startsWith(prefix));
+    if (!target) {
+      toast('error', `No subagent matches "${prefix}"`);
+      return;
+    }
+    try {
+      await window.api.subagents.abort(target.id);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    clearDraft();
+    toast('success', `Aborted ${target.id.slice(0, 8)} (${target.agentType})`);
+  }
+};
+
 // /save-memory <body> — quick-save a project-scope memory entry from an
 // arbitrary body text. id + name + description are derived automatically.
 const saveMemoryCommand: SlashCommand = {
@@ -3678,6 +3716,7 @@ export const slashCommands: SlashCommand[] = [
   abortCommand,
   cwdCommand,
   agentsCommand,
+  agentsKillCommand,
   saveMemoryCommand
 ];
 
