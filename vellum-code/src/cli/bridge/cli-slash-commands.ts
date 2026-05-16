@@ -1548,6 +1548,33 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'diff-stat',
+    description: 'Show +/- line counts per changed file (git diff --stat)',
+    tags: ['git'],
+    run(_a, ctx) {
+      const out = runGit('diff --stat HEAD', ctx.workspace);
+      ctx.notice(out || '(no changes vs HEAD)');
+    },
+  },
+  {
+    id: 'unstar',
+    description: 'Remove a star by 1-based index from /stars',
+    usage: '<n>',
+    tags: ['session'],
+    run(args, ctx) {
+      const n = parseInt(args.trim(), 10);
+      if (!n || n < 1) return ctx.notice('Usage: /unstar <n>', 'yellow');
+      const list = readStars();
+      // Same display order as /stars (last 20 reversed).
+      const recent = list.slice(-20).reverse();
+      const target = recent[n - 1];
+      if (!target) return ctx.notice(`(no star at position ${n})`, 'yellow');
+      const next = list.filter((s) => s.ts !== target.ts);
+      writeStars(next);
+      ctx.notice(`unstarred (${next.length} remain)`, 'yellow');
+    },
+  },
+  {
     id: 'diff-file',
     description: 'Show the diff of a single file (relative to HEAD)',
     usage: '<file>',
