@@ -49,6 +49,21 @@ function relativeTime(ts: number): string {
   return `${d}d ago`;
 }
 
+function detectAgentDocs(cwd: string): string {
+  // Quick scan for CLAUDE.md / AGENTS.md in workspace root — the
+  // welcome card can hint that the agent will pick them up.
+  const detected: string[] = [];
+  for (const name of ['CLAUDE.md', 'AGENTS.md']) {
+    try {
+      const stat = fs.statSync(path.join(cwd, name));
+      if (stat.isFile()) detected.push(`${name} (${Math.round(stat.size / 1024)}KB)`);
+    } catch {
+      /* missing */
+    }
+  }
+  return detected.length ? `loaded: ${detected.join(' + ')}` : '';
+}
+
 function recentCommits(cwd: string): string[] | undefined {
   try {
     const out = execSync('git log --pretty=format:%s -n 3', {
@@ -124,7 +139,10 @@ export async function runChat(opts: ChatOptions): Promise<void> {
     loadMcpHeadless(opts.workspace),
     loadPluginsHeadless(),
   ]);
-  const subsystems = formatSubsystems(mcp, plugins);
+  // Append CLAUDE.md / AGENTS.md detection to the subsystems blurb.
+  const agentDocs = detectAgentDocs(opts.workspace);
+  const subsystemsBase = formatSubsystems(mcp, plugins);
+  const subsystems = [subsystemsBase, agentDocs].filter(Boolean).join('  ·  ') || undefined;
 
   // ── Bridge factory — used by the SetupWizard on completion ──
   const bridgeFactory = (cfg: ChatOptions): Promise<AgentBridge> => createAgentBridge(cfg);
