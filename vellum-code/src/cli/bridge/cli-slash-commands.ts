@@ -480,6 +480,43 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
 
+  // ────────────────────────── Multitask ───────────────────────
+  {
+    id: 'agents',
+    description: 'List active subagent sessions (multitask mode)',
+    tags: ['plugins'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const sessions = ctx.bridge.listSubagents();
+      if (sessions.length === 0) return ctx.notice('(no active subagents)');
+      ctx.notice(
+        sessions.map((s) => {
+          const elapsed = Math.round((Date.now() - s.startedAt) / 1000);
+          const head = s.prompt.split('\n')[0]!.slice(0, 50);
+          return `  ${s.id.slice(0, 8)}  ${s.agentType}  ${s.status}  ${elapsed}s  ${head}`;
+        })
+      );
+    },
+  },
+  {
+    id: 'agents-kill',
+    description: 'Abort a subagent by id-prefix (no arg = abort all)',
+    usage: '[id-prefix]',
+    tags: ['plugins'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const partial = args.trim();
+      if (!partial) {
+        ctx.bridge.abortSubagent();
+        return ctx.notice('aborted all subagents', 'yellow');
+      }
+      const target = ctx.bridge.listSubagents().find((s) => s.id.startsWith(partial));
+      if (!target) return ctx.notice(`no subagent matches "${partial}"`, 'yellow');
+      ctx.bridge.abortSubagent(target.id);
+      ctx.notice(`aborted ${target.id.slice(0, 8)}`, 'yellow');
+    },
+  },
+
   // ────────────────────────── Plugins ─────────────────────────
   {
     id: 'plugins',

@@ -92,6 +92,17 @@ export interface AgentBridge {
   shutdown(): void;
   /** Manual compaction trigger — summarises the middle history block. */
   compact(): Promise<CompactSummary>;
+  /** List active subagent sessions (multitask mode only). */
+  listSubagents(): Array<{
+    id: string;
+    agentType: string;
+    prompt: string;
+    status: string;
+    startedAt: number;
+    model: string;
+  }>;
+  /** Abort a single subagent by id; abort-all when id is omitted. */
+  abortSubagent(id?: string): void;
 
   // Runtime switching ----------------------------------------------
   setProvider(id: ProviderId): Promise<void>;
@@ -278,6 +289,52 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     }
   }
 
+  // ── SubagentManager — multitask-mode parallel child agents ────────
+  type SubagentManagerLike = {
+    dispatch(type: string, prompt: string, modelOverride?: string): Promise<string>;
+    list(): Array<{
+      id: string;
+      agentType: string;
+      prompt: string;
+      status: string;
+      startedAt: number;
+      model: string;
+    }>;
+    abort(id: string): void;
+    abortAll(): void;
+  };
+  let subagentManager: SubagentManagerLike | null = null;
+  try {
+    const subMod = await import(urlForSrc('agent/subagent-manager.ts'));
+    const SubagentManagerClass = subMod.SubagentManager as new (
+      factory: () => unknown,
+      mainWindow: unknown
+    ) => SubagentManagerLike;
+    // Factory rebuilds AgentDeps each call so a /provider switch
+    // mid-session is reflected in child agents too.
+    subagentManager = new SubagentManagerClass(() => {
+      const p = providerRegistry.getProvider(providerId);
+      const m = modesMod.getMode(modeId);
+      return {
+        provider: p,
+        apiKey,
+        model,
+        mode: m,
+        tools: filterCliTools(toolsMod.toolsForMode(m)),
+        workspace,
+        mainWindow: stubWindow,
+        diffQueue,
+        terminal,
+        chatPersistence: persistence ?? undefined,
+        currentChatId: chatId ?? undefined,
+      };
+    }, stubWindow);
+    agentDeps['subagentManager'] = subagentManager;
+    agent.updateDeps({ subagentManager });
+  } catch {
+    subagentManager = null;
+  }
+
   // ── Compactor — auto-compact at 75% fill + manual /compact slash ─
   // Wire after the agent so the compactor can read its history; share
   // a closure over the mutable provider/model/apiKey refs so a
@@ -361,6 +418,13 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         durationMs: r.durationMs,
         summary: r.summary,
       };
+    },
+
+    listSubagents: () => subagentManager?.list() ?? [],
+    abortSubagent: (id) => {
+      if (!subagentManager) return;
+      if (id) subagentManager.abort(id);
+      else subagentManager.abortAll();
     },
 
     reset: async () => {
