@@ -4,14 +4,19 @@
  *   1. Re-execs with `--experimental-transform-types` if absent (Node ≥22 TS).
  *   2. Installs the electron-stub module loader hook so `electron`,
  *      `electron-log`, `@electron-toolkit/utils`, etc., resolve to no-op
- *      mocks before the main-process source is imported.
+ *      mocks before any main-process source is imported.
  *   3. Hands control to `src/cli/index.ts`'s `main()` router.
  *
  * The legacy `vellum --task <prompt> --provider X --model Y` shape is
  * preserved verbatim — `main()` detects the `--task` flag and routes
  * straight to the single-shot path, bypassing cac entirely.
  *
- * Requires Node 22+ for --experimental-transform-types support.
+ * UI components in `src/cli/repl/` are plain `.ts` modules that call
+ * `React.createElement` directly — sidestepping JSX so Node's
+ * `--experimental-transform-types` (which does NOT handle JSX) keeps
+ * working without an extra esbuild/tsx loader in the chain.
+ *
+ * Requires Node 22+ for `--experimental-transform-types` support.
  */
 
 if (!process.execArgv.includes('--experimental-transform-types')) {
@@ -27,13 +32,9 @@ if (!process.execArgv.includes('--experimental-transform-types')) {
 }
 
 async function bootstrap() {
-  // Install loader hook BEFORE importing any TS source — the hook stubs
-  // Electron-only modules and adds `.ts` extensions to relative imports.
   const stubMod = await import('../src/cli/stubs/electron-stub.mjs');
   await stubMod.installElectronStub();
 
-  // Dynamic-import the router (now resolvable via the loader hook's
-  // `.ts` extension rewriting).
   const cliMod = await import('../src/cli/index.ts');
   try {
     await cliMod.main();

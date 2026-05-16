@@ -1,0 +1,133 @@
+import { createElement as h, type ReactElement } from 'react';
+import { Box, Text } from 'ink';
+import os from 'node:os';
+import { MascotLogo } from './MascotLogo';
+import { preferredBorderStyle } from '../themes';
+
+interface WelcomeBoxProps {
+  version: string;
+  workspace: string;
+  provider?: string | undefined;
+  model?: string | undefined;
+  org?: string | undefined;
+  whatsNew?: string[] | undefined;
+}
+
+const TIPS = [
+  '/help              show all commands',
+  '@<file>            attach a workspace file',
+  '/scope <text>      sticky context for this chat',
+  'Ctrl+C twice       exit',
+];
+
+function shortenPath(p: string): string {
+  const home = os.homedir();
+  let display = p;
+  if (home && p.startsWith(home)) {
+    display = '~' + p.slice(home.length);
+  }
+  if (display.length > 48) {
+    display = '…' + display.slice(display.length - 47);
+  }
+  return display.replace(/\\/g, '/');
+}
+
+/**
+ * WelcomeBox — bordered two-column card shown above the prompt on a
+ * fresh launch. Matches the Claude Code reference layout (rounded
+ * border, brand identity on the left, getting-started hints + recent
+ * release notes on the right) but uses the Vellum charcoal+white
+ * palette instead of Claude Code's orange.
+ */
+export function WelcomeBox(props: WelcomeBoxProps): ReactElement {
+  const userLabel = os.userInfo().username || 'human';
+  const providerLine =
+    props.provider && props.model ? `${props.provider} · ${props.model}` : '(no model configured)';
+  const orgLine = props.org ?? 'Vellum Free';
+  const whatsNew =
+    props.whatsNew && props.whatsNew.length > 0 ? props.whatsNew : ['(fresh install)'];
+
+  const leftColumn = h(
+    Box,
+    { flexDirection: 'column', width: 32, marginRight: 3 },
+    h(MascotLogo, null),
+    h(
+      Box,
+      { marginTop: 1, flexDirection: 'column' },
+      h(Text, { color: 'white', bold: true }, `Welcome back, ${userLabel}!`),
+      h(
+        Text,
+        { color: 'gray' },
+        `Vellum Code v${props.version} `,
+        h(Text, { dimColor: true }, '(1M context)')
+      ),
+      h(
+        Box,
+        { marginTop: 1, flexDirection: 'column' },
+        h(
+          Text,
+          { color: 'gray' },
+          h(Text, { dimColor: true }, 'model '),
+          providerLine
+        ),
+        h(
+          Text,
+          { color: 'gray' },
+          h(Text, { dimColor: true }, 'plan  '),
+          orgLine
+        ),
+        h(
+          Text,
+          { color: 'gray' },
+          h(Text, { dimColor: true }, 'cwd   '),
+          shortenPath(props.workspace)
+        )
+      )
+    )
+  );
+
+  const rightColumn = h(
+    Box,
+    { flexDirection: 'column', flexGrow: 1 },
+    h(Text, { color: 'white', bold: true }, 'Tips for getting started'),
+    ...TIPS.map((tip) =>
+      h(
+        Text,
+        { key: tip, color: 'gray' },
+        '  ',
+        h(Text, { dimColor: true }, '·'),
+        ' ',
+        tip
+      )
+    ),
+    h(
+      Box,
+      { marginTop: 1, flexDirection: 'column' },
+      h(Text, { color: 'white', bold: true }, "What's new"),
+      ...whatsNew.map((line, i) =>
+        h(
+          Text,
+          { key: i, color: 'gray' },
+          '  ',
+          h(Text, { dimColor: true }, '·'),
+          ' ',
+          line
+        )
+      )
+    )
+  );
+
+  return h(
+    Box,
+    {
+      borderStyle: preferredBorderStyle(),
+      borderColor: 'gray',
+      paddingX: 2,
+      paddingY: 1,
+      flexDirection: 'row',
+      width: 84,
+    },
+    leftColumn,
+    rightColumn
+  );
+}
