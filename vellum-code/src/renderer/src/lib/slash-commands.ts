@@ -2791,9 +2791,9 @@ const findCommand: SlashCommand = {
       sessions.find((s) => s.id === chatId)?.title ?? chatId.slice(0, 8);
     const stripMark = (s: string): string => s.replace(/<\/?mark>/g, '');
     const bullets = hits
-      .map((h) => `- **${titleFor(h.chatId)}** — ${stripMark(h.snippet).trim()}`)
+      .map((h) => `- **${titleFor(h.chatId)}** \`${h.chatId.slice(0, 8)}\` — ${stripMark(h.snippet).trim()}`)
       .join('\n');
-    const text = `Chat search results for \`${query}\` (${hits.length}):\n\n${bullets}`;
+    const text = `Chat search results for \`${query}\` (${hits.length}):\n\n${bullets}\n\n_Use \`/jump <id-prefix>\` to switch to one._`;
     clearDraft();
     window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
     toast('success', `Found ${hits.length} match${hits.length === 1 ? '' : 'es'}`);
