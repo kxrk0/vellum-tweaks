@@ -177,6 +177,78 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'env',
+    description: 'Print vellum-related env vars (keys masked)',
+    tags: ['system'],
+    run(_a, ctx) {
+      const interesting = [
+        'NODE_ENV',
+        'EDITOR',
+        'NO_COLOR',
+        'TERM',
+        'WT_SESSION',
+        'ANTHROPIC_API_KEY',
+        'OPENAI_API_KEY',
+        'GEMINI_API_KEY',
+        'OPENROUTER_API_KEY',
+        'GROQ_API_KEY',
+        'DEEPSEEK_API_KEY',
+        'HTTP_PROXY',
+        'HTTPS_PROXY',
+      ];
+      const lines = interesting.map((name) => {
+        const v = process.env[name];
+        if (!v) return `  ${name.padEnd(22)} (unset)`;
+        const masked = name.endsWith('_API_KEY') ? maskKey(v) : v;
+        return `  ${name.padEnd(22)} ${masked}`;
+      });
+      ctx.notice(lines);
+    },
+  },
+  {
+    id: 'welcome',
+    description: 'Re-render the welcome card in the timeline',
+    tags: ['core'],
+    run(_a, ctx) {
+      ctx.notice([
+        'Vellum Code CLI',
+        '  /help            list all commands',
+        '  /provider        pick provider + key',
+        '  /model           pick model',
+        '  /clipboard       attach clipboard',
+        '  /draft           multi-line via $EDITOR',
+        '  /shortcut-help   keyboard reference',
+        '  Ctrl+C twice     exit',
+      ]);
+    },
+  },
+  {
+    id: 'clear-all',
+    description: 'Wipe ALL CLI state (chats, secrets, prefs, stars, history) — irreversible',
+    usage: '[confirm]',
+    tags: ['system'],
+    run(args, ctx) {
+      if (args.trim() !== 'confirm') {
+        return ctx.notice(
+          [
+            '⚠ This deletes ~/.vellum/cli/* (chats, secrets, prefs, stars, history, plugins).',
+            '  Type `/clear-all confirm` to proceed.',
+          ],
+          'red'
+        );
+      }
+      try {
+        const home = path.join(os.homedir(), '.vellum', 'cli');
+        for (const entry of ['vellum.db', 'secrets.json', 'prefs.json', 'stars.json', 'history.json', 'last-session.json', 'llm-audit.jsonl']) {
+          try { fs.unlinkSync(path.join(home, entry)); } catch { /* missing is fine */ }
+        }
+        ctx.notice('CLI state wiped. Restart `vellum` to reconfigure.', 'yellow');
+      } catch (err) {
+        ctx.notice(`/clear-all failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
     id: 'about',
     description: 'Print version, runtime, and CLI feature surface count',
     tags: ['core'],
