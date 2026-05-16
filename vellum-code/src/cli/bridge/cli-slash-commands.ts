@@ -1,21 +1,18 @@
 /**
- * cli-slash-commands — registry of the TUI-friendly subset of the
- * renderer's slash commands. Each entry is a self-contained handler;
- * the dispatcher matches by id and forwards the remainder of the
- * input as the `args` string.
+ * cli-slash-commands — TUI-friendly subset of the renderer's slash
+ * registry. Editor-coupled slashes (`/show`, `/tabs`, `/init-agents`)
+ * are intentionally absent.
  *
- * Editor-coupled slashes (`/show`, `/tabs`, `/init-agents`, etc.)
- * are intentionally absent — they have no terminal surface.
- *
- * The handler returns lines that the App pushes into the Static
- * timeline as `notice` rows (kind: 'notice'). Long output should
- * cap itself; the App doesn't paginate.
+ * Each handler uses `ctx.notice([...lines])` to push output as a
+ * notice row in the Static timeline. Long output should self-cap;
+ * the App doesn't paginate.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import type { AgentBridge } from './agent-bridge';
+import type { ModeId, ProviderId } from '../types';
 
 export interface SlashContext {
   bridge: AgentBridge | undefined;
@@ -24,21 +21,18 @@ export interface SlashContext {
   clear(): void;
   /** Push lines into the timeline. `color` defaults to gray. */
   notice(lines: string[] | string, color?: string): void;
-  /** Append a divider + heading row. */
   heading(text: string): void;
 }
 
 export interface CliSlash {
   id: string;
-  /** Short description shown in /help. */
   description: string;
-  /** Optional usage suffix (`<query>`, etc.). */
   usage?: string;
-  /** Tags for grouping in /help. */
   tags?: string[];
-  /** Sync or async handler — returns nothing; uses ctx.notice() for output. */
   run(args: string, ctx: SlashContext): Promise<void> | void;
 }
+
+// ── Helpers ────────────────────────────────────────────────────────
 
 function runGit(args: string, cwd: string): string {
   try {
@@ -54,13 +48,48 @@ function runGit(args: string, cwd: string): string {
   }
 }
 
+function runNpmScript(script: string, cwd: string, timeoutMs = 120_000): string {
+  try {
+    return execSync(`npm run ${script}`, {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'utf8',
+      timeout: timeoutMs,
+    }).trim();
+  } catch (err) {
+    const e = err as { stderr?: Buffer; stdout?: Buffer; status?: number };
+    const out = String(e.stdout || '') + String(e.stderr || '');
+    return `(exit ${e.status ?? 1})\n${out}`.trim();
+  }
+}
+
 function tail(s: string, max: number): string {
   if (s.length <= max) return s;
   return '…' + s.slice(-max + 1);
 }
 
+const PROVIDER_IDS: ProviderId[] = [
+  'anthropic',
+  'openai',
+  'google',
+  'openrouter',
+  'groq',
+  'deepseek',
+  'ollama',
+];
+
+const MODE_IDS: ModeId[] = [
+  'ask',
+  'plan',
+  'agent',
+  'agent-yolo',
+  'multitask',
+];
+
+// ── Registry ───────────────────────────────────────────────────────
+
 export const cliSlashCommands: CliSlash[] = [
-  // ── Core ────────────────────────────────────────────────────────
+  // ────────────────────────── Core ────────────────────────────
   {
     id: 'help',
     description: 'List available slash commands',
@@ -72,7 +101,7 @@ export const cliSlashCommands: CliSlash[] = [
         (groups[g] ??= []).push(c);
       }
       const lines: string[] = [];
-      const order = ['core', 'session', 'workspace', 'git', 'metrics', 'system', 'misc'];
+      const order = ['core', 'mode', 'session', 'workspace', 'git', 'build', 'metrics', 'plugins', 'system', 'misc'];
       for (const g of order) {
         const entries = groups[g];
         if (!entries) continue;
@@ -85,58 +114,182 @@ export const cliSlashCommands: CliSlash[] = [
       ctx.notice(lines);
     },
   },
-  {
-    id: 'exit',
-    description: 'Exit the REPL',
-    tags: ['core'],
-    run(_args, ctx) {
-      ctx.exit();
-    },
-  },
-  {
-    id: 'quit',
-    description: 'Alias for /exit',
-    tags: ['core'],
-    run(_args, ctx) {
-      ctx.exit();
-    },
-  },
-  {
-    id: 'clear',
-    description: 'Reset chat history + clear the screen',
-    tags: ['core'],
-    run(_args, ctx) {
-      ctx.clear();
-    },
-  },
-  {
-    id: 'reset',
-    description: 'Alias for /clear',
-    tags: ['core'],
-    run(_args, ctx) {
-      ctx.clear();
-    },
-  },
+  { id: 'exit', description: 'Exit the REPL', tags: ['core'], run(_a, c) { c.exit(); } },
+  { id: 'quit', description: 'Alias for /exit', tags: ['core'], run(_a, c) { c.exit(); } },
+  { id: 'clear', description: 'Reset chat history + clear the screen', tags: ['core'], run(_a, c) { c.clear(); } },
+  { id: 'reset', description: 'Alias for /clear', tags: ['core'], run(_a, c) { c.clear(); } },
   {
     id: 'abort',
     description: 'Abort the current turn',
     tags: ['core'],
-    run(_args, ctx) {
-      if (!ctx.bridge) {
-        ctx.notice('No active agent.', 'yellow');
-        return;
-      }
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
       ctx.bridge.abort();
       ctx.notice('Abort requested.', 'yellow');
     },
   },
 
-  // ── Workspace ──────────────────────────────────────────────────
+  // ────────────────────────── Mode / Provider / Model ──────────
+  {
+    id: 'provider',
+    description: 'Show current provider, or switch with an argument',
+    usage: '[id]',
+    tags: ['mode'],
+    async run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const next = args.trim();
+      if (!next) {
+        return ctx.notice([
+          `current: ${ctx.bridge.provider}`,
+          `valid:   ${PROVIDER_IDS.join(' · ')}`,
+        ]);
+      }
+      try {
+        await ctx.bridge.setProvider(next as ProviderId);
+        ctx.notice(`provider → ${ctx.bridge.provider}`, 'white');
+      } catch (err) {
+        ctx.notice((err as Error).message, 'red');
+      }
+    },
+  },
+  {
+    id: 'model',
+    description: 'Show current model, or switch with an argument',
+    usage: '[id]',
+    tags: ['mode'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const next = args.trim();
+      if (!next) {
+        return ctx.notice(`${ctx.bridge.provider} · ${ctx.bridge.model}`);
+      }
+      try {
+        ctx.bridge.setModel(next);
+        ctx.notice(`model → ${ctx.bridge.model}`, 'white');
+      } catch (err) {
+        ctx.notice((err as Error).message, 'red');
+      }
+    },
+  },
+  {
+    id: 'mode',
+    description: 'Show current mode, or switch with an argument',
+    usage: '[name]',
+    tags: ['mode'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const next = args.trim();
+      if (!next) {
+        return ctx.notice([
+          `current: ${ctx.bridge.modeId}`,
+          `valid:   ${MODE_IDS.join(' · ')}`,
+        ]);
+      }
+      try {
+        ctx.bridge.setMode(next as ModeId);
+        ctx.notice(`mode → ${ctx.bridge.modeId}`, 'white');
+      } catch (err) {
+        ctx.notice((err as Error).message, 'red');
+      }
+    },
+  },
+  {
+    id: 'ask',
+    description: 'Switch to ask mode (read-only, every write asks)',
+    tags: ['mode'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      ctx.bridge.setMode('ask');
+      ctx.notice(`mode → ${ctx.bridge.modeId}`, 'white');
+    },
+  },
+  {
+    id: 'agent',
+    description: 'Switch to agent mode (default; writes diff-approved)',
+    tags: ['mode'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      ctx.bridge.setMode('agent');
+      ctx.notice(`mode → ${ctx.bridge.modeId}`, 'white');
+    },
+  },
+  {
+    id: 'yolo',
+    description: 'Switch to agent-yolo mode (auto-apply writes)',
+    tags: ['mode'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      ctx.bridge.setMode('agent-yolo');
+      ctx.notice(`mode → ${ctx.bridge.modeId}`, 'red');
+    },
+  },
+  {
+    id: 'plan',
+    description: 'Switch to plan mode (no writes, design discussion)',
+    tags: ['mode'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      ctx.bridge.setMode('plan');
+      ctx.notice(`mode → ${ctx.bridge.modeId}`, 'white');
+    },
+  },
+
+  // ────────────────────────── Session ──────────────────────────
+  {
+    id: 'sessions',
+    description: 'List recent chat sessions for this workspace',
+    tags: ['session'],
+    run(_args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const sessions = ctx.bridge.listSessions(20);
+      if (sessions.length === 0) {
+        return ctx.notice('(no saved sessions)');
+      }
+      const active = ctx.bridge.chatId;
+      const lines = sessions.map((s) => {
+        const tag = s.id === active ? '* ' : '  ';
+        const when = new Date(s.updated).toISOString().slice(0, 16).replace('T', ' ');
+        return `${tag}${s.id.slice(0, 8)}  ${when}  ${s.messageCount}msg  ${s.title}`;
+      });
+      ctx.notice(lines);
+    },
+  },
+  {
+    id: 'find',
+    description: 'Full-text search across chat history',
+    usage: '<query>',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const query = args.trim();
+      if (!query) return ctx.notice('Usage: /find <query>', 'yellow');
+      const hits = ctx.bridge.searchChats(query, 15);
+      if (hits.length === 0) return ctx.notice(`(no matches for "${query}")`);
+      ctx.notice(
+        hits.map((h) => `${h.chatId.slice(0, 8)}  ${h.snippet}`)
+      );
+    },
+  },
+  {
+    id: 'title',
+    description: 'Rename the current chat session',
+    usage: '<text>',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const text = args.trim();
+      if (!text) return ctx.notice('Usage: /title <text>', 'yellow');
+      if (ctx.bridge.updateTitle(text)) ctx.notice(`title → ${text.slice(0, 80)}`, 'white');
+      else ctx.notice('(persistence unavailable — title not saved)', 'yellow');
+    },
+  },
+
+  // ────────────────────────── Workspace ────────────────────────
   {
     id: 'cwd',
     description: 'Print the workspace root',
     tags: ['workspace'],
-    run(_args, ctx) {
+    run(_a, ctx) {
       ctx.notice(ctx.workspace);
     },
   },
@@ -144,7 +297,7 @@ export const cliSlashCommands: CliSlash[] = [
     id: 'tree',
     description: 'Print up to 40 tracked file paths under the workspace',
     tags: ['workspace'],
-    run(_args, ctx) {
+    run(_a, ctx) {
       const out = runGit('ls-files', ctx.workspace);
       const files = out.split('\n').filter(Boolean).slice(0, 40);
       ctx.notice(files.length ? files : ['(no tracked files)']);
@@ -157,16 +310,13 @@ export const cliSlashCommands: CliSlash[] = [
     tags: ['workspace'],
     run(args, ctx) {
       const text = args.trim().slice(0, 200);
-      if (!text) {
-        ctx.notice('Usage: /scope <text>', 'yellow');
-        return;
-      }
+      if (!text) return ctx.notice('Usage: /scope <text>', 'yellow');
       ctx.notice(`Scope set: ${text}`);
-      // Phase 5: persist into chat row + inject into system prompt.
+      // TODO: persist into chat row + inject into system prompt (Phase 8).
     },
   },
 
-  // ── Git ────────────────────────────────────────────────────────
+  // ────────────────────────── Git ──────────────────────────────
   {
     id: 'diff',
     description: 'Show unstaged + staged git diff (truncated)',
@@ -175,64 +325,69 @@ export const cliSlashCommands: CliSlash[] = [
     run(args, ctx) {
       const cmd = args.trim() ? `diff -- ${JSON.stringify(args.trim())}` : 'diff';
       const out = runGit(cmd, ctx.workspace);
-      const trimmed = tail(out, 4000);
-      ctx.notice(trimmed || '(no changes)');
+      ctx.notice(tail(out, 4000) || '(no changes)');
     },
   },
   {
     id: 'git',
-    description: 'Run an arbitrary git command (timed)',
+    description: 'Run an arbitrary git command (10s timeout)',
     usage: '<args>',
     tags: ['git'],
     run(args, ctx) {
-      if (!args.trim()) {
-        ctx.notice('Usage: /git <args>', 'yellow');
-        return;
-      }
-      const out = runGit(args, ctx.workspace);
-      ctx.notice(tail(out, 4000));
+      if (!args.trim()) return ctx.notice('Usage: /git <args>', 'yellow');
+      ctx.notice(tail(runGit(args, ctx.workspace), 4000));
     },
   },
   {
     id: 'git-log',
     description: 'Last 10 commits on the current branch',
     tags: ['git'],
-    run(_args, ctx) {
-      const out = runGit('log --oneline -n 10', ctx.workspace);
-      ctx.notice(out || '(no commits)');
+    run(_a, ctx) {
+      ctx.notice(runGit('log --oneline -n 10', ctx.workspace) || '(no commits)');
     },
   },
   {
     id: 'branches',
     description: 'List local branches',
     tags: ['git'],
-    run(_args, ctx) {
-      const out = runGit('branch --sort=-committerdate', ctx.workspace);
-      ctx.notice(out || '(no branches)');
+    run(_a, ctx) {
+      ctx.notice(runGit('branch --sort=-committerdate', ctx.workspace) || '(no branches)');
     },
   },
 
-  // ── Session ─────────────────────────────────────────────────────
+  // ────────────────────────── Build helpers ────────────────────
   {
-    id: 'mode',
-    description: 'Show current agent mode',
-    tags: ['session'],
-    run(_args, ctx) {
-      ctx.notice(ctx.bridge ? `mode: ${ctx.bridge.modeId}` : '(no agent)');
+    id: 'types',
+    description: 'Run npm run typecheck (long-running, blocks)',
+    tags: ['build'],
+    run(_a, ctx) {
+      ctx.notice('running typecheck…', 'gray');
+      const out = runNpmScript('typecheck', ctx.workspace);
+      ctx.notice(tail(out, 6000) || '(no output)');
     },
   },
   {
-    id: 'model',
-    description: 'Show current provider · model',
-    tags: ['session'],
-    run(_args, ctx) {
-      ctx.notice(
-        ctx.bridge ? `${ctx.bridge.provider} · ${ctx.bridge.model}` : '(no agent)'
-      );
+    id: 'lint',
+    description: 'Run npm run lint (long-running, blocks)',
+    tags: ['build'],
+    run(_a, ctx) {
+      ctx.notice('running lint…', 'gray');
+      const out = runNpmScript('lint', ctx.workspace);
+      ctx.notice(tail(out, 6000) || '(no output)');
+    },
+  },
+  {
+    id: 'test',
+    description: 'Run npm test (long-running, blocks)',
+    tags: ['build'],
+    run(_a, ctx) {
+      ctx.notice('running tests…', 'gray');
+      const out = runNpmScript('test', ctx.workspace, 300_000);
+      ctx.notice(tail(out, 6000) || '(no output)');
     },
   },
 
-  // ── Metrics ────────────────────────────────────────────────────
+  // ────────────────────────── Metrics ──────────────────────────
   {
     id: 'usage',
     description: 'Print the LLM audit log roll-up for today + this month',
@@ -245,51 +400,90 @@ export const cliSlashCommands: CliSlash[] = [
           'cli'
         );
         const audit = path.join(homeBase, 'llm-audit.jsonl');
-        if (!fs.existsSync(audit)) {
-          ctx.notice('(no usage recorded yet)');
-          return;
-        }
+        if (!fs.existsSync(audit)) return ctx.notice('(no usage recorded yet)');
         const raw = fs.readFileSync(audit, 'utf8').split('\n').filter(Boolean);
         const today = new Date();
         const todayKey = today.toISOString().slice(0, 10);
         const monthKey = today.toISOString().slice(0, 7);
-        let inDay = 0,
-          outDay = 0,
-          inMonth = 0,
-          outMonth = 0;
+        let inDay = 0, outDay = 0, inMonth = 0, outMonth = 0;
         for (const line of raw.slice(-10_000)) {
           try {
-            const entry = JSON.parse(line) as {
-              ts?: number;
-              in?: number;
-              out?: number;
-            };
+            const entry = JSON.parse(line) as { ts?: number; in?: number; out?: number };
             const ts = new Date(entry.ts ?? 0).toISOString();
-            if (ts.startsWith(todayKey)) {
-              inDay += entry.in ?? 0;
-              outDay += entry.out ?? 0;
-            }
-            if (ts.startsWith(monthKey)) {
-              inMonth += entry.in ?? 0;
-              outMonth += entry.out ?? 0;
-            }
-          } catch {
-            /* skip malformed line */
-          }
+            if (ts.startsWith(todayKey)) { inDay += entry.in ?? 0; outDay += entry.out ?? 0; }
+            if (ts.startsWith(monthKey)) { inMonth += entry.in ?? 0; outMonth += entry.out ?? 0; }
+          } catch { /* skip */ }
         }
-        const lines = [
+        ctx.notice([
           'Usage:',
           `  today  ${inDay} in / ${outDay} out`,
           `  month  ${inMonth} in / ${outMonth} out`,
-        ];
-        ctx.notice(lines);
+        ]);
       } catch (err) {
         ctx.notice(`/usage failed: ${(err as Error).message}`, 'red');
       }
     },
   },
+  {
+    id: 'context',
+    description: 'Show context-window stats (history length + token estimate)',
+    tags: ['metrics'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const s = ctx.bridge.contextStats();
+      ctx.notice([
+        `messages   ${s.historyLength}`,
+        `est tokens ~${s.estTokens}`,
+        `provider   ${ctx.bridge.provider}`,
+        `model      ${ctx.bridge.model}`,
+        `mode       ${ctx.bridge.modeId}`,
+      ]);
+    },
+  },
+  {
+    id: 'api-keys',
+    description: 'Show which provider env vars are set on this shell',
+    tags: ['metrics'],
+    run(_a, ctx) {
+      const envs: Array<[string, string]> = [
+        ['anthropic', 'ANTHROPIC_API_KEY'],
+        ['openai', 'OPENAI_API_KEY'],
+        ['google', 'GEMINI_API_KEY'],
+        ['openrouter', 'OPENROUTER_API_KEY'],
+        ['groq', 'GROQ_API_KEY'],
+        ['deepseek', 'DEEPSEEK_API_KEY'],
+      ];
+      ctx.notice(
+        envs.map(([name, env]) => `${process.env[env] ? '✓' : '·'}  ${name}  (${env})`)
+      );
+    },
+  },
 
-  // ── System ─────────────────────────────────────────────────────
+  // ────────────────────────── Plugins ─────────────────────────
+  {
+    id: 'plugins',
+    description: 'List installed plugins (from <userData>/plugins)',
+    tags: ['plugins'],
+    async run(_a, ctx) {
+      try {
+        const mod = await import('./plugin-loader');
+        const summary = await mod.loadPluginsHeadless();
+        if (summary.total === 0) return ctx.notice('(no plugins installed)');
+        const host = summary.host as { list: () => Array<{ manifest: { id: string; version: string }; enabled: boolean; loadError?: string }> } | null;
+        const items = host?.list() ?? [];
+        ctx.notice(
+          items.map((p) => {
+            const state = p.loadError ? `error: ${p.loadError}` : p.enabled ? 'enabled' : 'disabled';
+            return `  ${p.manifest.id}@${p.manifest.version}  ${state}`;
+          })
+        );
+      } catch (err) {
+        ctx.notice(`/plugins failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+
+  // ────────────────────────── System ──────────────────────────
   {
     id: 'doctor',
     description: 'Print a health snapshot (versions, paths, db size)',

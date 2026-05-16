@@ -1,17 +1,14 @@
 /**
  * agent-bridge — assembles a CLI-flavoured `Agent` instance and exposes
- * a thin surface (`submit`, `abort`, `on`, `shutdown`) the Ink REPL
- * can talk to without reaching into main-process internals directly.
+ * a thin surface the Ink REPL talks to.
  *
- * The Electron app's agent.ts works headlessly already: it only needs
- * a `WorkspaceService`, a `Provider`, the active `ModeConfig`, the
- * filtered tool list, a `TerminalRunner`, and a `DiffApprovalQueue`-
- * shaped object. Renderer events are emitted via `agent.on()` which
- * we just subscribe to and forward through.
- *
- * Phase 2 scope: streaming Q&A + multi-turn over the in-memory Agent
- * history. Persistence is wired in a follow-up commit so resume
- * works across launches.
+ * Runtime switching: `/provider`, `/model`, `/mode` slashes mutate the
+ * bridge's snapshot fields via the setter methods. Each setter
+ *   1. validates the new value
+ *   2. re-resolves API key / tool list as needed
+ *   3. calls `agent.updateDeps(patch)`
+ *   4. persists the change to the chat row
+ *   5. fires `onConfigChange` so the App's hint bar re-renders
  */
 
 import { fileURLToPath } from 'node:url';
@@ -27,10 +24,9 @@ import {
 import { createDiffHandler, type DiffHandler } from './diff-handler';
 import { createShellRunner } from './shell-runner';
 
-// These types come from the main-process source; we never construct
-// the implementations here — just describe the shape we surface.
 import type { AgentEvent } from '../../main/agent/agent';
 import type { Message } from '../../main/providers/types';
+import type { ChatSession } from '../../main/persistence/chat-store';
 
 const ENV_MAP: Record<string, string> = {
   anthropic: 'ANTHROPIC_API_KEY',
@@ -42,65 +38,71 @@ const ENV_MAP: Record<string, string> = {
   ollama: '',
 };
 
-const WRITE_TOOL_NAMES = new Set([
-  'write_to_file',
-  'replace_in_file',
-  'multi_edit_file',
-  'create_directory',
-  'delete_file',
-  'delete_directory',
-  'rename_file',
-  'copy_file',
-  'apply_unified_diff',
-  'delete_lines',
+const NON_CLI_TOOL_NAMES = new Set([
+  'take_screenshot',
+  'open_in_browser',
+  'show_file_to_user',
+  'browser_navigate',
+  'browser_click',
+  'browser_type',
+  'browser_get_html',
+  'browser_close',
 ]);
 
-/** Subset of WorkspaceService the bridge surfaces (read-only file ops). */
 export interface BridgeWorkspace {
   readFile(relPath: string): Promise<string>;
   resolvePath(relOrAbs: string): string;
 }
 
+export interface ContextStats {
+  /** Number of messages in the active Agent.history. */
+  historyLength: number;
+  /** Rough char-divided-by-4 token estimate over the whole history. */
+  estTokens: number;
+}
+
 export interface AgentBridge {
   workspace: string;
+  /** Snapshot of the active provider id. Updated by setProvider(). */
   provider: ProviderId;
+  /** Snapshot of the active model id. Updated by setModel(). */
   model: string;
+  /** Snapshot of the active permission mode. Updated by setMode(). */
   modeId: ModeId;
   /** Persisted chat session id (`null` when persistence couldn't open). */
   chatId: string | null;
-  /** Diff approval queue — App subscribes to surface DiffPrompt overlays. */
   diff: DiffHandler;
-  /** Workspace facade for slash/@-mention handlers. */
   fs: BridgeWorkspace;
+
   submit(text: string): Promise<void>;
   abort(): void;
   on(fn: (e: AgentEvent) => void): () => void;
   getHistory(): readonly Message[];
   reset(): Promise<void>;
   shutdown(): void;
+
+  // Runtime switching ----------------------------------------------
+  setProvider(id: ProviderId): Promise<void>;
+  setModel(id: string): void;
+  setMode(name: ModeId): void;
+  onConfigChange(fn: () => void): () => void;
+
+  // Persistence query helpers (slash-command consumers) -------------
+  searchChats(query: string, limit?: number): Array<{ chatId: string; snippet: string }>;
+  listSessions(limit?: number): ChatSession[];
+  updateTitle(text: string): boolean;
+  contextStats(): ContextStats;
 }
 
-/**
- * Resolve `src/main` path relative to this module — same trick the
- * single-shot `task.ts` uses.
- */
 function srcMain(): string {
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
   return path.resolve(__dirname, '..', '..', 'main');
 }
-
 function urlForSrc(rel: string): string {
-  return new URL(
-    'file:///' + path.join(srcMain(), rel).replace(/\\/g, '/')
-  ).href;
+  return new URL('file:///' + path.join(srcMain(), rel).replace(/\\/g, '/')).href;
 }
 
-/**
- * Resolve the API key for `provider` from the conventional env var.
- * Returns the empty string for providers that don't need one (Ollama).
- * Throws a friendly message when the env var is missing.
- */
 function resolveApiKey(provider: ProviderId): string {
   const envVar = ENV_MAP[provider];
   if (envVar === undefined) {
@@ -108,7 +110,7 @@ function resolveApiKey(provider: ProviderId): string {
       `Unknown provider: ${provider}. Valid: anthropic openai google openrouter groq deepseek ollama`
     );
   }
-  if (!envVar) return ''; // ollama
+  if (!envVar) return '';
   const key = process.env[envVar];
   if (!key) {
     throw new Error(
@@ -118,6 +120,20 @@ function resolveApiKey(provider: ProviderId): string {
   return key;
 }
 
+interface ProviderRegistry {
+  getProvider(id: string): unknown;
+}
+interface ModesMod {
+  getMode(name: string): unknown;
+}
+interface ToolsMod {
+  toolsForMode(mode: unknown): Array<{ definition: { name: string } }>;
+}
+
+function filterCliTools(allTools: Array<{ definition: { name: string } }>): typeof allTools {
+  return allTools.filter((t) => !NON_CLI_TOOL_NAMES.has(t.definition.name));
+}
+
 export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge> {
   if (!opts.provider) {
     throw new Error('No provider configured. Pass --provider <id> --model <id>.');
@@ -125,50 +141,29 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   if (!opts.model) {
     throw new Error('No model configured. Pass --provider <id> --model <id>.');
   }
-  const providerId: ProviderId = opts.provider;
-  const apiKey = resolveApiKey(providerId);
-  const modeId: ModeId = opts.mode ?? 'agent';
+  let providerId: ProviderId = opts.provider;
+  let apiKey = resolveApiKey(providerId);
+  let model: string = opts.model;
+  let modeId: ModeId = opts.mode ?? 'agent';
 
-  // Dynamic import — loader hook handles `.ts` extension lookup.
-  const providerRegistry = await import(urlForSrc('providers/registry.ts'));
+  const providerRegistry = (await import(urlForSrc('providers/registry.ts'))) as ProviderRegistry;
   const provider = providerRegistry.getProvider(providerId);
-  if (!provider) {
-    throw new Error(`Provider '${providerId}' not found in registry`);
-  }
+  if (!provider) throw new Error(`Provider '${providerId}' not found in registry`);
 
   const agentMod = await import(urlForSrc('agent/agent.ts'));
   const { Agent } = agentMod as { Agent: new (deps: unknown) => unknown };
 
-  const modesMod = await import(urlForSrc('agent/modes.ts'));
+  const modesMod = (await import(urlForSrc('agent/modes.ts'))) as ModesMod;
   const mode = modesMod.getMode(modeId);
   if (!mode) throw new Error(`Unknown mode: ${modeId}`);
 
-  const toolsMod = await import(urlForSrc('tools/registry.ts'));
+  const toolsMod = (await import(urlForSrc('tools/registry.ts'))) as ToolsMod;
   const wsMod = await import(urlForSrc('workspace/service.ts'));
   const workspace = new wsMod.WorkspaceService();
   workspace.setRoot(opts.workspace);
 
-  // Filter tools by mode + strip browser/Monaco-bound tools that don't
-  // translate to a CLI surface.
-  const NON_CLI_TOOL_NAMES = new Set([
-    'take_screenshot',
-    'open_in_browser',
-    'show_file_to_user',
-    'browser_navigate',
-    'browser_click',
-    'browser_type',
-    'browser_get_html',
-    'browser_close',
-  ]);
-  const allTools: Array<{ definition: { name: string } }> = toolsMod.toolsForMode(mode);
-  const tools = allTools.filter(
-    (t) => !NON_CLI_TOOL_NAMES.has(t.definition.name)
-  );
+  const tools = filterCliTools(toolsMod.toolsForMode(mode));
 
-  // Diff approval queue — real stdin-driven prompt. The agent's write
-  // tools call `request()`, the Ink UI surfaces a DiffPrompt overlay,
-  // and the promise resolves once the user picks apply / skip / edit.
-  // `ask` mode still auto-rejects (read-only intent).
   const diff = createDiffHandler();
   const diffQueue = {
     request: async (payload: {
@@ -199,14 +194,9 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     pendingCount: () => diff.pendingCount(),
   };
 
-  // Terminal runner — spawn+pipe-based; collects up to 256 KB of
-  // combined stdout/stderr, enforces a 60s default timeout, supports
-  // AbortSignal cancellation.
   const terminal = createShellRunner(workspace.getRoot() ?? process.cwd());
 
-  // Persistence — auto-resume the workspace's last chat unless the
-  // caller forced a new one. When the DB can't open (rare; permission
-  // errors), keep the agent running purely in-memory.
+  // Persistence — auto-resume the workspace's last chat unless told otherwise.
   let persistence: ReturnType<typeof getCliPersistence> | null = null;
   let chatId: string | null = null;
   try {
@@ -216,29 +206,18 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     if (opts.newChat) {
       chatId = persistence.createChat(workspaceId, 'CLI session').id;
     } else if (opts.resume) {
-      // Resume by id-prefix — look through recent chats for a match.
       const candidates = persistence.listChats(workspaceId, 50);
       const match = candidates.find((c) => c.id.startsWith(opts.resume!));
-      if (match) chatId = match.id;
-      else chatId = persistence.createChat(workspaceId, 'CLI session').id;
+      chatId = match
+        ? match.id
+        : persistence.createChat(workspaceId, 'CLI session').id;
     } else {
       const last = readLastChatId(opts.workspace);
-      if (last && persistence.getChat(last)) {
-        chatId = last;
-      } else {
-        chatId = persistence.createChat(workspaceId, 'CLI session').id;
-      }
+      if (last && persistence.getChat(last)) chatId = last;
+      else chatId = persistence.createChat(workspaceId, 'CLI session').id;
     }
-
-    // Track provider/model on the chat row so `vellum doctor` and
-    // `chat-sessions:list` see the actual session metadata.
-    persistence.updateChat(chatId, {
-      provider: providerId,
-      model: opts.model,
-      mode: modeId,
-    });
+    persistence.updateChat(chatId, { provider: providerId, model, mode: modeId });
   } catch {
-    // Persistence is optional — never crash the bridge over a db error.
     persistence = null;
     chatId = null;
   }
@@ -246,7 +225,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   const agentDeps = {
     provider,
     apiKey,
-    model: opts.model,
+    model,
     mode,
     tools,
     workspace,
@@ -263,12 +242,12 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     reset: () => void;
     on: (fn: (e: AgentEvent) => void) => () => void;
     getHistory: () => readonly Message[];
+    updateDeps: (patch: Record<string, unknown>) => void;
   };
   const agent = new Agent(agentDeps) as unknown as AgentLike & {
     replaceHistory?: (m: Message[]) => void;
   };
 
-  // Hydrate Agent history from persistence so the model sees prior turns.
   if (persistence && chatId) {
     try {
       const prior = persistence.loadHistory(chatId);
@@ -276,55 +255,171 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         agent.replaceHistory(prior);
       }
     } catch {
-      // Treat as fresh session.
+      /* fresh session */
     }
   }
 
-  void WRITE_TOOL_NAMES; // suppress unused (Phase 3 will swap modes)
+  // ── Config-change subscription bus ───────────────────────────────
+  const configListeners = new Set<() => void>();
+  function notifyConfig(): void {
+    for (const fn of configListeners) {
+      try {
+        fn();
+      } catch {
+        /* listener errors swallowed */
+      }
+    }
+  }
 
   const bridgeWorkspace: BridgeWorkspace = {
     readFile: (relPath) => workspace.readFile(relPath),
     resolvePath: (relOrAbs) => workspace.resolvePath(relOrAbs),
   };
 
-  return {
+  const bridge: AgentBridge = {
     workspace: opts.workspace,
     provider: providerId,
-    model: opts.model,
+    model,
     modeId,
     chatId,
     diff,
     fs: bridgeWorkspace,
-    submit: (text: string) => agent.sendMessage(text),
+
+    submit: (text) => agent.sendMessage(text),
     abort: () => agent.abort(),
     on: (fn) => agent.on(fn),
     getHistory: () => agent.getHistory(),
+
     reset: async () => {
       agent.reset();
       if (persistence) {
         const workspaceId = workspaceIdFor(opts.workspace);
         chatId = persistence.createChat(workspaceId, 'CLI session').id;
-        persistence.updateChat(chatId, {
-          provider: providerId,
-          model: opts.model,
-          mode: modeId,
-        });
+        persistence.updateChat(chatId, { provider: providerId, model, mode: modeId });
+        bridge.chatId = chatId;
       }
     },
+
     shutdown: () => {
       try {
         agent.abort();
       } catch {
-        /* nothing to clean up beyond abort */
+        /* nothing to clean up */
       }
       if (chatId) {
         try {
           writeLastChatId(opts.workspace, chatId);
         } catch {
-          /* writing the sidecar is best-effort */
+          /* sidecar is best-effort */
         }
       }
       closeCliPersistence();
     },
+
+    // ── Runtime switching ───────────────────────────────────────
+    setProvider: async (newId: ProviderId) => {
+      const newKey = resolveApiKey(newId); // throws if env var missing
+      const newProvider = providerRegistry.getProvider(newId);
+      if (!newProvider) throw new Error(`Unknown provider: ${newId}`);
+      providerId = newId;
+      apiKey = newKey;
+      agent.updateDeps({ provider: newProvider, apiKey });
+      bridge.provider = providerId;
+      if (persistence && chatId) {
+        try {
+          persistence.updateChat(chatId, { provider: providerId });
+        } catch {
+          /* persistence is optional */
+        }
+      }
+      notifyConfig();
+    },
+
+    setModel: (newModel: string) => {
+      const trimmed = newModel.trim();
+      if (!trimmed) throw new Error('Model id cannot be empty');
+      model = trimmed;
+      agent.updateDeps({ model });
+      bridge.model = model;
+      if (persistence && chatId) {
+        try {
+          persistence.updateChat(chatId, { model });
+        } catch {
+          /* swallow */
+        }
+      }
+      notifyConfig();
+    },
+
+    setMode: (newMode: ModeId) => {
+      const newModeCfg = modesMod.getMode(newMode);
+      if (!newModeCfg) throw new Error(`Unknown mode: ${newMode}`);
+      modeId = newMode;
+      const newTools = filterCliTools(toolsMod.toolsForMode(newModeCfg));
+      agent.updateDeps({ mode: newModeCfg, tools: newTools });
+      bridge.modeId = modeId;
+      if (persistence && chatId) {
+        try {
+          persistence.updateChat(chatId, { mode: modeId });
+        } catch {
+          /* swallow */
+        }
+      }
+      notifyConfig();
+    },
+
+    onConfigChange: (fn) => {
+      configListeners.add(fn);
+      return () => {
+        configListeners.delete(fn);
+      };
+    },
+
+    // ── Persistence query helpers ───────────────────────────────
+    searchChats: (query, limit = 10) => {
+      if (!persistence) return [];
+      try {
+        return persistence.searchChats(query, limit);
+      } catch {
+        return [];
+      }
+    },
+
+    listSessions: (limit = 20) => {
+      if (!persistence) return [];
+      try {
+        return persistence.listChats(workspaceIdFor(opts.workspace), limit);
+      } catch {
+        return [];
+      }
+    },
+
+    updateTitle: (text) => {
+      if (!persistence || !chatId) return false;
+      try {
+        persistence.updateChat(chatId, { title: text.slice(0, 80) });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    contextStats: () => {
+      const history = agent.getHistory();
+      let chars = 0;
+      for (const m of history) {
+        const blocks = Array.isArray(m.content) ? m.content : [];
+        for (const b of blocks) {
+          const block = b as { type: string; text?: string; content?: string; input?: unknown };
+          if (block.type === 'text' && block.text) chars += block.text.length;
+          else if (block.type === 'thinking' && block.text) chars += block.text.length;
+          else if (block.type === 'tool_use' && block.input) chars += JSON.stringify(block.input).length;
+          else if (block.type === 'tool_result' && block.content) chars += String(block.content).length;
+        }
+      }
+      return { historyLength: history.length, estTokens: Math.ceil(chars / 4) };
+    },
   };
+
+  return bridge;
 }

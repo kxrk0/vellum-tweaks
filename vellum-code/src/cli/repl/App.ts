@@ -92,6 +92,10 @@ export function App(props: AppProps): ReactElement {
   const [confirmExit, setConfirmExit] = useState(false);
   const [activeDiff, setActiveDiff] = useState<DiffRequest | null>(null);
   const [diffPendingCount, setDiffPendingCount] = useState(0);
+  // Bumped whenever bridge.onConfigChange fires so the Hint bar
+  // re-reads provider/model/mode after a /provider, /model, /mode
+  // (or /ask / /yolo) slash.
+  const [, setConfigRev] = useState(0);
 
   // Mirror state to ref so handlers triggered by agent events read
   // the latest value without React closure pinning.
@@ -137,6 +141,12 @@ export function App(props: AppProps): ReactElement {
       setDiffPendingCount(n);
     });
     return off;
+  }, [props.bridge]);
+
+  // ── Subscribe to bridge config (provider / model / mode) changes ──
+  useEffect(() => {
+    if (!props.bridge) return;
+    return props.bridge.onConfigChange(() => setConfigRev((r) => r + 1));
   }, [props.bridge]);
 
   function handleAgentEvent(event: AgentEvent): void {
@@ -292,11 +302,16 @@ export function App(props: AppProps): ReactElement {
     });
   }
 
+  // Pull live values from the bridge when present so /provider /model
+  // /mode updates reflect in the hint bar immediately. Fall back to
+  // launch-time props when no bridge is wired (welcome-only mode).
+  const liveModel = props.bridge?.model ?? props.model;
+  const liveMode = props.bridge?.modeId ?? 'ask';
   const modelShort = useMemo(() => {
-    if (!props.model) return 'no-model';
-    if (props.model.length <= 28) return props.model;
-    return props.model.slice(0, 14) + '…' + props.model.slice(-12);
-  }, [props.model]);
+    if (!liveModel) return 'no-model';
+    if (liveModel.length <= 28) return liveModel;
+    return liveModel.slice(0, 14) + '…' + liveModel.slice(-12);
+  }, [liveModel]);
 
   // ── Static item renderer ────────────────────────────────────────
   function renderStaticItem(item: unknown, _i: number): ReactElement {
@@ -405,7 +420,7 @@ export function App(props: AppProps): ReactElement {
         Box,
         { marginTop: 1, flexDirection: 'column' },
         h(Prompt, { busy, onSubmit: handleSubmit }),
-        h(Hint, { permissionMode: 'ask', modelShort, busy }),
+        h(Hint, { permissionMode: liveMode, modelShort, busy }),
         confirmExit &&
           h(
             Box,
