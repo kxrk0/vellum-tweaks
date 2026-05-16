@@ -38,14 +38,14 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
   // app's Node version. If the host Node is on a different ABI we
   // surface that here so users know why persistence doesn't work.
   let sqliteOk = false;
-  let sqliteMsg = '';
+  let sqliteFullMsg = '';
   try {
     const Database = (await import('better-sqlite3')).default;
     const tmp = new Database(':memory:');
     tmp.close();
     sqliteOk = true;
   } catch (err) {
-    sqliteMsg = (err as Error).message.split('\n')[0] ?? 'unknown';
+    sqliteFullMsg = (err as Error).message;
   }
 
   const lines: string[] = [
@@ -66,9 +66,16 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
     loadPluginsHeadless(),
   ]);
 
-  lines.push(
-    `sqlite  ${sqliteOk ? 'ok' : `unavailable (${sqliteMsg})`}`
-  );
+  if (sqliteOk) {
+    lines.push('sqlite  ok');
+  } else {
+    // Short, actionable message — full error is too verbose for /doctor.
+    const reason = sqliteFullMsg.includes('NODE_MODULE_VERSION')
+      ? 'ABI mismatch with Electron build'
+      : (sqliteFullMsg.split('\n')[0] ?? 'unknown').slice(0, 60);
+    lines.push(`sqlite  unavailable — ${reason}`);
+    lines.push('        fix: run `vellum rebuild` (one-time)');
+  }
   lines.push(
     `mcp     ${mcp.connectedCount}/${mcp.serverCount} connected · ${mcp.toolCount} tools`
   );

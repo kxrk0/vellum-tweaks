@@ -23,6 +23,7 @@ import { runTask } from './sub-commands/task';
 import { runChat } from './sub-commands/chat';
 import { runServe } from './sub-commands/serve';
 import { runDoctor } from './sub-commands/doctor';
+import { runRebuild } from './sub-commands/rebuild';
 import { disableColor } from './themes';
 import type { ModeId, ProviderId, TaskOptions } from './types';
 
@@ -147,6 +148,12 @@ export async function main(): Promise<void> {
   cli.command('doctor', 'Print a health snapshot').action(async (options: Record<string, unknown>) => {
     await runDoctor({ workspace: (options['workspace'] as string) ?? process.cwd() });
   });
+
+  cli
+    .command('rebuild', 'Rebuild better-sqlite3 for host Node (enables persistence)')
+    .action(async () => {
+      await runRebuild();
+    });
 
   cli.option('--workspace <path>', 'Workspace root (default: cwd)');
   cli.option('--provider <id>', 'Provider id (anthropic | openai | google | openrouter | groq | deepseek | ollama)');
