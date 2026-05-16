@@ -16,7 +16,6 @@
 
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
 import type { ChatOptions, ModeId, ProviderId } from '../types';
 import {
   getCliPersistence,
@@ -25,6 +24,8 @@ import {
   writeLastChatId,
   closeCliPersistence,
 } from './persistence';
+import { createDiffHandler, type DiffHandler } from './diff-handler';
+import { createShellRunner } from './shell-runner';
 
 // These types come from the main-process source; we never construct
 // the implementations here — just describe the shape we surface.
@@ -61,6 +62,8 @@ export interface AgentBridge {
   modeId: ModeId;
   /** Persisted chat session id (`null` when persistence couldn't open). */
   chatId: string | null;
+  /** Diff approval queue — App subscribes to surface DiffPrompt overlays. */
+  diff: DiffHandler;
   submit(text: string): Promise<void>;
   abort(): void;
   on(fn: (e: AgentEvent) => void): () => void;
@@ -154,47 +157,44 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     (t) => !NON_CLI_TOOL_NAMES.has(t.definition.name)
   );
 
-  // Diff queue stub — Phase 2 auto-approves edits in agent mode,
-  // rejects them in ask mode. Phase 3 swaps this for the real
-  // stdin-driven prompt.
+  // Diff approval queue — real stdin-driven prompt. The agent's write
+  // tools call `request()`, the Ink UI surfaces a DiffPrompt overlay,
+  // and the promise resolves once the user picks apply / skip / edit.
+  // `ask` mode still auto-rejects (read-only intent).
+  const diff = createDiffHandler();
   const diffQueue = {
-    request: async (payload: { id?: string }) => ({
-      id: payload.id ?? 'cli-stub',
-      decision: modeId === 'ask' ? ('reject' as const) : ('apply' as const),
-    }),
+    request: async (payload: {
+      path: string;
+      current: string;
+      proposed: string;
+      reason?: string;
+      kind: 'create' | 'overwrite' | 'patch';
+      id?: string;
+    }) => {
+      if (modeId === 'ask') {
+        return { id: payload.id ?? 'cli-ask', decision: 'reject' as const };
+      }
+      const response = await diff.request({
+        path: payload.path,
+        current: payload.current,
+        proposed: payload.proposed,
+        reason: payload.reason,
+        kind: payload.kind,
+      });
+      return {
+        id: response.id,
+        decision: response.decision,
+        ...(response.edited !== undefined ? { edited: response.edited } : {}),
+      };
+    },
     resolve: () => {},
-    pendingCount: () => 0,
+    pendingCount: () => diff.pendingCount(),
   };
 
-  // Terminal runner — non-PTY `execSync` for now. Phase 3 wires
-  // streaming spawn+pipe so long-running commands surface progress.
-  const terminal = {
-    run: async (
-      command: string,
-      cwd?: string,
-      runOpts?: { timeoutMs?: number }
-    ) => {
-      const runCwd = cwd ?? workspace.getRoot() ?? process.cwd();
-      try {
-        const output = execSync(command, {
-          cwd: runCwd,
-          timeout: runOpts?.timeoutMs ?? 60_000,
-          encoding: 'utf8',
-          stdio: ['pipe', 'pipe', 'pipe'],
-        });
-        return { id: 'cli-exec', code: 0, output: String(output) };
-      } catch (err) {
-        const e = err as { stdout?: Buffer; stderr?: Buffer; status?: number; signal?: string };
-        const output = String(e.stdout || '') + String(e.stderr || '');
-        return {
-          id: 'cli-exec',
-          code: e.status ?? 1,
-          output,
-          timedOut: e.signal === 'SIGTERM',
-        };
-      }
-    },
-  };
+  // Terminal runner — spawn+pipe-based; collects up to 256 KB of
+  // combined stdout/stderr, enforces a 60s default timeout, supports
+  // AbortSignal cancellation.
+  const terminal = createShellRunner(workspace.getRoot() ?? process.cwd());
 
   // Persistence — auto-resume the workspace's last chat unless the
   // caller forced a new one. When the DB can't open (rare; permission
@@ -280,6 +280,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     model: opts.model,
     modeId,
     chatId,
+    diff,
     submit: (text: string) => agent.sendMessage(text),
     abort: () => agent.abort(),
     on: (fn) => agent.on(fn),

@@ -13,8 +13,10 @@ import { Prompt } from './Prompt';
 import { Hint } from './Hint';
 import { ToolCard } from './ToolCard';
 import { ThinkingBlock } from './ThinkingBlock';
+import { DiffPrompt } from './DiffPrompt';
 import type { AgentEvent } from '../../main/agent/agent';
 import type { AgentBridge } from '../bridge/agent-bridge';
+import type { DiffRequest } from '../bridge/diff-handler';
 
 export interface AppProps {
   version: string;
@@ -84,6 +86,8 @@ export function App(props: AppProps): ReactElement {
   const liveRef = useRef<LiveTurn>(EMPTY_LIVE);
   const [busy, setBusy] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [activeDiff, setActiveDiff] = useState<DiffRequest | null>(null);
+  const [diffPendingCount, setDiffPendingCount] = useState(0);
 
   // Mirror state to ref so handlers triggered by agent events read
   // the latest value without React closure pinning.
@@ -119,6 +123,16 @@ export function App(props: AppProps): ReactElement {
     return off;
     // bridge is stable across the App's lifetime — no re-subscribe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.bridge]);
+
+  // ── Subscribe to diff queue changes ──────────────────────────────
+  useEffect(() => {
+    if (!props.bridge) return;
+    const off = props.bridge.diff.on((active, n) => {
+      setActiveDiff(active);
+      setDiffPendingCount(n);
+    });
+    return off;
   }, [props.bridge]);
 
   function handleAgentEvent(event: AgentEvent): void {
@@ -345,22 +359,34 @@ export function App(props: AppProps): ReactElement {
     }
   }
 
+  // ── Diff approval panel takes precedence over the main prompt ───
+  // (single useInput is allowed at a time in Ink — we hide Prompt
+  // while DiffPrompt is open).
+  const showDiffPrompt = activeDiff !== null && props.bridge !== undefined;
+
   return h(
     Fragment,
     null,
     h(Static, { items: staticItems, children: renderStaticItem }),
     liveBlocks.length > 0 && h(Box, { flexDirection: 'column' }, ...liveBlocks),
-    h(
-      Box,
-      { marginTop: 1, flexDirection: 'column' },
-      h(Prompt, { busy, onSubmit: handleSubmit }),
-      h(Hint, { permissionMode: 'ask', modelShort, busy }),
-      confirmExit &&
-        h(
-          Box,
-          { paddingX: 1 },
-          h(Text, { color: 'yellow' }, 'Press Ctrl+C again to exit')
-        )
-    )
+    showDiffPrompt &&
+      h(DiffPrompt, {
+        request: activeDiff!,
+        pendingCount: diffPendingCount,
+        handler: props.bridge!.diff,
+      }),
+    !showDiffPrompt &&
+      h(
+        Box,
+        { marginTop: 1, flexDirection: 'column' },
+        h(Prompt, { busy, onSubmit: handleSubmit }),
+        h(Hint, { permissionMode: 'ask', modelShort, busy }),
+        confirmExit &&
+          h(
+            Box,
+            { paddingX: 1 },
+            h(Text, { color: 'yellow' }, 'Press Ctrl+C again to exit')
+          )
+      )
   );
 }
