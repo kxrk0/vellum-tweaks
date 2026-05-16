@@ -73,21 +73,24 @@ Global flags accepted by every sub-command:
 
 ## Slash commands
 
-`/help` inside the REPL renders the live list grouped by tag. The
-high-level groups:
+`/help` inside the REPL renders the live list grouped by tag.
+`/help <tag>` filters; `/help-search <q>` fuzzy-matches across
+names + descriptions. Prefix typing auto-runs the unique match
+(e.g. `/prov` → `/provider`); ambiguous prefixes list candidates.
 
-- **core** — `/help` `/exit` `/quit` `/clear` `/reset` `/abort` `/compact`
-- **mode** — `/provider [id]` `/model [id]` `/mode [name]` `/ask` `/agent` `/yolo` `/plan`
-- **session** — `/sessions` `/find <q>` `/title <text>` `/jump <id>` `/clone-chat`
-- **workspace** — `/cwd` `/tree` `/scope <text>` `/workspace <path>` `/init-agents`
-- **git** — `/diff` `/diff-file <f>` `/git <args>` `/git-log` `/git-tag` `/git-restore <f>` `/branches` `/branches-merged` `/push` `/auto-commit [scope]` `/changelog` `/touched [ref]`
-- **build** — `/types` `/lint` `/test`
-- **metrics** — `/usage` `/context` `/api-keys` `/spark` `/profile`
-- **plugins** — `/plugins` `/agents` `/agents-kill` `/recipes` `/run-recipe <id>` `/save-memory <text>` `/list-memory` `/forget <id>`
-- **system** — `/doctor`
+- **core** — `/help` `/help-search <q>` `/exit` `/quit` `/clear` `/reset` `/abort` `/compact` `/login` `/replay` `/retry` `/undo` `/quick <p>` `/clipboard` `/paste` `/thinking <on|off>` `/multi` `/single` `/draft` `/info` `/dashboard` `/welcome` `/about`
+- **mode** — `/provider [id]` `/model [id]` `/mode [name]` `/ask` `/agent` `/yolo [confirm]` `/plan` `/key <prov> [value]` `/keys` `/list-providers` `/list-models [id]` `/list-modes` `/mode-info`
+- **session** — `/sessions` `/recents` `/session-info <id>` `/find <q>` `/title <text>` `/jump <id>` `/clone-chat` `/star [note]` `/stars` `/unstar <n>` `/quote <idx>` `/show <tool-id>` `/export <md|json>` `/snapshot` `/snapshots` `/rewind <id>` `/archive` `/sessions-archive-old [days]` `/resume` `/last [N]` `/share [N]` `/scope [text|clear]` `/notes [text]` `/history-search <q>`
+- **workspace** — `/cwd` `/tree` `/workspace <path>` `/workspace-info` `/workspace-history` `/init-agents` `/shell <cmd>` `/grep <pattern>` `/preview <path>` `/preview-tail <path> [N]` `/open <path>` `/file-create <path>` `/file-tree [depth]` `/dna`
+- **git** — `/diff` `/diff-file <f>` `/diff-stat` `/git <args>` `/git-log` `/git-tag` `/git-branch <name>` `/git-restore <f>` `/branches` `/branches-merged` `/push` `/auto-commit [scope]` `/commit-message` `/changelog` `/touched [ref]` `/web <url>`
+- **build** — `/types` `/lint` `/test` `/run [script]` `/package`
+- **metrics** — `/usage [--json]` `/spend [--json]` `/cost` `/spark` `/profile` `/context` `/api-keys` `/count-tokens <text|@path>` `/chat-info`
+- **plugins** — `/plugins` `/agents` `/agents-list` `/agents-kill [id]` `/agent-run <type> <prompt>` `/recipes` `/run-recipe <id>` `/save-memory <text>` `/list-memory` `/forget <id>` `/memory-import <path>` `/skills` `/hooks`
+- **system** — `/doctor` `/setup` `/restart` `/env` `/env-set <NAME> <V>` `/perms [allow|deny <tool>]` `/prefs [set …]` `/theme <name>` `/bell <on|off>` `/verbose-errors <on|off>` `/mcp-status` `/mcp-restart <name>` `/audit-clear` `/audit-export <json|csv>` `/tools [capability]` `/search-tools <q>` `/clear-history` `/clear-all confirm` `/uptime` `/version-json` `/shortcut-help`
 
 Mode shortcuts switch in place via `agent.updateDeps()`; the hint bar
-reflects the change immediately.
+reflects the change immediately. Total registry is ~110 entries —
+`/help` is the canonical source.
 
 ## @-mentions
 
