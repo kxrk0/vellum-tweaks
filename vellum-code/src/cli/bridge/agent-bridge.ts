@@ -138,6 +138,12 @@ export interface AgentBridge {
   listSnapshots(): Array<{ id: string; turnIndex: number; ts: number; size: number }>;
   restoreSnapshot(idPrefix: string): Promise<{ restored: number; deleted: number } | null>;
 
+  // History manipulation --------------------------------------------
+  /** Pop the last user+assistant pair from history. Returns true on success. */
+  popLastTurn(): boolean;
+  /** Find the last user message text in history (for /replay). */
+  lastUserText(): string | null;
+
   // Runtime switching ----------------------------------------------
   setProvider(id: ProviderId): Promise<void>;
   setModel(id: string): void;
@@ -840,6 +846,37 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       } catch {
         return null;
       }
+    },
+
+    popLastTurn: () => {
+      const history = [...agent.getHistory()] as Message[];
+      if (history.length === 0) return false;
+      // Walk backwards: pop trailing assistant blocks (one round may
+      // include tool_results too), then the last user message.
+      while (history.length > 0 && history[history.length - 1]!.role !== 'user') {
+        history.pop();
+      }
+      if (history.length === 0) return false;
+      history.pop(); // the user turn itself
+      if (typeof agent.replaceHistory === 'function') {
+        agent.replaceHistory(history);
+        return true;
+      }
+      return false;
+    },
+
+    lastUserText: () => {
+      const history = agent.getHistory();
+      for (let i = history.length - 1; i >= 0; i--) {
+        const m = history[i]!;
+        if (m.role !== 'user') continue;
+        const blocks = Array.isArray(m.content) ? m.content : [];
+        for (const b of blocks) {
+          const block = b as { type: string; text?: string };
+          if (block.type === 'text' && block.text) return block.text;
+        }
+      }
+      return null;
     },
 
     runRecipe: async (idPrefix, recipeArgs) => {

@@ -6,6 +6,7 @@ import { appendHistory, loadHistory } from '../bridge/history-store';
 import { createSlashDispatcher } from '../bridge/slash-dispatcher';
 import { SlashDropdown } from './SlashDropdown';
 import { MentionDropdown } from './MentionDropdown';
+import { Spinner } from './Spinner';
 
 interface PromptProps {
   busy: boolean;
@@ -183,8 +184,7 @@ export function Prompt(props: PromptProps): ReactElement {
     return h(
       Box,
       { borderStyle: preferredBorderStyle(), borderColor: 'gray', paddingX: 1, width: preferredCardWidth() },
-      h(Text, { color: 'gray' }, '› '),
-      h(Text, { dimColor: true, italic: true }, 'working…')
+      h(Spinner, { label: 'working', color: 'gray' })
     );
   }
 

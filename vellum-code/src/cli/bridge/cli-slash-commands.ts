@@ -14,6 +14,7 @@ import { execSync } from 'node:child_process';
 import type { AgentBridge } from './agent-bridge';
 import type { ModeId, ProviderId } from '../types';
 import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics';
+import { saveSecret, listKeyStatus, maskKey } from './secret-store';
 
 export interface SlashContext {
   bridge: AgentBridge | undefined;
@@ -121,6 +122,122 @@ export const cliSlashCommands: CliSlash[] = [
         }
       }
       ctx.notice(lines);
+    },
+  },
+  {
+    id: 'login',
+    description: 'Alias for /provider — opens the provider picker',
+    tags: ['core'],
+    run(_a, ctx) {
+      if (ctx.openProviderPicker) ctx.openProviderPicker();
+      else ctx.notice('(picker unavailable in this surface)', 'yellow');
+    },
+  },
+  {
+    id: 'replay',
+    description: 'Re-run the last user message with current config',
+    tags: ['core'],
+    async run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const last = ctx.bridge.lastUserText();
+      if (!last) return ctx.notice('(no previous user turn to replay)', 'yellow');
+      ctx.notice(`replaying: ${last.slice(0, 60)}${last.length > 60 ? '…' : ''}`, 'gray');
+      try {
+        await ctx.bridge.submit(last);
+      } catch (err) {
+        ctx.notice(`/replay failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'undo',
+    description: 'Rewind one turn (user + assistant) from history',
+    tags: ['core'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      if (ctx.bridge.popLastTurn()) ctx.notice('undid last turn', 'yellow');
+      else ctx.notice('(nothing to undo)', 'yellow');
+    },
+  },
+  {
+    id: 'export',
+    description: 'Export current chat as markdown or json',
+    usage: '<md|json> [path]',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const [fmt, ...rest] = args.trim().split(/\s+/).filter(Boolean);
+      const outPath = rest.join(' ');
+      const history = ctx.bridge.getHistory();
+      const text =
+        fmt === 'json'
+          ? JSON.stringify(history, null, 2)
+          : history
+              .map((m) => {
+                const blocks = Array.isArray(m.content) ? m.content : [];
+                const textBlocks = blocks
+                  .filter((b) => (b as { type: string }).type === 'text')
+                  .map((b) => (b as { text: string }).text);
+                const body = textBlocks.join('\n');
+                return `### ${m.role}\n\n${body}\n`;
+              })
+              .join('\n');
+      if (!fmt || (fmt !== 'md' && fmt !== 'json')) {
+        return ctx.notice('Usage: /export <md|json> [path]', 'yellow');
+      }
+      if (outPath) {
+        try {
+          fs.writeFileSync(path.resolve(ctx.workspace, outPath), text, 'utf8');
+          ctx.notice(`wrote ${outPath} (${text.length} bytes)`, 'white');
+        } catch (err) {
+          ctx.notice(`export failed: ${(err as Error).message}`, 'red');
+        }
+      } else {
+        ctx.notice(text.split('\n').slice(0, 40));
+      }
+    },
+  },
+  {
+    id: 'key',
+    description: 'Save an API key for a provider (or open KeyDialog when value omitted)',
+    usage: '<provider> [value]',
+    tags: ['mode'],
+    run(args, ctx) {
+      const [provider, ...rest] = args.trim().split(/\s+/);
+      if (!provider) {
+        return ctx.notice('Usage: /key <provider> [value]', 'yellow');
+      }
+      const value = rest.join(' ').trim();
+      if (!value) {
+        // Open KeyDialog for the provider — requires bridge / picker surface.
+        return ctx.notice(
+          `/key ${provider}: pass the value inline (no interactive prompt yet — use /setup for the wizard)`,
+          'yellow'
+        );
+      }
+      try {
+        saveSecret(provider as never, value);
+        ctx.notice(`saved key for ${provider} (${maskKey(value)})`, 'white');
+      } catch (err) {
+        ctx.notice(`/key failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'keys',
+    description: 'List configured provider keys (masked)',
+    tags: ['mode'],
+    run(_a, ctx) {
+      const status = listKeyStatus();
+      ctx.notice(
+        status.map((s) => {
+          const mark =
+            s.source === 'env' ? '✓ env' :
+              s.source === 'file' ? '✓ file' :
+                s.source === 'local' ? '— local' : '·';
+          return `  ${s.provider.padEnd(12)} ${mark}${s.envVar ? `  (${s.envVar})` : ''}`;
+        })
+      );
     },
   },
   { id: 'exit', description: 'Exit the REPL', tags: ['core'], run(_a, c) { c.exit(); } },
