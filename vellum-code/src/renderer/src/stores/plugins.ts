@@ -18,6 +18,18 @@ export async function bootstrapPlugins(): Promise<() => void> {
   try {
     const initial = await window.api.plugins.list();
     setPlugins(initial);
+    // One-shot toast on boot if any plugin failed to load — easy miss
+    // otherwise (Settings → Plugins is the only surface), and a silent
+    // failed plugin is exactly the kind of thing the user needs to know.
+    const errored = initial.filter((p) => !!p.loadError);
+    if (errored.length > 0 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('vlm:toast', {
+        detail: {
+          tone: 'error',
+          message: `${errored.length} plugin${errored.length === 1 ? '' : 's'} failed to load — see /plugins or Settings.`,
+        },
+      }));
+    }
   } catch {
     // Plugin host not yet wired — degrade silently.
   }
