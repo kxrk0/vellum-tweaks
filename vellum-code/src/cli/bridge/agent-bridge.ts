@@ -132,6 +132,11 @@ export interface AgentBridge {
   // Skills ----------------------------------------------------------
   listSkills(): Array<{ id: string; name: string; description: string; source: string }>;
 
+  // Snapshots -------------------------------------------------------
+  captureSnapshot(): Promise<string | null>;
+  listSnapshots(): Array<{ id: string; turnIndex: number; ts: number; size: number }>;
+  restoreSnapshot(idPrefix: string): Promise<{ restored: number; deleted: number } | null>;
+
   // Runtime switching ----------------------------------------------
   setProvider(id: ProviderId): Promise<void>;
   setModel(id: string): void;
@@ -288,6 +293,34 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     auditLog = new AuditClass() as never;
   } catch {
     auditLog = null;
+  }
+
+  // SnapshotStore — per-turn workspace state captures (Phase 22).
+  // Needs both an open DB handle and the WorkspaceService; only
+  // wires up when persistence is available.
+  type SnapshotEntry = { id: string; turnIndex: number; ts: number; size: number };
+  type SnapshotStoreLike = {
+    setWorkspace(root: string | null): void;
+    capture(chatId: string, turnIndex: number): Promise<SnapshotEntry>;
+    list(chatId: string): SnapshotEntry[];
+    restore(snapshotId: string): Promise<{ restored: number; deleted: number }>;
+  };
+  let snapshotStore: SnapshotStoreLike | null = null;
+  if (persistence) {
+    try {
+      const snapMod = await import(urlForSrc('snapshots/store.ts'));
+      // SnapshotStore is constructed with (db, workspace). Pull the db
+      // out of ChatPersistence via a back-channel — both ride on the
+      // same handle.
+      const dbHandle = (persistence as unknown as { db?: unknown }).db ?? null;
+      if (dbHandle) {
+        const SnapshotStoreClass = snapMod.SnapshotStore as new (db: unknown, ws: unknown) => SnapshotStoreLike;
+        snapshotStore = new SnapshotStoreClass(dbHandle, workspace);
+        snapshotStore.setWorkspace(opts.workspace);
+      }
+    } catch {
+      snapshotStore = null;
+    }
   }
 
   // SkillLoader — discovers `*.md` skills in global + workspace +
@@ -677,6 +710,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         workspace.setRoot(absPath);
         bridge.workspace = absPath;
         memoryStore?.setWorkspace(absPath);
+        snapshotStore?.setWorkspace(absPath);
         return true;
       } catch {
         return false;
@@ -766,6 +800,38 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     },
 
     listSkills: () => skillLoader?.list() ?? [],
+
+    captureSnapshot: async () => {
+      if (!snapshotStore || !chatId) return null;
+      try {
+        const turnIndex = agent.getHistory().length;
+        const snap = await snapshotStore.capture(chatId, turnIndex);
+        return snap.id;
+      } catch {
+        return null;
+      }
+    },
+
+    listSnapshots: () => {
+      if (!snapshotStore || !chatId) return [];
+      try {
+        return snapshotStore.list(chatId);
+      } catch {
+        return [];
+      }
+    },
+
+    restoreSnapshot: async (idPrefix) => {
+      if (!snapshotStore || !chatId) return null;
+      try {
+        const entries = snapshotStore.list(chatId);
+        const match = entries.find((e) => e.id.startsWith(idPrefix));
+        if (!match) return null;
+        return await snapshotStore.restore(match.id);
+      } catch {
+        return null;
+      }
+    },
 
     runRecipe: async (idPrefix, recipeArgs) => {
       if (!recipeStore) return null;

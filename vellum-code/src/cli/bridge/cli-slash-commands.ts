@@ -886,6 +886,52 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
 
+  // ────────────────────────── Snapshots ───────────────────────
+  {
+    id: 'snapshot',
+    description: 'Capture workspace state into a turn-indexed snapshot',
+    tags: ['session'],
+    async run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const id = await ctx.bridge.captureSnapshot();
+      if (id) ctx.notice(`snapshot ${id.slice(0, 8)} captured`, 'white');
+      else ctx.notice('(snapshot store unavailable — needs persistence)', 'yellow');
+    },
+  },
+  {
+    id: 'snapshots',
+    description: 'List captured snapshots for the active chat',
+    tags: ['session'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const snaps = ctx.bridge.listSnapshots();
+      if (snaps.length === 0) return ctx.notice('(no snapshots for this chat)');
+      ctx.notice(
+        snaps.map((s) => {
+          const when = new Date(s.ts).toISOString().slice(0, 16).replace('T', ' ');
+          return `  ${s.id.slice(0, 8)}  turn ${s.turnIndex}  ${when}  ${(s.size / 1024).toFixed(1)} KB`;
+        })
+      );
+    },
+  },
+  {
+    id: 'rewind',
+    description: 'Restore the workspace to a captured snapshot',
+    usage: '<id-prefix>',
+    tags: ['session'],
+    async run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const partial = args.trim();
+      if (!partial) return ctx.notice('Usage: /rewind <id-prefix>', 'yellow');
+      const result = await ctx.bridge.restoreSnapshot(partial);
+      if (!result) return ctx.notice(`no snapshot matches "${partial}"`, 'yellow');
+      ctx.notice(
+        `restored ${result.restored} files · deleted ${result.deleted} extras`,
+        'yellow'
+      );
+    },
+  },
+
   // ────────────────────────── Skills ──────────────────────────
   {
     id: 'thinking',
