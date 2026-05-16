@@ -249,6 +249,26 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'cost',
+    description: 'Alias for /spend — daily/monthly token + USD rollup',
+    tags: ['metrics'],
+    run(args, ctx) {
+      // Delegate to the canonical /spend handler.
+      const spend = findSlash('spend');
+      return spend?.run(args, ctx);
+    },
+  },
+  {
+    id: 'restart',
+    description: 'Re-init the bridge (re-read env, re-load .vellum/mcp.json, etc.)',
+    tags: ['system'],
+    run(_a, ctx) {
+      if (!ctx.openSetup) return ctx.notice('(restart requires the picker surface)', 'yellow');
+      ctx.notice('reopen the setup picker — old bridge will retire on next pick', 'gray');
+      ctx.openSetup();
+    },
+  },
+  {
     id: 'paste',
     description: 'Alias for /clipboard',
     tags: ['core'],
