@@ -375,6 +375,93 @@ export const cliSlashCommands: CliSlash[] = [
       ctx.notice(runGit('branch --sort=-committerdate', ctx.workspace) || '(no branches)');
     },
   },
+  {
+    id: 'branches-merged',
+    description: 'List local branches already merged into the current head',
+    tags: ['git'],
+    run(_a, ctx) {
+      ctx.notice(runGit('branch --merged', ctx.workspace) || '(none)');
+    },
+  },
+  {
+    id: 'git-tag',
+    description: 'List the 20 most recent tags',
+    tags: ['git'],
+    run(_a, ctx) {
+      const out = runGit('tag --sort=-creatordate', ctx.workspace);
+      const lines = out.split('\n').filter(Boolean).slice(0, 20);
+      ctx.notice(lines.length ? lines : ['(no tags)']);
+    },
+  },
+  {
+    id: 'git-restore',
+    description: 'Restore a file from HEAD (discards local changes)',
+    usage: '<file>',
+    tags: ['git'],
+    run(args, ctx) {
+      const target = args.trim();
+      if (!target) return ctx.notice('Usage: /git-restore <file>', 'yellow');
+      const out = runGit(`restore -- ${JSON.stringify(target)}`, ctx.workspace);
+      ctx.notice(out || `restored ${target}`, 'yellow');
+    },
+  },
+  {
+    id: 'push',
+    description: 'git push to the current upstream',
+    tags: ['git'],
+    run(_a, ctx) {
+      ctx.notice(tail(runGit('push', ctx.workspace), 2000));
+    },
+  },
+  {
+    id: 'auto-commit',
+    description: 'Stage all + commit with a generated message',
+    usage: '[scope]',
+    tags: ['git'],
+    run(args, ctx) {
+      const scope = args.trim();
+      const status = runGit('status --short', ctx.workspace);
+      if (!status.trim()) return ctx.notice('(working tree clean)');
+      const stage = runGit('add -A', ctx.workspace);
+      if (stage && !stage.startsWith('warning')) return ctx.notice(stage, 'red');
+      const subject = scope
+        ? `chore(${scope}): auto-commit ${new Date().toISOString().slice(0, 10)}`
+        : `chore: auto-commit ${new Date().toISOString().slice(0, 10)}`;
+      const out = runGit(`commit -m ${JSON.stringify(subject)}`, ctx.workspace);
+      ctx.notice(tail(out, 1500));
+    },
+  },
+  {
+    id: 'changelog',
+    description: 'Markdown changelog of the last 20 commits',
+    tags: ['git'],
+    run(_a, ctx) {
+      const out = runGit('log --pretty=format:"- %s (%h)" -n 20', ctx.workspace);
+      ctx.notice(out || '(no commits)');
+    },
+  },
+  {
+    id: 'touched',
+    description: 'Files changed in the last commit (or since <ref>)',
+    usage: '[ref]',
+    tags: ['git'],
+    run(args, ctx) {
+      const ref = args.trim() || 'HEAD~1';
+      const out = runGit(`diff --name-only ${JSON.stringify(ref)}`, ctx.workspace);
+      ctx.notice(out || '(no changes)');
+    },
+  },
+  {
+    id: 'diff-file',
+    description: 'Show the diff of a single file (relative to HEAD)',
+    usage: '<file>',
+    tags: ['git'],
+    run(args, ctx) {
+      const target = args.trim();
+      if (!target) return ctx.notice('Usage: /diff-file <file>', 'yellow');
+      ctx.notice(tail(runGit(`diff HEAD -- ${JSON.stringify(target)}`, ctx.workspace), 4000) || '(no changes)');
+    },
+  },
 
   // ────────────────────────── Build helpers ────────────────────
   {
