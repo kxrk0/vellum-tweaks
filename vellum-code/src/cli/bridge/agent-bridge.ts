@@ -52,6 +52,8 @@ const NON_CLI_TOOL_NAMES = new Set([
 export interface BridgeWorkspace {
   readFile(relPath: string): Promise<string>;
   resolvePath(relOrAbs: string): string;
+  /** Workspace-relative tracked file paths (gitignore + .vellumignore aware). */
+  listFiles(): Promise<string[]>;
 }
 
 export interface ContextStats {
@@ -274,6 +276,10 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   const bridgeWorkspace: BridgeWorkspace = {
     readFile: (relPath) => workspace.readFile(relPath),
     resolvePath: (relOrAbs) => workspace.resolvePath(relOrAbs),
+    listFiles: async () => {
+      const entries = (await workspace.getAllFiles()) as Array<{ path: string }>;
+      return entries.map((e) => e.path);
+    },
   };
 
   const bridge: AgentBridge = {

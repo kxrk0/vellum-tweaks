@@ -92,6 +92,7 @@ export function App(props: AppProps): ReactElement {
   const [confirmExit, setConfirmExit] = useState(false);
   const [activeDiff, setActiveDiff] = useState<DiffRequest | null>(null);
   const [diffPendingCount, setDiffPendingCount] = useState(0);
+  const [files, setFiles] = useState<string[]>([]);
   // Bumped whenever bridge.onConfigChange fires so the Hint bar
   // re-reads provider/model/mode after a /provider, /model, /mode
   // (or /ask / /yolo) slash.
@@ -147,6 +148,23 @@ export function App(props: AppProps): ReactElement {
   useEffect(() => {
     if (!props.bridge) return;
     return props.bridge.onConfigChange(() => setConfigRev((r) => r + 1));
+  }, [props.bridge]);
+
+  // ── Load workspace files for @-mention picker (one-shot at boot) ──
+  useEffect(() => {
+    if (!props.bridge) return;
+    let cancelled = false;
+    props.bridge.fs
+      .listFiles()
+      .then((list) => {
+        if (!cancelled) setFiles(list);
+      })
+      .catch(() => {
+        /* gitignore parse error etc — leave files empty */
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [props.bridge]);
 
   function handleAgentEvent(event: AgentEvent): void {
@@ -419,7 +437,7 @@ export function App(props: AppProps): ReactElement {
       h(
         Box,
         { marginTop: 1, flexDirection: 'column' },
-        h(Prompt, { busy, onSubmit: handleSubmit }),
+        h(Prompt, { busy, files, onSubmit: handleSubmit }),
         h(Hint, { permissionMode: liveMode, modelShort, busy }),
         confirmExit &&
           h(

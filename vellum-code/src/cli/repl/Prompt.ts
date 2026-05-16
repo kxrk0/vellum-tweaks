@@ -5,25 +5,60 @@ import { preferredBorderStyle } from '../themes';
 import { appendHistory, loadHistory } from '../bridge/history-store';
 import { createSlashDispatcher } from '../bridge/slash-dispatcher';
 import { SlashDropdown } from './SlashDropdown';
+import { MentionDropdown } from './MentionDropdown';
 
 interface PromptProps {
   busy: boolean;
+  files: string[];
   onSubmit: (text: string) => void;
 }
 
 const dispatcher = createSlashDispatcher();
+const MENTION_MAX_RESULTS = 60;
+
+function matchMention(value: string): { partial: string; spanStart: number } | null {
+  // Find a trailing `@<no-space>` at the end of the draft. The user is
+  // mid-typing a mention iff their cursor is right after the partial,
+  // which we approximate by "end of string" since ink-text-input keeps
+  // the cursor at the tail in single-line mode.
+  const m = value.match(/(?:^|\s)@(\S*)$/);
+  if (!m) return null;
+  return {
+    partial: m[1] ?? '',
+    spanStart: value.length - m[0].length + m[0].indexOf('@'),
+  };
+}
+
+function rankFiles(partial: string, files: string[]): string[] {
+  if (!partial) return files.slice(0, MENTION_MAX_RESULTS);
+  const p = partial.toLowerCase();
+  const scored: Array<{ path: string; score: number }> = [];
+  for (const file of files) {
+    const f = file.toLowerCase();
+    let score = 0;
+    if (f.startsWith(p)) score = 100;
+    else if (f.includes('/' + p)) score = 80;
+    else if (f.includes(p)) score = 50;
+    else continue;
+    // Bonus for shorter paths (more specific match).
+    score -= file.length * 0.05;
+    scored.push({ path: file, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, MENTION_MAX_RESULTS).map((s) => s.path);
+}
 
 /**
- * Prompt — bordered single-line input with three overlays / behaviours:
+ * Prompt — bordered single-line input with four overlays / behaviours:
  *
  *   1. Token chip       — `~N tok` right-aligned when draft > 24 chars
- *   2. History nav      — ↑/↓ scroll `~/.vellum/cli/history.json` (256-cap)
- *   3. Slash dropdown   — opens when draft starts with `/`; Tab inserts,
- *                         Up/Down/Esc navigate, Enter submits as usual.
+ *   2. History nav      — ↑/↓ scroll `~/.vellum/cli/history.json`
+ *   3. Slash dropdown   — when draft starts with `/`
+ *   4. Mention dropdown — when an `@<partial>` token ends the draft
  *
- * Slash mode takes precedence over history nav for the arrow keys —
- * the user's mental model is "I'm picking a command, not a previous
- * prompt." Esc closes the dropdown back into normal nav mode.
+ * Dropdown precedence: slash > mention > history. Tab inserts the
+ * highlighted entry from whichever dropdown is open; Esc closes the
+ * dropdown back into normal nav mode.
  */
 export function Prompt(props: PromptProps): ReactElement {
   const [value, setValue] = useState('');
@@ -33,35 +68,39 @@ export function Prompt(props: PromptProps): ReactElement {
   const [draftBeforeNav, setDraftBeforeNav] = useState('');
   const [slashIdx, setSlashIdx] = useState(0);
   const [slashDismissed, setSlashDismissed] = useState(false);
+  const [mentionIdx, setMentionIdx] = useState(0);
+  const [mentionDismissed, setMentionDismissed] = useState(false);
 
   useEffect(() => {
     setTokens(Math.max(Math.ceil(value.length / 4), value.split(/\s+/).filter(Boolean).length));
   }, [value]);
 
-  // Slash-mode matches — recomputed on every draft change.
   const slashMatches = useMemo<string[]>(() => {
     if (!value.startsWith('/')) return [];
     return dispatcher.complete(value.split(/\s/)[0] ?? '/');
   }, [value]);
-
   const slashOpen = slashMatches.length > 0 && !slashDismissed && !props.busy;
 
+  const mention = useMemo(() => (slashOpen ? null : matchMention(value)), [value, slashOpen]);
+  const mentionMatches = useMemo<string[]>(() => {
+    if (!mention) return [];
+    return rankFiles(mention.partial, props.files);
+  }, [mention, props.files]);
+  const mentionOpen = mention !== null && mentionMatches.length > 0 && !mentionDismissed && !props.busy;
+
   useEffect(() => {
-    // Reset selection when the match set changes so the cursor never
-    // points past the new end.
     if (slashIdx >= slashMatches.length) setSlashIdx(0);
   }, [slashMatches, slashIdx]);
+  useEffect(() => {
+    if (mentionIdx >= mentionMatches.length) setMentionIdx(0);
+  }, [mentionMatches, mentionIdx]);
 
   useInput(
     (_input, key) => {
       if (props.busy) return;
 
-      // ── Slash dropdown takes the arrow keys when open ─────────
       if (slashOpen) {
-        if (key.escape) {
-          setSlashDismissed(true);
-          return;
-        }
+        if (key.escape) return setSlashDismissed(true);
         if (key.tab) {
           const pick = slashMatches[slashIdx];
           if (pick) {
@@ -70,17 +109,26 @@ export function Prompt(props: PromptProps): ReactElement {
           }
           return;
         }
-        if (key.upArrow) {
-          setSlashIdx((i) => Math.max(0, i - 1));
-          return;
-        }
-        if (key.downArrow) {
-          setSlashIdx((i) => Math.min(slashMatches.length - 1, i + 1));
-          return;
-        }
+        if (key.upArrow) return setSlashIdx((i) => Math.max(0, i - 1));
+        if (key.downArrow) return setSlashIdx((i) => Math.min(slashMatches.length - 1, i + 1));
       }
 
-      // ── History navigation when slash isn't open ──────────────
+      if (mentionOpen && mention) {
+        if (key.escape) return setMentionDismissed(true);
+        if (key.tab) {
+          const pick = mentionMatches[mentionIdx];
+          if (pick) {
+            const before = value.slice(0, mention.spanStart);
+            setValue(`${before}@${pick} `);
+          }
+          return;
+        }
+        if (key.upArrow) return setMentionIdx((i) => Math.max(0, i - 1));
+        if (key.downArrow)
+          return setMentionIdx((i) => Math.min(mentionMatches.length - 1, i + 1));
+      }
+
+      // Plain history navigation (no dropdown intercepting).
       if (key.upArrow) {
         if (history.length === 0) return;
         if (historyIdx === null) {
@@ -117,6 +165,7 @@ export function Prompt(props: PromptProps): ReactElement {
     setHistoryIdx(null);
     setDraftBeforeNav('');
     setSlashDismissed(false);
+    setMentionDismissed(false);
     setValue('');
     props.onSubmit(trimmed);
   }
@@ -125,10 +174,8 @@ export function Prompt(props: PromptProps): ReactElement {
     if (historyIdx !== null && newValue !== history[historyIdx]) {
       setHistoryIdx(null);
     }
-    // Re-arm the dropdown if the user types another `/` after dismissing.
-    if (slashDismissed && !newValue.startsWith('/')) {
-      setSlashDismissed(false);
-    }
+    if (slashDismissed && !newValue.startsWith('/')) setSlashDismissed(false);
+    if (mentionDismissed && !newValue.includes('@')) setMentionDismissed(false);
     setValue(newValue);
   }
 
@@ -145,6 +192,8 @@ export function Prompt(props: PromptProps): ReactElement {
     Box,
     { flexDirection: 'column' },
     slashOpen && h(SlashDropdown, { matches: slashMatches, selectedIdx: slashIdx }),
+    !slashOpen && mentionOpen &&
+      h(MentionDropdown, { matches: mentionMatches, selectedIdx: mentionIdx }),
     h(
       Box,
       { borderStyle: preferredBorderStyle(), borderColor: 'gray', paddingX: 1, width: 84 },
