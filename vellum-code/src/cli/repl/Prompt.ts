@@ -1,25 +1,29 @@
-import { createElement as h, useEffect, useState, type ReactElement } from 'react';
+import { createElement as h, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import { preferredBorderStyle } from '../themes';
 import { appendHistory, loadHistory } from '../bridge/history-store';
+import { createSlashDispatcher } from '../bridge/slash-dispatcher';
+import { SlashDropdown } from './SlashDropdown';
 
 interface PromptProps {
   busy: boolean;
   onSubmit: (text: string) => void;
 }
 
+const dispatcher = createSlashDispatcher();
+
 /**
- * Prompt — bordered single-line input with a `>` cursor prefix.
+ * Prompt — bordered single-line input with three overlays / behaviours:
  *
- * Live token chip — right-aligned `~N tok` once the draft exceeds 24
- * chars. Char/4 heuristic; cheap enough for every keystroke.
+ *   1. Token chip       — `~N tok` right-aligned when draft > 24 chars
+ *   2. History nav      — ↑/↓ scroll `~/.vellum/cli/history.json` (256-cap)
+ *   3. Slash dropdown   — opens when draft starts with `/`; Tab inserts,
+ *                         Up/Down/Esc navigate, Enter submits as usual.
  *
- * History navigation — ↑/↓ scroll through previously submitted user
- * prompts (persisted at `~/.vellum/cli/history.json`, capped at 256,
- * consecutive duplicates collapsed). The draft the user was composing
- * before they hit ↑ is preserved and restored when they ↓ past the
- * newest history entry.
+ * Slash mode takes precedence over history nav for the arrow keys —
+ * the user's mental model is "I'm picking a command, not a previous
+ * prompt." Esc closes the dropdown back into normal nav mode.
  */
 export function Prompt(props: PromptProps): ReactElement {
   const [value, setValue] = useState('');
@@ -27,16 +31,56 @@ export function Prompt(props: PromptProps): ReactElement {
   const [history, setHistory] = useState<string[]>(() => loadHistory());
   const [historyIdx, setHistoryIdx] = useState<number | null>(null);
   const [draftBeforeNav, setDraftBeforeNav] = useState('');
+  const [slashIdx, setSlashIdx] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
 
   useEffect(() => {
     setTokens(Math.max(Math.ceil(value.length / 4), value.split(/\s+/).filter(Boolean).length));
   }, [value]);
 
-  // ↑/↓ history navigation. Detached from TextInput's own handling —
-  // it ignores arrows so this is the only consumer.
+  // Slash-mode matches — recomputed on every draft change.
+  const slashMatches = useMemo<string[]>(() => {
+    if (!value.startsWith('/')) return [];
+    return dispatcher.complete(value.split(/\s/)[0] ?? '/');
+  }, [value]);
+
+  const slashOpen = slashMatches.length > 0 && !slashDismissed && !props.busy;
+
+  useEffect(() => {
+    // Reset selection when the match set changes so the cursor never
+    // points past the new end.
+    if (slashIdx >= slashMatches.length) setSlashIdx(0);
+  }, [slashMatches, slashIdx]);
+
   useInput(
     (_input, key) => {
       if (props.busy) return;
+
+      // ── Slash dropdown takes the arrow keys when open ─────────
+      if (slashOpen) {
+        if (key.escape) {
+          setSlashDismissed(true);
+          return;
+        }
+        if (key.tab) {
+          const pick = slashMatches[slashIdx];
+          if (pick) {
+            const rest = value.includes(' ') ? value.slice(value.indexOf(' ')) : '';
+            setValue('/' + pick + rest);
+          }
+          return;
+        }
+        if (key.upArrow) {
+          setSlashIdx((i) => Math.max(0, i - 1));
+          return;
+        }
+        if (key.downArrow) {
+          setSlashIdx((i) => Math.min(slashMatches.length - 1, i + 1));
+          return;
+        }
+      }
+
+      // ── History navigation when slash isn't open ──────────────
       if (key.upArrow) {
         if (history.length === 0) return;
         if (historyIdx === null) {
@@ -72,15 +116,18 @@ export function Prompt(props: PromptProps): ReactElement {
     setHistory(next);
     setHistoryIdx(null);
     setDraftBeforeNav('');
+    setSlashDismissed(false);
     setValue('');
     props.onSubmit(trimmed);
   }
 
-  // When the user starts typing again after navigating history, exit
-  // nav mode so further ↑ goes back to navigating from the newest.
   function handleChange(newValue: string): void {
     if (historyIdx !== null && newValue !== history[historyIdx]) {
       setHistoryIdx(null);
+    }
+    // Re-arm the dropdown if the user types another `/` after dismissing.
+    if (slashDismissed && !newValue.startsWith('/')) {
+      setSlashDismissed(false);
     }
     setValue(newValue);
   }
@@ -96,19 +143,24 @@ export function Prompt(props: PromptProps): ReactElement {
 
   return h(
     Box,
-    { borderStyle: preferredBorderStyle(), borderColor: 'gray', paddingX: 1, width: 84 },
-    h(Text, { color: 'gray' }, '› '),
+    { flexDirection: 'column' },
+    slashOpen && h(SlashDropdown, { matches: slashMatches, selectedIdx: slashIdx }),
     h(
       Box,
-      { flexGrow: 1 },
-      h(TextInput, {
-        value,
-        onChange: handleChange,
-        onSubmit: handleSubmit,
-        placeholder: 'Type a message — / for slash, @ for files, ↑/↓ for history',
-      })
-    ),
-    value.length > 24 &&
-      h(Box, { marginLeft: 2 }, h(Text, { dimColor: true }, `~${tokens} tok`))
+      { borderStyle: preferredBorderStyle(), borderColor: 'gray', paddingX: 1, width: 84 },
+      h(Text, { color: 'gray' }, '› '),
+      h(
+        Box,
+        { flexGrow: 1 },
+        h(TextInput, {
+          value,
+          onChange: handleChange,
+          onSubmit: handleSubmit,
+          placeholder: 'Type a message — / for slash, @ for files, ↑/↓ for history',
+        })
+      ),
+      value.length > 24 &&
+        h(Box, { marginLeft: 2 }, h(Text, { dimColor: true }, `~${tokens} tok`))
+    )
   );
 }
