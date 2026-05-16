@@ -115,6 +115,10 @@ export interface AgentBridge {
   saveMemory(body: string, opts?: { name?: string; type?: string }): Promise<string>;
   forgetMemory(idPrefix: string): Promise<string | null>;
 
+  // Recipe store -----------------------------------------------------
+  listRecipes(): Promise<Array<{ id: string; name: string; description: string; source: string }>>;
+  runRecipe(idPrefix: string, args?: Record<string, string>): Promise<string | null>;
+
   // Runtime switching ----------------------------------------------
   setProvider(id: ProviderId): Promise<void>;
   setModel(id: string): void;
@@ -262,6 +266,33 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     isDestroyed: () => false,
     webContents: { send: () => {} },
   } as unknown;
+
+  // Recipe store — `/recipes` + `/run-recipe` slashes. Reads both
+  // `.vellum/recipes/*.json` (workspace) and `~/.vellum/cli/recipes/*.json`
+  // (user-global); workspace entries override user by id.
+  type RecipeStep = { instruction: string };
+  type Recipe = {
+    id: string;
+    name: string;
+    description: string;
+    source: string;
+    arguments: Array<{ name: string; default?: string }>;
+    steps: RecipeStep[];
+  };
+  type RecipeStoreLike = {
+    setWorkspace(root: string | null): void;
+    list(): Promise<Recipe[]>;
+    get(id: string): Promise<Recipe | null>;
+    resolve(recipe: Recipe, args: Record<string, string>): RecipeStep[];
+  };
+  let recipeStore: RecipeStoreLike | null = null;
+  try {
+    const recMod = await import(urlForSrc('recipes/store.ts'));
+    recipeStore = recMod.recipeStore as RecipeStoreLike;
+    recipeStore.setWorkspace(opts.workspace);
+  } catch {
+    recipeStore = null;
+  }
 
   // Memory store — `/save-memory`, `/list-memory`, `/forget` slashes
   // plus a feed for the agent's system-prompt memory section. Lives at
@@ -579,6 +610,38 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         const match = idx.entries.find((e) => e.id.startsWith(idPrefix));
         if (!match) return null;
         await memoryStore.delete(match.id);
+        return match.id;
+      } catch {
+        return null;
+      }
+    },
+
+    listRecipes: async () => {
+      if (!recipeStore) return [];
+      try {
+        const all = await recipeStore.list();
+        return all.map((r) => ({
+          id: r.id,
+          name: r.name,
+          description: r.description,
+          source: r.source,
+        }));
+      } catch {
+        return [];
+      }
+    },
+
+    runRecipe: async (idPrefix, recipeArgs) => {
+      if (!recipeStore) return null;
+      try {
+        const all = await recipeStore.list();
+        const match = all.find((r) => r.id.startsWith(idPrefix));
+        if (!match) return null;
+        const steps = recipeStore.resolve(match, recipeArgs ?? {});
+        // Concatenate the steps' instructions into one user message —
+        // multi-step run loop is a Phase 8 feature.
+        const message = steps.map((s) => s.instruction).join('\n\n');
+        await agent.sendMessage(message);
         return match.id;
       } catch {
         return null;

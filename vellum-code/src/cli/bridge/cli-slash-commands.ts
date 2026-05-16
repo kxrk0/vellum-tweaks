@@ -738,6 +738,35 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
 
+  // ────────────────────────── Recipes ─────────────────────────
+  {
+    id: 'recipes',
+    description: 'List available recipes (workspace + user-global)',
+    tags: ['plugins'],
+    async run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const list = await ctx.bridge.listRecipes();
+      if (list.length === 0) return ctx.notice('(no recipes)');
+      ctx.notice(
+        list.map((r) => `  ${r.id}  [${r.source}]  ${r.description || r.name}`)
+      );
+    },
+  },
+  {
+    id: 'run-recipe',
+    description: 'Run a recipe by id-prefix as a single user message',
+    usage: '<id-prefix>',
+    tags: ['plugins'],
+    async run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const partial = args.trim();
+      if (!partial) return ctx.notice('Usage: /run-recipe <id-prefix>', 'yellow');
+      const id = await ctx.bridge.runRecipe(partial);
+      if (id) ctx.notice(`running ${id}…`);
+      else ctx.notice(`no recipe matches "${partial}"`, 'yellow');
+    },
+  },
+
   // ────────────────────────── Plugins ─────────────────────────
   {
     id: 'plugins',
