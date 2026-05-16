@@ -64,9 +64,13 @@ describe('slash-dispatcher', () => {
 
   it('completes a partial slash id', () => {
     const d = createSlashDispatcher();
-    expect(d.complete('/ex')).toEqual(['exit']);
+    // /ex now matches both 'exit' and 'export' — assert both are
+    // present without pinning ordering.
+    const exMatches = d.complete('/ex');
+    expect(exMatches).toContain('exit');
+    expect(exMatches).toContain('export');
     // /git is a prefix shared by several git slashes — assert the
-    // canonical two stay first then optionally trail more.
+    // canonical two stay present even as the family grows.
     const gitMatches = d.complete('/git');
     expect(gitMatches).toContain('git');
     expect(gitMatches).toContain('git-log');

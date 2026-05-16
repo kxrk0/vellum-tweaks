@@ -105,10 +105,19 @@ describe('runtime switching slashes', () => {
     expect(b.setModeSpy).toHaveBeenCalledWith('plan');
   });
 
-  it('/yolo is a /mode agent-yolo shortcut', async () => {
+  it('/yolo without confirm warns instead of switching', async () => {
     const d = createSlashDispatcher();
     const b = fakeBridge();
-    await d.dispatch('/yolo', ctxStub(b));
+    const ctx = ctxStub(b);
+    await d.dispatch('/yolo', ctx);
+    expect(b.setModeSpy).not.toHaveBeenCalled();
+    expect(ctx.notices.join('\n')).toContain('agent-yolo applies every write');
+  });
+
+  it('/yolo confirm switches to agent-yolo', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/yolo confirm', ctxStub(b));
     expect(b.setModeSpy).toHaveBeenCalledWith('agent-yolo');
   });
 
