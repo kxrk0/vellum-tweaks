@@ -407,6 +407,44 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'help-search',
+    description: 'Fuzzy-match slash names + descriptions',
+    usage: '<query>',
+    tags: ['core'],
+    run(args, ctx) {
+      const q = args.trim().toLowerCase();
+      if (!q) return ctx.notice('Usage: /help-search <query>', 'yellow');
+      const hits = cliSlashCommands
+        .filter((c) =>
+          c.id.toLowerCase().includes(q) || c.description.toLowerCase().includes(q)
+        )
+        .slice(0, 20);
+      if (hits.length === 0) return ctx.notice(`(no slash matches "${q}")`, 'yellow');
+      ctx.notice(
+        hits.map((c) => {
+          const usage = c.usage ? ` ${c.usage}` : '';
+          return `  /${c.id}${usage}  — ${c.description}`;
+        })
+      );
+    },
+  },
+  {
+    id: 'mode-info',
+    description: 'Describe each mode (capabilities, default behaviour)',
+    tags: ['mode'],
+    run(_a, ctx) {
+      ctx.notice([
+        'mode          tools enabled       diff-approval',
+        'ask           read-only           N/A (writes rejected)',
+        'plan          read-only           N/A (writes rejected)',
+        'agent         read + write        every diff confirmed',
+        'agent-yolo    read + write        auto-applied (no prompt)',
+        'multitask     read + write +      every diff confirmed',
+        '              subagent dispatch',
+      ]);
+    },
+  },
+  {
     id: 'about',
     description: 'Print version, runtime, and CLI feature surface count',
     tags: ['core'],
