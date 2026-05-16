@@ -2762,6 +2762,53 @@ const findCommand: SlashCommand = {
   }
 };
 
+// /diff-file <path> — git diff scoped to a single file. Targeted variant
+// of /diff for when the user knows which file they want to review.
+const gitDiffFileCommand: SlashCommand = {
+  id: 'diff-file',
+  label: '/diff-file',
+  description: 'Show git diff for a single file (usage: /diff-file <path>)',
+  args: [{ name: 'path', description: 'Workspace-relative path', required: true }],
+  visible: true,
+  aliases: ['file-diff'],
+  async handler({ rawArgs, clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    const p = rawArgs.trim();
+    if (!p) {
+      toast('error', 'Usage: /diff-file <path>');
+      return;
+    }
+    if (!/^[A-Za-z0-9._/\\-]+$/.test(p)) {
+      toast('error', `Unsafe path: "${p}"`);
+      return;
+    }
+    let result;
+    try {
+      result = await window.api.terminal.run(`git diff --no-color HEAD -- "${p}"`, root);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim();
+    if (!output) {
+      toast('info', `No changes for ${p}.`);
+      return;
+    }
+    const MAX = 16 * 1024;
+    const body = output.length > MAX
+      ? `${output.slice(0, MAX)}\n... (truncated; ${output.length - MAX} more chars)`
+      : output;
+    const text = `Diff for \`${p}\`:\n\`\`\`diff\n${body}\n\`\`\``;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast('info', `Loaded diff for ${p}.`);
+  }
+};
+
 // /diff — drops the current working-tree diff into chat input (staged + unstaged).
 const gitDiffCommand: SlashCommand = {
   id: 'diff',
@@ -3595,6 +3642,7 @@ export const slashCommands: SlashCommand[] = [
   gitStashCommand,
   cloneChatCommand,
   gitDiffCommand,
+  gitDiffFileCommand,
   gitRestoreCommand,
   gitTagCommand,
   testCommand,
