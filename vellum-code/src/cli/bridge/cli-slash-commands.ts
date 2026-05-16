@@ -249,6 +249,67 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'last',
+    description: 'Print the last N user+assistant turns inline',
+    usage: '[N]',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const n = Math.max(1, Math.min(20, parseInt(args.trim(), 10) || 3));
+      const history = ctx.bridge.getHistory().slice(-n * 2);
+      const lines: string[] = [];
+      for (const m of history) {
+        const blocks = Array.isArray(m.content) ? m.content : [];
+        const text = blocks
+          .filter((b) => (b as { type: string }).type === 'text')
+          .map((b) => (b as { text: string }).text)
+          .join('\n');
+        if (!text.trim()) continue;
+        lines.push(`◇ ${m.role}`);
+        lines.push(...text.split('\n').slice(0, 8).map((l) => `  ${l}`));
+        lines.push('');
+      }
+      if (lines.length === 0) return ctx.notice('(no recent turns)');
+      ctx.notice(lines);
+    },
+  },
+  {
+    id: 'open',
+    description: 'Open a workspace file in $EDITOR',
+    usage: '<path>',
+    tags: ['workspace'],
+    run(args, ctx) {
+      const target = args.trim();
+      if (!target) return ctx.notice('Usage: /open <path>', 'yellow');
+      const editor = process.env['EDITOR'] ?? (process.platform === 'win32' ? 'notepad' : 'nano');
+      const abs = path.resolve(ctx.workspace, target);
+      const r = spawnSync(editor, [abs], { stdio: 'inherit' });
+      if (r.status !== 0) ctx.notice('(editor exited non-zero)', 'yellow');
+    },
+  },
+  {
+    id: 'count-tokens',
+    description: 'Estimate token count for a sample text (passed inline or from file)',
+    usage: '<text | @path>',
+    tags: ['metrics'],
+    run(args, ctx) {
+      const arg = args.trim();
+      if (!arg) return ctx.notice('Usage: /count-tokens <text | @path>', 'yellow');
+      let text = arg;
+      if (arg.startsWith('@')) {
+        try {
+          text = fs.readFileSync(path.resolve(ctx.workspace, arg.slice(1)), 'utf8');
+        } catch (err) {
+          return ctx.notice(`(could not read: ${(err as Error).message})`, 'red');
+        }
+      }
+      // Heuristic: max(chars/4, word count). Matches the prompt token chip.
+      const chars = Math.ceil(text.length / 4);
+      const words = text.split(/\s+/).filter(Boolean).length;
+      ctx.notice(`~${Math.max(chars, words)} tokens (${text.length} chars, ${words} words)`);
+    },
+  },
+  {
     id: 'about',
     description: 'Print version, runtime, and CLI feature surface count',
     tags: ['core'],
