@@ -148,12 +148,15 @@ export const cliSlashCommands: CliSlash[] = [
   // ────────────────────────── Core ────────────────────────────
   {
     id: 'help',
-    description: 'List available slash commands',
+    description: 'List available slash commands (pass a tag to filter)',
+    usage: '[tag]',
     tags: ['core'],
-    run(_args, ctx) {
+    run(args, ctx) {
+      const filter = args.trim().toLowerCase();
       const groups: Record<string, CliSlash[]> = {};
       for (const c of cliSlashCommands) {
         const g = c.tags?.[0] ?? 'misc';
+        if (filter && g !== filter) continue;
         (groups[g] ??= []).push(c);
       }
       const lines: string[] = [];
@@ -167,6 +170,28 @@ export const cliSlashCommands: CliSlash[] = [
           lines.push(`  /${c.id}${usage}  — ${c.description}`);
         }
       }
+      if (lines.length === 0 && filter) {
+        return ctx.notice(`no slashes under tag '${filter}'. Try: core mode session workspace git build metrics plugins system`, 'yellow');
+      }
+      ctx.notice(lines);
+    },
+  },
+  {
+    id: 'chat-info',
+    description: 'Show metadata for the active chat session',
+    tags: ['session'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const stats = ctx.bridge.contextStats();
+      const lines = [
+        `chat id     ${ctx.bridge.chatId ?? '(unsaved)'}`,
+        `provider    ${ctx.bridge.provider}`,
+        `model       ${ctx.bridge.model}`,
+        `mode        ${ctx.bridge.modeId}`,
+        `messages    ${stats.historyLength}`,
+        `tokens      ~${stats.estTokens}`,
+        `workspace   ${ctx.bridge.workspace}`,
+      ];
       ctx.notice(lines);
     },
   },
