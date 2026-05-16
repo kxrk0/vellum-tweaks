@@ -249,6 +249,83 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'paste',
+    description: 'Alias for /clipboard',
+    tags: ['core'],
+    run(_a, ctx) {
+      const text = readClipboard();
+      if (text === null) {
+        return ctx.notice('(clipboard unavailable — install xclip/xsel on Linux)', 'yellow');
+      }
+      const trimmed = text.trim();
+      if (!trimmed) return ctx.notice('(clipboard empty)', 'yellow');
+      ctx.notice([
+        'Clipboard contents (first 800 chars):',
+        '```',
+        trimmed.slice(0, 800),
+        '```',
+      ]);
+    },
+  },
+  {
+    id: 'info',
+    description: 'Combined readout: agent config + last turn + spend snapshot',
+    tags: ['core'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const stats = ctx.bridge.contextStats();
+      const spend = ctx.bridge.getSpendStatus() as null | {
+        usage?: { today?: { total?: number }; todayUsd?: number };
+      };
+      const lines = [
+        `agent     ${ctx.bridge.provider} · ${ctx.bridge.model} (${ctx.bridge.modeId})`,
+        `chat      ${ctx.bridge.chatId ?? '(unsaved)'}`,
+        `history   ${stats.historyLength} msgs · ~${stats.estTokens} tok`,
+        `cwd       ${ctx.bridge.workspace}`,
+      ];
+      if (spend?.usage?.today) {
+        const today = spend.usage.today.total ?? 0;
+        const usd = spend.usage.todayUsd ?? 0;
+        lines.push(`spend     ${today} tok today${usd ? `  $${usd.toFixed(4)}` : ''}`);
+      }
+      ctx.notice(lines);
+    },
+  },
+  {
+    id: 'env-set',
+    description: 'Set an env var for the rest of the session (in-process only)',
+    usage: '<NAME> <value>',
+    tags: ['system'],
+    run(args, ctx) {
+      const m = args.trim().match(/^([A-Z_][A-Z0-9_]*)\s+(.+)$/);
+      if (!m) return ctx.notice('Usage: /env-set <NAME> <value>', 'yellow');
+      const [, name, value] = m;
+      process.env[name!] = value;
+      ctx.notice(`${name} set for this session (not persisted)`, 'white');
+    },
+  },
+  {
+    id: 'version-json',
+    description: 'Machine-readable version block',
+    tags: ['system'],
+    run(_a, ctx) {
+      try {
+        const __filename = require('node:url').fileURLToPath(import.meta.url);
+        const __dirname = path.dirname(__filename);
+        const ROOT = path.resolve(__dirname, '..', '..', '..');
+        const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+        ctx.notice(JSON.stringify({
+          version: pkg.version,
+          node: process.version,
+          platform: process.platform,
+          arch: process.arch,
+        }, null, 2));
+      } catch {
+        ctx.notice('(version lookup failed)', 'red');
+      }
+    },
+  },
+  {
     id: 'last',
     description: 'Print the last N user+assistant turns inline',
     usage: '[N]',
