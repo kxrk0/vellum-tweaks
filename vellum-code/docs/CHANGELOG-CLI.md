@@ -4,7 +4,88 @@ Milestones since `bin/vellum-cli.mjs` started shipping inside
 `vellum-code/`. The desktop Electron app keeps its own changelog
 upstream — this file tracks the CLI surface only.
 
-## Unreleased
+## Unreleased — Phase 9 batch
+
+40+ new slashes and three structural improvements landed in a
+single autonomous burn:
+
+### Input + REPL
+- **Multi-line input** — `/multi` swaps the prompt to a custom
+  `MultiLineInput` (Enter=newline, Ctrl+D=submit, cursor block
+  rendered via inverted Text). `/single` exits.
+- **Draft via $EDITOR** — `/draft` spawns the user's editor on a
+  temp markdown file and submits the saved body. Practical
+  fallback when paste doesn't preserve newlines.
+- **Auto-retry on transient errors** — bridge.submit() catches
+  429/503/ECONNRESET/ETIMEDOUT, surfaces a gray "retrying once…"
+  notice, retries after 1.5s.
+- **Auto-title on first turn** — fresh chats derive their title
+  from the user's first message instead of staying "CLI session".
+
+### Slash registry growth
+- Pretty much all of the missing daily-driver commands —
+  /clipboard `/paste` `/star` `/stars` `/unstar` `/quote` `/show`
+  `/recents` `/session-info` `/audit-export` `/agents-list`
+  `/agent-run` `/draft` `/memory-import` `/shell` `/grep` `/web`
+  `/preview` `/preview-tail` `/file-tree` `/file-create` `/open`
+  `/run` `/package` `/diff-stat` `/git-branch` `/commit-message`
+  `/list-providers` `/list-models` `/list-modes` `/mode-info`
+  `/help-search` `/info` `/dashboard` `/uptime` `/about` `/welcome`
+  `/last` `/share` `/notes` `/history-search` `/quick` `/resume`
+  `/retry` `/scope` (persistent) `/version-json` `/count-tokens`
+  `/env` `/env-set` `/prefs` `/theme` `/bell` `/verbose-errors`
+  `/perms` `/mcp-status` `/mcp-restart` `/audit-clear`
+  `/clear-history` `/clear-all` `/tools` `/search-tools` `/cost`
+  `/restart` `/chat-info` `/shortcut-help`
+- Prefix-matching dispatcher — `/prov` runs `/provider` when
+  unique; ambiguous prefixes list candidates instead of "Unknown".
+
+### Visual / rendering
+- Markdown rendering now covers block forms — `# heading`,
+  `## h2`, `### h3`, `- bullet`, code fences with rounded border.
+  Inline rules (**bold**, _italic_, `code`) still apply inside
+  paragraphs and bullet bodies.
+- Per-language regex syntax tinting in `/preview` /
+  `/preview-tail` (ts / js / py / go / rs / sh) — magenta
+  keywords, green strings, yellow numbers, gray comments. Pure
+  ANSI; zero runtime deps.
+- Hint bar gains a context-budget bar (▰▰▰▱▱) + last-turn
+  duration line below the prompt.
+- Tool cards flip to ⟳ spinner + elapsed seconds after 2s.
+- Welcome card shows the active chat id when persistence is up;
+  recent chat sessions replace the git-log fallback for
+  "What's new"; loaded-CLAUDE.md/AGENTS.md detection.
+
+### Subsystems & safety
+- HookManager / DNAScanner / SpendManager / SkillLoader /
+  SnapshotStore / LLMAuditLog all wire into the bridge so their
+  slashes (`/hooks` `/dna` `/spend` `/skills` `/snapshot` /
+  `/audit-*`) have a real backing implementation.
+- Secret-in-prompt regex — 8 patterns (Anthropic / OpenAI / Groq /
+  OpenRouter / GitHub / AWS / Google / PEM); blocked messages
+  name the category, never echo the secret. Opt-out via
+  `/prefs set allow-secrets on`.
+- @-mention path-traversal guard — `expandMentions` returns
+  rejected tokens, App surfaces them in yellow.
+- /yolo guardrail — bare `/yolo` warns, `/yolo confirm` flips.
+- Crash dump JSONs at `~/.vellum/cli/crashes/<iso>.json`.
+
+### Sub-commands
+- `vellum mcp <list|add|remove>` — manage `.vellum/mcp.json`
+- `vellum keys <list|set|unset|show>` — manage secrets.json
+- `vellum upgrade` — npm-based self-update
+- `vellum config <list|get|set|edit|keys>` — merged config
+- `vellum doctor --fix` — auto-repair (mkdir / chmod 600 /
+  better-sqlite3 rebuild / corrupted history.json prune)
+
+### Tests
+- 407 node tests now pass (up from 357 at the loop start).
+- New coverage for secret-store, provider-catalog, prefs-store,
+  scope-store, syntax-tint, Markdown renderer, the full
+  switching-slash dispatch surface (compact / agents / archive /
+  tools / agent-run / snapshot / rewind / replay / undo).
+
+
 
 ### Added — modal pickers & wizard replacement
 - **ProviderDialog** — OpenCode-style overlay; Popular / Other
