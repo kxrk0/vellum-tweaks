@@ -7,11 +7,13 @@ import { createSlashDispatcher } from '../bridge/slash-dispatcher';
 import { SlashDropdown } from './SlashDropdown';
 import { MentionDropdown } from './MentionDropdown';
 import { Spinner } from './Spinner';
+import { MultiLineInput } from './MultiLineInput';
 
 interface PromptProps {
   busy: boolean;
   files: string[];
   onSubmit: (text: string) => void;
+  multilineMode?: boolean;
 }
 
 const dispatcher = createSlashDispatcher();
@@ -185,6 +187,32 @@ export function Prompt(props: PromptProps): ReactElement {
       Box,
       { borderStyle: preferredBorderStyle(), borderColor: 'gray', paddingX: 1, width: preferredCardWidth() },
       h(Spinner, { label: 'working', color: 'gray' })
+    );
+  }
+
+  // Multi-line mode swaps ink-text-input for the custom MultiLineInput;
+  // Ctrl+D submits, Enter inserts newline. Slash/mention dropdowns
+  // disable in this mode — switch back via /single before using them.
+  if (props.multilineMode) {
+    return h(
+      Box,
+      { flexDirection: 'column' },
+      h(
+        Box,
+        {
+          borderStyle: preferredBorderStyle(),
+          borderColor: 'gray',
+          paddingX: 1,
+          width: preferredCardWidth(),
+          flexDirection: 'column',
+        },
+        h(MultiLineInput, { onSubmit: handleSubmit })
+      ),
+      h(
+        Box,
+        { paddingX: 1 },
+        h(Text, { dimColor: true }, 'multiline · Enter=newline · Ctrl+D=submit · /single to exit')
+      )
     );
   }
 

@@ -104,6 +104,7 @@ export function App(props: AppProps): ReactElement {
   const [diffPendingCount, setDiffPendingCount] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
   const [thinkingExpanded, setThinkingExpanded] = useState(false);
+  const [multilineMode, setMultilineMode] = useState(false);
   // Per-turn stats — last turn duration in ms (visible below hint bar).
   const [lastTurnMs, setLastTurnMs] = useState<number | null>(null);
   const turnStartRef = useRef<number | null>(null);
@@ -391,6 +392,7 @@ export function App(props: AppProps): ReactElement {
         notice: pushNotice,
         heading: (txt: string) => pushNotice([txt], 'white'),
         setThinkingExpanded: (expanded) => setThinkingExpanded(expanded),
+        setMultilineMode: (on) => setMultilineMode(on),
         openSetup: () => {
           // `/setup` is now an alias for the provider picker — same
           // chained flow handles first-launch onboarding.
@@ -654,7 +656,7 @@ export function App(props: AppProps): ReactElement {
       h(
         Box,
         { marginTop: 1, flexDirection: 'column' },
-        h(Prompt, { busy, files, onSubmit: handleSubmit }),
+        h(Prompt, { busy, files, multilineMode, onSubmit: handleSubmit }),
         h(Hint, {
           permissionMode: liveMode,
           modelShort,

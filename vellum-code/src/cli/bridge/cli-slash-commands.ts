@@ -29,6 +29,8 @@ export interface SlashContext {
   heading(text: string): void;
   /** App-state toggle — expand or collapse thinking blocks inline. */
   setThinkingExpanded?(expanded: boolean): void;
+  /** Toggle multi-line input mode (Enter=newline, Ctrl+D=submit). */
+  setMultilineMode?(on: boolean): void;
   /** Re-open the setup wizard (no bridge required). */
   openSetup?(): void;
   /** Open the modal provider picker (OpenCode-style). */
@@ -716,6 +718,26 @@ export const cliSlashCommands: CliSlash[] = [
         runGit('log --oneline -n 5', ctx.workspace),
       ];
       ctx.notice(lines);
+    },
+  },
+  {
+    id: 'multi',
+    description: 'Enter multi-line prompt mode (Enter=newline, Ctrl+D=submit)',
+    tags: ['core'],
+    run(_a, ctx) {
+      if (!ctx.setMultilineMode) return ctx.notice('(multi-line not available)', 'yellow');
+      ctx.setMultilineMode(true);
+      ctx.notice('multi-line mode ON — Enter inserts newline, Ctrl+D submits, /single to exit', 'white');
+    },
+  },
+  {
+    id: 'single',
+    description: 'Exit multi-line mode and return to single-line input',
+    tags: ['core'],
+    run(_a, ctx) {
+      if (!ctx.setMultilineMode) return ctx.notice('(multi-line not available)', 'yellow');
+      ctx.setMultilineMode(false);
+      ctx.notice('multi-line mode OFF', 'gray');
     },
   },
   {
