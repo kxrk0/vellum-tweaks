@@ -403,17 +403,24 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   }
 
   // SpendManager — daily / monthly token cap with usage rollups.
+  // Constructor takes ONE arg (the audit log); earlier we accidentally
+  // passed (stubWindow, auditLog) which made `this.auditLog` point at
+  // the stub and broke every subsequent .list() call.
   type SpendManagerLike = {
     getStatus(): unknown;
     assertNotBlocked(): void;
+    load?: () => Promise<void>;
   };
   let spendManager: SpendManagerLike | null = null;
-  try {
-    const spendMod = await import(urlForSrc('spend/spend-manager.ts'));
-    const SpendManagerClass = spendMod.SpendManager as new (mainWindow: unknown, auditLog: unknown) => SpendManagerLike;
-    spendManager = new SpendManagerClass(stubWindow, auditLog ?? null);
-  } catch {
-    spendManager = null;
+  if (auditLog) {
+    try {
+      const spendMod = await import(urlForSrc('spend/spend-manager.ts'));
+      const SpendManagerClass = spendMod.SpendManager as new (auditLog: unknown) => SpendManagerLike;
+      spendManager = new SpendManagerClass(auditLog);
+      void spendManager.load?.();
+    } catch {
+      spendManager = null;
+    }
   }
 
   // Recipe store — `/recipes` + `/run-recipe` slashes. Reads both
