@@ -28,6 +28,7 @@ import { runInit } from './sub-commands/init';
 import { runMcp } from './sub-commands/mcp';
 import { runKeys } from './sub-commands/keys';
 import { runUpgrade } from './sub-commands/upgrade';
+import { runConfig } from './sub-commands/config';
 import { disableColor } from './themes';
 import type { ModeId, ProviderId, TaskOptions } from './types';
 
@@ -189,6 +190,12 @@ export async function main(): Promise<void> {
     .command('upgrade', 'Upgrade vellum-code globally via npm')
     .action(async () => {
       await runUpgrade();
+    });
+
+  cli
+    .command('config [action] [...args]', 'Inspect / edit CLI config (list / get / set / edit / keys)')
+    .action(async (action: string | undefined, args: string[] | undefined) => {
+      await runConfig({ action: action ?? 'list', args: args ?? [] });
     });
 
   cli.option('--workspace <path>', 'Workspace root (default: cwd)');
