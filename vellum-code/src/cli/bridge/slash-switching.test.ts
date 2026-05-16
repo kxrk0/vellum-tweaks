@@ -54,6 +54,8 @@ function fakeBridge(): AgentBridge & {
     compact: vi.fn().mockResolvedValue({ beforeTokens: 1000, afterTokens: 400, preservedTurns: 5, durationMs: 200, summary: 'sum' }),
     listSubagents: vi.fn().mockReturnValue([]),
     abortSubagent: vi.fn(),
+    dispatchSubagent: vi.fn().mockResolvedValue('subagent ok'),
+    archiveChat: vi.fn().mockReturnValue(true),
     jumpToSession: vi.fn().mockReturnValue(true),
     cloneChat: vi.fn().mockReturnValue('new-id'),
     setWorkspaceRoot: vi.fn().mockReturnValue(true),
@@ -63,11 +65,22 @@ function fakeBridge(): AgentBridge & {
     listRecipes: vi.fn().mockResolvedValue([]),
     runRecipe: vi.fn().mockResolvedValue('rec-1'),
     listHooks: vi.fn().mockReturnValue([]),
+    listTools: vi.fn().mockReturnValue([
+      { name: 'read_file', description: 'Read a file', capability: 'read' },
+      { name: 'write_to_file', description: 'Write to a file', capability: 'write' },
+    ]),
+    listCustomAgents: vi.fn().mockResolvedValue([]),
     getDna: vi.fn().mockReturnValue({}),
     getSpendStatus: vi.fn().mockReturnValue(null),
     clearAuditLog: vi.fn().mockResolvedValue(undefined),
     mcpStatus: vi.fn().mockReturnValue([]),
     mcpRestart: vi.fn().mockResolvedValue(true),
+    listSkills: vi.fn().mockReturnValue([]),
+    captureSnapshot: vi.fn().mockResolvedValue('snap-1'),
+    listSnapshots: vi.fn().mockReturnValue([]),
+    restoreSnapshot: vi.fn().mockResolvedValue({ restored: 5, deleted: 2 }),
+    popLastTurn: vi.fn().mockReturnValue(true),
+    lastUserText: vi.fn().mockReturnValue('hi previous'),
     setProviderSpy: setProvider,
     setModelSpy: setModel,
     setModeSpy: setMode,
@@ -255,6 +268,72 @@ describe('runtime switching slashes', () => {
     expect(b.mcpRestart).toHaveBeenCalledWith('server-x');
     await d.dispatch('/audit-clear', ctxStub(b));
     expect(b.clearAuditLog).toHaveBeenCalled();
+  });
+
+  it('/replay submits the last user text via bridge.submit', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/replay', ctxStub(b));
+    expect(b.lastUserText).toHaveBeenCalled();
+    expect(b.submit).toHaveBeenCalledWith('hi previous');
+  });
+
+  it('/undo calls popLastTurn', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/undo', ctxStub(b));
+    expect(b.popLastTurn).toHaveBeenCalled();
+  });
+
+  it('/archive routes through bridge.archiveChat', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/archive abc1', ctxStub(b));
+    expect(b.archiveChat).toHaveBeenCalledWith('abc1');
+  });
+
+  it('/tools lists every entry from bridge.listTools()', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    const ctx = ctxStub(b);
+    await d.dispatch('/tools', ctx);
+    expect(b.listTools).toHaveBeenCalled();
+    const text = ctx.notices.join('\n');
+    expect(text).toContain('read_file');
+    expect(text).toContain('write_to_file');
+  });
+
+  it('/tools <capability> filters by capability', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    const ctx = ctxStub(b);
+    await d.dispatch('/tools write', ctx);
+    const text = ctx.notices.join('\n');
+    expect(text).toContain('write_to_file');
+    expect(text).not.toContain('read_file');
+  });
+
+  it('/agent-run dispatches a subagent', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/agent-run reviewer scan auth.ts', ctxStub(b));
+    expect(b.dispatchSubagent).toHaveBeenCalledWith('reviewer', 'scan auth.ts');
+  });
+
+  it('/snapshot captures and reports the id', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    const ctx = ctxStub(b);
+    await d.dispatch('/snapshot', ctx);
+    expect(b.captureSnapshot).toHaveBeenCalled();
+    expect(ctx.notices.join('\n')).toContain('snap-1');
+  });
+
+  it('/rewind restores via restoreSnapshot', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/rewind snap', ctxStub(b));
+    expect(b.restoreSnapshot).toHaveBeenCalledWith('snap');
   });
 
   it('/api-keys reflects env-var presence', async () => {
