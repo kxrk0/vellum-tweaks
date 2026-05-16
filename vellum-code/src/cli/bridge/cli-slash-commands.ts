@@ -16,6 +16,7 @@ import type { AgentBridge } from './agent-bridge';
 import type { ModeId, ProviderId } from '../types';
 import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics';
 import { saveSecret, listKeyStatus, maskKey } from './secret-store';
+import { readPrefs, writePrefs, type Prefs } from './prefs-store';
 
 export interface SlashContext {
   bridge: AgentBridge | undefined;
@@ -419,10 +420,21 @@ export const cliSlashCommands: CliSlash[] = [
   },
   {
     id: 'yolo',
-    description: 'Switch to agent-yolo mode (auto-apply writes)',
+    description: 'Switch to agent-yolo mode (auto-apply writes — pass `confirm` to bypass guardrail)',
+    usage: '[confirm]',
     tags: ['mode'],
-    run(_a, ctx) {
+    run(args, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      if (args.trim() !== 'confirm') {
+        ctx.notice(
+          [
+            '⚠ agent-yolo applies every write tool without a diff prompt.',
+            '   To proceed, run:  /yolo confirm',
+          ],
+          'yellow'
+        );
+        return;
+      }
       ctx.bridge.setMode('agent-yolo');
       ctx.notice(`mode → ${ctx.bridge.modeId}`, 'red');
     },
@@ -724,9 +736,10 @@ export const cliSlashCommands: CliSlash[] = [
   // ────────────────────────── Metrics ──────────────────────────
   {
     id: 'usage',
-    description: 'Print the LLM audit log roll-up for today + this month',
+    description: 'Print the LLM audit log roll-up for today + this month (--json for raw)',
+    usage: '[--json]',
     tags: ['metrics'],
-    run(_args, ctx) {
+    run(args, ctx) {
       try {
         const homeBase = path.join(
           process.env['HOME'] || process.env['USERPROFILE'] || '.',
@@ -747,6 +760,9 @@ export const cliSlashCommands: CliSlash[] = [
             if (ts.startsWith(todayKey)) { inDay += entry.in ?? 0; outDay += entry.out ?? 0; }
             if (ts.startsWith(monthKey)) { inMonth += entry.in ?? 0; outMonth += entry.out ?? 0; }
           } catch { /* skip */ }
+        }
+        if (args.trim() === '--json') {
+          return ctx.notice(JSON.stringify({ today: { in: inDay, out: outDay }, month: { in: inMonth, out: outMonth } }, null, 2));
         }
         ctx.notice([
           'Usage:',
@@ -970,6 +986,85 @@ export const cliSlashCommands: CliSlash[] = [
       } catch (err) {
         ctx.notice(`/plugins failed: ${(err as Error).message}`, 'red');
       }
+    },
+  },
+
+  // ────────────────────────── Prefs ────────────────────────────
+  {
+    id: 'prefs',
+    description: 'View / edit non-secret CLI preferences',
+    usage: '[set <key> <on|off|value>]',
+    tags: ['system'],
+    run(args, ctx) {
+      const tokens = args.trim().split(/\s+/).filter(Boolean);
+      const current = readPrefs();
+      if (tokens.length === 0) {
+        return ctx.notice([
+          `theme            ${current.theme ?? 'charcoal'}`,
+          `bell             ${current.bell ? 'on' : 'off'}`,
+          `verbose-errors   ${current.verboseErrors ? 'on' : 'off'}`,
+          `allow-secrets    ${current.allowSecrets ? 'on' : 'off'}`,
+        ]);
+      }
+      if (tokens[0] !== 'set' || tokens.length < 3) {
+        return ctx.notice('Usage: /prefs              (show)\n       /prefs set <key> <value>', 'yellow');
+      }
+      const key = tokens[1]!.toLowerCase();
+      const value = tokens.slice(2).join(' ').toLowerCase();
+      const patch: Partial<Prefs> = {};
+      switch (key) {
+        case 'theme':
+          if (value !== 'charcoal' && value !== 'light' && value !== 'hi-contrast') {
+            return ctx.notice('theme: charcoal | light | hi-contrast', 'yellow');
+          }
+          patch.theme = value;
+          break;
+        case 'bell':
+          patch.bell = value === 'on' || value === 'true';
+          break;
+        case 'verbose-errors':
+        case 'verbose_errors':
+        case 'verboseerrors':
+          patch.verboseErrors = value === 'on' || value === 'true';
+          break;
+        case 'allow-secrets':
+        case 'allowsecrets':
+        case 'allow_secrets':
+          patch.allowSecrets = value === 'on' || value === 'true';
+          break;
+        default:
+          return ctx.notice(`unknown pref: ${key}`, 'yellow');
+      }
+      writePrefs(patch);
+      ctx.notice(`pref updated: ${key} → ${value}`, 'white');
+    },
+  },
+  {
+    id: 'bell',
+    description: 'Toggle terminal bell on turn-end',
+    usage: '<on|off>',
+    tags: ['system'],
+    run(args, ctx) {
+      const arg = args.trim().toLowerCase();
+      if (arg !== 'on' && arg !== 'off') {
+        return ctx.notice('Usage: /bell <on|off>', 'yellow');
+      }
+      writePrefs({ bell: arg === 'on' });
+      ctx.notice(`bell → ${arg}`, 'white');
+    },
+  },
+  {
+    id: 'verbose-errors',
+    description: 'Toggle one-line vs full-stack error display',
+    usage: '<on|off>',
+    tags: ['system'],
+    run(args, ctx) {
+      const arg = args.trim().toLowerCase();
+      if (arg !== 'on' && arg !== 'off') {
+        return ctx.notice('Usage: /verbose-errors <on|off>', 'yellow');
+      }
+      writePrefs({ verboseErrors: arg === 'on' });
+      ctx.notice(`verbose-errors → ${arg}`, 'white');
     },
   },
 
@@ -1253,9 +1348,10 @@ export const cliSlashCommands: CliSlash[] = [
   },
   {
     id: 'spend',
-    description: 'Show daily/monthly token usage + caps',
+    description: 'Show daily/monthly token usage + caps (--json for raw)',
+    usage: '[--json]',
     tags: ['metrics'],
-    run(_a, ctx) {
+    run(args, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
       const status = ctx.bridge.getSpendStatus() as null | {
         usage?: { today?: { input?: number; output?: number; total?: number }; month?: { input?: number; output?: number; total?: number }; todayUsd?: number; monthUsd?: number };
@@ -1264,6 +1360,9 @@ export const cliSlashCommands: CliSlash[] = [
         blockedReason?: string;
       };
       if (!status) return ctx.notice('(spend manager unavailable)');
+      if (args.trim() === '--json') {
+        return ctx.notice(JSON.stringify(status, null, 2));
+      }
       const usage = status.usage ?? {};
       const today = usage.today ?? { input: 0, output: 0, total: 0 };
       const month = usage.month ?? { input: 0, output: 0, total: 0 };

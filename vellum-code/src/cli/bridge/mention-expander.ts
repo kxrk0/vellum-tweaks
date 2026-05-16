@@ -27,24 +27,43 @@ interface WorkspaceLike {
 const MENTION_RE = /@([\w./\-]+)/g;
 const MAX_BYTES_PER_FILE = 64 * 1024;
 
+export interface ExpandResult {
+  /** The message body to send to the agent (preamble + original text). */
+  payload: string;
+  /** Tokens that resolvePath rejected — likely traversal attempts. */
+  traversalRejections: string[];
+}
+
 export async function expandMentions(
   text: string,
   workspace: WorkspaceLike
-): Promise<string> {
+): Promise<ExpandResult> {
   const matches = [...text.matchAll(MENTION_RE)];
-  if (matches.length === 0) return text;
+  if (matches.length === 0) return { payload: text, traversalRejections: [] };
 
   const blocks: string[] = [];
   const seen = new Set<string>();
+  const traversalRejections: string[] = [];
 
   for (const m of matches) {
     const candidate = m[1];
     if (!candidate || seen.has(candidate)) continue;
     seen.add(candidate);
 
+    // First-pass: detect traversal explicitly via resolvePath rejection.
     try {
-      // resolvePath rejects traversal — invalid paths throw and skip.
       workspace.resolvePath(candidate);
+    } catch (err) {
+      const msg = (err as Error).message ?? '';
+      // resolvePath throws with "outside workspace" / "escape" / "traversal"
+      // when the path escapes the root.
+      if (/traversal|outside|escape/i.test(msg)) {
+        traversalRejections.push(candidate);
+      }
+      continue; // Skip the file — leave the token inline.
+    }
+
+    try {
       const raw = await workspace.readFile(candidate);
       const content =
         raw.length > MAX_BYTES_PER_FILE
@@ -52,10 +71,13 @@ export async function expandMentions(
           : raw;
       blocks.push(`--- ${candidate} ---\n${content}\n--- end ${candidate} ---`);
     } catch {
-      // Skip — token stays inline in the message body.
+      // File missing / read error — skip silently. Token stays inline.
     }
   }
 
-  if (blocks.length === 0) return text;
-  return `[Attached files]\n${blocks.join('\n\n')}\n\n[Message]\n${text}`;
+  if (blocks.length === 0) return { payload: text, traversalRejections };
+  return {
+    payload: `[Attached files]\n${blocks.join('\n\n')}\n\n[Message]\n${text}`,
+    traversalRejections,
+  };
 }

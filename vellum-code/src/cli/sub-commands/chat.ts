@@ -138,6 +138,43 @@ export async function runChat(opts: ChatOptions): Promise<void> {
   function onUnhandled(err: unknown): void {
     const msg = err instanceof Error ? err.stack ?? err.message : String(err);
     process.stderr.write(`\n[vellum] unhandled rejection: ${msg}\n`);
+    // Crash dump for post-mortem inspection.
+    try {
+      const dir = path.join(__dirname, '..', '..', '..', '..', '..', '.vellum', 'cli', 'crashes');
+      const home = path.join(
+        process.env['HOME'] ?? process.env['USERPROFILE'] ?? '.',
+        '.vellum',
+        'cli',
+        'crashes'
+      );
+      fs.mkdirSync(home, { recursive: true });
+      const file = path.join(
+        home,
+        `${new Date().toISOString().replace(/[:.]/g, '-')}.json`
+      );
+      fs.writeFileSync(
+        file,
+        JSON.stringify(
+          {
+            ts: Date.now(),
+            cwd: process.cwd(),
+            platform: process.platform,
+            node: process.version,
+            message: err instanceof Error ? err.message : String(err),
+            stack: err instanceof Error ? err.stack : null,
+            agentConfig: bridge
+              ? { provider: bridge.provider, model: bridge.model, mode: bridge.modeId, chatId: bridge.chatId }
+              : null,
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+      void dir;
+    } catch {
+      /* crash report itself failed — give up silently */
+    }
   }
   process.on('unhandledRejection', onUnhandled);
   process.on('uncaughtException', onUnhandled);

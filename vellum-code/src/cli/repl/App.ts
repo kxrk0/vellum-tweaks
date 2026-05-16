@@ -24,6 +24,7 @@ import { createSlashDispatcher } from '../bridge/slash-dispatcher';
 import type { SlashContext } from '../bridge/cli-slash-commands';
 import { expandMentions } from '../bridge/mention-expander';
 import { hasKey, saveSecret } from '../bridge/secret-store';
+import { detectSecret, readPrefs } from '../bridge/prefs-store';
 import type { ChatOptions, ProviderId } from '../types';
 
 export interface AppProps {
@@ -222,6 +223,13 @@ export function App(props: AppProps): ReactElement {
       case 'turn-end':
         flushLiveToStatic();
         setBusy(false);
+        // Terminal bell on completion when pref enabled.
+        try {
+          const prefs = readPrefs();
+          if (prefs.bell) process.stdout.write('');
+        } catch {
+          /* never let a pref read crash the loop */
+        }
         break;
       case 'error':
         setStaticItems((items) => [
@@ -404,13 +412,34 @@ export function App(props: AppProps): ReactElement {
       return;
     }
 
-    // Expand `@<path>` mentions into an attachment preamble.
+    // Expand `@<path>` mentions into an attachment preamble + surface
+    // any workspace-escape attempts as a yellow warning.
     let payload = text;
     if (text.includes('@')) {
       try {
-        payload = await expandMentions(text, bridge.fs);
+        const result = await expandMentions(text, bridge.fs);
+        payload = result.payload;
+        if (result.traversalRejections.length > 0) {
+          pushNotice(
+            `⚠ skipped (workspace-escape): ${result.traversalRejections.join(', ')}`,
+            'yellow'
+          );
+        }
       } catch {
         // expansion failures shouldn't block the message
+      }
+    }
+
+    // Secret-in-prompt guard — opt-out via prefs.allowSecrets = true.
+    const prefs = readPrefs();
+    if (!prefs.allowSecrets) {
+      const kind = detectSecret(payload);
+      if (kind) {
+        pushNotice(
+          `⚠ This message contains what looks like a ${kind}. Set \`/prefs allow-secrets on\` to silence — message NOT sent.`,
+          'red'
+        );
+        return;
       }
     }
 
