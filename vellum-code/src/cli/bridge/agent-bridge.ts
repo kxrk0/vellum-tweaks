@@ -129,6 +129,9 @@ export interface AgentBridge {
   mcpStatus(): Array<{ name: string; state: string; toolCount: number }>;
   mcpRestart(name: string): Promise<boolean>;
 
+  // Skills ----------------------------------------------------------
+  listSkills(): Array<{ id: string; name: string; description: string; source: string }>;
+
   // Runtime switching ----------------------------------------------
   setProvider(id: ProviderId): Promise<void>;
   setModel(id: string): void;
@@ -285,6 +288,24 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     auditLog = new AuditClass() as never;
   } catch {
     auditLog = null;
+  }
+
+  // SkillLoader — discovers `*.md` skills in global + workspace +
+  // plugin dirs so the agent's `/skills` slash and the `apply_skill`
+  // tool both work.
+  type SkillEntry = { id: string; name: string; description: string; source: string };
+  type SkillLoaderLike = {
+    loadAll(): Promise<SkillEntry[]>;
+    list(): SkillEntry[];
+  };
+  let skillLoader: SkillLoaderLike | null = null;
+  try {
+    const skillMod = await import(urlForSrc('skills/loader.ts'));
+    const SkillLoaderClass = skillMod.SkillLoader as new (mainWindow: unknown) => SkillLoaderLike;
+    skillLoader = new SkillLoaderClass(stubWindow);
+    void skillLoader.loadAll().catch(() => {});
+  } catch {
+    skillLoader = null;
   }
 
   // MCPManager — loaded here too (in addition to the welcome-card
@@ -743,6 +764,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         return false;
       }
     },
+
+    listSkills: () => skillLoader?.list() ?? [],
 
     runRecipe: async (idPrefix, recipeArgs) => {
       if (!recipeStore) return null;

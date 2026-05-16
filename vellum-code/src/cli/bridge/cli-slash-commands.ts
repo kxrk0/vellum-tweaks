@@ -884,6 +884,21 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
 
+  // ────────────────────────── Skills ──────────────────────────
+  {
+    id: 'skills',
+    description: 'List available skills (global + workspace + plugin-supplied)',
+    tags: ['plugins'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const skills = ctx.bridge.listSkills();
+      if (skills.length === 0) return ctx.notice('(no skills loaded)');
+      ctx.notice(
+        skills.map((s) => `  ${s.id}  [${s.source}]  ${s.description.slice(0, 60)}`)
+      );
+    },
+  },
+
   // ────────────────────────── MCP + audit ─────────────────────
   {
     id: 'mcp-status',
