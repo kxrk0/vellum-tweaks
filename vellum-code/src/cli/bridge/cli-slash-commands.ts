@@ -1654,6 +1654,32 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'list-providers',
+    description: 'List every supported provider with env-var + description',
+    tags: ['mode'],
+    run(_a, ctx) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { PROVIDERS } = require('./provider-catalog') as typeof import('./provider-catalog');
+      ctx.notice(
+        PROVIDERS.map((p) => `  ${p.id.padEnd(12)} ${(p.envVar || '(local)').padEnd(22)} ${p.description}`)
+      );
+    },
+  },
+  {
+    id: 'list-modes',
+    description: 'List the five permission modes',
+    tags: ['mode'],
+    run(_a, ctx) {
+      ctx.notice([
+        '  ask          read-only — every write rejected',
+        '  plan         read-only — same as ask, intent is design',
+        '  agent        default — every diff confirmed by you',
+        '  agent-yolo   writes auto-apply, no diff prompt (use /yolo confirm)',
+        '  multitask    spawns subagents via new_task',
+      ]);
+    },
+  },
+  {
     id: 'list-models',
     description: 'Show the suggested model list for a provider',
     usage: '[provider]',
