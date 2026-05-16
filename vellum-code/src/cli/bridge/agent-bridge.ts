@@ -642,7 +642,27 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     diff,
     fs: bridgeWorkspace,
 
-    submit: (text) => agent.sendMessage(text),
+    submit: async (text) => {
+      // First-turn auto-title — derive from the user's opening line
+      // so /sessions and /recents have something readable instead of
+      // "CLI session" everywhere.
+      if (persistence && chatId) {
+        try {
+          const chat = persistence.getChat(chatId);
+          if (chat && (chat.title === 'CLI session' || chat.messageCount === 0)) {
+            const title = text
+              .split(/\n/)[0]!
+              .replace(/[`*_>#-]+/g, '')
+              .trim()
+              .slice(0, 64) || 'CLI session';
+            persistence.updateChat(chatId, { title });
+          }
+        } catch {
+          /* title-gen failure is harmless */
+        }
+      }
+      await agent.sendMessage(text);
+    },
     abort: () => agent.abort(),
     on: (fn) => agent.on(fn),
     getHistory: () => agent.getHistory(),
