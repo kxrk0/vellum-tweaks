@@ -19,6 +19,7 @@ import { execSync } from 'node:child_process';
 import { createElement } from 'react';
 import { render } from 'ink';
 import { App } from '../repl/App';
+import { ErrorBoundary } from '../repl/ErrorBoundary';
 import { createAgentBridge, type AgentBridge } from '../bridge/agent-bridge';
 import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
@@ -103,17 +104,30 @@ export async function runChat(opts: ChatOptions): Promise<void> {
       'No model configured. Pass --provider <id> --model <id> to enable chat.';
   }
 
+  // Catch silent promise rejections (provider request glitches, malformed
+  // tool results, etc.) so they reach the user instead of vanishing.
+  function onUnhandled(err: unknown): void {
+    const msg = err instanceof Error ? err.stack ?? err.message : String(err);
+    process.stderr.write(`\n[vellum] unhandled rejection: ${msg}\n`);
+  }
+  process.on('unhandledRejection', onUnhandled);
+  process.on('uncaughtException', onUnhandled);
+
   const { waitUntilExit } = render(
-    createElement(App, {
-      version,
-      workspace: opts.workspace,
-      provider: opts.provider,
-      model: opts.model,
-      whatsNew,
-      subsystems,
-      bridge,
-      bridgeError,
-    })
+    createElement(
+      ErrorBoundary,
+      null,
+      createElement(App, {
+        version,
+        workspace: opts.workspace,
+        provider: opts.provider,
+        model: opts.model,
+        whatsNew,
+        subsystems,
+        bridge,
+        bridgeError,
+      })
+    )
   );
 
   // SIGTERM (terminal closed, container kill) — flush + exit.
@@ -128,6 +142,8 @@ export async function runChat(opts: ChatOptions): Promise<void> {
     await waitUntilExit();
   } finally {
     process.off('SIGTERM', onSigterm);
+    process.off('unhandledRejection', onUnhandled);
+    process.off('uncaughtException', onUnhandled);
     bridge?.shutdown();
   }
 }
