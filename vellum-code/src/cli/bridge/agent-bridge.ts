@@ -133,6 +133,9 @@ export interface AgentBridge {
   // Skills ----------------------------------------------------------
   listSkills(): Array<{ id: string; name: string; description: string; source: string }>;
 
+  // Custom agents ---------------------------------------------------
+  listCustomAgents(): Promise<Array<{ name: string; mode: string; tools: string[] }>>;
+
   // Snapshots -------------------------------------------------------
   captureSnapshot(): Promise<string | null>;
   listSnapshots(): Array<{ id: string; turnIndex: number; ts: number; size: number }>;
@@ -815,6 +818,18 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     },
 
     listSkills: () => skillLoader?.list() ?? [],
+
+    listCustomAgents: async () => {
+      try {
+        const mod = await import(urlForSrc('agent/agent-defs.ts'));
+        const loader = mod.loadAgentDefs as (root: string | null) => Promise<
+          Array<{ name: string; mode: string; tools: string[] }>
+        >;
+        return await loader(opts.workspace);
+      } catch {
+        return [];
+      }
+    },
 
     captureSnapshot: async () => {
       if (!snapshotStore || !chatId) return null;

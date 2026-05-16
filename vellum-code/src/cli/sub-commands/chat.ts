@@ -38,6 +38,17 @@ function readPkgVersion(rootDir: string): string {
   }
 }
 
+function relativeTime(ts: number): string {
+  const diff = Date.now() - ts;
+  const min = Math.round(diff / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const d = Math.round(hr / 24);
+  return `${d}d ago`;
+}
+
 function recentCommits(cwd: string): string[] | undefined {
   try {
     const out = execSync('git log --pretty=format:%s -n 3', {
@@ -91,7 +102,23 @@ export async function runChat(opts: ChatOptions): Promise<void> {
   const ROOT = path.resolve(__dirname, '..', '..', '..');
 
   const version = readPkgVersion(ROOT);
-  const whatsNew = recentCommits(opts.workspace);
+  // Prefer recent chat sessions for the "What's new" column when
+  // persistence resolves; fall back to git log subjects on a clean
+  // / unconfigured workspace.
+  let whatsNew = recentCommits(opts.workspace);
+  try {
+    const { getCliPersistence, workspaceIdFor } = await import('../bridge/persistence');
+    const persistence = getCliPersistence();
+    const sessions = persistence.listChats(workspaceIdFor(opts.workspace), 3);
+    if (sessions.length > 0) {
+      whatsNew = sessions.map((s) => {
+        const when = relativeTime(s.updated);
+        return `${s.title.slice(0, 32)} · ${s.messageCount} msg · ${when}`;
+      });
+    }
+  } catch {
+    /* persistence unavailable — git fallback stays */
+  }
 
   const [mcp, plugins] = await Promise.all([
     loadMcpHeadless(opts.workspace),

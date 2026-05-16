@@ -872,6 +872,24 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'agents-list',
+    description: 'List custom agent definitions (.vellum/agents/*.md + global)',
+    tags: ['plugins'],
+    async run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const defs = await ctx.bridge.listCustomAgents();
+      if (defs.length === 0) {
+        return ctx.notice(
+          '(no custom agents — drop a frontmatter .md file into .vellum/agents/)',
+          'gray'
+        );
+      }
+      ctx.notice(
+        defs.map((d) => `  ${d.name.padEnd(20)} ${d.mode.padEnd(10)} tools: ${d.tools.length}`)
+      );
+    },
+  },
+  {
     id: 'agents-kill',
     description: 'Abort a subagent by id-prefix (no arg = abort all)',
     usage: '[id-prefix]',
