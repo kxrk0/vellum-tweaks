@@ -17,6 +17,7 @@ import { DiffPrompt } from './DiffPrompt';
 import { ProviderDialog } from './ProviderDialog';
 import { ModelDialog } from './ModelDialog';
 import { KeyDialog } from './KeyDialog';
+import { renderInlineMarkdown } from './Markdown';
 import type { AgentEvent } from '../../main/agent/agent';
 import type { AgentBridge } from '../bridge/agent-bridge';
 import type { DiffRequest } from '../bridge/diff-handler';
@@ -456,6 +457,18 @@ export function App(props: AppProps): ReactElement {
   // launch-time props when no bridge is wired (welcome-only mode).
   const liveModel = bridge?.model ?? props.model;
   const liveMode = bridge?.modeId ?? 'ask';
+
+  // Best-effort context-window estimate per model family. Anthropic
+  // Claude tops out around 200K, GPT-4 / Gemini around 128K, smaller
+  // models fall to 32K. Used only for the hint-bar ▰▰▰▱▱ fill bar;
+  // accuracy is not critical (the agent's own auto-compact is the
+  // safety net).
+  function contextWindowFor(model: string): number {
+    if (/claude/i.test(model)) return 200_000;
+    if (/(gpt-5|gpt-4|gemini)/i.test(model)) return 128_000;
+    if (/sonnet|haiku|opus/i.test(model)) return 200_000;
+    return 32_000;
+  }
   const modelShort = useMemo(() => {
     if (!liveModel) return 'no-model';
     if (liveModel.length <= 28) return liveModel;
@@ -490,7 +503,7 @@ export function App(props: AppProps): ReactElement {
         Box,
         { key: it.id, flexDirection: 'column', paddingX: 1, marginTop: 1 },
         h(Text, { dimColor: true }, 'vellum'),
-        h(Text, null, it.text)
+        renderInlineMarkdown(it.text)
       );
     }
     if (it.kind === 'thinking') {
@@ -532,7 +545,7 @@ export function App(props: AppProps): ReactElement {
           Box,
           { key: 'live-assistant', flexDirection: 'column', paddingX: 1, marginTop: 1 },
           h(Text, { dimColor: true }, 'vellum'),
-          h(Text, null, live.assistant)
+          renderInlineMarkdown(live.assistant)
         )
       );
     }
@@ -609,7 +622,14 @@ export function App(props: AppProps): ReactElement {
         Box,
         { marginTop: 1, flexDirection: 'column' },
         h(Prompt, { busy, files, onSubmit: handleSubmit }),
-        h(Hint, { permissionMode: liveMode, modelShort, busy }),
+        h(Hint, {
+          permissionMode: liveMode,
+          modelShort,
+          busy,
+          contextFill: bridge
+            ? Math.min(1, bridge.contextStats().estTokens / contextWindowFor(bridge.model))
+            : undefined,
+        }),
         confirmExit &&
           h(
             Box,
