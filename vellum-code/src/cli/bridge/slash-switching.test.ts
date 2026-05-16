@@ -51,6 +51,23 @@ function fakeBridge(): AgentBridge & {
     listSessions: vi.fn().mockReturnValue([]),
     updateTitle: vi.fn().mockReturnValue(true),
     contextStats: vi.fn().mockReturnValue({ historyLength: 4, estTokens: 1024 }),
+    compact: vi.fn().mockResolvedValue({ beforeTokens: 1000, afterTokens: 400, preservedTurns: 5, durationMs: 200, summary: 'sum' }),
+    listSubagents: vi.fn().mockReturnValue([]),
+    abortSubagent: vi.fn(),
+    jumpToSession: vi.fn().mockReturnValue(true),
+    cloneChat: vi.fn().mockReturnValue('new-id'),
+    setWorkspaceRoot: vi.fn().mockReturnValue(true),
+    listMemory: vi.fn().mockResolvedValue([]),
+    saveMemory: vi.fn().mockResolvedValue('mem-1'),
+    forgetMemory: vi.fn().mockResolvedValue('mem-1'),
+    listRecipes: vi.fn().mockResolvedValue([]),
+    runRecipe: vi.fn().mockResolvedValue('rec-1'),
+    listHooks: vi.fn().mockReturnValue([]),
+    getDna: vi.fn().mockReturnValue({}),
+    getSpendStatus: vi.fn().mockReturnValue(null),
+    clearAuditLog: vi.fn().mockResolvedValue(undefined),
+    mcpStatus: vi.fn().mockReturnValue([]),
+    mcpRestart: vi.fn().mockResolvedValue(true),
     setProviderSpy: setProvider,
     setModelSpy: setModel,
     setModeSpy: setMode,
@@ -130,6 +147,105 @@ describe('runtime switching slashes', () => {
     await d.dispatch('/find auth flow', ctx);
     expect(b.searchChats).toHaveBeenCalledWith('auth flow', 15);
     expect(ctx.notices[0]).toContain('hello');
+  });
+
+  it('/compact reports before/after tokens from compact()', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    const ctx = ctxStub(b);
+    await d.dispatch('/compact', ctx);
+    expect(b.compact).toHaveBeenCalled();
+    const joined = ctx.notices.join('\n');
+    expect(joined).toContain('before  ~1000');
+    expect(joined).toContain('after   ~400');
+    expect(joined).toContain('saved   ~600');
+  });
+
+  it('/agents prints "(no active subagents)" when empty', async () => {
+    const d = createSlashDispatcher();
+    const ctx = ctxStub(fakeBridge());
+    await d.dispatch('/agents', ctx);
+    expect(ctx.notices.join('\n')).toContain('no active subagents');
+  });
+
+  it('/agents-kill with no arg calls abortSubagent()', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/agents-kill', ctxStub(b));
+    expect(b.abortSubagent).toHaveBeenCalledWith();
+  });
+
+  it('/jump <prefix> routes through jumpToSession', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/jump abc1', ctxStub(b));
+    expect(b.jumpToSession).toHaveBeenCalledWith('abc1');
+  });
+
+  it('/clone-chat returns the new id', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    const ctx = ctxStub(b);
+    await d.dispatch('/clone-chat', ctx);
+    expect(b.cloneChat).toHaveBeenCalled();
+    expect(ctx.notices.join('\n')).toContain('new-id');
+  });
+
+  it('/workspace <path> calls setWorkspaceRoot', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/workspace /new/path', ctxStub(b));
+    expect(b.setWorkspaceRoot).toHaveBeenCalledWith('/new/path');
+  });
+
+  it('/save-memory <text> hits saveMemory', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/save-memory user prefers Turkish', ctxStub(b));
+    expect(b.saveMemory).toHaveBeenCalledWith('user prefers Turkish');
+  });
+
+  it('/forget <prefix> hits forgetMemory', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/forget mem-1', ctxStub(b));
+    expect(b.forgetMemory).toHaveBeenCalledWith('mem-1');
+  });
+
+  it('/recipes calls listRecipes', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/recipes', ctxStub(b));
+    expect(b.listRecipes).toHaveBeenCalled();
+  });
+
+  it('/run-recipe <prefix> hits runRecipe', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/run-recipe rec', ctxStub(b));
+    expect(b.runRecipe).toHaveBeenCalledWith('rec');
+  });
+
+  it('/hooks lists configured hooks', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    (b.listHooks as ReturnType<typeof vi.fn>).mockReturnValue([
+      { event: 'PreToolUse', command: 'echo hi' },
+    ]);
+    const ctx = ctxStub(b);
+    await d.dispatch('/hooks', ctx);
+    expect(ctx.notices.join('\n')).toContain('PreToolUse');
+  });
+
+  it('/mcp-status / /mcp-restart / /audit-clear plumbing', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    await d.dispatch('/mcp-status', ctxStub(b));
+    expect(b.mcpStatus).toHaveBeenCalled();
+    await d.dispatch('/mcp-restart server-x', ctxStub(b));
+    expect(b.mcpRestart).toHaveBeenCalledWith('server-x');
+    await d.dispatch('/audit-clear', ctxStub(b));
+    expect(b.clearAuditLog).toHaveBeenCalled();
   });
 
   it('/api-keys reflects env-var presence', async () => {
