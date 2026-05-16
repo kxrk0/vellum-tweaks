@@ -1438,6 +1438,62 @@ export const cliSlashCommands: CliSlash[] = [
       ctx.notice(tail(out, 6000) || '(no output)');
     },
   },
+  {
+    id: 'run',
+    description: 'Run a package.json script by name (5min timeout)',
+    usage: '<script>',
+    tags: ['build'],
+    run(args, ctx) {
+      const script = args.trim();
+      if (!script) {
+        // List scripts from package.json instead.
+        try {
+          const pkg = JSON.parse(
+            fs.readFileSync(path.join(ctx.workspace, 'package.json'), 'utf8')
+          ) as { scripts?: Record<string, string> };
+          const scripts = pkg.scripts ?? {};
+          const names = Object.keys(scripts);
+          if (names.length === 0) return ctx.notice('(no scripts in package.json)');
+          return ctx.notice([
+            'package.json scripts:',
+            ...names.map((n) => `  ${n.padEnd(20)} ${scripts[n]!.slice(0, 60)}`),
+          ]);
+        } catch {
+          return ctx.notice('(no package.json or unreadable)', 'yellow');
+        }
+      }
+      ctx.notice(`running npm run ${script}…`, 'gray');
+      const out = runNpmScript(script, ctx.workspace, 300_000);
+      ctx.notice(tail(out, 6000) || '(no output)');
+    },
+  },
+  {
+    id: 'package',
+    description: 'Print summary of the workspace package.json (name + scripts + deps)',
+    tags: ['workspace'],
+    run(_a, ctx) {
+      try {
+        const pkg = JSON.parse(
+          fs.readFileSync(path.join(ctx.workspace, 'package.json'), 'utf8')
+        ) as {
+          name?: string;
+          version?: string;
+          scripts?: Record<string, string>;
+          dependencies?: Record<string, string>;
+        };
+        const deps = Object.keys(pkg.dependencies ?? {}).length;
+        const scripts = Object.keys(pkg.scripts ?? {}).length;
+        ctx.notice([
+          `name      ${pkg.name ?? '(unnamed)'}`,
+          `version   ${pkg.version ?? '?'}`,
+          `scripts   ${scripts}`,
+          `deps      ${deps}`,
+        ]);
+      } catch {
+        ctx.notice('(no package.json or unreadable)', 'yellow');
+      }
+    },
+  },
 
   // ────────────────────────── Metrics ──────────────────────────
   {
