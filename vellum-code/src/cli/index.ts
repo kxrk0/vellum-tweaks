@@ -25,6 +25,9 @@ import { runServe } from './sub-commands/serve';
 import { runDoctor } from './sub-commands/doctor';
 import { runRebuild } from './sub-commands/rebuild';
 import { runInit } from './sub-commands/init';
+import { runMcp } from './sub-commands/mcp';
+import { runKeys } from './sub-commands/keys';
+import { runUpgrade } from './sub-commands/upgrade';
 import { disableColor } from './themes';
 import type { ModeId, ProviderId, TaskOptions } from './types';
 
@@ -160,6 +163,32 @@ export async function main(): Promise<void> {
     .command('init', 'Scaffold .vellum/ + .vellumignore in the workspace')
     .action(async (options: Record<string, unknown>) => {
       await runInit({ workspace: (options['workspace'] as string) ?? process.cwd() });
+    });
+
+  cli
+    .command('mcp <action> [...args]', 'Manage .vellum/mcp.json (list / add / remove)')
+    .option('--global', 'Target ~/.vellum/cli/mcp.json instead of the workspace file')
+    .action(
+      async (action: string, args: string[], options: Record<string, unknown>) => {
+        await runMcp({
+          action,
+          args: args ?? [],
+          workspace: (options['workspace'] as string) ?? process.cwd(),
+          global: Boolean(options['global']),
+        });
+      }
+    );
+
+  cli
+    .command('keys <action> [...args]', 'Manage ~/.vellum/cli/secrets.json (list / set / unset / show)')
+    .action(async (action: string, args: string[]) => {
+      await runKeys({ action, args: args ?? [] });
+    });
+
+  cli
+    .command('upgrade', 'Upgrade vellum-code globally via npm')
+    .action(async () => {
+      await runUpgrade();
     });
 
   cli.option('--workspace <path>', 'Workspace root (default: cwd)');
