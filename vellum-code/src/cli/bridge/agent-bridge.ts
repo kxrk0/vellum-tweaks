@@ -136,6 +136,9 @@ export interface AgentBridge {
   // Custom agents ---------------------------------------------------
   listCustomAgents(): Promise<Array<{ name: string; mode: string; tools: string[] }>>;
 
+  // Tool registry ---------------------------------------------------
+  listTools(): Array<{ name: string; description: string; capability: string }>;
+
   // Snapshots -------------------------------------------------------
   captureSnapshot(): Promise<string | null>;
   listSnapshots(): Array<{ id: string; turnIndex: number; ts: number; size: number }>;
@@ -818,6 +821,16 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     },
 
     listSkills: () => skillLoader?.list() ?? [],
+
+    listTools: () => {
+      // Reach into the original mode-filtered tools list passed to AgentDeps.
+      const t = tools as Array<{ definition: { name: string; description?: string }; capability?: string }>;
+      return t.map((tool) => ({
+        name: tool.definition.name,
+        description: (tool.definition.description ?? '').slice(0, 120),
+        capability: tool.capability ?? 'read',
+      }));
+    },
 
     listCustomAgents: async () => {
       try {

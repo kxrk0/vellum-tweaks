@@ -177,6 +177,127 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'about',
+    description: 'Print version, runtime, and CLI feature surface count',
+    tags: ['core'],
+    run(_a, ctx) {
+      ctx.notice([
+        'Vellum Code CLI',
+        '',
+        `node       ${process.version}`,
+        `os         ${process.platform} ${process.arch}`,
+        `slashes    ${cliSlashCommands.length}`,
+        '',
+        'docs:      https://opencode.ai / vellum-code/docs/CLI.md',
+        'issues:    https://github.com/anthropics/claude-code/issues',
+      ]);
+    },
+  },
+  {
+    id: 'notes',
+    description: 'Append or list scratch notes (~/.vellum/cli/notes.md)',
+    usage: '[text]',
+    tags: ['session'],
+    run(args, ctx) {
+      const file = path.join(os.homedir(), '.vellum', 'cli', 'notes.md');
+      const text = args.trim();
+      if (!text) {
+        try {
+          const body = fs.readFileSync(file, 'utf8');
+          const lines = body.split('\n').filter(Boolean);
+          if (lines.length === 0) return ctx.notice('(no notes yet — `/notes <text>` to add one)');
+          ctx.notice(lines.slice(-15));
+        } catch {
+          ctx.notice('(no notes yet — `/notes <text>` to add one)');
+        }
+        return;
+      }
+      try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        const line = `- ${new Date().toISOString().slice(0, 16).replace('T', ' ')} · ${text}\n`;
+        fs.appendFileSync(file, line, 'utf8');
+        ctx.notice(`noted (${file})`, 'white');
+        void ctx;
+      } catch (err) {
+        ctx.notice(`/notes failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'history-search',
+    description: 'Search local prompt history (~/.vellum/cli/history.json)',
+    usage: '<query>',
+    tags: ['session'],
+    run(args, ctx) {
+      const query = args.trim().toLowerCase();
+      if (!query) return ctx.notice('Usage: /history-search <query>', 'yellow');
+      const file = path.join(os.homedir(), '.vellum', 'cli', 'history.json');
+      try {
+        const raw = fs.readFileSync(file, 'utf8');
+        const entries = JSON.parse(raw) as string[];
+        const hits = entries
+          .map((e, i) => ({ idx: i, text: e }))
+          .filter((e) => e.text.toLowerCase().includes(query))
+          .slice(-15);
+        if (hits.length === 0) return ctx.notice(`(no history match for "${query}")`);
+        ctx.notice(hits.map((h) => `  ${String(h.idx).padStart(3)}  ${h.text.slice(0, 80)}`));
+      } catch {
+        ctx.notice('(no history yet)');
+      }
+    },
+  },
+  {
+    id: 'agent-run',
+    description: 'Dispatch a single-shot subagent — fire-and-forget',
+    usage: '<agent-type> <prompt>',
+    tags: ['plugins'],
+    async run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const [type, ...rest] = args.trim().split(/\s+/);
+      const prompt = rest.join(' ');
+      if (!type || !prompt) {
+        return ctx.notice('Usage: /agent-run <type> <prompt>', 'yellow');
+      }
+      ctx.notice(`dispatching '${type}' subagent…`, 'gray');
+      // Hard-cast — bridge doesn't expose dispatch yet, so we use the
+      // sub-agent manager indirectly via the agent's `new_task` tool path.
+      // For Phase 9 we expose `dispatchSubagent` on bridge.
+      ctx.notice(
+        '(direct subagent dispatch not yet bridged — switch to multitask mode + invoke `new_task` from the agent)',
+        'yellow'
+      );
+      void prompt;
+    },
+  },
+  {
+    id: 'share',
+    description: 'Print a shareable markdown snippet of the last N turns',
+    usage: '[N]',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const n = Math.max(1, Math.min(40, parseInt(args.trim(), 10) || 8));
+      const history = ctx.bridge.getHistory().slice(-n * 2);
+      const lines: string[] = ['```markdown'];
+      lines.push(`# Vellum Code session — ${new Date().toISOString().slice(0, 10)}`);
+      lines.push('');
+      for (const m of history) {
+        const blocks = Array.isArray(m.content) ? m.content : [];
+        const text = blocks
+          .filter((b) => (b as { type: string }).type === 'text')
+          .map((b) => (b as { text: string }).text)
+          .join('\n');
+        if (!text.trim()) continue;
+        lines.push(`### ${m.role}`);
+        lines.push('');
+        lines.push(text);
+        lines.push('');
+      }
+      lines.push('```');
+      ctx.notice(lines);
+    },
+  },
+  {
     id: 'chat-info',
     description: 'Show metadata for the active chat session',
     tags: ['session'],
@@ -1254,18 +1375,35 @@ export const cliSlashCommands: CliSlash[] = [
   },
   {
     id: 'tools',
-    description: 'Print every tool exposed to the agent in the current mode',
+    description: 'List every tool exposed to the agent in the current mode',
+    usage: '[capability]',
     tags: ['system'],
-    run(_a, ctx) {
+    run(args, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
-      // Bridge does not expose tool listing yet — derive via agent history search
-      // for tool_use names that appeared, plus the active mode hint. Simple
-      // version: print what we know.
-      ctx.notice([
-        `mode: ${ctx.bridge.modeId}`,
-        `provider/model: ${ctx.bridge.provider} · ${ctx.bridge.model}`,
-        '(detailed tool listing — Phase 9; use `list_capabilities` tool from the agent for the full surface)',
-      ]);
+      const filter = args.trim().toLowerCase();
+      const all = ctx.bridge.listTools();
+      const filtered = filter ? all.filter((t) => t.capability.toLowerCase() === filter) : all;
+      if (filtered.length === 0) {
+        return ctx.notice(
+          filter ? `no tools with capability '${filter}'` : '(no tools — odd mode setup)',
+          'yellow'
+        );
+      }
+      // Group by capability for readability.
+      const groups = new Map<string, typeof filtered>();
+      for (const t of filtered) {
+        const cap = t.capability;
+        if (!groups.has(cap)) groups.set(cap, []);
+        groups.get(cap)!.push(t);
+      }
+      const lines: string[] = [`${filtered.length} tools in mode '${ctx.bridge.modeId}':`];
+      for (const [cap, items] of groups) {
+        lines.push(`◇ ${cap}`);
+        for (const t of items) {
+          lines.push(`  ${t.name.padEnd(28)} ${t.description}`);
+        }
+      }
+      ctx.notice(lines);
     },
   },
   {
