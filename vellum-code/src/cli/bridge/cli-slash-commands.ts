@@ -1508,6 +1508,75 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'file-tree',
+    description: 'Render a 2-level directory tree of the workspace',
+    usage: '[depth]',
+    tags: ['workspace'],
+    run(args, ctx) {
+      const depth = Math.max(1, Math.min(4, parseInt(args.trim(), 10) || 2));
+      // Walk the workspace honouring .gitignore via git ls-files.
+      const out = runGit('ls-files', ctx.workspace);
+      const files = out.split('\n').filter(Boolean);
+      // Build a nested map up to the requested depth.
+      type Node = { name: string; children: Map<string, Node>; isFile: boolean };
+      const root: Node = { name: '.', children: new Map(), isFile: false };
+      for (const file of files) {
+        const parts = file.split('/');
+        let node = root;
+        for (let i = 0; i < parts.length; i++) {
+          const part = parts[i]!;
+          let next = node.children.get(part);
+          if (!next) {
+            next = { name: part, children: new Map(), isFile: i === parts.length - 1 };
+            node.children.set(part, next);
+          }
+          node = next;
+        }
+      }
+      const lines: string[] = [];
+      function walk(n: Node, prefix: string, level: number): void {
+        if (level > depth) {
+          if (n.children.size > 0) lines.push(`${prefix}…`);
+          return;
+        }
+        const entries = Array.from(n.children.values()).sort((a, b) =>
+          a.isFile === b.isFile ? a.name.localeCompare(b.name) : a.isFile ? 1 : -1
+        );
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i]!;
+          const isLast = i === entries.length - 1;
+          const branch = isLast ? '└─ ' : '├─ ';
+          const next = isLast ? '   ' : '│  ';
+          lines.push(`${prefix}${branch}${entry.name}${entry.isFile ? '' : '/'}`);
+          if (!entry.isFile) walk(entry, prefix + next, level + 1);
+        }
+      }
+      walk(root, '', 1);
+      ctx.notice(lines.slice(0, 80));
+    },
+  },
+  {
+    id: 'list-models',
+    description: 'Show the suggested model list for a provider',
+    usage: '[provider]',
+    tags: ['mode'],
+    run(args, ctx) {
+      const id = (args.trim() || ctx.bridge?.provider) as never;
+      if (!id) return ctx.notice('Usage: /list-models <provider>', 'yellow');
+      // Lazy import to avoid pulling the catalog into the test fakeBridge surface.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { getProviderInfo } = require('./provider-catalog') as typeof import('./provider-catalog');
+      const info = getProviderInfo(id);
+      if (!info) return ctx.notice(`unknown provider: ${id}`, 'yellow');
+      ctx.notice([
+        `models for ${info.label}:`,
+        ...info.models.map((m) => `  · ${m}`),
+        '',
+        '(pass an exact id to /model — or open the picker with /model)',
+      ]);
+    },
+  },
+  {
     id: 'preview',
     description: 'Preview a workspace file with line numbers',
     usage: '<path>',
