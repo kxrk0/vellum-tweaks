@@ -1518,6 +1518,57 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'preview-tail',
+    description: 'Preview the LAST N lines of a workspace file',
+    usage: '<path> [N]',
+    tags: ['workspace'],
+    run(args, ctx) {
+      const tokens = args.trim().split(/\s+/);
+      const target = tokens[0];
+      const n = Math.max(1, Math.min(200, parseInt(tokens[1] ?? '40', 10)));
+      if (!target) return ctx.notice('Usage: /preview-tail <path> [N]', 'yellow');
+      try {
+        const abs = path.resolve(ctx.workspace, target);
+        const body = fs.readFileSync(abs, 'utf8');
+        const all = body.split('\n');
+        const lines = all.slice(-n);
+        const lang = detectLang(path.extname(target));
+        const startNum = all.length - lines.length + 1;
+        const rendered = lines.map((l, i) =>
+          `${String(startNum + i).padStart(4)}  ${tint(l, lang)}`
+        );
+        ctx.notice([`— ${target} (last ${lines.length} of ${all.length}) —`, ...rendered]);
+      } catch (err) {
+        ctx.notice(`/preview-tail failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'commit-message',
+    description: 'Generate a one-line commit message from staged diff (heuristic)',
+    tags: ['git'],
+    run(_a, ctx) {
+      const staged = runGit('diff --cached --name-status', ctx.workspace);
+      if (!staged.trim()) return ctx.notice('(nothing staged — `git add` first)', 'yellow');
+      const rows = staged.split('\n').filter(Boolean).slice(0, 12);
+      const adds = rows.filter((r) => r.startsWith('A')).length;
+      const mods = rows.filter((r) => r.startsWith('M')).length;
+      const dels = rows.filter((r) => r.startsWith('D')).length;
+      // Pick a scope from the first file's leading directory.
+      const firstPath = rows[0]?.split(/\s+/, 2)[1] ?? '';
+      const scope = firstPath.split('/').slice(0, 2).join('/') || 'project';
+      const verb = adds > mods ? 'add' : dels > 0 ? 'remove' : 'update';
+      const summary = `${verb} ${rows.length} file${rows.length === 1 ? '' : 's'} in ${scope}`;
+      ctx.notice([
+        `suggestion:`,
+        `  ${verb}(${scope.split('/')[0]}): ${summary}`,
+        '',
+        `add ${adds} · mod ${mods} · del ${dels}`,
+        ...rows.map((r) => `  ${r}`),
+      ]);
+    },
+  },
+  {
     id: 'grep',
     description: 'Search workspace for a string (git grep > ripgrep > grep -r)',
     usage: '<pattern> [glob]',
