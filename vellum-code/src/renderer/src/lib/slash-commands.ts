@@ -2933,6 +2933,57 @@ const gitDiffCommand: SlashCommand = {
   }
 };
 
+// /test-name <pattern> — run vitest scoped to test names matching the
+// pattern. Lighter than full /test when iterating on a single case.
+const testNameCommand: SlashCommand = {
+  id: 'test-name',
+  label: '/test-name',
+  description: 'Run vitest tests whose name matches a pattern (usage: /test-name <p>)',
+  args: [{ name: 'pattern', description: 'Vitest -t pattern', required: true }],
+  visible: true,
+  aliases: ['t', 'test-only'],
+  async handler({ rawArgs, clearDraft }) {
+    const root = useChat.getState().workspaceRoot;
+    if (!root) {
+      toast('error', 'No active workspace');
+      return;
+    }
+    const pat = rawArgs.trim();
+    if (!pat) {
+      toast('error', 'Usage: /test-name <pattern>');
+      return;
+    }
+    // Conservative escape for the shell — quote with double-quotes,
+    // strip $ ` " \ to neutralise nested expansion.
+    const safe = pat.replace(/[$`"\\]/g, '');
+    if (!safe) {
+      toast('error', 'Pattern reduced to empty after sanitising.');
+      return;
+    }
+    toast('info', `Running vitest -t "${safe}"…`);
+    let result;
+    try {
+      result = await window.api.terminal.run(
+        `npx vitest run -t "${safe}" --reporter=verbose`,
+        root
+      );
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const output = (result.output || '').trim() || '(no output)';
+    const MAX = 8 * 1024;
+    const body = output.length > MAX
+      ? `${output.slice(0, MAX)}\n... (truncated; ${output.length - MAX} more chars)`
+      : output;
+    const status = result.code === 0 ? 'passed (exit 0)' : `failed (exit ${result.code ?? '?'})`;
+    const text = `\`vitest -t "${safe}"\` — ${status}\n\`\`\`\n${body}\n\`\`\``;
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+    toast(result.code === 0 ? 'success' : 'info', `Tests ${status}`);
+  }
+};
+
 // /test — run `npm test` (or the workspace test script) and drop the trimmed output.
 const testCommand: SlashCommand = {
   id: 'test',
@@ -3729,6 +3780,7 @@ export const slashCommands: SlashCommand[] = [
   gitRestoreCommand,
   gitTagCommand,
   testCommand,
+  testNameCommand,
   branchesCommand,
   branchesMergedCommand,
   findCommand,
