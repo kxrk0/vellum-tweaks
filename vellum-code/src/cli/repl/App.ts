@@ -456,8 +456,23 @@ export function App(props: AppProps): ReactElement {
 
     setBusy(true);
     setLive(EMPTY_LIVE);
-    bridge.submit(payload).catch((err: Error) => {
-      pushNotice(err.message, 'red');
+    bridge.submit(payload).catch(async (err: Error) => {
+      const msg = err.message ?? String(err);
+      // Single auto-retry on the common transient errors. Surfaces a
+      // gray notice so the user knows what happened.
+      const transient = /429|503|ECONNRESET|ETIMEDOUT|fetch failed/i.test(msg);
+      if (transient) {
+        pushNotice(`transient error (${msg.slice(0, 60)}) — retrying once…`, 'gray');
+        try {
+          await new Promise((r) => setTimeout(r, 1500));
+          await bridge.submit(payload);
+          return;
+        } catch (retryErr) {
+          pushNotice(`retry failed: ${(retryErr as Error).message}`, 'red');
+        }
+      } else {
+        pushNotice(msg, 'red');
+      }
       setBusy(false);
     });
   }
