@@ -18,6 +18,7 @@ import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics'
 import { saveSecret, listKeyStatus, maskKey } from './secret-store';
 import { readPrefs, writePrefs, type Prefs } from './prefs-store';
 import { getScope, setScope, clearScope } from './scope-store';
+import { detectLang, tint } from './syntax-tint';
 
 export interface SlashContext {
   bridge: AgentBridge | undefined;
@@ -1624,7 +1625,7 @@ export const cliSlashCommands: CliSlash[] = [
   },
   {
     id: 'preview',
-    description: 'Preview a workspace file with line numbers',
+    description: 'Preview a workspace file with line numbers + basic syntax tinting',
     usage: '<path>',
     tags: ['workspace'],
     run(args, ctx) {
@@ -1634,10 +1635,11 @@ export const cliSlashCommands: CliSlash[] = [
         const abs = path.resolve(ctx.workspace, target);
         const body = fs.readFileSync(abs, 'utf8');
         const lines = body.split('\n').slice(0, 50);
-        const numbered = lines.map((l, i) =>
-          `${String(i + 1).padStart(4)}  ${l}`
+        const lang = detectLang(path.extname(target));
+        const rendered = lines.map((l, i) =>
+          `${String(i + 1).padStart(4)}  ${tint(l, lang)}`
         );
-        ctx.notice([`— ${target} (first ${lines.length} lines) —`, ...numbered]);
+        ctx.notice([`— ${target} (first ${lines.length} lines) —`, ...rendered]);
       } catch (err) {
         ctx.notice(`/preview failed: ${(err as Error).message}`, 'red');
       }
