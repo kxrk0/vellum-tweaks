@@ -17,6 +17,9 @@ import { DiffPrompt } from './DiffPrompt';
 import type { AgentEvent } from '../../main/agent/agent';
 import type { AgentBridge } from '../bridge/agent-bridge';
 import type { DiffRequest } from '../bridge/diff-handler';
+import { createSlashDispatcher } from '../bridge/slash-dispatcher';
+import type { SlashContext } from '../bridge/cli-slash-commands';
+import { expandMentions } from '../bridge/mention-expander';
 
 export interface AppProps {
   version: string;
@@ -215,32 +218,48 @@ export function App(props: AppProps): ReactElement {
     setLive(EMPTY_LIVE);
   }
 
-  function handleSubmit(text: string): void {
-    if (text.startsWith('/')) {
-      const cmd = text.toLowerCase().trim();
-      if (cmd === '/exit' || cmd === '/quit') {
-        exit();
-        process.exit(0);
-        return;
-      }
-      if (cmd === '/clear' || cmd === '/reset') {
-        if (props.bridge) props.bridge.reset();
-        setStaticItems([{ kind: 'welcome' }]);
-        setLive(EMPTY_LIVE);
-        return;
-      }
+  const slashDispatcher = useMemo(() => createSlashDispatcher(), []);
+
+  function pushNotice(textArg: string[] | string, color?: string): void {
+    const lines = Array.isArray(textArg) ? textArg : [textArg];
+    const now = Date.now();
+    const additions: StaticItem[] = lines.map((line, i) => ({
+      kind: 'notice',
+      id: `n-${now}-${i}`,
+      text: line,
+      color,
+    }));
+    setStaticItems((items) => [...items, ...additions]);
+  }
+
+  async function handleSubmit(text: string): Promise<void> {
+    // ── Slash command path ───────────────────────────────────────
+    if (text.trim().startsWith('/')) {
+      const ctx: SlashContext = {
+        bridge: props.bridge,
+        workspace: props.workspace,
+        exit: () => {
+          exit();
+          process.exit(0);
+        },
+        clear: () => {
+          if (props.bridge) void props.bridge.reset();
+          setStaticItems([{ kind: 'welcome' }]);
+          setLive(EMPTY_LIVE);
+        },
+        notice: pushNotice,
+        heading: (txt: string) => pushNotice([txt], 'white'),
+      };
+      // Echo the slash in the timeline so scrollback shows what was typed.
       setStaticItems((items) => [
         ...items,
-        {
-          kind: 'notice',
-          id: `s-${Date.now()}`,
-          text: `Slash commands land in Phase 4 — only /exit and /clear work today.`,
-          color: 'yellow',
-        },
+        { kind: 'user', id: `u-${Date.now()}`, text },
       ]);
+      await slashDispatcher.dispatch(text, ctx);
       return;
     }
 
+    // ── Regular chat message path ────────────────────────────────
     setStaticItems((items) => [
       ...items,
       { kind: 'user', id: `u-${Date.now()}`, text },
@@ -250,20 +269,24 @@ export function App(props: AppProps): ReactElement {
       const reason =
         props.bridgeError ??
         'No model configured. Pass --provider <id> --model <id> on launch.';
-      setStaticItems((items) => [
-        ...items,
-        { kind: 'notice', id: `n-${Date.now()}`, text: reason, color: 'yellow' },
-      ]);
+      pushNotice(reason, 'yellow');
       return;
+    }
+
+    // Expand `@<path>` mentions into an attachment preamble.
+    let payload = text;
+    if (text.includes('@')) {
+      try {
+        payload = await expandMentions(text, props.bridge.fs);
+      } catch {
+        // expansion failures shouldn't block the message
+      }
     }
 
     setBusy(true);
     setLive(EMPTY_LIVE);
-    props.bridge.submit(text).catch((err: Error) => {
-      setStaticItems((items) => [
-        ...items,
-        { kind: 'error', id: `err-${Date.now()}`, text: err.message },
-      ]);
+    props.bridge.submit(payload).catch((err: Error) => {
+      pushNotice(err.message, 'red');
       setBusy(false);
     });
   }

@@ -55,6 +55,12 @@ const WRITE_TOOL_NAMES = new Set([
   'delete_lines',
 ]);
 
+/** Subset of WorkspaceService the bridge surfaces (read-only file ops). */
+export interface BridgeWorkspace {
+  readFile(relPath: string): Promise<string>;
+  resolvePath(relOrAbs: string): string;
+}
+
 export interface AgentBridge {
   workspace: string;
   provider: ProviderId;
@@ -64,6 +70,8 @@ export interface AgentBridge {
   chatId: string | null;
   /** Diff approval queue — App subscribes to surface DiffPrompt overlays. */
   diff: DiffHandler;
+  /** Workspace facade for slash/@-mention handlers. */
+  fs: BridgeWorkspace;
   submit(text: string): Promise<void>;
   abort(): void;
   on(fn: (e: AgentEvent) => void): () => void;
@@ -274,6 +282,11 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
 
   void WRITE_TOOL_NAMES; // suppress unused (Phase 3 will swap modes)
 
+  const bridgeWorkspace: BridgeWorkspace = {
+    readFile: (relPath) => workspace.readFile(relPath),
+    resolvePath: (relOrAbs) => workspace.resolvePath(relOrAbs),
+  };
+
   return {
     workspace: opts.workspace,
     provider: providerId,
@@ -281,6 +294,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     modeId,
     chatId,
     diff,
+    fs: bridgeWorkspace,
     submit: (text: string) => agent.sendMessage(text),
     abort: () => agent.abort(),
     on: (fn) => agent.on(fn),
