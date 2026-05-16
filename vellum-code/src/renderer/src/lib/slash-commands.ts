@@ -1140,6 +1140,46 @@ const cwdCommand: SlashCommand = {
   }
 };
 
+// /agents — list active subagents (multitask mode dispatch). Pairs with
+// the inline SubagentRow rendering in the chat timeline; this slash is
+// the "where are they all?" overview when many run in parallel.
+const agentsCommand: SlashCommand = {
+  id: 'agents',
+  label: '/agents',
+  description: 'List active subagents (multitask mode)',
+  visible: true,
+  aliases: ['subagents'],
+  async handler({ clearDraft }) {
+    let agents;
+    try {
+      agents = await window.api.subagents.list();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!agents || agents.length === 0) {
+      toast('info', 'No active subagents.');
+      return;
+    }
+    const fmt = new Intl.DateTimeFormat(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    const lines = [`Subagents (${agents.length}):`, ''];
+    for (const a of agents) {
+      const startedAt = (a as unknown as { startedAt?: number }).startedAt;
+      const started = typeof startedAt === 'number' ? fmt.format(new Date(startedAt)) : '—';
+      // First line of the prompt makes a reasonable title surrogate.
+      const promptHeadline = (a.prompt ?? '').split('\n')[0]!.slice(0, 80);
+      lines.push(`- **${a.status}** · \`${a.id.slice(0, 8)}\` — ${a.agentType}: ${promptHeadline || '(no prompt)'} _(started ${started})_`);
+    }
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } }));
+    toast('info', `${agents.length} subagent${agents.length === 1 ? '' : 's'} active.`);
+  }
+};
+
 // /save-memory <body> — quick-save a project-scope memory entry from an
 // arbitrary body text. id + name + description are derived automatically.
 const saveMemoryCommand: SlashCommand = {
@@ -3589,6 +3629,7 @@ export const slashCommands: SlashCommand[] = [
   auditClearCommand,
   abortCommand,
   cwdCommand,
+  agentsCommand,
   saveMemoryCommand
 ];
 
