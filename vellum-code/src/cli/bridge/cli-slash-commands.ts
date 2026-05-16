@@ -791,6 +791,45 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
 
+  // ────────────────────────── Workspace scaffold ─────────────
+  {
+    id: 'init-agents',
+    description: 'Create AGENTS.md scaffold at workspace root',
+    tags: ['workspace'],
+    run(_a, ctx) {
+      const dest = path.join(ctx.workspace, 'AGENTS.md');
+      if (fs.existsSync(dest)) {
+        return ctx.notice('AGENTS.md already exists — leaving untouched', 'yellow');
+      }
+      const tmpl = [
+        '# AGENTS.md',
+        '',
+        '> Project-wide guidance for AI coding agents. Codex / OpenCode / Vellum',
+        '> Code (and friends) read this on every turn, alongside CLAUDE.md.',
+        '',
+        '## Build & test',
+        '- `npm install` to install deps',
+        '- `npm test` for unit tests',
+        '- `npm run build` for production build',
+        '',
+        '## Conventions',
+        '- TypeScript strict mode',
+        '- Functional style; avoid premature abstraction',
+        '- Edit existing files; create new ones only when justified',
+        '',
+        '## Notes',
+        '- Keep secrets out of source control',
+        '- Use feature flags for half-shipped work',
+      ].join('\n');
+      try {
+        fs.writeFileSync(dest, tmpl, 'utf8');
+        ctx.notice(`wrote ${dest}`, 'white');
+      } catch (err) {
+        ctx.notice(`init-agents failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+
   // ────────────────────────── System ──────────────────────────
   {
     id: 'doctor',
