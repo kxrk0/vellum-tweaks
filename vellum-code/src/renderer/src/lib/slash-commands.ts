@@ -2022,6 +2022,51 @@ const apiKeysCommand: SlashCommand = {
   }
 };
 
+// /options — show every session-level setting for the active chat:
+// provider/model/mode, permission mode, scope, pinned/starred state,
+// workspace. One-shot snapshot for "what's my current setup?".
+const optionsCommand: SlashCommand = {
+  id: 'options',
+  label: '/options',
+  description: 'Show every active option for this chat (provider, mode, scope, etc.)',
+  visible: true,
+  aliases: ['session-info', 'config'],
+  async handler({ clearDraft }) {
+    const chatStore = useChat.getState();
+    const chatId = useChatSessions.getState().activeChatId;
+    const sessions = useChatSessions.getState().sessions;
+    const session = chatId ? sessions.find((s) => s.id === chatId) : null;
+    const scope = chatId ? useScope.getState().get(chatId) : '';
+    const pinned = chatId ? usePinnedChats.getState().isPinned(chatId) : false;
+    const starredCount = chatId ? useStarred.getState().forChat(chatId).length : 0;
+
+    let permissionMode = 'unknown';
+    try {
+      permissionMode = usePermissions.getState().mode ?? 'unknown';
+    } catch {
+      // store may not be initialised in non-IDE contexts
+    }
+
+    const lines = [
+      `# Session options`,
+      ``,
+      `- **chat**: ${session ? `${session.title} (\`${session.id.slice(0, 8)}\`)` : '(none)'}`,
+      `- **workspace**: ${chatStore.workspaceRoot ?? '(none)'}`,
+      `- **provider**: ${chatStore.provider}`,
+      `- **model**: ${chatStore.model || '(default)'}`,
+      `- **mode**: ${chatStore.mode}`,
+      `- **permission**: ${permissionMode}`,
+      `- **scope**: ${scope ? `_${scope}_` : '(none)'}`,
+      `- **pinned**: ${pinned ? 'yes' : 'no'}`,
+      `- **starred turns**: ${starredCount}`,
+    ];
+
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } }));
+    toast('info', 'Session options loaded.');
+  }
+};
+
 // /profile — per-chat performance + tool-distribution metrics. Reads
 // useChat for the in-memory turn series; aggregates tool call counts
 // by tool name. Pure renderer-side; doesn't query the audit log.
@@ -3703,6 +3748,7 @@ export const slashCommands: SlashCommand[] = [
   estimateCommand,
   sparkCommand,
   profileCommand,
+  optionsCommand,
   apiKeysCommand,
   infoCommand,
   logTailCommand,
