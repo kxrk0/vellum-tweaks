@@ -1339,6 +1339,55 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'pwd',
+    description: 'Alias for /cwd',
+    tags: ['workspace'],
+    run(_a, ctx) {
+      ctx.notice(ctx.workspace);
+    },
+  },
+  {
+    id: 'git-status',
+    description: '`git status --short --branch`',
+    tags: ['git'],
+    run(_a, ctx) {
+      const out = runGit('status --short --branch', ctx.workspace);
+      ctx.notice(out || '(clean tree)');
+    },
+  },
+  {
+    id: 'timezone',
+    description: 'Show host timezone + current ISO timestamp',
+    tags: ['system'],
+    run(_a, ctx) {
+      const now = new Date();
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const offsetMin = -now.getTimezoneOffset();
+      const sign = offsetMin >= 0 ? '+' : '-';
+      const hh = String(Math.floor(Math.abs(offsetMin) / 60)).padStart(2, '0');
+      const mm = String(Math.abs(offsetMin) % 60).padStart(2, '0');
+      ctx.notice([
+        `tz       ${tz}`,
+        `offset   UTC${sign}${hh}:${mm}`,
+        `iso utc  ${now.toISOString()}`,
+        `local    ${now.toLocaleString()}`,
+      ]);
+    },
+  },
+  {
+    id: 'clear-stars',
+    description: 'Wipe ~/.vellum/cli/stars.json (irreversible)',
+    tags: ['session'],
+    run(_a, ctx) {
+      try {
+        fs.unlinkSync(STARS_PATH);
+        ctx.notice('stars wiped', 'yellow');
+      } catch {
+        ctx.notice('(no stars to wipe)', 'gray');
+      }
+    },
+  },
+  {
     id: 'tree',
     description: 'Print up to 40 tracked file paths under the workspace',
     tags: ['workspace'],
