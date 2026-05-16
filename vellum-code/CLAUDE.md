@@ -1,0 +1,493 @@
+# CLAUDE.md — vellum-code
+
+Sub-project guide for `vellum-code/`. Root `../CLAUDE.md` covers the
+two-product layout (vellum-tweaks at the repo root, vellum-code here);
+this file is what you load when working **inside** vellum-code.
+
+## What this is
+
+**Vellum Code** — agentic AI coding companion. Standalone Electron app
+(no VSCode dependency despite the stale README). `package.json` v0.1.0,
+MIT licensed, single-instance, frameless 1480×940 dark window
+(`#0e0e0e`), HashRouter renderer. Bin alias `vellum` → `bin/vellum-cli.mjs`.
+
+Two distribution targets: Electron desktop app (Hub UI) **and** a
+headless CLI (the bin alias). The CLI is currently single-shot
+(`vellum --task ... --provider ... --model ...`); a full interactive
+TUI ("Vellum Code CLI") is the active build-out target — see the
+**CLI roadmap** section at the bottom.
+
+## Commands
+
+| Script | What it does |
+|---|---|
+| `npm run dev` | electron-vite dev — renderer on `:5173`, devtools detached |
+| `npm run typecheck` | `tsc --noEmit` × 2 (`tsconfig.node.json` then `tsconfig.web.json`) — authoritative correctness check |
+| `npm run lint` / `lint:fix` | ESLint on `.ts,.tsx` (working `.eslintrc.cjs`) |
+| `npm test` | Vitest node env — picks up `src/main/**` + `src/shared/**` tests |
+| `npm run test:web` | Vitest jsdom — `src/renderer/**` tests (the node config doesn't have `localStorage`) |
+| `npm run test:e2e` | Playwright (`e2e/app.spec.ts`) |
+| `npm run build` | typecheck → `electron-vite build` → `out/` |
+| `npm run build:win` / `:mac` / `:linux` / `:all` | electron-builder installers into `release/` |
+| `npm run build:win:publish` | win build + electron-builder `--publish always` (auto-updater pipeline) |
+
+Single test file: `npx vitest run <path>` (add `--config vitest.web.config.ts` for renderer tests). Single test by name: `... -t "name"` — exposed as the `/test-name <pattern>` slash.
+
+## Architecture — three processes
+
+Standard Electron split:
+
+- **`src/main/`** — Node side. Owns every long-lived service, every
+  filesystem operation, every provider call, the SQLite database, and
+  every IPC handler. `src/main/index.ts` is the orchestrator: it
+  imports ~60 subsystem modules, instantiates singletons in dependency
+  order, calls `registerXHandlers(...)` for each, and wires hot-reload
+  callbacks via `workspace.setRoot()`. **All boot logic lives in this
+  file** — if a handler isn't registering, this is where to look.
+- **`src/preload/index.ts`** — `contextBridge.exposeInMainWorld('api', { ... })`.
+  `nodeIntegration: false`, `contextIsolation: true`, `sandbox: false`,
+  `webSecurity: true`. The renderer reaches main **exclusively** through
+  `window.api.*`. 1.5 K lines, mirrors the IPC namespaces.
+- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 64
+  top-level namespaces × N channels each) and `types.ts` (~2.3 K lines
+  of DTOs shared across the boundary). Path alias `@shared/*`.
+- **`src/renderer/src/`** — React 19 + Tailwind + Zustand. Aliases
+  `@renderer/*`, `@shared/*`, `@/*` → `src/renderer/src/*`. **Never**
+  imports `electron` / `fs` / `child_process` directly.
+
+### IPC discipline — non-negotiable
+
+- New channel? **`IPC.Foo.Bar = 'foo:bar'`** in `ipc-channels.ts` first.
+  No magic strings in handlers or preload.
+- New `window.api.foo.bar(...)` method? Mirror it in `preload/index.ts`
+  **and** in `renderer/src/lib/host.ts`'s hand-written interface. The
+  preload's `typeof api` is exported but the renderer uses its own
+  hand-written `VellumCodeApi` interface — **these can drift silently
+  unless you update both.** Type-check won't catch it.
+- New shared DTO? Add to `shared/types.ts`, import on both sides.
+
+## Main process — subsystem map
+
+Each subdirectory below owns a subsystem. Most expose one or two
+classes + register their IPC handlers via a function called from
+`main/index.ts`. The summary is one-line "what does this do" so you
+know where to look.
+
+### Agent + prompts
+- `agent/agent.ts` — `Agent` class, the single-session controller. `runLoop()` ≤25 iterations with a 15-minute wall-clock watchdog. Per-iter: `singleTurn()` → provider.stream → emit AgentEvents → if `stop_reason==='tool_use'` execute tools → recurse. Stuck-detector aborts after 3 identical-input failures. (`agent.ts:195`, deps `AgentDeps:90`)
+- `agent/agent-defs.ts` — `AgentDef` static catalogue + custom-agent loading (frontmatter + body parser).
+- `agent/claudemd-loader.ts` — global + ancestor + project + local cascade for `CLAUDE.md` **and** `AGENTS.md`; chokidar watcher; emits to system prompt.
+- `agent/compactor.ts` — auto-compact when context fills (≥75% by default). Replaces `agent.history` in place.
+- `agent/debate.ts` — multi-participant debate runner (Phase 21B).
+- `agent/file-state-tracker.ts` — read-before-edit invariant. Tracks file content snapshots.
+- `agent/file-watcher.ts` — `FileStateWatcher` for the external-change guard in the diff overlay.
+- `agent/modes.ts` — the `MODES` map (`ask` / `plan` / `agent` / `agent-yolo` / `multitask` / `log-only` etc.) + `toolsForMode()` capability filter.
+- `agent/subagent-manager.ts` — multitask-mode parallel child agents. `new_task` tool spawns them; `SubagentRow` renders inline in timeline.
+- `agent/prompts/system.ts` — `buildSystemPrompt(args)` — composes mode-aware base + workspace path + DNA + CLAUDE.md/AGENTS.md fragments + active rules + memory + plugin context.
+
+### Providers
+- `providers/types.ts` — canonical `Provider` interface + `ContentBlock` union (text / thinking / tool_use / tool_result — **Anthropic shape is canonical**).
+- `providers/anthropic.ts` — native SDK; `AnthropicProvider`.
+- `providers/openai-compatible.ts` — base class; `OpenAIProvider`, `DeepSeekProvider`, `OpenRouterProvider`, `groq.ts` extend it. Translates canonical shape ↔ OpenAI chat-completions.
+- `providers/google.ts` — Gemini (GoogleGenAI SDK).
+- `providers/ollama.ts` — local-only, no API key.
+- `providers/registry.ts` — `getProvider(id)` factory + model metadata.
+- `providers/fast-model.ts` — separate cheaper model handle (used for commit-message generation, title auto-generation, etc.).
+- `providers/retry.ts` — `withRetry()` + `streamWithRetry()` for 429/502/503/504 + network-layer errors. 3 retries, 1s → 2s → 4s backoff. Pre-stream only — mid-stream errors wrap in `MidStreamError` to prevent duplicate output.
+
+### Persistence
+- `persistence/db.ts` — `getDb()` returns the singleton `better-sqlite3` handle. `vellum.db` in `userData`. Migration is idempotent. Creates `chats`, `messages`, `messages_fts` (FTS5), `snapshots`, `vector_chunks`, etc.
+- `persistence/chat-store.ts` — `ChatPersistence`. `createChat`, `appendMessage`, `loadHistory`, `listAllChats`, `listChats(workspaceId)`, `searchChats(query, limit)` (FTS5), `forkChat(srcId, throughIdx)`. **Read-from-FTS only; never trust `--user-controlled` text for queries unsanitised** (the store strips operators).
+- `secrets.ts` — `SecretStore`. DPAPI (Windows safeStorage) at rest. Per-provider + per-workspace key tiers. Generic key/value too (legacy Tavily, etc.).
+
+### Workspace + filesystem
+- `workspace/service.ts` — `WorkspaceService`. `getRoot`, `setRoot`, `resolvePath` (**path-traversal hardened — rejects `..` escapes and absolute paths outside root**), `listFiles`, `getAllFiles` (gitignore + `.vellumignore` cascade, 24h cache), `searchFiles`. Also has `fs.{createFile,createDirectory,rename,delete,copy,revealInOS}` for renderer-driven FS ops.
+- `editor/diagnostics-bridge.ts` — Monaco markers ↔ main. Round-trips via the renderer because LSP markers live in Monaco state.
+
+### Diff approval
+- `diff/queue.ts` — `DiffApprovalQueue`. Every `write_to_file`/`replace_in_file`/`multi_edit_file`/`apply_unified_diff`/`delete_lines`/etc. pauses here. Permission-engine-gated (mode `accept-edits` auto-approves edits, `ask` confirms). Surfaces `IPC.Diff.Request` to renderer; response decision drives apply / edit / reject.
+
+### Tools
+- `tools/registry.ts` — central `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin tools + MCP-bridged tools. `toolsForMode(mode)` filters by capability.
+- `tools/types.ts` — `Tool` contract + `ToolContext` (≥20 optional fields: `workspace`, `signal`, `mainWindow`, `terminal`, `requestDiffApproval`, `git`, `lsp`, `chatPersistence`, `currentChatId`, `compactor`, `memory`, `mcpManager`, `subagentManager`, `backgroundManager`, `fileStateTracker`, `dnaScanner`, `composerQueue`, `snapshotStore`, `dependencyGraph`, `architectureValidator`, `vectorStore`, `indexEmbedder`, `secrets`, `diagnostics`).
+- `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file` (SEARCH/REPLACE blocks), `multi_edit_file` (old/new pairs).
+- `tools/fs-tools.ts` — `create_directory`, `delete_file`, `delete_directory`, `rename_file`, `copy_file`, `get_file_metadata`, `watch_file` (stub).
+- `tools/search.ts` — `list_files`, `search_files`.
+- `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min timeout).
+- `tools/git-tools.ts` — `git_status/diff/log/blame/branch/commit/push/pull/fetch/stash/reset/revert/show/remote/tag/cherry_pick`.
+- `tools/gh-tools.ts` — `gh_pr_list/view/create/review/comment/merge/close/diff`, `pr_split`.
+- `tools/lsp-tools.ts` — `get_outline`, `find_symbol`, `go_to_definition`, `find_references`, `get_hover`, `rename_symbol`, `get_call_hierarchy`, `get_type_hierarchy`.
+- `tools/web-tools.ts` — `fetch_url`, `post_url`, `web_search` (DDG HTML, **no API key**), `web_fetch_markdown` (Readability), `check_url_status`.
+- `tools/browser-tools.ts` — `take_screenshot`, `open_in_browser`, `browser_navigate/click/type/get_html/close` (hidden BrowserWindow).
+- `tools/run-tools.ts` — `run_tsc`, `run_eslint`.
+- `tools/format-tools.ts` — `format_file`, `format_selection` (Prettier).
+- `tools/memory-tools.ts` — `save_to_memory`, `list_memory`, `read_memory`, `forget_memory`.
+- `tools/diagnostics-tool.ts` — `get_diagnostics` (Monaco markers).
+- `tools/compact-tools.ts` — `compact_now`, `get_context_breakdown`.
+- `tools/index-tools.ts` — `semantic_search`, `find_similar_code` (vector store).
+- `tools/dna-tools.ts` — `analyze_project`, `update_dna`.
+- `tools/snapshot-tools.ts` — `rewind_to_turn`, `branch_from_turn`, `compare_turns`.
+- `tools/subagent-tools.ts` — `new_task`, `list_subagents`, `abort_subagent`.
+- `tools/background-tools.ts` — `dispatch_background_task`, `list_background_tasks`, `abort_background_task`, `merge_background_branch`.
+- `tools/npm-tools.ts` — `npm_search`, `npm_install`, `npm_uninstall`, `run_npm_script`.
+- `tools/coverage-tool.ts` — `coverage_report`.
+- `tools/mutation-tool.ts` — `mutation_test`.
+- `tools/graph-tool.ts` — `query_dependency_graph`.
+- `tools/architecture-tool.ts` — `validate_against_rules`.
+- `tools/recipe-tool.ts` — `apply_recipe`.
+- `tools/codemod-tool.ts` — `codemod_run`.
+- `tools/handoff-tool.ts` — `handoff` (defers to a different mode/model).
+- `tools/composer-tool.ts` — `compose_changes` (multi-file plan, queued for review).
+- `tools/interaction.ts` — `ask_followup_question`, `attempt_completion` (terminal — they stop the loop).
+- `tools/audit-tool.ts` — `export_session_audit`.
+- `tools/chat-search-tool.ts` — `search_chat_history`, `read_chat`.
+- `tools/context-tools.ts` — `get_session_info`, `list_recent_chats`.
+- `tools/logs-tool.ts` — `read_recent_logs` (main.log tail).
+- `tools/show-file-tool.ts` — `show_file_to_user` (broadcasts `editor:focus`).
+- `tools/unified-diff-tool.ts` — `apply_unified_diff`.
+- `tools/delete-lines-tool.ts` — `delete_lines`.
+- `tools/count-matches-tool.ts` — `count_matches`.
+- `tools/current-time-tool.ts` — `current_time`.
+- `tools/list-capabilities-tool.ts` — `list_capabilities` (self-introspection).
+- `tools/workspace-tree-tool.ts` — `get_workspace_tree`.
+- `tools/package-json-tool.ts` — `read_package_json`.
+- `tools/plugin-tool-builder.ts` — wraps plugin `contributes.tools` into native Tool objects (shell template + worker_threads JS).
+- `tools/mcp-bridge.ts` — `mcpToolsAsVellumTools(mcpManager)` — adapts MCP tools to the Vellum Tool shape on demand.
+
+### LSP
+- `lsp/lsp-host.ts` — `LspHost`. Owns either a TypeScript tsserver (legacy fast path) or an LSP client over stdio depending on the language. Public API: `start(root)`, `stop()`, `openFile(path)`, `definition/references/hover/rename/workspaceSymbol/navTree`, `onMissingServer(cb)`.
+- `lsp/lsp-client.ts` — generic JSON-RPC LSP client (`initialize`, `textDocument/didOpen`, `textDocument/definition`, etc.).
+- `lsp/tsserver.ts` — `TsServerHost` — TypeScript's own protocol (faster than generic LSP for TS/JS). Defines `NavigationTree`, `DefinitionInfo`, etc.
+- `lsp/server-registry.ts` — `ServerRegistry` — language → command + args mapping (Pyright, gopls, rust-analyzer, etc.); broadcasts `MissingServerHint` when a binary is absent.
+
+### MCP
+- `mcp/manager.ts` — `MCPManager`. Loads `.vellum/mcp.json` (workspace) or `~/.vellum/mcp.json` (global). Spawns each configured server via stdio or SSE transport. **Transport-close listener flips status to `error` on crash** so `/pulse` and the MCP pill show the truth. `callTool(server, tool, args)` translates to/from native Vellum tool result shape.
+
+### Skills + recipes + plugins
+- `skills/loader.ts` — `SkillLoader`. Discovers `*.md` skill files in `~/.vellum/skills/`, `.vellum/skills/`, and plugin `skills/` dirs. Frontmatter-driven (`name`, `description`, `args`, `disable-model-invocation`).
+- `skills/executor.ts` — `SkillExecutor`. Renders skill body + injects via the active agent.
+- `recipes/store.ts` — `RecipeStore` + module singleton `recipeStore`. Persists to `userData/recipes/` and `.vellum/recipes/`. Schema: `{ id, name, description, source, arguments, steps, tags }`.
+- `plugins/plugin-host.ts` — `PluginHost`. Reads `<userData>/plugins/<id>/vellum-plugin.json` manifests. Tracks enabled/disabled state in `plugins-state.json`. Methods: `list`, `setEnabled`, `uninstall`, `installFromDir`, `installFromFolder`, `commandContributions()` (v1.5 declarative slash), `toolContributions()` (v1.5/v2 declarative tools — `command` shell template XOR `script` ES module).
+- `plugins/script-runner.ts` — `runPluginScript(scriptPath, input, timeoutMs, signal?)` — `worker_threads` Worker with `resourceLimits` (64 MB old / 16 MB young), abort signal support, structured-clone I/O.
+- `plugins/installer.ts` — `PluginInstaller` — marketplace tarball download → SHA256 verify → extract → `PluginHost.installFromDir`.
+- `plugins/marketplace-fetcher.ts` — registry GET at `https://vellum.dev/plugins.json` + 30-min cache + bundled stub fallback at `resources/marketplace-stub.json`.
+
+### Memory + rules + hooks
+- `memory/store.ts` — `MemoryStore` — per-workspace memory entries (`type: user|feedback|project|reference`). Persisted under `userData/memory-<workspace-hash>/`.
+- `rules/loader.ts` — `RulesLoader` — `.vellum/rules/*.md` with frontmatter `paths: ['**/*.ts']` for glob-scoped activation.
+- `hooks/manager.ts` — `HookManager`. Event-driven user automation. Events: `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SessionStart`, etc. Hooks run shell commands; outputs `outcome: block|continue` (block halts the event).
+
+### Permissions + privacy
+- `permissions/permission-engine.ts` — `PermissionEngine`. `mode: ask|accept-edits|bypass-permissions|plan`. Decides whether a tool call needs approval. Org policy + workspace permission rules layer on top.
+- `permissions/rules-store.ts` — `PermissionRulesStore` — per-tool allow/deny rules persisted to `.vellum/permissions.yaml`.
+- `permissions/tool-approval-queue.ts` — `ToolApprovalQueue` — non-edit tool approval surface (edits go through diff queue).
+- `privacy/privacy-manager.ts` — `PrivacyManager`. `localOnly` flag, redaction toggles, allowed-host list. Applies org policy.
+- `privacy/redactor.ts` — `Redactor`. Strips API keys (`sk-…`, `sk-ant-…`), AWS keys (`AKIA…`), GitHub tokens (`ghp_…`, `glpat-…`), private keys, env-var values, emails, phone numbers.
+- `privacy/egress-gate.ts` — `installEgressGate(privacyManager)` — Electron `session.webRequest.onBeforeRequest` filter blocking outbound HTTP that isn't allowlisted.
+- `privacy/llm-audit-log.ts` — `LLMAuditLog`. Records every outbound LLM request (metadata only: id, ts, provider, model, chatId, in/out tokens, redactionCount, promptSha256, durationMs, status). 10 K record cap; auto-trim past 5 MB.
+
+### Spend + pulse + audit
+- `spend/spend-manager.ts` — `SpendManager`. Daily + monthly token budgets, optional USD pricing table per model, warn at 80%, block at 100%. `SpendLimitError` thrown by `assertNotBlocked()`. Reads the audit log for usage rollups; `dailySeries(days)` powers `/spark`.
+- `pulse/aggregator.ts` — `PulseAggregator`. Long-poll dashboard snapshot: session info, spend, git status, LSP diagnostics, audit totals (last hour), background tasks, subagents. 5s refresh.
+- `audit/exporter.ts` — `AuditExporter` — full session export (markdown / JSON), includes every tool call + diff approval.
+
+### Indexing + semantic search
+- `index/chunker.ts` — `Chunker`. Tree-sitter backed chunker (web-tree-sitter). Splits source files into semantically-cohesive chunks for embedding.
+- `index/vector-store.ts` — `VectorStore`. SQLite-backed `vector_chunks` table; cosine similarity search.
+- `index/pipeline.ts` — `IndexingPipeline`. Walks workspace files, chunks them, batch-embeds via configured embedder, writes to vector store. Cancellation via shared `AbortController`.
+- `index/embedders/openai.ts` — `text-embedding-3-small/large`.
+- `index/embedders/ollama.ts` — local-only.
+- `index/index-watcher.ts` — chokidar watcher → incremental re-index on file changes.
+
+### Verify + architecture + DNA + dependency graph
+- `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Surfaces post-write verification markers (`<!--vlm:verify-fix-->`).
+- `architecture/loader.ts` — `ArchitectureLoader`. Reads `.vellum/architecture.yaml`; defines layers, naming rules, forbidden/required imports.
+- `architecture/validator.ts` — `ArchitectureValidator`. Validates proposed file contents against rules; surfaces `RuleViolation[]` to diff queue.
+- `dna/scanner.ts` — `DNAScanner`. Workspace fingerprint: naming conventions (files/components/variables), tests (framework/location/pattern), style (indent). Result persisted to `.vellum/dna.json`. Injected into system prompt.
+- `dependency-graph/parser.ts` — `DependencyGraphParser`. Builds import graph (TS, JS, JSON imports) via TypeScript compiler API or tree-sitter.
+- `dependency-graph/store.ts` — `DependencyGraphStore`. Holds the graph; `query()` for downstream/upstream; chokidar incremental updates.
+
+### Code intelligence + edit assist
+- `tab/engine.ts` — `TabEngine` (Phase 17A). FIM-style autocompletion for Monaco; one-shot model call returning suggestion text.
+- `inline-ai/engine.ts` — `InlineAIEngine` (Phase 18, `Cmd+K`). Selection editing — user highlights, types instruction, model returns replacement, Monaco diffs in place.
+- `composer/queue.ts` — `ComposerQueue`. Multi-file change plan review (one tool call → many proposed diffs reviewed together before any applies).
+- `codemod/runner.ts` — `CodemodRunner` + Codemod types. Regex-based workspace-wide replace with preview.
+- `coverage/parser.ts` — Istanbul / lcov / vitest-json coverage report parsing.
+
+### Snapshots + background + git
+- `snapshots/store.ts` — `SnapshotStore`. Per-turn workspace state capture (Phase 22A). `restore(snapshotId)` rewinds the file tree. Backs `/restore` slash + Esc-Esc rewind.
+- `background/manager.ts` — `BackgroundManager`. Dispatches long-running agent tasks with optional git worktree isolation. Status broadcasts to renderer.
+- `git/service.ts` — `GitService`. SimpleGit factory cached per workspace.
+- `git/status-poller.ts` — `GitStatusPoller`. 5s polling for branch + dirty/staged/ahead/behind; broadcasts `Git.StatusUpdate`.
+- `gh/service.ts` — `GhService`. Wraps `gh` CLI for PR list/view/create/review/comment/merge/close/diff.
+
+### Terminal + agent browser
+- `terminal/manager.ts` — `TerminalManager`. Owns PTY sessions (xterm.js in renderer). `create`, `list`, `write`, `resize`, `dispose`, `run(command, cwd, opts)` for one-shot agent commands.
+- `terminal/ai-helper.ts` — NL-to-shell + error-explain helpers; backs `IPC.TerminalAI.*` handlers.
+- `browser/agent-browser.ts` — `AgentBrowser`. Hidden offscreen BrowserWindow. `navigate/click/type/getHtml/screenshot/waitForSelector`. ERR_ABORTED on redirect treated as benign.
+
+### Voice + license + crash + updater
+- `voice/transcriber.ts` — `VoiceTranscriber`. OpenAI Whisper API for webm/mp3/wav audio.
+- `license/license-manager.ts` — `LicenseManager`. Token activation flow; persistent storage; status (free / pro / team).
+- `crash/crash-reporter.ts` — `CrashReporter`. Main-process and renderer crash capture; persists to `userData/crashes/`.
+- `updater/auto-updater.ts` — `AutoUpdaterService`. `electron-updater` bridge; checks every 6h plus on `/check-update`.
+
+### Protocol + setup + org + extensions
+- `protocol/deep-links.ts` — `DeepLinkRouter` + `registerVellumProtocol`. Handles `vellum://workspace/...`, `vellum://chat/...`, `vellum://license/activate?token=...`.
+- `setup/portable-git.ts` — Windows-only auto-installer for portable Git Bash. Fire-and-forget on first launch; agent shell upgrades from PowerShell to bash transparently when present.
+- `org/policy-loader.ts` — `OrgPolicyLoader`. Reads enterprise org policy from a YAML file; overrides permission + privacy at runtime.
+- `extensions/vsix-loader.ts` — `VsixLoader`. Loads VSCode `.vsix` files for **themes, grammars, snippets only** — no extension host, no full VSCode compat.
+- `extensions/theme-applier.ts` — Applies VSCode theme JSON to Monaco token colors.
+- `extensions/grammar-applier.ts` — Registers TextMate grammars to Monaco.
+
+### API server (Phase B "vellum serve")
+- `api-server/server.ts` — `ApiServer`. Localhost-only Node HTTP server on `127.0.0.1` (DNS-rebind defense rejects non-loopback Host headers). Routes:
+  - GET `/v1/status`, `/v1/workspace`, `/v1/chats`, `/v1/chats/:id`, `/v1/spend`, `/v1/spend/series?days=N`, `/v1/plugins`, `/v1/recipes`, `/v1/tools`
+  - POST `/v1/chat/send`, `/v1/recipes/:id/run`, `/v1/tools/:name`
+- `api-server/tool-runner.ts` — `buildHttpToolRunner(workspace, git, chatPersistence)`. Allowlist of read-only tools exposed over HTTP; minimal `ToolContext` stub with `terminal.run`/`requestDiffApproval` throwing so even a misclassified tool can't shell out from the HTTP path.
+
+### IPC
+- `ipc/*.ts` — one file per top-level namespace. ~57 files mirror the 64 namespaces in `shared/ipc-channels.ts`. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
+- `ipc/chat.ts` — biggest one (~1.5 K lines). Single source of truth for the chat lifecycle: `SendMessage`, `SendRichMessage`, `Abort`, `Reset`, `ChangeMode`, `ChangeModel`, `EditAndResubmit`, `Fork`, `GetAIAuthorshipForFile`, all of `IPC.ChatSessions.*`, the auto-titler, the **`getChatDispatcher()` module-level singleton** the HTTP API uses to route POST `/v1/chat/send` through the same pipeline as IPC.
+
+## Renderer architecture
+
+### Single UI mode — Hub
+
+`App.tsx` renders **only** `<HubLayout overlays={...} />`. The legacy IDE
+3-column layout is gone. Hub mode:
+- Left: `HubSidebar` — Projects section, Chat session list, pinned chats float top
+- Center: `HubCenter` — `ChatTimeline` (virtualised), `ChatInput`, `ConversationStatusBar`
+- Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, debate overlay, conversation graph, recipe palette, command palette
+- Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
+
+### Zustand stores (`stores/`)
+
+`chat.ts` (`useChat`) — the heart: `turns: Turn[]`, `toolCalls: Record<id, ToolCallView>`, `provider`, `model`, `mode`, `draft`, `workspaceRoot`, `busy`, `configuredProviders`. `applyAgentEvent()` reducer for the `chat:agent-event` stream.
+
+Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-pane Monaco state), `editor-settings`, `context` (inspector sections), `debug` (DAP state), `diff` (active diff approval), `git` (status summary), `layout` (left/right pane sizes), `license`, `marketplace`, `orgPolicy`, `permissions`, `pinned-chats`, `plugins`, `pr`, `projects`, `pulse`, `scope` (per-chat sticky), `security`, `snapshots`, `spend`, `starred` (per-message bookmarks), `subagents`, `terminal` (xterm session map), `updater`, `workspaceSettings`, `background`.
+
+### Renderer lib (`lib/`)
+
+- `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
+- `slash-commands.ts` — registry of ~80 slash commands + alias-aware fuzzy filter. Each command: `{ id, label, description, args?, handler, visible?, aliases? }`.
+- `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.
+- `token-estimate.ts` — `estimateTokens(text)` heuristic (max of char/4, word count).
+- `sparkline.ts` — Unicode block sparkline (▁▂▃▄▅▆▇█).
+- `chat-reducer.ts` — pure-function `applyAgentEvent(state, event)` (testable separately).
+- `history.ts` — `historyToTurns(history)` flattens `HistoryTurn[]` back into the renderer's `turns: Turn[]` shape (used when switching sessions).
+- `commands.ts` + `command-bootstrap.ts` — VSCode-style command registry (Cmd+Shift+P palette).
+- `monaco-*.ts` — Monaco diagnostic adapters, action contributions, utilities.
+- `shiki-highlighter.ts` — code-block syntax highlighting in chat.
+- `recent-workspaces.ts` — localStorage-backed recent paths.
+- `plugin-themes.ts` — apply plugin theme CSS files.
+- `deep-link-handler.ts` — routes `vellum://` deep links.
+
+### Renderer components by area
+
+- `chat/` — `ChatInput`, `ChatTimeline` (virtualised via `@tanstack/react-virtual`), `ConversationStatusBar` (mode pill, cost pill, API server badge, MCP status, background tasks, diff queue, busy indicator), `MessageBubble`, `ToolCallCard`, `ToolCallSummary` (auto-fold for 3+ completed tools), `ThinkingBlock`, `MarkdownCodeBlock`, `SubagentRow`, `BackgroundTaskRow`, `PermissionModePill`, mode/model pickers
+- `hub/` — `HubLayout`, `HubSidebar`, `HubCenter`, `ProjectsSection`, `ChatRowList`, `ChatRowMenu`, `ChatSessionStrip`, `HubWorkspacePill`, `HubSpendChip`, `WelcomeQuickActions`, `RecentChatsRow`
+- `editor/` — `EditorPane`, `EditorTabs`, `FileTreePane`, `FileTreeRow`, `BreadcrumbBar`, drag-drop + context menu
+- `overlays/` — `QuickFileOverlay` (Ctrl+P), `WorkspaceSwitcherOverlay` (Ctrl+Shift+W), `ShortcutOverlay` (Ctrl+/), `ConversationSearchOverlay`, `SettingsOverlay`, `RecipePaletteOverlay`, `CommandPaletteOverlay` (Ctrl+Shift+P), `DebateOverlay` (Ctrl+Shift+D), `ConversationGraph` (Ctrl+Shift+G — Time Machine), `SpendBlockedModal`, `ShareOverlay`, `OutlineOverlay`, more
+- `diff/` — `DiffPreviewOverlay` (Monaco diff editor, external-change guard, Apply/Edit/Reject)
+- `permissions/` — `ToolApprovalOverlay` (non-edit tool approval queue)
+- `settings/` — 20+ tabs: providers, models, MCP, hooks, snapshots, verify, audit, privacy, spend, permissions, plugins, marketplace, themes, accessibility, agents, voice, license, theme, etc.
+- `terminal/` — xterm.js pane wired to `TerminalManager`
+- `debug/` — DAP debugger pane (breakpoints, threads, scopes, variables, output)
+- `timetravel/` — `ConversationGraph` (turn-by-turn restore)
+- `context/` — `ContextInspectorOverlay` (token budget breakdown)
+- `pr/` — `PRDetailOverlay`, `PRPanel`
+- `codebase-map/` — dependency-graph viz
+- `codemod/` — wizard for regex codemods
+- `composer/` — multi-file plan review
+- `recipes/` — recipe editor + palette
+- `pulse/` — operational dashboard cards
+- `share/` — `ChatSharePlaceholder` (Phase B stub)
+- `security/` — security agent run UI
+- `marketplace/` — `MarketplaceBrowser`
+- `onboarding/` — `OnboardingWizard` + steps (Welcome, Providers, Workspace, Model, Theme), `FeatureTour`
+- `outline/` — symbol outline pane
+- `listeners/` — `HooksFiredListener`, agent-event coalescer
+- `preview/` — image/file attachment preview chips
+- `precommit/` — pre-commit checklist UI
+- `watcher/` — `WatcherToast` for build-error detection
+- `updater/` — `UpdateAvailableModal`
+- `spend/` — `SpendBlockedModal`, spend limits config
+- `license/` — license activation modal
+- `background/` — background task panel
+- `sidebar/` — generic sidebar primitives
+- `error/` — `ErrorBoundary` with crash overlay fallback
+
+### Renderer hooks (`hooks/`)
+
+`usePanelWidth`, `useResizeObserver`, `useRebootOnCrash`, various small custom hooks.
+
+### Styling
+
+- Tailwind via `tailwind.config.mjs`. Font stack: `sans` → Geist Variable, `mono` → Geist Mono Variable, `editorial` → Newsreader Variable (italic serif for thinking blocks).
+- Color tokens in `globals.css`: `--bg-base #0e0e0e`, `--bg-surface #161616`, `--bg-elevated #1d1d1d`, `--bg-overlay #262626`, `--border-faint #1f1f1f`, `--border #2c2c2c`, `--border-strong #404040`, `--text-primary #fff`, `--text-secondary #a3a3a3`, `--text-tertiary #737373`, `--text-muted #525252`, `--success #50e3c2`, `--warning #f5a623`, `--danger #ee0000`.
+- Helper classes: `vlm-mono-caps` (Geist Mono 10.5px caps + tracking 0.18em + muted), `vlm-h1` / `vlm-h2` / `vlm-h3`, `vlm-rise` keyframe (8px slide-up + fade in 320ms), `vlm-toast-success/error/info`, `vlm-chat-status-cost-pill`, `vlm-quickfile-*`, `vlm-shortcut-overlay-*`.
+- **Design language is locked**: charcoal monokrom + white-only accent + Geist typography is canonical across every Vellum surface. **No light theme**, no theme variation in scope.
+
+## Persistence layout
+
+- **SQLite**: `userData/vellum.db` (single file).
+  - `chats(id, workspace_id, title, created, updated, provider, model, mode, archived)`
+  - `messages(id, chat_id, role, content_blocks JSON, ts)`
+  - `messages_fts(chat_id, role, body)` — FTS5 contentless mirror, kept in sync via triggers + manual `INSERT` after `appendMessage`
+  - `snapshots(id, chat_id, turn_index, ts, files JSON)`
+  - `vector_chunks(workspace_id, file_path, hash, embedding BLOB, content)` — indexing pipeline
+- **JSON files** in `userData/`: `app-settings.json`, `spend-limits.json`, `plugins-state.json`, `hooks.json`, `permissions-rules.json` (global), `marketplace-cache.json`, `crashes/*.json`, `llm-audit.jsonl`, `projects.json`, `bootstrap-error.log`
+- **JSON in workspace**: `.vellum/settings.json` (workspace-scoped overrides), `.vellum/mcp.json`, `.vellum/architecture.yaml`, `.vellum/dna.json`, `.vellum/permissions.yaml`, `.vellum/rules/*.md`, `.vellum/skills/*.md`, `.vellum/recipes/*.md`, `.vellum/memory/`
+- **Logs**: `userData/logs/main.log` (rolling 5 MB × 5 archives) via electron-log
+- **Plugins**: `userData/plugins/<id>/vellum-plugin.json` + `skills/`, `tools.json`, `commands.json`, `themes/`, `scripts/*.mjs`
+
+## Important conventions
+
+### Agent loop discipline
+- `MAX_ITER = 25` iterations per `sendMessage`. Wall-clock budget 15 minutes (added recently for hung-tool defence).
+- Streaming events are coalesced into a `requestAnimationFrame` flush in App.tsx so fast providers (50–200 chunks/s) don't melt the renderer.
+- Auto-compact fires between iterations when context ≥ 75% full.
+- Stuck-detector: 3 identical-input tool failures in a row → abort with `'tool-stuck'` error.
+
+### Read-before-edit invariant
+Every write tool (`write_to_file`, `replace_in_file`, `multi_edit_file`, `apply_unified_diff`, `delete_lines`) calls `ctx.fileStateTracker.hasBeenRead(path)`; if the file wasn't read first, returns `isError: true` with a refusal message. This stops the model from guessing at file contents.
+
+### Path traversal hardening
+`workspace.resolvePath()` normalises + checks the canonical resolved path stays inside `currentRoot` (with separator boundary so `/work` and `/workspace-extra` don't both pass). **Every file tool funnels through this** — closes the traversal vector at the chokepoint.
+
+### Permission engine layers
+1. Mode-level default (`ask` / `accept-edits` / `bypass-permissions` / `plan`)
+2. Workspace permission rules (`.vellum/permissions.yaml`)
+3. Per-tool global rules
+4. Org policy (forces certain fields)
+
+Decision flows through `PermissionEngine.decide(tool, input)` → result drives diff queue vs tool approval queue vs immediate execute.
+
+### TS config
+`strict: true` + `noUncheckedIndexedAccess: true` but **not** `noUnusedLocals`/`noUnusedParameters` — unused-import cleanup is an ESLint warning, not a TS error.
+
+### Renderer ↔ preload type drift gotcha
+`preload/index.ts` exports `type VellumCodeApi = typeof api`, but **the renderer doesn't use it**. Instead, the renderer types `window.api` against a **hand-written** `interface VellumCodeApi` in `renderer/src/lib/host.ts` (with `declare global { interface Window { api: VellumCodeApi } }`). The two can drift silently — if you add a new method to the preload bridge and forget to mirror it in `host.ts`, type-check passes but the call breaks at runtime. **Always update both.**
+
+### Shell on Windows
+Dev shell is PowerShell. Bash tool uses `/usr/bin/bash` from Git Bash; many of its `/tmp/...` paths resolve differently than the Windows `node` binary expects. **Prefer project-relative temp paths** when piping bash output into node.
+
+### Test environments
+- `vitest.config.ts` — node env, picks `src/main/**` + `src/shared/**`
+- `vitest.web.config.ts` — jsdom env, picks `src/renderer/**`
+- Running renderer tests under the default config fails (no `localStorage`)
+
+### Memory feedbacks in scope here
+- `feedback_velocity` — ship continuously, no per-step approval
+- `feedback_no_subagents` — no Agent tool dispatch until user says otherwise
+- `feedback_vellum_design` — charcoal monokrom + Geist + white-only accent is locked
+- `feedback_language_turkish` — Turkish narration; code/paths stay English
+- `feedback_inline_status_ui` — live activity = collapsible timeline rows, **never** floating panels
+- `feedback_autonomous_loop` — "loopa gir" = ship continuously until context fills
+
+## CLI — present + roadmap
+
+### `bin/vellum-cli.mjs` today
+
+Pure Node entry (no Electron). Re-execs itself with
+`--experimental-transform-types` for inline `.ts` import support, then:
+
+1. Parses CLI args (`--task`, `--provider`, `--model`, `--workspace`,
+   `--mode`, `--json`, `--version`/-v, `--help`/-h)
+2. Resolves API key from env (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
+   `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`,
+   `DEEPSEEK_API_KEY`, Ollama uses none)
+3. Sets up a module loader hook that stubs `electron`,
+   `electron-log/main`, etc. so main-process source imports work without
+   Electron
+4. Imports `WorkspaceService`, `getProvider(id)`, `Agent`,
+   `toolsForMode(mode)` from `src/main/`
+5. Builds a minimal `AgentDeps` with no diff queue, no compactor, no
+   MCP, no subagents — single-shot, no persistence
+6. `new Agent(deps).sendMessage(task)`, subscribes to events, prints
+   them (human-readable by default, NDJSON with `--json`), exits when
+   `turn-end` fires
+
+Limitations today: single turn (no follow-up), no chat persistence, no
+MCP, no plugin loading, no LSP, no terminal session manager. Write
+tools disabled in default `ask` mode.
+
+### CLI roadmap — "Vellum Code CLI" build target
+
+The goal is a full interactive TUI that runs **inside** vellum-code/
+(bin entry, no separate package). Reuses the existing main-process
+modules — every subsystem listed above already runs without Electron
+if we stub the `electron` import (as the existing CLI does).
+
+What we need to add:
+1. **Interactive REPL loop** — readline (or ink for richer UI) over a
+   persistent agent session. Multi-turn — agent persists between
+   prompts.
+2. **Chat persistence** — wire `ChatPersistence` so `--resume <chatId>`
+   works and history accrues across invocations. SQLite at `~/.vellum/cli/vellum.db`.
+3. **Slash command surface** — port the renderer's slash dispatcher
+   into CLI form. Most slashes already produce markdown text that
+   makes sense in a terminal.
+4. **TTY-friendly output** — strip ANSI for piping; colourised when
+   `process.stdout.isTTY`. Stream assistant text token-by-token to
+   stdout. Render tool calls as collapsed status lines.
+5. **Diff approval prompt** — when a write tool fires, pause and
+   prompt the user with the unified diff + `[y/N/e]edit` keystroke.
+   Reuse `DiffApprovalQueue` shape; just back it with stdin instead
+   of the Electron renderer.
+6. **MCP support** — `MCPManager.loadConfig(workspaceRoot)` already
+   works headless. Just need to expose `/mcp-restart` style commands.
+7. **Plugin loading** — `PluginHost.load()` works headless;
+   `plugins/script-runner.ts` uses `worker_threads` which is pure Node.
+   v1.5 declarative + v2 script-backed tools both work as-is.
+8. **HTTP API server** — `ApiServer` is pure Node already; CLI can
+   start it on demand via `vellum serve --port 3839`.
+9. **Headless terminal** — for `execute_command`. The PTY manager
+   is renderer-coupled today (broadcasts xterm chunks); CLI variant
+   needs a no-PTY shell-out path that pipes the output to stdout
+   directly. Or reuse the manager but tee stdout.
+
+Reuse rate is high: ~95% of the agent + tool + persistence + provider
+surface works in CLI mode unchanged. The split is in the **delivery
+surface** — instead of `BrowserWindow.webContents.send(IPC.Chat.AgentEvent, e)`,
+print to stdout. The agent doesn't know the difference.
+
+Target entry: `bin/vellum-cli.mjs` becomes the dispatch layer (`vellum`,
+`vellum --task ...`, `vellum chat`, `vellum serve`, `vellum doctor`).
+First sub-command beyond today's single-shot is `vellum chat` (the
+interactive REPL).
+
+## Quick reference — when you're working on a feature
+
+- Adding an **agent tool**? File in `src/main/tools/`, register in
+  `tools/registry.ts`, optionally add to HTTP allowlist in
+  `api-server/tool-runner.ts`, optionally add to ToolCallCard
+  `COLLAPSIBLE_TOOLS`/`COPYABLE_TOOLS` if it can return long output.
+- Adding a **slash command**? Definition in
+  `src/renderer/src/lib/slash-commands.ts`, push into the `slashCommands`
+  array. Aliases via the `aliases?: string[]` field. Optional auto-complete
+  appears in the `/help` overlay automatically (registry-driven).
+- Adding an **IPC channel**? Constant in `shared/ipc-channels.ts`,
+  handler in `main/ipc/<area>.ts`, preload bridge in `preload/index.ts`,
+  typed signature in `renderer/src/lib/host.ts`. All four — type-check
+  won't catch missing ones.
+- Adding **persistent state**? Decide table (`chats` / `messages` /
+  `snapshots` / `vector_chunks`) vs JSON file (`userData/*.json`) vs
+  workspace file (`.vellum/*.json`). Migration is idempotent in
+  `persistence/db.ts`.
+- Adding a **provider**? Implement `Provider` from `providers/types.ts`,
+  extend `OpenAICompatibleProvider` when possible, register in
+  `providers/registry.ts`, add env-var name to CLI's ENV_MAP and
+  `/api-keys` slash.
+
+## Don'ts (also in CLAUDE.md root + global)
+- No premature abstraction — three similar lines beats a wrong abstraction
+- No defensive bloat — only validate at system boundaries
+- No half-shipped work — finish or don't start
+- Comments only for non-obvious WHY; never narrate WHAT
+- No backwards-compat shims unless asked
+- No `// removed` markers — delete fully
+- Edit > Write — modify existing files, don't create new ones unless required
+- Security non-negotiable — no command injection, no path traversal, no SSRF
+- Root cause, not workaround — don't bypass safety checks as a shortcut
