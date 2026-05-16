@@ -24,6 +24,7 @@ import { runChat } from './sub-commands/chat';
 import { runServe } from './sub-commands/serve';
 import { runDoctor } from './sub-commands/doctor';
 import { runRebuild } from './sub-commands/rebuild';
+import { runInit } from './sub-commands/init';
 import { disableColor } from './themes';
 import type { ModeId, ProviderId, TaskOptions } from './types';
 
@@ -153,6 +154,12 @@ export async function main(): Promise<void> {
     .command('rebuild', 'Rebuild better-sqlite3 for host Node (enables persistence)')
     .action(async () => {
       await runRebuild();
+    });
+
+  cli
+    .command('init', 'Scaffold .vellum/ + .vellumignore in the workspace')
+    .action(async (options: Record<string, unknown>) => {
+      await runInit({ workspace: (options['workspace'] as string) ?? process.cwd() });
     });
 
   cli.option('--workspace <path>', 'Workspace root (default: cwd)');
