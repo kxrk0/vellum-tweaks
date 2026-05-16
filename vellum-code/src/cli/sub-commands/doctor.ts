@@ -1,13 +1,15 @@
 /**
- * doctor — `vellum doctor` prints a health snapshot. Phase 5
- * implementation. Phase 0 ships a basic version snapshot so users
- * have something useful immediately.
+ * doctor — `vellum doctor` health snapshot. Reports versions, paths,
+ * the SQLite db size, MCP server status, and plugin counts so users
+ * can verify their setup before opening a support thread.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
+import { loadMcpHeadless } from '../bridge/mcp-loader';
+import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import type { DoctorOptions } from '../types';
 
 export async function runDoctor(opts: DoctorOptions): Promise<void> {
@@ -32,7 +34,21 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
     // db not yet created
   }
 
-  const lines = [
+  // Better-sqlite3 ships a native binding compiled for the Electron
+  // app's Node version. If the host Node is on a different ABI we
+  // surface that here so users know why persistence doesn't work.
+  let sqliteOk = false;
+  let sqliteMsg = '';
+  try {
+    const Database = (await import('better-sqlite3')).default;
+    const tmp = new Database(':memory:');
+    tmp.close();
+    sqliteOk = true;
+  } catch (err) {
+    sqliteMsg = (err as Error).message.split('\n')[0] ?? 'unknown';
+  }
+
+  const lines: string[] = [
     `vellum ${version}`,
     `node    ${process.version}`,
     `os      ${os.platform()} ${os.arch()} ${os.release()}`,
@@ -41,6 +57,39 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
     `cwd     ${process.cwd()}`,
     `workspace  ${opts.workspace}`,
   ];
+
+  // ── MCP + plugins ──────────────────────────────────────────────
+  // Run in parallel; both swallow their own errors and return zero
+  // counts when their subsystem isn't usable from CLI yet.
+  const [mcp, plugins] = await Promise.all([
+    loadMcpHeadless(opts.workspace),
+    loadPluginsHeadless(),
+  ]);
+
+  lines.push(
+    `sqlite  ${sqliteOk ? 'ok' : `unavailable (${sqliteMsg})`}`
+  );
+  lines.push(
+    `mcp     ${mcp.connectedCount}/${mcp.serverCount} connected · ${mcp.toolCount} tools`
+  );
+  lines.push(
+    `plugin  ${plugins.enabled}/${plugins.total} enabled`
+  );
+
+  // ── Env-var coverage for hosted providers ─────────────────────
+  const envs: Array<[string, string]> = [
+    ['anthropic', 'ANTHROPIC_API_KEY'],
+    ['openai', 'OPENAI_API_KEY'],
+    ['google', 'GEMINI_API_KEY'],
+    ['openrouter', 'OPENROUTER_API_KEY'],
+    ['groq', 'GROQ_API_KEY'],
+    ['deepseek', 'DEEPSEEK_API_KEY'],
+  ];
+  const haveKey = envs
+    .map(([name, env]) => (process.env[env] ? name : null))
+    .filter((x): x is string => Boolean(x));
+  lines.push(`keys    ${haveKey.length ? haveKey.join(', ') : '(none set)'}`);
+
   process.stdout.write(lines.join('\n') + '\n');
   process.exit(0);
 }

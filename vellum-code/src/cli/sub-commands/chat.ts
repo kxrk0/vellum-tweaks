@@ -20,6 +20,8 @@ import { createElement } from 'react';
 import { render } from 'ink';
 import { App } from '../repl/App';
 import { createAgentBridge, type AgentBridge } from '../bridge/agent-bridge';
+import { loadMcpHeadless } from '../bridge/mcp-loader';
+import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import type { ChatOptions } from '../types';
 
 function readPkgVersion(rootDir: string): string {
@@ -76,6 +78,15 @@ export async function runChat(opts: ChatOptions): Promise<void> {
   const version = readPkgVersion(ROOT);
   const whatsNew = recentCommits(opts.workspace);
 
+  // MCP + plugin counts feed into the welcome card. Both swallow
+  // failures (no `.vellum/mcp.json`, no plugins dir) and just report
+  // zeros — the headless loaders handle that.
+  const [mcp, plugins] = await Promise.all([
+    loadMcpHeadless(opts.workspace),
+    loadPluginsHeadless(),
+  ]);
+  const subsystems = formatSubsystems(mcp, plugins);
+
   // Try to construct an agent bridge — if config is invalid (no
   // provider, missing key), we still render the welcome but surface
   // the reason as a config notice.
@@ -99,6 +110,7 @@ export async function runChat(opts: ChatOptions): Promise<void> {
       provider: opts.provider,
       model: opts.model,
       whatsNew,
+      subsystems,
       bridge,
       bridgeError,
     })
@@ -109,4 +121,25 @@ export async function runChat(opts: ChatOptions): Promise<void> {
   } finally {
     bridge?.shutdown();
   }
+}
+
+interface McpSummary {
+  serverCount: number;
+  connectedCount: number;
+  toolCount: number;
+}
+interface PluginSummary {
+  total: number;
+  enabled: number;
+}
+
+function formatSubsystems(mcp: McpSummary, plugins: PluginSummary): string | undefined {
+  const parts: string[] = [];
+  if (mcp.serverCount > 0) {
+    parts.push(`MCP: ${mcp.connectedCount}/${mcp.serverCount} · ${mcp.toolCount} tools`);
+  }
+  if (plugins.total > 0) {
+    parts.push(`plugins: ${plugins.enabled}/${plugins.total}`);
+  }
+  return parts.length ? parts.join('  ·  ') : undefined;
 }

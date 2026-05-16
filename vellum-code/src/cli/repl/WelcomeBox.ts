@@ -11,6 +11,8 @@ interface WelcomeBoxProps {
   model?: string | undefined;
   org?: string | undefined;
   whatsNew?: string[] | undefined;
+  /** Optional one-liner about loaded MCP servers / plugins. */
+  subsystems?: string | undefined;
 }
 
 const TIPS = [
@@ -114,7 +116,13 @@ export function WelcomeBox(props: WelcomeBoxProps): ReactElement {
           line
         )
       )
-    )
+    ),
+    props.subsystems &&
+      h(
+        Box,
+        { marginTop: 1 },
+        h(Text, { dimColor: true }, props.subsystems)
+      )
   );
 
   return h(

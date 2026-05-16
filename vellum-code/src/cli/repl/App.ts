@@ -28,6 +28,7 @@ export interface AppProps {
   model?: string | undefined;
   org?: string | undefined;
   whatsNew?: string[] | undefined;
+  subsystems?: string | undefined;
   bridge?: AgentBridge | undefined;
   bridgeError?: string | undefined;
 }
@@ -309,6 +310,7 @@ export function App(props: AppProps): ReactElement {
         model: props.model,
         org: props.org,
         whatsNew: props.whatsNew,
+        subsystems: props.subsystems,
       });
     }
     if (it.kind === 'user') {
