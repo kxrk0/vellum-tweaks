@@ -116,9 +116,18 @@ export async function runChat(opts: ChatOptions): Promise<void> {
     })
   );
 
+  // SIGTERM (terminal closed, container kill) — flush + exit.
+  // SIGINT is handled by the App itself (double-press to confirm).
+  const onSigterm = (): void => {
+    bridge?.shutdown();
+    process.exit(0);
+  };
+  process.on('SIGTERM', onSigterm);
+
   try {
     await waitUntilExit();
   } finally {
+    process.off('SIGTERM', onSigterm);
     bridge?.shutdown();
   }
 }
