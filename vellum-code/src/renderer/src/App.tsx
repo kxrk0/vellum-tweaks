@@ -7,6 +7,7 @@ import { useWorkspaceSettings } from '@/stores/workspaceSettings';
 import { OnboardingWizard } from './components/onboarding/OnboardingWizard';
 import { FeatureTour, isTourCompleted } from './components/onboarding/FeatureTour';
 import { useChat } from '@/stores/chat';
+import { useStarred } from '@/stores/starred';
 import { useLayout } from '@/stores/layout';
 import { bootstrapBackground } from '@/stores/background';
 import { bootstrapSubagents } from '@/stores/subagents';
@@ -294,6 +295,24 @@ export function App() {
       if (isModifier && e.shiftKey && (e.key === 'W' || e.key === 'w')) {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent('vellum:open-workspace-switcher'));
+        return;
+      }
+      if (isModifier && e.shiftKey && (e.key === 'S' || e.key === 's')) {
+        // Star the last assistant turn — quick "save this answer" keystroke.
+        e.preventDefault();
+        const { turns } = useChat.getState();
+        let lastAssistantIdx = -1;
+        for (let i = turns.length - 1; i >= 0; i--) {
+          if (turns[i]?.kind === 'assistant') { lastAssistantIdx = i; break; }
+        }
+        if (lastAssistantIdx >= 0) {
+          const chatId = useChatSessions.getState().activeChatId;
+          useStarred.getState().toggle(chatId, lastAssistantIdx);
+          const isNowStarred = useStarred.getState().isStarred(chatId, lastAssistantIdx);
+          window.dispatchEvent(new CustomEvent('vlm:toast', {
+            detail: { tone: 'success', message: isNowStarred ? 'Starred last response.' : 'Unstarred last response.' },
+          }));
+        }
         return;
       }
       if (isModifier && !e.shiftKey && e.key === ',') {
