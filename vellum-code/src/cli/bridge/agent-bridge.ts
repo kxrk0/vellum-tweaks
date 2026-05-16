@@ -258,6 +258,17 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     webContents: { send: () => {} },
   } as unknown;
 
+  // LLM audit log — records metadata of every outbound request so
+  // /spark and /profile have data to chart.
+  let auditLog: { record: (r: unknown) => Promise<unknown>; list: (opts?: unknown) => Promise<unknown[]> } | null = null;
+  try {
+    const auditMod = await import(urlForSrc('privacy/llm-audit-log.ts'));
+    const AuditClass = auditMod.LLMAuditLog as new () => typeof auditLog;
+    auditLog = new AuditClass() as never;
+  } catch {
+    auditLog = null;
+  }
+
   const agentDeps: Record<string, unknown> = {
     provider,
     apiKey,
@@ -270,6 +281,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     terminal,
     chatPersistence: persistence ?? undefined,
     currentChatId: chatId ?? undefined,
+    auditLog: auditLog ?? undefined,
   };
 
   type AgentLike = {

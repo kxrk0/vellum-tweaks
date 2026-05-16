@@ -19,10 +19,17 @@ export async function installElectronStub() {
   const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   const SHARED_BASE = 'file:///' + path.join(ROOT, 'src', 'shared').replace(/\\/g, '/');
 
+  // CLI userData dir — every subsystem that wants `app.getPath('userData')`
+  // (plugins dir, audit log, etc.) lands under here so the user can wipe
+  // the CLI state with `rm -rf ~/.vellum/cli` and have a clean slate.
+  const cliUserData = path.join(os.homedir(), '.vellum', 'cli');
+
   const electronMockCode = /* js */`
 const noop = () => {};
+const _cliUserData = ${JSON.stringify(cliUserData)};
+const _tmpDir = ${JSON.stringify(os.tmpdir())};
 const app = {
-  getPath: () => ${JSON.stringify(os.tmpdir())},
+  getPath: (name) => name === 'temp' ? _tmpDir : _cliUserData,
   on: noop, whenReady: () => Promise.resolve(),
   requestSingleInstanceLock: () => true, quit: noop,
   isReady: () => true, getName: () => 'vellum-cli', getVersion: () => '0.1.0',
@@ -32,7 +39,7 @@ const app = {
   disableHardwareAcceleration: noop,
   getLoginItemSettings: () => ({ openAtLogin: false }),
   setLoginItemSettings: noop,
-  getAppPath: () => ${JSON.stringify(os.tmpdir())},
+  getAppPath: () => _cliUserData,
   relaunch: noop, exit: noop,
 };
 const BrowserWindow = class {

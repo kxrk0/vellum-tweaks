@@ -13,6 +13,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import type { AgentBridge } from './agent-bridge';
 import type { ModeId, ProviderId } from '../types';
+import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics';
 
 export interface SlashContext {
   bridge: AgentBridge | undefined;
@@ -607,6 +608,50 @@ export const cliSlashCommands: CliSlash[] = [
       ctx.notice(
         envs.map(([name, env]) => `${process.env[env] ? '✓' : '·'}  ${name}  (${env})`)
       );
+    },
+  },
+  {
+    id: 'spark',
+    description: 'Sparkline of token use across the last 14 days',
+    tags: ['metrics'],
+    run(_a, ctx) {
+      const entries = readAuditEntries();
+      if (entries.length === 0) return ctx.notice('(no audit log entries)');
+      const buckets = bucketByDay(entries, 14);
+      const inSeries = buckets.map((b) => b.in);
+      const outSeries = buckets.map((b) => b.out);
+      const callSeries = buckets.map((b) => b.count);
+      ctx.notice([
+        `last 14 days · ${entries.length} total requests`,
+        `in   ${sparkline(inSeries)}   ${buckets[buckets.length - 1]!.in} today`,
+        `out  ${sparkline(outSeries)}   ${buckets[buckets.length - 1]!.out} today`,
+        `req  ${sparkline(callSeries)}   ${buckets[buckets.length - 1]!.count} today`,
+      ]);
+    },
+  },
+  {
+    id: 'profile',
+    description: 'Latency percentiles + token rates from the audit log',
+    tags: ['metrics'],
+    run(_a, ctx) {
+      const entries = readAuditEntries();
+      if (entries.length === 0) return ctx.notice('(no audit log entries)');
+      const last = entries.slice(-200); // most recent 200 turns
+      const durations = last
+        .map((e) => e.durationMs ?? 0)
+        .filter((d) => d > 0)
+        .sort((a, b) => a - b);
+      const totalIn = last.reduce((s, e) => s + (e.inputTokens ?? 0), 0);
+      const totalOut = last.reduce((s, e) => s + (e.outputTokens ?? 0), 0);
+      const errors = last.filter((e) => e.status && e.status !== 'ok').length;
+      ctx.notice([
+        `last ${last.length} requests:`,
+        `  p50 latency  ${percentile(durations, 0.5)}ms`,
+        `  p95 latency  ${percentile(durations, 0.95)}ms`,
+        `  avg in/req   ${Math.round(totalIn / last.length)} tok`,
+        `  avg out/req  ${Math.round(totalOut / last.length)} tok`,
+        `  errors       ${errors}`,
+      ]);
     },
   },
 
