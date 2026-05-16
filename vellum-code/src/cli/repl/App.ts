@@ -14,16 +14,16 @@ import { Hint } from './Hint';
 import { ToolCard } from './ToolCard';
 import { ThinkingBlock } from './ThinkingBlock';
 import { DiffPrompt } from './DiffPrompt';
-import { SetupWizard } from './SetupWizard';
 import { ProviderDialog } from './ProviderDialog';
 import { ModelDialog } from './ModelDialog';
+import { KeyDialog } from './KeyDialog';
 import type { AgentEvent } from '../../main/agent/agent';
 import type { AgentBridge } from '../bridge/agent-bridge';
 import type { DiffRequest } from '../bridge/diff-handler';
 import { createSlashDispatcher } from '../bridge/slash-dispatcher';
 import type { SlashContext } from '../bridge/cli-slash-commands';
 import { expandMentions } from '../bridge/mention-expander';
-import { hasKey } from '../bridge/secret-store';
+import { hasKey, saveSecret } from '../bridge/secret-store';
 import type { ChatOptions, ProviderId } from '../types';
 
 export interface AppProps {
@@ -101,16 +101,19 @@ export function App(props: AppProps): ReactElement {
   const [diffPendingCount, setDiffPendingCount] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
   const [thinkingExpanded, setThinkingExpanded] = useState(false);
-  // Bridge lives in state so the setup wizard can rebuild it after
-  // the user picks a provider + key + model.
+  // Bridge lives in state so the chained provider/key/model pickers
+  // can rebuild it after the user assembles a complete config.
   const [bridge, setBridge] = useState<AgentBridge | undefined>(props.bridge);
-  const [showWizard, setShowWizard] = useState<boolean>(!props.bridge && Boolean(props.bridgeFactory));
-  const [wizardInitialProvider, setWizardInitialProvider] = useState<ProviderId | undefined>(undefined);
-  const [wizardBuilding, setWizardBuilding] = useState(false);
-  const [wizardError, setWizardError] = useState<string | null>(null);
-  // OpenCode-style modal pickers. Mutually exclusive with wizard /
-  // diff prompt / regular prompt — only one input surface at a time.
-  const [providerPickerOpen, setProviderPickerOpen] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [buildError, setBuildError] = useState<string | null>(null);
+  // OpenCode-style chained dialogs — only one input surface visible
+  // at a time. On first launch (no bridge), the provider picker
+  // auto-opens; subsequent /provider or /model slashes drive the
+  // same flow.
+  const [providerPickerOpen, setProviderPickerOpen] = useState(
+    !props.bridge && Boolean(props.bridgeFactory)
+  );
+  const [keyDialogProvider, setKeyDialogProvider] = useState<ProviderId | null>(null);
   const [modelPickerProvider, setModelPickerProvider] = useState<ProviderId | null>(null);
   // Bumped whenever bridge.onConfigChange fires so the Hint bar
   // re-reads provider/model/mode after a /provider, /model, /mode
@@ -270,68 +273,71 @@ export function App(props: AppProps): ReactElement {
   function handleProviderPicked(id: ProviderId): void {
     setProviderPickerOpen(false);
     if (id === 'ollama' || hasKey(id)) {
-      // Key on file (or local — no key needed). If a bridge already
-      // exists, swap providers in place; else fall straight to model
-      // picker so wizard's apikey step is skipped.
-      if (bridge) {
+      // Key already on file (or local — no key needed). If a bridge
+      // already exists, swap providers in place; either way, move on
+      // to the model picker.
+      if (bridge && bridge.provider !== id) {
         bridge.setProvider(id).catch((err: Error) =>
           pushNotice(`/provider failed: ${err.message}`, 'red')
         );
       }
       setModelPickerProvider(id);
     } else {
-      // No key — open the wizard pre-seeded at this provider.
-      setWizardError(null);
-      setWizardInitialProvider(id);
-      setShowWizard(true);
+      // No key yet — chain into the focused API-key dialog.
+      setKeyDialogProvider(id);
     }
   }
 
-  function handleModelPicked(model: string): void {
+  function handleKeyEntered(key: string): void {
+    const provider = keyDialogProvider;
+    setKeyDialogProvider(null);
+    if (!provider) return;
+    try {
+      saveSecret(provider, key);
+    } catch (err) {
+      pushNotice(`saving key failed: ${(err as Error).message}`, 'red');
+      return;
+    }
+    setModelPickerProvider(provider);
+  }
+
+  async function handleModelPicked(model: string): Promise<void> {
     const provider = modelPickerProvider;
     setModelPickerProvider(null);
     if (!provider) return;
+
     if (bridge) {
+      // Bridge already exists — switch in place. `setProvider` is
+      // async because it re-resolves the key; `setModel` is sync.
       try {
-        if (bridge.provider !== provider) {
-          // Async, but we don't need to await for UI.
-          void bridge.setProvider(provider);
-        }
+        if (bridge.provider !== provider) await bridge.setProvider(provider);
         bridge.setModel(model);
         pushNotice(`switched to ${provider} · ${model}`, 'white');
       } catch (err) {
         pushNotice(`/model failed: ${(err as Error).message}`, 'red');
       }
-    } else if (props.bridgeFactory) {
-      // No bridge yet — build it now.
-      void handleWizardComplete({ provider, apiKey: '', model });
+      return;
     }
-  }
 
-  async function handleWizardComplete(cfg: {
-    provider: ProviderId;
-    apiKey: string;
-    model: string;
-  }): Promise<void> {
+    // First-launch path — build a fresh bridge.
     if (!props.bridgeFactory) return;
-    setWizardBuilding(true);
-    setWizardError(null);
+    setBuilding(true);
+    setBuildError(null);
     try {
       const newBridge = await props.bridgeFactory({
         workspace: props.workspace,
-        provider: cfg.provider,
-        model: cfg.model,
+        provider,
+        model,
       });
       setBridge(newBridge);
-      setShowWizard(false);
       pushNotice(
-        `Configured ${cfg.provider} · ${cfg.model}. Type a message to begin.`,
+        `Configured ${provider} · ${model}. Type a message to begin.`,
         'white'
       );
     } catch (err) {
-      setWizardError((err as Error).message);
+      setBuildError((err as Error).message);
     } finally {
-      setWizardBuilding(false);
+      setBuilding(false);
     }
   }
 
@@ -366,13 +372,11 @@ export function App(props: AppProps): ReactElement {
         heading: (txt: string) => pushNotice([txt], 'white'),
         setThinkingExpanded: (expanded) => setThinkingExpanded(expanded),
         openSetup: () => {
-          setWizardError(null);
-          setWizardInitialProvider(undefined);
-          setShowWizard(true);
-        },
-        openProviderPicker: () => {
+          // `/setup` is now an alias for the provider picker — same
+          // chained flow handles first-launch onboarding.
           setProviderPickerOpen(true);
         },
+        openProviderPicker: () => setProviderPickerOpen(true),
         openModelPicker: () => {
           if (bridge) setModelPickerProvider(bridge.provider);
         },
@@ -520,23 +524,31 @@ export function App(props: AppProps): ReactElement {
   // while DiffPrompt is open).
   const showDiffPrompt = activeDiff !== null && bridge !== undefined;
 
-  // Modal precedence: provider picker > model picker > wizard > diff > prompt.
-  // Ink only allows one `useInput` consumer per render, so we hide
-  // everything below the active modal.
-  const showProviderPicker = providerPickerOpen && !showWizard;
-  const showModelPicker = modelPickerProvider !== null && !showWizard && !showProviderPicker;
+  // Modal precedence: provider picker > key dialog > model picker
+  // > diff approval > regular prompt. Only one `useInput` consumer
+  // is allowed at a time in Ink.
+  const showProviderPicker = providerPickerOpen;
+  const showKeyDialog = keyDialogProvider !== null && !providerPickerOpen;
+  const showModelPicker =
+    modelPickerProvider !== null && !providerPickerOpen && keyDialogProvider === null;
+  const noDialog = !showProviderPicker && !showKeyDialog && !showModelPicker;
 
   return h(
     Fragment,
     null,
     h(Static, { items: staticItems, children: renderStaticItem }),
     liveBlocks.length > 0 && h(Box, { flexDirection: 'column' }, ...liveBlocks),
-    // Provider picker — OpenCode-style overlay.
     showProviderPicker &&
       h(ProviderDialog, {
         active: bridge?.provider,
         onSelect: handleProviderPicked,
         onCancel: () => setProviderPickerOpen(false),
+      }),
+    showKeyDialog &&
+      h(KeyDialog, {
+        provider: keyDialogProvider!,
+        onSubmit: handleKeyEntered,
+        onCancel: () => setKeyDialogProvider(null),
       }),
     showModelPicker &&
       h(ModelDialog, {
@@ -545,32 +557,25 @@ export function App(props: AppProps): ReactElement {
         onSelect: handleModelPicked,
         onCancel: () => setModelPickerProvider(null),
       }),
-    // Setup wizard precedes diff + prompt when it's open.
-    showWizard &&
-      h(SetupWizard, {
-        onComplete: handleWizardComplete,
-        onCancel: () => setShowWizard(false),
-        initialProvider: wizardInitialProvider,
-      }),
-    showWizard && wizardBuilding &&
+    building &&
       h(
         Box,
         { paddingX: 1, marginTop: 1 },
         h(Text, { dimColor: true, italic: true }, 'building bridge…')
       ),
-    showWizard && wizardError &&
+    buildError &&
       h(
         Box,
         { paddingX: 1 },
-        h(Text, { color: 'red' }, `setup error: ${wizardError}`)
+        h(Text, { color: 'red' }, `bridge build failed: ${buildError}`)
       ),
-    !showWizard && !showProviderPicker && !showModelPicker && showDiffPrompt &&
+    noDialog && showDiffPrompt &&
       h(DiffPrompt, {
         request: activeDiff!,
         pendingCount: diffPendingCount,
         handler: bridge!.diff,
       }),
-    !showWizard && !showProviderPicker && !showModelPicker && !showDiffPrompt &&
+    noDialog && !showDiffPrompt &&
       h(
         Box,
         { marginTop: 1, flexDirection: 'column' },
