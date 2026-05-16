@@ -1,8 +1,20 @@
-import { createElement as h, useEffect, useMemo, useState, Fragment } from 'react';
+import {
+  createElement as h,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  Fragment,
+  type ReactElement,
+} from 'react';
 import { Box, Static, Text, useApp } from 'ink';
 import { WelcomeBox } from './WelcomeBox';
 import { Prompt } from './Prompt';
 import { Hint } from './Hint';
+import { ToolCard } from './ToolCard';
+import { ThinkingBlock } from './ThinkingBlock';
+import type { AgentEvent } from '../../main/agent/agent';
+import type { AgentBridge } from '../bridge/agent-bridge';
 
 export interface AppProps {
   version: string;
@@ -11,35 +23,79 @@ export interface AppProps {
   model?: string | undefined;
   org?: string | undefined;
   whatsNew?: string[] | undefined;
+  bridge?: AgentBridge | undefined;
+  bridgeError?: string | undefined;
 }
 
-type Turn =
+type StaticItem =
   | { kind: 'welcome' }
   | { kind: 'user'; id: string; text: string }
-  | { kind: 'assistant'; id: string; text: string };
+  | { kind: 'assistant'; id: string; text: string }
+  | { kind: 'thinking'; id: string; text: string }
+  | { kind: 'tool'; id: string; name: string; state: 'done' | 'error'; preview?: string | undefined }
+  | { kind: 'error'; id: string; text: string }
+  | { kind: 'notice'; id: string; text: string; color?: string };
+
+interface LiveTool {
+  id: string;
+  name: string;
+  state: 'running' | 'done' | 'error';
+  preview?: string | undefined;
+}
+
+interface LiveTurn {
+  assistant: string;
+  thinking: string;
+  tools: LiveTool[];
+}
+
+const EMPTY_LIVE: LiveTurn = { assistant: '', thinking: '', tools: [] };
 
 /**
- * App — root Ink component. Layout (top → bottom):
+ * App — root Ink component.
  *
- *   [Static stream]  ← welcome card + completed turns (append-only)
- *   [Prompt]         ← live input
- *   [Hint]           ← status row
+ * Layout (top → bottom):
+ *   1. <Static> stream — welcome card + committed turns (frozen scrollback)
+ *   2. Live in-progress turn — streaming assistant text + active tools
+ *   3. Prompt input
+ *   4. Hint bar
  *
- * Static flushes items to stdout once and never re-renders them, which
- * mimics terminal scrollback. Live regions (Prompt, Hint) sit below
- * and redraw on each state change.
- *
- * Phase 1: Enter echoes the typed text back as an assistant turn —
- * Phase 2 swaps the echo for an Agent.sendMessage() bridge.
+ * Static is append-only; once an item flushes, Ink never re-renders it.
+ * The live region (item 2) re-renders on every agent event, which is
+ * where streaming text and "tool running…" status surface. When the
+ * agent emits `turn-end`, the live state is split into Static items
+ * (assistant text + each tool) and the live buffer resets.
  */
-export function App(props: AppProps) {
+export function App(props: AppProps): ReactElement {
   const { exit } = useApp();
-  const [turns, setTurns] = useState<Turn[]>([{ kind: 'welcome' }]);
-  const [busy] = useState(false);
+  const [staticItems, setStaticItems] = useState<StaticItem[]>(() => {
+    const initial: StaticItem[] = [{ kind: 'welcome' }];
+    if (props.bridgeError) {
+      initial.push({
+        kind: 'notice',
+        id: 'config-error',
+        text: `Config: ${props.bridgeError}`,
+        color: 'yellow',
+      });
+    }
+    return initial;
+  });
+  const [live, setLive] = useState<LiveTurn>(EMPTY_LIVE);
+  const liveRef = useRef<LiveTurn>(EMPTY_LIVE);
+  const [busy, setBusy] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
 
+  // Mirror state to ref so handlers triggered by agent events read
+  // the latest value without React closure pinning.
+  liveRef.current = live;
+
+  // ── Ctrl+C → double-press to exit / single-press to abort if busy ─
   useEffect(() => {
     function onSigint(): void {
+      if (busy && props.bridge) {
+        props.bridge.abort();
+        return;
+      }
       if (confirmExit) {
         exit();
         process.exit(0);
@@ -52,22 +108,151 @@ export function App(props: AppProps) {
     return () => {
       process.off('SIGINT', onSigint);
     };
-  }, [confirmExit, exit]);
+  }, [confirmExit, exit, busy, props.bridge]);
 
-  function handleSubmit(text: string): void {
-    const now = Date.now();
-    setTurns((prev) => [
-      ...prev,
-      { kind: 'user', id: `u-${now}`, text },
-      {
-        kind: 'assistant',
-        id: `a-${now}`,
-        text: '(Phase 1 echo — agent loop will land in Phase 2)',
-      },
-    ]);
+  // ── Subscribe to agent events ────────────────────────────────────
+  useEffect(() => {
+    if (!props.bridge) return;
+    const off = props.bridge.on((event: AgentEvent) => {
+      handleAgentEvent(event);
+    });
+    return off;
+    // bridge is stable across the App's lifetime — no re-subscribe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.bridge]);
+
+  function handleAgentEvent(event: AgentEvent): void {
+    switch (event.type) {
+      case 'text-delta':
+        setLive((l) => ({ ...l, assistant: l.assistant + event.text }));
+        break;
+      case 'thinking-delta':
+        setLive((l) => ({ ...l, thinking: l.thinking + event.text }));
+        break;
+      case 'tool-execute-start':
+        setLive((l) => ({
+          ...l,
+          tools: [
+            ...l.tools,
+            { id: event.id, name: event.name, state: 'running' },
+          ],
+        }));
+        break;
+      case 'tool-execute-end':
+        setLive((l) => ({
+          ...l,
+          tools: l.tools.map((t) =>
+            t.id === event.id
+              ? {
+                  ...t,
+                  state: event.isError ? 'error' : 'done',
+                  preview: event.result,
+                }
+              : t
+          ),
+        }));
+        break;
+      case 'turn-end':
+        flushLiveToStatic();
+        setBusy(false);
+        break;
+      case 'error':
+        setStaticItems((items) => [
+          ...items,
+          { kind: 'error', id: `err-${Date.now()}`, text: event.message },
+        ]);
+        setBusy(false);
+        break;
+      case 'aborted':
+        setStaticItems((items) => [
+          ...items,
+          { kind: 'notice', id: `abort-${Date.now()}`, text: '(aborted)', color: 'yellow' },
+        ]);
+        setBusy(false);
+        break;
+      default:
+        // turn-started / message-start / tool-use-start / tool-input-delta — no UI surface
+        break;
+    }
   }
 
-  const items = useMemo(() => turns, [turns]);
+  function flushLiveToStatic(): void {
+    const snapshot = liveRef.current;
+    const additions: StaticItem[] = [];
+    const now = Date.now();
+    if (snapshot.thinking.trim()) {
+      additions.push({ kind: 'thinking', id: `t-${now}`, text: snapshot.thinking });
+    }
+    if (snapshot.assistant.trim()) {
+      additions.push({ kind: 'assistant', id: `a-${now}`, text: snapshot.assistant });
+    }
+    for (const tool of snapshot.tools) {
+      if (tool.state === 'running') continue; // never closed → drop
+      additions.push({
+        kind: 'tool',
+        id: tool.id,
+        name: tool.name,
+        state: tool.state,
+        preview: tool.preview,
+      });
+    }
+    if (additions.length === 0) return;
+    setStaticItems((items) => [...items, ...additions]);
+    setLive(EMPTY_LIVE);
+  }
+
+  function handleSubmit(text: string): void {
+    if (text.startsWith('/')) {
+      const cmd = text.toLowerCase().trim();
+      if (cmd === '/exit' || cmd === '/quit') {
+        exit();
+        process.exit(0);
+        return;
+      }
+      if (cmd === '/clear' || cmd === '/reset') {
+        if (props.bridge) props.bridge.reset();
+        setStaticItems([{ kind: 'welcome' }]);
+        setLive(EMPTY_LIVE);
+        return;
+      }
+      setStaticItems((items) => [
+        ...items,
+        {
+          kind: 'notice',
+          id: `s-${Date.now()}`,
+          text: `Slash commands land in Phase 4 — only /exit and /clear work today.`,
+          color: 'yellow',
+        },
+      ]);
+      return;
+    }
+
+    setStaticItems((items) => [
+      ...items,
+      { kind: 'user', id: `u-${Date.now()}`, text },
+    ]);
+
+    if (!props.bridge) {
+      const reason =
+        props.bridgeError ??
+        'No model configured. Pass --provider <id> --model <id> on launch.';
+      setStaticItems((items) => [
+        ...items,
+        { kind: 'notice', id: `n-${Date.now()}`, text: reason, color: 'yellow' },
+      ]);
+      return;
+    }
+
+    setBusy(true);
+    setLive(EMPTY_LIVE);
+    props.bridge.submit(text).catch((err: Error) => {
+      setStaticItems((items) => [
+        ...items,
+        { kind: 'error', id: `err-${Date.now()}`, text: err.message },
+      ]);
+      setBusy(false);
+    });
+  }
 
   const modelShort = useMemo(() => {
     if (!props.model) return 'no-model';
@@ -75,9 +260,10 @@ export function App(props: AppProps) {
     return props.model.slice(0, 14) + '…' + props.model.slice(-12);
   }, [props.model]);
 
-  function renderTurn(itemUnknown: unknown, _i: number) {
-    const item = itemUnknown as Turn;
-    if (item.kind === 'welcome') {
+  // ── Static item renderer ────────────────────────────────────────
+  function renderStaticItem(item: unknown, _i: number): ReactElement {
+    const it = item as StaticItem;
+    if (it.kind === 'welcome') {
       return h(WelcomeBox, {
         key: 'welcome',
         version: props.version,
@@ -88,26 +274,82 @@ export function App(props: AppProps) {
         whatsNew: props.whatsNew,
       });
     }
-    if (item.kind === 'user') {
+    if (it.kind === 'user') {
       return h(
         Box,
-        { key: item.id, paddingX: 1, marginTop: 1 },
+        { key: it.id, paddingX: 1, marginTop: 1 },
         h(Text, { color: 'white' }, '› '),
-        h(Text, null, item.text)
+        h(Text, null, it.text)
+      );
+    }
+    if (it.kind === 'assistant') {
+      return h(
+        Box,
+        { key: it.id, flexDirection: 'column', paddingX: 1, marginTop: 1 },
+        h(Text, { dimColor: true }, 'vellum'),
+        h(Text, null, it.text)
+      );
+    }
+    if (it.kind === 'thinking') {
+      return h(ThinkingBlock, { key: it.id, text: it.text, expanded: false });
+    }
+    if (it.kind === 'tool') {
+      return h(ToolCard, {
+        key: it.id,
+        name: it.name,
+        state: it.state,
+        preview: it.preview,
+      });
+    }
+    if (it.kind === 'notice') {
+      return h(
+        Box,
+        { key: it.id, paddingX: 1 },
+        h(Text, { color: it.color ?? 'yellow' }, it.text)
       );
     }
     return h(
       Box,
-      { key: item.id, flexDirection: 'column', paddingX: 1, marginTop: 1 },
-      h(Text, { dimColor: true }, 'vellum'),
-      h(Text, null, item.text)
+      { key: it.id, paddingX: 1 },
+      h(Text, { color: 'red' }, `error: ${it.text}`)
     );
+  }
+
+  // ── Live in-progress turn ───────────────────────────────────────
+  const liveBlocks: ReactElement[] = [];
+  if (busy) {
+    if (live.thinking) {
+      liveBlocks.push(
+        h(ThinkingBlock, { key: 'live-thinking', text: live.thinking, expanded: false })
+      );
+    }
+    if (live.assistant) {
+      liveBlocks.push(
+        h(
+          Box,
+          { key: 'live-assistant', flexDirection: 'column', paddingX: 1, marginTop: 1 },
+          h(Text, { dimColor: true }, 'vellum'),
+          h(Text, null, live.assistant)
+        )
+      );
+    }
+    for (const tool of live.tools) {
+      liveBlocks.push(
+        h(ToolCard, {
+          key: `live-${tool.id}`,
+          name: tool.name,
+          state: tool.state,
+          preview: tool.preview,
+        })
+      );
+    }
   }
 
   return h(
     Fragment,
     null,
-    h(Static, { items, children: renderTurn }),
+    h(Static, { items: staticItems, children: renderStaticItem }),
+    liveBlocks.length > 0 && h(Box, { flexDirection: 'column' }, ...liveBlocks),
     h(
       Box,
       { marginTop: 1, flexDirection: 'column' },

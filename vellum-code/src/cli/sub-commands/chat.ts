@@ -1,16 +1,25 @@
 /**
- * chat — boots the interactive Ink TUI. Phase 1 ships a welcome card +
- * prompt with no agent wiring (Enter echoes the typed text). Phase 2
- * swaps the echo for an Agent.sendMessage() bridge.
+ * chat — boots the interactive Ink TUI.
+ *
+ *   Phase 1: welcome card + prompt with no agent wiring (echo).
+ *   Phase 2: real `Agent` instance, streaming text + tool cards,
+ *            multi-turn over the agent's in-memory history.
+ *   Phase 3+: diff approval, slashes, persistence resume, etc.
+ *
+ * When `--provider`/`--model` flags are absent or the API key env
+ * var is missing, we still launch the TUI (so the user can see the
+ * welcome card + tips) but show a yellow notice and treat submits
+ * as no-ops with a config reminder.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
-import React from 'react';
+import { createElement } from 'react';
 import { render } from 'ink';
 import { App } from '../repl/App';
+import { createAgentBridge, type AgentBridge } from '../bridge/agent-bridge';
 import type { ChatOptions } from '../types';
 
 function readPkgVersion(rootDir: string): string {
@@ -48,6 +57,18 @@ function recentCommits(cwd: string): string[] | undefined {
 }
 
 export async function runChat(opts: ChatOptions): Promise<void> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    process.stderr.write(
+      [
+        'vellum chat requires an interactive terminal.',
+        'For non-interactive runs use:',
+        '  vellum task <prompt> --provider <id> --model <id>',
+        '',
+      ].join('\n')
+    );
+    process.exit(1);
+  }
+
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
   const ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -55,15 +76,37 @@ export async function runChat(opts: ChatOptions): Promise<void> {
   const version = readPkgVersion(ROOT);
   const whatsNew = recentCommits(opts.workspace);
 
+  // Try to construct an agent bridge — if config is invalid (no
+  // provider, missing key), we still render the welcome but surface
+  // the reason as a config notice.
+  let bridge: AgentBridge | undefined;
+  let bridgeError: string | undefined;
+  if (opts.provider && opts.model) {
+    try {
+      bridge = await createAgentBridge(opts);
+    } catch (err) {
+      bridgeError = err instanceof Error ? err.message : String(err);
+    }
+  } else {
+    bridgeError =
+      'No model configured. Pass --provider <id> --model <id> to enable chat.';
+  }
+
   const { waitUntilExit } = render(
-    React.createElement(App, {
+    createElement(App, {
       version,
       workspace: opts.workspace,
       provider: opts.provider,
       model: opts.model,
       whatsNew,
+      bridge,
+      bridgeError,
     })
   );
 
-  await waitUntilExit();
+  try {
+    await waitUntilExit();
+  } finally {
+    bridge?.shutdown();
+  }
 }
