@@ -16,10 +16,10 @@ interface WelcomeBoxProps {
 }
 
 const TIPS = [
-  '/help              show all commands',
-  '@<file>            attach a workspace file',
-  '/scope <text>      sticky context for this chat',
-  'Ctrl+C twice       exit',
+  '/help            list all commands',
+  '@<file>          attach a workspace file',
+  '/scope <text>    pin context for chat',
+  'Ctrl+C twice     exit',
 ];
 
 function shortenPath(p: string): string {

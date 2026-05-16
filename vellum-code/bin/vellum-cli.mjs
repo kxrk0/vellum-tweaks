@@ -21,9 +21,17 @@
 
 if (!process.execArgv.includes('--experimental-transform-types')) {
   const { spawnSync } = await import('node:child_process');
+  // `--no-warnings` silences ExperimentalWarning + MODULE_TYPELESS_PACKAGE_JSON
+  // so the user sees a clean welcome card, not three lines of Node noise.
+  // Real errors still surface — only `process.emitWarning` channel is muted.
   const result = spawnSync(
     process.execPath,
-    ['--experimental-transform-types', ...process.execArgv, ...process.argv.slice(1)],
+    [
+      '--experimental-transform-types',
+      '--no-warnings',
+      ...process.execArgv,
+      ...process.argv.slice(1),
+    ],
     { stdio: 'inherit', env: { ...process.env, VELLUM_CLI_INNER: '1' } }
   );
   process.exit(result.status ?? 1);
