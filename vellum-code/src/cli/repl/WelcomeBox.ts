@@ -3,6 +3,7 @@ import { Box, Text } from 'ink';
 import os from 'node:os';
 import { MascotLogo } from './MascotLogo';
 import { preferredBorderStyle, preferredCardWidth } from '../themes';
+import { listKeyStatus } from '../bridge/secret-store';
 
 interface WelcomeBoxProps {
   version: string;

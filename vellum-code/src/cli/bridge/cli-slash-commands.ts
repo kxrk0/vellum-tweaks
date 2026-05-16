@@ -1321,6 +1321,42 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
 
+  // ────────────────────────── Permissions ────────────────────
+  {
+    id: 'perms',
+    description: 'Inspect or edit workspace permission rules (.vellum/permissions.yaml)',
+    usage: '[allow <tool> | deny <tool>]',
+    tags: ['system'],
+    run(args, ctx) {
+      const file = path.join(ctx.workspace, '.vellum', 'permissions.yaml');
+      const tokens = args.trim().split(/\s+/).filter(Boolean);
+      if (tokens.length === 0) {
+        if (!fs.existsSync(file)) {
+          return ctx.notice(
+            ['(no permissions file at .vellum/permissions.yaml)', '(create with /perms allow <tool>)'],
+            'gray'
+          );
+        }
+        const body = fs.readFileSync(file, 'utf8');
+        return ctx.notice(body.split('\n').slice(0, 40));
+      }
+      const verb = tokens[0]!.toLowerCase();
+      const tool = tokens[1];
+      if ((verb !== 'allow' && verb !== 'deny') || !tool) {
+        return ctx.notice('Usage: /perms              | /perms allow <tool> | /perms deny <tool>', 'yellow');
+      }
+      // Append a yaml fragment — keeps it readable and idempotent.
+      const line = `\n# ${new Date().toISOString()}\n- tool: ${tool}\n  decision: ${verb === 'allow' ? 'auto-allow' : 'deny'}\n`;
+      try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.appendFileSync(file, line, 'utf8');
+        ctx.notice(`${verb}ed ${tool} (appended to ${file})`, 'white');
+      } catch (err) {
+        ctx.notice(`/perms failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+
   // ────────────────────────── Hooks / DNA / Spend ────────────
   {
     id: 'hooks',

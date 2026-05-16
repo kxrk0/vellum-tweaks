@@ -103,6 +103,9 @@ export function App(props: AppProps): ReactElement {
   const [diffPendingCount, setDiffPendingCount] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
   const [thinkingExpanded, setThinkingExpanded] = useState(false);
+  // Per-turn stats — last turn duration in ms (visible below hint bar).
+  const [lastTurnMs, setLastTurnMs] = useState<number | null>(null);
+  const turnStartRef = useRef<number | null>(null);
   // Bridge lives in state so the chained provider/key/model pickers
   // can rebuild it after the user assembles a complete config.
   const [bridge, setBridge] = useState<AgentBridge | undefined>(props.bridge);
@@ -192,6 +195,9 @@ export function App(props: AppProps): ReactElement {
 
   function handleAgentEvent(event: AgentEvent): void {
     switch (event.type) {
+      case 'turn-started':
+        turnStartRef.current = Date.now();
+        break;
       case 'text-delta':
         setLive((l) => ({ ...l, assistant: l.assistant + event.text }));
         break;
@@ -224,6 +230,10 @@ export function App(props: AppProps): ReactElement {
       case 'turn-end':
         flushLiveToStatic();
         setBusy(false);
+        if (turnStartRef.current !== null) {
+          setLastTurnMs(Date.now() - turnStartRef.current);
+          turnStartRef.current = null;
+        }
         // Terminal bell on completion when pref enabled.
         try {
           const prefs = readPrefs();
@@ -630,6 +640,17 @@ export function App(props: AppProps): ReactElement {
             ? Math.min(1, bridge.contextStats().estTokens / contextWindowFor(bridge.model))
             : undefined,
         }),
+        lastTurnMs !== null &&
+          h(
+            Box,
+            { paddingX: 1 },
+            h(
+              Text,
+              { dimColor: true },
+              `last turn: ${(lastTurnMs / 1000).toFixed(2)}s`,
+              bridge ? `  ·  ctx ~${bridge.contextStats().estTokens} tok` : ''
+            )
+          ),
         confirmExit &&
           h(
             Box,
