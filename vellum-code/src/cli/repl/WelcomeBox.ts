@@ -2,7 +2,7 @@ import { createElement as h, type ReactElement } from 'react';
 import { Box, Text } from 'ink';
 import os from 'node:os';
 import { MascotLogo } from './MascotLogo';
-import { preferredBorderStyle } from '../themes';
+import { preferredBorderStyle, preferredCardWidth } from '../themes';
 
 interface WelcomeBoxProps {
   version: string;
@@ -133,7 +133,7 @@ export function WelcomeBox(props: WelcomeBoxProps): ReactElement {
       paddingX: 2,
       paddingY: 1,
       flexDirection: 'row',
-      width: 84,
+      width: preferredCardWidth(),
     },
     leftColumn,
     rightColumn

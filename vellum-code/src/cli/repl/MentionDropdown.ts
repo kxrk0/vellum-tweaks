@@ -1,5 +1,6 @@
 import { createElement as h, type ReactElement } from 'react';
 import { Box, Text } from 'ink';
+import { preferredCardWidth } from '../themes';
 
 interface MentionDropdownProps {
   matches: string[];
@@ -29,7 +30,7 @@ export function MentionDropdown(props: MentionDropdownProps): ReactElement {
       borderColor: 'gray',
       flexDirection: 'column',
       paddingX: 1,
-      width: 84,
+      width: preferredCardWidth(),
     },
     ...window.map((file, i) => {
       const absoluteIdx = start + i;

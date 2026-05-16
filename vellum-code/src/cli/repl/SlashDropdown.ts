@@ -1,6 +1,7 @@
 import { createElement as h, type ReactElement } from 'react';
 import { Box, Text } from 'ink';
 import { cliSlashCommands, findSlash } from '../bridge/cli-slash-commands';
+import { preferredCardWidth } from '../themes';
 
 interface SlashDropdownProps {
   matches: string[];
@@ -35,7 +36,7 @@ export function SlashDropdown(props: SlashDropdownProps): ReactElement {
       borderColor: 'gray',
       flexDirection: 'column',
       paddingX: 1,
-      width: 84,
+      width: preferredCardWidth(),
       marginBottom: 0,
     },
     ...window.map((id, i) => {

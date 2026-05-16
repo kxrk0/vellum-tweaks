@@ -74,6 +74,17 @@ export const danger = (s: string): string => ansi(Ansi.red, s);
  * back to 'single' (plain `+--+`) when the terminal is detected as
  * UTF-8-incompatible (rough heuristic: Windows codepage not 65001).
  */
+/**
+ * Returns the width the welcome card / prompt should use. Caps at
+ * 120 cols (anything wider feels sloppy), respects a 4-col safety
+ * margin so the right border doesn't kiss the terminal edge, and
+ * floors at 60 so the layout still fits in cramped windows.
+ */
+export function preferredCardWidth(): number {
+  const cols = process.stdout.columns ?? 84;
+  return Math.max(60, Math.min(120, cols - 4));
+}
+
 export function preferredBorderStyle(): 'round' | 'single' {
   // Ink chalk handles most cross-platform color quirks, but box-drawing
   // glyphs `╭╮╰╯` need UTF-8. Windows default chcp is 437/850 — those

@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
-import { preferredBorderStyle } from '../themes';
+import { preferredBorderStyle, preferredCardWidth } from '../themes';
 import { appendHistory, loadHistory } from '../bridge/history-store';
 import { createSlashDispatcher } from '../bridge/slash-dispatcher';
 import { SlashDropdown } from './SlashDropdown';
@@ -182,7 +182,7 @@ export function Prompt(props: PromptProps): ReactElement {
   if (props.busy) {
     return h(
       Box,
-      { borderStyle: preferredBorderStyle(), borderColor: 'gray', paddingX: 1, width: 84 },
+      { borderStyle: preferredBorderStyle(), borderColor: 'gray', paddingX: 1, width: preferredCardWidth() },
       h(Text, { color: 'gray' }, '› '),
       h(Text, { dimColor: true, italic: true }, 'working…')
     );
@@ -196,7 +196,7 @@ export function Prompt(props: PromptProps): ReactElement {
       h(MentionDropdown, { matches: mentionMatches, selectedIdx: mentionIdx }),
     h(
       Box,
-      { borderStyle: preferredBorderStyle(), borderColor: 'gray', paddingX: 1, width: 84 },
+      { borderStyle: preferredBorderStyle(), borderColor: 'gray', paddingX: 1, width: preferredCardWidth() },
       h(Text, { color: 'gray' }, '› '),
       h(
         Box,
