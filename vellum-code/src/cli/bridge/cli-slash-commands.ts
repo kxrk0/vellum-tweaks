@@ -288,6 +288,56 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'dashboard',
+    description: 'Full status snapshot: agent + spend + history + MCP + plugins + keys',
+    tags: ['core'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const stats = ctx.bridge.contextStats();
+      const spend = ctx.bridge.getSpendStatus() as null | {
+        usage?: { today?: { total?: number }; todayUsd?: number };
+      };
+      const mcp = ctx.bridge.mcpStatus();
+      const sessions = ctx.bridge.listSessions(3);
+      const keys = listKeyStatus().filter((s) => s.source === 'env' || s.source === 'file');
+
+      const lines: string[] = [];
+      lines.push('— agent —');
+      lines.push(`  ${ctx.bridge.provider} · ${ctx.bridge.model} (${ctx.bridge.modeId})`);
+      lines.push(`  chat ${ctx.bridge.chatId?.slice(0, 8) ?? '(unsaved)'}`);
+      lines.push(`  ${stats.historyLength} msgs · ~${stats.estTokens} tok`);
+      lines.push('');
+      lines.push('— spend —');
+      if (spend?.usage?.today) {
+        const total = spend.usage.today.total ?? 0;
+        const usd = spend.usage.todayUsd ?? 0;
+        lines.push(`  ${total} tokens today${usd ? `  $${usd.toFixed(4)}` : ''}`);
+      } else {
+        lines.push('  (no spend data yet)');
+      }
+      lines.push('');
+      lines.push('— mcp —');
+      if (mcp.length === 0) lines.push('  (no MCP servers)');
+      else {
+        for (const s of mcp.slice(0, 5)) {
+          lines.push(`  ${s.name}  ${s.state}  ${s.toolCount} tools`);
+        }
+      }
+      lines.push('');
+      lines.push('— recent chats —');
+      if (sessions.length === 0) lines.push('  (none)');
+      else {
+        for (const s of sessions) {
+          lines.push(`  ${s.id.slice(0, 8)}  ${s.messageCount}m  ${s.title.slice(0, 50)}`);
+        }
+      }
+      lines.push('');
+      lines.push('— keys —');
+      lines.push(`  ${keys.map((k) => `${k.provider}(${k.source})`).join(' · ') || '(none set)'}`);
+      ctx.notice(lines);
+    },
+  },
+  {
     id: 'info',
     description: 'Combined readout: agent config + last turn + spend snapshot',
     tags: ['core'],
