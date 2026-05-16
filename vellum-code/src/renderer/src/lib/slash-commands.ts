@@ -2450,6 +2450,14 @@ const scopeCommand: SlashCommand = {
       toast('success', `Cleared scope: "${current}"`);
       return;
     }
+    // Cap at 200 chars — scope prepends to EVERY message, so a long
+    // scope multiplies into the prompt budget. Truncate loudly so the
+    // user notices and can re-write.
+    const CAP = 200;
+    if (text.length > CAP) {
+      toast('error', `Scope too long (${text.length} chars). Keep it under ${CAP}.`);
+      return;
+    }
     useScope.getState().set(chatId, text);
     clearDraft();
     toast('success', `Scope set: "${text}" — auto-prepended to every send`);
