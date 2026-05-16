@@ -25,6 +25,8 @@ export interface SlashContext {
   heading(text: string): void;
   /** App-state toggle — expand or collapse thinking blocks inline. */
   setThinkingExpanded?(expanded: boolean): void;
+  /** Re-open the setup wizard (no bridge required). */
+  openSetup?(): void;
 }
 
 export interface CliSlash {
@@ -790,6 +792,19 @@ export const cliSlashCommands: CliSlash[] = [
       } catch (err) {
         ctx.notice(`/plugins failed: ${(err as Error).message}`, 'red');
       }
+    },
+  },
+
+  // ────────────────────────── Setup ────────────────────────────
+  {
+    id: 'setup',
+    description: 'Reopen the provider/key/model setup wizard',
+    tags: ['core'],
+    run(_a, ctx) {
+      if (!ctx.openSetup) {
+        return ctx.notice('(setup wizard not available in this surface)', 'yellow');
+      }
+      ctx.openSetup();
     },
   },
 

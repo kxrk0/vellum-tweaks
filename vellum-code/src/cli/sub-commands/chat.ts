@@ -2,14 +2,16 @@
  * chat — boots the interactive Ink TUI.
  *
  *   Phase 1: welcome card + prompt with no agent wiring (echo).
- *   Phase 2: real `Agent` instance, streaming text + tool cards,
- *            multi-turn over the agent's in-memory history.
- *   Phase 3+: diff approval, slashes, persistence resume, etc.
+ *   Phase 2: real `Agent` instance, streaming text + tool cards.
+ *   Phase 7: setup wizard when no provider/model/key is on the
+ *            command line and no saved secret resolves either.
  *
- * When `--provider`/`--model` flags are absent or the API key env
- * var is missing, we still launch the TUI (so the user can see the
- * welcome card + tips) but show a yellow notice and treat submits
- * as no-ops with a config reminder.
+ * Bridge boot precedence:
+ *   1. `--provider <id> --model <id>` flags + a key (env OR
+ *      `~/.vellum/cli/secrets.json`) → build immediately
+ *   2. No CLI provider but a saved-secret provider is usable → use
+ *      its first suggested model
+ *   3. Otherwise → render the SetupWizard
  */
 
 import fs from 'node:fs';
@@ -23,7 +25,9 @@ import { ErrorBoundary } from '../repl/ErrorBoundary';
 import { createAgentBridge, type AgentBridge } from '../bridge/agent-bridge';
 import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
-import type { ChatOptions } from '../types';
+import { hasKey, listKeyStatus } from '../bridge/secret-store';
+import { PROVIDERS, getProviderInfo } from '../bridge/provider-catalog';
+import type { ChatOptions, ProviderId } from '../types';
 
 function readPkgVersion(rootDir: string): string {
   try {
@@ -34,12 +38,6 @@ function readPkgVersion(rootDir: string): string {
   }
 }
 
-/**
- * Read the latest 3 commit subjects from the workspace's git log
- * (when a `.git` is present). Used for the welcome card's "What's
- * new" section so the panel surfaces real activity instead of a
- * dead "(fresh install)" string on already-cloned repos.
- */
 function recentCommits(cwd: string): string[] | undefined {
   try {
     const out = execSync('git log --pretty=format:%s -n 3', {
@@ -57,6 +55,22 @@ function recentCommits(cwd: string): string[] | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Pick the best (provider, model) tuple we can resolve without user
+ * intervention. Returns null when the user has no usable key.
+ */
+function autoConfig(opts: ChatOptions): { provider: ProviderId; model: string } | null {
+  if (opts.provider && opts.model) return { provider: opts.provider, model: opts.model };
+
+  // No CLI flags — pick the first provider with a usable key.
+  for (const provider of PROVIDERS) {
+    if (hasKey(provider.id) && provider.models[0]) {
+      return { provider: provider.id, model: provider.models[0] };
+    }
+  }
+  return null;
 }
 
 export async function runChat(opts: ChatOptions): Promise<void> {
@@ -79,33 +93,48 @@ export async function runChat(opts: ChatOptions): Promise<void> {
   const version = readPkgVersion(ROOT);
   const whatsNew = recentCommits(opts.workspace);
 
-  // MCP + plugin counts feed into the welcome card. Both swallow
-  // failures (no `.vellum/mcp.json`, no plugins dir) and just report
-  // zeros — the headless loaders handle that.
   const [mcp, plugins] = await Promise.all([
     loadMcpHeadless(opts.workspace),
     loadPluginsHeadless(),
   ]);
   const subsystems = formatSubsystems(mcp, plugins);
 
-  // Try to construct an agent bridge — if config is invalid (no
-  // provider, missing key), we still render the welcome but surface
-  // the reason as a config notice.
+  // ── Bridge factory — used by the SetupWizard on completion ──
+  const bridgeFactory = (cfg: ChatOptions): Promise<AgentBridge> => createAgentBridge(cfg);
+
+  // ── Initial bridge attempt ──────────────────────────────────
   let bridge: AgentBridge | undefined;
   let bridgeError: string | undefined;
-  if (opts.provider && opts.model) {
+  const auto = autoConfig(opts);
+  if (auto) {
     try {
-      bridge = await createAgentBridge(opts);
+      bridge = await bridgeFactory({
+        ...opts,
+        provider: auto.provider,
+        model: auto.model,
+      });
     } catch (err) {
       bridgeError = err instanceof Error ? err.message : String(err);
     }
   } else {
-    bridgeError =
-      'No model configured. Pass --provider <id> --model <id> to enable chat.';
+    const known = listKeyStatus().filter((s) => s.source === 'env' || s.source === 'file');
+    bridgeError = known.length
+      ? `Found keys for ${known.map((s) => s.provider).join(', ')} but no model picked yet.`
+      : undefined;
   }
 
-  // Catch silent promise rejections (provider request glitches, malformed
-  // tool results, etc.) so they reach the user instead of vanishing.
+  // ── Color disable detection ──
+  if (opts.noColor) {
+    // already wired in index.ts via disableColor()
+  }
+
+  // Resolve provider/model labels to show in the welcome card.
+  const displayProvider = bridge?.provider ?? auto?.provider ?? opts.provider;
+  const displayModel = bridge?.model ?? auto?.model ?? opts.model;
+  void displayProvider;
+  void displayModel;
+  void getProviderInfo;
+
   function onUnhandled(err: unknown): void {
     const msg = err instanceof Error ? err.stack ?? err.message : String(err);
     process.stderr.write(`\n[vellum] unhandled rejection: ${msg}\n`);
@@ -120,18 +149,17 @@ export async function runChat(opts: ChatOptions): Promise<void> {
       createElement(App, {
         version,
         workspace: opts.workspace,
-        provider: opts.provider,
-        model: opts.model,
+        provider: bridge?.provider ?? opts.provider,
+        model: bridge?.model ?? opts.model,
         whatsNew,
         subsystems,
         bridge,
         bridgeError,
+        bridgeFactory,
       })
     )
   );
 
-  // SIGTERM (terminal closed, container kill) — flush + exit.
-  // SIGINT is handled by the App itself (double-press to confirm).
   const onSigterm = (): void => {
     bridge?.shutdown();
     process.exit(0);

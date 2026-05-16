@@ -23,6 +23,7 @@ import {
 } from './persistence';
 import { createDiffHandler, type DiffHandler } from './diff-handler';
 import { createShellRunner } from './shell-runner';
+import { readSecret } from './secret-store';
 
 import type { AgentEvent } from '../../main/agent/agent';
 import type { Message } from '../../main/providers/types';
@@ -166,11 +167,12 @@ function resolveApiKey(provider: ProviderId): string {
       `Unknown provider: ${provider}. Valid: anthropic openai google openrouter groq deepseek ollama`
     );
   }
-  if (!envVar) return '';
-  const key = process.env[envVar];
+  if (!envVar) return ''; // ollama
+  // Env var first, then ~/.vellum/cli/secrets.json.
+  const key = readSecret(provider);
   if (!key) {
     throw new Error(
-      `Missing env var: ${envVar}. Set it to use --provider ${provider}, or pick a different provider.`
+      `No key for ${provider}. Run \`vellum\` and pick it in the setup wizard, or set ${envVar} in your shell.`
     );
   }
   return key;
