@@ -26,6 +26,7 @@ import type { SlashContext } from '../bridge/cli-slash-commands';
 import { expandMentions } from '../bridge/mention-expander';
 import { hasKey, saveSecret } from '../bridge/secret-store';
 import { detectSecret, readPrefs } from '../bridge/prefs-store';
+import { getScope } from '../bridge/scope-store';
 import type { ChatOptions, ProviderId } from '../types';
 
 export interface AppProps {
@@ -423,13 +424,15 @@ export function App(props: AppProps): ReactElement {
       return;
     }
 
+    // Prepend the per-chat scope (sticky context preamble) if set.
+    const scope = bridge.chatId ? getScope(bridge.chatId) : '';
     // Expand `@<path>` mentions into an attachment preamble + surface
     // any workspace-escape attempts as a yellow warning.
-    let payload = text;
+    let payload = scope ? `[Scope]\n${scope}\n\n${text}` : text;
     if (text.includes('@')) {
       try {
         const result = await expandMentions(text, bridge.fs);
-        payload = result.payload;
+        payload = scope ? `[Scope]\n${scope}\n\n${result.payload}` : result.payload;
         if (result.traversalRejections.length > 0) {
           pushNotice(
             `⚠ skipped (workspace-escape): ${result.traversalRejections.join(', ')}`,

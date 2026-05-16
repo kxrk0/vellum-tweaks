@@ -17,6 +17,7 @@ import type { ModeId, ProviderId } from '../types';
 import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics';
 import { saveSecret, listKeyStatus, maskKey } from './secret-store';
 import { readPrefs, writePrefs, type Prefs } from './prefs-store';
+import { getScope, setScope, clearScope } from './scope-store';
 
 export interface SlashContext {
   bridge: AgentBridge | undefined;
@@ -1302,14 +1303,22 @@ export const cliSlashCommands: CliSlash[] = [
   },
   {
     id: 'scope',
-    description: 'Set a sticky context preamble for this chat (200 char cap)',
-    usage: '<text>',
+    description: 'Set / clear / show the sticky context preamble for this chat',
+    usage: '[text | clear]',
     tags: ['workspace'],
     run(args, ctx) {
-      const text = args.trim().slice(0, 200);
-      if (!text) return ctx.notice('Usage: /scope <text>', 'yellow');
-      ctx.notice(`Scope set: ${text}`);
-      // TODO: persist into chat row + inject into system prompt (Phase 8).
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const text = args.trim();
+      if (!text) {
+        const current = getScope(ctx.bridge.chatId);
+        return ctx.notice(current ? `current scope: ${current}` : '(no scope set)');
+      }
+      if (text === 'clear') {
+        clearScope(ctx.bridge.chatId);
+        return ctx.notice('scope cleared', 'yellow');
+      }
+      setScope(ctx.bridge.chatId, text);
+      ctx.notice(`Scope set: ${text.slice(0, 200)}`, 'white');
     },
   },
 
