@@ -1107,6 +1107,31 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'session-info',
+    description: 'Show metadata for any saved chat session by id-prefix',
+    usage: '<id-prefix>',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const prefix = args.trim();
+      if (!prefix) return ctx.notice('Usage: /session-info <id-prefix>', 'yellow');
+      const candidates = ctx.bridge.listSessions(100);
+      const match = candidates.find((c) => c.id.startsWith(prefix));
+      if (!match) return ctx.notice(`no session matches "${prefix}"`, 'yellow');
+      ctx.notice([
+        `id          ${match.id}`,
+        `title       ${match.title}`,
+        `provider    ${match.provider ?? '?'}`,
+        `model       ${match.model ?? '?'}`,
+        `mode        ${match.mode ?? '?'}`,
+        `messages    ${match.messageCount}`,
+        `created     ${new Date(match.created).toISOString()}`,
+        `updated     ${new Date(match.updated).toISOString()}`,
+        `archived    ${match.archived ? 'yes' : 'no'}`,
+      ]);
+    },
+  },
+  {
     id: 'jump',
     description: 'Switch to a saved chat session by id-prefix',
     usage: '<id-prefix>',
