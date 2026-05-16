@@ -534,10 +534,14 @@ export function App(props: AppProps): ReactElement {
         h(Text, { color: it.color ?? 'yellow' }, it.text)
       );
     }
+    // Error row. Default = single-line preview; `/prefs set verbose-errors on`
+    // flips it to render the full stack.
+    const prefs = readPrefs();
+    const errBody = prefs.verboseErrors ? it.text : it.text.split('\n')[0];
     return h(
       Box,
       { key: it.id, paddingX: 1 },
-      h(Text, { color: 'red' }, `error: ${it.text}`)
+      h(Text, { color: 'red' }, `error: ${errBody}`)
     );
   }
 
