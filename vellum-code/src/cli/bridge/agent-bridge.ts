@@ -119,6 +119,16 @@ export interface AgentBridge {
   listRecipes(): Promise<Array<{ id: string; name: string; description: string; source: string }>>;
   runRecipe(idPrefix: string, args?: Record<string, string>): Promise<string | null>;
 
+  // Hooks / DNA / Spend ---------------------------------------------
+  listHooks(): Array<{ event: string; pattern?: string; command: string }>;
+  getDna(): unknown;
+  getSpendStatus(): unknown;
+
+  // Audit + MCP -----------------------------------------------------
+  clearAuditLog(): Promise<void>;
+  mcpStatus(): Array<{ name: string; state: string; toolCount: number }>;
+  mcpRestart(name: string): Promise<boolean>;
+
   // Runtime switching ----------------------------------------------
   setProvider(id: ProviderId): Promise<void>;
   setModel(id: string): void;
@@ -267,6 +277,89 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     webContents: { send: () => {} },
   } as unknown;
 
+  // LLM audit log — pulled up so spend manager (below) can subscribe.
+  let auditLog: { record: (r: unknown) => Promise<unknown>; list: (opts?: unknown) => Promise<unknown[]> } | null = null;
+  try {
+    const auditMod = await import(urlForSrc('privacy/llm-audit-log.ts'));
+    const AuditClass = auditMod.LLMAuditLog as new () => typeof auditLog;
+    auditLog = new AuditClass() as never;
+  } catch {
+    auditLog = null;
+  }
+
+  // MCPManager — loaded here too (in addition to the welcome-card
+  // boot path) so /mcp-status and /mcp-restart slashes have a live
+  // reference to query.
+  type MCPManagerLike = {
+    loadConfig(root?: string | null): Promise<void>;
+    startAll(): Promise<void>;
+    start(name: string): Promise<void>;
+    stop(name: string): Promise<void>;
+    getStatuses(): Array<{ name: string; state: string; toolCount: number }>;
+  };
+  let mcpManager: MCPManagerLike | null = null;
+  try {
+    const mcpMod = await import(urlForSrc('mcp/manager.ts'));
+    const MCPManagerClass = mcpMod.MCPManager as new (mainWindow: unknown) => MCPManagerLike;
+    mcpManager = new MCPManagerClass(stubWindow);
+    await mcpManager.loadConfig(opts.workspace);
+    // startAll runs in the welcome-card boot path already; calling it
+    // again here is idempotent (existing servers stay connected).
+    void mcpManager.startAll();
+  } catch {
+    mcpManager = null;
+  }
+
+  // HookManager — runs user automations on agent lifecycle events
+  // (PreToolUse, PostToolUse, SessionStart, etc.). Config lives at
+  // `~/.vellum/cli/hooks.json` via the shared loader.
+  type HookManagerLike = {
+    load(): Promise<void>;
+    list(): Array<{ event: string; pattern?: string; command: string }>;
+  };
+  let hookManager: HookManagerLike | null = null;
+  try {
+    const hookMod = await import(urlForSrc('hooks/manager.ts'));
+    const HookManagerClass = hookMod.HookManager as new (mainWindow: unknown) => HookManagerLike;
+    hookManager = new HookManagerClass(stubWindow);
+    await hookManager.load();
+  } catch {
+    hookManager = null;
+  }
+
+  // DNAScanner — workspace fingerprint (naming conventions, test
+  // framework). Feeds the system prompt so suggestions match the
+  // codebase house style.
+  type DNAScannerLike = {
+    scan(): Promise<unknown>;
+    get(): unknown;
+  };
+  let dnaScanner: DNAScannerLike | null = null;
+  try {
+    const dnaMod = await import(urlForSrc('dna/scanner.ts'));
+    const DNAScannerClass = dnaMod.DNAScanner as new (workspace: unknown, mainWindow: unknown) => DNAScannerLike;
+    dnaScanner = new DNAScannerClass(workspace, stubWindow);
+    // Async scan — kick off but don't block boot. The agent reads
+    // whatever's available at turn time.
+    void dnaScanner.scan().catch(() => {});
+  } catch {
+    dnaScanner = null;
+  }
+
+  // SpendManager — daily / monthly token cap with usage rollups.
+  type SpendManagerLike = {
+    getStatus(): unknown;
+    assertNotBlocked(): void;
+  };
+  let spendManager: SpendManagerLike | null = null;
+  try {
+    const spendMod = await import(urlForSrc('spend/spend-manager.ts'));
+    const SpendManagerClass = spendMod.SpendManager as new (mainWindow: unknown, auditLog: unknown) => SpendManagerLike;
+    spendManager = new SpendManagerClass(stubWindow, auditLog ?? null);
+  } catch {
+    spendManager = null;
+  }
+
   // Recipe store — `/recipes` + `/run-recipe` slashes. Reads both
   // `.vellum/recipes/*.json` (workspace) and `~/.vellum/cli/recipes/*.json`
   // (user-global); workspace entries override user by id.
@@ -313,17 +406,6 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     memoryStore = null;
   }
 
-  // LLM audit log — records metadata of every outbound request so
-  // /spark and /profile have data to chart.
-  let auditLog: { record: (r: unknown) => Promise<unknown>; list: (opts?: unknown) => Promise<unknown[]> } | null = null;
-  try {
-    const auditMod = await import(urlForSrc('privacy/llm-audit-log.ts'));
-    const AuditClass = auditMod.LLMAuditLog as new () => typeof auditLog;
-    auditLog = new AuditClass() as never;
-  } catch {
-    auditLog = null;
-  }
-
   const agentDeps: Record<string, unknown> = {
     provider,
     apiKey,
@@ -338,6 +420,10 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     currentChatId: chatId ?? undefined,
     auditLog: auditLog ?? undefined,
     memory: memoryStore ?? undefined,
+    hooks: hookManager ?? undefined,
+    dnaScanner: dnaScanner ?? undefined,
+    spendManager: spendManager ?? undefined,
+    mcp: mcpManager ?? undefined,
   };
 
   type AgentLike = {
@@ -628,6 +714,33 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         }));
       } catch {
         return [];
+      }
+    },
+
+    listHooks: () => hookManager?.list() ?? [],
+    getDna: () => dnaScanner?.get() ?? null,
+    getSpendStatus: () => spendManager?.getStatus() ?? null,
+
+    clearAuditLog: async () => {
+      if (!auditLog) return;
+      try {
+        const clearable = auditLog as unknown as { clear?: () => Promise<void> };
+        await clearable.clear?.();
+      } catch {
+        /* best effort */
+      }
+    },
+
+    mcpStatus: () => mcpManager?.getStatuses() ?? [],
+
+    mcpRestart: async (name: string) => {
+      if (!mcpManager) return false;
+      try {
+        await mcpManager.stop(name);
+        await mcpManager.start(name);
+        return true;
+      } catch {
+        return false;
       }
     },
 

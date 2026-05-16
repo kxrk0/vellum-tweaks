@@ -830,6 +830,98 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
 
+  // ────────────────────────── Hooks / DNA / Spend ────────────
+  {
+    id: 'hooks',
+    description: 'List configured event hooks (PreToolUse / PostToolUse / …)',
+    tags: ['plugins'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const hooks = ctx.bridge.listHooks();
+      if (hooks.length === 0) return ctx.notice('(no hooks configured)');
+      ctx.notice(
+        hooks.map((h) => `  ${h.event}${h.pattern ? `[${h.pattern}]` : ''}  → ${h.command.slice(0, 60)}`)
+      );
+    },
+  },
+  {
+    id: 'dna',
+    description: 'Print the workspace DNA fingerprint (naming / test / style)',
+    tags: ['workspace'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const dna = ctx.bridge.getDna();
+      if (!dna) return ctx.notice('(DNA scan not yet finished)');
+      ctx.notice(JSON.stringify(dna, null, 2).split('\n').slice(0, 40));
+    },
+  },
+  {
+    id: 'spend',
+    description: 'Show daily/monthly token usage + caps',
+    tags: ['metrics'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const status = ctx.bridge.getSpendStatus() as null | {
+        usage?: { today?: { input?: number; output?: number; total?: number }; month?: { input?: number; output?: number; total?: number }; todayUsd?: number; monthUsd?: number };
+        limits?: { dailyTokens?: number; monthlyTokens?: number };
+        blocked?: boolean;
+        blockedReason?: string;
+      };
+      if (!status) return ctx.notice('(spend manager unavailable)');
+      const usage = status.usage ?? {};
+      const today = usage.today ?? { input: 0, output: 0, total: 0 };
+      const month = usage.month ?? { input: 0, output: 0, total: 0 };
+      const limits = status.limits ?? {};
+      const lines = [
+        `today  ${today.input ?? 0}/${today.output ?? 0} (${today.total ?? 0} tok)` +
+          (usage.todayUsd ? `  $${usage.todayUsd.toFixed(4)}` : ''),
+        `month  ${month.input ?? 0}/${month.output ?? 0} (${month.total ?? 0} tok)` +
+          (usage.monthUsd ? `  $${usage.monthUsd.toFixed(4)}` : ''),
+        `caps   ${limits.dailyTokens ?? 'none'} daily · ${limits.monthlyTokens ?? 'none'} monthly`,
+      ];
+      if (status.blocked) lines.push(`BLOCKED — ${status.blockedReason ?? 'overage'}`);
+      ctx.notice(lines, status.blocked ? 'red' : 'gray');
+    },
+  },
+
+  // ────────────────────────── MCP + audit ─────────────────────
+  {
+    id: 'mcp-status',
+    description: 'Show connected MCP servers and tool counts',
+    tags: ['plugins'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const statuses = ctx.bridge.mcpStatus();
+      if (statuses.length === 0) return ctx.notice('(no MCP servers configured)');
+      ctx.notice(
+        statuses.map((s) => `  ${s.name}  ${s.state}  ${s.toolCount} tools`)
+      );
+    },
+  },
+  {
+    id: 'mcp-restart',
+    description: 'Restart an MCP server by name',
+    usage: '<name>',
+    tags: ['plugins'],
+    async run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const name = args.trim();
+      if (!name) return ctx.notice('Usage: /mcp-restart <name>', 'yellow');
+      const ok = await ctx.bridge.mcpRestart(name);
+      ctx.notice(ok ? `restarted ${name}` : `restart failed: ${name}`, ok ? 'white' : 'red');
+    },
+  },
+  {
+    id: 'audit-clear',
+    description: 'Wipe the LLM audit log (irreversible)',
+    tags: ['system'],
+    async run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      await ctx.bridge.clearAuditLog();
+      ctx.notice('audit log cleared', 'yellow');
+    },
+  },
+
   // ────────────────────────── System ──────────────────────────
   {
     id: 'doctor',
