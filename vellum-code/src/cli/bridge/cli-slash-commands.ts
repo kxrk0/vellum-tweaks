@@ -1067,6 +1067,80 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'git-branch',
+    description: 'Create + switch to a new branch from the current head',
+    usage: '<name>',
+    tags: ['git'],
+    run(args, ctx) {
+      const name = args.trim();
+      if (!name) return ctx.notice('Usage: /git-branch <name>', 'yellow');
+      const out = runGit(`switch -c ${JSON.stringify(name)}`, ctx.workspace);
+      ctx.notice(out || `created + switched to ${name}`, 'white');
+    },
+  },
+  {
+    id: 'web',
+    description: 'Fetch URL content (uses curl, 10s timeout, head 80 lines)',
+    usage: '<url>',
+    tags: ['workspace'],
+    run(args, ctx) {
+      const url = args.trim();
+      if (!url || !/^https?:\/\//.test(url)) {
+        return ctx.notice('Usage: /web <https?://...>', 'yellow');
+      }
+      try {
+        const out = execSync(`curl -fsSL --max-time 10 ${JSON.stringify(url)}`, {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          timeout: 12_000,
+        });
+        ctx.notice(out.split('\n').slice(0, 80));
+      } catch (err) {
+        ctx.notice(`/web failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'preview',
+    description: 'Preview a workspace file with line numbers',
+    usage: '<path>',
+    tags: ['workspace'],
+    run(args, ctx) {
+      const target = args.trim();
+      if (!target) return ctx.notice('Usage: /preview <path>', 'yellow');
+      try {
+        const abs = path.resolve(ctx.workspace, target);
+        const body = fs.readFileSync(abs, 'utf8');
+        const lines = body.split('\n').slice(0, 50);
+        const numbered = lines.map((l, i) =>
+          `${String(i + 1).padStart(4)}  ${l}`
+        );
+        ctx.notice([`— ${target} (first ${lines.length} lines) —`, ...numbered]);
+      } catch (err) {
+        ctx.notice(`/preview failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'workspace-history',
+    description: 'List workspaces you have CLI session history in',
+    tags: ['workspace'],
+    run(_a, ctx) {
+      const sidecar = path.join(os.homedir(), '.vellum', 'cli', 'last-session.json');
+      try {
+        const raw = fs.readFileSync(sidecar, 'utf8');
+        const parsed = JSON.parse(raw) as Record<string, string>;
+        const entries = Object.entries(parsed);
+        if (entries.length === 0) return ctx.notice('(no workspaces recorded yet)');
+        ctx.notice(
+          entries.slice(0, 20).map(([ws, chatId]) => `  ${chatId.slice(0, 8)}  ${ws}`)
+        );
+      } catch {
+        ctx.notice('(no workspaces recorded yet)');
+      }
+    },
+  },
+  {
     id: 'diff-file',
     description: 'Show the diff of a single file (relative to HEAD)',
     usage: '<file>',
