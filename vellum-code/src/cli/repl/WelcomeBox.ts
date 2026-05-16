@@ -14,6 +14,8 @@ interface WelcomeBoxProps {
   whatsNew?: string[] | undefined;
   /** Optional one-liner about loaded MCP servers / plugins. */
   subsystems?: string | undefined;
+  /** Active chat session id (short prefix when present). */
+  chatId?: string | undefined;
 }
 
 const TIPS = [
@@ -84,7 +86,14 @@ export function WelcomeBox(props: WelcomeBoxProps): ReactElement {
           { color: 'gray' },
           h(Text, { dimColor: true }, 'cwd   '),
           shortenPath(props.workspace)
-        )
+        ),
+        props.chatId &&
+          h(
+            Text,
+            { color: 'gray' },
+            h(Text, { dimColor: true }, 'chat  '),
+            props.chatId.slice(0, 8)
+          )
       )
     )
   );

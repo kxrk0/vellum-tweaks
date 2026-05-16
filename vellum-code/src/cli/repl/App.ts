@@ -498,6 +498,7 @@ export function App(props: AppProps): ReactElement {
         org: props.org,
         whatsNew: props.whatsNew,
         subsystems: props.subsystems,
+        chatId: bridge?.chatId ?? undefined,
       });
     }
     if (it.kind === 'user') {
