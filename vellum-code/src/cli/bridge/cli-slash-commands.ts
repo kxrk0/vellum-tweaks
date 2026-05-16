@@ -248,7 +248,7 @@ export const cliSlashCommands: CliSlash[] = [
   },
   {
     id: 'agent-run',
-    description: 'Dispatch a single-shot subagent — fire-and-forget',
+    description: 'Dispatch a single-shot subagent — returns when the child finishes',
     usage: '<agent-type> <prompt>',
     tags: ['plugins'],
     async run(args, ctx) {
@@ -259,14 +259,83 @@ export const cliSlashCommands: CliSlash[] = [
         return ctx.notice('Usage: /agent-run <type> <prompt>', 'yellow');
       }
       ctx.notice(`dispatching '${type}' subagent…`, 'gray');
-      // Hard-cast — bridge doesn't expose dispatch yet, so we use the
-      // sub-agent manager indirectly via the agent's `new_task` tool path.
-      // For Phase 9 we expose `dispatchSubagent` on bridge.
-      ctx.notice(
-        '(direct subagent dispatch not yet bridged — switch to multitask mode + invoke `new_task` from the agent)',
-        'yellow'
-      );
-      void prompt;
+      try {
+        const result = await ctx.bridge.dispatchSubagent(type, prompt);
+        const lines = result.split('\n').slice(0, 80);
+        ctx.notice([`subagent '${type}' result:`, ...lines]);
+      } catch (err) {
+        ctx.notice(`/agent-run failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'retry',
+    description: 'Alias for /replay — re-run last user message',
+    tags: ['core'],
+    async run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const last = ctx.bridge.lastUserText();
+      if (!last) return ctx.notice('(no previous user turn to retry)', 'yellow');
+      try {
+        await ctx.bridge.submit(last);
+      } catch (err) {
+        ctx.notice(`/retry failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'archive',
+    description: 'Archive a chat session (defaults to the active one)',
+    usage: '[id-prefix]',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const ok = ctx.bridge.archiveChat(args.trim() || undefined);
+      ctx.notice(ok ? 'chat archived (hidden from /recents)' : '(archive failed — no match or persistence unavailable)', ok ? 'yellow' : 'red');
+    },
+  },
+  {
+    id: 'workspace-info',
+    description: 'Combined snapshot: cwd / DNA / git status / recent commits',
+    tags: ['workspace'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const dna = ctx.bridge.getDna() as Record<string, unknown> | null;
+      const lines = [
+        `cwd       ${ctx.workspace}`,
+        dna ? `dna       ${JSON.stringify(dna).slice(0, 140)}` : 'dna       (scan pending)',
+        '',
+        '— git status —',
+        runGit('status --short --branch', ctx.workspace).split('\n').slice(0, 12).join('\n'),
+        '',
+        '— last 5 commits —',
+        runGit('log --oneline -n 5', ctx.workspace),
+      ];
+      ctx.notice(lines);
+    },
+  },
+  {
+    id: 'shortcut-help',
+    description: 'Print non-slash keyboard shortcuts for the REPL',
+    tags: ['core'],
+    run(_a, ctx) {
+      ctx.notice([
+        'Keyboard shortcuts:',
+        '',
+        '  Enter           submit the prompt',
+        '  ↑/↓             scroll prompt history (or dropdown when open)',
+        '  /               open slash autocomplete dropdown',
+        '  @               open file-mention dropdown',
+        '  Tab             insert highlighted dropdown entry',
+        '  Esc             dismiss open dropdown / dialog',
+        '  Ctrl+C          abort current turn; double-tap to exit when idle',
+        '',
+        'Inside DiffPrompt:',
+        '  a / Enter       apply',
+        '  s               skip (reject)',
+        '  e               open $EDITOR to tweak then apply',
+        '  A / R           bulk apply / reject (when queue ≥ 3)',
+      ]);
     },
   },
   {

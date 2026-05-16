@@ -139,6 +139,12 @@ export interface AgentBridge {
   // Tool registry ---------------------------------------------------
   listTools(): Array<{ name: string; description: string; capability: string }>;
 
+  // Subagent dispatch -----------------------------------------------
+  dispatchSubagent(type: string, prompt: string, model?: string): Promise<string>;
+
+  // Archive ---------------------------------------------------------
+  archiveChat(idPrefix?: string): boolean;
+
   // Snapshots -------------------------------------------------------
   captureSnapshot(): Promise<string | null>;
   listSnapshots(): Array<{ id: string; turnIndex: number; ts: number; size: number }>;
@@ -660,6 +666,25 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       if (!subagentManager) return;
       if (id) subagentManager.abort(id);
       else subagentManager.abortAll();
+    },
+    dispatchSubagent: async (type, prompt, modelOverride) => {
+      if (!subagentManager) {
+        throw new Error('Subagent manager unavailable in this bridge.');
+      }
+      return subagentManager.dispatch(type, prompt, modelOverride);
+    },
+    archiveChat: (idPrefix) => {
+      if (!persistence) return false;
+      try {
+        const target = idPrefix
+          ? persistence.listChats(workspaceIdFor(opts.workspace), 100).find((c) => c.id.startsWith(idPrefix))
+          : (chatId ? persistence.getChat(chatId) : null);
+        if (!target) return false;
+        persistence.setArchived(target.id, true);
+        return true;
+      } catch {
+        return false;
+      }
     },
 
     jumpToSession: (idPrefix) => {
