@@ -108,6 +108,7 @@ function readClipboard(): string | null {
   }
 }
 
+const SESSION_START_MS = Date.now();
 const STARS_PATH = path.join(os.homedir(), '.vellum', 'cli', 'stars.json');
 interface StarEntry { ts: number; chatId: string | null; turnText: string; note?: string; }
 function readStars(): StarEntry[] {
@@ -285,6 +286,23 @@ export const cliSlashCommands: CliSlash[] = [
         trimmed.slice(0, 800),
         '```',
       ]);
+    },
+  },
+  {
+    id: 'uptime',
+    description: 'How long this REPL session has been running',
+    tags: ['system'],
+    run(_a, ctx) {
+      const elapsed = Date.now() - SESSION_START_MS;
+      const totalSec = Math.floor(elapsed / 1000);
+      const hours = Math.floor(totalSec / 3600);
+      const minutes = Math.floor((totalSec % 3600) / 60);
+      const seconds = totalSec % 60;
+      const parts: string[] = [];
+      if (hours) parts.push(`${hours}h`);
+      if (hours || minutes) parts.push(`${minutes}m`);
+      parts.push(`${seconds}s`);
+      ctx.notice(`session uptime: ${parts.join(' ')}`);
     },
   },
   {
