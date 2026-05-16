@@ -440,6 +440,30 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'file-create',
+    description: 'Create a new file (workspace-relative) and open in $EDITOR',
+    usage: '<path>',
+    tags: ['workspace'],
+    run(args, ctx) {
+      const target = args.trim();
+      if (!target) return ctx.notice('Usage: /file-create <path>', 'yellow');
+      try {
+        const abs = path.resolve(ctx.workspace, target);
+        // Don't blow over an existing file.
+        if (fs.existsSync(abs)) {
+          return ctx.notice(`(${target} already exists — use /open instead)`, 'yellow');
+        }
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, '', 'utf8');
+        const editor = process.env['EDITOR'] ?? (process.platform === 'win32' ? 'notepad' : 'nano');
+        const r = spawnSync(editor, [abs], { stdio: 'inherit' });
+        ctx.notice(`created ${target}${r.status !== 0 ? ' (editor exited non-zero)' : ''}`, 'white');
+      } catch (err) {
+        ctx.notice(`/file-create failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
     id: 'open',
     description: 'Open a workspace file in $EDITOR',
     usage: '<path>',
