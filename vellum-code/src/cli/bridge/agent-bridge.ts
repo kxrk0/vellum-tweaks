@@ -757,6 +757,12 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         bridge.workspace = absPath;
         memoryStore?.setWorkspace(absPath);
         snapshotStore?.setWorkspace(absPath);
+        recipeStore?.setWorkspace(absPath);
+        // Trigger a fresh DNA scan against the new tree. Best-effort —
+        // the scan is async and feeds the system prompt the next turn.
+        void dnaScanner?.scan().catch(() => {});
+        // Re-load any MCP config that lives inside the new workspace.
+        void mcpManager?.loadConfig(absPath).catch(() => {});
         return true;
       } catch {
         return false;

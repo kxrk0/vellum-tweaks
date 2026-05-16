@@ -8,7 +8,7 @@ import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import { PROVIDERS, type ProviderGroup, type ProviderInfo } from '../bridge/provider-catalog';
 import { hasKey } from '../bridge/secret-store';
-import { preferredBorderStyle, preferredCardWidth } from '../themes';
+import { accentColor, preferredBorderStyle, preferredCardWidth } from '../themes';
 import type { ProviderId } from '../types';
 
 interface ProviderDialogProps {
@@ -135,7 +135,7 @@ export function ProviderDialog(props: ProviderDialogProps): ReactElement {
           return h(
             Box,
             { key: `g-${row.group}`, marginTop: i === 0 ? 0 : 1 },
-            h(Text, { color: 'magenta', bold: true }, row.group)
+            h(Text, { color: accentColor(), bold: true }, row.group)
           );
         }
         const p = row.provider!;

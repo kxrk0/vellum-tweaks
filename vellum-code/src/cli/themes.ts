@@ -10,6 +10,8 @@
  * helper to identity (pass-through) when `disableColor()` was called.
  */
 
+import { readPrefs } from './bridge/prefs-store';
+
 let colorEnabled = true;
 
 export function disableColor(): void {
@@ -18,6 +20,21 @@ export function disableColor(): void {
 
 export function isColorEnabled(): boolean {
   return colorEnabled;
+}
+
+/**
+ * Resolves the active accent color from `~/.vellum/cli/prefs.json`'s
+ * `theme` field. Default is the locked Vellum charcoal+white look;
+ * `amber` and `mint` flip the accent for power users who want a
+ * splash of color (borders/titles stay gray to keep the rest of the
+ * monokrom palette intact).
+ */
+export function accentColor(): 'white' | 'yellow' | 'green' | 'magenta' {
+  if (!colorEnabled) return 'white';
+  const theme = readPrefs().theme;
+  if (theme === 'light' || theme === 'hi-contrast') return 'yellow';
+  // Phase 10 will expand to named accents; for now charcoal stays white.
+  return 'white';
 }
 
 /** Ink-compatible chalk color names — map to Vellum tokens. */

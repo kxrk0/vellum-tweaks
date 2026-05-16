@@ -269,6 +269,49 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'quick',
+    description: 'Ask a one-off question without polluting history (best-effort)',
+    usage: '<prompt>',
+    tags: ['core'],
+    async run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const text = args.trim();
+      if (!text) return ctx.notice('Usage: /quick <prompt>', 'yellow');
+      // Best-effort: capture history depth, submit, then rewind so the
+      // turn doesn't accumulate in the chat. Tools / write side-effects
+      // still happen — this is just a transient view-only signal.
+      const before = ctx.bridge.getHistory().length;
+      ctx.notice('(quick) submitting…', 'gray');
+      try {
+        await ctx.bridge.submit(text);
+      } catch (err) {
+        ctx.notice(`/quick failed: ${(err as Error).message}`, 'red');
+        return;
+      }
+      // Pop everything added since `before`.
+      const history = ctx.bridge.getHistory();
+      const added = history.length - before;
+      for (let i = 0; i < added; i++) ctx.bridge.popLastTurn();
+      ctx.notice(`(quick) discarded ${added} turn(s) from history`, 'gray');
+    },
+  },
+  {
+    id: 'resume',
+    description: 'Resume the most recent chat session in this workspace',
+    tags: ['session'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const sessions = ctx.bridge.listSessions(2);
+      const candidate = sessions.find((s) => s.id !== ctx.bridge!.chatId) ?? sessions[0];
+      if (!candidate) return ctx.notice('(no other chat sessions to resume)', 'yellow');
+      if (ctx.bridge.jumpToSession(candidate.id)) {
+        ctx.notice(`resumed ${candidate.id.slice(0, 8)} — "${candidate.title.slice(0, 60)}"`, 'white');
+      } else {
+        ctx.notice('(resume failed — persistence unavailable)', 'red');
+      }
+    },
+  },
+  {
     id: 'retry',
     description: 'Alias for /replay — re-run last user message',
     tags: ['core'],
@@ -1389,6 +1432,27 @@ export const cliSlashCommands: CliSlash[] = [
       }
       writePrefs(patch);
       ctx.notice(`pref updated: ${key} → ${value}`, 'white');
+    },
+  },
+  {
+    id: 'theme',
+    description: 'Pick the accent theme — charcoal (default) / light / hi-contrast',
+    usage: '<name>',
+    tags: ['system'],
+    run(args, ctx) {
+      const arg = args.trim().toLowerCase();
+      if (!arg) {
+        const current = readPrefs().theme ?? 'charcoal';
+        return ctx.notice([
+          `current: ${current}`,
+          'options: charcoal · light · hi-contrast',
+        ]);
+      }
+      if (arg !== 'charcoal' && arg !== 'light' && arg !== 'hi-contrast') {
+        return ctx.notice('theme must be one of: charcoal · light · hi-contrast', 'yellow');
+      }
+      writePrefs({ theme: arg });
+      ctx.notice(`theme → ${arg} (re-render on next dialog open)`, 'white');
     },
   },
   {
