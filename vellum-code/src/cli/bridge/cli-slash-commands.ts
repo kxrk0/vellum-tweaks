@@ -304,6 +304,49 @@ export const cliSlashCommands: CliSlash[] = [
       else ctx.notice('(persistence unavailable — title not saved)', 'yellow');
     },
   },
+  {
+    id: 'jump',
+    description: 'Switch to a saved chat session by id-prefix',
+    usage: '<id-prefix>',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const partial = args.trim();
+      if (!partial) return ctx.notice('Usage: /jump <id-prefix>', 'yellow');
+      if (ctx.bridge.jumpToSession(partial)) {
+        ctx.notice(`jumped to ${ctx.bridge.chatId?.slice(0, 8)}`, 'white');
+      } else {
+        ctx.notice(`no session matches "${partial}"`, 'yellow');
+      }
+    },
+  },
+  {
+    id: 'clone-chat',
+    description: 'Duplicate the current chat as a new session',
+    tags: ['session'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const newId = ctx.bridge.cloneChat();
+      if (newId) ctx.notice(`cloned → ${newId.slice(0, 8)}  (still on original)`, 'white');
+      else ctx.notice('(persistence unavailable — clone skipped)', 'yellow');
+    },
+  },
+  {
+    id: 'workspace',
+    description: 'Switch the workspace root (absolute path)',
+    usage: '<path>',
+    tags: ['workspace'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const target = args.trim();
+      if (!target) return ctx.notice(`current: ${ctx.workspace}`);
+      if (ctx.bridge.setWorkspaceRoot(target)) {
+        ctx.notice(`workspace → ${target}`, 'white');
+      } else {
+        ctx.notice(`invalid path: ${target}`, 'red');
+      }
+    },
+  },
 
   // ────────────────────────── Workspace ────────────────────────
   {

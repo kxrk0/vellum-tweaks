@@ -103,6 +103,12 @@ export interface AgentBridge {
   }>;
   /** Abort a single subagent by id; abort-all when id is omitted. */
   abortSubagent(id?: string): void;
+  /** Switch the active chat to a saved session by id-prefix. */
+  jumpToSession(idPrefix: string): boolean;
+  /** Duplicate the current chat as a fresh session (returns new id, or null). */
+  cloneChat(): string | null;
+  /** Switch the workspace root mid-session (validates the path exists). */
+  setWorkspaceRoot(absPath: string): boolean;
 
   // Runtime switching ----------------------------------------------
   setProvider(id: ProviderId): Promise<void>;
@@ -425,6 +431,80 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       if (!subagentManager) return;
       if (id) subagentManager.abort(id);
       else subagentManager.abortAll();
+    },
+
+    jumpToSession: (idPrefix) => {
+      if (!persistence) return false;
+      const workspaceId = workspaceIdFor(opts.workspace);
+      const candidates = persistence.listChats(workspaceId, 100);
+      const match = candidates.find((c) => c.id.startsWith(idPrefix));
+      if (!match) return false;
+      agent.reset();
+      chatId = match.id;
+      bridge.chatId = chatId;
+      // Re-hydrate history from the new chat row.
+      try {
+        const messages = persistence.loadHistory(chatId);
+        if (typeof agent.replaceHistory === 'function') {
+          agent.replaceHistory(messages);
+        }
+      } catch {
+        /* leave history empty */
+      }
+      agent.updateDeps({ currentChatId: chatId });
+      // Restore provider/model/mode metadata stored on the target chat
+      // so /context reflects the saved state, not the launch-time defaults.
+      if (match.provider) {
+        providerId = match.provider as ProviderId;
+        bridge.provider = providerId;
+      }
+      if (match.model) {
+        model = match.model;
+        bridge.model = model;
+      }
+      if (match.mode) {
+        modeId = match.mode as ModeId;
+        bridge.modeId = modeId;
+      }
+      notifyConfig();
+      return true;
+    },
+
+    cloneChat: () => {
+      if (!persistence || !chatId) return null;
+      const workspaceId = workspaceIdFor(opts.workspace);
+      try {
+        const src = persistence.getChat(chatId);
+        const newId = persistence.createChat(
+          workspaceId,
+          src ? `${src.title} (clone)` : 'CLI session (clone)'
+        ).id;
+        persistence.updateChat(newId, {
+          provider: providerId,
+          model,
+          mode: modeId,
+        });
+        // Copy history rows. The store has no bulk-copy API so we
+        // iterate and re-append per role.
+        const history = persistence.loadHistory(chatId);
+        for (const msg of history) {
+          const role = msg.role === 'user' || msg.role === 'assistant' ? msg.role : 'assistant';
+          persistence.appendMessage(newId, role, msg.content);
+        }
+        return newId;
+      } catch {
+        return null;
+      }
+    },
+
+    setWorkspaceRoot: (absPath) => {
+      try {
+        workspace.setRoot(absPath);
+        bridge.workspace = absPath;
+        return true;
+      } catch {
+        return false;
+      }
     },
 
     reset: async () => {
