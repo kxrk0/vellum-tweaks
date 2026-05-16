@@ -27,6 +27,10 @@ export interface SlashContext {
   setThinkingExpanded?(expanded: boolean): void;
   /** Re-open the setup wizard (no bridge required). */
   openSetup?(): void;
+  /** Open the modal provider picker (OpenCode-style). */
+  openProviderPicker?(): void;
+  /** Open the model picker for the active provider. */
+  openModelPicker?(): void;
 }
 
 export interface CliSlash {
@@ -158,18 +162,25 @@ export const cliSlashCommands: CliSlash[] = [
   // ────────────────────────── Mode / Provider / Model ──────────
   {
     id: 'provider',
-    description: 'Show current provider, or switch with an argument',
+    description: 'Open the provider picker, or switch with an explicit id arg',
     usage: '[id]',
     tags: ['mode'],
     async run(args, ctx) {
-      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
       const next = args.trim();
       if (!next) {
+        // OpenCode-style modal picker. Works pre-bridge too — the
+        // dialog kicks the setup wizard if a key isn't on file yet.
+        if (ctx.openProviderPicker) {
+          ctx.openProviderPicker();
+          return;
+        }
+        if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
         return ctx.notice([
           `current: ${ctx.bridge.provider}`,
           `valid:   ${PROVIDER_IDS.join(' · ')}`,
         ]);
       }
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
       try {
         await ctx.bridge.setProvider(next as ProviderId);
         ctx.notice(`provider → ${ctx.bridge.provider}`, 'white');
@@ -180,15 +191,20 @@ export const cliSlashCommands: CliSlash[] = [
   },
   {
     id: 'model',
-    description: 'Show current model, or switch with an argument',
+    description: 'Open the model picker, or switch with an explicit id arg',
     usage: '[id]',
     tags: ['mode'],
     run(args, ctx) {
-      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
       const next = args.trim();
       if (!next) {
+        if (ctx.openModelPicker) {
+          ctx.openModelPicker();
+          return;
+        }
+        if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
         return ctx.notice(`${ctx.bridge.provider} · ${ctx.bridge.model}`);
       }
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
       try {
         ctx.bridge.setModel(next);
         ctx.notice(`model → ${ctx.bridge.model}`, 'white');

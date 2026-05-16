@@ -16,6 +16,8 @@ type WizardStep = 'provider' | 'apikey' | 'model';
 interface SetupWizardProps {
   onComplete(cfg: { provider: ProviderId; apiKey: string; model: string }): void;
   onCancel?: () => void;
+  /** Optional pre-seeded provider — jumps straight to API-key step. */
+  initialProvider?: ProviderId | undefined;
 }
 
 /**
@@ -34,10 +36,13 @@ interface SetupWizardProps {
  * resulting (provider, model, key) tuple.
  */
 export function SetupWizard(props: SetupWizardProps): ReactElement {
-  const [step, setStep] = useState<WizardStep>('provider');
-  const [providerIdx, setProviderIdx] = useState(0);
-  const [providerId, setProviderId] = useState<ProviderId | null>(null);
-  const [apiKey, setApiKey] = useState('');
+  const initial = props.initialProvider
+    ? PROVIDERS.findIndex((p) => p.id === props.initialProvider)
+    : -1;
+  const [step, setStep] = useState<WizardStep>(props.initialProvider ? 'apikey' : 'provider');
+  const [providerIdx, setProviderIdx] = useState(initial >= 0 ? initial : 0);
+  const [providerId, setProviderId] = useState<ProviderId | null>(props.initialProvider ?? null);
+  const [apiKey, setApiKey] = useState(props.initialProvider ? readSecret(props.initialProvider) : '');
   const [modelIdx, setModelIdx] = useState(0);
   const [modelCustom, setModelCustom] = useState('');
   const [customMode, setCustomMode] = useState(false);

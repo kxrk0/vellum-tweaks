@@ -15,12 +15,15 @@ import { ToolCard } from './ToolCard';
 import { ThinkingBlock } from './ThinkingBlock';
 import { DiffPrompt } from './DiffPrompt';
 import { SetupWizard } from './SetupWizard';
+import { ProviderDialog } from './ProviderDialog';
+import { ModelDialog } from './ModelDialog';
 import type { AgentEvent } from '../../main/agent/agent';
 import type { AgentBridge } from '../bridge/agent-bridge';
 import type { DiffRequest } from '../bridge/diff-handler';
 import { createSlashDispatcher } from '../bridge/slash-dispatcher';
 import type { SlashContext } from '../bridge/cli-slash-commands';
 import { expandMentions } from '../bridge/mention-expander';
+import { hasKey } from '../bridge/secret-store';
 import type { ChatOptions, ProviderId } from '../types';
 
 export interface AppProps {
@@ -102,8 +105,13 @@ export function App(props: AppProps): ReactElement {
   // the user picks a provider + key + model.
   const [bridge, setBridge] = useState<AgentBridge | undefined>(props.bridge);
   const [showWizard, setShowWizard] = useState<boolean>(!props.bridge && Boolean(props.bridgeFactory));
+  const [wizardInitialProvider, setWizardInitialProvider] = useState<ProviderId | undefined>(undefined);
   const [wizardBuilding, setWizardBuilding] = useState(false);
   const [wizardError, setWizardError] = useState<string | null>(null);
+  // OpenCode-style modal pickers. Mutually exclusive with wizard /
+  // diff prompt / regular prompt — only one input surface at a time.
+  const [providerPickerOpen, setProviderPickerOpen] = useState(false);
+  const [modelPickerProvider, setModelPickerProvider] = useState<ProviderId | null>(null);
   // Bumped whenever bridge.onConfigChange fires so the Hint bar
   // re-reads provider/model/mode after a /provider, /model, /mode
   // (or /ask / /yolo) slash.
@@ -259,6 +267,47 @@ export function App(props: AppProps): ReactElement {
 
   const slashDispatcher = useMemo(() => createSlashDispatcher(), []);
 
+  function handleProviderPicked(id: ProviderId): void {
+    setProviderPickerOpen(false);
+    if (id === 'ollama' || hasKey(id)) {
+      // Key on file (or local — no key needed). If a bridge already
+      // exists, swap providers in place; else fall straight to model
+      // picker so wizard's apikey step is skipped.
+      if (bridge) {
+        bridge.setProvider(id).catch((err: Error) =>
+          pushNotice(`/provider failed: ${err.message}`, 'red')
+        );
+      }
+      setModelPickerProvider(id);
+    } else {
+      // No key — open the wizard pre-seeded at this provider.
+      setWizardError(null);
+      setWizardInitialProvider(id);
+      setShowWizard(true);
+    }
+  }
+
+  function handleModelPicked(model: string): void {
+    const provider = modelPickerProvider;
+    setModelPickerProvider(null);
+    if (!provider) return;
+    if (bridge) {
+      try {
+        if (bridge.provider !== provider) {
+          // Async, but we don't need to await for UI.
+          void bridge.setProvider(provider);
+        }
+        bridge.setModel(model);
+        pushNotice(`switched to ${provider} · ${model}`, 'white');
+      } catch (err) {
+        pushNotice(`/model failed: ${(err as Error).message}`, 'red');
+      }
+    } else if (props.bridgeFactory) {
+      // No bridge yet — build it now.
+      void handleWizardComplete({ provider, apiKey: '', model });
+    }
+  }
+
   async function handleWizardComplete(cfg: {
     provider: ProviderId;
     apiKey: string;
@@ -318,7 +367,14 @@ export function App(props: AppProps): ReactElement {
         setThinkingExpanded: (expanded) => setThinkingExpanded(expanded),
         openSetup: () => {
           setWizardError(null);
+          setWizardInitialProvider(undefined);
           setShowWizard(true);
+        },
+        openProviderPicker: () => {
+          setProviderPickerOpen(true);
+        },
+        openModelPicker: () => {
+          if (bridge) setModelPickerProvider(bridge.provider);
         },
       };
       // Echo the slash in the timeline so scrollback shows what was typed.
@@ -464,16 +520,37 @@ export function App(props: AppProps): ReactElement {
   // while DiffPrompt is open).
   const showDiffPrompt = activeDiff !== null && bridge !== undefined;
 
+  // Modal precedence: provider picker > model picker > wizard > diff > prompt.
+  // Ink only allows one `useInput` consumer per render, so we hide
+  // everything below the active modal.
+  const showProviderPicker = providerPickerOpen && !showWizard;
+  const showModelPicker = modelPickerProvider !== null && !showWizard && !showProviderPicker;
+
   return h(
     Fragment,
     null,
     h(Static, { items: staticItems, children: renderStaticItem }),
     liveBlocks.length > 0 && h(Box, { flexDirection: 'column' }, ...liveBlocks),
+    // Provider picker — OpenCode-style overlay.
+    showProviderPicker &&
+      h(ProviderDialog, {
+        active: bridge?.provider,
+        onSelect: handleProviderPicked,
+        onCancel: () => setProviderPickerOpen(false),
+      }),
+    showModelPicker &&
+      h(ModelDialog, {
+        provider: modelPickerProvider!,
+        active: bridge?.model,
+        onSelect: handleModelPicked,
+        onCancel: () => setModelPickerProvider(null),
+      }),
     // Setup wizard precedes diff + prompt when it's open.
     showWizard &&
       h(SetupWizard, {
         onComplete: handleWizardComplete,
         onCancel: () => setShowWizard(false),
+        initialProvider: wizardInitialProvider,
       }),
     showWizard && wizardBuilding &&
       h(
@@ -487,13 +564,13 @@ export function App(props: AppProps): ReactElement {
         { paddingX: 1 },
         h(Text, { color: 'red' }, `setup error: ${wizardError}`)
       ),
-    !showWizard && showDiffPrompt &&
+    !showWizard && !showProviderPicker && !showModelPicker && showDiffPrompt &&
       h(DiffPrompt, {
         request: activeDiff!,
         pendingCount: diffPendingCount,
         handler: bridge!.diff,
       }),
-    !showWizard && !showDiffPrompt &&
+    !showWizard && !showProviderPicker && !showModelPicker && !showDiffPrompt &&
       h(
         Box,
         { marginTop: 1, flexDirection: 'column' },
