@@ -23,6 +23,8 @@ export interface SlashContext {
   /** Push lines into the timeline. `color` defaults to gray. */
   notice(lines: string[] | string, color?: string): void;
   heading(text: string): void;
+  /** App-state toggle — expand or collapse thinking blocks inline. */
+  setThinkingExpanded?(expanded: boolean): void;
 }
 
 export interface CliSlash {
@@ -885,6 +887,24 @@ export const cliSlashCommands: CliSlash[] = [
   },
 
   // ────────────────────────── Skills ──────────────────────────
+  {
+    id: 'thinking',
+    description: 'Toggle thinking-block display: /thinking on | off',
+    usage: '<on|off>',
+    tags: ['core'],
+    run(args, ctx) {
+      const arg = args.trim().toLowerCase();
+      if (arg !== 'on' && arg !== 'off') {
+        return ctx.notice('Usage: /thinking on | off', 'yellow');
+      }
+      const setter = ctx.setThinkingExpanded;
+      if (!setter) {
+        return ctx.notice('(thinking toggle unavailable in this surface)', 'yellow');
+      }
+      setter(arg === 'on');
+      ctx.notice(`thinking blocks → ${arg}`, 'white');
+    },
+  },
   {
     id: 'skills',
     description: 'List available skills (global + workspace + plugin-supplied)',

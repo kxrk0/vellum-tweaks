@@ -93,6 +93,7 @@ export function App(props: AppProps): ReactElement {
   const [activeDiff, setActiveDiff] = useState<DiffRequest | null>(null);
   const [diffPendingCount, setDiffPendingCount] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
+  const [thinkingExpanded, setThinkingExpanded] = useState(false);
   // Bumped whenever bridge.onConfigChange fires so the Hint bar
   // re-reads provider/model/mode after a /provider, /model, /mode
   // (or /ask / /yolo) slash.
@@ -278,6 +279,7 @@ export function App(props: AppProps): ReactElement {
         },
         notice: pushNotice,
         heading: (txt: string) => pushNotice([txt], 'white'),
+        setThinkingExpanded: (expanded) => setThinkingExpanded(expanded),
       };
       // Echo the slash in the timeline so scrollback shows what was typed.
       setStaticItems((items) => [
@@ -363,7 +365,7 @@ export function App(props: AppProps): ReactElement {
       );
     }
     if (it.kind === 'thinking') {
-      return h(ThinkingBlock, { key: it.id, text: it.text, expanded: false });
+      return h(ThinkingBlock, { key: it.id, text: it.text, expanded: thinkingExpanded });
     }
     if (it.kind === 'tool') {
       return h(ToolCard, {
@@ -392,7 +394,7 @@ export function App(props: AppProps): ReactElement {
   if (busy) {
     if (live.thinking) {
       liveBlocks.push(
-        h(ThinkingBlock, { key: 'live-thinking', text: live.thinking, expanded: false })
+        h(ThinkingBlock, { key: 'live-thinking', text: live.thinking, expanded: thinkingExpanded })
       );
     }
     if (live.assistant) {
