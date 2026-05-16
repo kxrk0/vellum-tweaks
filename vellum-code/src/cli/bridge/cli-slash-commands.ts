@@ -1462,6 +1462,43 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
   {
+    id: 'grep',
+    description: 'Search workspace for a string (git grep > ripgrep > grep -r)',
+    usage: '<pattern> [glob]',
+    tags: ['workspace'],
+    run(args, ctx) {
+      const trimmed = args.trim();
+      if (!trimmed) return ctx.notice('Usage: /grep <pattern> [glob]', 'yellow');
+      const [pattern, ...rest] = trimmed.split(/\s+/);
+      const glob = rest.join(' ');
+      // Prefer `git grep` because it respects .gitignore; fall back
+      // to `rg` or `grep -r`.
+      const candidates = [
+        `git grep -n -F ${JSON.stringify(pattern)}${glob ? ' -- ' + JSON.stringify(glob) : ''}`,
+        `rg -n -F --max-count 20 ${JSON.stringify(pattern)}${glob ? ' -g ' + JSON.stringify(glob) : ''}`,
+        `grep -rn -F ${JSON.stringify(pattern)} .${glob ? ` --include=${JSON.stringify(glob)}` : ''}`,
+      ];
+      for (const cmd of candidates) {
+        try {
+          const out = execSync(cmd, {
+            cwd: ctx.workspace,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            encoding: 'utf8',
+            timeout: 15_000,
+          }).trim();
+          if (out) {
+            const lines = out.split('\n').slice(0, 50);
+            return ctx.notice([`(${cmd.split(' ')[0]}) ${lines.length} hits:`, ...lines]);
+          }
+          return ctx.notice(`(no matches for "${pattern}")`);
+        } catch {
+          // Try the next candidate.
+        }
+      }
+      ctx.notice('(no grep-capable tool found)', 'red');
+    },
+  },
+  {
     id: 'preview',
     description: 'Preview a workspace file with line numbers',
     usage: '<path>',
