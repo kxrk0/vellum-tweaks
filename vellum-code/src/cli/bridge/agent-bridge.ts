@@ -110,6 +110,11 @@ export interface AgentBridge {
   /** Switch the workspace root mid-session (validates the path exists). */
   setWorkspaceRoot(absPath: string): boolean;
 
+  // Memory store -----------------------------------------------------
+  listMemory(): Promise<Array<{ id: string; name: string; description: string; type: string; updatedAt: number }>>;
+  saveMemory(body: string, opts?: { name?: string; type?: string }): Promise<string>;
+  forgetMemory(idPrefix: string): Promise<string | null>;
+
   // Runtime switching ----------------------------------------------
   setProvider(id: ProviderId): Promise<void>;
   setModel(id: string): void;
@@ -258,6 +263,25 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     webContents: { send: () => {} },
   } as unknown;
 
+  // Memory store — `/save-memory`, `/list-memory`, `/forget` slashes
+  // plus a feed for the agent's system-prompt memory section. Lives at
+  // `~/.vellum/cli/projects/<workspace-hash>/memory/<id>.md`.
+  type MemoryStoreLike = {
+    setWorkspace(root: string | null): void;
+    list(): Promise<{ entries: Array<{ id: string; name: string; description: string; type: string; updatedAt: number }> }>;
+    save(input: { id: string; name: string; description: string; type: string; pinned: boolean; body: string }): Promise<{ id: string }>;
+    delete(id: string): Promise<void>;
+  };
+  let memoryStore: MemoryStoreLike | null = null;
+  try {
+    const memMod = await import(urlForSrc('memory/store.ts'));
+    const MemoryStoreClass = memMod.MemoryStore as new (mainWindow: unknown) => MemoryStoreLike;
+    memoryStore = new MemoryStoreClass(stubWindow);
+    memoryStore.setWorkspace(opts.workspace);
+  } catch {
+    memoryStore = null;
+  }
+
   // LLM audit log — records metadata of every outbound request so
   // /spark and /profile have data to chart.
   let auditLog: { record: (r: unknown) => Promise<unknown>; list: (opts?: unknown) => Promise<unknown[]> } | null = null;
@@ -282,6 +306,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     chatPersistence: persistence ?? undefined,
     currentChatId: chatId ?? undefined,
     auditLog: auditLog ?? undefined,
+    memory: memoryStore ?? undefined,
   };
 
   type AgentLike = {
@@ -513,9 +538,50 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       try {
         workspace.setRoot(absPath);
         bridge.workspace = absPath;
+        memoryStore?.setWorkspace(absPath);
         return true;
       } catch {
         return false;
+      }
+    },
+
+    listMemory: async () => {
+      if (!memoryStore) return [];
+      try {
+        const idx = await memoryStore.list();
+        return idx.entries;
+      } catch {
+        return [];
+      }
+    },
+
+    saveMemory: async (body, memOpts) => {
+      if (!memoryStore) throw new Error('Memory store unavailable.');
+      const id =
+        memOpts?.name?.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 32).toLowerCase() ||
+        `mem-${Date.now()}`;
+      const summary = body.replace(/\s+/g, ' ').slice(0, 80);
+      await memoryStore.save({
+        id,
+        name: memOpts?.name ?? id,
+        description: summary,
+        type: memOpts?.type ?? 'project',
+        pinned: false,
+        body,
+      });
+      return id;
+    },
+
+    forgetMemory: async (idPrefix) => {
+      if (!memoryStore) return null;
+      try {
+        const idx = await memoryStore.list();
+        const match = idx.entries.find((e) => e.id.startsWith(idPrefix));
+        if (!match) return null;
+        await memoryStore.delete(match.id);
+        return match.id;
+      } catch {
+        return null;
       }
     },
 

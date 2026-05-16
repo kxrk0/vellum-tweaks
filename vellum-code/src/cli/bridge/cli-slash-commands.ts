@@ -692,6 +692,52 @@ export const cliSlashCommands: CliSlash[] = [
     },
   },
 
+  // ────────────────────────── Memory ──────────────────────────
+  {
+    id: 'save-memory',
+    description: 'Save a memory entry the agent can recall later',
+    usage: '<text>',
+    tags: ['plugins'],
+    async run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const body = args.trim();
+      if (!body) return ctx.notice('Usage: /save-memory <text>', 'yellow');
+      try {
+        const id = await ctx.bridge.saveMemory(body);
+        ctx.notice(`saved as ${id}`, 'white');
+      } catch (err) {
+        ctx.notice(`save-memory failed: ${(err as Error).message}`, 'red');
+      }
+    },
+  },
+  {
+    id: 'list-memory',
+    description: 'List saved memory entries for the active workspace',
+    tags: ['plugins'],
+    async run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const entries = await ctx.bridge.listMemory();
+      if (entries.length === 0) return ctx.notice('(no memory entries)');
+      ctx.notice(
+        entries.map((e) => `  ${e.id}  [${e.type}]  ${e.description}`)
+      );
+    },
+  },
+  {
+    id: 'forget',
+    description: 'Forget a memory entry by id-prefix',
+    usage: '<id-prefix>',
+    tags: ['plugins'],
+    async run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const partial = args.trim();
+      if (!partial) return ctx.notice('Usage: /forget <id-prefix>', 'yellow');
+      const id = await ctx.bridge.forgetMemory(partial);
+      if (id) ctx.notice(`forgot ${id}`, 'yellow');
+      else ctx.notice(`no memory matches "${partial}"`, 'yellow');
+    },
+  },
+
   // ────────────────────────── Plugins ─────────────────────────
   {
     id: 'plugins',
