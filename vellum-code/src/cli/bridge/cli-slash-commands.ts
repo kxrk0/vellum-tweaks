@@ -9,8 +9,9 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 import type { AgentBridge } from './agent-bridge';
 import type { ModeId, ProviderId } from '../types';
 import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics';
@@ -76,6 +77,50 @@ function runNpmScript(script: string, cwd: string, timeoutMs = 120_000): string 
 function tail(s: string, max: number): string {
   if (s.length <= max) return s;
   return '…' + s.slice(-max + 1);
+}
+
+function readClipboard(): string | null {
+  try {
+    if (process.platform === 'win32') {
+      const r = spawnSync('powershell', ['-NoProfile', '-Command', 'Get-Clipboard'], {
+        encoding: 'utf8',
+        timeout: 2000,
+      });
+      return r.status === 0 ? (r.stdout ?? '').trimEnd() : null;
+    }
+    if (process.platform === 'darwin') {
+      const r = spawnSync('pbpaste', [], { encoding: 'utf8', timeout: 2000 });
+      return r.status === 0 ? r.stdout : null;
+    }
+    // POSIX — try xclip / xsel
+    for (const cmd of [
+      ['xclip', '-selection', 'clipboard', '-o'],
+      ['xsel', '--clipboard', '--output'],
+      ['wl-paste'],
+    ]) {
+      const r = spawnSync(cmd[0]!, cmd.slice(1), { encoding: 'utf8', timeout: 2000 });
+      if (r.status === 0) return r.stdout;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+const STARS_PATH = path.join(os.homedir(), '.vellum', 'cli', 'stars.json');
+interface StarEntry { ts: number; chatId: string | null; turnText: string; note?: string; }
+function readStars(): StarEntry[] {
+  try {
+    const raw = fs.readFileSync(STARS_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+function writeStars(entries: StarEntry[]): void {
+  fs.mkdirSync(path.dirname(STARS_PATH), { recursive: true });
+  fs.writeFileSync(STARS_PATH, JSON.stringify(entries, null, 2), { encoding: 'utf8', mode: 0o600 });
 }
 
 const PROVIDER_IDS: ProviderId[] = [
@@ -938,6 +983,207 @@ export const cliSlashCommands: CliSlash[] = [
         return ctx.notice('(setup wizard not available in this surface)', 'yellow');
       }
       ctx.openSetup();
+    },
+  },
+
+  // ────────────────────────── Extras ──────────────────────────
+  {
+    id: 'clipboard',
+    description: 'Read clipboard, attach contents as a code block in the next message',
+    tags: ['core'],
+    run(_a, ctx) {
+      const text = readClipboard();
+      if (text === null) {
+        return ctx.notice('(clipboard unavailable — install xclip/xsel on Linux)', 'yellow');
+      }
+      const trimmed = text.trim();
+      if (!trimmed) return ctx.notice('(clipboard empty)', 'yellow');
+      ctx.notice([
+        'Clipboard contents (first 800 chars):',
+        '```',
+        trimmed.slice(0, 800),
+        '```',
+      ]);
+    },
+  },
+  {
+    id: 'star',
+    description: 'Bookmark the last assistant turn with an optional note',
+    usage: '[note]',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const history = ctx.bridge.getHistory();
+      // Find the most recent assistant text.
+      let snippet = '';
+      for (let i = history.length - 1; i >= 0; i--) {
+        const m = history[i]!;
+        if (m.role === 'assistant' && Array.isArray(m.content)) {
+          for (const b of m.content) {
+            const block = b as { type: string; text?: string };
+            if (block.type === 'text' && block.text) {
+              snippet = block.text.slice(0, 200);
+              break;
+            }
+          }
+          if (snippet) break;
+        }
+      }
+      if (!snippet) return ctx.notice('(no assistant turn to star yet)', 'yellow');
+      const entry: StarEntry = {
+        ts: Date.now(),
+        chatId: ctx.bridge.chatId ?? null,
+        turnText: snippet,
+        ...(args.trim() ? { note: args.trim() } : {}),
+      };
+      const list = readStars();
+      list.push(entry);
+      writeStars(list);
+      ctx.notice(`starred (${list.length} total)`, 'white');
+    },
+  },
+  {
+    id: 'stars',
+    description: 'List bookmarked turns from ~/.vellum/cli/stars.json',
+    tags: ['session'],
+    run(_a, ctx) {
+      const list = readStars();
+      if (list.length === 0) return ctx.notice('(no stars yet — use /star)');
+      ctx.notice(
+        list
+          .slice(-20)
+          .reverse()
+          .map((s, i) => {
+            const when = new Date(s.ts).toISOString().slice(0, 16).replace('T', ' ');
+            const note = s.note ? ` [${s.note}]` : '';
+            return `  ${i + 1}.${note} ${when}  ${s.turnText.slice(0, 60)}…`;
+          })
+      );
+    },
+  },
+  {
+    id: 'quote',
+    description: 'Quote a previous turn into the next message draft',
+    usage: '<turn-idx | -N>',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const raw = args.trim();
+      if (!raw) return ctx.notice('Usage: /quote <turn-idx | -N>', 'yellow');
+      const history = ctx.bridge.getHistory();
+      const idx = parseInt(raw, 10);
+      const at = idx < 0 ? history.length + idx : idx;
+      const turn = history[at];
+      if (!turn) return ctx.notice(`(no turn at index ${idx})`, 'yellow');
+      const blocks = Array.isArray(turn.content) ? turn.content : [];
+      const text = blocks
+        .filter((b) => (b as { type: string }).type === 'text')
+        .map((b) => (b as { text: string }).text)
+        .join('\n');
+      ctx.notice(['Quote (paste into next message):', ...text.split('\n').map((l) => `> ${l}`)]);
+    },
+  },
+  {
+    id: 'show',
+    description: 'Print the full result of a recent tool call by id-prefix',
+    usage: '<tool-id-prefix>',
+    tags: ['session'],
+    run(args, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const partial = args.trim();
+      if (!partial) return ctx.notice('Usage: /show <tool-id-prefix>', 'yellow');
+      const history = ctx.bridge.getHistory();
+      // Tool results land in user-role messages with tool_result blocks.
+      for (let i = history.length - 1; i >= 0; i--) {
+        const m = history[i]!;
+        const blocks = Array.isArray(m.content) ? m.content : [];
+        for (const b of blocks) {
+          const block = b as { type: string; tool_use_id?: string; content?: unknown };
+          if (block.type === 'tool_result' && typeof block.tool_use_id === 'string' && block.tool_use_id.startsWith(partial)) {
+            const content =
+              typeof block.content === 'string'
+                ? block.content
+                : JSON.stringify(block.content, null, 2);
+            return ctx.notice([
+              `tool ${block.tool_use_id.slice(0, 12)} — full output:`,
+              ...content.split('\n').slice(0, 200),
+            ]);
+          }
+        }
+      }
+      ctx.notice(`no tool call matches "${partial}"`, 'yellow');
+    },
+  },
+  {
+    id: 'tools',
+    description: 'Print every tool exposed to the agent in the current mode',
+    tags: ['system'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      // Bridge does not expose tool listing yet — derive via agent history search
+      // for tool_use names that appeared, plus the active mode hint. Simple
+      // version: print what we know.
+      ctx.notice([
+        `mode: ${ctx.bridge.modeId}`,
+        `provider/model: ${ctx.bridge.provider} · ${ctx.bridge.model}`,
+        '(detailed tool listing — Phase 9; use `list_capabilities` tool from the agent for the full surface)',
+      ]);
+    },
+  },
+  {
+    id: 'recents',
+    description: 'List the 10 most recent chat sessions in this workspace',
+    tags: ['session'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      const sessions = ctx.bridge.listSessions(10);
+      if (sessions.length === 0) return ctx.notice('(no recent chats)');
+      ctx.notice(
+        sessions.map((s) => {
+          const tag = s.id === ctx.bridge!.chatId ? '* ' : '  ';
+          const when = new Date(s.updated).toISOString().slice(0, 16).replace('T', ' ');
+          return `${tag}${s.id.slice(0, 8)}  ${when}  ${s.messageCount}msg  ${s.title}`;
+        })
+      );
+    },
+  },
+  {
+    id: 'audit-export',
+    description: 'Dump the LLM audit log as JSON or CSV',
+    usage: '<json|csv> [path]',
+    tags: ['system'],
+    run(args, ctx) {
+      const [fmt, ...rest] = args.trim().split(/\s+/).filter(Boolean);
+      const outPath = rest.join(' ');
+      if (!fmt || (fmt !== 'json' && fmt !== 'csv')) {
+        return ctx.notice('Usage: /audit-export <json|csv> [path]', 'yellow');
+      }
+      const entries = readAuditEntries();
+      let body = '';
+      if (fmt === 'json') {
+        body = JSON.stringify(entries, null, 2);
+      } else {
+        const headers = ['ts', 'provider', 'model', 'inputTokens', 'outputTokens', 'durationMs', 'status'];
+        body = [
+          headers.join(','),
+          ...entries.map((e) =>
+            headers
+              .map((h) => String((e as unknown as Record<string, unknown>)[h] ?? ''))
+              .map((v) => (/[,"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v))
+              .join(',')
+          ),
+        ].join('\n');
+      }
+      if (outPath) {
+        try {
+          fs.writeFileSync(path.resolve(ctx.workspace, outPath), body, 'utf8');
+          ctx.notice(`wrote ${outPath} (${body.length} bytes)`, 'white');
+        } catch (err) {
+          ctx.notice(`export failed: ${(err as Error).message}`, 'red');
+        }
+      } else {
+        ctx.notice(body.split('\n').slice(0, 40));
+      }
     },
   },
 
