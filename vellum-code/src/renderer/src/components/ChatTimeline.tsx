@@ -7,6 +7,7 @@ import { ConversationStatusBar } from './chat/ConversationStatusBar';
 import { useScope } from '@/stores/scope';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { X as XIcon } from 'lucide-react';
+import { ErrorBoundary } from './error/ErrorBoundary';
 import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
 import { MODES } from '@/lib/types';
@@ -496,18 +497,25 @@ export function ChatTimeline() {
                         </div>
                       </div>
                     )}
-                    {t.kind === 'user' ? (
-                      <UserMessage
-                        turn={t.turn}
-                        turnIndex={userTurnIndexAt[vItem.index] ?? -1}
-                      />
-                    ) : (
-                      <AssistantMessage
-                        turn={t.turn}
-                        turnIndex={vItem.index}
-                        lastUserText={lastUserTextAt[vItem.index] ?? null}
-                      />
-                    )}
+                    {/* Per-turn ErrorBoundary — a single corrupt turn
+                        (bad markdown that crashes ReactMarkdown, a broken
+                        tool call payload, etc.) can't take down the whole
+                        timeline. Fallback is a small red strip so the user
+                        can still scroll past. */}
+                    <ErrorBoundary fallback={MessageCrashFallback}>
+                      {t.kind === 'user' ? (
+                        <UserMessage
+                          turn={t.turn}
+                          turnIndex={userTurnIndexAt[vItem.index] ?? -1}
+                        />
+                      ) : (
+                        <AssistantMessage
+                          turn={t.turn}
+                          turnIndex={vItem.index}
+                          lastUserText={lastUserTextAt[vItem.index] ?? null}
+                        />
+                      )}
+                    </ErrorBoundary>
                   </div>
                 );
               })}
@@ -528,6 +536,34 @@ export function ChatTimeline() {
           ↓ Jump to latest
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * Per-message ErrorBoundary fallback — small red strip with a retry
+ * link. Stays inline so the timeline doesn't jump on crash.
+ */
+function MessageCrashFallback({ error, reset }: { error: Error; reset: () => void }) {
+  return (
+    <div
+      className="rounded border px-3 py-2 text-[11px]"
+      style={{
+        background: 'rgba(238, 0, 0, 0.05)',
+        borderColor: 'rgba(238, 0, 0, 0.3)',
+        color: 'var(--text-secondary)',
+      }}
+    >
+      <div style={{ color: 'var(--danger)' }}>
+        Message failed to render: {error.message.slice(0, 200)}
+      </div>
+      <button
+        type="button"
+        onClick={reset}
+        className="mt-1 underline hover:text-[var(--text-primary)]"
+      >
+        Try again
+      </button>
     </div>
   );
 }
