@@ -58,6 +58,7 @@ import { registerDnaHandlers } from './ipc/dna';
 import { SkillLoader } from './skills/loader';
 import { SkillExecutor } from './skills/executor';
 import { registerSkillHandlers } from './ipc/skills';
+import { registerAgentsHandlers } from './ipc/agents';
 import { TabEngine } from './tab/engine';
 import { registerTabHandlers } from './ipc/tab';
 import { InlineAIEngine } from './inline-ai/engine';
@@ -765,6 +766,9 @@ if (!gotLock) {
       subagentManagerInstance
     );
     registerSkillHandlers(skillLoader, skillExecutor);
+
+    // Custom-agent CRUD handlers — backs the Settings → Agents tab.
+    registerAgentsHandlers(getWindow(), workspace);
 
     // Tab autocomplete engine — Phase 17A.
     await tabEngine.init();

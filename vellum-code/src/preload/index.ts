@@ -758,6 +758,32 @@ export const api = {
   },
 
   /**
+   * Custom agent CRUD — frontmatter+body markdown files under
+   * .vellum/agents/ (project scope) or ~/.vellum/agents/ (user scope).
+   * Build-in agent names are guarded server-side.
+   */
+  agents: {
+    list: (): Promise<import('@shared/types').AgentDef[]> =>
+      ipcRenderer.invoke(IPC.Agents.List),
+    save: (
+      payload: import('@shared/types').AgentSavePayload
+    ): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC.Agents.Save, payload),
+    delete: (name: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC.Agents.Delete, name),
+    onChanged: (
+      cb: (defs: import('@shared/types').AgentDef[]) => void
+    ): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        defs: import('@shared/types').AgentDef[]
+      ): void => cb(defs);
+      ipcRenderer.on(IPC.Agents.Changed, handler);
+      return () => ipcRenderer.off(IPC.Agents.Changed, handler);
+    }
+  },
+
+  /**
    * Tab autocomplete engine — Phase 17A.
    * complete calls the engine with a fill-in-the-middle request;
    * getConfig/setConfig persist user preferences across sessions.
