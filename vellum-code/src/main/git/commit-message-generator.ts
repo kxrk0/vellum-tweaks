@@ -8,9 +8,9 @@ export interface CommitMessageDeps {
   summariser: () => Promise<{ provider: Provider; model: string; apiKey: string } | null>;
 }
 
-const DIFF_HALF = 6 * 1024; // 6 KB each side → 12 KB max
+export const DIFF_HALF = 6 * 1024; // 6 KB each side → 12 KB max
 
-function capDiff(diff: string): string {
+export function capDiff(diff: string): string {
   const bytes = Buffer.byteLength(diff, 'utf8');
   if (bytes <= DIFF_HALF * 2) return diff;
   const buf = Buffer.from(diff, 'utf8');
@@ -19,7 +19,7 @@ function capDiff(diff: string): string {
   return `${head}\n[...truncated middle...]\n${tail}`;
 }
 
-const SYSTEM_PROMPT = `You generate Conventional Commit messages for staged diffs.
+export const SYSTEM_PROMPT = `You generate Conventional Commit messages for staged diffs.
 
 Format STRICTLY:
   <type>(<optional-scope>): <subject>
