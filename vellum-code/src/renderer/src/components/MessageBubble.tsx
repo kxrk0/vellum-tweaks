@@ -34,6 +34,7 @@ import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
 import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
 import { host } from '@/lib/host';
+import { toast } from '@/lib/toast';
 
 const PLAN_READY_MARKER = '[PLAN_READY]';
 
@@ -243,19 +244,13 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
     try {
       const newChatId = await window.api.chat.fork(turnIndex);
       if (!newChatId) {
-        window.dispatchEvent(new CustomEvent('vlm:toast', {
-          detail: { tone: 'error', message: 'Fork failed — no session returned.' }
-        }));
+        toast.error('Fork failed — no session returned.');
         return;
       }
       await openSession(newChatId, loadTurns, setActiveChatId);
-      window.dispatchEvent(new CustomEvent('vlm:toast', {
-        detail: { tone: 'success', message: 'Forked. Now in new session.' }
-      }));
+      toast.success('Forked. Now in new session.');
     } catch {
-      window.dispatchEvent(new CustomEvent('vlm:toast', {
-        detail: { tone: 'error', message: 'Fork failed.' }
-      }));
+      toast.error('Fork failed.');
     } finally {
       setForking(false);
       setForkConfirm(false);
@@ -291,21 +286,13 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
     setRestoring(true);
     try {
       const result = await window.api.snapshots?.restore(exactSnapshot.id);
-      window.dispatchEvent(new CustomEvent('vlm:toast', {
-        detail: {
-          tone: 'success',
-          message: result
-            ? `Restored ${result.restored} file${result.restored !== 1 ? 's' : ''} (${result.deleted} deleted)`
-            : 'Workspace restored.'
-        }
-      }));
+      toast.success(
+        result
+          ? `Restored ${result.restored} file${result.restored !== 1 ? 's' : ''} (${result.deleted} deleted)`
+          : 'Workspace restored.'
+      );
     } catch (err) {
-      window.dispatchEvent(new CustomEvent('vlm:toast', {
-        detail: {
-          tone: 'error',
-          message: err instanceof Error ? err.message : 'Restore failed.'
-        }
-      }));
+      toast.error(err instanceof Error ? err.message : 'Restore failed.');
     } finally {
       setRestoring(false);
       setSnapshotConfirm(false);

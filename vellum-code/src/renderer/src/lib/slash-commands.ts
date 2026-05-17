@@ -132,9 +132,13 @@ const exportMarkdownCommand: SlashCommand = {
   }
 };
 
+// Backed by lib/toast.dispatch — keeping the 2-arg signature here means the
+// hundreds of `toast('error', ...)` call sites inside this file don't all
+// need touching in a single pass. New code should import { toast } from
+// '@/lib/toast' and use toast.success / toast.error / toast.info directly.
+import { toast as toastLib } from '@/lib/toast';
 function toast(tone: 'success' | 'error' | 'info', message: string): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent('vlm:toast', { detail: { tone, message } }));
+  toastLib.dispatch(tone, message);
 }
 
 const commitCommand: SlashCommand = {
