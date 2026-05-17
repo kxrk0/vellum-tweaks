@@ -46,6 +46,7 @@ import { PluginManagerSection } from './settings/PluginManagerSection';
 import { OrgPolicySection } from './settings/OrgPolicySection';
 import { SpendLimitsSection } from './settings/SpendLimitsSection';
 import { ExtensionsTab } from './settings/ExtensionsTab';
+import { AgentsTab } from './settings/AgentsTab';
 
 // The complete set of navigable section ids
 export type SettingsTab =
@@ -56,6 +57,7 @@ export type SettingsTab =
   | 'workspace'
   | 'memory'
   | 'rules'
+  | 'agents'
   | 'skills'
   | 'recipes'
   | 'editor'
@@ -97,6 +99,7 @@ const GROUPS: SettingsGroup[] = [
       { id: 'workspace', label: 'Workspace' },
       { id: 'memory',    label: 'Memory' },
       { id: 'rules',     label: 'Rules' },
+      { id: 'agents',    label: 'Agents' },
       { id: 'skills',    label: 'Skills' },
       { id: 'recipes',   label: 'Recipes' },
     ]
@@ -209,6 +212,7 @@ export function SettingsContent({ onClose, initialTab }: SettingsContentProps) {
         {activeId === 'mcp'        && <MCPTab />}
         {activeId === 'dna'        && <DNATab />}
         {activeId === 'skills'     && <SkillsTab />}
+        {activeId === 'agents'     && <AgentsTab />}
         {activeId === 'tab'        && <TabTab />}
         {activeId === 'audit'        && <AuditTab />}
         {activeId === 'crashes'      && <CrashLogSection />}
