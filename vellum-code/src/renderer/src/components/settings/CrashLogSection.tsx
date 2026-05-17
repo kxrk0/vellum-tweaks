@@ -23,7 +23,7 @@ function CopyBtn({ label, text }: { label: string; text: string }) {
       title={`Copy ${label.toLowerCase()} to clipboard`}
       className="inline-flex items-center gap-1 rounded border border-border-faint px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary transition-colors hover:border-border hover:text-text-secondary"
     >
-      {copied ? <Check className="h-2.5 w-2.5" /> : <Copy className="h-2.5 w-2.5" />}
+      {copied ? <Check className="h-2.5 w-2.5 vlm-check-in" /> : <Copy className="h-2.5 w-2.5" />}
       {copied ? 'Copied' : label}
     </button>
   );

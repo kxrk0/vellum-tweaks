@@ -116,7 +116,7 @@ function CopyResultButton({ text }: CopyResultButtonProps) {
       aria-label="Copy tool result"
     >
       {copied ? (
-        <Check size={12} strokeWidth={2} />
+        <Check size={12} strokeWidth={2} className="vlm-check-in" />
       ) : (
         <Copy size={12} strokeWidth={2} />
       )}
