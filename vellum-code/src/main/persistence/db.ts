@@ -14,7 +14,7 @@ export function getDb(): Database.Database {
   return dbInstance;
 }
 
-function migrate(db: Database.Database): void {
+export function migrate(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS chats (
       id TEXT PRIMARY KEY,
@@ -44,6 +44,83 @@ function migrate(db: Database.Database): void {
   const chatCols = db.prepare(`PRAGMA table_info(chats)`).all() as Array<{ name: string }>;
   if (!chatCols.some((c) => c.name === 'archived')) {
     db.exec(`ALTER TABLE chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`);
+  }
+
+  // ── Full-text search over messages.body — contentless FTS5 mirror.
+  // Sidebar search and `/find` slash command query this. Updates flow
+  // through the INSERT/DELETE triggers below; we keep FTS in sync with
+  // `messages` automatically, so any new appendMessage shows up in
+  // search results immediately.
+  db.exec(`
+    CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+      chat_id UNINDEXED,
+      role UNINDEXED,
+      body,
+      tokenize='unicode61 remove_diacritics 2'
+    );
+
+    CREATE TRIGGER IF NOT EXISTS messages_fts_delete AFTER DELETE ON messages
+    BEGIN
+      DELETE FROM messages_fts WHERE rowid = old.id;
+    END;
+  `);
+
+  // Backfill: populate FTS from existing messages once (no-op after the
+  // first run because we keep the FTS in sync via triggers + manual INSERT
+  // in appendMessage). Bounded — process in 500-row batches so a large
+  // history doesn't stall boot.
+  const ftsCount = (db.prepare('SELECT COUNT(*) AS n FROM messages_fts').get() as { n: number }).n;
+  const msgCount = (db.prepare('SELECT COUNT(*) AS n FROM messages').get() as { n: number }).n;
+  if (ftsCount < msgCount) {
+    try {
+      const BATCH = 500;
+      let offset = 0;
+      while (offset < msgCount) {
+        const rows = db.prepare(
+          'SELECT id, chat_id, role, content_blocks FROM messages ORDER BY id LIMIT ? OFFSET ?'
+        ).all(BATCH, offset) as Array<{ id: number; chat_id: string; role: string; content_blocks: string }>;
+        if (rows.length === 0) break;
+        const insertStmt = db.prepare(
+          'INSERT INTO messages_fts(rowid, chat_id, role, body) VALUES (?, ?, ?, ?)'
+        );
+        const tx = db.transaction((batch: typeof rows): void => {
+          for (const r of batch) {
+            insertStmt.run(r.id, r.chat_id, r.role, extractTextFromBlocks(r.content_blocks));
+          }
+        });
+        tx(rows);
+        offset += rows.length;
+      }
+    } catch {
+      // Backfill failure is non-fatal — search just returns fewer hits
+      // until the next migration run. App boots fine either way.
+    }
+  }
+}
+
+/**
+ * Extract searchable text from a serialised `content_blocks` JSON blob.
+ * Only `text`-type blocks are indexed; tool_use input + tool_result raw
+ * content + thinking + image blocks are excluded so the model's chain-
+ * of-thought / tool plumbing doesn't poison full-text search results.
+ */
+export function extractTextFromBlocks(contentBlocksJson: string): string {
+  try {
+    const blocks = JSON.parse(contentBlocksJson);
+    if (typeof blocks === 'string') return blocks;
+    if (!Array.isArray(blocks)) return '';
+    return blocks
+      .map((b: unknown) => {
+        if (b && typeof b === 'object' && 'type' in b) {
+          const block = b as { type: string; text?: string };
+          if (block.type === 'text' && typeof block.text === 'string') return block.text;
+        }
+        return '';
+      })
+      .filter(Boolean)
+      .join(' ');
+  } catch {
+    return '';
   }
 }
 

@@ -1,6 +1,21 @@
 import Database from 'better-sqlite3';
 import * as crypto from 'node:crypto';
 import type { Message } from '../providers/types';
+import { extractTextFromBlocks } from './db';
+
+/**
+ * Strip FTS5 operator characters (`"`, `*`, `(`, `)`, `-`, `+`, `^`) and
+ * control bytes so users can't accidentally trigger advanced queries
+ * (or break the prepared statement with an unclosed quote). The result
+ * runs straight through `messages_fts MATCH ?` as a phrase prefix.
+ */
+function sanitiseFtsQuery(query: string): string {
+  // eslint-disable-next-line no-control-regex
+  return query
+    .replace(/[\x00-\x1f"*()+^-]/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
 
 export interface ChatSession {
   id: string;
@@ -77,6 +92,9 @@ export class ChatPersistence {
   private readonly stmtLoadHistory: Database.Statement;
   private readonly stmtListMessagesUpTo: Database.Statement;
   private readonly stmtTruncateAfter: Database.Statement;
+  private readonly stmtFtsInsert: Database.Statement;
+  private readonly stmtFtsRankedChatIds: Database.Statement;
+  private readonly stmtFtsSnippet: Database.Statement;
 
   constructor(private db: Database.Database) {
     this.stmtCreateChat = db.prepare(`
@@ -145,6 +163,30 @@ export class ChatPersistence {
     this.stmtTruncateAfter = db.prepare(`
       DELETE FROM messages WHERE chat_id = ? AND id > ?
     `);
+
+    // FTS5 sync — populated immediately after every appendMessage so
+    // sidebar search and `/find` see new content without waiting for
+    // the next migration backfill.
+    this.stmtFtsInsert = db.prepare(`
+      INSERT INTO messages_fts(rowid, chat_id, role, body) VALUES (?, ?, ?, ?)
+    `);
+    // Rank by MIN(rank) per chat — bm25 ranks lower=better, MIN picks the
+    // best matching message per session.
+    this.stmtFtsRankedChatIds = db.prepare(`
+      SELECT chat_id, MIN(rank) AS min_rank
+      FROM messages_fts
+      WHERE messages_fts MATCH ?
+      GROUP BY chat_id
+      ORDER BY min_rank ASC
+      LIMIT ?
+    `);
+    this.stmtFtsSnippet = db.prepare(`
+      SELECT snippet(messages_fts, 2, '<mark>', '</mark>', '…', 16) AS snippet
+      FROM messages_fts
+      WHERE chat_id = ? AND messages_fts MATCH ?
+      ORDER BY rank ASC
+      LIMIT 1
+    `);
   }
 
   createChat(workspaceId: string, title = 'New chat'): ChatSession {
@@ -205,13 +247,50 @@ export class ChatPersistence {
     contentBlocks: string | object
   ): void {
     const ts = Date.now();
-    this.stmtAppendMessage.run({
+    const blocksJson = JSON.stringify(contentBlocks);
+    const result = this.stmtAppendMessage.run({
       chatId,
       role,
-      contentBlocks: JSON.stringify(contentBlocks),
+      contentBlocks: blocksJson,
       ts
     });
     this.stmtTouchUpdated.run(ts, chatId);
+    // Mirror into FTS so search sees this turn immediately.
+    try {
+      const body = extractTextFromBlocks(blocksJson);
+      if (body) {
+        this.stmtFtsInsert.run(result.lastInsertRowid, chatId, role, body);
+      }
+    } catch {
+      // FTS hiccup must never break the chat write path.
+    }
+  }
+
+  /**
+   * Full-text search over assistant + user text. Sanitises the query for
+   * FTS5 (strips control chars + special operators we don't want users to
+   * accidentally invoke), and returns up to `limit` distinct chat_ids
+   * with a snippet for context.
+   */
+  searchChats(query: string, limit = 30): Array<{ chatId: string; snippet: string }> {
+    const sanitised = sanitiseFtsQuery(query);
+    if (sanitised.length < 2) return [];
+    try {
+      const ranked = this.stmtFtsRankedChatIds.all(sanitised, limit) as Array<{
+        chat_id: string;
+        min_rank: number;
+      }>;
+      return ranked.map((r) => {
+        const snip = this.stmtFtsSnippet.get(r.chat_id, sanitised) as
+          | { snippet: string }
+          | undefined;
+        return { chatId: r.chat_id, snippet: snip?.snippet ?? '' };
+      });
+    } catch {
+      // Malformed FTS query (e.g. unclosed quote) — return empty rather
+      // than throwing into the renderer.
+      return [];
+    }
   }
 
   loadHistory(chatId: string): Message[] {
@@ -356,5 +435,22 @@ export class ChatPersistence {
       seen.add(key);
       return true;
     });
+  }
+
+  /**
+   * Return raw content_blocks JSON strings for all assistant messages
+   * belonging to the given chat IDs. Used by SpendManager.breakdownByTool
+   * to count tool_use blocks without loading full history into memory.
+   * chatIds come from our own audit log (UUIDs) — never from user input.
+   */
+  getAssistantBlocksForChats(chatIds: string[]): Array<{ chatId: string; content_blocks: string }> {
+    if (chatIds.length === 0) return [];
+    const placeholders = chatIds.map(() => '?').join(',');
+    const rows = this.db
+      .prepare(
+        `SELECT chat_id AS chatId, content_blocks FROM messages WHERE role = 'assistant' AND chat_id IN (${placeholders})`
+      )
+      .all(...chatIds) as Array<{ chatId: string; content_blocks: string }>;
+    return rows;
   }
 }
