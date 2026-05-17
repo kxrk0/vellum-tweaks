@@ -521,6 +521,13 @@ function AssistantMessageInner({
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const starred = useStarred((s) => s.starred.has(`${activeChatId ?? '_'}:${turnIndex}`));
   const toggleStar = useStarred((s) => s.toggle);
+  // Trigger the vlm-star-bounce keyframe only on user-initiated toggles —
+  // mounting an already-starred message (history replay) should not bounce.
+  const [bounceKey, setBounceKey] = useState(0);
+  const handleStarClick = useCallback(() => {
+    toggleStar(activeChatId, turnIndex);
+    setBounceKey((k) => k + 1);
+  }, [activeChatId, turnIndex, toggleStar]);
 
   return (
     <div
@@ -540,7 +547,7 @@ function AssistantMessageInner({
           with the message content. */}
       <button
         type="button"
-        onClick={() => toggleStar(activeChatId, turnIndex)}
+        onClick={handleStarClick}
         className={cn(
           'absolute right-1 top-0 z-10 grid h-6 w-6 place-items-center rounded',
           'transition-all duration-200 ease-out',
@@ -551,7 +558,12 @@ function AssistantMessageInner({
         aria-label={starred ? 'Unstar message' : 'Star message'}
         title={starred ? 'Unstar' : 'Star this response'}
       >
-        <Star size={12} fill={starred ? 'currentColor' : 'none'} />
+        <Star
+          key={bounceKey}
+          size={12}
+          fill={starred ? 'currentColor' : 'none'}
+          className={bounceKey > 0 ? 'vlm-star-bounce' : undefined}
+        />
       </button>
       {turn.thinking && (
         <ThinkingBlock
