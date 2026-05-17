@@ -1,6 +1,8 @@
 import { useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
 import { ArrowUp, Square, Mic, MicOff, Loader2, Plus, Image, FileText, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { detectSecret } from '@/lib/secret-detect';
+import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { useChat, draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useEditor } from '@/stores/editor';
@@ -1261,13 +1263,42 @@ export function ChatInput() {
       return;
     }
 
+    // Secret detection — if the pasted text looks like an API key, GitHub
+    // token, AWS access key, or PEM private key, block the paste and warn.
+    // Defer to a confirm() so the user can still choose to proceed (some
+    // workflows legitimately paste their own keys into chat for context).
+    const pastedText = e.clipboardData.getData('text/plain');
+    if (!pastedText) return;
+    const secretKind = detectSecret(pastedText);
+    if (secretKind) {
+      e.preventDefault();
+      const el = e.currentTarget;
+      const start = el.selectionStart ?? draft.length;
+      const end = el.selectionEnd ?? draft.length;
+      void (async () => {
+        const ok = await confirmDialog({
+          title: 'Possible secret detected in paste',
+          body: `The clipboard appears to contain a ${secretKind}. Pasting it into chat would put it in your local history and (when sent) the LLM provider's logs. Paste anyway?`,
+          confirmLabel: 'Paste anyway',
+          cancelLabel: 'Discard',
+          danger: true,
+        });
+        if (!ok) return;
+        const next = draft.slice(0, start) + pastedText + draft.slice(end);
+        setDraft(next);
+        requestAnimationFrame(() => {
+          try { el.selectionStart = el.selectionEnd = start + pastedText.length; } catch {}
+        });
+      })();
+      return;
+    }
+
     // Auto-fence pasted multi-line code: when the clipboard text looks like
     // code (≥3 lines, ≥80 chars, and matches a few language-ish signals),
     // wrap it in ``` so the model sees structured code instead of a smeared
     // blob. Skip when the user is already inside a fence in their current
     // draft — overlapping fences would break the markdown.
-    const pastedText = e.clipboardData.getData('text/plain');
-    if (!pastedText || pastedText.length < 80) return;
+    if (pastedText.length < 80) return;
     const lines = pastedText.split(/\r?\n/);
     if (lines.length < 3) return;
 
