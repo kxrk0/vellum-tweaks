@@ -1,14 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { toast } from '@/lib/toast';
 import type { AgentDef, AgentSavePayload } from '@shared/types';
-
-/* ── Toast helper ────────────────────────────────────────────────── */
-
-function toast(tone: 'success' | 'error' | 'info', message: string): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent('vlm:toast', { detail: { tone, message } }));
-}
 
 /* ── Source badge ────────────────────────────────────────────────── */
 
@@ -383,10 +377,10 @@ export function AgentsTab() {
   const handleSave = async (payload: AgentSavePayload): Promise<void> => {
     const res = await window.api.agents.save(payload);
     if (res.ok) {
-      toast('success', `Agent "${payload.name}" saved.`);
+      toast.success(`Agent "${payload.name}" saved.`);
       setEditing(null);
     } else {
-      toast('error', res.error ?? 'Save failed.');
+      toast.error(res.error ?? 'Save failed.');
     }
   };
 
@@ -395,11 +389,11 @@ export function AgentsTab() {
     setDefs((prev) => prev?.filter((d) => d.name !== name) ?? prev);
     const res = await window.api.agents.delete(name);
     if (!res.ok) {
-      toast('error', res.error ?? 'Delete failed.');
+      toast.error(res.error ?? 'Delete failed.');
       // Re-fetch on error
       void window.api.agents.list().then(setDefs);
     } else {
-      toast('info', `Agent "${name}" deleted.`);
+      toast.info(`Agent "${name}" deleted.`);
     }
   };
 
