@@ -157,11 +157,12 @@ function Transcript({ transcript }: { transcript: ChatTimelineState }): ReactEle
 export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactElement {
   const transcript = useSubagents((s) => s.transcripts[subagent.id]);
   const live = subagent.status === 'running' || subagent.status === 'pending';
-  // Auto-open while running so the user sees the transcript stream in
-  // real time without needing to click. Once finished, the user can collapse
-  // by clicking the header — the manual override is sticky.
-  const [openOverride, setOpenOverride] = useState<boolean | null>(null);
-  const open = openOverride ?? live;
+  // Default collapsed — even when running. Surface the activity through
+  // the status accent bar + livePreview teaser instead, so a dispatched
+  // batch of subagents doesn't push every other tool card off-screen.
+  // Manual click toggles via openOverride.
+  const [openOverride, setOpenOverride] = useState<boolean>(false);
+  const open = openOverride;
   const [, tick] = useState(0);
   useEffect(() => {
     if (!live) return;
@@ -196,7 +197,7 @@ export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactE
       <button
         type="button"
         className="vlm-tool-event-header"
-        onClick={() => setOpenOverride(!open)}
+        onClick={() => setOpenOverride((o) => !o)}
         aria-expanded={open}
         aria-label={`${open ? 'Collapse' : 'Expand'} subagent ${subagent.agentType}`}
       >

@@ -113,7 +113,16 @@ export class OpenAICompatibleProvider implements Provider {
         model: req.model,
         messages,
         ...(tools.length > 0
-          ? { tools, tool_choice: toOpenAiChoice(req.toolChoice) }
+          ? {
+              tools,
+              tool_choice: toOpenAiChoice(req.toolChoice),
+              // Multitask mode dispatches several `new_task` calls per turn —
+              // explicitly opt in so the model emits them as parallel tool
+              // calls instead of one-per-turn. OpenAI defaults true on newer
+              // models but some compatible servers (Groq, DeepSeek, local
+              // Ollama proxies) require the flag to be present.
+              parallel_tool_calls: true,
+            }
           : {}),
         stream: true,
         max_tokens: req.maxTokens ?? 4096,
