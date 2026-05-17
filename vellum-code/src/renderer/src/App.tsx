@@ -44,6 +44,8 @@ import { SpendBlockedModal } from './components/SpendBlockedModal';
 import { SlashHelpOverlay } from './components/SlashHelpOverlay';
 import { ToastOverlay } from './components/ToastOverlay';
 import { ConfirmHost } from './components/ConfirmDialog';
+import { ShareOverlay } from './components/share/ShareOverlay';
+import { serializeTurnsToMarkdown } from './lib/slash-commands';
 
 /**
  * Top-level app shell — Hub-only (GUI-first agent surface).
@@ -491,6 +493,7 @@ export function App() {
       <ErrorBoundary fallback={() => null}><SlashHelpOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><ToastOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><ConfirmHost /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><ShareOverlay serialize={serializeTurnsToMarkdown} /></ErrorBoundary>
     </>
   );
 

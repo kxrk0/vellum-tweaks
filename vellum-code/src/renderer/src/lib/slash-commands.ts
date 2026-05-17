@@ -1052,7 +1052,7 @@ const copyLinkCommand: SlashCommand = {
 const shareCommand: SlashCommand = {
   id: 'share',
   label: '/share',
-  description: 'Copy this conversation as Markdown to clipboard',
+  description: 'Open the share overlay (preview + copy + download Markdown)',
   visible: true,
   aliases: ['export-clipboard', 'md-copy'],
   async handler({ clearDraft }) {
@@ -1061,15 +1061,32 @@ const shareCommand: SlashCommand = {
       toast('info', 'Empty conversation — nothing to share');
       return;
     }
-    const md = serializeTurnsToMarkdown(turns);
-    try {
-      await navigator.clipboard.writeText(md);
-    } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:open-share'));
+  }
+};
+
+// Legacy clipboard-only handler retained as /md-quick for users who want
+// the no-overlay path. Same serializer + clipboard write, no preview UI.
+const mdQuickCopyCommand: SlashCommand = {
+  id: 'md-quick',
+  label: '/md-quick',
+  description: 'Copy Markdown of this chat straight to clipboard (no preview)',
+  visible: true,
+  async handler({ clearDraft }) {
+    const { turns } = useChat.getState();
+    if (turns.length === 0) {
+      toast('info', 'Empty conversation — nothing to copy');
       return;
     }
     clearDraft();
-    toast('success', `Copied ${turns.length} turn${turns.length === 1 ? '' : 's'} to clipboard (${Math.ceil(md.length / 1024)}KB)`);
+    const md = serializeTurnsToMarkdown(turns);
+    try {
+      await navigator.clipboard.writeText(md);
+      toast('success', `Copied ${turns.length} turn${turns.length === 1 ? '' : 's'} (${Math.ceil(md.length / 1024)}KB).`);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
   }
 };
 
@@ -3760,6 +3777,7 @@ export const slashCommands: SlashCommand[] = [
   memoryCommand,
   exportMarkdownCommand,
   shareCommand,
+  mdQuickCopyCommand,
   copyLinkCommand,
   copyIdCommand,
   commitCommand,
@@ -3962,7 +3980,7 @@ export async function loadPluginCommands(): Promise<void> {
 
 // ── Markdown export ────────────────────────────────────────────────────────
 
-function serializeTurnsToMarkdown(turns: Turn[]): string {
+export function serializeTurnsToMarkdown(turns: Turn[]): string {
   const { toolCalls } = useChat.getState();
   const lines: string[] = ['# Chat Export', ''];
 
