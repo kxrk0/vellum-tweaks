@@ -25,7 +25,12 @@ interface Toast {
   id: number;
   tone: Tone;
   message: string;
+  /** True while the leaving animation plays; component is removed when it
+   *  finishes so the user perceives a slide-out instead of a snap. */
+  leaving?: boolean;
 }
+
+const LEAVE_MS = 180;
 
 const ICONS: Record<Tone, typeof Check> = {
   success: Check,
@@ -44,8 +49,13 @@ const AUTODISMISS_MS = 4000;
 export function ToastOverlay() {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
+  // Two-phase dismiss: first flag the toast as leaving so its CSS animation
+  // can run, then remove it after LEAVE_MS. Snap-removal looked jarring.
   const dismiss = useCallback((id: number) => {
-    setToasts((list) => list.filter((t) => t.id !== id));
+    setToasts((list) => list.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    setTimeout(() => {
+      setToasts((list) => list.filter((t) => t.id !== id));
+    }, LEAVE_MS);
   }, []);
 
   useEffect(() => {
@@ -76,10 +86,13 @@ export function ToastOverlay() {
           <button
             key={t.id}
             type="button"
+            role={t.tone === 'error' ? 'alert' : 'status'}
+            aria-live={t.tone === 'error' ? 'assertive' : 'polite'}
             onClick={() => dismiss(t.id)}
             className={cn(
-              'vlm-toast pointer-events-auto group flex items-start gap-2 px-3.5 py-2.5 max-w-[420px] text-left',
+              'vlm-toast vlm-focus-ring pointer-events-auto group flex items-start gap-2 px-3.5 py-2.5 max-w-[420px] text-left',
               TONE_CLASSES[t.tone],
+              t.leaving ? 'vlm-toast-leaving' : 'vlm-toast-entering',
             )}
             title="Click to dismiss"
           >
