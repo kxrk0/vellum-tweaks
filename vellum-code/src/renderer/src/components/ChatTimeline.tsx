@@ -524,16 +524,25 @@ export function ChatTimeline() {
         </div>
       </div>
 
-      {/* Jump-to-latest pill — floats at the bottom-right of the timeline,
-          visible only when the user has scrolled away during active streaming. */}
-      {userPinned && streaming && (
+      {/* Jump-to-latest pill — floats at the bottom-right of the timeline
+          whenever the user has scrolled up. During active streaming the
+          label conveys urgency ("new" badge); otherwise it just nudges
+          them back to the bottom of the conversation. */}
+      {userPinned && (
         <button
           type="button"
           onClick={jumpToLatest}
           className="vlm-jump-pill"
-          aria-label="Jump to latest message"
+          aria-label={streaming ? 'Jump to latest message (streaming)' : 'Scroll to bottom'}
         >
-          ↓ Jump to latest
+          ↓ {streaming ? 'Jump to latest' : 'Bottom'}
+          {streaming && (
+            <span
+              aria-hidden
+              className="ml-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full"
+              style={{ background: 'var(--text-primary)' }}
+            />
+          )}
         </button>
       )}
     </div>
