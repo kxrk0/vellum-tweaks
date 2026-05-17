@@ -5,7 +5,6 @@
     "moduleResolution": "Bundler",
     "target": "ES2022",
     "lib": ["ES2022"],
-    "jsx": "react-jsx",
     "types": ["node", "electron-vite/node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -28,14 +27,11 @@
     "src/main/**/*.ts",
     "src/preload/**/*.ts",
     "src/shared/**/*.ts",
-    "src/cli/**/*.ts",
-    "src/cli/**/*.tsx"
+    "src/cli/**/*.ts"
   ],
   "exclude": [
     "node_modules",
     "src/**/*.test.ts",
-    "src/**/*.test.tsx",
-    "src/**/*.spec.ts",
-    "src/**/*.spec.tsx"
+    "src/**/*.spec.ts"
   ]
 }

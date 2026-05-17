@@ -6,7 +6,10 @@ export default defineConfig({
     environment: 'node', // override per-suite via comment marker if needed
     globals: false,
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
-    exclude: ['node_modules', 'dist', 'out', 'e2e'],
+    // Renderer tests need jsdom (localStorage, DOM, window). They run under
+    // `npm run test:web` via vitest.web.config.ts. Exclude here so plain
+    // `npm test` doesn't trip on `localStorage is not defined`.
+    exclude: ['node_modules', 'dist', 'out', 'e2e', 'src/renderer/**'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],
