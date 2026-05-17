@@ -1,0 +1,353 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { StreamChunk } from './types';
+
+/**
+ * The OpenAI-compatible adapter uses the `openai` SDK; we mock the
+ * constructor so `client.chat.completions.create({ stream: true })`
+ * yields the chunks our test scripts produce. Each test calls
+ * `setScript(...)` before instantiating the provider, then drains the
+ * adapter's `stream(...)` to collect the canonical `StreamChunk` events.
+ *
+ * Chunks here mimic the actual OpenAI SDK shape — `{ choices: [{ delta, finish_reason }], usage? }` —
+ * which is what `await client.chat.completions.create(...)` resolves to
+ * (an async iterable of ChatCompletionChunk objects).
+ */
+
+interface OAIChunk {
+  choices: Array<{
+    delta: {
+      content?: string;
+      reasoning_content?: string;
+      reasoning?: string;
+      tool_calls?: Array<{
+        index?: number;
+        id?: string;
+        function?: { name?: string; arguments?: string };
+      }>;
+    };
+    finish_reason?: string | null;
+  }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+}
+
+let scriptedChunks: OAIChunk[] = [];
+
+vi.mock('openai', () => {
+  return {
+    default: class OpenAI {
+      chat = {
+        completions: {
+          create: vi.fn(async () => ({
+            async *[Symbol.asyncIterator](): AsyncIterator<OAIChunk> {
+              for (const c of scriptedChunks) yield c;
+            },
+          })),
+        },
+      };
+    },
+  };
+});
+
+// Lazy import AFTER vi.mock is set up so the mock takes effect.
+const { OpenAICompatibleProvider, createThinkTagSplitter } = await import('./openai-compatible');
+
+function provider() {
+  return new OpenAICompatibleProvider({
+    id: 'openai',
+    displayName: 'Test',
+    baseURL: 'https://test.example/v1',
+    staticModels: [
+      {
+        id: 'm',
+        displayName: 'M',
+        contextWindow: 1,
+        inputCostPerMTok: 0,
+        outputCostPerMTok: 0,
+        supportsFunctionCalling: true,
+        supportsParallelToolUse: true,
+        supportsStreaming: true,
+      },
+    ],
+  });
+}
+
+async function drain(): Promise<StreamChunk[]> {
+  const out: StreamChunk[] = [];
+  for await (const c of provider().stream(
+    { model: 'm', messages: [{ role: 'user', content: 'hi' }] },
+    'k',
+  )) {
+    out.push(c);
+  }
+  return out;
+}
+
+beforeEach(() => {
+  scriptedChunks = [];
+});
+
+describe('OpenAI-compatible adapter — content streaming', () => {
+  it('emits message-start once, concatenated text from content deltas, message-stop', async () => {
+    scriptedChunks = [
+      // Use longer content so the <think>-tag splitter's hold buffer doesn't
+      // accumulate the whole thing (it retains the trailing `</think>`.length
+      // bytes for partial-tag detection — short test strings fit entirely in
+      // the hold window and only surface on flush).
+      { choices: [{ delta: { content: 'merhaba dunya, hosgeldin' } }] },
+      { choices: [{ delta: { content: ' Vellum kullanicisi.' } }] },
+      {
+        choices: [{ delta: {}, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 5, completion_tokens: 2 },
+      },
+    ];
+    const chunks = await drain();
+    expect(chunks[0]).toEqual({ type: 'message-start', usage: { inputTokens: 0 } });
+    const concatenated = chunks
+      .filter((c) => c.type === 'text-delta')
+      .map((c) => (c as { text: string }).text)
+      .join('');
+    expect(concatenated).toBe('merhaba dunya, hosgeldin Vellum kullanicisi.');
+    const stop = chunks.find((c) => c.type === 'message-stop') as
+      | Extract<StreamChunk, { type: 'message-stop' }>
+      | undefined;
+    expect(stop?.stopReason).toBe('end_turn');
+    expect(stop?.usage).toEqual({ inputTokens: 5, outputTokens: 2 });
+  });
+
+  it('routes reasoning_content / reasoning fields to thinking-delta', async () => {
+    scriptedChunks = [
+      { choices: [{ delta: { reasoning_content: 'düşünüyorum...' } }] },
+      { choices: [{ delta: { reasoning: ' devam ediyorum' } }] },
+      { choices: [{ delta: { content: 'cevap' }, finish_reason: 'stop' }] },
+    ];
+    const chunks = await drain();
+    const thinking = chunks
+      .filter((c) => c.type === 'thinking-delta')
+      .map((c) => (c as { text: string }).text);
+    expect(thinking).toEqual(['düşünüyorum...', ' devam ediyorum']);
+    const texts = chunks
+      .filter((c) => c.type === 'text-delta')
+      .map((c) => (c as { text: string }).text);
+    expect(texts).toEqual(['cevap']);
+  });
+});
+
+describe('OpenAI-compatible adapter — tool_use streaming', () => {
+  it('emits tool-use-start, tool-input-delta×N, tool-use-stop with parsed input', async () => {
+    scriptedChunks = [
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                { index: 0, id: 'call_abc', function: { name: 'read_file', arguments: '' } },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [{ index: 0, function: { arguments: '{"pa' } }],
+            },
+          },
+        ],
+      },
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [{ index: 0, function: { arguments: 'th":"a.ts"}' } }],
+            },
+          },
+        ],
+      },
+      {
+        choices: [{ delta: {}, finish_reason: 'tool_calls' }],
+      },
+    ];
+
+    const chunks = await drain();
+    expect(chunks.filter((c) => c.type === 'tool-use-start')).toEqual([
+      { type: 'tool-use-start', id: 'call_abc', name: 'read_file' },
+    ]);
+    const deltas = chunks
+      .filter((c) => c.type === 'tool-input-delta')
+      .map((c) => (c as { partialJson: string }).partialJson);
+    expect(deltas).toEqual(['{"pa', 'th":"a.ts"}']);
+
+    const stop = chunks.find((c) => c.type === 'tool-use-stop') as
+      | Extract<StreamChunk, { type: 'tool-use-stop' }>
+      | undefined;
+    expect(stop?.finalInput).toEqual({ path: 'a.ts' });
+
+    const final = chunks.find((c) => c.type === 'message-stop') as
+      | Extract<StreamChunk, { type: 'message-stop' }>
+      | undefined;
+    expect(final?.stopReason).toBe('tool_use');
+  });
+
+  it('continuation chunks missing `index` fall back to the last seen tool index', async () => {
+    // Regression test for the bug fixed at src/main/providers/openai-compatible.ts —
+    // some non-OpenAI gateways omit `index` on subsequent argument chunks for the
+    // same tool call. Without the lastToolIndex fallback the args land in a phantom
+    // tool entry and concatenate as malformed JSON.
+    scriptedChunks = [
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                { index: 0, id: 'c1', function: { name: 'write_to_file', arguments: '{"' } },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        choices: [
+          {
+            // `index` missing — adapter must remember it was tool 0.
+            delta: {
+              tool_calls: [{ function: { arguments: 'path":"x.ts","content":"hi"}' } }],
+            },
+          },
+        ],
+      },
+      { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+    ];
+
+    const chunks = await drain();
+    const starts = chunks.filter((c) => c.type === 'tool-use-start');
+    expect(starts).toHaveLength(1); // not 2 — no phantom tool entry
+
+    const stop = chunks.find((c) => c.type === 'tool-use-stop') as
+      | Extract<StreamChunk, { type: 'tool-use-stop' }>
+      | undefined;
+    expect(stop?.finalInput).toEqual({ path: 'x.ts', content: 'hi' });
+  });
+
+  it('parallel tool_calls produce independent start/stop pairs by index', async () => {
+    scriptedChunks = [
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                { index: 0, id: 'c0', function: { name: 'a', arguments: '{"x":1}' } },
+                { index: 1, id: 'c1', function: { name: 'b', arguments: '{"y":2}' } },
+              ],
+            },
+          },
+        ],
+      },
+      { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+    ];
+
+    const chunks = await drain();
+    const starts = chunks.filter((c) => c.type === 'tool-use-start') as Array<{ id: string; name: string }>;
+    expect(starts.map((s) => `${s.id}:${s.name}`)).toEqual(['c0:a', 'c1:b']);
+
+    const stops = chunks.filter((c) => c.type === 'tool-use-stop') as Array<{
+      id: string;
+      finalInput: Record<string, unknown>;
+    }>;
+    expect(stops).toHaveLength(2);
+    expect(stops.find((s) => s.id === 'c0')?.finalInput).toEqual({ x: 1 });
+    expect(stops.find((s) => s.id === 'c1')?.finalInput).toEqual({ y: 2 });
+  });
+
+  it('malformed tool argument JSON surfaces as __invalidJson, never throws', async () => {
+    scriptedChunks = [
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                { index: 0, id: 'c', function: { name: 'f', arguments: '{"a":1' /* missing brace */ } },
+              ],
+            },
+          },
+        ],
+      },
+      { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+    ];
+
+    const chunks = await drain();
+    const stop = chunks.find((c) => c.type === 'tool-use-stop') as
+      | Extract<StreamChunk, { type: 'tool-use-stop' }>
+      | undefined;
+    expect(stop?.finalInput).toEqual({ __invalidJson: '{"a":1' });
+  });
+});
+
+describe('<think> tag splitter (createThinkTagSplitter)', () => {
+  it('passes through plain text unchanged (drains on flush)', () => {
+    const s = createThinkTagSplitter();
+    // Until the buffer exceeds HOLD bytes (`</think>`.length = 8) the splitter
+    // retains everything so a partial-tag at the boundary isn't mis-emitted.
+    // Short strings round-trip via flush; long ones partially surface on feed.
+    const fed = s.feed('hello world');
+    const flushed = s.flush();
+    const combined = [...fed, ...flushed]
+      .filter((c) => c.type === 'text-delta')
+      .map((c) => (c as { text: string }).text)
+      .join('');
+    expect(combined).toBe('hello world');
+  });
+
+  it('routes <think>…</think> content to thinking-delta', () => {
+    const s = createThinkTagSplitter();
+    const out: StreamChunk[] = [];
+    out.push(...s.feed('before <think>reasoning</think> after'));
+    out.push(...s.flush());
+    const text = out
+      .filter((c) => c.type === 'text-delta')
+      .map((c) => (c as { text: string }).text)
+      .join('');
+    const thinking = out
+      .filter((c) => c.type === 'thinking-delta')
+      .map((c) => (c as { text: string }).text)
+      .join('');
+    expect(text).toBe('before  after');
+    expect(thinking).toBe('reasoning');
+  });
+
+  it('handles tags that split across feed boundaries', () => {
+    const s = createThinkTagSplitter();
+    const out: StreamChunk[] = [];
+    out.push(...s.feed('hi <thi'));
+    out.push(...s.feed('nk>secret</thi'));
+    out.push(...s.feed('nk>bye'));
+    out.push(...s.flush());
+    const text = out
+      .filter((c) => c.type === 'text-delta')
+      .map((c) => (c as { text: string }).text)
+      .join('');
+    const thinking = out
+      .filter((c) => c.type === 'thinking-delta')
+      .map((c) => (c as { text: string }).text)
+      .join('');
+    expect(text).toBe('hi bye');
+    expect(thinking).toBe('secret');
+  });
+
+  it('flushes a stream that ends mid-thinking without dropping chars', () => {
+    const s = createThinkTagSplitter();
+    const out: StreamChunk[] = [];
+    out.push(...s.feed('a <think>b'));
+    out.push(...s.flush());
+    const text = out
+      .filter((c) => c.type === 'text-delta')
+      .map((c) => (c as { text: string }).text)
+      .join('');
+    const thinking = out
+      .filter((c) => c.type === 'thinking-delta')
+      .map((c) => (c as { text: string }).text)
+      .join('');
+    expect(text).toBe('a ');
+    expect(thinking).toBe('b');
+  });
+});

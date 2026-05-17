@@ -122,6 +122,11 @@ export class AnthropicProvider implements Provider {
 
     // Track partial tool inputs so we can emit a final input on stop.
     const partialInputs = new Map<string, string>();
+    // Map content_block index → tool_use id. Anthropic's parallel_tool_use
+    // streams several tool_use blocks in one turn, each with its own index;
+    // input_json_delta events route by index. Without this map, deltas for
+    // block 0 would land in block 1's accumulator (data corruption).
+    const blockIdByIndex = new Map<number, string>();
     // Track thinking blocks per index — Anthropic streams the signature
     // as a separate signature_delta event near the end of the block.
     const thinkingByIndex = new Map<number, { signature: string }>();
@@ -142,6 +147,7 @@ export class AnthropicProvider implements Provider {
         case 'content_block_start':
           if (event.content_block.type === 'tool_use') {
             partialInputs.set(event.content_block.id, '');
+            blockIdByIndex.set(event.index, event.content_block.id);
             yield {
               type: 'tool-use-start',
               id: event.content_block.id,
@@ -169,7 +175,7 @@ export class AnthropicProvider implements Provider {
             // partial tool argument JSON. We accumulate so the final
             // parse only happens on stop, but we also surface the partial
             // string so the UI can render a live "X is being called…".
-            const blockId = findBlockIdForIndex(event.index, partialInputs);
+            const blockId = (blockIdByIndex.get(event.index) ?? null);
             if (blockId) {
               const next = (partialInputs.get(blockId) ?? '') + event.delta.partial_json;
               partialInputs.set(blockId, next);
@@ -195,7 +201,7 @@ export class AnthropicProvider implements Provider {
             thinkingByIndex.delete(event.index);
             break;
           }
-          const blockId = findBlockIdForIndex(event.index, partialInputs);
+          const blockId = (blockIdByIndex.get(event.index) ?? null);
           if (blockId) {
             const raw = partialInputs.get(blockId) ?? '';
             let parsed: Record<string, unknown> = {};

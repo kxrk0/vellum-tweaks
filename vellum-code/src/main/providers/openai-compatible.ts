@@ -251,7 +251,7 @@ export class OpenAICompatibleProvider implements Provider {
  * buffer that's at most one tag long, emit anything safely past it,
  * and re-test when more bytes arrive.
  */
-function createThinkTagSplitter(): {
+export function createThinkTagSplitter(): {
   feed: (s: string) => StreamChunk[];
   flush: () => StreamChunk[];
 } {
