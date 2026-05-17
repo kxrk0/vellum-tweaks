@@ -59,6 +59,14 @@ export function MarkdownCodeBlock({ code, lang }: Props) {
     });
   }, [code]);
 
+  // Render long blocks with a fold control. Cap is high enough that
+  // typical 30-50 line snippets render in full; anything bigger gets
+  // the disclosure so the timeline doesn't grow unbounded.
+  const lineCount = code.split('\n').length;
+  const FOLD_THRESHOLD = 50;
+  const [expanded, setExpanded] = useState(false);
+  const foldable = lineCount > FOLD_THRESHOLD;
+
   return (
     <div className="vlm-md-code">
       <div className="vlm-md-code-header">
@@ -70,20 +78,36 @@ export function MarkdownCodeBlock({ code, lang }: Props) {
           aria-label={copied ? 'Copied' : 'Copy code'}
           title={copied ? 'Copied' : 'Copy'}
         >
-          {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+          {copied ? <Check className="h-3 w-3 vlm-check-in" /> : <Copy className="h-3 w-3" />}
         </button>
       </div>
       {html ? (
         <div
-          className="vlm-md-code-body"
+          className={`vlm-md-code-body ${foldable && !expanded ? 'vlm-md-code-body--folded' : ''}`}
+          style={foldable && !expanded ? { maxHeight: '24em', overflow: 'hidden' } : undefined}
           // Shiki output is sanitised HTML wrapping <pre><code>…</code></pre>
           // with inline styles for token colours. Safe to mount.
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <pre className="vlm-md-code-body vlm-md-code-fallback">
+        <pre
+          className={`vlm-md-code-body vlm-md-code-fallback ${foldable && !expanded ? 'vlm-md-code-body--folded' : ''}`}
+          style={foldable && !expanded ? { maxHeight: '24em', overflow: 'hidden' } : undefined}
+        >
           <code>{code}</code>
         </pre>
+      )}
+      {foldable && (
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          className="vlm-focus-ring vlm-press w-full border-t border-border-faint bg-bg-elevated px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-tertiary transition-colors hover:bg-bg-overlay hover:text-text-primary"
+          aria-expanded={expanded}
+        >
+          {expanded
+            ? `Collapse · ${lineCount} lines`
+            : `Show all · ${lineCount - 24} more lines`}
+        </button>
       )}
     </div>
   );
