@@ -232,6 +232,34 @@ export function ChatInput() {
   // ── Diff-as-spec state ────────────────────────────────────────────
   const [diffDetected, setDiffDetected] = useState(false);
 
+  // Cmd+. / Ctrl+. — focus the chat input from anywhere in the app.
+  // Skipped when the user is already in a text-entry field (otherwise
+  // typing a literal period with the modifier would steal focus from
+  // a settings input, Monaco's quick fix menu, etc.). Also skipped
+  // when any modal overlay is open — the user is mid-task elsewhere.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent): void {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (e.key !== '.') return;
+      const target = e.target;
+      if (target instanceof HTMLElement) {
+        // Already in the chat input — no-op (don't fight the user's caret).
+        if (target === ref.current) return;
+        // Don't hijack from Monaco; users invoke quick fixes via Cmd+.
+        if (target.closest('.monaco-editor')) return;
+      }
+      const el = ref.current;
+      if (!el) return;
+      e.preventDefault();
+      el.focus();
+      // Drop the caret at the end so typing continues seamlessly.
+      const len = el.value.length;
+      try { el.setSelectionRange(len, len); } catch { /* read-only / unmounted */ }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   // ── @diff mention state ───────────────────────────────────────────
   // True while the `git diff HEAD` fetch is in-flight (after @diff detected).
   const [diffExpanding, setDiffExpanding] = useState(false);
