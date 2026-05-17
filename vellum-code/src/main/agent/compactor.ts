@@ -34,14 +34,22 @@ import type { FileStateTracker } from './file-state-tracker';
 
 /** How many of the most-recent turns to keep verbatim during compaction. */
 const PRESERVE_RECENT_TURNS = 8;
+/** Recent file reads (lastTouched within this window) are pulled out of
+ *  the middle block and kept verbatim through compaction. */
+const RECENT_READ_PROTECTION_MS = 2 * 60 * 60 * 1000;
 /** At what context-fill ratio (0..1) auto-compact fires. */
 const AUTO_COMPACT_THRESHOLD = 0.75;
 
 export interface CompactDeps {
   agent: Agent;
-  fastProvider: Provider;
-  fastModel: string;
-  fastApiKey: string;
+  /** Resolves the model used for summarisation. Called fresh per compact()
+   *  call so the user's current selection wins even after a mid-session
+   *  provider/model switch. Returns null when no key is configured. */
+  summariser: () => Promise<{
+    provider: Provider;
+    model: string;
+    apiKey: string;
+  } | null>;
   mainWindow: BrowserWindow;
   /** Active mode config — needed for system-prompt tokenisation. */
   mode: () => ModeConfig;
@@ -129,13 +137,24 @@ export class Compactor {
       const middleMessages = history.slice(headCount, history.length - tailCount);
       const tailMessages = history.slice(history.length - tailCount);
 
+      // Protect recent file reads from summarisation. Without this the
+      // model re-reads the same files on the next turn — paying tokens twice.
+      const { stale: middleToSummarise, protectedPairs } = splitProtectedReads(
+        middleMessages,
+        this.deps.fileStateTracker,
+        RECENT_READ_PROTECTION_MS
+      );
+
       this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
         stage: 'summarising',
         percent: 40,
         label: 'Summarising older turns…'
       });
 
-      const summary = await this.summarise(middleMessages, req.focus);
+      const summary =
+        middleToSummarise.length > 0
+          ? await this.summarise(middleToSummarise, req.focus)
+          : '';
 
       this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
         stage: 'rebuilding',
@@ -143,13 +162,17 @@ export class Compactor {
         label: 'Rebuilding context…'
       });
 
-      // Build the synthetic summary message that replaces the middle block.
-      const summaryMessage: Message = {
-        role: 'user',
-        content: `[Compacted summary of earlier conversation, replacing ${middleMessages.length} turns]\n\n${summary}`
-      };
-
-      const newHistory: Message[] = [...headMessages, summaryMessage, ...tailMessages];
+      // [head] → [summary of stale] → [recently-read files] → [tail]
+      const newHistory: Message[] = [...headMessages];
+      if (summary) {
+        newHistory.push({
+          role: 'user',
+          content:
+            `[Compacted summary of earlier conversation, replacing ${middleToSummarise.length} turns]` +
+            `\n\n${summary}`
+        });
+      }
+      newHistory.push(...protectedPairs, ...tailMessages);
       this.deps.agent.replaceHistory(newHistory);
 
       const afterTokens = estimateMessageTokens(newHistory, tokenize);
@@ -440,13 +463,20 @@ export class Compactor {
       .filter((l) => l !== undefined)
       .join('\n');
 
-    const chunks = this.deps.fastProvider.stream(
+    const resolved = await this.deps.summariser();
+    if (!resolved) {
+      throw new Error(
+        'No model available for summarisation — configure an API key for the current provider.'
+      );
+    }
+
+    const chunks = resolved.provider.stream(
       {
-        model: this.deps.fastModel,
+        model: resolved.model,
         messages: [{ role: 'user', content: userPrompt }],
         toolChoice: { type: 'none' }
       },
-      this.deps.fastApiKey
+      resolved.apiKey
     );
 
     const parts: string[] = [];
@@ -477,6 +507,63 @@ function computeDecayWeight(lastMs: number, now: number): number {
   const DECAY_WINDOW_DAYS = 14;
   const daysSince = (now - lastMs) / 86_400_000;
   return Math.max(0, Math.min(1, 1 - daysSince / DECAY_WINDOW_DAYS));
+}
+
+/**
+ * Walk the middle slice and split it into:
+ *   - `stale`           — messages that will be summarised away
+ *   - `protectedPairs`  — `(read_file tool_use, matching tool_result)` pairs
+ *                         whose file was touched recently per FileStateTracker.
+ */
+function splitProtectedReads(
+  middle: Message[],
+  tracker: import('./file-state-tracker').FileStateTracker | undefined,
+  recentMs: number
+): { stale: Message[]; protectedPairs: Message[] } {
+  if (!tracker) return { stale: middle, protectedPairs: [] };
+  const cutoff = Date.now() - recentMs;
+  const stale: Message[] = [];
+  const protectedPairs: Message[] = [];
+
+  for (let i = 0; i < middle.length; i++) {
+    const msg = middle[i];
+    if (!msg || typeof msg.content === 'string' || msg.role !== 'assistant') {
+      if (msg) stale.push(msg);
+      continue;
+    }
+
+    const readPaths: string[] = [];
+    for (const block of msg.content) {
+      if (block.type === 'tool_use' && block.name === 'read_file') {
+        const path = (block.input as Record<string, unknown>)['path'];
+        if (typeof path === 'string') readPaths.push(path);
+      }
+    }
+
+    const anyRecent = readPaths.some((p) => {
+      const ts = tracker.lastTouched(p);
+      return ts !== undefined && ts >= cutoff;
+    });
+
+    if (!anyRecent) {
+      stale.push(msg);
+      continue;
+    }
+
+    protectedPairs.push(msg);
+    const next = middle[i + 1];
+    const isResultMsg =
+      !!next &&
+      next.role === 'user' &&
+      typeof next.content !== 'string' &&
+      next.content.some((b) => b.type === 'tool_result');
+    if (isResultMsg) {
+      protectedPairs.push(next!);
+      i++;
+    }
+  }
+
+  return { stale, protectedPairs };
 }
 
 function formatTranscript(messages: Message[]): string {

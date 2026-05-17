@@ -1,0 +1,984 @@
+import { describe, it, expect, vi } from 'vitest';
+import { Agent, type AgentEvent } from './agent';
+import { MODES } from './modes';
+import type {
+  Provider,
+  StreamChunk,
+  StreamRequest,
+} from '../providers/types';
+import type { Tool } from '../tools/types';
+
+/**
+ * Stream helper — turn an array of StreamChunks into the async iterable
+ * shape `Provider.stream` returns. The real adapters yield chunks as a
+ * network stream arrives; for tests we hand back the same shape with
+ * synchronous yields.
+ */
+function streamFrom(chunks: StreamChunk[]): AsyncIterable<StreamChunk> {
+  return {
+    async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+      for (const c of chunks) yield c;
+    },
+  };
+}
+
+/** Minimal Provider stub. `stream` is configurable per test via the script. */
+function stubProvider(
+  scripts: StreamChunk[][],
+): Provider & { calls: StreamRequest[] } {
+  let i = 0;
+  const calls: StreamRequest[] = [];
+  return {
+    id: 'anthropic',
+    displayName: 'Stub',
+    models: [
+      {
+        id: 'stub-model',
+        displayName: 'Stub Model',
+        contextWindow: 200_000,
+        inputCostPerMTok: 0,
+        outputCostPerMTok: 0,
+        supportsFunctionCalling: true,
+        supportsParallelToolUse: true,
+        supportsStreaming: true,
+      },
+    ],
+    stream(req: StreamRequest) {
+      calls.push(req);
+      const chunks = scripts[i] ?? [
+        // Default: terminate cleanly when we run out of scripted turns.
+        { type: 'message-start' },
+        { type: 'text-delta', text: '[no more scripted turns]' },
+        {
+          type: 'message-stop',
+          stopReason: 'end_turn',
+          usage: { inputTokens: 0, outputTokens: 0 },
+        },
+      ];
+      i++;
+      return streamFrom(chunks);
+    },
+    calls,
+  };
+}
+
+/** Bare-minimum workspace stub — Agent only calls getRoot() / resolvePath(). */
+const workspaceStub = {
+  getRoot: () => null,
+  resolvePath: (p: string) => p,
+} as unknown as import('../workspace/service').WorkspaceService;
+
+/** Stubs for deps that are required by type but invoked only inside tools. */
+const diffQueueStub = {
+  request: async () => ({ id: 'd', accept: true, content: '' }),
+} as unknown as import('../diff/queue').DiffApprovalQueue;
+
+const terminalStub = {
+  run: async () => ({ id: 't', code: 0, output: '' }),
+};
+
+function makeAgent(
+  scripts: StreamChunk[][],
+  opts: {
+    tools?: Tool[];
+    mode?: keyof typeof MODES;
+    chatPersistence?: import('../persistence/chat-store').ChatPersistence;
+    currentChatId?: string;
+    hooks?: import('../hooks/manager').HookManager;
+  } = {},
+): { agent: Agent; provider: ReturnType<typeof stubProvider>; events: AgentEvent[] } {
+  const provider = stubProvider(scripts);
+  const agent = new Agent({
+    provider,
+    apiKey: 'test',
+    model: 'stub-model',
+    mode: MODES[opts.mode ?? 'agent'],
+    tools: opts.tools ?? [],
+    workspace: workspaceStub,
+    mainWindow: null,
+    diffQueue: diffQueueStub,
+    terminal: terminalStub,
+    chatPersistence: opts.chatPersistence,
+    currentChatId: opts.currentChatId,
+    hooks: opts.hooks,
+  });
+  const events: AgentEvent[] = [];
+  agent.on((e) => events.push(e));
+  return { agent, provider, events };
+}
+
+/** Make a stub tool with a recorded call list. */
+function makeStubTool(
+  name: string,
+  result: string | (() => Promise<string>),
+): Tool & { calls: Record<string, unknown>[] } {
+  const calls: Record<string, unknown>[] = [];
+  return {
+    capability: 'read',
+    destructive: false,
+    definition: {
+      name,
+      description: `stub ${name}`,
+      input_schema: { type: 'object', properties: {} },
+    },
+    async execute(input) {
+      calls.push(input);
+      const content = typeof result === 'function' ? await result() : result;
+      return { content };
+    },
+    calls,
+  };
+}
+
+// --------------------------------------------------------------------------
+// Tests
+// --------------------------------------------------------------------------
+
+describe('Agent.runLoop', () => {
+  it('terminates after one turn on a plain text response', async () => {
+    const { agent, provider, events } = makeAgent([
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'merhaba' },
+        { type: 'text-delta', text: ' dünya' },
+        {
+          type: 'message-stop',
+          stopReason: 'end_turn',
+          usage: { inputTokens: 1, outputTokens: 2 },
+        },
+      ],
+    ]);
+
+    await agent.sendMessage('hi');
+
+    expect(provider.calls).toHaveLength(1);
+    expect(agent.getHistory()).toHaveLength(2);
+    expect(agent.getHistory()[0]!.role).toBe('user');
+    expect(agent.getHistory()[1]!.role).toBe('assistant');
+    expect(events.map((e) => e.type)).toContain('turn-end');
+    expect(events.map((e) => e.type)).toContain('text-delta');
+    // turn-end stopReason
+    const turnEnd = events.find((e) => e.type === 'turn-end') as
+      | Extract<AgentEvent, { type: 'turn-end' }>
+      | undefined;
+    expect(turnEnd?.stopReason).toBe('end_turn');
+  });
+
+  it('on stop_reason=tool_use, runs the tool and continues until end_turn', async () => {
+    const readFile = makeStubTool('read_file', 'file body');
+    const { agent, provider } = makeAgent(
+      [
+        // Turn 1: emit a tool_use
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'tu_1', name: 'read_file' },
+          {
+            type: 'tool-use-stop',
+            id: 'tu_1',
+            finalInput: { path: 'a.ts' },
+          },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        // Turn 2: text + end_turn
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'okudum' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [readFile] },
+    );
+
+    await agent.sendMessage('oku a.ts');
+
+    expect(provider.calls).toHaveLength(2);
+    expect(readFile.calls).toEqual([{ path: 'a.ts' }]);
+    // History: user → assistant(tool_use) → user(tool_result) → assistant(text)
+    const history = agent.getHistory();
+    expect(history).toHaveLength(4);
+    expect(history[2]!.role).toBe('user');
+    const toolResult = (history[2]!.content as Array<{ type: string }>)[0];
+    expect(toolResult?.type).toBe('tool_result');
+  });
+
+  it('parallel new_task dispatches run concurrently (Promise.all path)', async () => {
+    let inflight = 0;
+    let maxInflight = 0;
+    const newTask = makeStubTool('new_task', async () => {
+      inflight++;
+      maxInflight = Math.max(maxInflight, inflight);
+      await new Promise((r) => setTimeout(r, 20));
+      inflight--;
+      return 'subagent done';
+    });
+
+    const { agent, provider } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'a', name: 'new_task' },
+          { type: 'tool-use-stop', id: 'a', finalInput: { prompt: 'A' } },
+          { type: 'tool-use-start', id: 'b', name: 'new_task' },
+          { type: 'tool-use-stop', id: 'b', finalInput: { prompt: 'B' } },
+          { type: 'tool-use-start', id: 'c', name: 'new_task' },
+          { type: 'tool-use-stop', id: 'c', finalInput: { prompt: 'C' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'tüm subagentlar bitti' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [newTask], mode: 'multitask' },
+    );
+
+    await agent.sendMessage('üç şey aynı anda');
+
+    // Sequential path would top out at 1; parallel path = 3.
+    expect(maxInflight).toBe(3);
+    expect(newTask.calls).toHaveLength(3);
+    expect(provider.calls).toHaveLength(2);
+  });
+
+  it('attempt_completion is terminal — does NOT trigger another model call', async () => {
+    const completion = makeStubTool('attempt_completion', 'final summary');
+    const { agent, provider } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'done', name: 'attempt_completion' },
+          {
+            type: 'tool-use-stop',
+            id: 'done',
+            finalInput: { result: 'kazandık' },
+          },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [completion] },
+    );
+
+    await agent.sendMessage('bitti mi?');
+
+    // Only one provider call — the loop did NOT recurse after the terminal tool.
+    expect(provider.calls).toHaveLength(1);
+    expect(completion.calls).toHaveLength(1);
+  });
+
+  it('ask_followup_question pauses the loop (status awaiting_user)', async () => {
+    const ask = makeStubTool('ask_followup_question', 'q');
+    const { agent, provider } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'q', name: 'ask_followup_question' },
+          {
+            type: 'tool-use-stop',
+            id: 'q',
+            finalInput: { question: 'hangisi?' },
+          },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [ask] },
+    );
+
+    await agent.sendMessage('belirsiz şey');
+    expect(provider.calls).toHaveLength(1);
+    expect(ask.calls).toHaveLength(1);
+  });
+
+  it('hits the 25-iteration cap and emits an error event', async () => {
+    const tool = makeStubTool('read_file', () => Promise.resolve(`r-${Math.random()}`));
+    // Build 26 identical scripts that each request the same tool.
+    // We vary the input so the recent-tool-calls loop guard does not kick in.
+    const scripts: StreamChunk[][] = [];
+    for (let i = 0; i < 30; i++) {
+      scripts.push([
+        { type: 'message-start' },
+        { type: 'tool-use-start', id: `tu_${i}`, name: 'read_file' },
+        {
+          type: 'tool-use-stop',
+          id: `tu_${i}`,
+          finalInput: { path: `f${i}.ts` },
+        },
+        {
+          type: 'message-stop',
+          stopReason: 'tool_use',
+          usage: { inputTokens: 1, outputTokens: 1 },
+        },
+      ]);
+    }
+    const { agent, provider, events } = makeAgent(scripts, { tools: [tool] });
+
+    await agent.sendMessage('infinite');
+
+    // 25 turns then error — provider.stream called 25 times.
+    expect(provider.calls.length).toBe(25);
+    const err = events.find((e) => e.type === 'error') as
+      | Extract<AgentEvent, { type: 'error' }>
+      | undefined;
+    expect(err?.message).toMatch(/max iteration/i);
+  });
+
+  it('repeated identical tool call three times in a row trips the loop guard', async () => {
+    const readFile = makeStubTool('read_file', 'same body');
+    const sameInputTurn: StreamChunk[] = [
+      { type: 'message-start' },
+      { type: 'tool-use-start', id: 'x', name: 'read_file' },
+      { type: 'tool-use-stop', id: 'x', finalInput: { path: 'same.ts' } },
+      {
+        type: 'message-stop',
+        stopReason: 'tool_use',
+        usage: { inputTokens: 1, outputTokens: 1 },
+      },
+    ];
+    const { agent } = makeAgent(
+      [sameInputTurn, sameInputTurn, sameInputTurn, [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'done' },
+        {
+          type: 'message-stop',
+          stopReason: 'end_turn',
+          usage: { inputTokens: 1, outputTokens: 1 },
+        },
+      ]],
+      { tools: [readFile] },
+    );
+
+    await agent.sendMessage('repeat');
+    // Tool ran on the first two turns; third was short-circuited by the
+    // loop guard so the tool was NOT executed a third time.
+    expect(readFile.calls).toHaveLength(2);
+  });
+
+  it('three identical FAILING calls stop the agent loop with stopReason tool-stuck', async () => {
+    // Tool always throws — its catch path marks isError:true and tracks
+    // the failure. After three consecutive identical errors the Tier-2
+    // guard sets `stuck`, runLoop bails with 'tool-stuck' and emits an
+    // error event explaining the stop.
+    const dudTool: Tool = {
+      capability: 'execute',
+      destructive: false,
+      definition: {
+        name: 'run_tsc',
+        description: 'stub run_tsc',
+        input_schema: { type: 'object', properties: {} },
+      },
+      async execute() {
+        throw new Error('tsc spawn failed');
+      },
+    };
+
+    const failingTurn: StreamChunk[] = [
+      { type: 'message-start' },
+      { type: 'tool-use-start', id: 'rt', name: 'run_tsc' },
+      { type: 'tool-use-stop', id: 'rt', finalInput: {} },
+      {
+        type: 'message-stop',
+        stopReason: 'tool_use',
+        usage: { inputTokens: 1, outputTokens: 1 },
+      },
+    ];
+
+    // Script enough turns that without the Tier-2 break the loop would
+    // run the full 25 iterations. With the break it exits well before.
+    const scripts: StreamChunk[][] = [];
+    for (let i = 0; i < 6; i++) scripts.push(failingTurn);
+
+    const { agent, provider, events } = makeAgent(scripts, { tools: [dudTool] });
+    await agent.sendMessage('try and fail');
+
+    // 1st + 2nd turns ran the real tool (both errored). 3rd turn hit the
+    // Tier-2 guard and short-circuited. After that turn, runLoop saw the
+    // stuck flag and exited — so provider.calls is well under 25.
+    expect(provider.calls.length).toBeLessThanOrEqual(4);
+
+    // Error event must surface the stuck message so the renderer can
+    // render a meaningful card instead of "max iter".
+    const err = events.find((e) => e.type === 'error') as
+      | Extract<AgentEvent, { type: 'error' }>
+      | undefined;
+    expect(err?.message).toMatch(/same tool failed three times/i);
+  });
+
+  it('persists every user / assistant frame when chatPersistence is wired', async () => {
+    const appendMessage = vi.fn();
+    const fakePersistence = {
+      appendMessage,
+    } as unknown as import('../persistence/chat-store').ChatPersistence;
+
+    const tool = makeStubTool('read_file', 'body');
+    const { agent } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 't', name: 'read_file' },
+          { type: 'tool-use-stop', id: 't', finalInput: { path: 'a' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'ok' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [tool], chatPersistence: fakePersistence, currentChatId: 'chat-1' },
+    );
+
+    await agent.sendMessage('hi');
+
+    // Persistence sequence: user prompt, assistant(tool_use), user(tool_result), assistant(text).
+    const calls = appendMessage.mock.calls;
+    expect(calls).toHaveLength(4);
+    expect(calls[0]![1]).toBe('user');
+    expect(calls[1]![1]).toBe('assistant');
+    expect(calls[2]![1]).toBe('user');
+    expect(calls[3]![1]).toBe('assistant');
+  });
+
+  it('abort() during a stream resolves the turn as aborted', async () => {
+    // Provider that hangs until aborted.
+    const provider: Provider = {
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [
+        {
+          id: 'stub-model',
+          displayName: 'Stub',
+          contextWindow: 200_000,
+          inputCostPerMTok: 0,
+          outputCostPerMTok: 0,
+          supportsFunctionCalling: true,
+          supportsParallelToolUse: false,
+          supportsStreaming: true,
+        },
+      ],
+      stream(req: StreamRequest) {
+        return {
+          async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+            yield { type: 'message-start' };
+            await new Promise((resolve, reject) => {
+              req.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+            });
+          },
+        };
+      },
+    };
+    const agent = new Agent({
+      provider,
+      apiKey: 'k',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [],
+      workspace: workspaceStub,
+      mainWindow: null,
+      diffQueue: diffQueueStub,
+      terminal: terminalStub,
+    });
+    const events: AgentEvent[] = [];
+    agent.on((e) => events.push(e));
+
+    const promise = agent.sendMessage('hang');
+    // Abort after the stream gets going.
+    await new Promise((r) => setTimeout(r, 10));
+    agent.abort();
+    await promise;
+
+    expect(events.map((e) => e.type)).toContain('aborted');
+  });
+
+  it('reset() clears history and active abort', async () => {
+    const { agent } = makeAgent([
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'a' },
+        {
+          type: 'message-stop',
+          stopReason: 'end_turn',
+          usage: { inputTokens: 1, outputTokens: 1 },
+        },
+      ],
+    ]);
+    await agent.sendMessage('hi');
+    expect(agent.getHistory()).toHaveLength(2);
+    agent.reset();
+    expect(agent.getHistory()).toHaveLength(0);
+  });
+
+  it('canonical Anthropic tool-name aliases resolve (Read → read_file)', async () => {
+    const readFile = makeStubTool('read_file', 'aliased body');
+    const { agent } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          // Model emits the Anthropic-canonical "Read" name — alias map should
+          // resolve it to our snake_case `read_file`.
+          { type: 'tool-use-start', id: 'a', name: 'Read' },
+          { type: 'tool-use-stop', id: 'a', finalInput: { path: 'x.ts' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'ok' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [readFile] },
+    );
+
+    await agent.sendMessage('please Read x.ts');
+    expect(readFile.calls).toEqual([{ path: 'x.ts' }]);
+  });
+
+  it('PreToolUse hook returning "block" prevents tool execution', async () => {
+    // Minimal HookManager stub — only the .fire() surface is touched by
+    // the agent loop, so we mimic just that and assert on call shape.
+    const fired: Array<{ event: string; payload: Record<string, unknown> }> = [];
+    const hooks = {
+      fire: vi.fn(async (event: string, payload: Record<string, unknown>) => {
+        fired.push({ event, payload });
+        if (event === 'PreToolUse' && payload['name'] === 'read_file') {
+          return { hookId: 'h1', outcome: 'block', reason: 'security policy', durationMs: 1 };
+        }
+        return null;
+      }),
+    } as unknown as import('../hooks/manager').HookManager;
+
+    const readFile = makeStubTool('read_file', 'NEVER SEEN');
+    const { agent } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'tu_b', name: 'read_file' },
+          { type: 'tool-use-stop', id: 'tu_b', finalInput: { path: 'secret.env' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'blocked' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [readFile], hooks },
+    );
+
+    await agent.sendMessage('read it');
+
+    // Tool's execute() must NOT have been called.
+    expect(readFile.calls).toEqual([]);
+
+    // The PreToolUse fire must have happened with the right payload.
+    const preFire = fired.find(
+      (f) => f.event === 'PreToolUse' && f.payload['name'] === 'read_file',
+    );
+    expect(preFire).toBeDefined();
+
+    // The tool_result message in history must carry the block reason so
+    // the model sees why nothing happened.
+    const history = agent.getHistory();
+    const userTurn = history[2];
+    expect(userTurn?.role).toBe('user');
+    const toolResult = (userTurn?.content as Array<{ type: string; content: unknown }>)[0];
+    expect(toolResult?.type).toBe('tool_result');
+    const content = String(toolResult?.content ?? '');
+    expect(content).toContain('security policy');
+  });
+
+  it('PostToolUse fires with the tool result after a successful execute', async () => {
+    const fired: Array<{ event: string; payload: Record<string, unknown> }> = [];
+    const hooks = {
+      fire: vi.fn(async (event: string, payload: Record<string, unknown>) => {
+        fired.push({ event, payload });
+        return null;
+      }),
+    } as unknown as import('../hooks/manager').HookManager;
+
+    const readFile = makeStubTool('read_file', 'file body');
+    const { agent } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'tu_p', name: 'read_file' },
+          { type: 'tool-use-stop', id: 'tu_p', finalInput: { path: 'a.ts' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'done' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [readFile], hooks },
+    );
+
+    await agent.sendMessage('read');
+
+    expect(readFile.calls).toEqual([{ path: 'a.ts' }]);
+    const post = fired.find((f) => f.event === 'PostToolUse');
+    expect(post).toBeDefined();
+    expect(post?.payload['name']).toBe('read_file');
+    expect(post?.payload['result']).toBe('file body');
+  });
+
+  // --------------------------------------------------------------------------
+  // Edge-case / failure-mode tests
+  // --------------------------------------------------------------------------
+
+  it('provider stream throws mid-turn — emits error event and does not crash', async () => {
+    // The provider yields one chunk then throws. The agent's catch block in
+    // singleTurn() should absorb the exception, emit an 'error' event, and
+    // return 'error' — NOT propagate to the caller.
+    //
+    // NOTE: the current implementation does handle this correctly via the
+    // try/catch in singleTurn(). No turn-end is emitted on the error path —
+    // that is intentional (turn-end is inside the try block, before catch).
+    const provider: Provider = {
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [
+        {
+          id: 'stub-model',
+          displayName: 'Stub',
+          contextWindow: 200_000,
+          inputCostPerMTok: 0,
+          outputCostPerMTok: 0,
+          supportsFunctionCalling: true,
+          supportsParallelToolUse: false,
+          supportsStreaming: true,
+        },
+      ],
+      stream() {
+        return {
+          async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+            yield { type: 'message-start' };
+            throw new Error('network failure mid-stream');
+          },
+        };
+      },
+    };
+
+    const agent = new Agent({
+      provider,
+      apiKey: 'k',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [],
+      workspace: workspaceStub,
+      mainWindow: null,
+      diffQueue: diffQueueStub,
+      terminal: terminalStub,
+    });
+    const events: AgentEvent[] = [];
+    agent.on((e) => events.push(e));
+
+    // Must resolve (not reject) — the agent absorbs the exception.
+    await expect(agent.sendMessage('hi')).resolves.toBeUndefined();
+
+    const errEvent = events.find((e) => e.type === 'error') as
+      | Extract<AgentEvent, { type: 'error' }>
+      | undefined;
+    expect(errEvent).toBeDefined();
+    expect(errEvent?.message).toMatch(/network failure/i);
+
+    // History must contain exactly the user message — no partial assistant
+    // frame from the incomplete stream.
+    expect(agent.getHistory()).toHaveLength(1);
+    expect(agent.getHistory()[0]!.role).toBe('user');
+  });
+
+  it('tool throws a non-Error value — loop continues and result carries the string', async () => {
+    // executeTool catch branch: `err instanceof Error ? err.message : String(err)`
+    // So a thrown string like 'oops string' should end up as the tool_result content.
+    const throwingTool: Tool & { calls: Record<string, unknown>[] } = {
+      capability: 'read',
+      destructive: false,
+      definition: {
+        name: 'bad_tool',
+        description: 'always throws a primitive',
+        input_schema: { type: 'object', properties: {} },
+      },
+      async execute() {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw 'oops string';
+      },
+      calls: [],
+    };
+
+    const { agent, provider } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'tt_1', name: 'bad_tool' },
+          { type: 'tool-use-stop', id: 'tt_1', finalInput: {} },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        // Second turn — model reacts to the error result.
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'handled the error' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [throwingTool] },
+    );
+
+    await agent.sendMessage('trigger throw');
+
+    // Two provider calls: tool turn + recovery turn.
+    expect(provider.calls).toHaveLength(2);
+
+    // The tool_result in history must be is_error:true and carry 'oops string'.
+    const history = agent.getHistory();
+    // user(prompt) → assistant(tool_use) → user(tool_result) → assistant(text)
+    expect(history).toHaveLength(4);
+    const toolResultMsg = history[2]!;
+    expect(toolResultMsg.role).toBe('user');
+    const block = (toolResultMsg.content as Array<{
+      type: string;
+      content: unknown;
+      is_error?: boolean;
+    }>)[0];
+    expect(block?.type).toBe('tool_result');
+    expect(block?.is_error).toBe(true);
+    expect(String(block?.content)).toContain('oops string');
+  });
+
+  it('abort() during a tool — signal is forwarded to ToolContext and aborted event fires', async () => {
+    // Documents the actual cancellation surface: agent.abort() fires the
+    // AbortController that is passed to ToolContext.signal. A well-behaved
+    // tool can honour it; a tool that doesn't will finish naturally.
+    //
+    // The tool here resolves immediately once the abort signal fires.
+    // We use a Promise race inside the tool: either it resolves via the
+    // signal or (if abort comes before addEventListener is set up) via
+    // a microtask poll on signal.aborted — so it is never stuck.
+    let abortSignalReceived = false;
+
+    const abortableTool: Tool & { calls: Record<string, unknown>[] } = {
+      capability: 'read',
+      destructive: false,
+      definition: {
+        name: 'slow_tool',
+        description: 'resolves once abort signal fires',
+        input_schema: { type: 'object', properties: {} },
+      },
+      async execute(_input: Record<string, unknown>, ctx) {
+        await new Promise<void>((resolve) => {
+          if (ctx.signal.aborted) {
+            abortSignalReceived = true;
+            resolve();
+            return;
+          }
+          ctx.signal.addEventListener('abort', () => {
+            abortSignalReceived = true;
+            resolve();
+          }, { once: true });
+        });
+        return { content: 'done after abort' };
+      },
+      calls: [],
+    };
+
+    // Provider: stream completes synchronously (tool_use), then tool hangs
+    // until aborted. A second call (after tool resolves + loop continues)
+    // returns the default end_turn script from stubProvider.
+    const provider: Provider & { streamCalls: number } = {
+      id: 'anthropic',
+      displayName: 'Stub',
+      streamCalls: 0,
+      models: [
+        {
+          id: 'stub-model',
+          displayName: 'Stub',
+          contextWindow: 200_000,
+          inputCostPerMTok: 0,
+          outputCostPerMTok: 0,
+          supportsFunctionCalling: true,
+          supportsParallelToolUse: false,
+          supportsStreaming: true,
+        },
+      ],
+      stream(this: { streamCalls: number }) {
+        this.streamCalls++;
+        if (this.streamCalls === 1) {
+          return streamFrom([
+            { type: 'message-start' },
+            { type: 'tool-use-start', id: 'ab_1', name: 'slow_tool' },
+            { type: 'tool-use-stop', id: 'ab_1', finalInput: {} },
+            {
+              type: 'message-stop',
+              stopReason: 'tool_use',
+              usage: { inputTokens: 1, outputTokens: 1 },
+            },
+          ]);
+        }
+        // Second call: end the loop cleanly.
+        return streamFrom([
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'recovered' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ]);
+      },
+    };
+
+    const agent = new Agent({
+      provider,
+      apiKey: 'k',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [abortableTool],
+      workspace: workspaceStub,
+      mainWindow: null,
+      diffQueue: diffQueueStub,
+      terminal: terminalStub,
+    });
+    const events: AgentEvent[] = [];
+    agent.on((e) => events.push(e));
+
+    const promise = agent.sendMessage('run slow tool');
+    // Yield to the microtask queue so the stream finishes and the tool starts.
+    await Promise.resolve();
+    await Promise.resolve();
+    agent.abort();
+    await promise;
+
+    expect(abortSignalReceived).toBe(true);
+    expect(events.map((e) => e.type)).toContain('aborted');
+  });
+
+  it('sendMessage after ask_followup_question resumes from a clean state', async () => {
+    // First turn: model asks a follow-up → loop pauses (awaiting_user).
+    // Second turn (follow-up sendMessage): loop starts fresh with the new user
+    // text; exactly one more provider call is made and history grows by 2.
+    const ask = makeStubTool('ask_followup_question', 'q');
+    const { agent, provider } = makeAgent(
+      [
+        // Turn 1: ask_followup_question → pause
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'q1', name: 'ask_followup_question' },
+          {
+            type: 'tool-use-stop',
+            id: 'q1',
+            finalInput: { question: 'which option?' },
+          },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        // Turn 2 (after resume): model responds with end_turn
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'got your answer' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [ask] },
+    );
+
+    await agent.sendMessage('ambiguous request');
+
+    // Paused after 1 provider call.
+    expect(provider.calls).toHaveLength(1);
+
+    const historyBeforeResume = agent.getHistory().length;
+
+    // User answers the follow-up.
+    await agent.sendMessage('option A');
+
+    // Exactly one additional model call on resume.
+    expect(provider.calls).toHaveLength(2);
+
+    // History grew: new user message + new assistant message.
+    expect(agent.getHistory().length).toBe(historyBeforeResume + 2);
+
+    // The new user message must be 'option A'.
+    const newUserMsg = agent.getHistory()[historyBeforeResume];
+    expect(newUserMsg?.role).toBe('user');
+    expect(newUserMsg?.content).toBe('option A');
+
+    // Final assistant message must contain 'got your answer'.
+    const lastMsg = agent.getHistory().at(-1);
+    expect(lastMsg?.role).toBe('assistant');
+    const textBlock = (lastMsg?.content as Array<{ type: string; text?: string }>).find(
+      (b) => b.type === 'text',
+    );
+    expect(textBlock?.text).toBe('got your answer');
+  });
+});

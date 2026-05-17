@@ -14,6 +14,7 @@ export class FileStateTracker {
     string,
     { content: string; readAt: number; checksum: number }
   >();
+  private stale = new Set<string>();
 
   /** Record that a file was read (or written) with the given content. */
   recordRead(filePath: string, content: string): void {
@@ -22,6 +23,19 @@ export class FileStateTracker {
       readAt: Date.now(),
       checksum: checksum(content)
     });
+    // Reading/writing refreshes the baseline — no longer stale.
+    this.stale.delete(filePath);
+  }
+
+  /**
+   * Mark a path as externally changed. The snapshot is kept so the agent
+   * can still retrieve the last-read content, but `hasChangedSince` will
+   * return true regardless of content equality until the next `recordRead`.
+   */
+  markStale(filePath: string): void {
+    if (this.snapshots.has(filePath)) {
+      this.stale.add(filePath);
+    }
   }
 
   /**
@@ -32,6 +46,8 @@ export class FileStateTracker {
   hasChangedSince(filePath: string, currentContent: string): boolean {
     const snap = this.snapshots.get(filePath);
     if (!snap) return false;
+    // Externally stale-marked paths always report changed.
+    if (this.stale.has(filePath)) return true;
     // Fast path: checksum mismatch → definitely changed.
     if (snap.checksum !== checksum(currentContent)) return true;
     // Slow path: full equality check as confirmation.
@@ -48,9 +64,32 @@ export class FileStateTracker {
     return Array.from(this.snapshots.keys());
   }
 
+  /**
+   * True when this path has been observed (read or written) at least once
+   * in the current session. Used by edit tools to enforce the
+   * read-before-edit invariant — editing a file without first reading it
+   * is forbidden, because the model would be operating on hallucinated
+   * content and racing with external changes.
+   */
+  hasBeenRead(filePath: string): boolean {
+    return this.snapshots.has(filePath);
+  }
+
+  /**
+   * True when the watcher has flagged the path as externally changed AND
+   * we have a snapshot for it. Distinct from `hasChangedSince` because it
+   * doesn't require the caller to have the current bytes — the diff
+   * approval flow uses this to surface the "file changed on disk" banner
+   * without re-reading from disk first.
+   */
+  isStale(filePath: string): boolean {
+    return this.snapshots.has(filePath) && this.stale.has(filePath);
+  }
+
   /** Clear all state — called on chat reset. */
   clear(): void {
     this.snapshots.clear();
+    this.stale.clear();
   }
 }
 
