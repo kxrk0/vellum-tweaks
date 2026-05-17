@@ -12456,6 +12456,21 @@ select.vlm-settings-input {
   border-radius: 6px;
 }
 
+/* Auto-apply the same ring to common pill / icon-button classes so the
+   majority of the renderer's interactive surfaces get keyboard-visible
+   focus without each one having to opt in individually. */
+.vlm-soft-pill:focus-visible,
+.vlm-soft-icon-btn:focus-visible,
+.vlm-cta:focus-visible,
+.vlm-hub-side-action:focus-visible,
+.vlm-hub-spend-chip:focus-visible,
+.vlm-hub-new-chat-btn:focus-visible,
+.vlm-jump-pill:focus-visible,
+.vlm-chat-status-cost-pill:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
 /* ── vlm-star-bounce — sparkle for star/unstar toggle ── */
 @keyframes vlm-star-bounce {
   0%   { transform: scale(1) rotate(0); }
