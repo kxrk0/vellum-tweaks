@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '@shared/ipc-channels';
+import type { VellumCodeApi } from '@shared/preload-api';
 import type {
   AgentEvent,
   CrashReport,
@@ -583,7 +584,7 @@ export const api = {
       ipcRenderer.invoke(IPC.ChatSessions.Switch, chatId),
     delete: (chatId: string): Promise<void> =>
       ipcRenderer.invoke(IPC.ChatSessions.Delete, chatId),
-    rename: (chatId: string, title: string): Promise<void> =>
+    rename: (chatId: string, title: string): Promise<ChatSession | null> =>
       ipcRenderer.invoke(IPC.ChatSessions.Rename, chatId, title),
     setArchived: (chatId: string, archived: boolean): Promise<void> =>
       ipcRenderer.invoke(IPC.ChatSessions.SetArchived, chatId, archived),
@@ -1586,11 +1587,11 @@ export const api = {
       return () => ipcRenderer.off(IPC.Projects.Changed, handler);
     },
   },
-} as const;
+} satisfies VellumCodeApi;
 
 /* eslint-disable-next-line @typescript-eslint/no-unused-vars */
 type _UnusedTypes = MemoryType | DebateRound;
 
 contextBridge.exposeInMainWorld('api', api);
 
-export type VellumCodeApi = typeof api;
+export type { VellumCodeApi } from '@shared/preload-api';

@@ -977,11 +977,12 @@ export function registerChatHandlers(
     broadcastSessionRemoved(chatId);
   });
 
-  ipcMain.handle(IPC.ChatSessions.Rename, (_e, chatId: string, title: string): void => {
-    if (!chatPersistence) return;
+  ipcMain.handle(IPC.ChatSessions.Rename, (_e, chatId: string, title: string): ChatSession | null => {
+    if (!chatPersistence) return null;
     chatPersistence.updateChat(chatId, { title });
     const updated = chatPersistence.getChat(chatId);
     if (updated) broadcastSessionChanged(updated);
+    return updated;
   });
 
   ipcMain.handle(IPC.ChatSessions.SetArchived, (_e, chatId: string, archived: boolean): void => {

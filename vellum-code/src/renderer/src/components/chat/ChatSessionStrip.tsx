@@ -271,7 +271,7 @@ function SessionDropdown({
       setRenamingId(null);
       if (!window.api?.chatSessions) return;
       const updated = await window.api.chatSessions.rename(id, title);
-      updateSession(updated);
+      if (updated) updateSession(updated);
     },
     [updateSession]
   );
