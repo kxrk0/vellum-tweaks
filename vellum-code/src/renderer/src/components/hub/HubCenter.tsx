@@ -372,10 +372,10 @@ export function HubCenter() {
             <ChatInput />
           </div>
 
-          <ProjectIntroCard />
-          <RecentChatsRow />
-          <WelcomeQuickActions />
-          <ConnectorCards />
+          <div className="vlm-rise vlm-rise-1 w-full"><ProjectIntroCard /></div>
+          <div className="vlm-rise vlm-rise-2 w-full"><RecentChatsRow /></div>
+          <div className="vlm-rise vlm-rise-3 w-full"><WelcomeQuickActions /></div>
+          <div className="vlm-rise vlm-rise-4 w-full"><ConnectorCards /></div>
         </div>
       )}
     </main>
