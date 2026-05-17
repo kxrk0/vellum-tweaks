@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Check, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { ArrowUpRight, Check, Eye, EyeOff, KeyRound, Globe2 } from 'lucide-react';
+import { cn } from '@/lib/cn';
 
 function SubHeading({ children }: { children: React.ReactNode }) {
   return (
@@ -134,6 +135,11 @@ export function WebTab() {
         </article>
 
         <div className="mt-8">
+          <SubHeading>Test a URL</SubHeading>
+          <UrlTester />
+        </div>
+
+        <div className="mt-8">
           <SubHeading>Available Tools</SubHeading>
           <div className="vlm-surface-card divide-y divide-border-faint px-3">
             {[
@@ -153,6 +159,115 @@ export function WebTab() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ── URL tester — quick reachability check ──────────────────────────────
+ *
+ * Sends a HEAD-then-GET request via fetch() in the renderer (subject to
+ * CSP). Reports HTTP status, content-type, and round-trip ms. Useful for
+ * verifying the egress gate isn't blocking a host before configuring an
+ * MCP server / plugin / search endpoint against it.
+ */
+function UrlTester() {
+  const [url, setUrl] = useState('');
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<
+    | null
+    | { ok: boolean; status: number; statusText: string; type?: string; ms: number }
+    | { ok: false; error: string; ms: number }
+  >(null);
+
+  async function handleTest(): Promise<void> {
+    const u = url.trim();
+    if (!u) return;
+    if (!/^https?:\/\//i.test(u)) {
+      setResult({ ok: false, error: 'URL must start with http:// or https://', ms: 0 });
+      return;
+    }
+    setPending(true);
+    setResult(null);
+    const started = performance.now();
+    try {
+      // HEAD first; some hosts 405 HEAD so fall back to GET with no-body read.
+      let res: Response;
+      try {
+        res = await fetch(u, { method: 'HEAD' });
+      } catch {
+        res = await fetch(u, { method: 'GET' });
+      }
+      const ms = Math.round(performance.now() - started);
+      setResult({
+        ok: res.ok,
+        status: res.status,
+        statusText: res.statusText,
+        type: res.headers.get('content-type') ?? undefined,
+        ms,
+      });
+    } catch (err) {
+      const ms = Math.round(performance.now() - started);
+      setResult({ ok: false, error: err instanceof Error ? err.message : String(err), ms });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="vlm-surface-card p-3">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <Globe2 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+          <input
+            type="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void handleTest(); }}
+            placeholder="https://api.example.com/health"
+            className="vlm-focus-ring h-8 w-full rounded-md border border-border bg-bg-elevated pl-8 pr-3 font-mono text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleTest()}
+          disabled={!url.trim() || pending}
+          className="vlm-cta h-8 px-3 text-[12px]"
+        >
+          {pending ? 'Testing…' : 'Test'}
+        </button>
+      </div>
+      {result && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-2 font-mono text-[11px]">
+          {'error' in result ? (
+            <>
+              <span className="rounded border border-danger/30 bg-danger/10 px-1.5 py-0.5 text-danger">
+                ERROR
+              </span>
+              <span className="text-text-tertiary">{result.error}</span>
+              <span className="text-text-muted">· {result.ms}ms</span>
+            </>
+          ) : (
+            <>
+              <span
+                className={cn(
+                  'rounded border px-1.5 py-0.5',
+                  result.ok
+                    ? 'border-success/30 bg-success/10 text-success'
+                    : result.status >= 300 && result.status < 400
+                      ? 'border-warning/30 bg-warning/10 text-warning'
+                      : 'border-danger/30 bg-danger/10 text-danger',
+                )}
+              >
+                {result.status} {result.statusText || ''}
+              </span>
+              {result.type && (
+                <span className="text-text-tertiary">{result.type}</span>
+              )}
+              <span className="text-text-muted">· {result.ms}ms</span>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
