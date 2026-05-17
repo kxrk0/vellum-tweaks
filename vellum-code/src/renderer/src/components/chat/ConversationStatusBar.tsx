@@ -26,7 +26,7 @@ type BarState =
   | 'idle'
   | 'thinking'
   | 'writing'
-  | { kind: 'calling'; toolName: string }
+  | { kind: 'calling'; toolName: string; startedAt: number | undefined }
   | 'waiting'
   | 'done';
 
@@ -57,7 +57,7 @@ function useBarState(): BarState {
   for (const toolId of lastAssistant.toolCallIds) {
     const tool = toolCalls[toolId];
     if (tool?.status === 'running') {
-      return { kind: 'calling', toolName: tool.name };
+      return { kind: 'calling', toolName: tool.name, startedAt: tool.createdAt };
     }
   }
 
@@ -431,6 +431,30 @@ function stateLabel(state: BarState): string {
   return '';
 }
 
+/**
+ * Returns a live "1.2s" string while the supplied startedAt is in the recent
+ * past. Re-renders every 100 ms via setInterval — only while we're actually
+ * inside a "calling" state, so the timer turns itself off automatically when
+ * the BarState transitions out. Returns null when there's no startedAt
+ * (history-replayed tool calls don't carry one) or under the 100ms threshold.
+ */
+function useElapsedSeconds(startedAt: number | undefined): string | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (startedAt === undefined) return;
+    const id = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(id);
+  }, [startedAt]);
+  if (startedAt === undefined) return null;
+  const ms = now - startedAt;
+  if (ms < 100) return null;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  const totalSec = Math.floor(ms / 1000);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}m ${s.toString().padStart(2, '0')}s`;
+}
+
 function ConversationStatusBarInner() {
   const barState = useBarState();
   const tokenTally = useTokenTally();
@@ -462,6 +486,12 @@ function ConversationStatusBarInner() {
     displayState === 'writing' ||
     (typeof displayState === 'object' && displayState.kind === 'calling');
 
+  const callingStartedAt =
+    typeof displayState === 'object' && displayState.kind === 'calling'
+      ? displayState.startedAt
+      : undefined;
+  const elapsed = useElapsedSeconds(callingStartedAt);
+
   return (
     <div
       role="status"
@@ -478,6 +508,9 @@ function ConversationStatusBarInner() {
       {/* State label */}
       <span className="vlm-chat-status-label">
         {label}
+        {elapsed && (
+          <span className="ml-1.5 font-mono text-text-muted tabular-nums">· {elapsed}</span>
+        )}
       </span>
 
       {/* Right side */}
