@@ -73,24 +73,22 @@ const compactCommand: SlashCommand = {
   }
 };
 
-/** Track the last /clear invocation timestamp so the second within 4s
- *  confirms; the first arms. Prevents accidental wipes. */
-let _lastClearArmedAt = 0;
+import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 
 const clearCommand: SlashCommand = {
   id: 'clear',
   label: '/clear',
-  description: 'Reset the current chat session (type twice within 4s to confirm)',
+  description: 'Reset the current chat session (confirmation required)',
   visible: true,
   aliases: ['reset'],
-  handler({ clearDraft }) {
-    const now = Date.now();
-    if (now - _lastClearArmedAt > 4_000) {
-      _lastClearArmedAt = now;
-      toast('info', 'Press /clear again within 4s to confirm reset.');
-      return;
-    }
-    _lastClearArmedAt = 0;
+  async handler({ clearDraft }) {
+    const ok = await confirmDialog({
+      title: 'Reset this chat?',
+      body: 'Every turn in the current session will be discarded. This cannot be undone.',
+      confirmLabel: 'Reset',
+      danger: true,
+    });
+    if (!ok) return;
     clearDraft();
     host.send({ type: 'reset-chat' });
     useChat.getState().resetChat();

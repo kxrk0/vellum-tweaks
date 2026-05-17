@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Copy, Send, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
+import { confirm } from '@/components/ConfirmDialog';
 import type { CrashReport } from '@shared/types';
 
 function CopyBtn({ label, text }: { label: string; text: string }) {
@@ -73,9 +74,17 @@ export function CrashLogSection() {
   useEffect(() => { void load(); }, []);
 
   const handleClear = async () => {
+    const ok = await confirm({
+      title: `Clear ${reports.length} crash report${reports.length === 1 ? '' : 's'}?`,
+      body: 'The local reports will be wiped. Anything you haven\'t already exported is gone.',
+      confirmLabel: 'Clear all',
+      danger: true,
+    });
+    if (!ok) return;
     await window.api.crash.clear();
     setReports([]);
     setExpandedId(null);
+    toast.info('Crash log cleared.');
   };
 
   const handleSend = async () => {

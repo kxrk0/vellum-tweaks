@@ -47,6 +47,7 @@ import { OrgPolicySection } from './settings/OrgPolicySection';
 import { SpendLimitsSection } from './settings/SpendLimitsSection';
 import { ExtensionsTab } from './settings/ExtensionsTab';
 import { AgentsTab } from './settings/AgentsTab';
+import { confirm as confirmDialog } from './ConfirmDialog';
 
 // The complete set of navigable section ids
 export type SettingsTab =
@@ -403,7 +404,6 @@ function ProviderRow({
   const [draft, setDraft] = useState('');
   const [revealed, setRevealed] = useState(false);
   const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const [confirmDelete, setConfirmDelete] = useState(false);
   // Workspace-scoped key toggle state
   const [wsScope, setWsScope] = useState(false);
   const [wsDraft, setWsDraft] = useState('');
@@ -494,14 +494,15 @@ function ProviderRow({
     });
   };
 
-  const onDelete = (): void => {
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      setTimeout(() => setConfirmDelete(false), 3000);
-      return;
-    }
+  const onDelete = async (): Promise<void> => {
+    const ok = await confirmDialog({
+      title: `Remove ${entry.label} API key?`,
+      body: 'The global key for this provider will be deleted. Workspace-scoped keys (if any) stay until removed separately.',
+      confirmLabel: 'Remove key',
+      danger: true,
+    });
+    if (!ok) return;
     host.send({ type: 'delete-api-key', provider: entry.id });
-    setConfirmDelete(false);
   };
 
   return (
@@ -637,16 +638,11 @@ function ProviderRow({
           )}
           <button
             type="button"
-            onClick={onDelete}
-            className={cn(
-              'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition-colors',
-              confirmDelete
-                ? 'bg-[rgba(238,0,0,0.12)] text-danger'
-                : 'text-text-tertiary hover:bg-bg-elevated hover:text-danger'
-            )}
+            onClick={() => void onDelete()}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-text-tertiary transition-colors hover:bg-bg-elevated hover:text-danger"
           >
             <Trash2 className="h-3 w-3" />
-            {confirmDelete ? 'Click again to confirm' : 'Remove key'}
+            Remove key
           </button>
         </div>
       )}
