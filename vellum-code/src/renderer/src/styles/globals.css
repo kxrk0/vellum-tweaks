@@ -10520,16 +10520,26 @@ select.vlm-settings-input {
   padding: 0 10px;
   color: var(--text-secondary);
   border-left: 2px solid transparent;
+  transition: background 120ms ease;
 }
 .vlm-tool-diff-line-add {
   background: rgba(64, 192, 96, 0.10);
   border-left-color: rgba(64, 192, 96, 0.55);
   color: #d6f0dc;
 }
+.vlm-tool-diff-line-add:hover {
+  background: rgba(64, 192, 96, 0.18);
+}
 .vlm-tool-diff-line-del {
   background: rgba(255, 80, 80, 0.10);
   border-left-color: rgba(255, 80, 80, 0.55);
   color: #f5d4d4;
+}
+.vlm-tool-diff-line-del:hover {
+  background: rgba(255, 80, 80, 0.18);
+}
+.vlm-tool-diff-line-context:hover {
+  background: rgba(255, 255, 255, 0.025);
 }
 .vlm-tool-diff-line-context {
   color: rgba(255, 255, 255, 0.45);
