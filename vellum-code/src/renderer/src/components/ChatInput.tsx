@@ -1842,15 +1842,17 @@ export function ChatInput() {
                 <button
                   type="button"
                   onClick={() => host.send({ type: 'abort' })}
-                  className="ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white transition-transform hover:scale-105"
-                  style={{
-                    background: 'linear-gradient(135deg, #c95757 0%, #a04444 100%)',
-                    boxShadow: '0 0 12px rgba(201, 87, 87, 0.32)'
-                  }}
-                  aria-label="Stop"
-                  title="Stop"
+                  className="vlm-focus-ring vlm-press group ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-text-secondary transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-overlay)] hover:text-text-primary"
+                  aria-label="Stop generation"
+                  title="Stop (Esc)"
                 >
-                  <Square className="h-3 w-3" fill="currentColor" />
+                  {/* Matte square — solid fill, no gradient, no glow. Sits
+                      inside a soft charcoal pill so it reads as "active
+                      affordance" rather than "danger CTA". */}
+                  <span
+                    aria-hidden
+                    className="block h-2.5 w-2.5 rounded-[1.5px] bg-current"
+                  />
                 </button>
               ) : (
                 <button
@@ -1858,7 +1860,7 @@ export function ChatInput() {
                   onClick={send}
                   disabled={!canSend}
                   className={cn(
-                    'ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all',
+                    'vlm-focus-ring vlm-press ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all',
                     canSend
                       ? 'bg-text-primary text-bg-base hover:scale-105 hover:shadow-[0_0_12px_rgba(255,255,255,0.18)]'
                       : 'cursor-not-allowed bg-bg-elevated text-text-muted'

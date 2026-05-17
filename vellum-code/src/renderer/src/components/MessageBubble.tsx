@@ -1379,6 +1379,60 @@ function unescapeOutsideCode(text: string): string {
   return out;
 }
 
+/**
+ * stripRawToolXml — defends against models that emit Cline-style raw tool
+ * calls (e.g. `compose_changes <arg_key>title</arg_key> <arg_value>…</arg_value>…`)
+ * instead of using the canonical Anthropic tool_use blocks. This happens
+ * with local models (qwen3-coder, llama, etc.) that lack tool-calling
+ * support but were fine-tuned on Cline-style transcripts.
+ *
+ * Strategy: identify any line carrying `<arg_key>…</arg_key>` markers and
+ * replace the contiguous span with a single muted blockquote so the user
+ * sees what the model attempted without staring at a wall of unrenderable
+ * XML. The optional leading tool name (any identifier ending at the first
+ * `<arg_key>`) gets captured for the placeholder text.
+ */
+function stripRawToolXml(text: string): string {
+  if (!text || !text.includes('<arg_key>')) return text;
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (line.includes('<arg_key>')) {
+      // Walk forward while subsequent lines look like continuation
+      // (contain arg_key/arg_value/closing markers OR are XML fragments).
+      let j = i;
+      while (j < lines.length) {
+        const cur = lines[j]!;
+        if (
+          cur.includes('<arg_key>') ||
+          cur.includes('</arg_value>') ||
+          cur.includes('<arg_value>') ||
+          /^[\s<>/]+$/.test(cur) ||
+          /^[\s]*<\/?[a-zA-Z]/.test(cur)
+        ) {
+          j++;
+          continue;
+        }
+        break;
+      }
+      // Best-effort tool name: word(s) before the first <arg_key> on the
+      // opening line.
+      const head = line.slice(0, line.indexOf('<arg_key>')).trim();
+      const toolName = head.match(/([a-z_][a-z0-9_]*)\s*$/i)?.[1] ?? 'tool';
+      out.push(
+        `> ⚠ Model emitted a raw \`${toolName}\` tool call instead of using the API's tool_use channel — this provider/model likely does not support tool calling. Switch to a tool-capable model (Claude / GPT / Gemini) to actually run it.`,
+      );
+      i = j;
+      continue;
+    }
+    out.push(line);
+    i++;
+  }
+  return out.join('\n');
+}
+
 function formatDuration(ms: number): string {
   if (!ms) return '';
   if (ms < 1000) return `<1s`;
@@ -1539,7 +1593,8 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
   const revealed = useSmoothReveal(text, streaming);
   // Unescape JSON-style literals outside code regions — fixes free-tier
   // models that emit "step 1\n2️⃣ step 2" as one literal-backslash-n line.
-  const display = unescapeOutsideCode(revealed);
+  // Then strip raw tool XML for models that lack the tool_use API.
+  const display = stripRawToolXml(unescapeOutsideCode(revealed));
 
   // Stable ref to latest text so the callback doesn't re-create on every chunk.
   const textRef = useRef(text);
