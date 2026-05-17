@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { SettingsSection } from './SettingsSection';
 import { useSpend } from '@/stores/spend';
-import type { SpendLimits } from '@shared/types';
+import type { SpendBreakdown, SpendLimits, SpendModelRow, SpendChatRow, SpendToolRow, SpendWindow } from '@shared/types';
 
 function fmt(n: number): string {
   return n.toLocaleString();
@@ -65,11 +65,213 @@ function UsageTile({
   );
 }
 
+// ── Collapsible section shell ─────────────────────────────────────────────────
+
+function CollapseSection({
+  title,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="vlm-surface-card overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between px-4 py-3 text-left"
+      >
+        <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-text-secondary">
+          {title}
+        </span>
+        {open
+          ? <ChevronDown className="h-3.5 w-3.5 text-text-muted" />
+          : <ChevronRight className="h-3.5 w-3.5 text-text-muted" />
+        }
+      </button>
+      {open && <div className="border-t border-border-faint">{children}</div>}
+    </div>
+  );
+}
+
+// ── Empty state ───────────────────────────────────────────────────────────────
+
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="px-4 py-5 text-center text-[11.5px] text-text-muted">{message}</div>
+  );
+}
+
+// ── Model breakdown table ─────────────────────────────────────────────────────
+
+function ModelTable({ rows, hasPricing }: { rows: SpendModelRow[]; hasPricing: boolean }) {
+  if (rows.length === 0) return <EmptyState message="No usage in this window yet." />;
+  return (
+    <table className="w-full text-[11.5px]">
+      <thead>
+        <tr className="border-b border-border-faint">
+          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Model</th>
+          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Provider</th>
+          <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Tokens</th>
+          {hasPricing && <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">$</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={`${row.provider}::${row.model}`} className="border-b border-border-faint last:border-0 hover:bg-bg-elevated/50">
+            <td className="px-4 py-2 font-mono text-text-primary">{row.model}</td>
+            <td className="px-4 py-2 text-text-tertiary">{row.provider}</td>
+            <td className="px-4 py-2 text-right tabular-nums text-text-secondary">{fmt(row.total)}</td>
+            {hasPricing && (
+              <td className="px-4 py-2 text-right tabular-nums text-text-tertiary">
+                {row.usd !== undefined ? `$${row.usd.toFixed(2)}` : ''}
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// ── Chat breakdown table ──────────────────────────────────────────────────────
+
+function ChatTable({ rows, hasPricing }: { rows: SpendChatRow[]; hasPricing: boolean }) {
+  if (rows.length === 0) return <EmptyState message="No usage in this window yet." />;
+  return (
+    <table className="w-full text-[11.5px]">
+      <thead>
+        <tr className="border-b border-border-faint">
+          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Chat</th>
+          <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Tokens</th>
+          {hasPricing && <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">$</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.chatId} className="border-b border-border-faint last:border-0 hover:bg-bg-elevated/50">
+            <td className="max-w-[240px] truncate px-4 py-2 text-text-primary">{row.chatTitle}</td>
+            <td className="px-4 py-2 text-right tabular-nums text-text-secondary">{fmt(row.tokens)}</td>
+            {hasPricing && (
+              <td className="px-4 py-2 text-right tabular-nums text-text-tertiary">
+                {row.usd !== undefined ? `$${row.usd.toFixed(2)}` : ''}
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// ── Tool breakdown table ──────────────────────────────────────────────────────
+
+function ToolTable({ rows }: { rows: SpendToolRow[] }) {
+  if (rows.length === 0) return <EmptyState message="No usage in this window yet." />;
+  return (
+    <table className="w-full text-[11.5px]">
+      <thead>
+        <tr className="border-b border-border-faint">
+          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Tool</th>
+          <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Calls</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.toolName} className="border-b border-border-faint last:border-0 hover:bg-bg-elevated/50">
+            <td className="px-4 py-2 font-mono text-text-primary">{row.toolName}</td>
+            <td className="px-4 py-2 text-right tabular-nums text-text-secondary">{fmt(row.calls)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// ── Window toggle ─────────────────────────────────────────────────────────────
+
+function WindowToggle({ value, onChange }: { value: SpendWindow; onChange: (w: SpendWindow) => void }) {
+  return (
+    <div className="inline-flex rounded-md border border-border-faint">
+      {(['today', 'month'] as const).map((w) => (
+        <button
+          key={w}
+          type="button"
+          onClick={() => onChange(w)}
+          className={`px-3 py-1 text-[11px] font-mono uppercase tracking-[0.1em] transition-colors first:rounded-l-md last:rounded-r-md ${
+            value === w ? 'bg-bg-overlay text-text-primary' : 'text-text-muted hover:text-text-secondary'
+          }`}
+        >
+          {w === 'today' ? 'Today' : 'Month'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ── Breakdown panels ──────────────────────────────────────────────────────────
+
+function BreakdownPanels({ hasPricing }: { hasPricing: boolean }) {
+  const [spendWindow, setSpendWindow] = useState<SpendWindow>('today');
+  const [breakdown, setBreakdown] = useState<SpendBreakdown | null>(null);
+  const [loading, setLoading] = useState(false);
+  const loadedFor = useRef<SpendWindow | null>(null);
+
+  const load = useCallback(async (w: SpendWindow) => {
+    setLoading(true);
+    try {
+      const result = await window.api.spend.breakdown(w);
+      setBreakdown(result);
+      loadedFor.current = w;
+    } catch { /* best effort */ } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(spendWindow);
+  }, [spendWindow, load]);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="text-[12px] font-medium text-text-tertiary">Usage breakdown</span>
+        <WindowToggle value={spendWindow} onChange={setSpendWindow} />
+      </div>
+
+      {loading && loadedFor.current !== spendWindow && (
+        <div className="py-3 text-center text-[11px] text-text-muted">Loading…</div>
+      )}
+
+      {breakdown && (
+        <div className="space-y-2">
+          <CollapseSection title="By model" defaultOpen>
+            <ModelTable rows={breakdown.byModel} hasPricing={hasPricing} />
+          </CollapseSection>
+          <CollapseSection title="By chat" defaultOpen={false}>
+            <ChatTable rows={breakdown.byChat} hasPricing={hasPricing} />
+          </CollapseSection>
+          <CollapseSection title="By tool" defaultOpen={false}>
+            <ToolTable rows={breakdown.byTool} />
+          </CollapseSection>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Price table row form ──────────────────────────────────────────────────────
+
 interface PriceRow {
   model: string;
   input: string;
   output: string;
 }
+
+// ── Main section ──────────────────────────────────────────────────────────────
 
 export function SpendLimitsSection() {
   const status = useSpend((s) => s.status);
@@ -83,7 +285,6 @@ export function SpendLimitsSection() {
     return () => { unsub?.(); };
   }, [init]);
 
-  // Local form state — seeded from status on first hydration.
   const [daily, setDaily] = useState('');
   const [monthly, setMonthly] = useState('');
   const [threshold, setThreshold] = useState(0.8);
@@ -150,6 +351,7 @@ export function SpendLimitsSection() {
   const today = status?.usage.today;
   const month = status?.usage.month;
   const limits = status?.limits;
+  const hasPricing = Boolean(limits?.priceTable && Object.keys(limits.priceTable).length > 0);
 
   return (
     <SettingsSection
@@ -172,6 +374,9 @@ export function SpendLimitsSection() {
             usd={month ? status?.usage.monthUsd : undefined}
           />
         </div>
+
+        {/* Breakdown panels */}
+        <BreakdownPanels hasPricing={hasPricing} />
 
         {/* Limits form */}
         <div className="vlm-surface-card divide-y divide-border-faint">

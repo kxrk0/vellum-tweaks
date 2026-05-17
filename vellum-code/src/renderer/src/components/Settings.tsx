@@ -5,6 +5,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  RotateCcw,
   Trash2,
   X,
   Zap
@@ -15,7 +16,8 @@ import { useChat } from '@/stores/chat';
 import { useWorkspaceSettings } from '@/stores/workspaceSettings';
 import { useEditorSettings } from '@/stores/editor-settings';
 import { PROVIDERS, type ProviderEntry } from '@/lib/providers';
-import type { ProviderId } from '@/lib/types';
+import { MODES } from '@/lib/types';
+import type { ProviderId, ModeId } from '@/lib/types';
 import { BrandMark } from './BrandMark';
 import { MemoryTab } from './settings/MemoryTab';
 import { RulesTab } from './settings/RulesTab';
@@ -51,6 +53,7 @@ export type SettingsTab =
   | 'general'
   | 'appearance'
   | 'providers'
+  | 'workspace'
   | 'memory'
   | 'rules'
   | 'skills'
@@ -91,6 +94,7 @@ const GROUPS: SettingsGroup[] = [
     heading: 'AI',
     sections: [
       { id: 'providers', label: 'Providers' },
+      { id: 'workspace', label: 'Workspace' },
       { id: 'memory',    label: 'Memory' },
       { id: 'rules',     label: 'Rules' },
       { id: 'skills',    label: 'Skills' },
@@ -193,6 +197,7 @@ export function SettingsContent({ onClose, initialTab }: SettingsContentProps) {
         {activeId === 'general'    && <GeneralSection />}
         {activeId === 'appearance' && <AppearanceSection />}
         {activeId === 'providers'  && <ProvidersTab />}
+        {activeId === 'workspace'  && <WorkspaceTab />}
         {activeId === 'memory'     && <MemoryTab />}
         {activeId === 'rules'      && <RulesTab />}
         {activeId === 'hooks'      && <HooksTab />}
@@ -264,6 +269,7 @@ function ProvidersTab() {
   const configured = useChat((s) => s.configuredProviders);
   const activeProvider = useChat((s) => s.provider);
   const wsDefaultModel = useWorkspaceSettings((s) => s.settings.defaultModel);
+  const workspacePath = useWorkspaceSettings((s) => s.workspacePath);
 
   return (
     <div className="h-full overflow-y-auto">
@@ -296,6 +302,7 @@ function ProvidersTab() {
               entry={p}
               configured={configured.includes(p.id)}
               isActive={p.id === activeProvider}
+              workspacePath={workspacePath}
             />
           ))}
         </div>
@@ -332,21 +339,37 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 function ProviderRow({
   entry,
   configured,
-  isActive
+  isActive,
+  workspacePath
 }: {
   entry: ProviderEntry;
   configured: boolean;
   isActive: boolean;
+  workspacePath: string | null;
 }) {
   const [draft, setDraft] = useState('');
   const [revealed, setRevealed] = useState(false);
   const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Workspace-scoped key toggle state
+  const [wsScope, setWsScope] = useState(false);
+  const [wsDraft, setWsDraft] = useState('');
+  const [wsRevealed, setWsRevealed] = useState(false);
+  const [wsSavingState, setWsSavingState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [wsHasKey, setWsHasKey] = useState(false);
+  const wsSettings = useWorkspaceSettings((s) => s.settings);
   const setModel = useChat((s) => s.setModel);
   const clearProviderModels = useChat((s) => s.clearProviderModels);
 
-  // When the host confirms the key is configured, flip into the
-  // "saved" state briefly so the user gets a visual ack.
+  // Check if this provider has a workspace-scoped key on mount / workspace change.
+  useEffect(() => {
+    if (!workspacePath) { setWsHasKey(false); return; }
+    void window.api?.secrets?.listWorkspaceKeys(workspacePath).then((providers) => {
+      setWsHasKey(providers.includes(entry.id));
+    });
+  }, [workspacePath, entry.id]);
+
+  // When the host confirms the global key is configured, flip into "saved".
   useEffect(() => {
     if (savingState !== 'saving') return;
     if (configured) {
@@ -375,6 +398,38 @@ function ProviderRow({
     // Pre-warm the model list against the new key so the next picker
     // open is instant and surfaces real models, not the static fallback.
     host.send({ type: 'list-models', provider: entry.id });
+  };
+
+  const onSaveWsKey = (): void => {
+    if (!wsDraft.trim() || !workspacePath) return;
+    setWsSavingState('saving');
+    void window.api?.secrets?.setWorkspaceKey(entry.id, wsDraft.trim(), workspacePath)
+      .then((ok) => {
+        if (!ok) { setWsSavingState('idle'); return; }
+        setWsHasKey(true);
+        setWsDraft('');
+        // Mark this provider as having a workspace key in .vellum/settings.json.
+        void useWorkspaceSettings.getState().save({
+          providerKeyOverrides: {
+            ...wsSettings.providerKeyOverrides,
+            [entry.id]: true
+          }
+        });
+        setWsSavingState('saved');
+        const t = setTimeout(() => setWsSavingState('idle'), 1400);
+        return () => clearTimeout(t);
+      });
+  };
+
+  const onDeleteWsKey = (): void => {
+    if (!workspacePath) return;
+    void window.api?.secrets?.deleteWorkspaceKey(entry.id, workspacePath).then(() => {
+      setWsHasKey(false);
+      // Remove from providerKeyOverrides.
+      const overrides = { ...wsSettings.providerKeyOverrides };
+      delete overrides[entry.id];
+      void useWorkspaceSettings.getState().save({ providerKeyOverrides: overrides });
+    });
   };
 
   const onUseAsActive = (): void => {
@@ -542,6 +597,84 @@ function ProviderRow({
           </button>
         </div>
       )}
+
+      {/* Workspace-scoped key — only available when a workspace is open */}
+      {workspacePath && (
+        <div className="mt-3 border-t border-border-faint pt-3">
+          <button
+            type="button"
+            onClick={() => setWsScope((s) => !s)}
+            className="flex w-full items-center justify-between text-left"
+          >
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-tertiary">
+              {wsHasKey ? 'Workspace key configured' : 'Set workspace-only key'}
+            </span>
+            <span
+              className={cn(
+                'font-mono text-[10px] uppercase tracking-[0.12em] transition-colors',
+                wsScope ? 'text-text-primary' : 'text-text-muted'
+              )}
+            >
+              {wsScope ? '▲' : '▼'}
+            </span>
+          </button>
+
+          {wsScope && (
+            <div className="mt-2 flex flex-col gap-2">
+              <p className="text-[11px] leading-relaxed text-text-tertiary">
+                This key is stored separately and used only in{' '}
+                <code className="rounded bg-bg-elevated px-1 font-mono text-[10.5px] text-text-secondary">
+                  {workspacePath.split(/[\\/]/).pop() ?? workspacePath}
+                </code>
+                . Falls back to the global key when absent.
+              </p>
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <KeyRound className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+                  <input
+                    type={wsRevealed ? 'text' : 'password'}
+                    value={wsDraft}
+                    onChange={(e) => setWsDraft(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') onSaveWsKey(); }}
+                    placeholder={wsHasKey ? 'Replace workspace key…' : `Workspace ${entry.label} key`}
+                    className="h-8 w-full rounded-md border border-border bg-bg-elevated pl-8 pr-9 text-[12.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+                  />
+                  {wsDraft && (
+                    <button
+                      type="button"
+                      onClick={() => setWsRevealed((r) => !r)}
+                      aria-label={wsRevealed ? 'Hide key' : 'Reveal key'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted hover:text-text-primary"
+                    >
+                      {wsRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={onSaveWsKey}
+                  disabled={!wsDraft.trim() || wsSavingState === 'saving'}
+                  className="vlm-cta h-8 px-3 text-[12px]"
+                >
+                  {wsSavingState === 'saved' ? (
+                    <><Check className="h-3.5 w-3.5" />Saved</>
+                  ) : wsSavingState === 'saving' ? 'Saving…' : 'Save'}
+                </button>
+                {wsHasKey && (
+                  <button
+                    type="button"
+                    onClick={onDeleteWsKey}
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-border-faint px-2 text-[11px] text-text-tertiary transition-colors hover:border-border hover:text-danger"
+                    title="Remove workspace key"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </article>
   );
 }
@@ -616,6 +749,166 @@ function NumberRow({
         }}
         className="h-7 w-16 rounded-md border border-border bg-bg-elevated px-2 text-center text-[12.5px] text-text-primary outline-none focus:border-border-strong"
       />
+    </div>
+  );
+}
+
+/* ── Workspace tab ────────────────────────────────────────────────── */
+
+function WorkspaceTab() {
+  const wsSettings = useWorkspaceSettings((s) => s.settings);
+  const workspacePath = useWorkspaceSettings((s) => s.workspacePath);
+  const saveSettings = useWorkspaceSettings((s) => s.save);
+
+  // Local draft state so the user can edit without every keystroke writing to disk.
+  const [draftProvider, setDraftProvider] = useState<ProviderId | ''>(
+    wsSettings.defaultProvider ?? ''
+  );
+  const [draftModel, setDraftModel] = useState(wsSettings.defaultModel ?? '');
+  const [draftMode, setDraftMode] = useState<ModeId | ''>(
+    wsSettings.defaultMode ?? ''
+  );
+  const [dirty, setDirty] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  // Re-sync drafts when settings load (e.g. workspace changed).
+  useEffect(() => {
+    setDraftProvider(wsSettings.defaultProvider ?? '');
+    setDraftModel(wsSettings.defaultModel ?? '');
+    setDraftMode(wsSettings.defaultMode ?? '');
+    setDirty(false);
+  }, [wsSettings.defaultProvider, wsSettings.defaultModel, wsSettings.defaultMode]);
+
+  const onSave = async (): Promise<void> => {
+    await saveSettings({
+      defaultProvider: draftProvider !== '' ? draftProvider : undefined,
+      defaultModel: draftModel !== '' ? draftModel : undefined,
+      defaultMode: draftMode !== '' ? draftMode : undefined,
+    });
+    setDirty(false);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1400);
+  };
+
+  const onReset = async (): Promise<void> => {
+    await saveSettings({
+      defaultProvider: undefined,
+      defaultModel: undefined,
+      defaultMode: undefined,
+    });
+    setDraftProvider('');
+    setDraftModel('');
+    setDraftMode('');
+    setDirty(false);
+  };
+
+  const mark = (): void => setDirty(true);
+
+  if (!workspacePath) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <p className="text-[12px] text-text-tertiary">
+          Open a workspace to configure workspace-scoped defaults.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="w-full max-w-[560px]">
+        <SectionHeading>Workspace Defaults</SectionHeading>
+        <p className="mb-5 text-[12px] leading-relaxed text-text-tertiary">
+          Override the global provider, model, and mode for{' '}
+          <code className="rounded bg-bg-elevated px-1 font-mono text-[11px] text-text-secondary">
+            {workspacePath.split(/[\\/]/).pop() ?? workspacePath}
+          </code>
+          . These override the global last-used settings when this workspace is
+          active. Leave a field at <em>Use global</em> to inherit the app-wide default.
+        </p>
+
+        <div className="flex flex-col gap-4">
+          {/* Default provider */}
+          <div className="vlm-settings-row">
+            <div className="min-w-0 flex-1 pr-6">
+              <div className="vlm-settings-row-label">Default provider</div>
+              <div className="vlm-settings-row-desc">
+                Active provider when this workspace opens.
+              </div>
+            </div>
+            <select
+              value={draftProvider}
+              onChange={(e) => { setDraftProvider(e.target.value as ProviderId | ''); mark(); }}
+              className="h-8 rounded-md border border-border bg-bg-elevated px-2 text-[12.5px] text-text-primary outline-none focus:border-border-strong"
+            >
+              <option value="">Use global</option>
+              {PROVIDERS.map((p) => (
+                <option key={p.id} value={p.id}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Default model */}
+          <div className="vlm-settings-row">
+            <div className="min-w-0 flex-1 pr-6">
+              <div className="vlm-settings-row-label">Default model</div>
+              <div className="vlm-settings-row-desc">
+                Model id used when this workspace opens (e.g.{' '}
+                <code className="font-mono text-[10.5px]">claude-opus-4-7</code>).
+              </div>
+            </div>
+            <input
+              type="text"
+              value={draftModel}
+              onChange={(e) => { setDraftModel(e.target.value); mark(); }}
+              placeholder="Use global"
+              className="h-8 w-44 rounded-md border border-border bg-bg-elevated px-2.5 text-[12.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+            />
+          </div>
+
+          {/* Default mode */}
+          <div className="vlm-settings-row">
+            <div className="min-w-0 flex-1 pr-6">
+              <div className="vlm-settings-row-label">Default mode</div>
+              <div className="vlm-settings-row-desc">
+                Agent mode applied when this workspace opens.
+              </div>
+            </div>
+            <select
+              value={draftMode}
+              onChange={(e) => { setDraftMode(e.target.value as ModeId | ''); mark(); }}
+              className="h-8 rounded-md border border-border bg-bg-elevated px-2 text-[12.5px] text-text-primary outline-none focus:border-border-strong"
+            >
+              <option value="">Use global</option>
+              {MODES.map((m) => (
+                <option key={m.id} value={m.id}>{m.label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Action row */}
+        <div className="mt-6 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={!dirty}
+            className="vlm-cta h-8 px-4 text-[12px] disabled:opacity-40"
+          >
+            {saved ? <><Check className="h-3.5 w-3.5" />Saved</> : 'Save'}
+          </button>
+          {(wsSettings.defaultProvider || wsSettings.defaultModel || wsSettings.defaultMode) && (
+            <button
+              type="button"
+              onClick={onReset}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border-faint px-3 py-1.5 text-[11.5px] text-text-tertiary transition-colors hover:border-border hover:text-text-primary"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Clear overrides
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
