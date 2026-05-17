@@ -297,6 +297,7 @@ export function MemoryTab() {
   const [activeTypes, setActiveTypes] = useState<Set<MemoryType>>(
     new Set(ALL_TYPES)
   );
+  const [query, setQuery] = useState('');
   const [editingEntry, setEditingEntry] = useState<
     (Partial<MemoryEntry> & { id?: string }) | null
   >(null);
@@ -347,8 +348,17 @@ export function MemoryTab() {
     if (full) setEditingEntry(full);
   };
 
-  const filtered =
-    index?.entries.filter((e) => activeTypes.has(e.type)) ?? [];
+  const filtered = (() => {
+    if (!index) return [];
+    const q = query.trim().toLowerCase();
+    return index.entries.filter((e) => {
+      if (!activeTypes.has(e.type)) return false;
+      if (!q) return true;
+      if (e.name.toLowerCase().includes(q)) return true;
+      if (e.description?.toLowerCase().includes(q)) return true;
+      return false;
+    });
+  })();
   const pinnedCount = index?.entries.filter((e) => e.pinned).length ?? 0;
   const totalCount = index?.entries.length ?? 0;
 
@@ -374,8 +384,19 @@ export function MemoryTab() {
           </button>
         </div>
 
+        {/* Search input */}
+        <div className="mt-3">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name or description…"
+            className="vlm-focus-ring h-7 w-full rounded-md border border-border-faint bg-bg-elevated px-3 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-default"
+          />
+        </div>
+
         {/* Type filter chips */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {ALL_TYPES.map((t) => {
             const meta = TYPE_META[t];
             const active = activeTypes.has(t);
@@ -393,6 +414,11 @@ export function MemoryTab() {
               </button>
             );
           })}
+          {(query.trim() || activeTypes.size !== ALL_TYPES.length) && (
+            <span className="ml-auto font-mono text-[10px] tabular-nums text-text-muted">
+              {filtered.length} / {totalCount}
+            </span>
+          )}
         </div>
       </div>
 
