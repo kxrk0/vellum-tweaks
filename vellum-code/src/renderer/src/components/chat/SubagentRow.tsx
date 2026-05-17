@@ -52,6 +52,26 @@ function firstLine(s: string): string {
   return line.length > 64 ? line.slice(0, 63) + '…' : line;
 }
 
+/**
+ * Compact a model id down to its distinctive tail so a long string like
+ * "claude-opus-4-7-20251115" becomes "opus-4-7". Strips the leading
+ * provider/family prefix when present and caps to 14 chars so the badge
+ * doesn't overflow the row header.
+ */
+function shortenModel(id: string): string {
+  // Drop a leading "provider/" segment if present (openrouter routes).
+  const slash = id.lastIndexOf('/');
+  const tail = slash >= 0 ? id.slice(slash + 1) : id;
+  // Drop the trailing -YYYYMMDD date snapshot if present.
+  const noDate = tail.replace(/-\d{8}$/, '');
+  // Drop common family prefixes for brevity.
+  const stripped = noDate
+    .replace(/^(claude|gpt|gemini|qwen|llama|mistral|deepseek)-?/i, '')
+    .replace(/^-/, '');
+  const out = stripped || noDate;
+  return out.length > 14 ? out.slice(0, 13) + '…' : out;
+}
+
 function elapsed(start: number, end?: number): string {
   const sec = Math.max(0, Math.floor(((end ?? Date.now()) - start) / 1000));
   if (sec < 60) return `${sec}s`;
@@ -135,9 +155,13 @@ function Transcript({ transcript }: { transcript: ChatTimelineState }): ReactEle
 }
 
 export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactElement {
-  const [open, setOpen] = useState(false);
   const transcript = useSubagents((s) => s.transcripts[subagent.id]);
   const live = subagent.status === 'running' || subagent.status === 'pending';
+  // Auto-open while running so the user sees the transcript stream in
+  // real time without needing to click. Once finished, the user can collapse
+  // by clicking the header — the manual override is sticky.
+  const [openOverride, setOpenOverride] = useState<boolean | null>(null);
+  const open = openOverride ?? live;
   const [, tick] = useState(0);
   useEffect(() => {
     if (!live) return;
@@ -148,9 +172,9 @@ export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactE
   const hasTranscript =
     !!transcript && (transcript.turns.length > 0 || Object.keys(transcript.toolCalls).length > 0);
 
-  // Live preview — when the subagent is running and collapsed, show a
-  // teaser of the latest assistant text (last 4 lines, 200 char cap) so
-  // the user can follow progress without expanding the whole transcript.
+  // Live preview suppressed by default now that the row auto-opens during
+  // run — the full transcript is visible inline. Kept around in case the
+  // user collapsed mid-stream: same teaser drops in beneath the header.
   const livePreview: string = (() => {
     if (open || !live || !transcript) return '';
     const lastAssistant = [...transcript.turns]
@@ -169,12 +193,24 @@ export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactE
       <button
         type="button"
         className="vlm-tool-event-header"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpenOverride(!open)}
         aria-expanded={open}
         aria-label={`${open ? 'Collapse' : 'Expand'} subagent ${subagent.agentType}`}
       >
         <Layers className="vlm-tool-event-icon" strokeWidth={1.6} />
         <span className="vlm-subagent-event-type">{subagent.agentType}</span>
+        {/* Model badge — shows which model this subagent is actually running
+            on (inherited from parent unless the agent definition overrides
+            with `fast` or a literal model id). Helps the user verify their
+            ModelPicker selection actually flowed through. */}
+        {subagent.model && (
+          <span
+            className="rounded border border-border-faint px-1 py-px font-mono text-[9px] uppercase tracking-[0.06em] text-text-muted"
+            title={`Model: ${subagent.model} · Mode: ${subagent.mode}`}
+          >
+            {shortenModel(subagent.model)}
+          </span>
+        )}
         <span className="vlm-tool-event-label">{firstLine(subagent.prompt)}</span>
         {live ? (
           <Loader2 className="vlm-tool-event-spinner" strokeWidth={2} />
