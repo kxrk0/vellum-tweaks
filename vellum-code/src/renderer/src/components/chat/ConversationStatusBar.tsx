@@ -439,14 +439,21 @@ function stateLabel(state: BarState): string {
  * (history-replayed tool calls don't carry one) or under the 100ms threshold.
  */
 function useElapsedSeconds(startedAt: number | undefined): string | null {
-  const [now, setNow] = useState(() => Date.now());
+  // Initial `now` is snapped to startedAt so the very first render produces
+  // 0ms instead of (mountTime - lateStartedAt) which could be negative when
+  // startedAt arrives after mount. Effect kicks in on the next tick.
+  const [now, setNow] = useState(() => startedAt ?? Date.now());
   useEffect(() => {
     if (startedAt === undefined) return;
+    // Snap immediately so the displayed elapsed jumps to fresh "now" rather
+    // than waiting up to 100ms for the first interval tick when the bar
+    // transitions to a new tool.
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(id);
   }, [startedAt]);
   if (startedAt === undefined) return null;
-  const ms = now - startedAt;
+  const ms = Math.max(0, now - startedAt);
   if (ms < 100) return null;
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
   const totalSec = Math.floor(ms / 1000);
