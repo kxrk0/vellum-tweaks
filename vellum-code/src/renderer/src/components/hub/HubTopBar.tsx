@@ -14,6 +14,7 @@ import { WindowControls } from '../WindowControls';
 import { DNAChip } from '../DNAChip';
 import { HubTokenChip } from './HubTokenChip';
 import { HubSpendChip } from './HubSpendChip';
+import { ProviderHealthDot } from './ProviderHealthDot';
 
 function openSettingsToDNA(): void {
   window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'dna' } }));
@@ -26,6 +27,7 @@ export function HubTopBar() {
       <div className="flex-1" />
 
       <div className="flex items-center gap-1.5 app-region-no-drag">
+        <ProviderHealthDot />
         <HubSpendChip />
         <HubTokenChip />
         <DNAChip onOpen={openSettingsToDNA} />
