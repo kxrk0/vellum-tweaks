@@ -108,7 +108,7 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
       width={360}
       maxHeight={300}
     >
-      <div aria-label="Slash commands">
+      <div aria-label="Slash commands" className="vlm-slash-drop">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border-faint px-3 py-1.5">
           <span className="vlm-mono-caps text-[9.5px]">Slash Commands</span>
