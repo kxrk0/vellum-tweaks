@@ -5,6 +5,8 @@ import { host, type ModelMetadataMsg } from '@/lib/host';
 import { useChat } from '@/stores/chat';
 import type { ProviderId } from '@/lib/types';
 import { Popover } from './Popover';
+import { modelSupportsTools, whyToolsUnavailable } from '@/lib/model-capabilities';
+import { toast } from '@/lib/toast';
 
 const PROVIDER_LABEL: Record<ProviderId, string> = {
   anthropic: 'Anthropic',
@@ -143,6 +145,13 @@ export function ModelPicker({ className, compact = false }: Props) {
     setModel(provider, m.id);
     host.send({ type: 'change-model', provider, model: m.id });
     setOpen(false);
+    // Warn the user if the newly-picked model can't fire tools — they're
+    // about to lose subagents, file edits, shell commands, etc. Only
+    // toast on a CHANGE (m.id !== current model) so the warning doesn't
+    // re-fire if the user just clicks the active row.
+    if (m.id !== model && !modelSupportsTools(provider, m.id)) {
+      toast.info(whyToolsUnavailable(provider, m.id));
+    }
   };
 
   return (
@@ -173,6 +182,15 @@ export function ModelPicker({ className, compact = false }: Props) {
             className="font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-text-tertiary"
           >
             ws
+          </span>
+        )}
+        {!modelSupportsTools(provider, model) && (
+          <span
+            aria-label="model does not support tool calling"
+            title="This model can't call tools (subagents, file edits, shell). Switch to Claude / GPT / Gemini for full functionality."
+            className="font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-[var(--warning)]"
+          >
+            no-tools
           </span>
         )}
         {!compact && (
