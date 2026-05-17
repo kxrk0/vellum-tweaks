@@ -94,6 +94,52 @@ function ArgsModal({ recipe, onSubmit, onCancel }: ArgsModalProps) {
   );
 }
 
+// ── Preview ────────────────────────────────────────────────────────────────
+//
+// Inline preview that appears beneath the active row. Shows the step list
+// (when present) and a 6-line peek at the source body so the user knows
+// what they're about to fire off without leaving the palette.
+
+const PREVIEW_LINE_CAP = 6;
+
+function RecipePreview({ recipe }: { recipe: Recipe }) {
+  const source = (recipe.source ?? '').trim();
+  const sourceLines = source.split(/\r?\n/);
+  const previewLines = sourceLines.slice(0, PREVIEW_LINE_CAP);
+  const truncated = sourceLines.length > PREVIEW_LINE_CAP;
+
+  return (
+    <div className="border-t border-border-faint bg-bg-base/40 px-3 py-2">
+      {recipe.steps.length > 0 && (
+        <ol className="mb-1.5 list-decimal pl-4 font-mono text-[10.5px] leading-relaxed text-text-tertiary">
+          {recipe.steps.slice(0, 6).map((step, i) => (
+            <li key={i} className="truncate">{stepLabel(step)}</li>
+          ))}
+          {recipe.steps.length > 6 && (
+            <li className="text-text-muted">…{recipe.steps.length - 6} more</li>
+          )}
+        </ol>
+      )}
+      {previewLines.length > 0 && (
+        <pre className="overflow-hidden whitespace-pre-wrap font-mono text-[10.5px] leading-snug text-text-muted">
+          {previewLines.join('\n')}
+          {truncated && '\n…'}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+function stepLabel(step: Recipe['steps'][number]): string {
+  if (typeof step === 'string') return step;
+  if (step && typeof step === 'object') {
+    const obj = step as unknown as Record<string, unknown>;
+    const name = (obj['tool'] ?? obj['name'] ?? obj['type']) as string | undefined;
+    return name ? String(name) : JSON.stringify(step).slice(0, 80);
+  }
+  return String(step);
+}
+
 // ── Palette ───────────────────────────────────────────────────────────────────
 
 interface Props {
@@ -251,40 +297,44 @@ export function RecipePalette({ open, onClose }: Props) {
           {filtered.map((recipe, idx) => {
             const isActive = idx === activeIndex;
             return (
-              <button
-                key={recipe.id}
-                type="button"
-                role="option"
-                aria-selected={isActive}
-                data-active={isActive}
-                onMouseEnter={() => setActiveIndex(idx)}
-                onClick={() => selectRecipe(recipe)}
-                className={`vlm-cmdk-row vlm-recipe-row${isActive ? ' is-active' : ''}`}
-              >
-                {isActive && <span aria-hidden className="vlm-cmdk-row-edge" />}
-                <div className="vlm-cmdk-row-main">
-                  <span className="vlm-cmdk-row-label">{recipe.name}</span>
-                  {recipe.steps.length > 0 && (
-                    <span className="vlm-cmdk-kb">{recipe.steps.length} step{recipe.steps.length !== 1 ? 's' : ''}</span>
-                  )}
-                </div>
-                {(recipe.description || recipe.tags.length > 0) && (
-                  <div className="flex items-center gap-2">
-                    {recipe.description && (
-                      <span className="vlm-cmdk-row-desc">{recipe.description}</span>
-                    )}
-                    {recipe.tags.length > 0 && (
-                      <span className="flex gap-1">
-                        {recipe.tags.map((tag) => (
-                          <span key={tag} className="inline-block rounded-[3px] bg-bg-overlay px-1 py-px text-[9px] text-text-tertiary">
-                            {tag}
-                          </span>
-                        ))}
-                      </span>
+              <div key={recipe.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={isActive}
+                  data-active={isActive}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => selectRecipe(recipe)}
+                  className={`vlm-cmdk-row vlm-recipe-row${isActive ? ' is-active' : ''}`}
+                >
+                  {isActive && <span aria-hidden className="vlm-cmdk-row-edge" />}
+                  <div className="vlm-cmdk-row-main">
+                    <span className="vlm-cmdk-row-label">{recipe.name}</span>
+                    {recipe.steps.length > 0 && (
+                      <span className="vlm-cmdk-kb">{recipe.steps.length} step{recipe.steps.length !== 1 ? 's' : ''}</span>
                     )}
                   </div>
+                  {(recipe.description || recipe.tags.length > 0) && (
+                    <div className="flex items-center gap-2">
+                      {recipe.description && (
+                        <span className="vlm-cmdk-row-desc">{recipe.description}</span>
+                      )}
+                      {recipe.tags.length > 0 && (
+                        <span className="flex gap-1">
+                          {recipe.tags.map((tag) => (
+                            <span key={tag} className="inline-block rounded-[3px] bg-bg-overlay px-1 py-px text-[9px] text-text-tertiary">
+                              {tag}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </button>
+                {isActive && (recipe.steps.length > 0 || recipe.source) && (
+                  <RecipePreview recipe={recipe} />
                 )}
-              </button>
+              </div>
             );
           })}
         </div>
