@@ -1554,9 +1554,9 @@ export function ChatInput() {
           {/* Soft composer surface — transparent gray, soft border, large radius */}
           <div
             className={cn(
-              'vlm-soft-card-lg flex flex-col overflow-hidden',
+              'vlm-soft-card-lg relative flex flex-col overflow-hidden transition-shadow duration-150',
               dragging &&
-                'shadow-[0_0_0_1px_rgba(255,255,255,0.10),0_0_24px_-12px_rgba(255,255,255,0.5)]'
+                'shadow-[0_0_0_1.5px_rgba(255,255,255,0.22),0_0_28px_-8px_rgba(255,255,255,0.4)]'
             )}
             onDragEnter={onDragEnter}
             onDragLeave={onDragLeave}
@@ -1745,11 +1745,23 @@ export function ChatInput() {
               </div>
             )}
 
-            {/* Drag overlay hint */}
+            {/* Drag overlay hint — tinted backdrop + centered tip so the
+                drop zone is unambiguous regardless of where the textarea is
+                scrolled to. */}
             {dragging && (
-              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[18px]">
-                <span className="text-[12px] font-medium tracking-wide text-text-secondary">
-                  Drop to attach
+              <div
+                className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-[18px]"
+                style={{
+                  background: 'rgba(20,20,20,0.55)',
+                  backdropFilter: 'blur(4px)',
+                }}
+              >
+                <span className="text-[18px]">⤓</span>
+                <span className="text-[13px] font-medium tracking-tight text-text-primary">
+                  Drop files to attach
+                </span>
+                <span className="text-[11px] text-text-tertiary">
+                  Images, code, anything textual
                 </span>
               </div>
             )}
