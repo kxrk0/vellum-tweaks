@@ -23,6 +23,7 @@ import {
 } from 'react';
 import { RefreshCw, GitPullRequest, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { toast } from '@/lib/toast';
 import type { GhPR } from '@shared/types';
 
 // ── Local types ───────────────────────────────────────────────────────────────
@@ -230,11 +231,7 @@ function openPrOnGitHub(pr: GhPR): void {
   try {
     window.open(pr.url, '_blank', 'noreferrer');
   } catch {
-    window.dispatchEvent(
-      new CustomEvent('vlm:toast', {
-        detail: { tone: 'error', message: `Failed to open #${pr.number} on GitHub` },
-      })
-    );
+    toast.error(`Failed to open #${pr.number} on GitHub`);
   }
 }
 
