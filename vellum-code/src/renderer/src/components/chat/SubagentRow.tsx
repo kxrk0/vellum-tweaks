@@ -144,8 +144,24 @@ export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactE
   const hasTranscript =
     !!transcript && (transcript.turns.length > 0 || Object.keys(transcript.toolCalls).length > 0);
 
+  // Live preview — when the subagent is running and collapsed, show a
+  // teaser of the latest assistant text (last 4 lines, 200 char cap) so
+  // the user can follow progress without expanding the whole transcript.
+  const livePreview: string = (() => {
+    if (open || !live || !transcript) return '';
+    const lastAssistant = [...transcript.turns]
+      .reverse()
+      .find((t) => t.kind === 'assistant');
+    if (!lastAssistant || lastAssistant.kind !== 'assistant') return '';
+    const txt = lastAssistant.turn.text.trim();
+    if (!txt) return '';
+    const lines = txt.split('\n');
+    const tail = lines.slice(-4).join('\n');
+    return tail.length > 200 ? '…' + tail.slice(-199) : tail;
+  })();
+
   return (
-    <div className="vlm-tool-event vlm-subagent-event animate-rise">
+    <div className="vlm-tool-event vlm-subagent-event vlm-rise">
       <button
         type="button"
         className="vlm-tool-event-header"
@@ -168,6 +184,15 @@ export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactE
         <span className="vlm-subagent-event-time">{elapsed(subagent.startedAt, subagent.endedAt)}</span>
         <ChevronRight className={cn('vlm-tool-event-chev', open && 'is-open')} strokeWidth={2} />
       </button>
+
+      {livePreview && (
+        <div
+          className="ml-7 mr-2 mb-1 whitespace-pre-wrap font-mono text-[10.5px] leading-relaxed text-text-muted"
+          aria-label="Latest subagent output"
+        >
+          {livePreview}
+        </div>
+      )}
 
       <div className={cn('vlm-tool-event-collapse', open && 'is-open')} aria-hidden={!open}>
         <div className="vlm-tool-event-collapse-inner">
