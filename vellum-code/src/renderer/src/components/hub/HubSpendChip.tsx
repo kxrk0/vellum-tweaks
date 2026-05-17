@@ -107,12 +107,32 @@ export function HubSpendChip() {
     ? sparkline(series.map((p) => p.total))
     : '';
 
+  // Linear forecast: average the last 7 days' totals × days remaining in
+  // current month. Caveat — assumes the user's pace is steady; sudden bursts
+  // skew the projection so it stays in a tooltip rather than a chip badge.
+  let forecastLine: string | null = null;
+  if (series.length >= 3) {
+    const avgDayTokens = series.reduce((s, p) => s + p.total, 0) / series.length;
+    const now = new Date();
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const daysRemaining = daysInMonth - now.getDate();
+    const projectedTokens = usage.month.total + Math.round(avgDayTokens * daysRemaining);
+    if (showUsd && usage.todayUsd !== undefined && usage.todayUsd > 0 && todayTokens > 0) {
+      const usdPerToken = usage.todayUsd / todayTokens;
+      const projectedUsd = projectedTokens * usdPerToken;
+      forecastLine = `Forecast: ~${formatTokens(projectedTokens)} tok · ${formatUsd(projectedUsd)} by month end`;
+    } else {
+      forecastLine = `Forecast: ~${formatTokens(projectedTokens)} tok by month end`;
+    }
+  }
+
   const tooltip = [
     `Today: ${formatTokens(todayTokens)} tokens` +
       (showUsd ? ` · ${formatUsd(usage.todayUsd!)}` : ''),
     `Month: ${formatTokens(usage.month.total)} tokens` +
       (showUsd ? ` · ${formatUsd(usage.monthUsd ?? 0)}` : ''),
     spark ? `7-day: ${spark}` : null,
+    forecastLine,
     blocked ? `BLOCKED (${status.blockedReason} cap reached)` : null,
     dailyWarn ? 'Daily warn threshold passed' : null,
     'Click to open Spend Limits.',
