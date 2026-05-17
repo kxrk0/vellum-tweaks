@@ -384,6 +384,26 @@ export function PrSidebar(): ReactElement {
     else void fetchPrs();
   }, [state.available, bootstrap, fetchPrs]);
 
+  // `r` shortcut → refresh. Skipped when an input has focus (so typing
+  // a search query elsewhere isn't hijacked) and when no PR panel is on
+  // screen (we don't grab the key globally if the component is unmounted).
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent): void {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (e.key !== 'r' && e.key !== 'R') return;
+      const t = e.target;
+      if (t instanceof HTMLElement) {
+        if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') return;
+        if (t.isContentEditable) return;
+        if (t.closest('.monaco-editor')) return;
+      }
+      e.preventDefault();
+      handleRefresh();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleRefresh]);
+
   // ── Filter pills ──────────────────────────────────────────────────────────
   // Local-only; resets when the panel remounts. PR list comes in already
   // narrowed to the workspace + state=open from gh, so filters compose on top.
