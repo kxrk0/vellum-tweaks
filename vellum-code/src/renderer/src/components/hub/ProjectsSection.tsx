@@ -8,10 +8,11 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
-import { ChevronRight, ChevronDown, FolderOpen, Folder, Plus, Pencil, Copy, Trash2 } from 'lucide-react';
+import { ChevronRight, ChevronDown, FolderOpen, Folder, Plus, Pencil, Copy, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat, type Turn, type ToolCallView } from '@/stores/chat';
+import { usePinnedProjects } from '@/stores/pinned-projects';
 import { historyToTurns } from '@/lib/history';
 import { ChatRowList } from './ChatRowList';
 import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
@@ -103,7 +104,13 @@ function ProjectRow({ project, isActive, onSelect }: {
   }, [loadTurns, setActiveChatId]);
 
   const wsRoot = project.workspaceRoot;
+  const localPin = usePinnedProjects((s) => s.pinned.has(project.id));
+  const togglePin = usePinnedProjects((s) => s.toggle);
+  const isPinned = project.pinned || localPin;
   const menuItems: Array<ChatRowMenuItem | 'separator'> = [
+    isPinned
+      ? { icon: PinOff, label: 'Unpin project', onClick: () => togglePin(project.id) }
+      : { icon: Pin, label: 'Pin project', onClick: () => togglePin(project.id) },
     { icon: Pencil, label: 'Rename project', onClick: () => setRenaming(true) },
     ...(wsRoot
       ? [{ icon: Copy, label: 'Copy folder path', onClick: () => void navigator.clipboard.writeText(wsRoot) }]
@@ -151,7 +158,7 @@ function ProjectRow({ project, isActive, onSelect }: {
         ) : (
           <span className="vlm-hub-project-name">{project.name}</span>
         )}
-        {!renaming && project.pinned && (
+        {!renaming && isPinned && (
           <span className="vlm-hub-project-pin-dot" aria-label="Pinned" />
         )}
       </div>
@@ -194,6 +201,21 @@ export function ProjectsSection({ onNewProject }: Props) {
   const projects = useProjects((s) => s.projects);
   const activeProjectId = useProjects((s) => s.activeProjectId);
   const setActiveProjectId = useProjects((s) => s.setActiveProjectId);
+  const localPinned = usePinnedProjects((s) => s.pinned);
+
+  // Pinned projects float to the top, preserving the main-process ordering
+  // among the rest. project.pinned (currently no IPC to flip) unions with
+  // the localStorage-only pin set so the user can mark favourites client-side.
+  const ordered = useMemo(() => {
+    if (projects.length === 0) return projects;
+    const pinned: Project[] = [];
+    const rest: Project[] = [];
+    for (const p of projects) {
+      if (p.pinned || localPinned.has(p.id)) pinned.push(p);
+      else rest.push(p);
+    }
+    return [...pinned, ...rest];
+  }, [projects, localPinned]);
 
   return (
     <section className="vlm-hub-section">
@@ -209,7 +231,7 @@ export function ProjectsSection({ onNewProject }: Props) {
           <Plus className="h-3 w-3" />
         </button>
       </div>
-      {projects.length === 0 ? (
+      {ordered.length === 0 ? (
         <p className="vlm-hub-empty-hint">
           No projects yet.{' '}
           <button type="button" className="vlm-hub-inline-btn" onClick={onNewProject}>
@@ -218,7 +240,7 @@ export function ProjectsSection({ onNewProject }: Props) {
         </p>
       ) : (
         <ul className="vlm-hub-project-list" role="list">
-          {projects.map((project) => (
+          {ordered.map((project) => (
             <ProjectRow
               key={project.id}
               project={project}
