@@ -237,24 +237,44 @@ export function ChatInput() {
   // typing a literal period with the modifier would steal focus from
   // a settings input, Monaco's quick fix menu, etc.). Also skipped
   // when any modal overlay is open — the user is mid-task elsewhere.
+  //
+  // Ctrl+/ is the a11y "skip-to-chat" sibling — no modifier conflict with
+  // browser/editor defaults, screen-reader users can land focus without
+  // having to tab past every sidebar control first.
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent): void {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-      if (e.key !== '.') return;
-      const target = e.target;
-      if (target instanceof HTMLElement) {
-        // Already in the chat input — no-op (don't fight the user's caret).
-        if (target === ref.current) return;
-        // Don't hijack from Monaco; users invoke quick fixes via Cmd+.
-        if (target.closest('.monaco-editor')) return;
-      }
+    function focusInput(): void {
       const el = ref.current;
       if (!el) return;
-      e.preventDefault();
       el.focus();
-      // Drop the caret at the end so typing continues seamlessly.
       const len = el.value.length;
       try { el.setSelectionRange(len, len); } catch { /* read-only / unmounted */ }
+    }
+
+    function onKeyDown(e: KeyboardEvent): void {
+      const target = e.target;
+      const inMonaco =
+        target instanceof HTMLElement && !!target.closest('.monaco-editor');
+
+      // Cmd/Ctrl + .
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === '.') {
+        if (target === ref.current) return;
+        if (inMonaco) return; // Monaco binds Cmd+. to Quick Fix.
+        if (!ref.current) return;
+        e.preventDefault();
+        focusInput();
+        return;
+      }
+
+      // Ctrl + /  — accessibility skip-link. Plain, no Cmd binding on Mac
+      // because Cmd+/ is the system "Help" shortcut in most browsers.
+      if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.key === '/') {
+        if (target === ref.current) return;
+        if (inMonaco) return;
+        if (!ref.current) return;
+        e.preventDefault();
+        focusInput();
+        return;
+      }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
