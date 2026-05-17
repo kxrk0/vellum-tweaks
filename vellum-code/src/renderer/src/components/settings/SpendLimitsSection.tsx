@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { SettingsSection } from './SettingsSection';
 import { useSpend } from '@/stores/spend';
-import type { SpendBreakdown, SpendLimits, SpendModelRow, SpendChatRow, SpendToolRow, SpendWindow } from '@shared/types';
+import type { SpendBreakdown, SpendDayPoint, SpendLimits, SpendModelRow, SpendChatRow, SpendToolRow, SpendWindow } from '@shared/types';
+import { SpendLineChart } from '../chart/SpendLineChart';
 
 function fmt(n: number): string {
   return n.toLocaleString();
@@ -271,6 +272,127 @@ interface PriceRow {
   output: string;
 }
 
+// ── Daily-series chart ────────────────────────────────────────────────────────
+
+function DailySeriesPanel({ hasPricing }: { hasPricing: boolean }) {
+  const [days, setDays] = useState<7 | 30 | 90>(30);
+  const [series, setSeries] = useState<SpendDayPoint[]>([]);
+  const [metric, setMetric] = useState<'tokens' | 'cost'>(hasPricing ? 'cost' : 'tokens');
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setLoading(true);
+    window.api.spend
+      .dailySeries(days)
+      .then(setSeries)
+      .catch(() => setSeries([]))
+      .finally(() => setLoading(false));
+  }, [days]);
+
+  useEffect(() => {
+    if (!hasPricing && metric === 'cost') setMetric('tokens');
+  }, [hasPricing, metric]);
+
+  const primary = useMemoSeries(series, metric);
+  const secondary = useMemoOutputSeries(series, metric);
+
+  const formatValue =
+    metric === 'cost'
+      ? (n: number) => `$${n.toFixed(2)}`
+      : (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n)));
+
+  return (
+    <div className="vlm-surface-card p-4 space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
+            Daily usage
+          </div>
+          <div className="mt-0.5 text-[12.5px] text-text-secondary">
+            {metric === 'cost' ? 'Cost per day' : 'Tokens per day'}{' '}
+            <span className="text-text-muted">· last {days} days</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {hasPricing && (
+            <div className="inline-flex rounded-md border border-border-faint">
+              {(['tokens', 'cost'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMetric(m)}
+                  className={`px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.1em] transition-colors first:rounded-l-md last:rounded-r-md ${
+                    metric === m ? 'bg-bg-overlay text-text-primary' : 'text-text-muted hover:text-text-secondary'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="inline-flex rounded-md border border-border-faint">
+            {([7, 30, 90] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setDays(d)}
+                className={`px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.1em] transition-colors first:rounded-l-md last:rounded-r-md ${
+                  days === d ? 'bg-bg-overlay text-text-primary' : 'text-text-muted hover:text-text-secondary'
+                }`}
+              >
+                {d}d
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {loading && series.length === 0 ? (
+        <div className="py-6 text-center font-mono text-[11px] text-text-muted">Loading…</div>
+      ) : (
+        <SpendLineChart
+          primary={primary}
+          secondary={metric === 'tokens' ? secondary : undefined}
+          formatValue={formatValue}
+          height={180}
+          ariaLabel={metric === 'cost' ? 'Daily spend in USD' : 'Daily token usage'}
+        />
+      )}
+
+      {metric === 'tokens' && (
+        <div className="flex items-center gap-4 font-mono text-[10px] uppercase tracking-[0.1em] text-text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-px w-3" style={{ background: 'var(--text-primary)' }} />
+            Total
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block h-px w-3"
+              style={{
+                background: 'var(--text-tertiary)',
+                backgroundImage: 'repeating-linear-gradient(90deg, var(--text-tertiary) 0 2px, transparent 2px 4px)',
+              }}
+            />
+            Output only
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function useMemoSeries(series: SpendDayPoint[], metric: 'tokens' | 'cost') {
+  return series.map((p) => ({
+    date: p.date,
+    value: metric === 'cost' ? (p.usd ?? 0) : p.total,
+  }));
+}
+
+function useMemoOutputSeries(series: SpendDayPoint[], metric: 'tokens' | 'cost') {
+  if (metric === 'cost') return [];
+  return series.map((p) => ({ date: p.date, value: p.output }));
+}
+
 // ── Main section ──────────────────────────────────────────────────────────────
 
 export function SpendLimitsSection() {
@@ -374,6 +496,9 @@ export function SpendLimitsSection() {
             usd={month ? status?.usage.monthUsd : undefined}
           />
         </div>
+
+        {/* Daily usage chart */}
+        <DailySeriesPanel hasPricing={hasPricing} />
 
         {/* Breakdown panels */}
         <BreakdownPanels hasPricing={hasPricing} />
