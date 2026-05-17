@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useCallback, useMemo, useState } from 'react';
-import { Plus, Search, Puzzle, Zap, Settings as SettingsIcon, GitPullRequest, ListTodo, FolderOpen } from 'lucide-react';
+import { Plus, Search, Puzzle, Zap, Settings as SettingsIcon, GitPullRequest, ListTodo, FolderOpen, Activity } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
@@ -19,6 +19,7 @@ import { ProjectsSection, openSession } from './ProjectsSection';
 import { ChatRowList } from './ChatRowList';
 import { PrSidebar } from '@/components/pr/PRSidebar';
 import { BackgroundTasksPane } from './BackgroundTasksPane';
+import { PulsePane } from '@/components/pulse/PulsePane';
 
 // ── Workspace breadcrumb ──────────────────────────────────────────────────────
 
@@ -178,6 +179,7 @@ function ArchivedSection() {
 export function HubSidebar() {
   const [prPanelOpen, setPrPanelOpen] = useState(false);
   const [tasksPanelOpen, setTasksPanelOpen] = useState(false);
+  const [pulsePanelOpen, setPulsePanelOpen] = useState(false);
 
   const setPaletteOpen = useCallback(() => {
     // Dispatch the same event that App.tsx listens to for the palette.
@@ -298,6 +300,12 @@ export function HubSidebar() {
             onClick={() => setTasksPanelOpen((o) => !o)}
             active={tasksPanelOpen}
           />
+          <SideAction
+            icon={Activity}
+            label="Pulse"
+            onClick={() => setPulsePanelOpen((o) => !o)}
+            active={pulsePanelOpen}
+          />
         </nav>
 
         {/* PR panel — inline, collapsible */}
@@ -311,6 +319,13 @@ export function HubSidebar() {
         {tasksPanelOpen && (
           <div className="vlm-hub-tasks-panel" aria-label="Background Tasks panel">
             <BackgroundTasksPane />
+          </div>
+        )}
+
+        {/* Pulse dashboard — operational ops view (session/spend/git/lsp/audit/agents/activity). */}
+        {pulsePanelOpen && (
+          <div className="vlm-hub-tasks-panel" aria-label="Pulse dashboard">
+            <PulsePane />
           </div>
         )}
 
