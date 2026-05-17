@@ -14,7 +14,8 @@
  */
 
 import { useEffect, useState } from 'react';
-import type { SpendStatus } from '@shared/types';
+import type { SpendDayPoint, SpendStatus } from '@shared/types';
+import { sparkline } from '@/lib/sparkline';
 
 function formatTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -36,6 +37,7 @@ function openSpendSettings(): void {
 
 export function HubSpendChip() {
   const [status, setStatus] = useState<SpendStatus | null>(null);
+  const [series, setSeries] = useState<SpendDayPoint[]>([]);
 
   useEffect(() => {
     const api = window.api?.spend;
@@ -51,7 +53,23 @@ export function HubSpendChip() {
         /* SpendManager not yet loaded — chip just stays hidden. */
       });
 
-    const unsub = api.onChanged((s) => setStatus(s));
+    // 7-day rolling series feeds the tooltip sparkline. Fetched once on mount
+    // and refreshed whenever the status broadcast fires (so a fresh request
+    // bumps both the chip value and the trendline simultaneously).
+    const fetchSeries = (): void => {
+      void api
+        .dailySeries(7)
+        .then((s) => {
+          if (!cancelled) setSeries(s);
+        })
+        .catch(() => { /* leave previous series */ });
+    };
+    fetchSeries();
+
+    const unsub = api.onChanged((s) => {
+      setStatus(s);
+      fetchSeries();
+    });
     return () => {
       cancelled = true;
       unsub();
@@ -83,17 +101,24 @@ export function HubSpendChip() {
     ? `${formatUsd(usage.monthUsd ?? 0)} this month`
     : `${formatTokens(usage.month.total)} tok this month`;
 
+  // 7-day sparkline of total tokens per day. Picked tokens over $ because
+  // priceTable may be missing on some providers — tokens always have data.
+  const spark = series.length > 0
+    ? sparkline(series.map((p) => p.total))
+    : '';
+
   const tooltip = [
     `Today: ${formatTokens(todayTokens)} tokens` +
       (showUsd ? ` · ${formatUsd(usage.todayUsd!)}` : ''),
     `Month: ${formatTokens(usage.month.total)} tokens` +
       (showUsd ? ` · ${formatUsd(usage.monthUsd ?? 0)}` : ''),
+    spark ? `7-day: ${spark}` : null,
     blocked ? `BLOCKED (${status.blockedReason} cap reached)` : null,
     dailyWarn ? 'Daily warn threshold passed' : null,
     'Click to open Spend Limits.',
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join('\n');
 
   return (
     <button
