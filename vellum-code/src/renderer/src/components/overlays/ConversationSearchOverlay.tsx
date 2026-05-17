@@ -212,8 +212,26 @@ export function ConversationSearchOverlay() {
     const lower = q.toLowerCase();
     const hits: SearchResult[] = [];
 
-    // Walk sessions in recency order (they come from store sorted by updated).
-    for (const session of scopedSessions) {
+    // FTS5 backend returns bm25-ranked chat ids + snippet — much faster
+    // than walking every session's history client-side. Falls back to the
+    // legacy walk path when the IPC isn't available (older main builds).
+    let rankedIds: string[] | null = null;
+    try {
+      const ftsHits = await window.api.chatSessions.search(q, 30);
+      // Filter to in-scope sessions; keep FTS rank order.
+      const inScope = new Set(scopedSessions.map((s) => s.id));
+      rankedIds = ftsHits.map((h) => h.chatId).filter((id) => inScope.has(id));
+    } catch {
+      rankedIds = null;
+    }
+
+    const sessionList = rankedIds === null
+      ? scopedSessions
+      : rankedIds
+          .map((id) => scopedSessions.find((s) => s.id === id))
+          .filter((s): s is typeof scopedSessions[number] => s !== undefined);
+
+    for (const session of sessionList) {
       let turns = historyCache.current.get(session.id);
       if (!turns) {
         try {

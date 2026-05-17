@@ -186,6 +186,15 @@ export function HubSidebar() {
     );
   }, []);
 
+  // Sidebar "Search" icon opens the cross-session conversation search overlay
+  // (Ctrl+Shift+F) — FTS5-backed, ranked by bm25. The command palette is still
+  // reachable via Ctrl+Shift+P.
+  const openConversationSearch = useCallback(() => {
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true })
+    );
+  }, []);
+
   const openSettings = useCallback(() => {
     window.dispatchEvent(
       new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true })
@@ -274,7 +283,7 @@ export function HubSidebar() {
 
         {/* Quick actions */}
         <nav className="vlm-hub-sidebar-actions" aria-label="Hub actions">
-          <SideAction icon={Search}          label="Search"         onClick={setPaletteOpen} />
+          <SideAction icon={Search}          label="Search chats"   onClick={openConversationSearch} />
           <SideAction icon={Puzzle}          label="Plugins"        onClick={openPlugins} />
           <SideAction icon={Zap}             label="Automations"    onClick={openAutomations} />
           <SideAction
