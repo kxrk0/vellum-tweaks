@@ -58,12 +58,30 @@ export function ModelPicker({ className, compact = false }: Props) {
   const model = useChat((s) => s.model);
   const setModel = useChat((s) => s.setModel);
   const cachedModels = useChat((s) => s.modelsByProvider[provider]);
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [hasWorkspaceKey, setHasWorkspaceKey] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  // Detect whether the active provider has a workspace-scoped key override.
+  // The picker shows a tiny "ws" badge in that case so the user knows the
+  // current request will use a different key than the one configured globally.
+  useEffect(() => {
+    if (!workspaceRoot) { setHasWorkspaceKey(false); return; }
+    const api = window.api?.secrets?.listWorkspaceKeys;
+    if (!api) { setHasWorkspaceKey(false); return; }
+    let cancelled = false;
+    void api(workspaceRoot)
+      .then((providers) => {
+        if (!cancelled) setHasWorkspaceKey(providers.includes(provider));
+      })
+      .catch(() => { /* listing failed — assume no ws key */ });
+    return () => { cancelled = true; };
+  }, [workspaceRoot, provider]);
 
   // Lazy-fetch the provider's catalogue on first open. Once cached we
   // reuse it until the user invalidates by switching providers or
@@ -148,6 +166,15 @@ export function ModelPicker({ className, compact = false }: Props) {
         >
           {PROVIDER_SIGIL[provider]}
         </span>
+        {hasWorkspaceKey && (
+          <span
+            aria-label="workspace-scoped key"
+            title="Using workspace-scoped API key"
+            className="font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-text-tertiary"
+          >
+            ws
+          </span>
+        )}
         {!compact && (
           <span className="truncate text-text-secondary">
             {shortenModelId(triggerLabel)}
