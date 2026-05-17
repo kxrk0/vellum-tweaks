@@ -21,6 +21,13 @@ export class DiffApprovalQueue {
   private pending = new Map<string, (r: DiffResponsePayload) => void>();
   /** Optional permission engine — when set, auto-resolves in accept-edits / bypass modes. */
   private permissionEngine: PermissionEngine | null = null;
+  /**
+   * Secondary map from path string → full payload, maintained in parallel with
+   * `pending`. Lets FileStateWatcher callbacks and the RefreshCurrent handler
+   * look up an active diff by file path or id in O(n-pending) without exposing
+   * the private `pending` map (keyed by id only).
+   */
+  private pendingByPath = new Map<string, DiffRequestPayload>();
 
   constructor(private mainWindow: BrowserWindow) {
     // Reject all pending requests when the window is destroyed so tool
@@ -31,6 +38,31 @@ export class DiffApprovalQueue {
   /** Wire in the permission engine. Called once after engine is created. */
   setPermissionEngine(engine: PermissionEngine): void {
     this.permissionEngine = engine;
+  }
+
+  /**
+   * Look up an active (unresolved) diff request by file path. Both absolute
+   * and workspace-relative path forms are accepted — a suffix match is tried
+   * when there is no exact key match. Returns undefined when no pending
+   * request exists for that path.
+   */
+  findPendingByPath(absPath: string): DiffRequestPayload | undefined {
+    if (this.pendingByPath.has(absPath)) return this.pendingByPath.get(absPath);
+    for (const [key, req] of this.pendingByPath) {
+      if (absPath.endsWith('/' + key) || absPath.endsWith('\\' + key)) return req;
+    }
+    return undefined;
+  }
+
+  /**
+   * Look up an active diff request by its correlation id. Used by the
+   * RefreshCurrent handler which receives only the id from the renderer.
+   */
+  findPendingById(id: string): DiffRequestPayload | undefined {
+    for (const req of this.pendingByPath.values()) {
+      if (req.id === id) return req;
+    }
+    return undefined;
   }
 
   /**
@@ -53,12 +85,14 @@ export class DiffApprovalQueue {
 
     return new Promise<DiffResponsePayload>((resolve) => {
       this.pending.set(id, resolve);
+      this.pendingByPath.set(payload.path, full);
 
       if (!this.mainWindow.isDestroyed()) {
         this.mainWindow.webContents.send(IPC.Diff.Request, full);
       } else {
         // Window already gone — resolve immediately with rejection.
         this.pending.delete(id);
+        this.pendingByPath.delete(payload.path);
         resolve({ id, decision: 'reject' });
       }
     });
@@ -72,6 +106,13 @@ export class DiffApprovalQueue {
     const resolver = this.pending.get(response.id);
     if (!resolver) return; // stale or duplicate — ignore
     this.pending.delete(response.id);
+    // Remove from path mirror.
+    for (const [p, req] of this.pendingByPath) {
+      if (req.id === response.id) {
+        this.pendingByPath.delete(p);
+        break;
+      }
+    }
     resolver(response);
   }
 
@@ -86,6 +127,7 @@ export class DiffApprovalQueue {
       resolver({ id, decision: 'reject' });
     }
     this.pending.clear();
+    this.pendingByPath.clear();
   }
 
   /** Explicit dispose — identical to the window-closed path. */

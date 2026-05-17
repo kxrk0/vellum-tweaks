@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { DiffEditor, Editor } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
-import { X, FileDiff, Pencil, Check, GitFork, ShieldCheck, Loader2, AlertTriangle, AlertCircle, Info, FileCode } from 'lucide-react';
+import { X, FileDiff, Pencil, Check, GitFork, ShieldCheck, Loader2, AlertTriangle, AlertCircle, Info, FileCode, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useDiff } from '@/stores/diff';
 import { useEditor } from '@/stores/editor';
@@ -421,6 +421,73 @@ function ViolationPanel({ violations }: ViolationPanelProps) {
 }
 
 /* ------------------------------------------------------------------ */
+/* ExternalChangeBanner — amber warning when file changed on disk      */
+/* ------------------------------------------------------------------ */
+
+interface ExternalChangeBannerProps {
+  reloadInProgress: boolean;
+  onReload: () => void;
+  onForceApply: () => void;
+  onReject: () => void;
+}
+
+function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReject }: ExternalChangeBannerProps) {
+  return (
+    <div
+      className="flex shrink-0 items-center gap-2.5 px-3 py-2 border-b border-[rgba(245,166,35,0.25)]"
+      style={{ background: 'rgba(245,166,35,0.07)' }}
+    >
+      <AlertTriangle size={11} className="shrink-0 text-[var(--warning)]" />
+      <span className="flex-1 font-mono text-[11px] text-[var(--warning)] leading-snug">
+        This file changed on disk while you were reviewing.
+      </span>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onReload}
+          disabled={reloadInProgress}
+          className={cn(
+            'flex h-6 items-center gap-1 rounded px-2 font-mono text-[10.5px] font-medium transition-colors duration-120',
+            'border border-[rgba(245,166,35,0.35)] text-[var(--warning)] hover:bg-[rgba(245,166,35,0.12)]',
+            'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--warning)] focus-visible:outline-offset-1',
+            reloadInProgress && 'opacity-50 cursor-not-allowed'
+          )}
+        >
+          {reloadInProgress ? (
+            <Loader2 size={9} className="animate-spin" />
+          ) : (
+            <RefreshCw size={9} />
+          )}
+          Reload diff
+        </button>
+        <button
+          type="button"
+          onClick={onForceApply}
+          className={cn(
+            'flex h-6 items-center gap-1 rounded px-2 font-mono text-[10.5px] font-medium transition-colors duration-120',
+            'border border-[rgba(245,166,35,0.35)] text-[var(--warning)] hover:bg-[rgba(245,166,35,0.12)]',
+            'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--warning)] focus-visible:outline-offset-1'
+          )}
+        >
+          Force apply
+        </button>
+        <button
+          type="button"
+          onClick={onReject}
+          className={cn(
+            'flex h-6 items-center gap-1 rounded px-2 font-mono text-[10.5px] font-medium transition-colors duration-120',
+            'border border-[var(--border-faint)] text-[var(--text-tertiary)] hover:text-rose-400 hover:border-[rgba(244,63,94,0.2)] hover:bg-[rgba(244,63,94,0.07)]',
+            'focus-visible:outline focus-visible:outline-1 focus-visible:outline-rose-400 focus-visible:outline-offset-1'
+          )}
+        >
+          Reject
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* NoChangesState                                                       */
 /* ------------------------------------------------------------------ */
 
@@ -470,13 +537,19 @@ function KbdHint({ keys, label }: { keys: string; label: string }) {
 /* ------------------------------------------------------------------ */
 
 export function DiffPreviewOverlay() {
-  const active    = useDiff((s) => s.active);
-  const setActive = useDiff((s) => s.setActive);
-  const clear     = useDiff((s) => s.clear);
+  const active           = useDiff((s) => s.active);
+  const setActive        = useDiff((s) => s.setActive);
+  const clear            = useDiff((s) => s.clear);
+  const externalChange   = useDiff((s) => s.externalChange);
+  const markExternalChange = useDiff((s) => s.markExternalChange);
 
   const [editMode, setEditMode] = useState(false);
   const [editText, setEditText] = useState('');
   const [entering, setEntering] = useState(false);
+  const [reloadInProgress, setReloadInProgress] = useState(false);
+
+  // Track whether force-apply was triggered so the tool result carries the override note.
+  const forceAppliedRef = useRef(false);
 
   // ── Verify state ────────────────────────────────────────────────
   const [verifyConfig, setVerifyConfig] = useState<VerifyConfig | null>(null);
@@ -529,6 +602,7 @@ export function DiffPreviewOverlay() {
     if (active) {
       setEditMode(false);
       setEditText(active.proposed);
+      forceAppliedRef.current = false;
       requestAnimationFrame(() => setEntering(true));
     } else {
       setEntering(false);
@@ -537,17 +611,33 @@ export function DiffPreviewOverlay() {
     }
   }, [active]);
 
+  // Clear external-change warning whenever a fresh diff request arrives (active.id changes).
+  useEffect(() => {
+    markExternalChange(null);
+    setReloadInProgress(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active?.id]);
+
   useEffect(() => {
     const unsub = window.api.diff.onRequest((req) => setActive(req));
     return unsub;
   }, [setActive]);
 
-  const doApply = useCallback(() => {
+  // Subscribe to external-change notifications from main.
+  useEffect(() => {
+    const unsub = window.api.diff.onExternalChange((payload) => {
+      markExternalChange(payload);
+    });
+    return unsub;
+  }, [markExternalChange]);
+
+  const doApply = useCallback((opts?: { forceOverride?: boolean }) => {
     if (!active) return;
+    const externalChangeOverride = opts?.forceOverride === true || forceAppliedRef.current;
     if (editMode) {
-      window.api.diff.respond({ id: active.id, decision: 'edit', edited: editText });
+      window.api.diff.respond({ id: active.id, decision: 'edit', edited: editText, externalChangeOverride });
     } else {
-      window.api.diff.respond({ id: active.id, decision: 'apply' });
+      window.api.diff.respond({ id: active.id, decision: 'apply', externalChangeOverride });
     }
     window.api.verify.cancel().catch(() => null);
     clear();
@@ -593,6 +683,26 @@ export function DiffPreviewOverlay() {
     setEditMode((prev) => !prev);
   }, []);
 
+  // Reload diff: asks main to re-read the file and re-broadcast the request
+  // with the fresh on-disk content as the new baseline.
+  const handleReloadDiff = useCallback(() => {
+    if (!active || reloadInProgress) return;
+    setReloadInProgress(true);
+    window.api.diff.refreshCurrent(active.id).catch(() => {
+      setReloadInProgress(false);
+    });
+    // reloadInProgress resets via the active?.id effect when setActive fires.
+  }, [active, reloadInProgress]);
+
+  // Force-apply: proceed despite the external change; sets the override flag so
+  // the tool result receives the explanatory note.
+  const handleForceApply = useCallback(() => {
+    if (!active) return;
+    forceAppliedRef.current = true;
+    markExternalChange(null);
+    doApply({ forceOverride: true });
+  }, [active, markExternalChange, doApply]);
+
   // Keyboard: Cmd/Ctrl+Enter → apply (if not blocked), Esc → reject
   useEffect(() => {
     if (!active) return;
@@ -629,6 +739,9 @@ export function DiffPreviewOverlay() {
   // Detect platform for keyboard hint display
   const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
   const applyShortcut = isMac ? '⌘⏎' : 'Ctrl+⏎';
+
+  // Whether the external-change banner applies to the current active diff.
+  const showExternalBanner = externalChange !== null && externalChange.id === active.id;
 
   return (
     <div
@@ -688,6 +801,16 @@ export function DiffPreviewOverlay() {
         {/* ─────────────────────────────────────── Architectural violations */}
         {active.violations && active.violations.length > 0 && (
           <ViolationPanel violations={active.violations} />
+        )}
+
+        {/* ─────────────────────────────────────── External-change warning */}
+        {showExternalBanner && (
+          <ExternalChangeBanner
+            reloadInProgress={reloadInProgress}
+            onReload={handleReloadDiff}
+            onForceApply={handleForceApply}
+            onReject={handleReject}
+          />
         )}
 
         {/* ─────────────────────────────────────── Diff body */}
