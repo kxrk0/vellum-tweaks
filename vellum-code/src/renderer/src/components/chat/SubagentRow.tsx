@@ -16,7 +16,10 @@ import {
   Flag,
   HelpCircle,
   Wrench,
+  X,
 } from 'lucide-react';
+import { confirm } from '@/components/ConfirmDialog';
+import { toast } from '@/lib/toast';
 import { cn } from '@/lib/cn';
 import { useSubagents } from '@/stores/subagents';
 import type { SubagentSummary } from '@shared/types';
@@ -182,6 +185,39 @@ export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactE
           <Ban className="vlm-subagent-event-aborted" strokeWidth={2} />
         )}
         <span className="vlm-subagent-event-time">{elapsed(subagent.startedAt, subagent.endedAt)}</span>
+        {live && (
+          <span
+            role="button"
+            tabIndex={0}
+            aria-label="Abort subagent"
+            title="Abort this subagent"
+            onClick={async (e) => {
+              e.stopPropagation();
+              const ok = await confirm({
+                title: `Abort ${subagent.agentType}?`,
+                body: 'The subagent will stop mid-task. Any work it had completed stays — only the in-flight turn is discarded.',
+                confirmLabel: 'Abort',
+                danger: true,
+              });
+              if (!ok) return;
+              try {
+                await window.api.subagents.abort(subagent.id);
+                toast.info(`Aborted subagent ${subagent.agentType}.`);
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : 'Abort failed.');
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                (e.currentTarget as HTMLSpanElement).click();
+              }
+            }}
+            className="vlm-focus-ring vlm-press grid h-4 w-4 cursor-pointer place-items-center rounded text-text-muted hover:bg-bg-overlay hover:text-danger"
+          >
+            <X className="h-2.5 w-2.5" strokeWidth={2.4} />
+          </span>
+        )}
         <ChevronRight className={cn('vlm-tool-event-chev', open && 'is-open')} strokeWidth={2} />
       </button>
 
