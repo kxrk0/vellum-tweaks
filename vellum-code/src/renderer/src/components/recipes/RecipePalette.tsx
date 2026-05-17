@@ -6,7 +6,7 @@
  * recipes without arguments execute immediately via the agent.
  */
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { fuzzyScore } from '@/lib/commands';
 import { useLayout } from '@/stores/layout';
 import { host } from '@/lib/host';
@@ -164,7 +164,7 @@ export function RecipePalette({ open, onClose }: Props) {
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
 
-  const filtered = (() => {
+  const filtered = useMemo(() => {
     if (!query.trim()) return recipes;
     return recipes
       .map((r) => {
@@ -175,9 +175,17 @@ export function RecipePalette({ open, onClose }: Props) {
       .filter((x) => x.score !== null)
       .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
       .map((x) => x.r);
-  })();
+  }, [query, recipes]);
 
   useEffect(() => { setActiveIndex(0); }, [query]);
+
+  // Clamp activeIndex if the filtered list shrinks beneath it. Otherwise
+  // keyboard nav would land on a dead row until the next /query reset.
+  useEffect(() => {
+    if (activeIndex >= filtered.length && filtered.length > 0) {
+      setActiveIndex(0);
+    }
+  }, [filtered.length, activeIndex]);
 
   useEffect(() => {
     if (!listRef.current) return;
@@ -187,10 +195,6 @@ export function RecipePalette({ open, onClose }: Props) {
 
   const runRecipe = useCallback((recipe: Recipe, args: Record<string, string> = {}) => {
     onClose();
-    const prompt =
-      recipe.arguments.length > 0
-        ? `Run recipe "${recipe.name}" with arguments: ${JSON.stringify(args)}`
-        : `Run recipe "${recipe.name}"`;
     // Delegate to agent via apply_recipe tool — inject as user message.
     const instruction = `[apply_recipe] id="${recipe.id}"` +
       (Object.keys(args).length > 0 ? ` args=${JSON.stringify(args)}` : '');
