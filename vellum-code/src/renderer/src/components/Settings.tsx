@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -242,8 +242,57 @@ interface Props {
  * Kept for use when no workspace is open (no EditorPane available).
  */
 export function Settings({ onClose, initialTab }: Props) {
+  // Esc closes the modal — common dialog convention.
+  // Focus trap: Tab cycles within the modal so keyboard users can't
+  // accidentally land on chat input chrome that's visually obscured.
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent): void {
+      // Esc — close.
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      // Tab — keep focus inside the modal.
+      if (e.key !== 'Tab') return;
+      const root = rootRef.current;
+      if (!root) return;
+      const focusables = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null);
+      if (focusables.length === 0) return;
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      const active = document.activeElement as HTMLElement | null;
+      if (e.shiftKey) {
+        if (active === first || !root.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        if (active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose]);
+
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-bg-base">
+    <div
+      ref={rootRef}
+      className="absolute inset-0 z-30 flex flex-col bg-bg-base"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Vellum settings"
+    >
       {/* Header with close button */}
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border-faint px-3">
         <BrandMark size={22} />
@@ -254,7 +303,7 @@ export function Settings({ onClose, initialTab }: Props) {
         <button
           type="button"
           onClick={onClose}
-          className="grid h-7 w-7 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+          className="vlm-focus-ring grid h-7 w-7 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
           aria-label="Close settings"
         >
           <X className="h-3.5 w-3.5" />
