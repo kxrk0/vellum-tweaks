@@ -67,10 +67,23 @@ export function MarkdownCodeBlock({ code, lang }: Props) {
   const [expanded, setExpanded] = useState(false);
   const foldable = lineCount > FOLD_THRESHOLD;
 
+  // Metrics — shown only for non-trivial blocks. < 8 lines is too short for
+  // line count to add information; bytes are still useful for snippets that
+  // wrap into the model context (1KB threshold).
+  const bytes = new Blob([code]).size;
+  const showMetrics = lineCount >= 8 || bytes >= 1024;
+  const fmtBytes = (n: number): string =>
+    n >= 1024 ? `${(n / 1024).toFixed(1)}KB` : `${n}B`;
+
   return (
     <div className="vlm-md-code">
       <div className="vlm-md-code-header">
         <span className="vlm-md-code-lang">{displayLang}</span>
+        {showMetrics && (
+          <span className="font-mono text-[10px] text-text-muted tabular-nums">
+            {lineCount}L · {fmtBytes(bytes)}
+          </span>
+        )}
         <button
           type="button"
           className="vlm-md-code-copy"
