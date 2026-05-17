@@ -384,10 +384,23 @@ export function PrSidebar(): ReactElement {
     else void fetchPrs();
   }, [state.available, bootstrap, fetchPrs]);
 
-  const showList = state.available === true && !state.error && state.prs.length > 0;
+  // ── Filter pills ──────────────────────────────────────────────────────────
+  // Local-only; resets when the panel remounts. PR list comes in already
+  // narrowed to the workspace + state=open from gh, so filters compose on top.
+  const [filter, setFilter] = useState<'all' | 'mine' | 'draft' | 'review'>('all');
+
+  const filteredPrs = state.prs.filter((pr) => {
+    if (filter === 'all')    return true;
+    if (filter === 'draft')  return pr.isDraft;
+    if (filter === 'mine')   return false; // gh login binding not yet wired; pill stays exposed but matches nothing for now
+    if (filter === 'review') return pr.reviewState === 'changes_requested' || pr.reviewState === 'commented';
+    return true;
+  });
+
+  const showList = state.available === true && !state.error && filteredPrs.length > 0;
   const showEmpty =
     !state.loading &&
-    (state.available !== true || !!state.error || state.prs.length === 0);
+    (state.available !== true || !!state.error || filteredPrs.length === 0);
 
   return (
     <div className="vlm-pr-sidebar">
@@ -417,6 +430,33 @@ export function PrSidebar(): ReactElement {
         </button>
       </div>
 
+      {/* Filter pills — visible when there's anything to filter */}
+      {state.available === true && state.prs.length > 0 && (
+        <div className="flex items-center gap-1 px-2 py-1.5">
+          {(['all', 'draft', 'review', 'mine'] as const).map((opt) => {
+            const isActive = filter === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => setFilter(opt)}
+                className={cn(
+                  'vlm-focus-ring vlm-press rounded px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors',
+                  isActive
+                    ? 'bg-white/10 text-text-primary'
+                    : 'text-text-muted hover:text-text-secondary',
+                )}
+              >
+                {opt}
+              </button>
+            );
+          })}
+          <span className="ml-auto font-mono text-[10px] tabular-nums text-text-muted">
+            {filteredPrs.length} / {state.prs.length}
+          </span>
+        </div>
+      )}
+
       {/* List body */}
       <div className="vlm-pr-sidebar__list" role="list" aria-label="Open pull requests">
         {/* Loading spinner while first fetch runs */}
@@ -426,7 +466,7 @@ export function PrSidebar(): ReactElement {
           </div>
         )}
 
-        {showList && state.prs.map((pr) => (
+        {showList && filteredPrs.map((pr) => (
           <PrRow key={pr.number} pr={pr} />
         ))}
 

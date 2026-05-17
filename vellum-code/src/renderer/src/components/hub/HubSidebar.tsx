@@ -17,7 +17,7 @@ import { useChat } from '@/stores/chat';
 import { host } from '@/lib/host';
 import { ProjectsSection, openSession } from './ProjectsSection';
 import { ChatRowList } from './ChatRowList';
-import { PrSidebar } from '@/components/pr/PrSidebar';
+import { PrSidebar } from '@/components/pr/PRSidebar';
 import { BackgroundTasksPane } from './BackgroundTasksPane';
 
 // ── Workspace breadcrumb ──────────────────────────────────────────────────────
