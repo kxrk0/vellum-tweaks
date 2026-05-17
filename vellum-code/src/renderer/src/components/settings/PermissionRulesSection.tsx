@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash2, Pencil, Shield, X, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
+import { confirm } from '@/components/ConfirmDialog';
 import type { PermissionRule, PermissionRuleSet } from '@shared/types';
 
 /**
@@ -265,6 +266,36 @@ function TabPanel({ scope, rules, hasWorkspace, onSave }: TabPanelProps) {
   );
 }
 
+/* ── Clear-all button ─────────────────────────────────────────── */
+
+function ClearAllButton({ count, scope, onClear }: {
+  count: number;
+  scope: 'global' | 'workspace';
+  onClear: () => void;
+}) {
+  const handle = async (): Promise<void> => {
+    const ok = await confirm({
+      title: `Remove all ${count} ${scope} permission rule${count === 1 ? '' : 's'}?`,
+      body: `The ${scope} ruleset will be wiped. Tools fall back to the active permission mode's default behaviour until you add new rules.`,
+      confirmLabel: 'Remove all',
+      danger: true,
+    });
+    if (ok) onClear();
+  };
+  return (
+    <div className="mt-3 flex justify-end">
+      <button
+        type="button"
+        onClick={() => void handle()}
+        className="vlm-focus-ring vlm-press inline-flex items-center gap-1.5 rounded-md border border-border-faint px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-tertiary transition-colors hover:border-[rgba(238,0,0,0.35)] hover:text-danger"
+      >
+        <Trash2 className="h-3 w-3" />
+        Clear all
+      </button>
+    </div>
+  );
+}
+
 /* ── Root section ────────────────────────────────────────────── */
 
 export function PermissionRulesSection() {
@@ -354,20 +385,38 @@ export function PermissionRulesSection() {
         </div>
 
         {activeTab === 'global' && (
-          <TabPanel
-            scope="global"
-            rules={ruleSet.global}
-            hasWorkspace={!!workspaceRoot}
-            onSave={saveGlobal}
-          />
+          <>
+            <TabPanel
+              scope="global"
+              rules={ruleSet.global}
+              hasWorkspace={!!workspaceRoot}
+              onSave={saveGlobal}
+            />
+            {ruleSet.global.length > 0 && (
+              <ClearAllButton
+                count={ruleSet.global.length}
+                scope="global"
+                onClear={() => void saveGlobal([])}
+              />
+            )}
+          </>
         )}
         {activeTab === 'workspace' && (
-          <TabPanel
-            scope="workspace"
-            rules={ruleSet.workspace}
-            hasWorkspace={!!workspaceRoot}
-            onSave={saveWorkspace}
-          />
+          <>
+            <TabPanel
+              scope="workspace"
+              rules={ruleSet.workspace}
+              hasWorkspace={!!workspaceRoot}
+              onSave={saveWorkspace}
+            />
+            {ruleSet.workspace.length > 0 && (
+              <ClearAllButton
+                count={ruleSet.workspace.length}
+                scope="workspace"
+                onClear={() => void saveWorkspace([])}
+              />
+            )}
+          </>
         )}
 
         {/* Safety presets — one-click bundles for common deny lists. */}
