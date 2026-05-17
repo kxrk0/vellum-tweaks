@@ -15,7 +15,7 @@
  * cross-component coupling. The CustomEvent channel is the only contract.
  */
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { Check, AlertCircle, Info, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
@@ -48,29 +48,55 @@ const AUTODISMISS_MS = 4000;
 
 export function ToastOverlay() {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  // Counter lives in a ref so React-strict-mode double-mount doesn't reset
+  // it (the previous useEffect-local closure restarted from 0 every effect
+  // re-run, which produced colliding ids when two toasts queued before the
+  // second effect run). Tracked timers are cleared on unmount so dangling
+  // setTimeouts can't setState into a torn-down component.
+  const counterRef = useRef(0);
+  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  const trackTimer = useCallback((cb: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      timersRef.current.delete(id);
+      cb();
+    }, ms);
+    timersRef.current.add(id);
+    return id;
+  }, []);
 
   // Two-phase dismiss: first flag the toast as leaving so its CSS animation
   // can run, then remove it after LEAVE_MS. Snap-removal looked jarring.
   const dismiss = useCallback((id: number) => {
     setToasts((list) => list.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
-    setTimeout(() => {
+    trackTimer(() => {
       setToasts((list) => list.filter((t) => t.id !== id));
     }, LEAVE_MS);
-  }, []);
+  }, [trackTimer]);
 
   useEffect(() => {
-    let counter = 0;
     function onToast(e: Event): void {
       const detail = (e as CustomEvent<{ tone?: Tone; message?: string }>).detail;
       if (!detail?.message) return;
       const tone: Tone = detail.tone ?? 'info';
-      const id = ++counter;
+      const id = ++counterRef.current;
       setToasts((list) => [{ id, tone, message: detail.message! }, ...list]);
-      setTimeout(() => dismiss(id), AUTODISMISS_MS);
+      trackTimer(() => dismiss(id), AUTODISMISS_MS);
     }
     window.addEventListener('vlm:toast', onToast);
     return () => window.removeEventListener('vlm:toast', onToast);
-  }, [dismiss]);
+  }, [dismiss, trackTimer]);
+
+  // Cancel every pending timer on unmount — protects against setState-on-
+  // unmounted-component warnings if the renderer is torn down with active
+  // toasts (route change, soft-reload).
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+    };
+  }, []);
 
   if (toasts.length === 0) return null;
 
