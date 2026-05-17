@@ -1214,7 +1214,58 @@ export function ChatInput() {
       e.preventDefault();
       const files = imageItems.map((item) => item.getAsFile()).filter((f): f is File => f !== null);
       void ingestFiles(files);
+      return;
     }
+
+    // Auto-fence pasted multi-line code: when the clipboard text looks like
+    // code (≥3 lines, ≥80 chars, and matches a few language-ish signals),
+    // wrap it in ``` so the model sees structured code instead of a smeared
+    // blob. Skip when the user is already inside a fence in their current
+    // draft — overlapping fences would break the markdown.
+    const pastedText = e.clipboardData.getData('text/plain');
+    if (!pastedText || pastedText.length < 80) return;
+    const lines = pastedText.split(/\r?\n/);
+    if (lines.length < 3) return;
+
+    const hasCodeSignals =
+      /[{}();]/.test(pastedText) ||
+      /^\s{2,}\S/m.test(pastedText) ||                      // indented blocks
+      /^(import|from|const|let|var|function|class|def|fn|use|package|public|private|return|if|for|while)\b/m.test(pastedText) ||
+      /^[ \t]*\w+\s*=\s*/m.test(pastedText) ||              // assignment lines
+      /^\s*#include|^\s*#define/m.test(pastedText);
+    if (!hasCodeSignals) return;
+
+    // Don't double-wrap if we're already inside an unclosed fence in the draft.
+    const fenceCount = (draft.match(/```/g) ?? []).length;
+    if (fenceCount % 2 !== 0) return;
+
+    // Crude language guess for the fence marker — shiki / markdown renderers
+    // ignore unknown specifiers, so an off-by-one is harmless.
+    const guess =
+      /\b(import|from|const|let|var|function|class|interface|type|enum|export|async|await)\b/.test(pastedText)
+        ? (/\bjsx|tsx|<[A-Z]\w+/.test(pastedText) ? 'tsx' : 'ts')
+        : /^\s*def |->/.test(pastedText) ? 'py'
+        : /^\s*func \w|package main/.test(pastedText) ? 'go'
+        : /^\s*fn \w|impl |let mut/.test(pastedText) ? 'rs'
+        : /^#!\/|^\s*echo \b/.test(pastedText) ? 'sh'
+        : '';
+
+    e.preventDefault();
+    const el = e.currentTarget;
+    const start = el.selectionStart ?? draft.length;
+    const end = el.selectionEnd ?? draft.length;
+    const fenced = `\`\`\`${guess}\n${pastedText.replace(/\n+$/, '')}\n\`\`\`\n`;
+    const next = draft.slice(0, start) + fenced + draft.slice(end);
+    setDraft(next);
+    // Restore caret just past the closing fence.
+    requestAnimationFrame(() => {
+      const ref = el;
+      try {
+        ref.selectionStart = ref.selectionEnd = start + fenced.length;
+      } catch {
+        /* mounted/read-only edge case — caret will reset on next render */
+      }
+    });
   };
 
   // ── Send ─────────────────────────────────────────────────────────
