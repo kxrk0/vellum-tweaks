@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { cn } from '@/lib/cn';
 import { Popover } from './Popover';
 import { fuzzyFilter, loadSkillCommands, loadPluginCommands, type SlashCommand } from '@/lib/slash-commands';
@@ -57,12 +57,22 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
     return unsub;
   }, [bumpSkillTick]);
 
-  // skillTick read here so eslint doesn't complain about unused var.
-  void skillTick;
+  // Fuzzy filter is O(N · Q) over ~110 commands per keystroke. Memoize so
+  // tab-switches / parent re-renders don't recompute. Dep on skillTick so
+  // skill/plugin command list changes invalidate the cache.
+  const matches = useMemo(
+    () => fuzzyFilter(query, slashCommands),
+    [query, skillTick],
+  );
 
-  const matches = fuzzyFilter(query, slashCommands);
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+
+  // Clamp activeIndex when the filtered list shrinks beneath it (otherwise
+  // ArrowUp/ArrowDown nav would land on a dead row until the next reset).
+  useEffect(() => {
+    if (activeIndex >= matches.length) setActiveIndex(0);
+  }, [matches.length, activeIndex]);
 
   // Reset highlight whenever the filtered list changes.
   useEffect(() => {
@@ -76,7 +86,13 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
     active?.scrollIntoView({ block: 'nearest' });
   }, [activeIndex]);
 
-  // Keep navRef in sync with fresh closures on every render.
+  // Latest matches+activeIndex are read at call time via refs so the navRef
+  // setter only runs when open flips — no need to rewire on every render.
+  const matchesRef = useRef(matches);
+  const activeIndexRef = useRef(activeIndex);
+  matchesRef.current = matches;
+  activeIndexRef.current = activeIndex;
+
   useEffect(() => {
     if (!open) {
       navRef.current = null;
@@ -85,18 +101,20 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
     navRef.current = {
       navigate(dir) {
         setActiveIndex((i) => {
+          const len = matchesRef.current.length;
+          if (len === 0) return 0;
           const next = i + dir;
-          if (next < 0) return matches.length - 1;
-          if (next >= matches.length) return 0;
+          if (next < 0) return len - 1;
+          if (next >= len) return 0;
           return next;
         });
       },
       confirm() {
-        const cmd = matches[activeIndex];
+        const cmd = matchesRef.current[activeIndexRef.current];
         if (cmd) onSelect(cmd);
       }
     };
-  });
+  }, [open, navRef, onSelect]);
 
   return (
     <Popover
