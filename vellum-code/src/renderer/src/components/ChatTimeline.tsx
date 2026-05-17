@@ -433,6 +433,33 @@ export function ChatTimeline() {
     };
   }, [virtualizer]);
 
+  // j/k vim-style keyboard nav between turns. Active only when the user
+  // isn't typing in an input — would interfere with the chat textarea,
+  // settings search, dialog content, etc.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent): void {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (e.key !== 'j' && e.key !== 'k') return;
+      const target = e.target;
+      if (target instanceof HTMLElement) {
+        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+        if (target.isContentEditable) return;
+        if (target.closest('.monaco-editor')) return;
+      }
+      if (turns.length === 0) return;
+      e.preventDefault();
+      setHighlightedTurnIndex((prev) => {
+        const start = prev ?? turns.length - 1;
+        const delta = e.key === 'j' ? 1 : -1;
+        const next = Math.max(0, Math.min(turns.length - 1, start + delta));
+        virtualizer.scrollToIndex(next, { align: 'center', behavior: 'smooth' });
+        return next;
+      });
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [turns.length, virtualizer]);
+
   // Force-stick + jump to bottom on every fresh user turn. Even if the
   // user had scrolled up earlier, sending a new message brings them back
   // to the live edge — that's the universal "send → I want to see the
