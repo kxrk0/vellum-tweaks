@@ -10,6 +10,7 @@ import { X as XIcon } from 'lucide-react';
 import { ErrorBoundary } from './error/ErrorBoundary';
 import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
+import { TimelineEventList } from './chat/TimelineEventRow';
 
 /**
  * Scrollable chat surface — virtualised with @tanstack/react-virtual.
@@ -271,7 +272,10 @@ export function ChatTimeline() {
     return (
       <div className="relative flex flex-1 flex-col overflow-hidden vlm-chat-surface" data-mode={currentMode}>
         <ConversationStatusBar />
-        <EmptyState />
+        <div className="flex-1 overflow-y-auto">
+          <EmptyState />
+          <TimelineEventList />
+        </div>
       </div>
     );
   }
@@ -371,6 +375,7 @@ export function ChatTimeline() {
             </div>
           </div>
         </div>
+        <TimelineEventList />
       </div>
 
       {/* Jump-to-latest pill — floats at the bottom-right of the timeline

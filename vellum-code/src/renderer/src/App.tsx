@@ -11,6 +11,7 @@ import { useStarred } from '@/stores/starred';
 import { useLayout } from '@/stores/layout';
 import { bootstrapBackground } from '@/stores/background';
 import { bootstrapSubagents } from '@/stores/subagents';
+import { bootstrapTimelineEvents } from '@/stores/timeline-events';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { Settings } from './components/Settings';
@@ -175,6 +176,14 @@ export function App() {
     let unsub: (() => void) | undefined;
     bootstrapSubagents().then((fn) => { unsub = fn; }).catch(() => {/* no-op */});
     return () => { unsub?.(); };
+  }, []);
+
+  // Inline timeline events — compaction + MCP status. Surfaces silent
+  // activity (auto-compaction, MCP server crashes) as collapsible rows
+  // beneath the chat, per feedback_inline_status_ui.
+  useEffect(() => {
+    const off = bootstrapTimelineEvents();
+    return () => { off(); };
   }, []);
 
   // Prefetch snapshots for the active chat so rewind/double-Esc can act immediately.
