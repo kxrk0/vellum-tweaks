@@ -703,7 +703,10 @@ export function DiffPreviewOverlay() {
     doApply({ forceOverride: true });
   }, [active, markExternalChange, doApply]);
 
-  // Keyboard: Cmd/Ctrl+Enter → apply (if not blocked), Esc → reject
+  // Keyboard:
+  //   Esc            → reject
+  //   Cmd/Ctrl+Enter → apply (if not blocked, not in textarea)
+  //   e              → toggle edit mode (when not in a text field)
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent): void => {
@@ -712,10 +715,20 @@ export function DiffPreviewOverlay() {
         handleReject();
         return;
       }
+      const inTextField =
+        e.target instanceof HTMLElement &&
+        (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT');
       const isApplyKey = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
-      if (isApplyKey && !editMode && !applyBlocked && (e.target as HTMLElement).tagName !== 'TEXTAREA') {
+      if (isApplyKey && !editMode && !applyBlocked && !inTextField) {
         e.preventDefault();
         doApply();
+        return;
+      }
+      // `e` toggles edit mode — only when the user isn't already typing in a
+      // field somewhere else in the renderer (chat input, settings search, etc.)
+      if (e.key === 'e' && !e.metaKey && !e.ctrlKey && !e.altKey && !inTextField) {
+        e.preventDefault();
+        setEditMode((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -860,6 +873,7 @@ export function DiffPreviewOverlay() {
           {/* Keyboard hints */}
           <span className="flex items-center gap-3 mr-2">
             <KbdHint keys="Esc" label="reject" />
+            <KbdHint keys="E" label={editMode ? 'leave edit' : 'edit'} />
             <KbdHint keys={applyShortcut} label="apply" />
           </span>
 
