@@ -440,7 +440,10 @@ const verifyCommand: SlashCommand = {
   }
 };
 
-// /help — opens the keyboard shortcuts / slash-command overlay.
+// /help — opens the slash-command browser overlay.
+// Dispatches both events: vellum:show-shortcuts keeps the legacy keyboard
+// shortcut overlay path alive, vlm:slash-help feeds SlashHelpOverlay with
+// the actual command registry so the user can click any command to run it.
 const helpCommand: SlashCommand = {
   id: 'help',
   label: '/help',
@@ -450,6 +453,14 @@ const helpCommand: SlashCommand = {
   handler({ clearDraft }) {
     clearDraft();
     window.dispatchEvent(new CustomEvent('vellum:show-shortcuts'));
+    // Defer to next microtask so this handler returns before the overlay
+    // mounts and starts subscribing — avoids a "no listeners yet" race
+    // when /help is the very first slash the user types after launch.
+    queueMicrotask(() => {
+      window.dispatchEvent(
+        new CustomEvent('vlm:slash-help', { detail: { commands: slashCommands } })
+      );
+    });
   }
 };
 
