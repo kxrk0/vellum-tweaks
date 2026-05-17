@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { X, GitPullRequest, Workflow } from 'lucide-react';
+import { cn } from '@/lib/cn';
 import { useChat } from '@/stores/chat';
 import { useSpend } from '@/stores/spend';
 import { useDiff } from '@/stores/diff';
@@ -462,6 +463,40 @@ function useElapsedSeconds(startedAt: number | undefined): string | null {
   return `${m}m ${s.toString().padStart(2, '0')}s`;
 }
 
+/**
+ * CompactSoonPill — surfaces a compact-now CTA when the context fill ratio
+ * crosses 75% (matches the auto-compact trigger). Click fires the same
+ * /compact slash path used by power users. Hidden when tokenUsage is null,
+ * busy (mid-stream — compacting would mid-stream the request), or ratio < 0.7.
+ */
+function CompactSoonPill() {
+  const tokenUsage = useChat((s) => s.tokenUsage);
+  const busy = useChat((s) => s.busy);
+  if (!tokenUsage || tokenUsage.max <= 0 || busy) return null;
+  const ratio = tokenUsage.current / tokenUsage.max;
+  if (ratio < 0.7) return null;
+  const pct = Math.round(ratio * 100);
+  const danger = ratio >= (tokenUsage.autoCompactAt ?? 0.85);
+  const onClick = (): void => {
+    void window.api?.context?.compactNow({ reason: 'manual' });
+  };
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={`Context ~${pct}% full — compact now to free up room. Auto-compact will trigger at ${Math.round((tokenUsage.autoCompactAt ?? 0.85) * 100)}%.`}
+      className={cn(
+        'vlm-focus-ring vlm-press inline-flex h-5 items-center gap-1 rounded px-1.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors',
+        danger
+          ? 'border border-[rgba(245,166,35,0.35)] bg-[rgba(245,166,35,0.08)] text-[var(--warning)] hover:bg-[rgba(245,166,35,0.16)]'
+          : 'border border-border-faint text-text-tertiary hover:border-border hover:text-text-primary',
+      )}
+    >
+      compact {pct}%
+    </button>
+  );
+}
+
 function ConversationStatusBarInner() {
   const barState = useBarState();
   const tokenTally = useTokenTally();
@@ -530,6 +565,7 @@ function ConversationStatusBarInner() {
         <McpStatusPill />
         <BackgroundTasksBadge />
         <DiffQueueBadge />
+        <CompactSoonPill />
         {tokenTally && (
           <span className="vlm-chat-status-tokens">{tokenTally}</span>
         )}
