@@ -1236,6 +1236,17 @@ function ThinkingBlock({
 }) {
   // Auto-open while streaming; manual click sticks.
   const [openOverride, setOpenOverride] = useState<boolean | null>(null);
+  // Global Cmd+E / Ctrl+E toggle dispatches vlm:toggle-thinking with an
+  // explicit boolean. Each block adopts the new value as its override so
+  // every thinking pane flips together on one shortcut.
+  useEffect(() => {
+    function onToggle(e: Event): void {
+      const want = (e as CustomEvent<{ open: boolean }>).detail?.open;
+      if (typeof want === 'boolean') setOpenOverride(want);
+    }
+    window.addEventListener('vlm:toggle-thinking', onToggle);
+    return () => window.removeEventListener('vlm:toggle-thinking', onToggle);
+  }, []);
   const open = openOverride ?? streaming;
 
   // Final duration — only meaningful when the live turn actually recorded

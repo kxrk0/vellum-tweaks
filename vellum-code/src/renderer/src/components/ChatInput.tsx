@@ -277,6 +277,28 @@ export function ChatInput() {
         focusInput();
         return;
       }
+
+      // Cmd/Ctrl + E  — toggle every thinking block expanded/collapsed.
+      // We track the target state in a closure: count currently-expanded
+      // blocks; if any are open, the press collapses all; otherwise expand.
+      // Skipped when typing — Cmd+E in macOS is "Use selection for Find" in
+      // some apps; here it's free.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'e' || e.key === 'E')) {
+        const inTextField =
+          target instanceof HTMLElement &&
+          (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT' || target.isContentEditable);
+        if (inTextField || inMonaco) return;
+        e.preventDefault();
+        // Inspect the DOM for any expanded thinking block — using the
+        // existing data-state convention on .vlm-cot-collapse.is-open
+        // would also work but counting headers with aria-expanded=true
+        // is more reliable across the various ThinkingBlock variants.
+        const any = !!document.querySelector('button[aria-expanded="true"][aria-label*="thinking" i]');
+        window.dispatchEvent(
+          new CustomEvent('vlm:toggle-thinking', { detail: { open: !any } }),
+        );
+        return;
+      }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
