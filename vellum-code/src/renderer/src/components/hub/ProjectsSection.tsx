@@ -120,6 +120,7 @@ function ProjectRow({ project, isActive, onSelect }: {
         tabIndex={renaming ? undefined : 0}
         onClick={renaming ? undefined : handleSelectProject}
         onKeyDown={renaming ? undefined : (e) => { if (e.key === 'Enter' || e.key === ' ') handleSelectProject(); }}
+        onDoubleClick={renaming ? undefined : (e) => { e.stopPropagation(); setRenaming(true); }}
         onContextMenu={renaming ? undefined : (e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
         aria-expanded={expanded}
       >
