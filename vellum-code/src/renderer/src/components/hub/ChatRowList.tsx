@@ -7,6 +7,7 @@ import type { ChatSession } from '@shared/types';
 import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
 import { RenameInput } from '@/components/chat/ChatSessionStrip';
 import { deleteChatSession } from '@/components/chat/session-actions';
+import { confirm } from '@/components/ConfirmDialog';
 
 function timeAgo(ts: number): string {
   const diff = Date.now() - ts;
@@ -70,13 +71,22 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
 
   const handleDelete = useCallback(async (id: string) => {
     if (!window.api?.chatSessions) return;
+    const sess = sessions.find((s) => s.id === id);
+    const title = sess?.title || 'this chat';
+    const ok = await confirm({
+      title: `Delete "${title}"?`,
+      body: 'The conversation history will be removed from local storage. This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     await deleteChatSession(id, {
       isActive: id === activeChatId,
       deleteSession: (sid) => window.api.chatSessions.delete(sid),
       resetChat,
       removeSession,
     });
-  }, [activeChatId, resetChat, removeSession]);
+  }, [activeChatId, resetChat, removeSession, sessions]);
 
   const handleSetArchived = useCallback(async (id: string, archived: boolean) => {
     if (!window.api?.chatSessions) return;
