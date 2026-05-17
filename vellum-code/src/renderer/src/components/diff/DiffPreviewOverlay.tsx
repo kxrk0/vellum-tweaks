@@ -533,12 +533,98 @@ function KbdHint({ keys, label }: { keys: string; label: string }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* QueueStrip — surfaces other pending diffs with bulk actions         */
+/* ------------------------------------------------------------------ */
+
+function basename(p: string): string {
+  const n = p.replace(/\\/g, '/');
+  const slash = n.lastIndexOf('/');
+  return slash === -1 ? n : n.slice(slash + 1);
+}
+
+function QueueStrip({
+  queue,
+  activeId,
+  onPick,
+  onApplyAll,
+  onRejectAll,
+}: {
+  queue: DiffRequestPayload[];
+  activeId: string;
+  onPick: (req: DiffRequestPayload) => void;
+  onApplyAll: () => void;
+  onRejectAll: () => void;
+}) {
+  return (
+    <div
+      className="flex items-center gap-2 border-b px-3 py-1.5"
+      style={{
+        background: 'var(--bg-elevated)',
+        borderColor: 'var(--border-faint)',
+      }}
+    >
+      <span className="vlm-mono-caps shrink-0" style={{ color: 'var(--text-tertiary)' }}>
+        {queue.length} pending
+      </span>
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        {queue.map((req) => {
+          const isActive = req.id === activeId;
+          return (
+            <button
+              key={req.id}
+              type="button"
+              onClick={() => onPick(req)}
+              title={req.path}
+              className={cn(
+                'shrink-0 rounded px-1.5 py-0.5 font-mono text-[10.5px] transition-colors',
+                isActive
+                  ? 'bg-[var(--bg-overlay)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-overlay)] hover:text-[var(--text-secondary)]'
+              )}
+            >
+              {basename(req.path)}
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        onClick={onRejectAll}
+        className="vlm-focus-ring shrink-0 rounded border px-2 py-0.5 font-mono text-[10.5px] transition-colors"
+        style={{
+          borderColor: 'var(--border)',
+          color: 'var(--text-muted)',
+        }}
+        title="Reject every pending diff"
+      >
+        Reject all
+      </button>
+      <button
+        type="button"
+        onClick={onApplyAll}
+        className="vlm-focus-ring shrink-0 rounded border px-2 py-0.5 font-mono text-[10.5px] transition-colors"
+        style={{
+          borderColor: 'var(--text-primary)',
+          color: 'var(--text-primary)',
+        }}
+        title="Apply every pending diff in one go"
+      >
+        Apply all
+      </button>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Component                                                            */
 /* ------------------------------------------------------------------ */
 
 export function DiffPreviewOverlay() {
   const active           = useDiff((s) => s.active);
+  const queue            = useDiff((s) => s.queue);
   const setActive        = useDiff((s) => s.setActive);
+  const enqueue          = useDiff((s) => s.enqueue);
+  const resolveDiff      = useDiff((s) => s.resolve);
   const clear            = useDiff((s) => s.clear);
   const externalChange   = useDiff((s) => s.externalChange);
   const markExternalChange = useDiff((s) => s.markExternalChange);
@@ -619,9 +705,9 @@ export function DiffPreviewOverlay() {
   }, [active?.id]);
 
   useEffect(() => {
-    const unsub = window.api.diff.onRequest((req) => setActive(req));
+    const unsub = window.api.diff.onRequest((req) => enqueue(req));
     return unsub;
-  }, [setActive]);
+  }, [enqueue]);
 
   // Subscribe to external-change notifications from main.
   useEffect(() => {
@@ -640,8 +726,8 @@ export function DiffPreviewOverlay() {
       window.api.diff.respond({ id: active.id, decision: 'apply', externalChangeOverride });
     }
     window.api.verify.cancel().catch(() => null);
-    clear();
-  }, [active, editMode, editText, clear]);
+    resolveDiff(active.id);
+  }, [active, editMode, editText, resolveDiff]);
 
   const anyBlockingIssue = anyFail || anyArchError;
 
@@ -676,8 +762,27 @@ export function DiffPreviewOverlay() {
     if (!active) return;
     window.api.diff.respond({ id: active.id, decision: 'reject' });
     window.api.verify.cancel().catch(() => null);
+    resolveDiff(active.id);
+  }, [active, resolveDiff]);
+
+  // ── Bulk actions: apply/reject every pending diff in one click ──
+  const handleApplyAll = useCallback(() => {
+    if (queue.length === 0) return;
+    for (const req of queue) {
+      window.api.diff.respond({ id: req.id, decision: 'apply' });
+    }
+    window.api.verify.cancel().catch(() => null);
     clear();
-  }, [active, clear]);
+  }, [queue, clear]);
+
+  const handleRejectAll = useCallback(() => {
+    if (queue.length === 0) return;
+    for (const req of queue) {
+      window.api.diff.respond({ id: req.id, decision: 'reject' });
+    }
+    window.api.verify.cancel().catch(() => null);
+    clear();
+  }, [queue, clear]);
 
   const toggleEdit = useCallback(() => {
     setEditMode((prev) => !prev);
@@ -805,6 +910,17 @@ export function DiffPreviewOverlay() {
             <X size={13} />
           </button>
         </header>
+
+        {/* ─────────────────────────────────────── Queue strip */}
+        {queue.length > 1 && (
+          <QueueStrip
+            queue={queue}
+            activeId={active.id}
+            onPick={setActive}
+            onApplyAll={handleApplyAll}
+            onRejectAll={handleRejectAll}
+          />
+        )}
 
         {/* ─────────────────────────────────────── Verify strip */}
         {verifyConfig?.enabled && (
