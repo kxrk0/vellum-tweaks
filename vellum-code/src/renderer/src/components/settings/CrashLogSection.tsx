@@ -1,7 +1,33 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, Send, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, Send, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { toast } from '@/lib/toast';
 import type { CrashReport } from '@shared/types';
+
+function CopyBtn({ label, text }: { label: string; text: string }) {
+  const [copied, setCopied] = useState(false);
+  const handle = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      toast.success(`${label} copied.`);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast.error('Copy failed.');
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={() => void handle()}
+      title={`Copy ${label.toLowerCase()} to clipboard`}
+      className="inline-flex items-center gap-1 rounded border border-border-faint px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary transition-colors hover:border-border hover:text-text-secondary"
+    >
+      {copied ? <Check className="h-2.5 w-2.5" /> : <Copy className="h-2.5 w-2.5" />}
+      {copied ? 'Copied' : label}
+    </button>
+  );
+}
 
 function relativeTime(ms: number): string {
   const delta = Date.now() - ms;
@@ -137,6 +163,12 @@ export function CrashLogSection() {
 
               {expandedId === r.id && (
                 <div className="border-t border-border-faint bg-bg-base px-3 pb-3 pt-2">
+                  <div className="mb-1.5 flex items-center justify-end gap-1">
+                    <CopyBtn label="Stack" text={r.stack ?? r.message} />
+                    {r.context && (
+                      <CopyBtn label="JSON" text={JSON.stringify(r, null, 2)} />
+                    )}
+                  </div>
                   <pre className="max-h-[240px] overflow-auto whitespace-pre font-mono text-[11px] leading-[1.55] text-text-tertiary">
                     {r.stack ?? r.message}
                   </pre>
