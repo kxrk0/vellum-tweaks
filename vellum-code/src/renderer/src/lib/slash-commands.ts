@@ -2831,11 +2831,20 @@ const findCommand: SlashCommand = {
   description: 'Full-text search across every saved chat (usage: /find <query>)',
   args: [{ name: 'query', description: 'Search query', required: true }],
   visible: true,
-  aliases: ['search', 'q'],
+  aliases: ['search', 'search-chats', 'q'],
   async handler({ rawArgs, clearDraft }) {
     const query = rawArgs.trim();
+    // Bare /find (no query) → open the cross-session search overlay so the
+    // user can type interactively. Hands the input box focus immediately.
+    if (query.length === 0) {
+      clearDraft();
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true })
+      );
+      return;
+    }
     if (query.length < 2) {
-      toast('error', 'Usage: /find <query> (≥ 2 characters)');
+      toast('error', 'Usage: /find <query> (≥ 2 characters) or bare /find to open the search overlay.');
       return;
     }
     let hits;
