@@ -106,6 +106,8 @@ scp "release/Vellum Tweaks-Setup-0.1.1.exe" \
 ```yaml
 win:
   certificateFile: build/cert.pfx
+  # env-var reference — actual password is provided by CI / shell env,
+  # never hard-coded or committed to the repo.
   certificatePassword: ${env.CERT_PASSWORD}
   signingHashAlgorithms: [sha256]
   signAndEditExecutable: true
