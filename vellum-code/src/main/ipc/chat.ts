@@ -100,18 +100,28 @@ async function applyCodebaseMentions(
   text: string,
   vectorStore: import('../index/vector-store').VectorStore | undefined,
   indexEmbedder: import('../index/embedders/types').EmbeddingProvider | undefined
-): Promise<{ augmented: string; visible: string }> {
+): Promise<{
+  augmented: string;
+  visible: string;
+  retrieval: import('@shared/types').CodebaseRetrievalEvent | null;
+}> {
   const mentions = parseCodebaseMentions(text);
-  if (mentions.length === 0) return { augmented: text, visible: text };
+  if (mentions.length === 0) return { augmented: text, visible: text, retrieval: null };
+
+  const retrievalStartedAt = Date.now();
+  const retrievalMentions: import('@shared/types').CodebaseRetrievalEvent['mentions'] = [];
 
   const contextBlocks: string[] = [];
   let tokenBudget = CODEBASE_TOKEN_CAP;
 
   for (const mention of mentions) {
     let blockText: string;
+    let mentionHits: import('@shared/types').CodebaseRetrievalEvent['mentions'][number]['hits'] = [];
+    let mentionError: string | undefined;
 
     if (!vectorStore || !indexEmbedder) {
       blockText = `@codebase "${mention.query}": (codebase not yet indexed)`;
+      mentionError = 'codebase not yet indexed';
     } else {
       let embeddings: Float32Array[];
       try {
@@ -119,14 +129,18 @@ async function applyCodebaseMentions(
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         blockText = `@codebase "${mention.query}": (embedding error — ${msg})`;
+        mentionError = `embedding error — ${msg}`;
         contextBlocks.push(blockText);
+        retrievalMentions.push({ query: mention.query, hits: mentionHits, error: mentionError });
         continue;
       }
 
       const embedding = embeddings[0];
       if (!embedding || embedding.length === 0) {
         blockText = `@codebase "${mention.query}": (embedder returned empty vector)`;
+        mentionError = 'embedder returned empty vector';
         contextBlocks.push(blockText);
+        retrievalMentions.push({ query: mention.query, hits: mentionHits, error: mentionError });
         continue;
       }
 
@@ -138,9 +152,20 @@ async function applyCodebaseMentions(
 
       if (results.length === 0) {
         blockText = `@codebase "${mention.query}": (no matches — index may be empty)`;
+        mentionError = 'no matches — index may be empty';
         contextBlocks.push(blockText);
+        retrievalMentions.push({ query: mention.query, hits: mentionHits, error: mentionError });
         continue;
       }
+
+      mentionHits = results.map((entry) => ({
+        path: entry.path,
+        startLine: entry.startLine,
+        endLine: entry.endLine,
+        kind: entry.kind,
+        name: entry.name,
+        preview: (entry.content.split('\n').find((l) => l.trim().length > 0) ?? '').trim().slice(0, 120),
+      }));
 
       const chunkLines: string[] = [`<!-- @codebase "${mention.query}" — top ${results.length} match${results.length === 1 ? '' : 'es'} -->`];
       for (const entry of results) {
@@ -153,6 +178,7 @@ async function applyCodebaseMentions(
     }
 
     contextBlocks.push(blockText);
+    retrievalMentions.push({ query: mention.query, hits: mentionHits, error: mentionError });
   }
 
   // Strip all @codebase tokens from the user-visible text (walk backwards so
@@ -171,7 +197,14 @@ async function applyCodebaseMentions(
     ? `${contextBlocks.join('\n\n')}\n\n---\n\n${visible}`
     : visible;
 
-  return { augmented, visible };
+  const retrieval: import('@shared/types').CodebaseRetrievalEvent = {
+    id: `retrieval:${retrievalStartedAt}`,
+    startedAt: retrievalStartedAt,
+    durationMs: Date.now() - retrievalStartedAt,
+    mentions: retrievalMentions,
+  };
+
+  return { augmented, visible, retrieval };
 }
 
 /**
@@ -406,6 +439,12 @@ export function registerChatHandlers(
   // → Generate title to refresh).
   const autoTitledSessions = new Set<string>();
 
+  function broadcastRetrieval(event: import('@shared/types').CodebaseRetrievalEvent): void {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC.Chat.CodebaseRetrieved, event);
+    }
+  }
+
   function broadcast(event: AgentEvent): void {
     if (!mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC.Chat.AgentEvent, event);
@@ -610,11 +649,12 @@ export function registerChatHandlers(
     ensureChatSession();
     // @codebase eager retrieval — run before hook so context is part of the
     // message the agent sees. The hook always receives the stripped visible text.
-    const { augmented, visible } = await applyCodebaseMentions(
+    const { augmented, visible, retrieval } = await applyCodebaseMentions(
       text,
       vectorStore,
       indexPipeline?.getEmbedder()
     );
+    if (retrieval) broadcastRetrieval(retrieval);
     const hookText = visible || text;
 
     // UserPromptSubmit — hooks may block the message before agent picks it up.
@@ -657,11 +697,12 @@ export function registerChatHandlers(
 
     for (const block of blocks) {
       if (block.type === 'text') {
-        const { augmented, visible } = await applyCodebaseMentions(
+        const { augmented, visible, retrieval } = await applyCodebaseMentions(
           block.text,
           vectorStore,
           indexPipeline?.getEmbedder()
         );
+        if (retrieval) broadcastRetrieval(retrieval);
         if (augmented !== block.text) {
           // Retrieval ran — split into context prepend + clean user text.
           // We'll inject the context as a leading text block after the loop.

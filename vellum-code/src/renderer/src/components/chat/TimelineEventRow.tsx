@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Layers as CompactIcon,
   Plug,
+  Database,
   Check,
   AlertCircle,
   Loader2,
@@ -13,6 +14,7 @@ import {
   useTimelineEvents,
   type CompactionEvent,
   type MCPStatusEvent,
+  type RetrievalEvent,
   type TimelineEvent,
 } from '@/stores/timeline-events';
 
@@ -47,7 +49,9 @@ function TimelineEventRow({ event }: { event: TimelineEvent }): ReactElement {
   const live =
     event.kind === 'compaction'
       ? event.stage !== 'done' && !event.error
-      : event.state === 'connecting';
+      : event.kind === 'mcp'
+        ? event.state === 'connecting'
+        : false;
 
   // Tick once a second while live so the elapsed timer animates.
   const [, tick] = useState(0);
@@ -64,13 +68,19 @@ function TimelineEventRow({ event }: { event: TimelineEvent }): ReactElement {
         : event.stage === 'done'
           ? 'completed'
           : 'running'
-      : event.state === 'connected'
-        ? 'completed'
-        : event.state === 'error'
-          ? 'error'
-          : event.state === 'connecting'
-            ? 'running'
-            : 'completed';
+      : event.kind === 'mcp'
+        ? event.state === 'connected'
+          ? 'completed'
+          : event.state === 'error'
+            ? 'error'
+            : event.state === 'connecting'
+              ? 'running'
+              : 'completed'
+        : event.mentions.some((m) => m.error && m.hits.length === 0)
+          ? event.totalHits === 0
+            ? 'error'
+            : 'completed'
+          : 'completed';
 
   return (
     <div
@@ -85,16 +95,20 @@ function TimelineEventRow({ event }: { event: TimelineEvent }): ReactElement {
       >
         {event.kind === 'compaction' ? (
           <CompactIcon className="vlm-tool-event-icon" strokeWidth={1.6} />
-        ) : (
+        ) : event.kind === 'mcp' ? (
           <Plug className="vlm-tool-event-icon" strokeWidth={1.6} />
+        ) : (
+          <Database className="vlm-tool-event-icon" strokeWidth={1.6} />
         )}
         <span className="vlm-subagent-event-type">
-          {event.kind === 'compaction' ? 'compaction' : 'mcp'}
+          {event.kind === 'compaction' ? 'compaction' : event.kind === 'mcp' ? 'mcp' : '@codebase'}
         </span>
         <span className="vlm-tool-event-label">
           {event.kind === 'compaction'
             ? compactionHeadline(event)
-            : mcpHeadline(event)}
+            : event.kind === 'mcp'
+              ? mcpHeadline(event)
+              : retrievalHeadline(event)}
         </span>
         {live ? (
           <Loader2 className="vlm-tool-event-spinner" strokeWidth={2} />
@@ -135,8 +149,10 @@ function TimelineEventRow({ event }: { event: TimelineEvent }): ReactElement {
           <div className="vlm-tool-event-body">
             {event.kind === 'compaction' ? (
               <CompactionDetail event={event} />
-            ) : (
+            ) : event.kind === 'mcp' ? (
               <MCPDetail event={event} />
+            ) : (
+              <RetrievalDetail event={event} />
             )}
           </div>
         </div>
@@ -185,6 +201,55 @@ function CompactionDetail({ event }: { event: CompactionEvent }): ReactElement {
           <div className="text-text-secondary">{v}</div>
         </div>
       ))}
+    </div>
+  );
+}
+
+function retrievalHeadline(e: RetrievalEvent): string {
+  if (e.mentions.length === 1) {
+    const m = e.mentions[0]!;
+    const q = m.query.length > 36 ? m.query.slice(0, 35) + '…' : m.query;
+    return e.totalHits === 0
+      ? `"${q}" · ${m.error ?? 'no matches'}`
+      : `"${q}" · ${m.hits.length} match${m.hits.length === 1 ? '' : 'es'}`;
+  }
+  return `${e.mentions.length} queries · ${e.totalHits} total match${e.totalHits === 1 ? '' : 'es'}`;
+}
+
+function RetrievalDetail({ event }: { event: RetrievalEvent }): ReactElement {
+  return (
+    <div className="flex flex-col gap-2 font-mono text-[11px]">
+      {event.mentions.map((m, idx) => (
+        <div key={idx} className="border-l border-border-faint pl-2">
+          <div className="text-text-secondary">
+            <span className="text-text-muted">query</span>{' '}
+            <span className="break-all">{m.query}</span>
+          </div>
+          {m.error && m.hits.length === 0 && (
+            <div className="text-text-muted">— {m.error}</div>
+          )}
+          {m.hits.length > 0 && (
+            <div className="mt-1 flex flex-col gap-0.5">
+              {m.hits.map((h, i) => (
+                <div key={i} className="flex items-start gap-2">
+                  <span className="shrink-0 text-text-tertiary">
+                    {h.path}:{h.startLine}–{h.endLine}
+                  </span>
+                  <span className="shrink-0 rounded border border-border-faint px-1 text-[10px] uppercase tracking-[0.05em] text-text-muted">
+                    {h.kind}
+                  </span>
+                  <span className="min-w-0 truncate text-text-secondary">
+                    {h.name ? `${h.name} · ` : ''}{h.preview}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+      <div className="mt-1 text-text-muted">
+        Retrieval took {(event.durationMs / 1000).toFixed(2)}s · {event.totalHits} chunk{event.totalHits === 1 ? '' : 's'} injected
+      </div>
     </div>
   );
 }

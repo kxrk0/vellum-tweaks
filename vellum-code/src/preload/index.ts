@@ -48,6 +48,7 @@ import type {
   RichContentBlock,
   ChatSession,
   ChatSearchHit,
+  CodebaseRetrievalEvent,
   ApiServerStatus,
   HistoryTurn,
   SnippetEntry,
@@ -198,7 +199,13 @@ export const api = {
       ipcRenderer.invoke(IPC.Chat.Fork, throughMessageIndex),
     /** Walk all persisted sessions for AI tool calls that touched filePath. */
     getAIAuthorshipForFile: (filePath: string): Promise<AIAuthorshipEntry[]> =>
-      ipcRenderer.invoke(IPC.Chat.GetAIAuthorshipForFile, filePath)
+      ipcRenderer.invoke(IPC.Chat.GetAIAuthorshipForFile, filePath),
+    /** Subscribe to `@codebase` retrieval broadcasts emitted before each send. */
+    onCodebaseRetrieved: (cb: (event: CodebaseRetrievalEvent) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, event: CodebaseRetrievalEvent): void => cb(event);
+      ipcRenderer.on(IPC.Chat.CodebaseRetrieved, handler);
+      return () => ipcRenderer.off(IPC.Chat.CodebaseRetrieved, handler);
+    }
   },
   fs: {
     saveFileDialog: (defaultName: string, content: string): Promise<{ saved: boolean; filePath?: string }> =>

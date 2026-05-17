@@ -319,6 +319,32 @@ export type AgentEvent =
   | { type: 'error'; message: string }
   | { type: 'aborted' };
 
+/** Renderer-visible payload describing what `@codebase` retrieval pulled
+ *  into the prompt for a single outgoing user message. Emitted on
+ *  `IPC.Chat.CodebaseRetrieved` so the chat surface can inline a row. */
+export interface CodebaseRetrievalEvent {
+  /** Unique id per retrieval pass (one per Send). Use as the timeline row id. */
+  id: string;
+  /** Wall-clock when retrieval started (ms). */
+  startedAt: number;
+  durationMs: number;
+  mentions: Array<{
+    query: string;
+    /** Empty when index isn't configured, embedding failed, or zero hits. */
+    hits: Array<{
+      path: string;
+      startLine: number;
+      endLine: number;
+      kind: string;
+      name: string;
+      /** First non-empty line of the chunk — used as a 1-line preview. */
+      preview: string;
+    }>;
+    /** Set when retrieval couldn't run or produced nothing actionable. */
+    error?: string;
+  }>;
+}
+
 export interface ModelMetadataMsg {
   id: string;
   displayName: string;

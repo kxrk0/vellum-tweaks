@@ -29,6 +29,7 @@ import type {
   ChatSearchHit,
   ChatSession,
   ClaudeMdLoaded,
+  CodebaseRetrievalEvent,
   CompactProgress,
   CompactRequest,
   CompactResult,
@@ -181,6 +182,7 @@ export interface VellumCodeApi {
     fork(throughMessageIndex: number): Promise<string | null>;
     /** Walk all persisted sessions for AI tool calls that touched filePath. */
     getAIAuthorshipForFile(filePath: string): Promise<AIAuthorshipEntry[]>;
+    onCodebaseRetrieved(cb: (event: CodebaseRetrievalEvent) => void): () => void;
   };
   fs: {
     saveFileDialog(defaultName: string, content: string): Promise<{ saved: boolean; filePath?: string }>;

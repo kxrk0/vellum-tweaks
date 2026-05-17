@@ -36,7 +36,10 @@ export const IPC = {
     /** invoke: fork current chat through messageIndex; returns new chatId string. */
     Fork: 'chat:fork',
     /** invoke(filePath: string): AIAuthorshipEntry[] */
-    GetAIAuthorshipForFile: 'chat:get-ai-authorship-for-file'
+    GetAIAuthorshipForFile: 'chat:get-ai-authorship-for-file',
+    /** Main → renderer broadcast: emitted right after `@codebase` retrieval
+     *  finishes for an outgoing user message. Payload: CodebaseRetrievalEvent. */
+    CodebaseRetrieved: 'chat:codebase-retrieved'
   },
   /** File system dialogs — save/open via main-process electron dialog. */
   Fs: {

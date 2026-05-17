@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import type { CompactProgress, CompactResult, MCPServerStatus } from '@shared/types';
+import type {
+  CodebaseRetrievalEvent,
+  CompactProgress,
+  CompactResult,
+  MCPServerStatus,
+} from '@shared/types';
 
 /**
  * Auxiliary timeline events — non-turn activity that benefits from
@@ -40,13 +45,26 @@ export interface MCPStatusEvent {
   lastError?: string;
 }
 
-export type TimelineEvent = CompactionEvent | MCPStatusEvent;
+export interface RetrievalEvent {
+  kind: 'retrieval';
+  id: string;
+  startedAt: number;
+  endedAt: number;
+  durationMs: number;
+  mentions: CodebaseRetrievalEvent['mentions'];
+  totalHits: number;
+}
+
+export type TimelineEvent = CompactionEvent | MCPStatusEvent | RetrievalEvent;
 
 const TERMINAL_TTL_MS = 5 * 60 * 1000;
 
 function isTerminal(event: TimelineEvent): boolean {
   if (event.kind === 'compaction') {
     return event.stage === 'done' || !!event.error;
+  }
+  if (event.kind === 'retrieval') {
+    return true; // retrieval is synchronous; the broadcast IS the terminal state.
   }
   // MCP: 'connected' is the only steady-state where we want the row to
   // stick around — connecting/disconnected/error are transitional.
@@ -164,6 +182,22 @@ export function bootstrapTimelineEvents(): () => void {
           ...patch,
         } as CompactionEvent);
       }
+    });
+    unsubs.push(off);
+  }
+
+  if (window.api?.chat?.onCodebaseRetrieved) {
+    const off = window.api.chat.onCodebaseRetrieved((r: CodebaseRetrievalEvent) => {
+      const totalHits = r.mentions.reduce((acc, m) => acc + m.hits.length, 0);
+      store.push({
+        kind: 'retrieval',
+        id: r.id,
+        startedAt: r.startedAt,
+        endedAt: r.startedAt + r.durationMs,
+        durationMs: r.durationMs,
+        mentions: r.mentions,
+        totalHits,
+      });
     });
     unsubs.push(off);
   }
