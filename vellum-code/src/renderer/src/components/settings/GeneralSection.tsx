@@ -1,8 +1,45 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
 import { useUpdater } from '@/stores/updater';
+import { toast } from '@/lib/toast';
 import { resetTour, FeatureTour } from '../onboarding/FeatureTour';
+
+const LOCALSTORAGE_EXPORT_PREFIXES = ['vellum:', 'vellum.'];
+const SETTINGS_EXPORT_VERSION = 1 as const;
+
+interface SettingsBundle {
+  version: typeof SETTINGS_EXPORT_VERSION;
+  exportedAt: string;
+  localStorage: Record<string, string>;
+}
+
+function collectLocalStorageBundle(): SettingsBundle {
+  const out: Record<string, string> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k) continue;
+    if (LOCALSTORAGE_EXPORT_PREFIXES.some((p) => k.startsWith(p))) {
+      const v = localStorage.getItem(k);
+      if (v !== null) out[k] = v;
+    }
+  }
+  return {
+    version: SETTINGS_EXPORT_VERSION,
+    exportedAt: new Date().toISOString(),
+    localStorage: out,
+  };
+}
+
+function downloadJson(filename: string, body: string): void {
+  const blob = new Blob([body], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 const KEY_TELEMETRY = 'vellum.settings.general.telemetry';
 const KEY_AUTO_UPDATE = 'vellum.settings.general.autoUpdate';
@@ -62,6 +99,51 @@ export function GeneralSection() {
     handleTelemetry(false);
     handleAutoUpdate(true);
     handleHwAccel(true);
+  };
+
+  // Settings export — bundles every localStorage entry under vellum:* or
+  // vellum.* into a single JSON download. Covers prefs, pinned chats,
+  // starred messages, draft persistence, recent workspaces, scopes, etc.
+  // Secret keys (DPAPI-encrypted in main process) are NOT included —
+  // they stay on the machine they were entered on.
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleExport = (): void => {
+    try {
+      const bundle = collectLocalStorageBundle();
+      const filename = `vellum-settings-${new Date().toISOString().slice(0, 10)}.json`;
+      downloadJson(filename, JSON.stringify(bundle, null, 2));
+      toast.success(`Exported ${Object.keys(bundle.localStorage).length} setting${Object.keys(bundle.localStorage).length === 1 ? '' : 's'}.`);
+    } catch (err) {
+      toast.error(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleImport = (): void => fileInputRef.current?.click();
+
+  const handleImportFile = async (file: File): Promise<void> => {
+    try {
+      const text = await file.text();
+      const parsed: SettingsBundle = JSON.parse(text);
+      if (parsed.version !== SETTINGS_EXPORT_VERSION) {
+        toast.error(`Unsupported export version ${parsed.version}; expected ${SETTINGS_EXPORT_VERSION}.`);
+        return;
+      }
+      if (!parsed.localStorage || typeof parsed.localStorage !== 'object') {
+        toast.error('Bundle is missing the localStorage section.');
+        return;
+      }
+      let applied = 0;
+      for (const [k, v] of Object.entries(parsed.localStorage)) {
+        if (typeof k !== 'string' || typeof v !== 'string') continue;
+        if (!LOCALSTORAGE_EXPORT_PREFIXES.some((p) => k.startsWith(p))) continue;
+        localStorage.setItem(k, v);
+        applied++;
+      }
+      toast.success(`Imported ${applied} setting${applied === 1 ? '' : 's'}. Restart for everything to take effect.`);
+    } catch (err) {
+      toast.error(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   return (
@@ -126,6 +208,40 @@ export function GeneralSection() {
             >
               Replay tour
             </button>
+          }
+        />
+        <SettingsRow
+          variant="custom"
+          label="Settings backup"
+          description="Export every Vellum preference, pinned chat, star, and draft into a JSON file you can re-import on another machine. API keys (DPAPI-encrypted in main process) stay on the machine they were entered on."
+          control={
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExport}
+                className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary"
+              >
+                Export…
+              </button>
+              <button
+                type="button"
+                onClick={handleImport}
+                className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary"
+              >
+                Import…
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleImportFile(f);
+                  e.currentTarget.value = '';
+                }}
+              />
+            </div>
           }
         />
       </div>
