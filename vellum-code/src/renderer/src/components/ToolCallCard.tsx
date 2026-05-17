@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { memo, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   ChevronRight,
   Loader2,
@@ -187,7 +187,7 @@ interface Props {
  * which renders into a subtly indented column so the visual flow stays
  * top-to-bottom rather than nested-card-inside-bubble.
  */
-export function ToolCallCard({ toolId }: Props) {
+function ToolCallCardInner({ toolId }: Props) {
   const tool = useChat((s) => s.toolCalls[toolId]);
   const activeTerminalId = useTerminal((s) => s.activeId);
   // All tool cards start collapsed — the header line ("Created x", "+154")
@@ -385,6 +385,14 @@ export function ToolCallCard({ toolId }: Props) {
     </div>
   );
 }
+
+/**
+ * ToolCallCard — memoized. The component already subscribes to its own slice
+ * of toolCalls via Zustand selector, so a sibling tool's update won't trigger
+ * its render. memo prevents the parent (AssistantMessage) re-rendering from
+ * calling the function tree at all when the toolId prop hasn't changed.
+ */
+export const ToolCallCard = memo(ToolCallCardInner);
 
 // ── InlineDiffBlock ───────────────────────────────────────────────────────────
 //
