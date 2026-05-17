@@ -608,6 +608,7 @@ function SkillCard({ skill, onEdit, onDelete }: SkillCardProps) {
 export function SkillsTab() {
   const [skills, setSkills] = useState<SkillSummary[] | null>(null);
   const [filter, setFilter] = useState<SourceFilter>('all');
+  const [query, setQuery] = useState('');
   const [editingSkill, setEditingSkill] = useState<(Partial<SkillEntry> & { id?: string }) | null>(
     null
   );
@@ -647,8 +648,18 @@ export function SkillsTab() {
     await window.api.skills.delete(id);
   };
 
-  const filtered =
-    skills?.filter((s) => filter === 'all' || s.source === filter) ?? [];
+  const filtered = (() => {
+    if (!skills) return [];
+    const q = query.trim().toLowerCase();
+    return skills.filter((s) => {
+      if (filter !== 'all' && s.source !== filter) return false;
+      if (!q) return true;
+      if (s.id.toLowerCase().includes(q)) return true;
+      if (s.name?.toLowerCase().includes(q)) return true;
+      if (s.description?.toLowerCase().includes(q)) return true;
+      return false;
+    });
+  })();
 
   const totalCount = skills?.length ?? 0;
   const filteredCount = filtered.length;
@@ -677,8 +688,19 @@ export function SkillsTab() {
           </button>
         </div>
 
+        {/* Search input */}
+        <div className="mt-3">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by id, name, or description…"
+            className="vlm-focus-ring h-7 w-full rounded-md border border-border-faint bg-bg-elevated px-3 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-default"
+          />
+        </div>
+
         {/* Source filter chips */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-2 flex flex-wrap gap-1.5">
           {SOURCE_FILTERS.map(({ id, label }) => (
             <button
               key={id}
