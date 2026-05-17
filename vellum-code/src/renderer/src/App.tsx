@@ -403,6 +403,34 @@ export function App() {
             // apply this urgent event in the same microtask.
             flushEvents();
             applyAgentEvent(e);
+            // Toast provider errors so the user notices even when they
+            // weren't watching the bubble. Action button switches to
+            // Ollama (no key, no quota) so they can keep working.
+            if (e.type === 'error' && e.message) {
+              const errMsg = String(e.message);
+              const isAuth = /api key|unauthori[zs]ed|401/i.test(errMsg);
+              const isQuota = /quota|429|rate.?limit|exceeded/i.test(errMsg);
+              if (isAuth || isQuota) {
+                void import('./lib/toast').then(({ toast }) => {
+                  void import('./stores/chat').then(({ useChat }) => {
+                    void import('./lib/host').then(({ host }) => {
+                      const provider = useChat.getState().provider;
+                      if (provider === 'ollama') {
+                        toast.error(`Ollama: ${errMsg.slice(0, 80)}`);
+                        return;
+                      }
+                      toast.error(`${provider}: ${isAuth ? 'auth failed' : 'quota / rate limit'}`, {
+                        label: 'Switch to Ollama',
+                        onClick: () => {
+                          useChat.getState().setModel('ollama', 'llama3.2');
+                          host.send({ type: 'change-model', provider: 'ollama', model: 'llama3.2' });
+                        },
+                      });
+                    });
+                  });
+                });
+              }
+            }
           }
           return;
         }
