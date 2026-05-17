@@ -118,15 +118,29 @@ const memoryCommand: SlashCommand = {
 const exportMarkdownCommand: SlashCommand = {
   id: 'export',
   label: '/export',
-  description: 'Export this conversation to a Markdown file',
+  description: 'Export this conversation to disk (default Markdown; `/export json` for raw turns)',
+  args: [{ name: 'format', description: '"md" (default) or "json"' }],
   visible: true,
-  handler({ clearDraft }) {
+  handler({ rawArgs, clearDraft }) {
     clearDraft();
     const { turns } = useChat.getState();
+    if (turns.length === 0) {
+      toast('info', 'Empty conversation — nothing to export.');
+      return;
+    }
+    const fmt = rawArgs.trim().toLowerCase();
+    const date = new Date().toISOString().slice(0, 10);
+    if (fmt === 'json') {
+      const body = JSON.stringify(turns, null, 2);
+      void window.api.fs.saveFileDialog(`chat-${date}.json`, body);
+      return;
+    }
+    if (fmt && fmt !== 'md' && fmt !== 'markdown') {
+      toast('error', `Unknown export format "${fmt}". Use "md" or "json".`);
+      return;
+    }
     const md = serializeTurnsToMarkdown(turns);
-    const now = new Date();
-    const defaultName = `chat-${now.toISOString().slice(0, 10)}.md`;
-    void window.api.fs.saveFileDialog(defaultName, md);
+    void window.api.fs.saveFileDialog(`chat-${date}.md`, md);
   }
 };
 
