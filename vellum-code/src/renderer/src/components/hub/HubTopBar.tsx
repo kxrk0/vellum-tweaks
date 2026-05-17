@@ -13,6 +13,7 @@
 import { WindowControls } from '../WindowControls';
 import { DNAChip } from '../DNAChip';
 import { HubTokenChip } from './HubTokenChip';
+import { HubSpendChip } from './HubSpendChip';
 
 function openSettingsToDNA(): void {
   window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'dna' } }));
@@ -25,6 +26,7 @@ export function HubTopBar() {
       <div className="flex-1" />
 
       <div className="flex items-center gap-1.5 app-region-no-drag">
+        <HubSpendChip />
         <HubTokenChip />
         <DNAChip onOpen={openSettingsToDNA} />
         <span className="mx-0.5 h-3.5 w-px bg-[var(--border-faint)]" aria-hidden />
