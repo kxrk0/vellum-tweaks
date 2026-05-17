@@ -3,6 +3,7 @@ import { cn } from '@/lib/cn';
 import { Popover } from './Popover';
 import { fuzzyFilter, loadSkillCommands, loadPluginCommands, type SlashCommand } from '@/lib/slash-commands';
 import { slashCommands } from '@/lib/slash-commands';
+import { getSlashHistory, recordSlashInvocation } from '@/lib/slash-history';
 
 /** Keyboard nav API surfaced to ChatInput via navRef. */
 export interface SlashDropdownNav {
@@ -60,10 +61,33 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
   // Fuzzy filter is O(N · Q) over ~110 commands per keystroke. Memoize so
   // tab-switches / parent re-renders don't recompute. Dep on skillTick so
   // skill/plugin command list changes invalidate the cache.
-  const matches = useMemo(
-    () => fuzzyFilter(query, slashCommands),
-    [query, skillTick],
-  );
+  //
+  // History boost: when there's no query (or a very short one), promote
+  // the user's last 8 invocations to the top in newest-first order. They
+  // still appear in their fuzzy position when the user types — explicit
+  // input beats inferred recency.
+  const matches = useMemo(() => {
+    const base = fuzzyFilter(query, slashCommands);
+    if (query.trim().length > 1) return base;
+    const history = getSlashHistory();
+    if (history.length === 0) return base;
+    const byId = new Map<string, SlashCommand>(base.map((c) => [c.id, c]));
+    const recent: SlashCommand[] = [];
+    for (const id of history) {
+      const cmd = byId.get(id);
+      if (cmd) {
+        recent.push(cmd);
+        byId.delete(id);
+      }
+    }
+    if (recent.length === 0) return base;
+    // Preserve the rest of the base order minus the ones we already used.
+    const rest = base.filter((c) => byId.has(c.id));
+    return [...recent, ...rest];
+  }, [query, skillTick]);
+
+  // Track which rows came from history so we can show the badge inline.
+  const historyIds = useMemo(() => new Set(getSlashHistory()), [query, skillTick]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -111,7 +135,7 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
       },
       confirm() {
         const cmd = matchesRef.current[activeIndexRef.current];
-        if (cmd) onSelect(cmd);
+        if (cmd) { recordSlashInvocation(cmd.id); onSelect(cmd); }
       }
     };
   }, [open, navRef, onSelect]);
@@ -153,7 +177,7 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
               aria-selected={i === activeIndex}
               data-active={i === activeIndex}
               onMouseEnter={() => setActiveIndex(i)}
-              onClick={() => onSelect(cmd)}
+              onClick={() => { recordSlashInvocation(cmd.id); onSelect(cmd); }}
               className={cn(
                 'vlm-slash-row relative flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors',
                 'hover:bg-bg-elevated focus:outline-none',
@@ -180,6 +204,9 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
                 >
                   {cmd.label}
                 </code>
+                {historyIds.has(cmd.id) && (!query.trim() || query.trim().length <= 1) && (
+                  <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-muted">recent</span>
+                )}
                 {cmd.args && cmd.args.length > 0 && (
                   <span className="font-mono text-[11px] text-text-muted">
                     {cmd.args.map((a) => (a.required ? `<${a.name}>` : `[${a.name}]`)).join(' ')}
