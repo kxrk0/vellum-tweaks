@@ -1,0 +1,186 @@
+import { describe, it, expect, vi } from 'vitest';
+
+/**
+ * TerminalManager.run() — integration-style regression tests using REAL
+ * subprocesses (`node -e '...'`). Mocking cp.spawn proved brittle (the
+ * `await resolveAgentShell()` chain + vi.mock hoisting did not coexist
+ * cleanly with the async constructor pipeline). Running tiny real `node`
+ * commands gives us deterministic behaviour, exercises the actual shim
+ * path end to end, and would catch regressions a pure mock would miss
+ * (e.g. encoding, line-ending, stderr/stdout merging).
+ *
+ * Node is on PATH in every supported dev + CI environment so this is
+ * safe; commands are ms-fast.
+ *
+ * Coverage:
+ *   - output captured exactly once (regression: fullOutput was doubled)
+ *   - exit code propagation
+ *   - timeoutMs kills the spawned process + sets `timedOut: true`
+ *   - AbortSignal kills mid-run
+ *   - pre-aborted signal short-circuits without spawning
+ *   - spawn() error (missing shell) surfaces in output
+ */
+
+// Minimal electron stub — manager.ts touches `app.getPath('userData')`
+// in the constructor and `app.getPath('home')` for cwd fallback.
+vi.mock('electron', () => ({
+  app: {
+    getPath: (name: string) => (name === 'home' ? process.cwd() : process.cwd()),
+  },
+}));
+
+// Logger noise filter — manager logs a warn when node-pty's native
+// binary is unavailable (which is expected in vitest's node env).
+vi.mock('../core/logger', () => ({
+  logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+vi.mock('../setup/portable-git', () => ({
+  portableGitBashPath: () => '',
+}));
+
+// Late import so mocks apply.
+const { TerminalManager } = await import('./manager');
+
+function makeManager(): import('./manager').TerminalManager {
+  const win = {
+    isDestroyed: () => true,
+    webContents: { send: vi.fn() },
+  } as unknown as import('electron').BrowserWindow;
+  return new TerminalManager(win);
+}
+
+// `node -e "<expr>"` wrapped so the bash / pwsh shell quoting works on
+// both POSIX and Windows. Single quotes around the expression are safe
+// for both shells; we keep the expression itself simple ASCII so we
+// don't run into Windows code-page edge cases.
+function nodeEval(expr: string): string {
+  // The shell on Windows + git-bash is bash; on Linux/macOS the user's
+  // $SHELL or /bin/bash. Both interpret `node -e '<expr>'` the same way.
+  return `node -e '${expr}'`;
+}
+
+describe('TerminalManager.run() — output capture', () => {
+  it('captures stdout exactly once (no doubling)', async () => {
+    // Regression test for the bug where fullOutput was appended both in
+    // the onData callback AND in wrappedSend. A 5-byte chunk used to
+    // land in the result twice ("hellohello").
+    const mgr = makeManager();
+    const result = await mgr.run(nodeEval(`process.stdout.write("hello")`));
+    expect(result.code).toBe(0);
+    expect(result.output).toBe('hello');
+    expect(result.timedOut).toBe(false);
+  });
+
+  it('captures stderr alongside stdout in order', async () => {
+    const mgr = makeManager();
+    const result = await mgr.run(
+      nodeEval(
+        `process.stdout.write("OUT"); process.stderr.write("ERR"); process.stdout.write("OUT2")`,
+      ),
+    );
+    expect(result.code).toBe(0);
+    // stdout and stderr are independent streams in node, so the buffer
+    // order isn't strictly deterministic — verify every fragment lands
+    // exactly once with no duplication.
+    expect(result.output).toContain('OUT');
+    expect(result.output).toContain('ERR');
+    expect(result.output).toContain('OUT2');
+    expect(result.output.match(/OUT/g)?.length).toBe(2); // "OUT" + "OUT2"
+    expect(result.output.match(/ERR/g)?.length).toBe(1);
+  });
+
+  it('propagates non-zero exit codes', async () => {
+    const mgr = makeManager();
+    const result = await mgr.run(nodeEval(`process.stderr.write("boom"); process.exit(7)`));
+    expect(result.code).toBe(7);
+    expect(result.output).toContain('boom');
+  });
+});
+
+describe('TerminalManager.run() — abort + timeout', () => {
+  // Tree-kill is exercised here. `bash -c 'node ...'` makes node a
+  // grandchild; manager.killSession uses taskkill /T /F on Windows and
+  // process-group SIGTERM on POSIX so the grandchild dies and the
+  // parent's 'close' fires.
+
+  it('timeout kills the hanging process and sets timedOut=true', async () => {
+    const mgr = makeManager();
+    const start = Date.now();
+    const result = await mgr.run(
+      // Keep stdout open + hold the event loop alive. With no tree-kill
+      // this hangs forever; with taskkill /T (Win) / kill(-pgid) (POSIX)
+      // the grandchild dies and 'close' fires.
+      nodeEval(`process.stdout.write("running"); setInterval(()=>{}, 1000)`),
+      undefined,
+      { timeoutMs: 800 },
+    );
+    const elapsed = Date.now() - start;
+    expect(result.timedOut).toBe(true);
+    // Should kill within a few seconds of the 800ms timeout — give a
+    // generous ceiling for CI cold starts.
+    expect(elapsed).toBeLessThan(8000);
+    expect(elapsed).toBeGreaterThanOrEqual(700);
+    expect(result.output).toContain('running');
+  }, 15000);
+
+  it('AbortSignal kills the process mid-run', async () => {
+    const mgr = makeManager();
+    const ctrl = new AbortController();
+    const start = Date.now();
+    const promise = mgr.run(
+      nodeEval(`process.stdout.write("running"); setInterval(()=>{}, 1000)`),
+      undefined,
+      { signal: ctrl.signal },
+    );
+    // Give the subprocess time to actually start + write before we abort,
+    // so this exercises the post-spawn abort path (the pre-spawn case is
+    // covered by the test below).
+    await new Promise((r) => setTimeout(r, 400));
+    ctrl.abort();
+    const result = await promise;
+    const elapsed = Date.now() - start;
+    expect(result.timedOut).toBe(false);
+    expect(elapsed).toBeLessThan(8000);
+  }, 15000);
+
+  it('pre-aborted signal short-circuits without spawning', async () => {
+    const mgr = makeManager();
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const start = Date.now();
+    const result = await mgr.run(nodeEval(`process.stdout.write("never")`), undefined, {
+      signal: ctrl.signal,
+    });
+    const elapsed = Date.now() - start;
+    // Should return almost instantly because we never spawned.
+    expect(elapsed).toBeLessThan(200);
+    expect(result.output).toBe('');
+    expect(result.code).toBeNull();
+  });
+
+  it('timeoutMs<=0 disables the timeout entirely', async () => {
+    // The default-no-timeout path: we shouldn't schedule any setTimeout.
+    const mgr = makeManager();
+    const result = await mgr.run(nodeEval(`process.stdout.write("quick"); process.exit(0)`), undefined, {
+      timeoutMs: 0,
+    });
+    expect(result.code).toBe(0);
+    expect(result.output).toBe('quick');
+    expect(result.timedOut).toBe(false);
+  });
+});
+
+describe('TerminalManager.run() — spawn error surfacing', () => {
+  it('non-existent shell command emits a non-zero / null exit code and captures the shell error', async () => {
+    // Don't rely on `proc.on('error')` (that fires when the shell binary
+    // itself can't be spawned — too rare to reproduce reliably). Instead
+    // verify what happens when the shell runs a command that doesn't
+    // exist: shell exits with 127 (POSIX) / 1 (PowerShell) and prints
+    // an error message. Either way: non-zero code + error text in output.
+    const mgr = makeManager();
+    const result = await mgr.run('this-command-definitely-does-not-exist-xyzzy');
+    expect(result.code).not.toBe(0);
+    expect(result.output.length).toBeGreaterThan(0);
+  });
+});

@@ -626,8 +626,9 @@ export class TerminalManager {
    */
   async run(
     command: string,
-    cwd?: string
-  ): Promise<{ id: string; code: number | null; output: string }> {
+    cwd?: string,
+    opts: { signal?: AbortSignal; timeoutMs?: number } = {}
+  ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean }> {
     // Resolve the shell BEFORE we enter the Promise constructor — the
     // constructor body is sync, so async resolution has to happen up here.
     const agentShell = await resolveAgentShell();
@@ -655,12 +656,13 @@ export class TerminalManager {
 
       this.sessions.set(id, session);
 
-      // Accumulate full output for the return value (capped at OUTPUT_CAP).
+      // Single accumulator. wrappedSend is the ONLY writer — both PTY
+      // onData and shim onData call it. Writing to fullOutput in both
+      // places caused the output-doubling bug.
       let fullOutput = '';
+      let timedOut = false;
 
       const origSendOutput = this.sendOutput.bind(this);
-
-      // Monkey-patch sendOutput just for this session's accumulation.
       const wrappedSend = (sid: string, data: string): void => {
         if (sid === id) {
           fullOutput += data;
@@ -671,20 +673,74 @@ export class TerminalManager {
         origSendOutput(sid, data);
       };
 
-      // Override this session's data path inline via onExitFns + direct PTY hooks.
+      // Abort + timeout wiring. Tree-kill: on Windows use taskkill /T /F
+      // (bash forks node as a grandchild — SIGTERM leaves the orphan
+      // holding stdout). On POSIX, the shim spawns detached, so a
+      // negative-pid signal hits the whole process group.
+      let killed = false;
+      const killSession = (reason: 'abort' | 'timeout'): void => {
+        if (killed) return;
+        killed = true;
+        if (reason === 'timeout') timedOut = true;
+        if (process.platform === 'win32') {
+          const pid = session.pty?.pid ?? session.shimProc?.pid;
+          if (pid && pid > 0) {
+            try {
+              const killer = cp.spawn('taskkill', ['/T', '/F', '/PID', String(pid)], {
+                windowsHide: true,
+                stdio: 'ignore',
+              });
+              killer.on('error', () => { /* taskkill missing — best effort */ });
+              killer.unref();
+            } catch { /* spawn failed */ }
+          }
+          try { session.pty?.kill(); } catch { /* already dead */ }
+        } else {
+          try { session.pty?.kill(); } catch { /* already dead */ }
+          const shimPid = session.shimProc?.pid;
+          if (shimPid && shimPid > 0) {
+            try {
+              process.kill(-shimPid, 'SIGTERM');
+            } catch {
+              try { session.shimProc?.kill('SIGTERM'); } catch { /* already dead */ }
+            }
+          }
+        }
+      };
+
+      const onAbort = (): void => killSession('abort');
+      if (opts.signal) {
+        if (opts.signal.aborted) {
+          // Pre-aborted — resolve immediately without spawning.
+          resolve({ id, code: null, output: '', timedOut: false });
+          this.sessions.delete(id);
+          return;
+        }
+        opts.signal.addEventListener('abort', onAbort);
+      }
+
+      const timeoutMs = opts.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : 0;
+      let timeoutHandle: NodeJS.Timeout | null = null;
+      if (timeoutMs > 0) {
+        timeoutHandle = setTimeout(() => killSession('timeout'), timeoutMs);
+      }
+
       const resolveOnExit = (code: number | null): void => {
-        resolve({ id, code, output: fullOutput });
+        if (timeoutHandle) clearTimeout(timeoutHandle);
+        if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
+        resolve({ id, code, output: fullOutput, timedOut });
       };
 
       session.onExitFns.push(resolveOnExit);
 
       let usedPty = false;
-      // agentShell was resolved above the Promise — Git Bash on Windows
-      // when present (so `cmd1 && cmd2` chains work), pwsh as a runner-up,
-      // plain powershell.exe only as fallback (no `&&`).
       if (ptyAvailable && ptyMod) {
         try {
-          const pty = ptyMod.spawn(agentShell.shell, [], {
+          // Spawn shell with `[...agentShell.args, command]` so bash exits
+          // as soon as the command completes. Old code spawned bash with
+          // no args + typed the command into an interactive prompt; bash
+          // never exited so onExit never fired.
+          const pty = ptyMod.spawn(agentShell.shell, [...agentShell.args, command], {
             name: 'xterm-256color',
             cols: meta.cols,
             rows: meta.rows,
@@ -696,10 +752,6 @@ export class TerminalManager {
 
           pty.onData((data) => {
             this.appendBuffer(session, data);
-            fullOutput += data;
-            if (fullOutput.length > OUTPUT_CAP) {
-              fullOutput = '[...output truncated...]\n' + fullOutput.slice(-OUTPUT_CAP);
-            }
             wrappedSend(id, data);
           });
 
@@ -707,13 +759,8 @@ export class TerminalManager {
             this.onSessionExit(id, exitCode, signal?.toString());
           });
 
-          const newline = process.platform === 'win32' ? '\r\n' : '\n';
-          pty.write(command + newline);
           usedPty = true;
         } catch (err) {
-          // node-pty's lazy native binary is missing or unloadable. Disable
-          // PTY for the rest of the process and fall through to the shim so
-          // this one-shot command still completes.
           logger.warn(
             '[TerminalManager] node-pty spawn failed in run() — using child_process.spawn fallback.',
             err
@@ -724,17 +771,12 @@ export class TerminalManager {
       }
 
       if (!usedPty) {
-        // Shim path: feed the command via `-c` (bash / pwsh / Win-PS) so
-        // the same `&&` chains that work interactively in Git Bash also
-        // work here. resolveAgentShell already chose the best available
-        // interpreter for the platform.
-        const shellExe = agentShell.shell;
-        const shellArgs = [...agentShell.args, command];
-
-        const proc = cp.spawn(shellExe, shellArgs, {
+        const proc = cp.spawn(agentShell.shell, [...agentShell.args, command], {
           cwd: resolvedCwd,
           env: process.env,
-          stdio: ['pipe', 'pipe', 'pipe']
+          stdio: ['pipe', 'pipe', 'pipe'],
+          // POSIX: own process group so killSession can SIGTERM the tree.
+          detached: process.platform !== 'win32',
         });
 
         session.shimProc = proc;
@@ -742,10 +784,6 @@ export class TerminalManager {
         const onData = (data: Buffer): void => {
           const str = data.toString('utf8');
           this.appendBuffer(session, str);
-          fullOutput += str;
-          if (fullOutput.length > OUTPUT_CAP) {
-            fullOutput = '[...output truncated...]\n' + fullOutput.slice(-OUTPUT_CAP);
-          }
           wrappedSend(id, str);
         };
 
@@ -754,6 +792,11 @@ export class TerminalManager {
 
         proc.on('close', (code, sig) => {
           this.onSessionExit(id, code, sig ?? undefined);
+        });
+
+        proc.on('error', (err) => {
+          wrappedSend(id, `\n[spawn error: ${err.message}]\n`);
+          this.onSessionExit(id, null, undefined);
         });
       }
     });
