@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import * as crypto from 'node:crypto';
 import type { Message } from '../providers/types';
-import { extractTextFromBlocks } from './db';
+import { extractTextFromBlocks, syncToolCalls } from './db';
 
 /**
  * Strip FTS5 operator characters (`"`, `*`, `(`, `)`, `-`, `+`, `^`) and
@@ -95,6 +95,8 @@ export class ChatPersistence {
   private readonly stmtFtsInsert: Database.Statement;
   private readonly stmtFtsRankedChatIds: Database.Statement;
   private readonly stmtFtsSnippet: Database.Statement;
+  private readonly stmtInsertToolCall: Database.Statement;
+  private readonly stmtUpdateToolCallResult: Database.Statement;
 
   constructor(private db: Database.Database) {
     this.stmtCreateChat = db.prepare(`
@@ -187,6 +189,16 @@ export class ChatPersistence {
       ORDER BY rank ASC
       LIMIT 1
     `);
+
+    // tool_calls sync — keeps the flattened table in lockstep with messages.
+    // INSERT OR IGNORE on the call insert means a re-applied turn (e.g.
+    // edit-and-resubmit replays an unchanged tool block) is a no-op.
+    this.stmtInsertToolCall = db.prepare(
+      'INSERT OR IGNORE INTO tool_calls (id, chat_id, message_id, name, input, ts) VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    this.stmtUpdateToolCallResult = db.prepare(
+      'UPDATE tool_calls SET result = ?, is_error = ?, result_ts = ? WHERE chat_id = ? AND id = ?'
+    );
   }
 
   createChat(workspaceId: string, title = 'New chat'): ChatSession {
@@ -264,6 +276,23 @@ export class ChatPersistence {
     } catch {
       // FTS hiccup must never break the chat write path.
     }
+    // Mirror tool_use / tool_result blocks into the flattened tool_calls
+    // table so audit / authorship / fork-aware lookups don't have to
+    // re-parse the content_blocks JSON.
+    try {
+      syncToolCalls(
+        this.db,
+        Number(result.lastInsertRowid),
+        chatId,
+        role,
+        blocksJson,
+        ts,
+        this.stmtInsertToolCall,
+        this.stmtUpdateToolCallResult,
+      );
+    } catch {
+      // Same defensive posture as FTS — never break the write path.
+    }
   }
 
   /**
@@ -314,12 +343,27 @@ export class ChatPersistence {
 
     const insertMany = this.db.transaction((msgs: MessageRow[]) => {
       for (const m of msgs) {
-        this.stmtAppendMessage.run({
+        const out = this.stmtAppendMessage.run({
           chatId: newChat.id,
           role: m.role,
           contentBlocks: m.content_blocks,
           ts: m.ts
         });
+        // Mirror tool_calls into the fork. tool_use_id is reused verbatim
+        // from the source chat — the composite (chat_id, id) primary key
+        // keeps these distinct from the originals.
+        try {
+          syncToolCalls(
+            this.db,
+            Number(out.lastInsertRowid),
+            newChat.id,
+            m.role,
+            m.content_blocks,
+            m.ts,
+            this.stmtInsertToolCall,
+            this.stmtUpdateToolCallResult,
+          );
+        } catch { /* defensive — never break fork on sync failure */ }
       }
     });
     insertMany(rows);
