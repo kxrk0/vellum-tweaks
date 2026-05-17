@@ -1,6 +1,8 @@
 import { useRef, useState, useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useSpend } from '@/stores/spend';
+import { useChat } from '@/stores/chat';
+import { host } from '@/lib/host';
 
 function fmt(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -48,10 +50,22 @@ export function SpendBlockedModal(): React.ReactElement | null {
 
   function openSpendSettings() {
     window.dispatchEvent(
-      new CustomEvent('vlm:open-settings', { detail: { tab: 'spend' } })
+      new CustomEvent('vlm:open-settings', { detail: { tab: 'spend-limits' } })
     );
     dismiss();
   }
+
+  function switchToOllama() {
+    // Local-only fallback when the user hits a paid-provider limit. Ollama
+    // ignores the spend budget entirely because it has no usage cost; the
+    // user just needs the daemon running and a pulled model.
+    useChat.getState().setModel('ollama', 'llama3.2');
+    host.send({ type: 'change-model', provider: 'ollama', model: 'llama3.2' });
+    dismiss();
+  }
+
+  const activeProvider = useChat.getState().provider;
+  const showOllamaHint = activeProvider !== 'ollama';
 
   return (
     <div
@@ -112,6 +126,16 @@ export function SpendBlockedModal(): React.ReactElement | null {
           >
             Increase limit
           </button>
+          {showOllamaHint && (
+            <button
+              type="button"
+              className="vlm-spend-blocked-btn vlm-spend-blocked-btn--ghost"
+              onClick={switchToOllama}
+              title="Local-only model — no usage cost, ignores the spend budget"
+            >
+              Switch to Ollama
+            </button>
+          )}
           <button
             type="button"
             className="vlm-spend-blocked-btn vlm-spend-blocked-btn--ghost"
