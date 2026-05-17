@@ -17,21 +17,31 @@
 
 export type ToastTone = 'success' | 'error' | 'info';
 
-interface ToastDetail {
-  tone: ToastTone;
-  message: string;
+export interface ToastAction {
+  /** Label shown on the inline button. Keep short — fits inside the toast. */
+  label: string;
+  /** Click handler. Receives no args; the toast auto-dismisses afterwards. */
+  onClick: () => void;
 }
 
-function dispatch(tone: ToastTone, message: string): void {
+export interface ToastDetail {
+  tone: ToastTone;
+  message: string;
+  /** Optional inline action (e.g. "Undo", "View"). */
+  action?: ToastAction;
+}
+
+function dispatch(tone: ToastTone, message: string, action?: ToastAction): void {
   if (typeof window === 'undefined') return;
   const detail: ToastDetail = { tone, message };
+  if (action) detail.action = action;
   window.dispatchEvent(new CustomEvent('vlm:toast', { detail }));
 }
 
 export const toast = {
-  success: (message: string): void => dispatch('success', message),
-  error: (message: string): void => dispatch('error', message),
-  info: (message: string): void => dispatch('info', message),
+  success: (message: string, action?: ToastAction): void => dispatch('success', message, action),
+  error:   (message: string, action?: ToastAction): void => dispatch('error', message, action),
+  info:    (message: string, action?: ToastAction): void => dispatch('info', message, action),
   /**
    * Dispatch with explicit tone — for code that picks the tone at runtime.
    * Prefer the named helpers above where possible.

@@ -21,10 +21,17 @@ import { cn } from '@/lib/cn';
 
 type Tone = 'success' | 'error' | 'info';
 
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface Toast {
   id: number;
   tone: Tone;
   message: string;
+  /** Optional inline action button (Undo, View, etc.). */
+  action?: ToastAction;
   /** True while the leaving animation plays; component is removed when it
    *  finishes so the user perceives a slide-out instead of a snap. */
   leaving?: boolean;
@@ -76,11 +83,13 @@ export function ToastOverlay() {
 
   useEffect(() => {
     function onToast(e: Event): void {
-      const detail = (e as CustomEvent<{ tone?: Tone; message?: string }>).detail;
+      const detail = (e as CustomEvent<{ tone?: Tone; message?: string; action?: ToastAction }>).detail;
       if (!detail?.message) return;
       const tone: Tone = detail.tone ?? 'info';
       const id = ++counterRef.current;
-      setToasts((list) => [{ id, tone, message: detail.message! }, ...list]);
+      const next: Toast = { id, tone, message: detail.message };
+      if (detail.action) next.action = detail.action;
+      setToasts((list) => [next, ...list]);
       trackTimer(() => dismiss(id), AUTODISMISS_MS);
     }
     window.addEventListener('vlm:toast', onToast);
@@ -109,29 +118,42 @@ export function ToastOverlay() {
       {toasts.map((t) => {
         const Icon = ICONS[t.tone];
         return (
-          <button
+          <div
             key={t.id}
-            type="button"
             role={t.tone === 'error' ? 'alert' : 'status'}
             aria-live={t.tone === 'error' ? 'assertive' : 'polite'}
-            onClick={() => dismiss(t.id)}
             className={cn(
-              'vlm-toast vlm-focus-ring pointer-events-auto group flex items-start gap-2 px-3.5 py-2.5 max-w-[420px] text-left',
+              'vlm-toast pointer-events-auto group flex items-start gap-2 px-3.5 py-2.5 max-w-[420px]',
               TONE_CLASSES[t.tone],
               t.leaving ? 'vlm-toast-leaving' : 'vlm-toast-entering',
             )}
-            title="Click to dismiss"
           >
             <Icon size={13} className="mt-px shrink-0" aria-hidden />
             <span className="flex-1 text-[12px] leading-snug text-text-primary">
               {t.message}
             </span>
-            <X
-              size={11}
-              aria-hidden
-              className="mt-px shrink-0 opacity-0 transition-opacity duration-150 group-hover:opacity-60"
-            />
-          </button>
+            {t.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  try { t.action!.onClick(); } catch { /* swallow action errors so the toast still dismisses */ }
+                  dismiss(t.id);
+                }}
+                className="vlm-focus-ring shrink-0 rounded border border-border-faint px-1.5 py-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-secondary hover:border-border hover:text-text-primary"
+              >
+                {t.action.label}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => dismiss(t.id)}
+              aria-label="Dismiss"
+              title="Dismiss"
+              className="vlm-focus-ring mt-px grid h-4 w-4 shrink-0 place-items-center rounded text-text-muted opacity-0 transition-opacity duration-150 group-hover:opacity-60 hover:bg-bg-overlay hover:text-text-primary hover:opacity-100"
+            >
+              <X size={11} aria-hidden />
+            </button>
+          </div>
         );
       })}
     </div>
