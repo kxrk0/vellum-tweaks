@@ -12393,4 +12393,124 @@ select.vlm-settings-input {
   border-left-color: rgba(255, 255, 255, 0.55);
 }
 
+/* ===================================================================
+   Polish primitives — entry animations, press feedback, focus ring,
+   star bounce, code-paste-aware reveals. Each rule is keyed off a
+   small named utility class so components can opt in deliberately
+   instead of inheriting movement they didn't ask for.
+   =================================================================== */
+
+/* ── vlm-rise — 8px slide-up + fade for first reveal of a card / turn ── */
+@keyframes vlm-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.vlm-rise {
+  animation: vlm-rise 320ms var(--ease-out-soft, cubic-bezier(0.22, 0.61, 0.36, 1)) both;
+}
+/* Stagger helpers — apply to children inside a welcome stack so each card
+   reveals 50ms after the previous. Apply via class chaining. */
+.vlm-rise-1 { animation-delay: 0ms; }
+.vlm-rise-2 { animation-delay: 50ms; }
+.vlm-rise-3 { animation-delay: 100ms; }
+.vlm-rise-4 { animation-delay: 150ms; }
+.vlm-rise-5 { animation-delay: 200ms; }
+
+/* ── vlm-press — universal click feedback. Apply via class on the trigger ── */
+.vlm-press {
+  transition: transform 80ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.vlm-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ── vlm-focus-ring — single source of truth for keyboard focus visibility ── */
+.vlm-focus-ring:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* ── vlm-star-bounce — sparkle for star/unstar toggle ── */
+@keyframes vlm-star-bounce {
+  0%   { transform: scale(1) rotate(0); }
+  40%  { transform: scale(1.25) rotate(-8deg); }
+  70%  { transform: scale(0.95) rotate(4deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+.vlm-star-bounce {
+  animation: vlm-star-bounce 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ── Toast slide-in / slide-out  ──────────────────────────────────── */
+@keyframes vlm-toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes vlm-toast-out {
+  to { opacity: 0; transform: translateY(4px); }
+}
+.vlm-toast-entering {
+  animation: vlm-toast-in 220ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.vlm-toast-leaving {
+  animation: vlm-toast-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* ── Slash dropdown open transition ────────────────────────────────── */
+@keyframes vlm-slash-drop {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.vlm-slash-drop {
+  animation: vlm-slash-drop 100ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  transform-origin: top center;
+}
+
+/* ── Copy button check transition ──────────────────────────────────── */
+@keyframes vlm-check-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.vlm-check-in {
+  animation: vlm-check-in 200ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* ── Diff hunk line hover — soft tint without changing line height ── */
+.vlm-diff-line:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+/* ===================================================================
+   GLOBAL reduced-motion catch-all. Every animation/transition wired
+   above (and the legacy ones with their own media queries) collapse
+   to instant when the user has asked the OS to slow / disable motion.
+   Sits LAST so its higher specificity-by-source-order wins over the
+   above declarations without needing !important per rule.
+   =================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .vlm-rise,
+  .vlm-rise-1,
+  .vlm-rise-2,
+  .vlm-rise-3,
+  .vlm-rise-4,
+  .vlm-rise-5,
+  .vlm-press,
+  .vlm-press:active,
+  .vlm-star-bounce,
+  .vlm-toast-entering,
+  .vlm-toast-leaving,
+  .vlm-slash-drop,
+  .vlm-check-in {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  /* Spinners that convey real progress remain visible but at a slower,
+     non-distracting cadence. */
+  .animate-spin,
+  .animate-pulse {
+    animation-duration: 1.5s !important;
+  }
+}
 
