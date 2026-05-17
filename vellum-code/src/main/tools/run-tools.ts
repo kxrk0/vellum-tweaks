@@ -31,9 +31,17 @@ export const runTscTool: Tool = {
 
     let output: string;
     try {
-      const result = await ctx.terminal.run('npx tsc --noEmit --pretty false', cwd);
+      const result = await ctx.terminal.run('npx tsc --noEmit --pretty false', cwd, {
+        signal: ctx.signal,
+        timeoutMs: 5 * 60 * 1000,
+      });
+      if (result.timedOut) {
+        return {
+          content: 'tsc timed out after 5 minutes. The workspace may be too large or have a project-references cycle.',
+          isError: true,
+        };
+      }
       output = result.output;
-      // code !== 0 is expected when type errors exist — not an isError
     } catch (err) {
       return {
         content: `tsc spawn failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -55,11 +63,12 @@ export const runTscTool: Tool = {
     }
 
     if (errors.length === 0) {
-      return { content: output.trim() ? `tsc output (no parseable errors):\n\n${output.trim()}` : 'No type errors found.' };
+      const msg = output.trim() ? `tsc output (no parseable errors):\n\n${output.trim()}` : 'No type errors found.';
+      return { content: msg + '\n\nNext: types are clean — proceed.' };
     }
 
     const header = errors.length === 50 ? '### TypeScript Errors (first 50)\n\n' : `### TypeScript Errors (${errors.length})\n\n`;
-    return { content: header + errors.join('\n') };
+    return { content: header + errors.join('\n') + '\n\nNext: read_file each reported location and fix the type. Re-run run_tsc after the fix.' };
   }
 };
 
@@ -96,9 +105,17 @@ export const runEslintTool: Tool = {
 
     let output: string;
     try {
-      const result = await ctx.terminal.run(command, cwd);
+      const result = await ctx.terminal.run(command, cwd, {
+        signal: ctx.signal,
+        timeoutMs: 3 * 60 * 1000,
+      });
+      if (result.timedOut) {
+        return {
+          content: 'eslint timed out after 3 minutes. Consider narrowing the `paths` argument.',
+          isError: true,
+        };
+      }
       output = result.output;
-      // ESLint exits non-zero when lint errors are found — not a spawn failure
     } catch (err) {
       return {
         content: `eslint spawn failed: ${err instanceof Error ? err.message : String(err)}`,

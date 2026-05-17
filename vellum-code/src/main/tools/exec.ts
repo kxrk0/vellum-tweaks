@@ -33,12 +33,23 @@ export const executeCommandTool: Tool = {
       ctx.workspace.getRoot() ||
       process.cwd();
 
-    const { code, output } = await ctx.terminal.run(command, cwd);
+    const { code, output, timedOut } = await ctx.terminal.run(command, cwd, {
+      signal: ctx.signal,
+      timeoutMs: 10 * 60 * 1000,
+    });
 
+    if (timedOut) {
+      return {
+        content: `Command timed out after 10 minutes and was killed.\n\n${output || '(no output)'}`,
+        isError: true,
+      };
+    }
     if (code !== 0 && code !== null) {
       return {
-        content: `Command exited with code ${code}.\n\n${output || '(no output)'}`,
-        isError: true
+        content:
+          `Command exited with code ${code}.\n\n${output || '(no output)'}\n\n` +
+          `Next: inspect the output above; fix the cause and retry, or call ask_followup_question if you need user input.`,
+        isError: true,
       };
     }
 

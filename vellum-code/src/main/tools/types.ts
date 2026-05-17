@@ -29,8 +29,9 @@ import type { AgentBrowser } from '../browser/agent-browser';
 export interface TerminalRunner {
   run(
     command: string,
-    cwd?: string
-  ): Promise<{ id: string; code: number | null; output: string }>;
+    cwd?: string,
+    opts?: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean }>;
 }
 
 /**
