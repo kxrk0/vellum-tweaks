@@ -16,6 +16,7 @@ import {
   Flag,
   HelpCircle,
   Wrench,
+  Copy,
   X,
 } from 'lucide-react';
 import { confirm } from '@/components/ConfirmDialog';
@@ -164,7 +165,7 @@ export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactE
   })();
 
   return (
-    <div className="vlm-tool-event vlm-subagent-event vlm-rise">
+    <div className="vlm-tool-event vlm-subagent-event vlm-rise group">
       <button
         type="button"
         className="vlm-tool-event-header"
@@ -239,7 +240,22 @@ export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactE
               <div className="vlm-subagent-empty">{live ? 'Starting…' : 'No transcript.'}</div>
             )}
             {subagent.result && (
-              <div className="vlm-subagent-result">
+              <div className="vlm-subagent-result relative">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void navigator.clipboard.writeText(subagent.result ?? '')
+                      .then(() => toast.success('Copied subagent result.'))
+                      .catch(() => toast.error('Copy failed.'));
+                  }}
+                  title="Copy subagent result to clipboard"
+                  aria-label="Copy subagent result"
+                  className="vlm-focus-ring vlm-press absolute right-1 top-1 inline-flex items-center gap-1 rounded border border-border-faint bg-bg-elevated/80 px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary opacity-0 transition-opacity hover:border-border hover:text-text-primary group-hover:opacity-100"
+                >
+                  <Copy className="h-2.5 w-2.5" />
+                  copy
+                </button>
                 <ReactMarkdown>{subagent.result}</ReactMarkdown>
               </div>
             )}
