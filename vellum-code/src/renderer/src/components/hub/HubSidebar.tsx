@@ -111,6 +111,7 @@ function ChatsSection() {
   // changed value and triggers a re-render that allocates again → infinite
   // useSyncExternalStore loop. Compute the derived view in component body.
   const allSessions = useChatSessions((s) => s.sessions);
+  const loading = useChatSessions((s) => s.loading);
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
   const loadTurns = useChat((s) => s.loadTurns);
@@ -128,6 +129,27 @@ function ChatsSection() {
     (chatId: string) => void openSession(chatId, loadTurns, setActiveChatId),
     [loadTurns, setActiveChatId]
   );
+
+  // Loading + nothing-seen-yet → render 3 skeleton rows instead of self-
+  // hiding. Once the first fetch resolves with zero standalone chats the
+  // section collapses cleanly via the existing return-null below.
+  if (loading && allSessions.length === 0) {
+    return (
+      <section className="vlm-hub-section vlm-hub-chats-section">
+        <div className="vlm-hub-section-header">
+          <span className="vlm-hub-section-label">Chats</span>
+        </div>
+        <ul className="vlm-hub-chat-list" role="list" aria-busy="true">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="px-2 py-1.5">
+              <div className="h-2.5 w-3/4 animate-pulse rounded bg-white/6" />
+              <div className="mt-1 h-2 w-1/3 animate-pulse rounded bg-white/4" />
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
 
   if (sessions.length === 0) return null;
 
