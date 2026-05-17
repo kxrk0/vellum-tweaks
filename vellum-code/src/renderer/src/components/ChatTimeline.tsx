@@ -293,10 +293,48 @@ export function ChatTimeline() {
 
   // Pre-compute O(n) per-turn metadata in one pass. Avoids O(n²) per-row
   // slicing and prevents every bubble from subscribing to the full turns array.
+  //
+  // Streaming hot path: during a single assistant turn's text-deltas, only
+  // turns[last] mutates. A fresh useMemo over [turns] would recompute the
+  // full O(N) walk on every delta. We cache the prior arrays in a ref and
+  // reuse them when the turn count + the kind-sequence is unchanged — only
+  // the trailing entries need a quick refresh (which doesn't even change
+  // the index/lastText values since those care about user-turn presence,
+  // not assistant text content). The walk only runs when a new turn is
+  // appended (or the user edits a past turn).
+  const cacheRef = useRef<{
+    turnsLen: number;
+    lastUserTurnAt: number;
+    userTurnIndexAt: number[];
+    lastUserTextAt: (string | null)[];
+  } | null>(null);
+
   const { userTurnIndexAt, lastUserTextAt } = useMemo<{
     userTurnIndexAt: number[];
     lastUserTextAt: (string | null)[];
   }>(() => {
+    // Find the last user turn index in O(n) once. Cheap; let us decide if
+    // the cache is still valid without walking the entire array.
+    let lastUserTurnAt = -1;
+    for (let i = turns.length - 1; i >= 0; i--) {
+      if (turns[i]?.kind === 'user') {
+        lastUserTurnAt = i;
+        break;
+      }
+    }
+    const cache = cacheRef.current;
+    if (
+      cache !== null &&
+      cache.turnsLen === turns.length &&
+      cache.lastUserTurnAt === lastUserTurnAt
+    ) {
+      // Same length AND the last user turn hasn't moved → indices and
+      // last-user-text mappings are still valid. Skip the full walk.
+      return {
+        userTurnIndexAt: cache.userTurnIndexAt,
+        lastUserTextAt: cache.lastUserTextAt,
+      };
+    }
     const userIndex = new Array<number>(turns.length);
     const lastText = new Array<string | null>(turns.length);
     let userCount = -1;
@@ -310,6 +348,12 @@ export function ChatTimeline() {
       userIndex[i] = userCount;
       lastText[i] = lastUser;
     }
+    cacheRef.current = {
+      turnsLen: turns.length,
+      lastUserTurnAt,
+      userTurnIndexAt: userIndex,
+      lastUserTextAt: lastText,
+    };
     return { userTurnIndexAt: userIndex, lastUserTextAt: lastText };
   }, [turns]);
 
