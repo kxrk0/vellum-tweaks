@@ -131,8 +131,10 @@ function useDraftPersistence(
           const slice = encoded.slice(0, DRAFT_MAX_BYTES);
           const truncated = new TextDecoder().decode(slice);
           lsSet(key, truncated);
+          truncatedRef.current = true;
         } else {
           lsSet(key, draft);
+          truncatedRef.current = false;
         }
       }
     }, 500);
