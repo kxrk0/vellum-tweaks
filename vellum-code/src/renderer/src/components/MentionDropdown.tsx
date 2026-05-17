@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { cn } from '@/lib/cn';
+import { getMentionHistory, recordMentionInsertion } from '@/lib/mention-history';
 import { Popover } from './Popover';
 
 /** Keyboard nav API surfaced to ChatInput via navRef. */
@@ -79,7 +80,31 @@ export function MentionDropdown({
   // Memoize the fuzzy filter — without this it ran on EVERY parent render
   // (and ChatInput re-renders on every keystroke), scanning every file in
   // the workspace each time. Now only re-runs when query / file list changes.
-  const fileMatches = useMemo(() => fuzzyMatchFiles(query, allFiles), [query, allFiles]);
+  //
+  // Recent-mentions boost: when there's no query (or a 1-char one), promote
+  // files the user has mentioned recently (localStorage history) to the top
+  // of the list. Typed queries bypass the boost so explicit search beats
+  // inferred recency.
+  const fileMatches = useMemo(() => {
+    const base = fuzzyMatchFiles(query, allFiles);
+    if (query.trim().length > 1) return base;
+    const history = getMentionHistory();
+    if (history.length === 0) return base;
+    const byPath = new Map(base.map((f) => [f.path, f]));
+    const recent: typeof base = [];
+    for (const p of history) {
+      const f = byPath.get(p);
+      if (f) {
+        recent.push(f);
+        byPath.delete(p);
+      }
+    }
+    if (recent.length === 0) return base;
+    return [...recent, ...base.filter((f) => byPath.has(f.path))];
+  }, [query, allFiles]);
+
+  // Track which rows came from history for the recent badge.
+  const recentPaths = useMemo(() => new Set(getMentionHistory()), [open]);
 
   // Total navigable rows: optional @codebase row + file matches.
   const totalRows = (showCodebaseRow ? 1 : 0) + fileMatches.length;
@@ -119,7 +144,7 @@ export function MentionDropdown({
           return;
         }
         const file = fileMatches[activeIndex - fileOffset];
-        if (file) onSelect(file);
+        if (file) { recordMentionInsertion(file.path); onSelect(file); }
       }
     };
   }, [open, fileMatches, fileOffset, showCodebaseRow, totalRows, activeIndex, navRef, onSelect]);
@@ -207,7 +232,7 @@ export function MentionDropdown({
                 aria-selected={rowIdx === activeIndex}
                 data-active={rowIdx === activeIndex}
                 onMouseEnter={() => setActiveIndex(rowIdx)}
-                onClick={() => onSelect(file)}
+                onClick={() => { recordMentionInsertion(file.path); onSelect(file); }}
                 className={cn(
                   'relative flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors',
                   'hover:bg-bg-elevated focus:outline-none',
@@ -224,13 +249,18 @@ export function MentionDropdown({
                     }}
                   />
                 )}
-                <span
-                  className={cn(
-                    'font-mono text-[12.5px] font-medium',
-                    rowIdx === activeIndex ? 'text-text-primary' : 'text-text-secondary'
+                <span className="flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      'font-mono text-[12.5px] font-medium',
+                      rowIdx === activeIndex ? 'text-text-primary' : 'text-text-secondary'
+                    )}
+                  >
+                    {file.name}
+                  </span>
+                  {recentPaths.has(file.path) && (!query.trim() || query.trim().length <= 1) && (
+                    <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-muted">recent</span>
                   )}
-                >
-                  {file.name}
                 </span>
                 <span className="truncate text-[11px] leading-snug text-text-tertiary">
                   {file.path}
