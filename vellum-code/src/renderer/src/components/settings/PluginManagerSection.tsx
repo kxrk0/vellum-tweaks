@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FolderOpen, Puzzle, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { confirm } from '@/components/ConfirmDialog';
 import type { InstalledPlugin, PluginPermission } from '@shared/types';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -69,8 +70,17 @@ function PluginCard({ plugin, onToggle, onUninstall }: {
   onToggle: (id: string, enabled: boolean) => void;
   onUninstall: (id: string) => void;
 }) {
-  const [confirmUninstall, setConfirmUninstall] = useState(false);
   const { manifest, enabled, loadError } = plugin;
+
+  const handleUninstallClick = async (): Promise<void> => {
+    const ok = await confirm({
+      title: `Uninstall ${manifest.name}?`,
+      body: `The plugin folder will be removed from disk. ${manifest.permissions?.length ? `It currently holds ${manifest.permissions.length} permission(s); these stop applying immediately.` : ''}`,
+      confirmLabel: 'Uninstall',
+      danger: true,
+    });
+    if (ok) onUninstall(manifest.id);
+  };
 
   return (
     <div
@@ -148,35 +158,15 @@ function PluginCard({ plugin, onToggle, onUninstall }: {
         <div className="flex-1" />
 
         {/* Uninstall */}
-        {confirmUninstall ? (
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-text-tertiary">Remove plugin?</span>
-            <button
-              type="button"
-              onClick={() => { onUninstall(manifest.id); setConfirmUninstall(false); }}
-              className="text-[11px] text-danger hover:text-danger/80"
-            >
-              Remove
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmUninstall(false)}
-              className="text-[11px] text-text-muted hover:text-text-secondary"
-            >
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmUninstall(true)}
-            className="flex items-center gap-1 text-[11px] text-text-muted transition-colors hover:text-danger"
-            aria-label={`Uninstall ${manifest.name}`}
-          >
-            <Trash2 className="h-3 w-3" />
-            Uninstall
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => void handleUninstallClick()}
+          className="flex items-center gap-1 text-[11px] text-text-muted transition-colors hover:text-danger"
+          aria-label={`Uninstall ${manifest.name}`}
+        >
+          <Trash2 className="h-3 w-3" />
+          Uninstall
+        </button>
       </div>
     </div>
   );
