@@ -610,6 +610,7 @@ interface ToolResultPreviewProps {
 
 function ToolResultPreview({ toolName, result, isError, activeTerminalId, onSendToTerminal, finalInput }: ToolResultPreviewProps) {
   const [fixSent, setFixSent] = useState(false);
+  const [retrySent, setRetrySent] = useState(false);
   const { display, fix } = useMemo(() => parseVerifyFixMarker(result), [result]);
 
   const handleFix = useCallback(() => {
@@ -617,6 +618,29 @@ function ToolResultPreview({ toolName, result, isError, activeTerminalId, onSend
     setFixSent(true);
     host.send({ type: 'send-message', text: buildFixPrompt(fix) });
   }, [fix, fixSent]);
+
+  // Generic "retry the failed tool" — sends a brief instruction back to the
+  // agent. Hidden when the tool has its own affordance (execute_command has
+  // a Rerun block, verify-fix tools have the Fix button), or when no error.
+  const showRetry =
+    isError &&
+    !fix &&
+    !retrySent &&
+    toolName !== 'execute_command' &&
+    toolName !== 'ask_followup_question' &&
+    toolName !== 'attempt_completion';
+
+  const handleRetry = useCallback(() => {
+    if (retrySent) return;
+    setRetrySent(true);
+    const truncatedErr = display.split(/\r?\n/).slice(0, 4).join('\n').slice(0, 280);
+    host.send({
+      type: 'send-message',
+      text:
+        `The previous \`${toolName}\` call failed:\n\n\`\`\`\n${truncatedErr}\n\`\`\`\n\n` +
+        `Diagnose the cause and retry (or call \`ask_followup_question\` if you need information you don't have).`,
+    });
+  }, [retrySent, toolName, display]);
 
   const useCollapse = COLLAPSIBLE_TOOLS.has(toolName);
 
@@ -675,6 +699,18 @@ function ToolResultPreview({ toolName, result, isError, activeTerminalId, onSend
             }).join(' · ')} errors
           </span>
           <span className="vlm-verify-fix-path">{fix.path}</span>
+        </button>
+      )}
+      {showRetry && (
+        <button
+          type="button"
+          onClick={handleRetry}
+          className="mt-1.5 inline-flex items-center gap-1.5 self-start rounded-md border border-border-faint bg-bg-elevated px-2 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-tertiary transition-colors hover:border-border hover:text-text-primary"
+          aria-label={`Retry the failed ${toolName} call`}
+          title={`Ask the agent to diagnose and retry the failed ${toolName} call`}
+        >
+          <RefreshCw size={11} />
+          Retry tool
         </button>
       )}
     </div>
