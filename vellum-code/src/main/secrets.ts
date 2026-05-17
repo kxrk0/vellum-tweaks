@@ -1,8 +1,17 @@
 import { safeStorage } from 'electron';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import * as crypto from 'node:crypto';
 import { app } from 'electron';
 import type { ProviderId } from '@shared/types';
+
+/**
+ * Derive a stable, opaque workspace id from its absolute path.
+ * Same algorithm as chat-store.workspaceIdFromPath — keep them in sync.
+ */
+function workspaceId(absPath: string): string {
+  return crypto.createHash('sha1').update(absPath).digest('hex').slice(0, 12);
+}
 
 const STORE_FILENAME = 'secrets.json';
 
@@ -18,8 +27,36 @@ export class SecretStore {
     this.storePath = path.join(app.getPath('userData'), STORE_FILENAME);
   }
 
-  async getApiKey(provider: ProviderId): Promise<string | null> {
+  /**
+   * Key layout in the blob:
+   *   Global:    `<providerId>`               e.g. "anthropic"
+   *   Workspace: `workspace:<wid>:<providerId>` e.g. "workspace:ab12cd34ef56:anthropic"
+   *   Generic:   `generic:<key>`
+   */
+
+  /**
+   * Returns the workspace-scoped key for `workspacePath` if present,
+   * otherwise falls back to the global key.
+   */
+  async getApiKey(provider: ProviderId, workspacePath?: string): Promise<string | null> {
     const blob = await this.readBlob();
+
+    // Workspace key takes priority when a path is supplied.
+    if (workspacePath) {
+      const wsKey = `workspace:${workspaceId(workspacePath)}:${provider}`;
+      const wsEnc = blob[wsKey];
+      if (wsEnc) {
+        if (safeStorage.isEncryptionAvailable()) {
+          try {
+            return safeStorage.decryptString(Buffer.from(wsEnc, 'base64'));
+          } catch {
+            return null;
+          }
+        }
+        return wsEnc;
+      }
+    }
+
     const enc = blob[provider];
     if (!enc) return null;
     if (safeStorage.isEncryptionAvailable()) {
@@ -34,26 +71,71 @@ export class SecretStore {
     return enc; // plaintext fallback
   }
 
-  async setApiKey(provider: ProviderId, key: string): Promise<void> {
+  /**
+   * When `workspacePath` is provided the key is stored under
+   * `workspace:<wid>:<provider>`; otherwise under `<provider>` (global).
+   */
+  async setApiKey(provider: ProviderId, key: string, workspacePath?: string): Promise<void> {
     const blob = await this.readBlob();
+    const storageKey = workspacePath
+      ? `workspace:${workspaceId(workspacePath)}:${provider}`
+      : provider;
     if (safeStorage.isEncryptionAvailable()) {
-      blob[provider] = safeStorage.encryptString(key).toString('base64');
+      blob[storageKey] = safeStorage.encryptString(key).toString('base64');
     } else {
-      blob[provider] = key;
+      blob[storageKey] = key;
     }
     await this.writeBlob(blob);
   }
 
-  async deleteApiKey(provider: ProviderId): Promise<void> {
+  /**
+   * Removes the workspace-scoped key when `workspacePath` is provided,
+   * otherwise removes the global key.
+   */
+  async deleteApiKey(provider: ProviderId, workspacePath?: string): Promise<void> {
     const blob = await this.readBlob();
-    delete blob[provider];
+    const storageKey = workspacePath
+      ? `workspace:${workspaceId(workspacePath)}:${provider}`
+      : provider;
+    delete blob[storageKey];
     await this.writeBlob(blob);
   }
 
-  async listConfiguredProviders(): Promise<ProviderId[]> {
+  /**
+   * Returns the union of globally configured providers plus any extras
+   * configured under `workspacePath`. Workspace-only providers appear once.
+   */
+  async listConfiguredProviders(workspacePath?: string): Promise<ProviderId[]> {
     const blob = await this.readBlob();
-    // Exclude generic: prefixed slots — those are not provider keys.
-    return Object.keys(blob).filter((k) => !k.startsWith('generic:')) as ProviderId[];
+    const all = Object.keys(blob);
+
+    // Global providers: top-level keys that aren't namespaced.
+    const globals = all.filter(
+      (k) => !k.startsWith('generic:') && !k.startsWith('workspace:')
+    ) as ProviderId[];
+
+    if (!workspacePath) return globals;
+
+    // Add workspace-only providers not already present globally.
+    const prefix = `workspace:${workspaceId(workspacePath)}:`;
+    const wsProviders = all
+      .filter((k) => k.startsWith(prefix))
+      .map((k) => k.slice(prefix.length) as ProviderId)
+      .filter((p) => !globals.includes(p));
+
+    return [...globals, ...wsProviders];
+  }
+
+  /**
+   * Returns the set of providers that have a workspace-scoped key for the
+   * given workspace path. Used to populate `providerKeyOverrides` metadata.
+   */
+  async listWorkspaceScopedProviders(workspacePath: string): Promise<ProviderId[]> {
+    const blob = await this.readBlob();
+    const prefix = `workspace:${workspaceId(workspacePath)}:`;
+    return Object.keys(blob)
+      .filter((k) => k.startsWith(prefix))
+      .map((k) => k.slice(prefix.length) as ProviderId);
   }
 
   async getKey(key: string): Promise<string | null> {

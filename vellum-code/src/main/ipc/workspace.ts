@@ -108,6 +108,31 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     }
   });
 
+  ipcMain.handle(
+    IPC.Workspace.SaveSettings,
+    async (_e, workspacePath: string, patch: import('@shared/types').WorkspaceSettings) => {
+      try {
+        const settingsDir = path.join(workspacePath, '.vellum');
+        const settingsFile = path.join(settingsDir, 'settings.json');
+        await fs.mkdir(settingsDir, { recursive: true });
+        // Load current on-disk state, merge patch, then write back.
+        let current: import('@shared/types').WorkspaceSettings = {};
+        try {
+          const raw = await fs.readFile(settingsFile, 'utf-8');
+          current = JSON.parse(raw) as import('@shared/types').WorkspaceSettings;
+        } catch { /* file doesn't exist yet — start fresh */ }
+        const merged = { ...current, ...patch };
+        await fs.writeFile(settingsFile, JSON.stringify(merged, null, 2), 'utf-8');
+        // Invalidate loader cache so next getSettings() reflects the write.
+        workspaceSettingsLoader.invalidate(workspacePath);
+        return merged;
+      } catch (err) {
+        logger.error('SaveSettings failed:', err);
+        throw err;
+      }
+    }
+  );
+
   // ── UI-driven FS ops ─────────────────────────────────────────────────────
 
   ipcMain.handle(IPC.WorkspaceFs.CreateFile, async (_e, relPath: string) => {

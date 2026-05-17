@@ -6,6 +6,9 @@ export type { WorkspaceSettings };
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'defaultModel',
+  'defaultProvider',
+  'defaultMode',
+  'providerKeyOverrides',
   'disallowMcp',
   'hooksDir',
   'skillsDir',

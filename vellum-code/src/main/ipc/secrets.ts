@@ -71,4 +71,56 @@ export function registerSecretsHandlers(store: SecretStore): void {
       return false;
     }
   });
+
+  // ── Workspace-scoped key variants ─────────────────────────────────────────
+
+  ipcMain.handle(
+    IPC.Secrets.GetWorkspaceKey,
+    async (_e, provider: ProviderId, workspacePath: string) => {
+      try {
+        return await store.getApiKey(provider, workspacePath);
+      } catch (err) {
+        logger.error(`GetWorkspaceKey failed for ${provider}:`, err);
+        return null;
+      }
+    }
+  );
+
+  ipcMain.handle(
+    IPC.Secrets.SetWorkspaceKey,
+    async (_e, provider: ProviderId, key: string, workspacePath: string) => {
+      try {
+        await store.setApiKey(provider, key, workspacePath);
+        return true;
+      } catch (err) {
+        logger.error(`SetWorkspaceKey failed for ${provider}:`, err);
+        return false;
+      }
+    }
+  );
+
+  ipcMain.handle(
+    IPC.Secrets.DeleteWorkspaceKey,
+    async (_e, provider: ProviderId, workspacePath: string) => {
+      try {
+        await store.deleteApiKey(provider, workspacePath);
+        return true;
+      } catch (err) {
+        logger.error(`DeleteWorkspaceKey failed for ${provider}:`, err);
+        return false;
+      }
+    }
+  );
+
+  ipcMain.handle(
+    IPC.Secrets.ListWorkspaceKeys,
+    async (_e, workspacePath: string) => {
+      try {
+        return await store.listWorkspaceScopedProviders(workspacePath);
+      } catch (err) {
+        logger.error('ListWorkspaceKeys failed:', err);
+        return [];
+      }
+    }
+  );
 }
