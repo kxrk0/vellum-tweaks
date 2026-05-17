@@ -9461,8 +9461,45 @@ select.vlm-settings-input {
 /* ── Subagent rows (Multitask) ────────────────────────────────────────────
    One collapsible row per dispatched subagent, rendered under the `new_task`
    tool card. Reuses the .vlm-tool-event-* chrome (same disclosure feel as the
-   thinking block); expanded it shows the subagent's live transcript. */
+   thinking block); expanded it shows the subagent's live transcript.
+
+   While a subagent is running, the .vlm-tool-event wrapper carries a 2px
+   left accent bar that pulses subtly so the user can sweep the timeline
+   and spot active children at a glance. Once finished, the bar collapses
+   to the surrounding border colour. */
 @keyframes vlm-subagent-spin { to { transform: rotate(360deg); } }
+@keyframes vlm-subagent-running-pulse {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 1; }
+}
+.vlm-subagent-event {
+  position: relative;
+  padding-left: 6px;
+}
+.vlm-subagent-event::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border-faint);
+}
+.vlm-subagent-event[data-status="running"]::before,
+.vlm-subagent-event[data-status="pending"]::before {
+  background: linear-gradient(180deg, #ffffff 0%, rgba(255,255,255,0.4) 100%);
+  animation: vlm-subagent-running-pulse 1.4s ease-in-out infinite;
+}
+.vlm-subagent-event[data-status="completed"]::before {
+  background: rgba(74, 222, 160, 0.6);
+}
+.vlm-subagent-event[data-status="error"]::before {
+  background: rgba(238, 0, 0, 0.55);
+}
+.vlm-subagent-event[data-status="aborted"]::before {
+  background: rgba(255, 255, 255, 0.18);
+}
 .vlm-subagent-event-type {
   font-family: var(--font-mono);
   font-size: 8.5px;

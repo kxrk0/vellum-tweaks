@@ -189,7 +189,10 @@ export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactE
   })();
 
   return (
-    <div className="vlm-tool-event vlm-subagent-event vlm-rise group">
+    <div
+      className="vlm-tool-event vlm-subagent-event vlm-rise group"
+      data-status={subagent.status}
+    >
       <button
         type="button"
         className="vlm-tool-event-header"
