@@ -518,21 +518,25 @@ function ConversationStatusBarInner() {
     host.send({ type: 'abort' });
   }, []);
 
+  // Pre-compute the displayState so useElapsedSeconds runs in the same
+  // position every render. Hooks MUST execute before any early return —
+  // a conditional render path that skipped useElapsedSeconds was the
+  // "Rendered fewer hooks than expected" bug.
   const visible = barState !== 'idle' || showDone;
-  if (!visible) return null;
-
   const displayState = showDone && barState === 'idle' ? 'done' : barState;
-  const label = stateLabel(displayState);
-  const isPulsing =
-    displayState === 'thinking' ||
-    displayState === 'writing' ||
-    (typeof displayState === 'object' && displayState.kind === 'calling');
-
   const callingStartedAt =
     typeof displayState === 'object' && displayState.kind === 'calling'
       ? displayState.startedAt
       : undefined;
   const elapsed = useElapsedSeconds(callingStartedAt);
+
+  if (!visible) return null;
+
+  const label = stateLabel(displayState);
+  const isPulsing =
+    displayState === 'thinking' ||
+    displayState === 'writing' ||
+    (typeof displayState === 'object' && displayState.kind === 'calling');
 
   return (
     <div
