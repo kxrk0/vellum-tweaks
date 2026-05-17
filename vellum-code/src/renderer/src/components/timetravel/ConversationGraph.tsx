@@ -9,7 +9,7 @@
  * Typography: Geist Mono for structural labels, Geist for body content.
  */
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, GitBranch, MessageSquare, Clock, ArrowUpRight } from 'lucide-react';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useLayout } from '@/stores/layout';
@@ -23,27 +23,28 @@ interface ConversationGraphProps {
 
 export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const sessions = useChatSessions((s) => s.sessions);
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
 
-  // Close on Escape.
+  // Sort sessions newest-first. Memoize so the keyboard nav effect can
+  // depend on a stable identity.
+  const sorted = useMemo(
+    () => [...sessions].sort((a, b) => b.updated - a.updated),
+    [sessions],
+  );
+
+  // Keyboard navigation — arrow keys / j / k move the highlight; Enter
+  // switches to the highlighted session; Esc closes. Highlight seeds to
+  // the active session when the overlay opens so the first ArrowDown jumps
+  // to the next row rather than the top.
+  const [highlightIdx, setHighlightIdx] = useState(0);
   useEffect(() => {
     if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
-  // Close on backdrop click.
-  const handleBackdrop = useCallback(
-    (e: React.MouseEvent) => {
-      if (e.target === overlayRef.current) onClose();
-    },
-    [onClose]
-  );
+    const idx = sorted.findIndex((s) => s.id === activeChatId);
+    setHighlightIdx(idx >= 0 ? idx : 0);
+  }, [open, activeChatId, sorted]);
 
   const handleSwitchTo = useCallback(
     async (session: ChatSession) => {
@@ -58,10 +59,53 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
     [activeChatId, setActiveChatId, onClose]
   );
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (sorted.length === 0) return;
+      if (e.key === 'ArrowDown' || e.key === 'j') {
+        e.preventDefault();
+        setHighlightIdx((i) => (i + 1) % sorted.length);
+        return;
+      }
+      if (e.key === 'ArrowUp' || e.key === 'k') {
+        e.preventDefault();
+        setHighlightIdx((i) => (i - 1 + sorted.length) % sorted.length);
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const sess = sorted[highlightIdx];
+        if (sess) void handleSwitchTo(sess);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose, sorted, highlightIdx, handleSwitchTo]);
 
-  // Sort sessions newest-first.
-  const sorted = [...sessions].sort((a, b) => b.updated - a.updated);
+  // Scroll the highlighted row into view as the user navigates.
+  useEffect(() => {
+    if (!open) return;
+    const list = listRef.current;
+    if (!list) return;
+    const row = list.querySelector<HTMLElement>('[data-graph-active="true"]');
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [highlightIdx, open]);
+
+  // Close on backdrop click.
+  const handleBackdrop = useCallback(
+    (e: React.MouseEvent) => {
+      if (e.target === overlayRef.current) onClose();
+    },
+    [onClose]
+  );
+
+  if (!open) return null;
 
   return (
     <div
@@ -101,7 +145,7 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
         </div>
 
         {/* Timeline */}
-        <div className="vlm-tt-timeline">
+        <div ref={listRef} className="vlm-tt-timeline">
           {sorted.length === 0 ? (
             <div className="vlm-tt-empty">
               <MessageSquare className="h-5 w-5 text-text-muted" />
@@ -113,9 +157,11 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
                 key={session.id}
                 session={session}
                 isActive={session.id === activeChatId}
+                isHighlighted={index === highlightIdx}
                 isFirst={index === 0}
                 isLast={index === sorted.length - 1}
                 onSwitch={handleSwitchTo}
+                onHover={() => setHighlightIdx(index)}
               />
             ))
           )}
@@ -128,20 +174,29 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
 function SessionNode({
   session,
   isActive,
+  isHighlighted,
   isFirst,
   isLast,
-  onSwitch
+  onSwitch,
+  onHover,
 }: {
   session: ChatSession;
   isActive: boolean;
+  isHighlighted?: boolean;
   isFirst: boolean;
   isLast: boolean;
   onSwitch: (s: ChatSession) => void;
+  onHover?: () => void;
 }) {
   const relativeTime = formatRelativeTime(session.updated);
 
   return (
-    <div className={cn('vlm-tt-node-wrapper', isLast && 'is-last')}>
+    <div
+      data-graph-active={isHighlighted ? 'true' : undefined}
+      onMouseEnter={onHover}
+      className={cn('vlm-tt-node-wrapper', isLast && 'is-last', isHighlighted && 'is-highlighted')}
+      style={isHighlighted ? { background: 'rgba(255,255,255,0.025)' } : undefined}
+    >
       {/* Vertical rail */}
       <div className="vlm-tt-rail">
         <div className={cn('vlm-tt-graph-node-dot', isActive && 'is-active', isFirst && 'is-first')} />
