@@ -43,6 +43,7 @@ import { HooksFiredListener } from './components/listeners/HooksFiredListener';
 import { SpendBlockedModal } from './components/SpendBlockedModal';
 import { SlashHelpOverlay } from './components/SlashHelpOverlay';
 import { ToastOverlay } from './components/ToastOverlay';
+import { ConfirmHost } from './components/ConfirmDialog';
 
 /**
  * Top-level app shell — Hub-only (GUI-first agent surface).
@@ -489,6 +490,7 @@ export function App() {
       <ErrorBoundary fallback={() => null}><SpendBlockedModal /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><SlashHelpOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><ToastOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><ConfirmHost /></ErrorBoundary>
     </>
   );
 
