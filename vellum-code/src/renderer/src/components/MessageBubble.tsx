@@ -300,7 +300,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
   }, [exactSnapshot]);
 
   return (
-    <div className="vlm-user-message-wrapper flex justify-end animate-rise">
+    <div className="vlm-user-message-wrapper flex justify-end vlm-rise">
       <div className="vlm-surface-card vlm-user-message-bubble max-w-[85%] px-2.5 py-1.5 text-[12.5px] leading-[1.55] text-text-primary">
         {/* Hover action row */}
         <div className="vlm-user-message-actions" aria-hidden="true">
@@ -524,7 +524,7 @@ function AssistantMessageInner({
 
   return (
     <div
-      className={cn('group flex flex-col gap-3 animate-rise relative')}
+      className={cn('group flex flex-col gap-3 vlm-rise relative')}
       style={
         starred
           ? {
