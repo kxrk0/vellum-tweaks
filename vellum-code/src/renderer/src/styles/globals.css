@@ -224,7 +224,7 @@ body {
   filter: brightness(1.05);
 }
 .vlm-cta:active {
-  transform: translateY(1px);
+  transform: translateY(1px) scale(0.98);
 }
 .vlm-cta:disabled {
   opacity: 0.5;
@@ -9103,12 +9103,20 @@ select.vlm-settings-input {
   background: var(--vlm-soft-bg);
   border: 1px solid var(--vlm-soft-border);
   border-radius: 10px;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 80ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .vlm-soft-pill:hover {
   background: var(--vlm-soft-bg-hover);
   border-color: var(--vlm-soft-border-hover);
+}
+
+.vlm-soft-pill:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .vlm-soft-pill[aria-expanded="true"],
@@ -9121,11 +9129,18 @@ select.vlm-settings-input {
   background: transparent;
   border: 0;
   border-radius: 9px;
-  transition: background 140ms ease, color 140ms ease;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    transform 80ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .vlm-soft-icon-btn:hover {
   background: var(--vlm-soft-bg-hover);
+}
+
+.vlm-soft-icon-btn:active:not(:disabled) {
+  transform: scale(0.93);
 }
 
 /* Popover/dropdown surface — glassy charcoal, used by Mode/Model/Permission
