@@ -1,0 +1,35 @@
+# === Dependencies ======================================================
+node_modules/
+
+# === Build output / artifacts ==========================================
+out/
+dist/
+build/
+release/
+.next/
+*.tsbuildinfo
+build-log.txt
+
+# === Local environment / secrets =======================================
+.env
+.env.local
+.env.*.local
+
+# === Editor / OS =======================================================
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+
+# === Logs ==============================================================
+*.log
+logs/
+
+# === Agent / scratch ===================================================
+# Local Claude Code worktree and session state — not portable.
+.claude/
+# Ephemeral prompt files used during local agent runs.
+claude_code_prompt.md
+.superpowers/

@@ -1,0 +1,92 @@
+name: vellum-code CI
+
+# Path-filtered — only runs when files inside vellum-code/ (or this workflow)
+# change, so unrelated work on vellum-tweaks at the repo root doesn't burn
+# CI minutes on the Electron / AI app build.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'vellum-code/**'
+      - '.github/workflows/vellum-code-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'vellum-code/**'
+      - '.github/workflows/vellum-code-ci.yml'
+
+concurrency:
+  group: vellum-code-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # All script steps run from the vellum-code/ subdir — that's where the
+    # package.json + tsconfigs + vitest configs live.
+    working-directory: vellum-code
+
+jobs:
+  verify:
+    name: typecheck + lint + tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Node 20 matches Electron 33's embedded Node ABI on the build job
+          # side. The pretest/posttest dance in package.json swaps the
+          # better-sqlite3 binary between Node and Electron ABIs as needed.
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: vellum-code/package-lock.json
+
+      # `npm ci` runs `postinstall: electron-builder install-app-deps`
+      # which rebuilds native modules (better-sqlite3, node-pty) against
+      # Electron's ABI. `pretest` in the test step then switches sqlite to
+      # Node ABI so vitest can load it; `posttest` switches back.
+      - run: npm ci
+
+      - name: Typecheck (main + preload + shared)
+        run: npx tsc --noEmit -p tsconfig.node.json
+
+      - name: Typecheck (renderer)
+        run: npx tsc --noEmit -p tsconfig.web.json
+
+      - run: npm run lint
+
+      - name: Tests — main + shared (node env, with ABI switch)
+        run: npm test
+
+      - name: Tests — renderer (jsdom env)
+        run: npm run test:web
+
+  build:
+    name: build (no packaging) — ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    needs: [verify]
+    strategy:
+      # Don't kill the other OS as soon as one fails — Windows / Linux native
+      # module issues are independent and useful to surface in parallel.
+      fail-fast: false
+      matrix:
+        # Windows is the primary distribution target (NSIS installer); Linux
+        # is the cheapest sanity check that the bundle is portable. macOS
+        # left off here to keep CI billing reasonable — add when needed.
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: vellum-code/package-lock.json
+
+      - run: npm ci
+
+      # `electron-vite build` writes to vellum-code/out/. We skip the
+      # platform-specific installer step (`build:win` / `build:mac`) here —
+      # that runs only at release time. This catches plain compile errors
+      # across main, preload, and renderer bundles.
+      - run: npm run build
