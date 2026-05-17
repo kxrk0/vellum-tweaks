@@ -583,14 +583,29 @@ body {
   margin: 1.4em 0;
 }
 
-/* Tables — minimal grid; row hover for readability on dense data. */
+/* Tables — minimal grid; row hover for readability on dense data.
+   `display:block` + `overflow-x:auto` lets wide tables (many columns,
+   long URLs in a cell) scroll horizontally without exploding the chat
+   bubble width. `width:max-content; max-width:100%` keeps narrow tables
+   intrinsically sized rather than stretched. Modern browsers preserve
+   the table-row / table-cell inner display so headers still align. */
 .prose-vellum table {
-  width: 100%;
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
   font-size: 12.5px;
   border: 1px solid var(--border-faint);
   border-radius: 6px;
-  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) transparent;
+}
+.prose-vellum table::-webkit-scrollbar { height: 6px; }
+.prose-vellum table::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 3px;
 }
 .prose-vellum thead {
   background: var(--bg-elevated);
@@ -601,6 +616,7 @@ body {
   border-bottom: 1px solid var(--border-faint);
   text-align: left;
   vertical-align: top;
+  white-space: nowrap;
 }
 .prose-vellum th {
   font-weight: 600;
