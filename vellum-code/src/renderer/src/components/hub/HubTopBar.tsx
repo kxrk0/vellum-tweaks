@@ -12,12 +12,17 @@
 
 import { WindowControls } from '../WindowControls';
 import { DNAChip } from '../DNAChip';
+import { IndexProgressChip } from '../IndexProgressChip';
 import { HubTokenChip } from './HubTokenChip';
 import { HubSpendChip } from './HubSpendChip';
 import { ProviderHealthDot } from './ProviderHealthDot';
 
 function openSettingsToDNA(): void {
   window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'dna' } }));
+}
+
+function openSettingsToIndex(): void {
+  window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'index' } }));
 }
 
 export function HubTopBar() {
@@ -30,6 +35,7 @@ export function HubTopBar() {
         <ProviderHealthDot />
         <HubSpendChip />
         <HubTokenChip />
+        <IndexProgressChip onOpenSettings={openSettingsToIndex} />
         <DNAChip onOpen={openSettingsToDNA} />
         <span className="mx-0.5 h-3.5 w-px bg-[var(--border-faint)]" aria-hidden />
         <WindowControls />
