@@ -3783,6 +3783,45 @@ const skillsCommand: SlashCommand = {
   }
 };
 
+/* /clean-archived — delete chat sessions that have been archived for more
+ * than `days` days (default 30). Useful for purging accumulated context
+ * dumps after a sprint. Defaults to the renderer-known session list, so
+ * it operates on whatever the user can see in the Archived sidebar group. */
+const cleanArchivedCommand: SlashCommand = {
+  id: 'clean-archived',
+  label: '/clean-archived',
+  description: 'Delete chats archived more than N days ago (default 30)',
+  args: [{ name: 'days', description: 'Age threshold in days (default 30)' }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const days = Math.max(1, parseInt(rawArgs.trim(), 10) || 30);
+    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+    const all = useChatSessions.getState().sessions;
+    const stale = all.filter((s) => s.archived && s.updated < cutoff);
+    if (stale.length === 0) {
+      toast('info', `No archived chats older than ${days}d.`);
+      return;
+    }
+    const { confirm: confirmDialog } = await import('@/components/ConfirmDialog');
+    const ok = await confirmDialog({
+      title: `Delete ${stale.length} archived chat${stale.length === 1 ? '' : 's'}?`,
+      body: `Chats archived more than ${days} days ago will be wiped from local storage. This cannot be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    clearDraft();
+    let deleted = 0;
+    for (const sess of stale) {
+      try {
+        await window.api.chatSessions.delete(sess.id);
+        deleted++;
+      } catch { /* skip individual failures */ }
+    }
+    toast('success', `Deleted ${deleted} archived chat${deleted === 1 ? '' : 's'}.`);
+  }
+};
+
 export const slashCommands: SlashCommand[] = [
   compactCommand,
   clearCommand,
@@ -3790,6 +3829,7 @@ export const slashCommands: SlashCommand[] = [
   exportMarkdownCommand,
   shareCommand,
   mdQuickCopyCommand,
+  cleanArchivedCommand,
   copyLinkCommand,
   copyIdCommand,
   commitCommand,
