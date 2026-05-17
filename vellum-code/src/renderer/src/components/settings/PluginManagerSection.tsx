@@ -189,6 +189,7 @@ export function PluginManagerSection() {
   const [pluginsDir, setPluginsDir] = useState<string>('');
   const [installing, setInstalling] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
+  const [urlInput, setUrlInput] = useState('');
 
   useEffect(() => {
     const api = window.api;
@@ -253,6 +254,37 @@ export function PluginManagerSection() {
     input.click();
   };
 
+  const handleInstallFromUrl = async (): Promise<void> => {
+    const url = urlInput.trim();
+    if (!url) return;
+    if (!/^https:\/\//i.test(url)) {
+      setInstallError('URL must use HTTPS.');
+      return;
+    }
+    setInstallError(null);
+    setInstalling(true);
+    try {
+      // Renderer-side fetch — works for hosts the CSP / egress gate allow.
+      // Plugin .zip files are typically hosted on GitHub / vellum.dev /
+      // a self-hosted server the user has whitelisted.
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+      const zipData = await res.arrayBuffer();
+      if (zipData.byteLength < 64) {
+        throw new Error('Downloaded file is too small to be a valid plugin.');
+      }
+      const result = await window.api.plugins.install({ zipData });
+      if (!result.ok) {
+        throw new Error(result.error ?? 'Install failed');
+      }
+      setUrlInput('');
+    } catch (err) {
+      setInstallError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstalling(false);
+    }
+  };
+
   return (
     <div className="h-full overflow-y-auto">
       <div className="w-full max-w-[640px]">
@@ -285,6 +317,27 @@ export function PluginManagerSection() {
             className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40"
           >
             {installing ? 'Installing…' : 'Install from folder…'}
+          </button>
+        </div>
+
+        {/* Install from URL */}
+        <div className="mb-5 flex items-center gap-2">
+          <input
+            type="url"
+            value={urlInput}
+            onChange={(e) => setUrlInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void handleInstallFromUrl(); }}
+            placeholder="https://example.com/my-plugin.zip"
+            disabled={installing}
+            className="vlm-focus-ring h-7 flex-1 rounded-md border border-border-faint bg-bg-elevated px-3 font-mono text-[11.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-default disabled:opacity-40"
+          />
+          <button
+            type="button"
+            onClick={() => void handleInstallFromUrl()}
+            disabled={installing || !urlInput.trim()}
+            className="vlm-focus-ring vlm-press inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40"
+          >
+            {installing ? 'Installing…' : 'Install from URL'}
           </button>
         </div>
 
