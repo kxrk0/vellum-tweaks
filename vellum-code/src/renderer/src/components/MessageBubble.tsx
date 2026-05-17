@@ -82,6 +82,16 @@ const ANSWER_MARKDOWN = {
         className="vlm-md-link"
         target="_blank"
         rel="noreferrer"
+        onClick={(e: React.MouseEvent) => {
+          // Electron renderer's webPreferences.webSecurity blocks direct
+          // window-opens for cross-origin URLs. Route through main's shell.
+          if (!href) return;
+          // Allow chat:// / vellum:// deep links to use default routing.
+          if (href.startsWith('http://') || href.startsWith('https://')) {
+            e.preventDefault();
+            host.send({ type: 'open-external', url: href });
+          }
+        }}
       >
         {children}
       </a>
@@ -150,7 +160,13 @@ const THINKING_MARKDOWN = {
         className="text-text-secondary underline decoration-text-muted underline-offset-2 hover:decoration-text-secondary"
         onClick={(e: React.MouseEvent) => {
           e.preventDefault();
-          if (href) window.open(href, '_blank', 'noopener,noreferrer');
+          if (!href) return;
+          // Same routing as ANSWER_MARKDOWN — main's shell.openExternal
+          // is the only path that actually launches the user's default
+          // browser from inside Electron's renderer process.
+          if (href.startsWith('http://') || href.startsWith('https://')) {
+            host.send({ type: 'open-external', url: href });
+          }
         }}
       >
         {children}
