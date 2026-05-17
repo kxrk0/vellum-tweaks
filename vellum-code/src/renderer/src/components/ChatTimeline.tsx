@@ -316,8 +316,17 @@ export function ChatTimeline() {
   const virtualizer = useVirtualizer({
     count: turns.length,
     getScrollElement: () => scrollRef.current,
-    // Initial estimate — virtualizer overrides with measured height quickly.
-    estimateSize: () => 120,
+    // Per-turn estimate is tighter than a single fixed number:
+    //   user turn  → 60px (one or two lines, no tool cards / thinking)
+    //   assistant  → 200px (text + likely 1-2 tool cards / thinking block)
+    // measureElement still corrects to actual height immediately, but a
+    // closer first estimate reduces the post-mount layout jump and shrinks
+    // the false-positive surface for the stickyRef gesture detector.
+    estimateSize: (index) => {
+      const turn = turns[index];
+      if (!turn) return 120;
+      return turn.kind === 'user' ? 60 : 200;
+    },
     // measureElement is the dynamic-height idiomatic pattern: each item's
     // wrapper div carries ref={virtualizer.measureElement}; a ResizeObserver
     // in the virtualizer fires whenever content changes (streaming growth).
@@ -325,7 +334,11 @@ export function ChatTimeline() {
       typeof window !== 'undefined'
         ? (el) => el.getBoundingClientRect().height
         : undefined,
-    overscan: 4,
+    // 8 overscan — covers a typical scroll-wheel gesture (~2 turns) plus a
+    // safety margin so newly-streamed assistant turns don't pop in below the
+    // viewport during fast scroll. 4 was the prior value and routinely flashed
+    // empty space on big monitors.
+    overscan: 8,
   });
 
   // Track scroll position to decide whether to keep auto-scrolling. The hard
