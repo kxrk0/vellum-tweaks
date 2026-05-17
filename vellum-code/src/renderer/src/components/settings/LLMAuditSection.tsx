@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { Download, FileJson, Trash2, ChevronDown, ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, FileJson, Search, Trash2, ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { AuditLLMRequest } from '@shared/types';
+
+const PAGE_SIZE = 100;
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -118,6 +120,8 @@ export function LLMAuditSection() {
   const [loading, setLoading] = useState(true);
   const [providerFilter, setProviderFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [modelQuery, setModelQuery] = useState('');
+  const [page, setPage] = useState(1);
   const unsubRef = useRef<(() => void) | null>(null);
 
   const load = async () => {
@@ -170,11 +174,27 @@ export function LLMAuditSection() {
   const providers = ['all', ...Array.from(new Set(records.map((r) => r.provider)))];
 
   // Filtered view.
-  const visible = records.filter((r) => {
-    if (providerFilter !== 'all' && r.provider !== providerFilter) return false;
-    if (statusFilter !== 'all' && r.status !== statusFilter) return false;
-    return true;
-  });
+  const filtered = useMemo(() => {
+    const q = modelQuery.trim().toLowerCase();
+    return records.filter((r) => {
+      if (providerFilter !== 'all' && r.provider !== providerFilter) return false;
+      if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+      if (q) {
+        const hay = `${r.model} ${r.chatId ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [records, providerFilter, statusFilter, modelQuery]);
+
+  // Visible page slice.
+  const visible = useMemo(() => filtered.slice(0, page * PAGE_SIZE), [filtered, page]);
+  const hasMore = filtered.length > visible.length;
+
+  // Reset page whenever filters change so the user lands on top results.
+  useEffect(() => {
+    setPage(1);
+  }, [providerFilter, statusFilter, modelQuery]);
 
   const handleClear = async () => {
     await window.api.llmAudit.clear();
@@ -231,6 +251,23 @@ export function LLMAuditSection() {
               </span>
             </div>
           ))}
+        </div>
+
+        {/* Search row */}
+        <div className="mb-2 flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+            <input
+              type="search"
+              value={modelQuery}
+              onChange={(e) => setModelQuery(e.target.value)}
+              placeholder="Filter by model id or chat id…"
+              className="h-7 w-full rounded-md border border-border-faint bg-bg-elevated pl-8 pr-3 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+            />
+          </div>
+          <span className="font-mono text-[10.5px] text-text-muted tabular-nums">
+            {filtered.length} / {records.length}
+          </span>
         </div>
 
         {/* Toolbar */}
@@ -330,6 +367,21 @@ export function LLMAuditSection() {
               ))}
             </tbody>
           </table>
+        )}
+
+        {hasMore && (
+          <div className="mt-3 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setPage((p) => p + 1)}
+              className="rounded-md border border-border-faint px-3 py-1.5 font-mono text-[11px] text-text-tertiary transition-colors hover:border-border hover:text-text-primary"
+            >
+              Load {Math.min(PAGE_SIZE, filtered.length - visible.length)} more
+              <span className="ml-1 text-text-muted">
+                ({visible.length} / {filtered.length})
+              </span>
+            </button>
+          </div>
         )}
       </div>
     </div>
