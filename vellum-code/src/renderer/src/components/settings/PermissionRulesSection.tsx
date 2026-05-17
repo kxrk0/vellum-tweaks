@@ -1,7 +1,56 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Trash2, Pencil, X, Check } from 'lucide-react';
+import { Plus, Trash2, Pencil, Shield, X, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { toast } from '@/lib/toast';
 import type { PermissionRule, PermissionRuleSet } from '@shared/types';
+
+/**
+ * Curated safety presets — one-click "deny the obviously dangerous" rules.
+ * Each preset bundles 1+ patterns the user almost never wants the agent
+ * to run unsupervised. Applied as DENY rules in the current scope (global
+ * or workspace) and de-duplicated against existing patterns.
+ */
+const SAFETY_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  description: string;
+  patterns: string[];
+}> = [
+  {
+    id: 'destructive-shell',
+    label: 'Block destructive shell commands',
+    description: 'Deny rm -rf, dd, mkfs, format, shutdown — anything that nukes data or the host.',
+    patterns: [
+      'Bash(rm:-rf*)',
+      'Bash(rm:--recursive --force*)',
+      'Bash(dd:*)',
+      'Bash(mkfs*)',
+      'Bash(format:*)',
+      'Bash(shutdown:*)',
+      'Bash(reboot:*)',
+    ],
+  },
+  {
+    id: 'force-push',
+    label: 'Block force-push to remote',
+    description: 'Deny git push --force and git push -f. Recover-from is harder than ask-first.',
+    patterns: [
+      'Bash(git:push --force*)',
+      'Bash(git:push -f*)',
+    ],
+  },
+  {
+    id: 'env-secrets',
+    label: 'Block reads/writes of .env files',
+    description: 'Deny Edit and Read for .env, .env.local, .env.production — keep secrets out of the model context.',
+    patterns: [
+      'Edit(.env)',
+      'Edit(.env.*)',
+      'Read(.env)',
+      'Read(.env.*)',
+    ],
+  },
+];
 
 /* ── helpers ─────────────────────────────────────────────────── */
 
@@ -320,6 +369,72 @@ export function PermissionRulesSection() {
             onSave={saveWorkspace}
           />
         )}
+
+        {/* Safety presets — one-click bundles for common deny lists. */}
+        <div className="mt-8">
+          <div className="mb-3 flex items-baseline gap-3">
+            <h3 className="vlm-mono-caps !text-text-tertiary">Safety Presets</h3>
+            <div className="h-px flex-1 bg-border-faint" />
+          </div>
+          <p className="mb-3 text-[12px] leading-relaxed text-text-tertiary">
+            Apply curated deny lists to the {activeTab} scope. Existing matching rules
+            are kept — only new patterns are appended.
+          </p>
+          <div className="flex flex-col gap-2">
+            {SAFETY_PRESETS.map((preset) => {
+              const current = activeTab === 'global' ? ruleSet.global : ruleSet.workspace;
+              const existingPatterns = new Set(current.map((r) => r.pattern));
+              const newCount = preset.patterns.filter((p) => !existingPatterns.has(p)).length;
+              const allApplied = newCount === 0;
+              const applyPreset = async (): Promise<void> => {
+                if (activeTab === 'workspace' && !workspaceRoot) {
+                  toast.error('Open a workspace first.');
+                  return;
+                }
+                const base = current.map(({ pattern, effect }) => ({ pattern, effect }));
+                const additions = preset.patterns
+                  .filter((p) => !existingPatterns.has(p))
+                  .map((p) => ({ pattern: p, effect: 'deny' as const }));
+                const next = [...base, ...additions];
+                if (activeTab === 'global') await saveGlobal(next);
+                else await saveWorkspace(next);
+                toast.success(`Added ${additions.length} deny rule${additions.length === 1 ? '' : 's'}.`);
+              };
+              return (
+                <div
+                  key={preset.id}
+                  className="flex items-start gap-3 rounded-md border border-border-faint bg-bg-elevated px-3 py-2.5"
+                >
+                  <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-text-tertiary" />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-display text-[12.5px] font-medium text-text-primary">
+                      {preset.label}
+                    </div>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-text-tertiary">
+                      {preset.description}
+                    </p>
+                    <code className="mt-1 block truncate font-mono text-[10.5px] text-text-muted">
+                      {preset.patterns.join('  ')}
+                    </code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void applyPreset()}
+                    disabled={allApplied}
+                    className={cn(
+                      'shrink-0 rounded-md border px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] transition-colors',
+                      allApplied
+                        ? 'border-border-faint text-text-muted'
+                        : 'border-border-faint text-text-tertiary hover:border-border hover:text-text-primary'
+                    )}
+                  >
+                    {allApplied ? 'Applied' : `Apply +${newCount}`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );
