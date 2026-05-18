@@ -74,6 +74,7 @@ const compactCommand: SlashCommand = {
 };
 
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
+import { openSession } from '@/components/hub/ProjectsSection';
 
 const clearCommand: SlashCommand = {
   id: 'clear',
@@ -1645,8 +1646,13 @@ const cloneChatCommand: SlashCommand = {
       toast('error', 'Fork returned no new chat id.');
       return;
     }
+    // openSession() does chatSessions.switch + setActiveChatId + loadTurns +
+    // the per-session draft swap — without it the sidebar lit up the new
+    // forked chat but the visible timeline kept showing the parent.
     try {
-      await window.api.chatSessions.switch(newId);
+      const setActive = useChatSessions.getState().setActiveChatId;
+      const loadTurns = useChat.getState().loadTurns;
+      await openSession(newId, loadTurns, setActive);
     } catch {
       /* still report success — the chat was created */
     }
@@ -2920,7 +2926,12 @@ const jumpCommand: SlashCommand = {
       return;
     }
     try {
-      await window.api.chatSessions.switch(target.id);
+      // Use openSession so the renderer reloads turns from the picked
+      // chat. The bare chatSessions.switch path left the sidebar pointed
+      // at the previous chat and the timeline frozen on its turns.
+      const setActive = useChatSessions.getState().setActiveChatId;
+      const loadTurns = useChat.getState().loadTurns;
+      await openSession(target.id, loadTurns, setActive);
     } catch (err) {
       toast('error', err instanceof Error ? err.message : String(err));
       return;
