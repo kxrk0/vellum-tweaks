@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { Redactor } from './redactor';
+
+const r = new Redactor();
+
+function redact(text: string, opts: Parameters<Redactor['redact']>[1] = { enableSecrets: true }) {
+  return r.redact(text, opts);
+}
+
+describe('Redactor — secret patterns', () => {
+  it('redacts classic OpenAI sk- keys', () => {
+    const out = redact('Use sk-abc123def456ghi789jkl012mno345pq67rsT for the request.');
+    expect(out.text).toContain('[REDACTED:api-key]');
+    expect(out.text).not.toContain('sk-abc123');
+    expect(out.matches[0]?.kind).toBe('api-key');
+  });
+
+  it('redacts Anthropic sk-ant- keys', () => {
+    // sk-ant- regex requires [a-zA-Z0-9-]{20,} — no underscores allowed.
+    const out = redact('export ANTHROPIC_API_KEY=sk-ant-api03-abcdefghijklmnopqrstuvwxyz');
+    expect(out.text).toContain('[REDACTED:api-key]');
+  });
+
+  it('redacts new OpenAI sk-proj- project keys', () => {
+    const out = redact('OPENAI_API_KEY=sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_abc');
+    expect(out.text).toContain('[REDACTED:api-key]');
+  });
+
+  it('redacts AWS access keys', () => {
+    const out = redact('Access AKIAIOSFODNN7EXAMPLE secret');
+    expect(out.text).toContain('[REDACTED:aws-key]');
+    expect(out.text).not.toContain('AKIAIOSFODNN7EXAMPLE');
+  });
+
+  it('redacts the full GitHub token family', () => {
+    const inputs = [
+      'ghp_abc123def456ghi789jkl012mno345pqr',
+      'gho_oauth_token_with_more_than_twenty_chars',
+      'ghu_user_to_server_token_for_apps_xxxx',
+      'ghs_server_to_server_token_apps_xxxxxx',
+      'ghr_refresh_token_for_apps_lots_of_chars',
+      'github_pat_11ABCDEFG0123456789_abcdefghijklmn',
+      'glpat-aBcDefGhIjKlMnOpQr0123',
+    ];
+    for (const tok of inputs) {
+      const out = redact(`Token: ${tok}`);
+      expect(out.text, `failed for ${tok}`).toContain('[REDACTED:token]');
+      expect(out.text, `failed for ${tok}`).not.toContain(tok);
+    }
+  });
+
+  it('redacts Slack tokens (bot/user/admin/legacy)', () => {
+    const inputs = [
+      'xoxb-1234567890-12345-AbCdEfGhIjKlMnOpQrStUvWx',
+      'xoxp-1234567890-1234567890-1234567890-abcdef',
+      'xoxa-2-aBcDefGhIjKlMnOpQr0123',
+      'xoxr-1234567890-abcdef',
+      'xoxs-1234567890-abcdef',
+    ];
+    for (const tok of inputs) {
+      const out = redact(tok);
+      expect(out.text, `failed for ${tok}`).toContain('[REDACTED:token]');
+    }
+  });
+
+  it('redacts Google API keys', () => {
+    // Exactly 35 chars after `AIza`, terminated by end-of-string (\b boundary).
+    const out = redact('Maps key: AIzaSyAbCdEfGhIjKlMnOpQrStUvWxYz_-01234');
+    expect(out.text).toContain('[REDACTED:api-key]');
+  });
+
+  it('redacts npm tokens', () => {
+    // 36 chars after `npm_`.
+    const out = redact('Publish with npm_ABCDEFghijklMNOPQRstuvwxYZ0123456789');
+    expect(out.text).toContain('[REDACTED:token]');
+  });
+
+  it('redacts Stripe keys (sk/pk/rk × test/live)', () => {
+    const inputs = [
+      'sk_live_4eC39HqLyjWDarjtT1zdp7dc',
+      'sk_test_4eC39HqLyjWDarjtT1zdp7dc',
+      'pk_live_TYooMQauvdEDq54NiTphI7jx',
+      'pk_test_TYooMQauvdEDq54NiTphI7jx',
+      'rk_live_AbcDefGhiJklMnoPqrStuVwxYz',
+    ];
+    for (const k of inputs) {
+      const out = redact(k);
+      expect(out.text, `failed for ${k}`).toContain('[REDACTED:api-key]');
+    }
+  });
+
+  it('redacts PEM private keys spanning multiple lines', () => {
+    const pem = [
+      '-----BEGIN RSA PRIVATE KEY-----',
+      'MIIEpAIBAAKCAQEA0Z3VS5JJcds3xfn/ygWyF...',
+      '-----END RSA PRIVATE KEY-----',
+    ].join('\n');
+    const out = redact(`Here is the key:\n${pem}\nDone.`);
+    expect(out.text).toContain('[REDACTED:private-key]');
+    expect(out.text).not.toContain('MIIEpAIBAAKCAQEA');
+  });
+
+  it('does NOT touch ordinary text that looks vaguely like a token', () => {
+    // `sk-` followed by < 32 chars is too short for the classic OpenAI pattern.
+    const out = redact('Talk to me about sk-only-21-chars-here for a minute.');
+    expect(out.text).toBe('Talk to me about sk-only-21-chars-here for a minute.');
+    expect(out.matches).toEqual([]);
+  });
+
+  it('records start/end offsets that align with the original text', () => {
+    const txt = 'Header AKIAIOSFODNN7EXAMPLE trailer';
+    const out = redact(txt);
+    const match = out.matches.find((m) => m.kind === 'aws');
+    expect(match).toBeDefined();
+    expect(txt.slice(match!.start, match!.end)).toBe('AKIAIOSFODNN7EXAMPLE');
+  });
+});
+
+describe('Redactor — PII pass (opt-in)', () => {
+  it('does NOT redact emails when enablePii is false', () => {
+    const out = redact('Contact me at test@example.com');
+    expect(out.text).toContain('test@example.com');
+  });
+
+  it('redacts emails when enablePii is true', () => {
+    const out = redact('Contact me at test@example.com', { enablePii: true });
+    expect(out.text).toContain('[REDACTED:email]');
+  });
+});
+
+describe('Redactor — path scrubbing (opt-in)', () => {
+  it('replaces workspace root with <workspace> when enabled', () => {
+    const out = redact('Edit /Users/me/proj/src/index.ts please', {
+      enablePaths: true,
+      workspaceRoot: '/Users/me/proj',
+    });
+    expect(out.text).toContain('<workspace>/src/index.ts');
+  });
+
+  it('leaves the workspace path alone when the option is off', () => {
+    const out = redact('Edit /Users/me/proj/src/index.ts please', {
+      enableSecrets: false,
+    });
+    expect(out.text).toContain('/Users/me/proj/src/index.ts');
+  });
+});
+
+describe('Redactor — recursive redactInputObject', () => {
+  it('walks nested arrays and objects, collecting matches', () => {
+    const input = {
+      command: 'curl -H "Authorization: Bearer ghp_abcdefghij0123456789ABC"',
+      env: ['PATH=/usr/bin', 'GITHUB_TOKEN=ghp_AnotherTokenLongEnoughZZZ'],
+      nested: { key: 'AKIAIOSFODNN7EXAMPLE' },
+    };
+    const { value, matches } = r.redactInputObject(input, { enableSecrets: true });
+    expect(JSON.stringify(value)).toContain('[REDACTED:token]');
+    expect(JSON.stringify(value)).toContain('[REDACTED:aws-key]');
+    expect(matches.length).toBeGreaterThan(0);
+  });
+});

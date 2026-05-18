@@ -9,7 +9,7 @@ interface PatternDef {
 const PATTERNS: PatternDef[] = [
   {
     kind: 'api-key',
-    re: /\b(sk-[a-zA-Z0-9]{32,}|sk-ant-[a-zA-Z0-9-]{20,})\b/g,
+    re: /\b(sk-[a-zA-Z0-9]{32,}|sk-ant-[a-zA-Z0-9-]{20,}|sk-proj-[A-Za-z0-9_-]{20,})\b/g,
     replacement: () => '[REDACTED:api-key]'
   },
   {
@@ -19,8 +19,35 @@ const PATTERNS: PatternDef[] = [
   },
   {
     kind: 'token',
-    re: /\b(ghp_|github_pat_|glpat-)[A-Za-z0-9_-]{20,}\b/g,
+    re: /\b(ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-)[A-Za-z0-9_-]{20,}\b/g,
     replacement: () => '[REDACTED:token]'
+  },
+  {
+    // Slack legacy + bot + user + admin tokens. All share the xox? prefix
+    // and a long alphanumeric body separated by dashes.
+    kind: 'token',
+    re: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g,
+    replacement: () => '[REDACTED:token]'
+  },
+  {
+    // Google API keys — 39 chars total: `AIza` + 35 of [A-Za-z0-9_-].
+    kind: 'api-key',
+    re: /\bAIza[0-9A-Za-z_-]{35}\b/g,
+    replacement: () => '[REDACTED:api-key]'
+  },
+  {
+    // npm automation/publish tokens — `npm_` followed by 36 alphanumerics.
+    kind: 'token',
+    re: /\bnpm_[A-Za-z0-9]{36}\b/g,
+    replacement: () => '[REDACTED:token]'
+  },
+  {
+    // Stripe secret + publishable + restricted keys (test + live env).
+    // Public `pk_` keys are still credentials we don't want flowing to
+    // an LLM transcript, so they're in scope here.
+    kind: 'api-key',
+    re: /\b(sk|pk|rk)_(test|live)_[0-9a-zA-Z]{24,}\b/g,
+    replacement: () => '[REDACTED:api-key]'
   },
   {
     kind: 'private-key',
@@ -28,8 +55,12 @@ const PATTERNS: PatternDef[] = [
     replacement: () => '[REDACTED:private-key]'
   },
   {
+    // Catch-all for SHOUTY_ENV_VAR=value pairs that aren't covered by a more
+    // specific token regex above. The negative-lookahead skips values that a
+    // prior pass already redacted, so the label produced by api-key/token/aws
+    // (e.g. `[REDACTED:api-key]`) survives this pass intact.
     kind: 'env',
-    re: /\b([A-Z][A-Z0-9_]*)=([^\s"'`,;]+)/g,
+    re: /\b([A-Z][A-Z0-9_]*)=(?!\[REDACTED)([^\s"'`,;]+)/g,
     replacement: (m) => `${m.split('=')[0]}=[REDACTED]`
   },
   {
