@@ -301,6 +301,29 @@ function SpendTrendChart({ hasPricing }: { hasPricing: boolean }) {
   const totalTokens = padded.reduce((s, p) => s + p.total, 0);
   const totalUsd = padded.reduce((s, p) => s + (p.usd ?? 0), 0);
 
+  // End-of-month linear projection — averages the visible 14-day window,
+  // multiplies by remaining days in the current calendar month, and adds to
+  // month-to-date. Same shape as HubSpendChip's tooltip forecast; surfaced
+  // here so the user can sanity-check the projection against the bars.
+  const avgDayTokens = totalTokens / padded.length;
+  const today = new Date();
+  const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+  const daysRemaining = Math.max(0, daysInMonth - today.getDate());
+  // Month-to-date in this window only covers the trailing 14 days, so use
+  // the displayed window's MTD slice (entries whose ISO month matches the
+  // current month) rather than the entire 14-day total.
+  const currentIsoMonth = today.toISOString().slice(0, 7); // YYYY-MM
+  const mtdTokens = padded
+    .filter((p) => p.date.startsWith(currentIsoMonth))
+    .reduce((s, p) => s + p.total, 0);
+  const mtdUsd = padded
+    .filter((p) => p.date.startsWith(currentIsoMonth))
+    .reduce((s, p) => s + (p.usd ?? 0), 0);
+  const projectedTokens = mtdTokens + Math.round(avgDayTokens * daysRemaining);
+  const usdPerToken = totalTokens > 0 ? totalUsd / totalTokens : 0;
+  const projectedUsd = mtdUsd + projectedTokens * usdPerToken;
+  const showForecast = padded.length >= 3 && avgDayTokens > 0 && daysRemaining > 0;
+
   // Layout — fixed viewBox so it scales cleanly. 14 bars + 13 gaps inside
   // 280 wide; 88px chart height + 14px label band.
   const w = 280;
@@ -380,6 +403,19 @@ function SpendTrendChart({ hasPricing }: { hasPricing: boolean }) {
           );
         })}
       </svg>
+
+      {showForecast && (
+        <div className="flex items-baseline justify-between border-t border-border-faint pt-2 font-mono text-[10.5px] text-text-muted">
+          <span>
+            Forecast (avg × {daysRemaining}d left)
+          </span>
+          <span className="tabular-nums text-text-tertiary">
+            ~{formatTokensShort(projectedTokens)} tok
+            {hasPricing && projectedUsd > 0 && ` · $${projectedUsd.toFixed(2)}`}
+            <span className="text-text-muted"> by {currentIsoMonth.slice(5)}/{String(daysInMonth).padStart(2, '0')}</span>
+          </span>
+        </div>
+      )}
     </div>
   );
 }
