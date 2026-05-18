@@ -6,10 +6,11 @@ import { EmptyState } from './EmptyState';
 import { ConversationStatusBar } from './chat/ConversationStatusBar';
 import { useScope } from '@/stores/scope';
 import { useChatSessions } from '@/stores/chat-sessions';
-import { X as XIcon } from 'lucide-react';
+import { X as XIcon, Archive } from 'lucide-react';
 import { ErrorBoundary } from './error/ErrorBoundary';
 import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
+import type { CompactResult } from '@shared/types';
 
 /**
  * Scrollable chat surface — virtualised with @tanstack/react-virtual.
@@ -284,7 +285,7 @@ export function ChatTimeline() {
       {/* Sticky status bar — always above the scroll area */}
       <ConversationStatusBar />
       <ScopeChip />
-
+      <CompactionEventChip />
 
       <div ref={scrollRef} className="relative flex-1 overflow-y-auto">
         {/*
@@ -480,6 +481,81 @@ function ScopeChip() {
         className="shrink-0 grid h-4 w-4 place-items-center rounded hover:bg-[var(--bg-overlay)]"
         aria-label="Clear scope"
         title="Clear scope (/scope)"
+      >
+        <XIcon size={11} />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * CompactionEventChip — inline notice that fires when the auto-compactor
+ * (or a manual /compact) finishes. Sits below the scope row, fades after
+ * 15 s. Matches feedback_inline_status_ui: live status surfaces inline,
+ * not as a floating toast. Click dismisses early.
+ */
+function CompactionEventChip() {
+  const [event, setEvent] = useState<CompactResult | null>(null);
+
+  useEffect(() => {
+    const api = window.api?.context;
+    if (!api) return;
+    const unsub = api.onCompactDone((r) => {
+      setEvent(r);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (event === null) return;
+    const t = setTimeout(() => setEvent(null), 15_000);
+    return () => clearTimeout(t);
+  }, [event]);
+
+  if (event === null) return null;
+
+  const before = event.beforeTokens;
+  const after = event.afterTokens;
+  const freed = Math.max(0, before - after);
+  const pct = before > 0 ? Math.round((freed / before) * 100) : 0;
+  const fmtTokens = (n: number): string => {
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+    if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+    return `${n}`;
+  };
+  const durationStr =
+    event.durationMs < 1000
+      ? `${event.durationMs}ms`
+      : `${(event.durationMs / 1000).toFixed(1)}s`;
+
+  return (
+    <div
+      className="flex items-center gap-2 px-3 py-1 text-[11px] animate-rise"
+      style={{
+        color: 'var(--text-muted)',
+        background: 'var(--bg-elevated)',
+        borderBottom: '1px solid var(--border-faint)',
+      }}
+      role="status"
+      aria-live="polite"
+    >
+      <Archive size={11} aria-hidden style={{ color: 'var(--text-tertiary)' }} />
+      <span className="vlm-mono-caps shrink-0" style={{ color: 'var(--text-tertiary)' }}>
+        compacted
+      </span>
+      <span className="min-w-0 flex-1 truncate font-mono tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+        {fmtTokens(before)} → {fmtTokens(after)} tokens
+        {pct > 0 && (
+          <span style={{ color: 'var(--text-muted)' }}> · −{pct}%</span>
+        )}
+        <span style={{ color: 'var(--text-muted)' }}> · {event.preservedTurns} turn{event.preservedTurns === 1 ? '' : 's'} kept · {durationStr}</span>
+      </span>
+      <button
+        type="button"
+        onClick={() => setEvent(null)}
+        className="shrink-0 grid h-4 w-4 place-items-center rounded hover:bg-[var(--bg-overlay)]"
+        aria-label="Dismiss compaction notice"
+        title="Dismiss"
       >
         <XIcon size={11} />
       </button>
