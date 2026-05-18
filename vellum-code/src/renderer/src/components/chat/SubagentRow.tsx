@@ -272,6 +272,21 @@ export function SubagentRow({ subagent }: { subagent: SubagentSummary }): ReactE
         </div>
       )}
 
+      {/* Collapsed-state error preview — keeps the row glanceable when a
+          subagent fails. First line of the error sits beneath the header in
+          a danger-tinted strip so the user doesn't have to expand to learn
+          why. Expanded mode shows the full message inside the body. */}
+      {!open && subagent.status === 'error' && subagent.error && (
+        <div
+          className="ml-7 mr-2 mb-1 truncate font-mono text-[10.5px] leading-relaxed"
+          style={{ color: 'var(--danger)' }}
+          aria-label="Subagent error"
+          title={subagent.error}
+        >
+          {firstLine(subagent.error)}
+        </div>
+      )}
+
       <div className={cn('vlm-tool-event-collapse', open && 'is-open')} aria-hidden={!open}>
         <div className="vlm-tool-event-collapse-inner">
           <div className="vlm-tool-event-body vlm-subagent-event-body">
