@@ -18,6 +18,7 @@ import {
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { Popover } from '@/components/Popover';
+import { openSession } from '@/components/hub/ProjectsSection';
 import { deleteChatSession } from './session-actions';
 import type { ChatSession } from '@shared/types';
 
@@ -222,6 +223,7 @@ function SessionDropdown({
   const addSession = useChatSessions((s) => s.addSession);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const resetChat = useChat((s) => s.resetChat);
+  const loadTurns = useChat((s) => s.loadTurns);
 
   const [query, setQuery] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -236,11 +238,13 @@ function SessionDropdown({
   const handleSwitch = useCallback(
     async (id: string) => {
       if (!window.api?.chatSessions) return;
-      await window.api.chatSessions.switch(id);
-      setActiveChatId(id);
+      // openSession() reloads turns + tool-call map from the picked
+      // session's history so the chat surface reflects the new chat,
+      // not the one we just left.
+      await openSession(id, loadTurns, setActiveChatId);
       onOpenChange(false);
     },
-    [onOpenChange, setActiveChatId]
+    [onOpenChange, setActiveChatId, loadTurns]
   );
 
   const handleNew = useCallback(async () => {
@@ -248,10 +252,10 @@ function SessionDropdown({
     const sess = await window.api.chatSessions.create(workspaceRoot);
     if (!sess) return;
     addSession(sess);
-    await window.api.chatSessions.switch(sess.id);
-    setActiveChatId(sess.id);
+    // Brand-new session: empty turns + the openSession draft swap.
+    await openSession(sess.id, loadTurns, setActiveChatId);
     onOpenChange(false);
-  }, [workspaceRoot, addSession, setActiveChatId, onOpenChange]);
+  }, [workspaceRoot, addSession, setActiveChatId, loadTurns, onOpenChange]);
 
   const handleDelete = useCallback(
     async (id: string) => {
@@ -378,6 +382,7 @@ export function ChatSessionStrip() {
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
   const bootstrap = useChatSessions((s) => s.bootstrap);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const loadTurns = useChat((s) => s.loadTurns);
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -405,9 +410,10 @@ export function ChatSessionStrip() {
     const sess = await window.api.chatSessions.create(workspaceRoot);
     if (!sess) return;
     addSession(sess);
-    await window.api.chatSessions.switch(sess.id);
-    setActiveChatId(sess.id);
-  }, [workspaceRoot, addSession, setActiveChatId]);
+    // Use openSession so the chat surface clears down to the new
+    // session's (empty) turns + handles the per-session draft swap.
+    await openSession(sess.id, loadTurns, setActiveChatId);
+  }, [workspaceRoot, addSession, setActiveChatId, loadTurns]);
 
   return (
     <div className="vlm-session-strip">
