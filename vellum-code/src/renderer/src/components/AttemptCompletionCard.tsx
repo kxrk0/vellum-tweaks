@@ -3,8 +3,8 @@ import { Check, Terminal, Copy } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
-import { useTerminal } from '@/stores/terminal';
 import type { ToolCallView } from '@/stores/chat';
+import { toast } from '@/lib/toast';
 import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
 
 /**
@@ -65,12 +65,16 @@ export function AttemptCompletionCard({ tool }: Props) {
   const result = params.result?.trim() ?? '';
   const cmd = params.command_to_run?.trim() ?? '';
 
-  const activeTerminalId = useTerminal((s) => s.activeId);
   const [copied, setCopied] = useState(false);
+  const [cmdCopied, setCmdCopied] = useState(false);
 
-  const sendToTerminal = (): void => {
-    if (!activeTerminalId || !cmd) return;
-    void window.api.terminal.write(activeTerminalId, cmd + '\n');
+  const copyCmd = (): void => {
+    if (!cmd) return;
+    void navigator.clipboard.writeText(cmd).then(() => {
+      setCmdCopied(true);
+      toast.success('Command copied — paste in your shell to run.');
+      setTimeout(() => setCmdCopied(false), 1600);
+    });
   };
 
   const copyResult = (): void => {
@@ -116,12 +120,22 @@ export function AttemptCompletionCard({ tool }: Props) {
             <code className="vlm-task-complete-cmd-text">{cmd}</code>
             <button
               type="button"
-              onClick={sendToTerminal}
-              disabled={!activeTerminalId}
+              onClick={copyCmd}
               className="vlm-task-complete-cmd-run"
-              title={activeTerminalId ? 'Send to active terminal' : 'Open a terminal first'}
+              title="Copy command to clipboard"
+              aria-label={cmdCopied ? 'Command copied' : 'Copy command'}
             >
-              Run
+              {cmdCopied ? (
+                <>
+                  <Check className="h-3 w-3" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  Copy
+                </>
+              )}
             </button>
           </div>
         )}
