@@ -2983,20 +2983,26 @@ const gitDiffFileCommand: SlashCommand = {
 const gitDiffCommand: SlashCommand = {
   id: 'diff',
   label: '/diff',
-  description: 'Drop the current git diff (staged + unstaged) into your prompt',
+  description: 'Drop the current git diff summary into your prompt (use /diff --full for hunks)',
+  args: [{ name: 'flag', description: '--full to include hunks (default: --stat)', required: false }],
   visible: true,
   aliases: ['git-diff'],
-  async handler({ clearDraft }) {
+  async handler({ rawArgs, clearDraft }) {
     const root = useChat.getState().workspaceRoot;
     if (!root) {
       toast('error', 'No active workspace');
       return;
     }
+    // Default: --stat (concise file × change-count summary, fits comfortably
+    // in a prompt). `--full` swaps to -U3 unified hunks for when the user
+    // actually wants the agent to see what changed.
+    const full = /\b--full\b/i.test(rawArgs);
+    const flags = full ? '-U3' : '--stat';
     let staged, unstaged;
     try {
       [staged, unstaged] = await Promise.all([
-        window.api.terminal.run('git diff --cached --no-color --stat -U3', root),
-        window.api.terminal.run('git diff --no-color --stat -U3', root)
+        window.api.terminal.run(`git diff --cached --no-color ${flags}`, root),
+        window.api.terminal.run(`git diff --no-color ${flags}`, root)
       ]);
     } catch (err) {
       toast('error', err instanceof Error ? err.message : String(err));
@@ -3008,15 +3014,18 @@ const gitDiffCommand: SlashCommand = {
       toast('info', 'Working tree is clean.');
       return;
     }
-    const MAX = 16 * 1024;
+    // Full hunks need a roomier cap; stat output is small. Truncation message
+    // includes the byte size so the user can decide whether to /diff --full
+    // anyway (or pipe to /diff-file <path> for a single file).
+    const MAX = full ? 32 * 1024 : 16 * 1024;
     const cap = (s: string): string =>
       s.length > MAX ? `${s.slice(0, MAX)}\n... (truncated; ${s.length - MAX} more chars)` : s;
     const blocks: string[] = [];
-    if (stagedOut) blocks.push(`### Staged\n\`\`\`diff\n${cap(stagedOut)}\n\`\`\``);
-    if (unstagedOut) blocks.push(`### Unstaged\n\`\`\`diff\n${cap(unstagedOut)}\n\`\`\``);
+    if (stagedOut) blocks.push(`### Staged${full ? '' : ' (stat)'}\n\`\`\`diff\n${cap(stagedOut)}\n\`\`\``);
+    if (unstagedOut) blocks.push(`### Unstaged${full ? '' : ' (stat)'}\n\`\`\`diff\n${cap(unstagedOut)}\n\`\`\``);
     clearDraft();
     window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: blocks.join('\n\n') } }));
-    toast('info', 'Loaded git diff.');
+    toast('info', full ? 'Loaded full git diff.' : 'Loaded git diff summary (use /diff --full for hunks).');
   }
 };
 
