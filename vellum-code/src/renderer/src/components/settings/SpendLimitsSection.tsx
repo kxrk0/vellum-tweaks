@@ -2,7 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { SettingsSection } from './SettingsSection';
 import { useSpend } from '@/stores/spend';
-import type { SpendBreakdown, SpendLimits, SpendModelRow, SpendChatRow, SpendToolRow, SpendWindow } from '@shared/types';
+import type {
+  SpendBreakdown,
+  SpendDayPoint,
+  SpendLimits,
+  SpendModelRow,
+  SpendChatRow,
+  SpendToolRow,
+  SpendWindow,
+} from '@shared/types';
 
 function fmt(n: number): string {
   return n.toLocaleString();
@@ -212,6 +220,170 @@ function WindowToggle({ value, onChange }: { value: SpendWindow; onChange: (w: S
   );
 }
 
+// ── Spend trend (14-day SVG bar chart) ────────────────────────────────────────
+//
+// Standalone SVG — no external chart lib, no canvas. Bars scale to the max
+// total in the window so a single huge day doesn't flatten the rest. Today's
+// bar gets the white accent; older days fade to muted. Hover shows the date
+// + token + USD total in a tooltip via title attr (matches the rest of the
+// settings surface — no extra popover machinery).
+
+function formatTokensShort(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1000) return `${Math.round(n / 1000)}k`;
+  return `${n}`;
+}
+
+function isoToShortLabel(iso: string): string {
+  // "2026-05-19" → "5/19"; cheap, locale-free, fits the monokrom aesthetic.
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  return `${parseInt(m[2]!, 10)}/${parseInt(m[3]!, 10)}`;
+}
+
+function SpendTrendChart({ hasPricing }: { hasPricing: boolean }) {
+  const [series, setSeries] = useState<SpendDayPoint[] | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    const api = window.api?.spend;
+    if (!api) return;
+    let cancelled = false;
+    const fetchSeries = (): void => {
+      void api
+        .dailySeries(14)
+        .then((s) => {
+          if (!cancelled) {
+            setSeries(s);
+            setError(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setError(true);
+        });
+    };
+    fetchSeries();
+    // Refresh trend whenever the SpendManager broadcasts a fresh status —
+    // keeps the chart in sync with the usage tiles above without a manual
+    // refresh button.
+    const unsub = api.onChanged(() => fetchSeries());
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, []);
+
+  if (error) return null;
+  if (series === null) {
+    return (
+      <div className="vlm-surface-card px-4 py-3 text-[11px] text-text-muted">
+        Loading 14-day trend…
+      </div>
+    );
+  }
+  if (series.length === 0 || series.every((p) => p.total === 0)) {
+    return null;
+  }
+
+  // Pad to exactly 14 entries — backend may return only days with usage. We
+  // build the date window on the renderer side so empty days draw as gaps
+  // rather than collapsing the X axis.
+  const byDate = new Map(series.map((p) => [p.date, p] as const));
+  const padded: SpendDayPoint[] = [];
+  const now = new Date();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+    const iso = d.toISOString().slice(0, 10);
+    padded.push(byDate.get(iso) ?? { date: iso, input: 0, output: 0, total: 0 });
+  }
+
+  const max = padded.reduce((m, p) => (p.total > m ? p.total : m), 0);
+  const totalTokens = padded.reduce((s, p) => s + p.total, 0);
+  const totalUsd = padded.reduce((s, p) => s + (p.usd ?? 0), 0);
+
+  // Layout — fixed viewBox so it scales cleanly. 14 bars + 13 gaps inside
+  // 280 wide; 88px chart height + 14px label band.
+  const w = 280;
+  const h = 88;
+  const labelH = 14;
+  const slotW = w / 14;
+  const barW = slotW * 0.62;
+  const todayIdx = padded.length - 1;
+
+  return (
+    <div className="vlm-surface-card flex flex-col gap-3 px-4 py-3">
+      <div className="flex items-baseline justify-between">
+        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
+          14-day trend
+        </span>
+        <span className="font-mono text-[11px] tabular-nums text-text-tertiary">
+          {formatTokensShort(totalTokens)} tok
+          {hasPricing && totalUsd > 0 && ` · $${totalUsd.toFixed(2)}`}
+        </span>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${w} ${h + labelH}`}
+        width="100%"
+        height={h + labelH}
+        role="img"
+        aria-label={`Daily token totals for the last 14 days, max ${formatTokensShort(max)} tokens.`}
+        className="overflow-visible"
+      >
+        {/* baseline */}
+        <line
+          x1={0}
+          x2={w}
+          y1={h}
+          y2={h}
+          stroke="var(--border-faint)"
+          strokeWidth={1}
+          shapeRendering="crispEdges"
+        />
+
+        {padded.map((p, i) => {
+          const barH = max === 0 ? 0 : Math.max(2, (p.total / max) * (h - 4));
+          const x = i * slotW + (slotW - barW) / 2;
+          const y = h - barH;
+          const isToday = i === todayIdx;
+          const tooltip =
+            `${p.date}: ${formatTokensShort(p.total)} tokens` +
+            (hasPricing && (p.usd ?? 0) > 0 ? ` · $${(p.usd ?? 0).toFixed(2)}` : '');
+          return (
+            <g key={p.date}>
+              <rect
+                x={x}
+                y={y}
+                width={barW}
+                height={barH}
+                rx={1}
+                fill={isToday ? 'var(--text-primary)' : 'var(--text-muted)'}
+                opacity={isToday ? 1 : 0.55}
+              >
+                <title>{tooltip}</title>
+              </rect>
+              {/* sparse x-axis labels: today, mid, leftmost */}
+              {(i === 0 || i === todayIdx || i === Math.floor(padded.length / 2)) && (
+                <text
+                  x={x + barW / 2}
+                  y={h + labelH - 3}
+                  textAnchor="middle"
+                  fontFamily="'Geist Mono Variable', monospace"
+                  fontSize={9}
+                  fill={isToday ? 'var(--text-secondary)' : 'var(--text-muted)'}
+                  style={{ letterSpacing: '0.06em' }}
+                >
+                  {isoToShortLabel(p.date)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
 // ── Breakdown panels ──────────────────────────────────────────────────────────
 
 function BreakdownPanels({ hasPricing }: { hasPricing: boolean }) {
@@ -374,6 +546,9 @@ export function SpendLimitsSection() {
             usd={month ? status?.usage.monthUsd : undefined}
           />
         </div>
+
+        {/* 14-day trend chart */}
+        <SpendTrendChart hasPricing={hasPricing} />
 
         {/* Breakdown panels */}
         <BreakdownPanels hasPricing={hasPricing} />
