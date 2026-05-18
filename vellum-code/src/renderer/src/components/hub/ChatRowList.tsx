@@ -148,24 +148,53 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                 </div>
               </div>
             ) : (
-              <button
-                type="button"
-                className={`vlm-hub-chat-row ${activeChatId === sess.id ? 'is-active' : ''}${pinned.has(sess.id) ? ' is-pinned' : ''}`}
-                onClick={() => onSelect(sess.id)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setMenu({ id: sess.id, x: e.clientX, y: e.clientY });
-                }}
-                title={sess.title || 'Untitled chat'}
-              >
-                {pinned.has(sess.id) ? (
-                  <Pin className="h-3 w-3 shrink-0 text-[var(--text-secondary)]" />
-                ) : (
-                  <MessageSquare className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-                )}
-                <span className="vlm-hub-chat-title">{sess.title || 'Untitled chat'}</span>
-                <span className="vlm-hub-chat-time">{timeAgo(sess.updated)}</span>
-              </button>
+              <div className="group relative">
+                <button
+                  type="button"
+                  className={`vlm-hub-chat-row ${activeChatId === sess.id ? 'is-active' : ''}${pinned.has(sess.id) ? ' is-pinned' : ''}`}
+                  onClick={() => onSelect(sess.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu({ id: sess.id, x: e.clientX, y: e.clientY });
+                  }}
+                  title={sess.title || 'Untitled chat'}
+                >
+                  {pinned.has(sess.id) ? (
+                    <Pin className="h-3 w-3 shrink-0 text-[var(--text-secondary)]" />
+                  ) : (
+                    <MessageSquare className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                  )}
+                  <span className="vlm-hub-chat-title">{sess.title || 'Untitled chat'}</span>
+                  <span className="vlm-hub-chat-time transition-opacity group-hover:opacity-0">
+                    {timeAgo(sess.updated)}
+                  </span>
+                </button>
+                {/* Hover-revealed pin toggle — saves the right-click round-trip
+                    for the most common chat-list action. Pinned rows always
+                    show the icon (faintly) so the affordance is discoverable
+                    even on touch surfaces. */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePin(sess.id);
+                  }}
+                  className={`absolute right-1 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded transition-opacity hover:bg-[var(--bg-overlay)] hover:text-[var(--text-primary)] ${
+                    pinned.has(sess.id)
+                      ? 'opacity-70 text-[var(--text-tertiary)] group-hover:opacity-100'
+                      : 'opacity-0 text-[var(--text-muted)] group-hover:opacity-100 focus:opacity-100'
+                  }`}
+                  aria-label={pinned.has(sess.id) ? 'Unpin chat' : 'Pin chat'}
+                  title={pinned.has(sess.id) ? 'Unpin chat' : 'Pin chat'}
+                  tabIndex={-1}
+                >
+                  {pinned.has(sess.id) ? (
+                    <PinOff className="h-3 w-3" strokeWidth={2} />
+                  ) : (
+                    <Pin className="h-3 w-3" strokeWidth={2} />
+                  )}
+                </button>
+              </div>
             )}
           </li>
         ))}
