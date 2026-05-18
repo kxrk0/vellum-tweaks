@@ -29,6 +29,7 @@ const DESTRUCTIVE = [
   'kill', 'terminate', 'truncate',
   // Turkish
   'sil', 'kaldır', 'kaldir', 'temizle', 'yayınla', 'yayinla',
+  'yok et', 'yokte', 'durdur', 'iptal et', 'çöpe', 'cope',
 ];
 
 // File-mutating verbs (and Turkish equivalents) → auto-approve edits, ask for the rest.
@@ -41,7 +42,9 @@ const EDIT = [
   // Turkish
   'ekle', 'düzelt', 'duzelt', 'değiştir', 'degistir', 'güncelle', 'guncelle',
   'yaz', 'oluştur', 'olustur', 'taşı', 'tasi', 'uygula',
-  'yeniden yaz', 'düzelt', 'bağla', 'bagla',
+  'yeniden yaz', 'bağla', 'bagla', 'düzenle', 'duzenle',
+  'kodla', 'aktar', 'çevir', 'cevir', 'iyileştir', 'iyilestir',
+  'refaktör', 'refaktor', 'yenile', 'birleştir', 'birlestir',
 ];
 
 // Read-only verbs (and Turkish equivalents) → safe to bypass permissions.
@@ -55,6 +58,8 @@ const READ_ONLY = [
   'nedir', 'nasıl', 'nasil', 'nerede', 'hangi', 'kim',
   'göster', 'goster', 'bul', 'listele', 'açıkla', 'acikla',
   'oku', 'incele', 'özetle', 'ozetle', 'karşılaştır', 'karsilastir',
+  'tara', 'kontrol et', 'kontrol', 'bak', 'baksana', 'denetle',
+  'görüntüle', 'goruntule', 'ara',
 ];
 
 // Phrases that strongly imply destructive intent regardless of surrounding words.
