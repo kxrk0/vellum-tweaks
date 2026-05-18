@@ -51,6 +51,11 @@ const STATIC_BINDINGS: StaticBinding[] = [
   // Chat-input dropdowns
   { description: 'Close slash / mention dropdown', keys: ['Esc'] },
   { description: 'Navigate dropdown', keys: ['↑', '↓'] },
+  // Timeline nav
+  { description: 'Navigate between turns', keys: ['j', 'k'] },
+  // ask_followup_question shortcuts
+  { description: 'Send suggestion N (1-9) when the agent asks a question', keys: ['1', '–', '9'] },
+  { description: 'Edit suggestion N before sending', keys: ['Shift', '1', '–', '9'] },
 ];
 
 // ── Component ────────────────────────────────────────────────────────────────
