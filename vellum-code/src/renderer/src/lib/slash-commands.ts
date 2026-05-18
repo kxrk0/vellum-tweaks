@@ -1288,6 +1288,54 @@ const agentsKillCommand: SlashCommand = {
   }
 };
 
+// /agents-kill-all — abort every running/pending subagent in one shot.
+// Replaces the multi-step "list, copy id, /agents-kill <prefix>" dance when
+// a multitask fan-out goes sideways. Confirmation dialog gates it because
+// in-flight subagents lose work-in-progress (completed turns persist; only
+// the active turn is discarded).
+const agentsKillAllCommand: SlashCommand = {
+  id: 'agents-kill-all',
+  label: '/agents-kill-all',
+  description: 'Abort every running subagent (confirmation required)',
+  visible: true,
+  aliases: ['kill-agents', 'abort-agents'],
+  async handler({ clearDraft }) {
+    let agents;
+    try {
+      agents = await window.api.subagents.list();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const live = agents.filter((a) => a.status === 'running' || a.status === 'pending');
+    if (live.length === 0) {
+      toast('info', 'No running subagents.');
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `Abort ${live.length} subagent${live.length === 1 ? '' : 's'}?`,
+      body: 'Every running or pending subagent will stop mid-task. Any turns they had already completed stay; only the in-flight turn is discarded.',
+      confirmLabel: 'Abort all',
+      danger: true,
+    });
+    if (!ok) return;
+
+    clearDraft();
+    const settled = await Promise.allSettled(
+      live.map((a) => window.api.subagents.abort(a.id))
+    );
+    const failed = settled.filter((r) => r.status === 'rejected').length;
+    if (failed === 0) {
+      toast('success', `Aborted ${live.length} subagent${live.length === 1 ? '' : 's'}.`);
+    } else {
+      toast(
+        'error',
+        `Aborted ${live.length - failed} of ${live.length} — ${failed} failed (see logs).`
+      );
+    }
+  }
+};
+
 // /save-memory <body> — quick-save a project-scope memory entry from an
 // arbitrary body text. id + name + description are derived automatically.
 const saveMemoryCommand: SlashCommand = {
@@ -3952,6 +4000,7 @@ export const slashCommands: SlashCommand[] = [
   cwdCommand,
   agentsCommand,
   agentsKillCommand,
+  agentsKillAllCommand,
   saveMemoryCommand
 ];
 
