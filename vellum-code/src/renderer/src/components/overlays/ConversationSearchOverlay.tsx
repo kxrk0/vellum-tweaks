@@ -23,7 +23,9 @@ import {
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useChatSessions } from '@/stores/chat-sessions';
+import { useChat } from '@/stores/chat';
 import { useProjects } from '@/stores/projects';
+import { openSession } from '@/components/hub/ProjectsSection';
 import type { HistoryTurn } from '@shared/types';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -269,10 +271,22 @@ export function ConversationSearchOverlay() {
   // ── Result selection ──────────────────────────────────────────────────────
   async function selectResult(hit: SearchResult): Promise<void> {
     close();
-    await window.api.chatSessions.switch(hit.chatId);
-    window.dispatchEvent(
-      new CustomEvent('vlm:jump-to-turn', { detail: { turnIndex: hit.turnIndex } }),
-    );
+    // Route through openSession so the renderer reloads turns from the
+    // picked session before the jump-to-turn event fires. Without this,
+    // the overlay was switching the main-process session but the
+    // chat-timeline kept rendering the previous chat's turns, so
+    // vlm:jump-to-turn either landed nowhere or scrolled to the wrong row.
+    const loadTurns = useChat.getState().loadTurns;
+    const setActiveChatId = useChatSessions.getState().setActiveChatId;
+    await openSession(hit.chatId, loadTurns, setActiveChatId);
+    // Defer the jump-to-turn until the next frame so historyToTurns has
+    // actually committed to useChat.turns before ChatTimeline runs its
+    // virtualizer.scrollToIndex.
+    requestAnimationFrame(() => {
+      window.dispatchEvent(
+        new CustomEvent('vlm:jump-to-turn', { detail: { turnIndex: hit.turnIndex } }),
+      );
+    });
   }
 
   // ── Render ────────────────────────────────────────────────────────────────
