@@ -1,5 +1,5 @@
 import { memo, useCallback, useState } from 'react';
-import { Eye, Pencil, Terminal, ChevronDown } from 'lucide-react';
+import { Eye, Pencil, Terminal, ChevronDown, AlertCircle } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { cn } from '@/lib/cn';
 
@@ -90,6 +90,12 @@ function ToolCallSummaryInner({ toolCallIds, children }: Props) {
     const cat = categorise(t.name);
     counts.set(cat, (counts.get(cat) ?? 0) + 1);
   }
+  // Error count is independent of category — a failed read still counts as
+  // "Read 1" so totals stay honest; the failed chip surfaces it separately.
+  const errorCount = tools.reduce(
+    (n, t) => (t && (t.status === 'error' || t.isError) ? n + 1 : n),
+    0,
+  );
 
   const orderedCategories: Category[] = ['read', 'write', 'shell', 'other'];
   const chips = orderedCategories
@@ -104,6 +110,20 @@ function ToolCallSummaryInner({ toolCallIds, children }: Props) {
         </span>
       );
     });
+
+  if (errorCount > 0) {
+    chips.push(
+      <span
+        key="failed"
+        className="vlm-chat-summary-chip"
+        style={{ color: 'var(--danger)' }}
+        title={`${errorCount} tool call${errorCount === 1 ? '' : 's'} failed — expand to inspect.`}
+      >
+        <AlertCircle className="h-2.5 w-2.5" />
+        Failed {errorCount}
+      </span>,
+    );
+  }
 
   return (
     <div className="vlm-chat-summary-bar animate-rise">
