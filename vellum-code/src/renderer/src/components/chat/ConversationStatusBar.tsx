@@ -1,10 +1,11 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { X, GitPullRequest, Workflow } from 'lucide-react';
+import { X, GitPullRequest, Workflow, Layers } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat } from '@/stores/chat';
 import { useSpend } from '@/stores/spend';
 import { useDiff } from '@/stores/diff';
 import { useBackground } from '@/stores/background';
+import { useSubagents } from '@/stores/subagents';
 import { host } from '@/lib/host';
 import type { MCPServerStatus } from '@shared/types';
 
@@ -115,6 +116,45 @@ function BackgroundTasksBadge() {
       onClick={onClick}
     >
       <Workflow size={11} aria-hidden />
+      <span className="vlm-chat-status-tasks-badge__count">{live.length}</span>
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Subagent running badge — count of in-flight subagents dispatched from the
+// active turn. Hidden when nothing is running. Click scrolls the first live
+// SubagentRow into view (rows are virtualised but inline beneath their parent
+// tool card; the badge is the persistent indicator when they're off-screen).
+// ---------------------------------------------------------------------------
+
+function SubagentRunningBadge() {
+  const subagents = useSubagents((s) => s.subagents);
+  const live = subagents.filter((s) => s.status === 'running' || s.status === 'pending');
+  if (live.length === 0) return null;
+
+  const title = live
+    .map((s) => `${s.status === 'running' ? '●' : '○'} ${s.agentType} · ${s.prompt.slice(0, 60)}`)
+    .join('\n');
+
+  const onClick = (): void => {
+    const target = live[0];
+    if (!target) return;
+    const el = document.querySelector(`[data-subagent-id="${target.id}"]`);
+    if (el instanceof HTMLElement) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="vlm-chat-status-tasks-badge"
+      title={title}
+      onClick={onClick}
+      aria-label={`${live.length} subagent${live.length === 1 ? '' : 's'} running`}
+    >
+      <Layers size={11} aria-hidden />
       <span className="vlm-chat-status-tasks-badge__count">{live.length}</span>
     </button>
   );
@@ -568,6 +608,7 @@ function ConversationStatusBarInner() {
         <ApiServerBadge />
         <McpStatusPill />
         <BackgroundTasksBadge />
+        <SubagentRunningBadge />
         <DiffQueueBadge />
         <CompactSoonPill />
         {tokenTally && (
