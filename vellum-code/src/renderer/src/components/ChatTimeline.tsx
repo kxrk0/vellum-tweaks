@@ -6,11 +6,11 @@ import { EmptyState } from './EmptyState';
 import { ConversationStatusBar } from './chat/ConversationStatusBar';
 import { useScope } from '@/stores/scope';
 import { useChatSessions } from '@/stores/chat-sessions';
-import { X as XIcon, Archive } from 'lucide-react';
+import { X as XIcon, Archive, Loader2 } from 'lucide-react';
 import { ErrorBoundary } from './error/ErrorBoundary';
 import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
-import type { CompactResult } from '@shared/types';
+import type { CompactProgress, CompactResult } from '@shared/types';
 
 /**
  * Scrollable chat surface — virtualised with @tanstack/react-virtual.
@@ -489,21 +489,38 @@ function ScopeChip() {
 }
 
 /**
- * CompactionEventChip — inline notice that fires when the auto-compactor
- * (or a manual /compact) finishes. Sits below the scope row, fades after
- * 15 s. Matches feedback_inline_status_ui: live status surfaces inline,
- * not as a floating toast. Click dismisses early.
+ * CompactionEventChip — inline notice for the compactor lifecycle. While
+ * compaction runs we render a spinner row with the current stage; when
+ * the run finishes we swap to the result line (before→after, % freed,
+ * preserved turns, duration) and auto-dismiss after 15 s. Matches
+ * feedback_inline_status_ui: live status surfaces inline, not as a
+ * floating toast. Click × dismisses early.
  */
 function CompactionEventChip() {
   const [event, setEvent] = useState<CompactResult | null>(null);
+  const [progress, setProgress] = useState<CompactProgress | null>(null);
 
   useEffect(() => {
     const api = window.api?.context;
     if (!api) return;
-    const unsub = api.onCompactDone((r) => {
+    const unsubProgress = api.onCompactProgress((p) => {
+      // 'done' is the terminal progress event; onCompactDone fires alongside
+      // it with the full result — drop the in-flight progress now so the
+      // result line takes over instead of leaving both stacked.
+      if (p.stage === 'done') {
+        setProgress(null);
+      } else {
+        setProgress(p);
+      }
+    });
+    const unsubDone = api.onCompactDone((r) => {
+      setProgress(null);
       setEvent(r);
     });
-    return () => unsub();
+    return () => {
+      unsubProgress();
+      unsubDone();
+    };
   }, []);
 
   useEffect(() => {
@@ -511,6 +528,41 @@ function CompactionEventChip() {
     const t = setTimeout(() => setEvent(null), 15_000);
     return () => clearTimeout(t);
   }, [event]);
+
+  // In-flight progress wins over a stale completed event from a prior run.
+  if (progress !== null) {
+    const stageLabel = progress.label || progress.stage;
+    const pct = Math.max(0, Math.min(100, Math.round(progress.percent)));
+    return (
+      <div
+        className="flex items-center gap-2 px-3 py-1 text-[11px] animate-rise"
+        style={{
+          color: 'var(--text-muted)',
+          background: 'var(--bg-elevated)',
+          borderBottom: '1px solid var(--border-faint)',
+        }}
+        role="status"
+        aria-live="polite"
+      >
+        <Loader2
+          size={11}
+          aria-hidden
+          className="animate-spin"
+          style={{ color: 'var(--text-tertiary)' }}
+        />
+        <span className="vlm-mono-caps shrink-0" style={{ color: 'var(--text-tertiary)' }}>
+          compacting
+        </span>
+        <span
+          className="min-w-0 flex-1 truncate font-mono tabular-nums"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          {stageLabel}
+          <span style={{ color: 'var(--text-muted)' }}> · {pct}%</span>
+        </span>
+      </div>
+    );
+  }
 
   if (event === null) return null;
 
