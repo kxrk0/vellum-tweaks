@@ -51,7 +51,21 @@ const TONE_CLASSES: Record<Tone, string> = {
   info: 'vlm-toast-info',
 };
 
-const AUTODISMISS_MS = 4000;
+// Per-tone dwell times. Errors get a longer window because users almost
+// always need a beat to read them; errors with an action chip stay even
+// longer so the action stays clickable. Success / info stay short because
+// they're confirmations the user already expected.
+const AUTODISMISS_MS = {
+  success: 4000,
+  info: 4000,
+  error: 8000,
+  errorWithAction: 12000,
+} as const;
+
+function dwellFor(tone: Tone, hasAction: boolean): number {
+  if (tone === 'error') return hasAction ? AUTODISMISS_MS.errorWithAction : AUTODISMISS_MS.error;
+  return AUTODISMISS_MS[tone];
+}
 
 export function ToastOverlay() {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -90,7 +104,7 @@ export function ToastOverlay() {
       const next: Toast = { id, tone, message: detail.message };
       if (detail.action) next.action = detail.action;
       setToasts((list) => [next, ...list]);
-      trackTimer(() => dismiss(id), AUTODISMISS_MS);
+      trackTimer(() => dismiss(id), dwellFor(tone, Boolean(detail.action)));
     }
     window.addEventListener('vlm:toast', onToast);
     return () => window.removeEventListener('vlm:toast', onToast);
