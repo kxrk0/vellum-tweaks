@@ -98,22 +98,47 @@ function useDraftPersistence(
   // user clears it manually.
   const loadedForRef = useRef<string | null>(undefined as unknown as null);
 
-  // On mount and on chatId change: restore draft from localStorage if the
-  // current draft is empty (don't overwrite in-progress keystrokes).
+  // On mount and on chatId change: stash the outgoing chat's in-progress
+  // draft to its own key, then load the incoming chat's stored draft (or
+  // empty when none). Skipping the load when the current draft was non-
+  // empty was a leak — the previous session's text would bleed into the
+  // new session's textarea until the next debounced save overwrote the
+  // *new* session's stored draft with that bleed.
   useEffect(() => {
-    const key = draftStorageKey(activeChatId);
-    // Only restore once per chatId change.
     if (loadedForRef.current === activeChatId) return;
+
+    // Save the outgoing session's draft first. loadedForRef.current is
+    // undefined on the first run (component just mounted) — skip that
+    // case so we don't clobber any draft restored from a hot reload.
+    const prevId = loadedForRef.current;
+    if (prevId !== (undefined as unknown as null)) {
+      const prevKey = draftStorageKey(prevId);
+      if (draft) {
+        const encoded = new TextEncoder().encode(draft);
+        const out =
+          encoded.length > DRAFT_MAX_BYTES
+            ? new TextDecoder().decode(encoded.slice(0, DRAFT_MAX_BYTES))
+            : draft;
+        lsSet(prevKey, out);
+      } else {
+        lsRemove(prevKey);
+      }
+    }
+
     loadedForRef.current = activeChatId;
 
-    const stored = lsGet(key);
-    if (stored && stored.length > 0 && draft === '') {
+    // Load incoming. Unconditional — chatId change means we're showing a
+    // different conversation; the textarea content must reflect *that*
+    // session, not stale state from the one we just left.
+    const stored = lsGet(draftStorageKey(activeChatId));
+    if (stored && stored.length > 0) {
       restoredRef.current = true;
       truncatedRef.current = false;
       setDraft(stored);
     } else {
       restoredRef.current = false;
       truncatedRef.current = false;
+      if (draft !== '') setDraft('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeChatId]);
