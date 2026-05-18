@@ -12,7 +12,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, GitBranch, MessageSquare, Clock, ArrowUpRight } from 'lucide-react';
 import { useChatSessions } from '@/stores/chat-sessions';
+import { useChat } from '@/stores/chat';
 import { useLayout } from '@/stores/layout';
+import { openSession } from '@/components/hub/ProjectsSection';
 import { cn } from '@/lib/cn';
 import type { ChatSession } from '@shared/types';
 
@@ -27,6 +29,7 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
   const sessions = useChatSessions((s) => s.sessions);
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
+  const loadTurns = useChat((s) => s.loadTurns);
 
   // Sort sessions newest-first. Memoize so the keyboard nav effect can
   // depend on a stable identity.
@@ -52,11 +55,14 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
         onClose();
         return;
       }
-      await window.api.chatSessions?.switch(session.id);
-      setActiveChatId(session.id);
+      // Route through openSession so the renderer's turns + tool-call map
+      // hydrate from chatSessions.getHistory — without this, the sidebar
+      // row lit up for the new session but the timeline stayed pinned to
+      // the previous conversation's turns.
+      await openSession(session.id, loadTurns, setActiveChatId);
       onClose();
     },
-    [activeChatId, setActiveChatId, onClose]
+    [activeChatId, loadTurns, setActiveChatId, onClose]
   );
 
   useEffect(() => {
