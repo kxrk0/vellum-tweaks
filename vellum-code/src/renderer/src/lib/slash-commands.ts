@@ -941,12 +941,38 @@ const usageCommand: SlashCommand = {
         ? ` ($${meta.inputCostPerMTok}/$${meta.outputCostPerMTok} per 1M tokens)`
         : '';
 
+    // 14-day token-total trend, rendered as a Unicode sparkline. Best-effort:
+    // a backend that doesn't expose dailySeries (older builds, headless tests)
+    // just omits the trend line.
+    let trendLine: string | null = null;
+    try {
+      const series = await window.api.spend.dailySeries(14);
+      if (series.length > 0 && series.some((p) => p.total > 0)) {
+        const { sparkline } = await import('./sparkline');
+        // Pad to 14 entries UTC-aligned so an empty day reads as a gap rather
+        // than a missing data point — matches the SVG trend chart in Settings.
+        const byDate = new Map(series.map((p) => [p.date, p] as const));
+        const padded: number[] = [];
+        const now = new Date();
+        for (let i = 13; i >= 0; i--) {
+          const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+          const iso = d.toISOString().slice(0, 10);
+          padded.push(byDate.get(iso)?.total ?? 0);
+        }
+        const peak = Math.max(...padded);
+        trendLine = `- **14-day trend**: \`${sparkline(padded)}\` (peak ${fmt.format(peak)} tok)`;
+      }
+    } catch {
+      /* leave trendLine null */
+    }
+
     const text = [
       'Usage breakdown:',
       `- **Today**: ${fmt.format(today.input)} input / ${fmt.format(today.output)} output${todayUsd}`,
       `- **Month**: ${fmt.format(month.input)} input / ${fmt.format(month.output)} output${monthUsd}`,
       `- **Limits**: ${limitsLine}`,
-      `- **Active**: ${providerLabel} · ${modelLabel}${pricingLabel}`
+      `- **Active**: ${providerLabel} · ${modelLabel}${pricingLabel}`,
+      ...(trendLine !== null ? [trendLine] : []),
     ].join('\n');
 
     clearDraft();
