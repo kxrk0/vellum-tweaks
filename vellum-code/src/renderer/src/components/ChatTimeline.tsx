@@ -252,21 +252,18 @@ export function ChatTimeline() {
     });
   }, [turns]);
 
-  // Streaming auto-scroll. Runs synchronously after EVERY commit (no
-  // deps), before paint — catches text-deltas, tool-call expansions,
-  // and diff arrivals uniformly. `scrollTop = scrollHeight` is
-  // idempotent when already at bottom, so the per-frame cost is just
-  // one property read + one write. The virtualizer commits new heights
-  // via its own internal ResizeObserver across two frames; this loop
-  // simply re-pins on each of them, so the final resting position is
-  // always the true bottom regardless of which frame settled the
-  // measurement.
+  // Streaming auto-scroll. Gated on `[turns]` — every text-delta /
+  // tool-call expansion / new turn produces a fresh turns reference,
+  // which is exactly when re-pinning is needed. Without this gate the
+  // effect ran on EVERY render including the virtualizer's own
+  // scroll-driven re-renders, forcing scrollHeight read + scrollTop
+  // write on every scroll tick (= scroll jank).
   useLayoutEffect(() => {
     if (!stickyRef.current) return;
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
-  });
+  }, [turns]);
 
   if (turns.length === 0) {
     return (
@@ -287,7 +284,11 @@ export function ChatTimeline() {
       <ScopeChip />
       <CompactionEventChip />
 
-      <div ref={scrollRef} className="relative flex-1 overflow-y-auto">
+      <div
+        ref={scrollRef}
+        className="relative flex-1 overflow-y-auto"
+        style={{ contain: 'layout paint' }}
+      >
         {/*
           Outer track: fixed height equal to total virtual list height so the
           scrollbar reflects the real content size. The inner div is translated

@@ -126,7 +126,7 @@ function ToolCallSummaryInner({ toolCallIds, children }: Props) {
   }
 
   return (
-    <div className="vlm-chat-summary-bar animate-rise">
+    <div className="vlm-chat-summary-bar">
       <div className="vlm-chat-summary-chips">
         {chips.map((chip, i) => (
           <span key={i}>

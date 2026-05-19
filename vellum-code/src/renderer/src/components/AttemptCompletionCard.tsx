@@ -86,7 +86,7 @@ export function AttemptCompletionCard({ tool }: Props) {
   const streaming = !tool.finalInput;
 
   return (
-    <div className="vlm-task-complete group animate-rise">
+    <div className="vlm-task-complete group">
       <div className="vlm-task-complete-header">
         <span className="vlm-task-complete-badge" aria-hidden>
           <Check className="h-2.5 w-2.5" strokeWidth={2.75} />

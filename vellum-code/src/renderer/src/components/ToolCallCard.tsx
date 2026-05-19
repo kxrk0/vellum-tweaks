@@ -284,7 +284,7 @@ function ToolCallCardInner({ toolId }: Props) {
     !!tool.partialJson;
 
   return (
-    <div className="vlm-tool-event animate-rise">
+    <div className="vlm-tool-event">
       <button
         type="button"
         onClick={() => { if (hasBody) toggleOpen(); }}

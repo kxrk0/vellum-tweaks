@@ -77,7 +77,7 @@ export function BackgroundTaskRow({ task }: { task: BackgroundTaskSummary }): Re
   const startedAt = task.startedAt ?? task.createdAt;
 
   return (
-    <div className="vlm-tool-event vlm-subagent-event animate-rise">
+    <div className="vlm-tool-event vlm-subagent-event">
       <button
         type="button"
         className="vlm-tool-event-header"
