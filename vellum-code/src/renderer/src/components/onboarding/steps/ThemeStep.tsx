@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { cn } from '@/lib/cn';
 
-type ThemeId = 'charcoal' | 'high-contrast' | 'soft-light';
+type ThemeId = 'charcoal';
 
 interface ThemeTile {
   id: ThemeId;
@@ -13,6 +13,10 @@ interface ThemeTile {
   accent: string;
 }
 
+// Charcoal is the canonical Vellum design language — white-only accent on
+// a near-black surface, Geist throughout. The prior "High Contrast" and
+// "Soft Light" tiles rendered as "Soon" placeholders that never shipped;
+// they only made the onboarding feel like a half-finished theme picker.
 const THEMES: ThemeTile[] = [
   {
     id: 'charcoal',
@@ -22,24 +26,6 @@ const THEMES: ThemeTile[] = [
     surface: '#1d1d1d',
     text: '#ffffff',
     accent: '#ffffff'
-  },
-  {
-    id: 'high-contrast',
-    label: 'High Contrast',
-    active: false,
-    bg: '#000000',
-    surface: '#0a0a0a',
-    text: '#ffffff',
-    accent: '#ffff00'
-  },
-  {
-    id: 'soft-light',
-    label: 'Soft Light',
-    active: false,
-    bg: '#f5f4f0',
-    surface: '#ffffff',
-    text: '#1a1a1a',
-    accent: '#1a1a1a'
   }
 ];
 
