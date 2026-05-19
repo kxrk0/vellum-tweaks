@@ -1701,6 +1701,35 @@ const pinCommand: SlashCommand = {
   }
 };
 
+// /unpin-all — drop every pinned chat at once. Confirms first so a misfire
+// doesn't silently wipe a curated pin list. No-op + info toast when the
+// pin list is already empty.
+const unpinAllCommand: SlashCommand = {
+  id: 'unpin-all',
+  label: '/unpin-all',
+  description: 'Unpin every pinned chat session',
+  visible: true,
+  aliases: ['clear-pins'],
+  async handler({ clearDraft }) {
+    const count = usePinnedChats.getState().pinned.size;
+    if (count === 0) {
+      clearDraft();
+      toast('info', 'No pinned chats to clear');
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `Unpin ${count} chat${count === 1 ? '' : 's'}?`,
+      body: 'The chats themselves are untouched — only the pinned-to-top marker is removed.',
+      confirmLabel: 'Unpin all',
+      danger: false,
+    });
+    if (!ok) return;
+    const cleared = usePinnedChats.getState().clear();
+    clearDraft();
+    toast('success', `Cleared ${cleared} pin${cleared === 1 ? '' : 's'}`);
+  }
+};
+
 // /changes — list every file the agent has touched in this chat, deduplicated and
 // ordered by latest write. Pulls from useChat.toolCalls so it doesn't need IPC.
 const WRITE_TOOLS = new Set([
@@ -4026,6 +4055,7 @@ export const slashCommands: SlashCommand[] = [
   saveRecipeCommand,
   runRecipeCommand,
   pinCommand,
+  unpinAllCommand,
   auditExportCommand,
   auditClearCommand,
   abortCommand,

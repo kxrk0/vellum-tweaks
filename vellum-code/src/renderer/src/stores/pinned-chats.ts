@@ -37,6 +37,9 @@ interface PinnedChatsState {
   pinned: Set<string>;
   isPinned: (id: string) => boolean;
   toggle: (id: string) => void;
+  /** Drop every pin in one shot. Returns the number that were cleared so
+   *  callers can surface a meaningful confirmation toast. */
+  clear: () => number;
 }
 
 export const usePinnedChats = create<PinnedChatsState>((set, get) => ({
@@ -49,5 +52,13 @@ export const usePinnedChats = create<PinnedChatsState>((set, get) => ({
       else next.add(id);
       persist(next);
       return { pinned: next };
-    })
+    }),
+  clear: () => {
+    const count = get().pinned.size;
+    if (count === 0) return 0;
+    const empty = new Set<string>();
+    persist(empty);
+    set({ pinned: empty });
+    return count;
+  },
 }));
