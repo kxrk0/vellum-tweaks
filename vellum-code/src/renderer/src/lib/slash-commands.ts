@@ -1097,7 +1097,12 @@ const copyLinkCommand: SlashCommand = {
       toast('error', 'No active chat session');
       return;
     }
-    const url = `vellum://chat/${id}`;
+    // `vellum://chat/share/<id>` is the canonical format the protocol parser
+    // (src/main/protocol/deep-links.ts) routes to the chat.share dispatcher.
+    // The shorter `vellum://chat/<id>` form silently parses to `unknown` and
+    // the receiving window does nothing — so anyone the link was shared with
+    // got a useless URL.
+    const url = `vellum://chat/share/${id}`;
     try {
       await navigator.clipboard.writeText(url);
     } catch (err) {
