@@ -15,7 +15,6 @@ interface PersistedEditorSettings {
   bracketPairColorization: boolean;
   fontSize: number;
   tabSize: number;
-  formatOnSave: boolean;
   showCoverageHeatmap: boolean;
 }
 
@@ -27,7 +26,6 @@ const DEFAULTS: PersistedEditorSettings = {
   bracketPairColorization: true,
   fontSize: 13,
   tabSize: 2,
-  formatOnSave: false,
   showCoverageHeatmap: false
 };
 
@@ -48,7 +46,6 @@ function loadFromStorage(): PersistedEditorSettings {
       bracketPairColorization:   parsed.bracketPairColorization   ?? DEFAULTS.bracketPairColorization,
       fontSize:                  clamp(parsed.fontSize            ?? DEFAULTS.fontSize,  10, 20),
       tabSize:                   clamp(parsed.tabSize             ?? DEFAULTS.tabSize,   1,  8),
-      formatOnSave:              parsed.formatOnSave              ?? DEFAULTS.formatOnSave,
       showCoverageHeatmap:       parsed.showCoverageHeatmap       ?? DEFAULTS.showCoverageHeatmap
     };
   } catch {
@@ -66,7 +63,6 @@ interface EditorSettingsState extends PersistedEditorSettings {
   setBracketPairColorization:  (v: boolean) => void;
   setFontSize:                 (v: number)  => void;
   setTabSize:                  (v: number)  => void;
-  setFormatOnSave:             (v: boolean) => void;
   setShowCoverageHeatmap:      (v: boolean) => void;
 }
 
@@ -80,7 +76,6 @@ export const useEditorSettings = create<EditorSettingsState>((set) => ({
   setBracketPairColorization: (v) => set({ bracketPairColorization: v }),
   setFontSize:                (v) => set({ fontSize:  clamp(v, 10, 20) }),
   setTabSize:                 (v) => set({ tabSize:   clamp(v, 1,  8)  }),
-  setFormatOnSave:            (v) => set({ formatOnSave:            v }),
   setShowCoverageHeatmap:     (v) => set({ showCoverageHeatmap:     v })
 }));
 
@@ -95,7 +90,6 @@ useEditorSettings.subscribe((state) => {
       bracketPairColorization: state.bracketPairColorization,
       fontSize:                state.fontSize,
       tabSize:                 state.tabSize,
-      formatOnSave:            state.formatOnSave,
       showCoverageHeatmap:     state.showCoverageHeatmap
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));

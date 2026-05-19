@@ -971,7 +971,6 @@ function EditorTab() {
     bracketPairColorization,  setBracketPairColorization,
     fontSize,                 setFontSize,
     tabSize,                  setTabSize,
-    formatOnSave,             setFormatOnSave,
     showCoverageHeatmap,      setShowCoverageHeatmap
   } = useEditorSettings();
 
@@ -1073,12 +1072,6 @@ function EditorTab() {
             min={1}
             max={8}
             onChange={setTabSize}
-          />
-          <ToggleRow
-            label="Format on Save"
-            description="Automatically format the file when you save. (Coming soon — placeholder only.)"
-            checked={formatOnSave}
-            onChange={setFormatOnSave}
           />
         </div>
       </div>
