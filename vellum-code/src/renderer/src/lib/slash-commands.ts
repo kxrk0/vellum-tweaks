@@ -104,15 +104,10 @@ const memoryCommand: SlashCommand = {
   visible: true,
   handler({ clearDraft }) {
     clearDraft();
-    // Phase 5 will wire this to the Settings modal's Memory tab.
-    // For now surface a toast so the user knows it was received.
-    if (typeof window !== 'undefined' && window.api) {
-      // We can't call host.dispatch directly (private), so we route
-      // through the preload's broadcast mechanism via a no-op that the
-      // toast overlay will pick up when Phase 5 wires it in.
-      // Temporary: log to console so the action is not silent.
-      console.info('[slash/memory] Memory tab coming Phase 5');
-    }
+    // Open Settings overlay scrolled to the Memory tab. Settings is mounted
+    // at the App level and listens for vlm:open-settings (HubSidebar's
+    // "Plugins"/"Automations" actions use the same channel).
+    window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'memory' } }));
   }
 };
 
