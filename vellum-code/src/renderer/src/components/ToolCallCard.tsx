@@ -192,8 +192,15 @@ function ToolCallCardInner({ toolId }: Props) {
   const activeTerminalId = useTerminal((s) => s.activeId);
   // All tool cards start collapsed — the header line ("Created x", "+154")
   // is enough at a glance; click the bar to disclose the diff / output.
+  // Exception: errors auto-expand on the transition into the error state so
+  // the user reads the failure inline without one extra click. Toggling
+  // re-collapses fine — the effect only fires when isError flips to true.
   const [open, setOpen] = useState(false);
   const toggleOpen = useCallback(() => setOpen((o) => !o), []);
+  const isError = tool?.isError === true || tool?.status === 'error';
+  useEffect(() => {
+    if (isError) setOpen(true);
+  }, [isError]);
   // Bumped when the in-progress "hold" (below) expires, to force a re-render.
   const [, bumpHold] = useState(0);
 
@@ -275,7 +282,6 @@ function ToolCallCardInner({ toolId }: Props) {
 
   const Icon = TOOL_ICONS[tool.name] ?? FileText;
   const label = describeToolEvent(tool, live, fileDiff?.filePath);
-  const showError = tool.isError || tool.status === 'error';
   const diffStat = fileDiff ? countDiff(fileDiff.lines) : null;
   // Only show the disclosure chevron when there's a body worth opening.
   const hasBody =
@@ -301,7 +307,7 @@ function ToolCallCardInner({ toolId }: Props) {
             <ToolElapsed startedAt={tool.createdAt} />
           </>
         )}
-        {showError && !live && (
+        {isError && !live && (
           <AlertCircle className="vlm-tool-event-error" strokeWidth={2} />
         )}
         {diffStat && (diffStat.added > 0 || diffStat.removed > 0) && (
