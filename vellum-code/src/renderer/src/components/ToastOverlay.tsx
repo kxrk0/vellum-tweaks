@@ -38,6 +38,11 @@ interface Toast {
 }
 
 const LEAVE_MS = 180;
+// Hard ceiling on visible (non-leaving) toasts. A misbehaving agent — or a
+// burst of tool errors — used to stack 10+ toasts that covered most of the
+// chat surface. 5 is enough headroom that legitimate paired toasts (success
+// + a follow-up info, etc.) coexist without auto-trimming.
+const MAX_VISIBLE = 5;
 
 const ICONS: Record<Tone, typeof Check> = {
   success: Check,
@@ -120,6 +125,17 @@ export function ToastOverlay() {
       timers.clear();
     };
   }, []);
+
+  // Overflow trim: if more than MAX_VISIBLE non-leaving toasts exist, eagerly
+  // dismiss the oldest ones (tail of the array — newest is at index 0). The
+  // dismissed toasts still slide out gracefully via the standard two-phase
+  // dismiss path.
+  useEffect(() => {
+    const live = toasts.filter((t) => !t.leaving);
+    if (live.length <= MAX_VISIBLE) return;
+    const excess = live.slice(MAX_VISIBLE);
+    for (const t of excess) dismiss(t.id);
+  }, [toasts, dismiss]);
 
   if (toasts.length === 0) return null;
 
