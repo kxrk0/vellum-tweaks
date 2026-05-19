@@ -18,7 +18,6 @@ import { useChatSessions } from '@/stores/chat-sessions';
 import { usePinnedChats } from '@/stores/pinned-chats';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
-import { ConnectorCards } from './ConnectorCards';
 import { ProjectIntroCard } from './ProjectIntroCard';
 import { openSession } from './ProjectsSection';
 
@@ -375,7 +374,6 @@ export function HubCenter() {
           <div className="vlm-rise vlm-rise-1 w-full"><ProjectIntroCard /></div>
           <div className="vlm-rise vlm-rise-2 w-full"><RecentChatsRow /></div>
           <div className="vlm-rise vlm-rise-3 w-full"><WelcomeQuickActions /></div>
-          <div className="vlm-rise vlm-rise-4 w-full"><ConnectorCards /></div>
         </div>
       )}
     </main>
