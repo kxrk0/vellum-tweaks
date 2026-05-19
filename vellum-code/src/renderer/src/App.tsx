@@ -27,7 +27,6 @@ import { PRDetailOverlay } from './components/pr/PRDetailOverlay';
 import { PreCommitChecklist } from './components/precommit/PreCommitChecklist';
 import { WatcherToast } from './components/watcher/WatcherToast';
 import { handleDeepLink } from '@/lib/deep-link-handler';
-import { ChatSharePlaceholder } from './components/share/ChatSharePlaceholder';
 import { registerBuiltInCommands } from '@/lib/command-bootstrap';
 import { useSnapshots } from '@/stores/snapshots';
 import { RecipePalette } from './components/recipes/RecipePalette';
@@ -96,20 +95,6 @@ export function App() {
   useEffect(() => {
     const off = window.api.protocol?.onDeepLink?.((link) => { handleDeepLink(link); });
     return () => { off?.(); };
-  }, []);
-
-  // Share route — detect #/share/{id} hash and render the placeholder overlay.
-  const [shareId, setShareId] = useState<string | null>(() => {
-    const m = window.location.hash.match(/^#\/share\/(.+)$/);
-    return m?.[1] ?? null;
-  });
-  useEffect(() => {
-    function onHashChange() {
-      const m = window.location.hash.match(/^#\/share\/(.+)$/);
-      setShareId(m?.[1] ?? null);
-    }
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   // Snapshot store — used for double-Esc rollback.
@@ -509,7 +494,6 @@ export function App() {
           initialTab={settingsInitialTab}
         />
       )}
-      {shareId !== null && <ChatSharePlaceholder shareId={shareId} />}
       {/* Each overlay gets its own ErrorBoundary so a single overlay
           crashing doesn't take down the rest of the renderer. */}
       <ErrorBoundary fallback={() => null}><ShortcutOverlay /></ErrorBoundary>
