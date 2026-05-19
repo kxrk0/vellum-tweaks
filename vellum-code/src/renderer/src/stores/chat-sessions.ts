@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ChatSession } from '@shared/types';
+import { cleanupOrphanDrafts } from './chat';
 
 interface ChatSessionsState {
   sessions: ChatSession[];
@@ -52,6 +53,12 @@ export const useChatSessions = create<ChatSessionsState>((set) => ({
 
     void window.api.chatSessions.list(workspaceId).then((sessions) => {
       set({ sessions, loading: false });
+      // Cross-workspace bootstrap (workspaceId === null) sees every session
+      // the user has — that's the only safe moment to GC orphaned drafts
+      // without accidentally clobbering drafts belonging to other workspaces.
+      if (workspaceId === null) {
+        cleanupOrphanDrafts(new Set(sessions.map((s) => s.id)));
+      }
     });
 
     // Main broadcasts a single ChatSession per change (create / update / fork).

@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { shouldStartThinkingTimer } from './chat';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { shouldStartThinkingTimer, cleanupOrphanDrafts, draftStorageKey } from './chat';
 
 describe('shouldStartThinkingTimer', () => {
   it('starts when reasoning leads the turn (nothing else yet)', () => {
@@ -24,5 +24,50 @@ describe('shouldStartThinkingTimer', () => {
     expect(
       shouldStartThinkingTimer({ thinkingStartedAt: 123456, text: '', toolCallIds: [] })
     ).toBe(false);
+  });
+});
+
+describe('cleanupOrphanDrafts', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('removes draft entries whose chat id is not in the valid set', () => {
+    localStorage.setItem(draftStorageKey('alive-1'), 'kept');
+    localStorage.setItem(draftStorageKey('dead-1'), 'orphan');
+    localStorage.setItem(draftStorageKey('dead-2'), 'orphan');
+
+    const removed = cleanupOrphanDrafts(new Set(['alive-1']));
+
+    expect(removed).toBe(2);
+    expect(localStorage.getItem(draftStorageKey('alive-1'))).toBe('kept');
+    expect(localStorage.getItem(draftStorageKey('dead-1'))).toBeNull();
+    expect(localStorage.getItem(draftStorageKey('dead-2'))).toBeNull();
+  });
+
+  it('preserves the no-session draft regardless of the valid set', () => {
+    localStorage.setItem(draftStorageKey(null), 'transient');
+    localStorage.setItem(draftStorageKey('dead'), 'orphan');
+
+    cleanupOrphanDrafts(new Set());
+
+    expect(localStorage.getItem(draftStorageKey(null))).toBe('transient');
+    expect(localStorage.getItem(draftStorageKey('dead'))).toBeNull();
+  });
+
+  it('leaves unrelated keys alone', () => {
+    localStorage.setItem('vellum:pinned-chats', '["x"]');
+    localStorage.setItem('vellum.something-else', 'nope');
+    localStorage.setItem(draftStorageKey('dead'), 'orphan');
+
+    const removed = cleanupOrphanDrafts(new Set());
+
+    expect(removed).toBe(1);
+    expect(localStorage.getItem('vellum:pinned-chats')).toBe('["x"]');
+    expect(localStorage.getItem('vellum.something-else')).toBe('nope');
+  });
+
+  it('returns 0 when there are no drafts to clean', () => {
+    expect(cleanupOrphanDrafts(new Set(['anything']))).toBe(0);
   });
 });

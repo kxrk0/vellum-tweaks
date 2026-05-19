@@ -25,6 +25,46 @@ export function lsRemove(key: string): void {
   try { localStorage.removeItem(key); } catch { /* private mode */ }
 }
 
+const DRAFT_KEY_PREFIX = 'vellum.draft.';
+const DRAFT_KEY_TRANSIENT = 'vellum.draft.no-session';
+
+/**
+ * Drop draft entries whose chat session no longer exists.
+ *
+ * Drafts are written under `vellum.draft.<chatId>` and only removed on send.
+ * When a chat is deleted (right-click → Delete, or /delete) the draft entry
+ * remained orphaned in localStorage indefinitely — a slow leak that
+ * eventually contended with the 5–10 MB localStorage quota for power users
+ * who churn many sessions. Called once after the full session list lands.
+ *
+ * Returns the number of orphan keys removed (for telemetry/tests).
+ */
+export function cleanupOrphanDrafts(validChatIds: Set<string>): number {
+  if (typeof window === 'undefined' || !window.localStorage) return 0;
+  let removed = 0;
+  try {
+    // Snapshot the keys first — mutating localStorage while iterating shifts
+    // indices and causes us to skip neighbours.
+    const candidates: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(DRAFT_KEY_PREFIX) && key !== DRAFT_KEY_TRANSIENT) {
+        candidates.push(key);
+      }
+    }
+    for (const key of candidates) {
+      const chatId = key.slice(DRAFT_KEY_PREFIX.length);
+      if (!validChatIds.has(chatId)) {
+        localStorage.removeItem(key);
+        removed++;
+      }
+    }
+  } catch {
+    /* quota / private mode — silently ignore, this is best-effort cleanup */
+  }
+  return removed;
+}
+
 /**
  * Chat store — single source of truth for the rendered conversation.
  *
