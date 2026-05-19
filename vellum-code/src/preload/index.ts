@@ -1119,7 +1119,10 @@ export const api = {
       ipcRenderer.invoke(IPC.Pr.Checks, number),
     /** invoke(prNumber, path, line, body): post an inline review comment. */
     comment: (prNumber: number, path: string, line: number, body: string): Promise<void> =>
-      ipcRenderer.invoke(IPC.Pr.Comment, prNumber, path, line, body)
+      ipcRenderer.invoke(IPC.Pr.Comment, prNumber, path, line, body),
+    /** invoke(): string | null — currently-authenticated GH login, or null. Cached in main. */
+    currentUser: (): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.Pr.CurrentUser)
   },
 
   /**

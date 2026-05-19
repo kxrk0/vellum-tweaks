@@ -469,6 +469,7 @@ interface VellumCodeApi {
     diff(number: number): Promise<string>;
     checks(number: number): Promise<{ name: string; status: string; conclusion: string }[]>;
     comment(prNumber: number, path: string, line: number, body: string): Promise<void>;
+    currentUser(): Promise<string | null>;
   };
   /** Recipes — multi-step agent workflows (Phase 27A). */
   recipes: {

@@ -36,4 +36,8 @@ export function registerPrHandlers(gh: GhService): void {
       await gh.comment(prNumber, { body, path, line });
     }
   );
+
+  ipcMain.handle(IPC.Pr.CurrentUser, async () => {
+    return gh.currentUser();
+  });
 }

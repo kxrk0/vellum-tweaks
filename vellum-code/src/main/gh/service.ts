@@ -113,6 +113,30 @@ export class GhService {
     }
   }
 
+  /**
+   * Resolve the currently-authenticated GitHub user's login. Returns null
+   * when gh isn't installed, the user isn't signed in, or the call fails
+   * for any reason — callers should treat this as "we don't know who you
+   * are" rather than an error. Cached on first success.
+   */
+  private currentUserCache: string | null | undefined = undefined;
+  async currentUser(): Promise<string | null> {
+    if (this.currentUserCache !== undefined) return this.currentUserCache;
+    try {
+      const { stdout } = await execFileAsync(
+        this.ghPath,
+        ['api', 'user', '--jq', '.login'],
+        { env: process.env, maxBuffer: 64 * 1024 }
+      );
+      const login = stdout.trim();
+      this.currentUserCache = login.length > 0 ? login : null;
+      return this.currentUserCache;
+    } catch {
+      this.currentUserCache = null;
+      return null;
+    }
+  }
+
   private async assertAvailable(): Promise<void> {
     const ok = await this.available();
     if (!ok) {

@@ -838,7 +838,9 @@ export const IPC = {
     /** invoke(): boolean — true if gh CLI is installed */
     Available: 'pr:available',
     /** invoke(number, path, line, body): post an inline review comment on a PR diff line. */
-    Comment: 'pr:comment'
+    Comment: 'pr:comment',
+    /** invoke(): string | null — currently-authenticated GH login, or null if gh isn't signed in. Cached. */
+    CurrentUser: 'pr:current-user'
   },
 
   /**

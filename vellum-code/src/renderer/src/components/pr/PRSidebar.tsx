@@ -409,10 +409,24 @@ export function PrSidebar(): ReactElement {
   // narrowed to the workspace + state=open from gh, so filters compose on top.
   const [filter, setFilter] = useState<'all' | 'mine' | 'draft' | 'review'>('all');
 
+  // Resolve the gh-authenticated login on mount and cache it. Null = gh not
+  // installed / not signed in — in that case the "Mine" pill stays usable
+  // but won't match anything, same as the prior placeholder behaviour.
+  const [ghLogin, setGhLogin] = useState<string | null>(null);
+  useEffect(() => {
+    const api = window.api?.pr;
+    if (!api?.currentUser) return;
+    let cancelled = false;
+    void api.currentUser().then((login) => {
+      if (!cancelled) setGhLogin(login);
+    }).catch(() => { /* leave null */ });
+    return () => { cancelled = true; };
+  }, []);
+
   const filteredPrs = state.prs.filter((pr) => {
     if (filter === 'all')    return true;
     if (filter === 'draft')  return pr.isDraft;
-    if (filter === 'mine')   return false; // gh login binding not yet wired; pill stays exposed but matches nothing for now
+    if (filter === 'mine')   return !!ghLogin && pr.author === ghLogin;
     if (filter === 'review') return pr.reviewState === 'changes_requested' || pr.reviewState === 'commented';
     return true;
   });
