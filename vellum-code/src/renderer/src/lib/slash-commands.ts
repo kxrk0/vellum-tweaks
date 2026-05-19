@@ -243,16 +243,37 @@ const grepCommand: SlashCommand = {
 const titleCommand: SlashCommand = {
   id: 'title',
   label: '/title',
-  description: 'Regenerate the title for this conversation',
+  description: 'Set the chat title manually (omit text to auto-regenerate)',
+  args: [{ name: 'new-title', description: 'Custom title (omit to auto-regenerate)', required: false }],
   visible: true,
   aliases: ['rename-chat'],
-  async handler({ clearDraft }) {
+  async handler({ rawArgs, clearDraft }) {
     const chatId = useChatSessions.getState().activeChatId;
     if (!chatId) {
       toast('error', 'No active chat session');
       return;
     }
+    const manualTitle = rawArgs.trim();
     clearDraft();
+
+    if (manualTitle) {
+      // Cap to a reasonable length so a runaway paste doesn't blow out the
+      // sidebar layout — chats DB has no hard limit but the UI truncates.
+      const trimmed = manualTitle.slice(0, 120);
+      try {
+        await window.api.chatSessions.rename(chatId, trimmed);
+        const sess = useChatSessions.getState().sessions.find((s) => s.id === chatId);
+        if (sess) {
+          useChatSessions.getState().updateSession({ ...sess, title: trimmed });
+        }
+      } catch (err) {
+        toast('error', err instanceof Error ? err.message : String(err));
+        return;
+      }
+      toast('success', `Renamed: ${trimmed}`);
+      return;
+    }
+
     let newTitle: string | null;
     try {
       newTitle = await window.api.chatSessions.generateTitle(chatId);
