@@ -473,22 +473,19 @@ function stateLabel(state: BarState): string {
 }
 
 /**
- * Returns a live "1.2s" string while the supplied startedAt is in the recent
- * past. Re-renders every 100 ms via setInterval — only while we're actually
- * inside a "calling" state, so the timer turns itself off automatically when
- * the BarState transitions out. Returns null when there's no startedAt
- * (history-replayed tool calls don't carry one) or under the 100ms threshold.
+ * Live "· 1.2s" label rendered next to the state label while a tool is
+ * actively executing. Isolated into its own component so the 100ms ticker
+ * only re-renders this span — without the isolation, the entire status bar
+ * (CostPill, badges, McpStatusPill, etc.) re-rendered 10x/sec during every
+ * tool call, which competed for compositor time during user scroll.
  */
-function useElapsedSeconds(startedAt: number | undefined): string | null {
-  // Initial `now` is snapped to startedAt so the very first render produces
-  // 0ms instead of (mountTime - lateStartedAt) which could be negative when
-  // startedAt arrives after mount. Effect kicks in on the next tick.
+function ElapsedLabel({ startedAt }: { startedAt: number | undefined }) {
+  // Initial `now` snaps to startedAt so the first render produces 0ms
+  // instead of (mountTime - lateStartedAt) which could be negative when
+  // startedAt arrives after mount.
   const [now, setNow] = useState(() => startedAt ?? Date.now());
   useEffect(() => {
     if (startedAt === undefined) return;
-    // Snap immediately so the displayed elapsed jumps to fresh "now" rather
-    // than waiting up to 100ms for the first interval tick when the bar
-    // transitions to a new tool.
     setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(id);
@@ -496,11 +493,18 @@ function useElapsedSeconds(startedAt: number | undefined): string | null {
   if (startedAt === undefined) return null;
   const ms = Math.max(0, now - startedAt);
   if (ms < 100) return null;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
-  const totalSec = Math.floor(ms / 1000);
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  return `${m}m ${s.toString().padStart(2, '0')}s`;
+  const text =
+    ms < 60_000
+      ? `${(ms / 1000).toFixed(1)}s`
+      : (() => {
+          const totalSec = Math.floor(ms / 1000);
+          const m = Math.floor(totalSec / 60);
+          const s = totalSec % 60;
+          return `${m}m ${s.toString().padStart(2, '0')}s`;
+        })();
+  return (
+    <span className="ml-1.5 font-mono text-text-muted tabular-nums">· {text}</span>
+  );
 }
 
 /**
@@ -558,17 +562,12 @@ function ConversationStatusBarInner() {
     host.send({ type: 'abort' });
   }, []);
 
-  // Pre-compute the displayState so useElapsedSeconds runs in the same
-  // position every render. Hooks MUST execute before any early return —
-  // a conditional render path that skipped useElapsedSeconds was the
-  // "Rendered fewer hooks than expected" bug.
   const visible = barState !== 'idle' || showDone;
   const displayState = showDone && barState === 'idle' ? 'done' : barState;
   const callingStartedAt =
     typeof displayState === 'object' && displayState.kind === 'calling'
       ? displayState.startedAt
       : undefined;
-  const elapsed = useElapsedSeconds(callingStartedAt);
 
   if (!visible) return null;
 
@@ -594,9 +593,7 @@ function ConversationStatusBarInner() {
       {/* State label */}
       <span className="vlm-chat-status-label">
         {label}
-        {elapsed && (
-          <span className="ml-1.5 font-mono text-text-muted tabular-nums">· {elapsed}</span>
-        )}
+        <ElapsedLabel startedAt={callingStartedAt} />
       </span>
 
       {/* Right side */}
