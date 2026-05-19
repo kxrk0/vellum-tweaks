@@ -111,8 +111,21 @@ export function ToastOverlay() {
       setToasts((list) => [next, ...list]);
       trackTimer(() => dismiss(id), dwellFor(tone, Boolean(detail.action)));
     }
+    function onClearAll(): void {
+      // Drop every non-leaving toast in one pass. The standard two-phase
+      // dismiss path still animates each out — without it the cluster
+      // snap-disappears, which feels jumpy when 4-5 are visible.
+      setToasts((list) =>
+        list.map((t) => (t.leaving ? t : { ...t, leaving: true }))
+      );
+      trackTimer(() => setToasts([]), LEAVE_MS);
+    }
     window.addEventListener('vlm:toast', onToast);
-    return () => window.removeEventListener('vlm:toast', onToast);
+    window.addEventListener('vlm:clear-toasts', onClearAll);
+    return () => {
+      window.removeEventListener('vlm:toast', onToast);
+      window.removeEventListener('vlm:clear-toasts', onClearAll);
+    };
   }, [dismiss, trackTimer]);
 
   // Cancel every pending timer on unmount — protects against setState-on-

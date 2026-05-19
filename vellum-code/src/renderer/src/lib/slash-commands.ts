@@ -1701,6 +1701,20 @@ const pinCommand: SlashCommand = {
   }
 };
 
+// /clear-toasts — dismiss every visible toast. Useful when an agent burst
+// piled up several notifications you've already read.
+const clearToastsCommand: SlashCommand = {
+  id: 'clear-toasts',
+  label: '/clear-toasts',
+  description: 'Dismiss every visible toast notification',
+  visible: true,
+  aliases: ['toast-clear', 'dismiss-toasts'],
+  handler({ clearDraft }) {
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:clear-toasts'));
+  }
+};
+
 // /unpin-all — drop every pinned chat at once. Confirms first so a misfire
 // doesn't silently wipe a curated pin list. No-op + info toast when the
 // pin list is already empty.
@@ -4056,6 +4070,7 @@ export const slashCommands: SlashCommand[] = [
   runRecipeCommand,
   pinCommand,
   unpinAllCommand,
+  clearToastsCommand,
   auditExportCommand,
   auditClearCommand,
   abortCommand,
