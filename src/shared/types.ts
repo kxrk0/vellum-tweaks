@@ -185,7 +185,16 @@ export interface DetectedGame {
   executablePath: string | null;
   /** Launcher URI like 'steam://rungameid/730'. Preferred over raw exe. */
   launchUri: string | null;
-  source: 'steam' | 'epic' | 'riot' | 'manual';
+  source:
+    | 'steam'
+    | 'epic'
+    | 'riot'
+    | 'battlenet'
+    | 'ubisoft'
+    | 'ea'
+    | 'rockstar'
+    | 'gog'
+    | 'manual';
 }
 
 export type BoostProgressEvent =

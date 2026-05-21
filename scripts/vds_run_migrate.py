@@ -16,9 +16,25 @@ except Exception:
     pass
 
 HOST = os.environ.get("VDS_HOST", "31.210.43.206")
-PASSWORD = os.environ["VDS_PASSWORD"]
+USER = os.environ.get("VDS_USER", "root")
+PASSWORD = os.environ.get("VDS_PASSWORD")
+SSH_KEY = os.environ.get("VDS_SSH_KEY", str(Path.home() / ".ssh" / "ogar_vds"))
 
 WEB_ROOT = Path(r"C:\Users\oguz\Desktop\vellumtweaks-web")
+
+
+def connect(c: paramiko.SSHClient) -> None:
+    """Connect via password (if set) or SSH key (default)."""
+    if PASSWORD:
+        c.connect(HOST, username=USER, password=PASSWORD, timeout=20,
+                  allow_agent=False, look_for_keys=False)
+    elif Path(SSH_KEY).exists():
+        c.connect(HOST, username=USER, key_filename=SSH_KEY, timeout=20,
+                  allow_agent=False, look_for_keys=False)
+    else:
+        raise SystemExit(
+            f"ERROR: neither VDS_PASSWORD env var nor SSH key at {SSH_KEY}."
+        )
 
 
 def stream(c: paramiko.SSHClient, cmd: str, timeout: int = 120) -> int:
@@ -36,11 +52,10 @@ def stream(c: paramiko.SSHClient, cmd: str, timeout: int = 120) -> int:
 
 
 def main() -> int:
-    print(f"==> Connecting to root@{HOST}")
+    print(f"==> Connecting to {USER}@{HOST}")
     c = paramiko.SSHClient()
     c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    c.connect(HOST, username="root", password=PASSWORD, timeout=20,
-              allow_agent=False, look_for_keys=False)
+    connect(c)
 
     # Bundle migrations + migrate.ts + schema + drizzle config
     print("==> Bundling migration files")

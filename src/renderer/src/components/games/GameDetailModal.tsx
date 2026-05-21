@@ -371,6 +371,11 @@ const SOURCE_LABEL: Record<DetectedGame['source'], string> = {
   steam: 'Steam',
   epic: 'Epic Games',
   riot: 'Riot Client',
+  battlenet: 'Battle.net',
+  ubisoft: 'Ubisoft Connect',
+  ea: 'EA',
+  rockstar: 'Rockstar',
+  gog: 'GOG Galaxy',
   manual: 'Manuel'
 };
 

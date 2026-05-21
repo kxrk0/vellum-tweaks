@@ -33,3 +33,5 @@ logs/
 # Ephemeral prompt files used during local agent runs.
 claude_code_prompt.md
 .superpowers/
+# /graphify knowledge-graph output — regenerated from source.
+graphify-out/
