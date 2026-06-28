@@ -1,0 +1,536 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Compactor, type CompactDeps } from './compactor';
+import { MODES } from './modes';
+import { FileStateTracker } from './file-state-tracker';
+import type { Agent } from './agent';
+import type { Provider, StreamChunk } from '../providers/types';
+import type { BrowserWindow } from 'electron';
+import type { HookManager } from '../hooks/manager';
+import type { WorkspaceService } from '../workspace/service';
+
+// ---------------------------------------------------------------------------
+// Stream helper — identical shape to agent.test.ts lines 17-23.
+// ---------------------------------------------------------------------------
+
+function streamFrom(chunks: StreamChunk[]): AsyncIterable<StreamChunk> {
+  return {
+    async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+      for (const c of chunks) yield c;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Shared stubs
+// ---------------------------------------------------------------------------
+
+const mainWindowStub = {
+  isDestroyed: vi.fn(() => false),
+  webContents: { send: vi.fn() },
+} as unknown as BrowserWindow;
+
+const workspaceStub = {
+  getRoot: () => null,
+} as unknown as WorkspaceService;
+
+const modeFn = () => MODES.agent;
+
+type HistoryRef = { current: Array<{ role: 'user' | 'assistant'; content: string }> };
+
+function makeAgent(historyRef: HistoryRef): Agent {
+  return {
+    getHistory: vi.fn(() => historyRef.current),
+    replaceHistory: vi.fn((h) => {
+      historyRef.current = h;
+    }),
+    getContextWindow: vi.fn(() => 200_000),
+    getProviderId: vi.fn(() => 'anthropic'),
+    getModelId: vi.fn(() => 'claude-opus-4-5'),
+  } as unknown as Agent;
+}
+
+function makeFastProvider(chunks: StreamChunk[] = []): Provider {
+  return {
+    id: 'anthropic',
+    displayName: 'fast',
+    models: [],
+    stream: vi.fn((_req, _key) =>
+      streamFrom(
+        chunks.length > 0
+          ? chunks
+          : [
+              { type: 'message-start' },
+              { type: 'text-delta', text: '<SUMMARY>' },
+              {
+                type: 'message-stop',
+                stopReason: 'end_turn',
+                usage: { inputTokens: 0, outputTokens: 0 },
+              },
+            ],
+      ),
+    ),
+  } as unknown as Provider;
+}
+
+function makeDeps(
+  historyRef: HistoryRef,
+  overrides: Partial<CompactDeps> & { summariserProvider?: Provider } = {},
+): CompactDeps {
+  const { summariserProvider, ...rest } = overrides;
+  const provider = summariserProvider ?? makeFastProvider();
+  return {
+    agent: makeAgent(historyRef),
+    summariser: async () => ({
+      provider,
+      model: 'claude-opus-4-5',
+      apiKey: 'test-key',
+    }),
+    mainWindow: mainWindowStub,
+    mode: modeFn,
+    workspace: workspaceStub,
+    ...rest,
+  };
+}
+
+/** Build a simple history of `n` messages alternating user/assistant. */
+function buildHistory(n: number) {
+  return Array.from({ length: n }, (_, i) => ({
+    role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
+    content: `message ${i + 1}`,
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe('Compactor', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // Test 1 — shouldAutoCompact() returns false on a small history.
+  it('shouldAutoCompact() returns false on a small history', () => {
+    const historyRef: HistoryRef = {
+      current: [
+        { role: 'user', content: 'hello' },
+        { role: 'assistant', content: 'hi' },
+      ],
+    };
+    const deps = makeDeps(historyRef);
+    const compactor = new Compactor(deps);
+
+    expect(compactor.shouldAutoCompact()).toBe(false);
+  });
+
+  // Test 2 — compact() short-circuits on history ≤ PRESERVE_RECENT_TURNS + 2 (= 10).
+  it('compact() short-circuits on a small history without calling replaceHistory', async () => {
+    // PRESERVE_RECENT_TURNS = 8; threshold is history.length <= 10.
+    // Use exactly 10 messages to hit the boundary.
+    const historyRef: HistoryRef = { current: buildHistory(10) };
+    const deps = makeDeps(historyRef);
+    const compactor = new Compactor(deps);
+
+    const result = await compactor.compact({ reason: 'manual' });
+
+    // replaceHistory must NOT be called.
+    expect(deps.agent.replaceHistory).not.toHaveBeenCalled();
+    // Result shape: afterTokens equals beforeTokens; summary is empty string.
+    expect(result.afterTokens).toBe(result.beforeTokens);
+    expect(result.summary).toBe('');
+    expect(result.preservedTurns).toBe(10);
+    expect(typeof result.durationMs).toBe('number');
+  });
+
+  // Test 3 — compact() runs summarisation on a history of 14 messages.
+  it('compact() summarises middle block and rebuilds history for 14-message input', async () => {
+    // head(2) + middle(4) + tail(8) = 14
+    const historyRef: HistoryRef = { current: buildHistory(14) };
+    const fastProvider = makeFastProvider();
+    const deps = makeDeps(historyRef, { summariserProvider: fastProvider });
+    const compactor = new Compactor(deps);
+
+    const result = await compactor.compact({ reason: 'manual' });
+
+    // fastProvider.stream called exactly once.
+    expect(fastProvider.stream).toHaveBeenCalledTimes(1);
+
+    // replaceHistory called once.
+    expect(deps.agent.replaceHistory).toHaveBeenCalledTimes(1);
+
+    // New history: 2 head + 1 synthetic summary + 8 tail = 11.
+    const newHistory = (deps.agent.replaceHistory as ReturnType<typeof vi.fn>).mock
+      .calls[0]![0] as Array<{ role: string; content: string }>;
+    expect(newHistory).toHaveLength(11);
+
+    // The synthetic summary message at index 2 (after the 2 head messages).
+    const summaryMsg = newHistory[2]!;
+    expect(summaryMsg.role).toBe('user');
+    expect(summaryMsg.content).toMatch(
+      /^\[Compacted summary of earlier conversation, replacing 4 turns\]/,
+    );
+
+    // The streamed summary text is embedded in the content.
+    expect(summaryMsg.content).toContain('<SUMMARY>');
+
+    // result.summary reflects what the provider streamed.
+    expect(result.summary).toBe('<SUMMARY>');
+  });
+
+  // Test — recent read_file pairs are pulled out of the middle and
+  // re-inserted verbatim after the summary. Without this the model
+  // re-reads the same file on the very next turn, doubling the cost.
+  it('compact() protects recently-read file pairs from summarisation', async () => {
+    // Build a 14-message history. The pair at index 4 (assistant) + 5
+    // (user, tool_result) is a `read_file` on a path the tracker says
+    // was touched 1 minute ago — well inside RECENT_READ_PROTECTION_MS.
+    // The pair at index 6 + 7 is `read_file` on a path touched 6 hours
+    // ago — past the cutoff, so it gets summarised.
+    const recent = '/repo/recent.ts';
+    const stale = '/repo/stale.ts';
+
+    // 18 messages — head [0..1], middle [2..9], tail [10..17].
+    // Both read-file pairs sit inside middle so the protected-vs-stale
+    // distinction is meaningful (a pair in tail would survive trivially
+    // because tail is always preserved).
+    const history: Array<{ role: 'user' | 'assistant'; content: unknown }> = [
+      // Head — first two turns frame the request.
+      { role: 'user', content: 'do work' },
+      { role: 'assistant', content: 'plan' },
+      // Middle (8 messages, indices 2..9):
+      { role: 'user', content: 'context A' },
+      { role: 'assistant', content: 'midwork' },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'tool_use', id: 'tu_recent', name: 'read_file', input: { path: recent } },
+        ],
+      },
+      {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: 'tu_recent', content: 'export const x = 1;' },
+        ],
+      },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'tool_use', id: 'tu_stale', name: 'read_file', input: { path: stale } },
+        ],
+      },
+      {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: 'tu_stale', content: 'export const y = 2;' },
+        ],
+      },
+      { role: 'user', content: 'more context' },
+      { role: 'assistant', content: 'more work' },
+      // Tail (8 messages, indices 10..17) — always preserved verbatim.
+      ...Array.from({ length: 8 }, (_, i) => ({
+        role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
+        content: `tail ${i + 1}`,
+      })),
+    ];
+
+    const historyRef: HistoryRef = { current: history };
+
+    // Tracker — recent path touched now, stale path touched 6h ago.
+    const tracker = new FileStateTracker();
+    tracker.recordRead(recent, 'export const x = 1;');
+    // Force stale path's lastTouched into the past.
+    tracker.recordRead(stale, 'export const y = 2;');
+    const sixHoursAgo = Date.now() - 6 * 60 * 60 * 1000;
+    // @ts-expect-error — reach into the private map to backdate the timestamp.
+    tracker.snapshots.get(stale)!.readAt = sixHoursAgo;
+
+    const deps = makeDeps(historyRef, { fileStateTracker: tracker });
+    const compactor = new Compactor(deps);
+
+    await compactor.compact({ reason: 'manual' });
+
+    const newHistory = (deps.agent.replaceHistory as ReturnType<typeof vi.fn>).mock
+      .calls[0]![0] as Array<{ role: string; content: unknown }>;
+
+    // Find the protected pair — assistant message with tool_use:read_file
+    // for `recent` MUST still exist verbatim in the new history.
+    const protectedUse = newHistory.find(
+      (m) =>
+        m.role === 'assistant' &&
+        Array.isArray(m.content) &&
+        (m.content as Array<{ type: string; name?: string; input?: Record<string, unknown> }>).some(
+          (b) =>
+            b.type === 'tool_use' &&
+            b.name === 'read_file' &&
+            (b.input as Record<string, unknown>)['path'] === recent
+        )
+    );
+    expect(protectedUse).toBeDefined();
+
+    // The stale read_file pair MUST NOT survive — the path-stale check
+    // pushed it into the summarised slice.
+    const staleUse = newHistory.find(
+      (m) =>
+        m.role === 'assistant' &&
+        Array.isArray(m.content) &&
+        (m.content as Array<{ type: string; name?: string; input?: Record<string, unknown> }>).some(
+          (b) =>
+            b.type === 'tool_use' &&
+            b.name === 'read_file' &&
+            (b.input as Record<string, unknown>)['path'] === stale
+        )
+    );
+    expect(staleUse).toBeUndefined();
+  });
+
+  // Regression — compaction must never sever a tool_use/tool_result pair at
+  // a segment boundary, or the next provider request 400s and the session
+  // becomes permanently unsendable.
+  it('compact() never orphans a tool_use/tool_result pair across boundaries', async () => {
+    // 16 messages. Default cuts: headEnd=2, tailStart=8.
+    //   idx1 assistant tool_use A, idx2 user tool_result A  → head boundary splits A
+    //   idx7 assistant tool_use B, idx8 user tool_result B  → tail boundary splits B
+    const history: Array<{ role: 'user' | 'assistant'; content: unknown }> = [
+      { role: 'user', content: 'task' },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'A', name: 'read_file', input: { path: 'a.ts' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'A', content: 'x' }] },
+      { role: 'assistant', content: 'mid 1' },
+      { role: 'user', content: 'mid 2' },
+      { role: 'assistant', content: 'mid 3' },
+      { role: 'user', content: 'mid 4' },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'B', name: 'list_files', input: { path: 'src' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'B', content: 'y' }] },
+      ...Array.from({ length: 7 }, (_, i) => ({
+        role: (i % 2 === 0 ? 'assistant' : 'user') as 'user' | 'assistant',
+        content: `tail ${i + 1}`,
+      })),
+    ];
+    const historyRef: HistoryRef = { current: history };
+    const deps = makeDeps(historyRef);
+    const compactor = new Compactor(deps);
+
+    await compactor.compact({ reason: 'manual' });
+
+    const newHistory = (deps.agent.replaceHistory as ReturnType<typeof vi.fn>).mock
+      .calls[0]![0] as Array<{ role: string; content: unknown }>;
+
+    const useIds = new Set<string>();
+    const resultIds = new Set<string>();
+    for (const m of newHistory) {
+      if (!Array.isArray(m.content)) continue;
+      for (const b of m.content as Array<{ type: string; id?: string; tool_use_id?: string }>) {
+        if (b.type === 'tool_use' && b.id) useIds.add(b.id);
+        if (b.type === 'tool_result' && b.tool_use_id) resultIds.add(b.tool_use_id);
+      }
+    }
+    // Every surviving tool_use has its result and vice-versa — no orphans.
+    expect([...useIds].sort()).toEqual([...resultIds].sort());
+    // Both pairs survived (head pair A kept verbatim, tail pair B pulled into tail).
+    expect(useIds.has('A')).toBe(true);
+    expect(useIds.has('B')).toBe(true);
+  });
+
+  // Test 4 — compact() rejects concurrent invocations.
+  it('compact() throws on concurrent invocation', async () => {
+    const historyRef: HistoryRef = { current: buildHistory(14) };
+
+    // Slow provider: stream does not yield until released.
+    let releaseFn!: () => void;
+    const slowProvider = {
+      id: 'anthropic',
+      displayName: 'slow',
+      models: [],
+      stream: vi.fn(
+        () =>
+          ({
+            async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+              yield { type: 'message-start' };
+              await new Promise<void>((resolve) => {
+                releaseFn = resolve;
+              });
+              yield { type: 'text-delta', text: 'summary' };
+              yield {
+                type: 'message-stop',
+                stopReason: 'end_turn',
+                usage: { inputTokens: 0, outputTokens: 0 },
+              };
+            },
+          }) as AsyncIterable<StreamChunk>,
+      ),
+    } as unknown as Provider;
+
+    const deps = makeDeps(historyRef, { summariserProvider: slowProvider });
+    const compactor = new Compactor(deps);
+
+    // Start the first call — it will hang inside the slow stream.
+    const first = compactor.compact({ reason: 'manual' });
+
+    // The second call must throw synchronously (before any await).
+    await expect(compactor.compact({ reason: 'manual' })).rejects.toThrow(
+      'A compaction pass is already in flight.',
+    );
+
+    // Unblock the first call so it can complete cleanly.
+    releaseFn();
+    await first;
+  });
+
+  // Test 5 — PreCompact and PostCompact hooks fire in order.
+  it('compact() fires PreCompact then PostCompact hooks exactly once each', async () => {
+    const historyRef: HistoryRef = { current: buildHistory(14) };
+    const firedEvents: string[] = [];
+    const hooks = {
+      fire: vi.fn(async (event: string) => {
+        firedEvents.push(event);
+        return null;
+      }),
+    } as unknown as HookManager;
+
+    const deps = makeDeps(historyRef, { hooks });
+    const compactor = new Compactor(deps);
+
+    const result = await compactor.compact({ reason: 'manual' });
+
+    // Both hooks fired exactly once.
+    const preFires = (hooks.fire as ReturnType<typeof vi.fn>).mock.calls.filter(
+      (c) => c[0] === 'PreCompact',
+    );
+    const postFires = (hooks.fire as ReturnType<typeof vi.fn>).mock.calls.filter(
+      (c) => c[0] === 'PostCompact',
+    );
+    expect(preFires).toHaveLength(1);
+    expect(postFires).toHaveLength(1);
+
+    // PreCompact payload carries reason.
+    expect(preFires[0]![1]).toMatchObject({ reason: 'manual' });
+
+    // PostCompact payload carries result.
+    expect(postFires[0]![1]).toMatchObject({ result });
+
+    // Order: Pre before Post.
+    const preIdx = firedEvents.indexOf('PreCompact');
+    const postIdx = firedEvents.indexOf('PostCompact');
+    expect(preIdx).toBeLessThan(postIdx);
+  });
+
+  // Test 6 — shouldAutoCompact() returns false while a compact is in-flight.
+  it('shouldAutoCompact() returns false while a compact is in-flight', async () => {
+    // Give a history large enough that shouldAutoCompact would normally be true.
+    // Use a tiny context window so fewer messages suffice.
+    const bigHistory = Array.from({ length: 14 }, (_, i) => ({
+      role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
+      content: 'x'.repeat(1000),
+    }));
+
+    // We use an external promise to pause the stream at the right moment.
+    // The generator will be entered on the first `for await` iteration inside
+    // summarise(), which happens after compact() has set this.compacting = true.
+    let releaseFn: (() => void) | undefined;
+    const pausePromise = new Promise<void>((resolve) => {
+      releaseFn = resolve;
+    });
+
+    const slowProvider = {
+      id: 'anthropic',
+      displayName: 'slow',
+      models: [],
+      stream: vi.fn(
+        () =>
+          ({
+            async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+              yield { type: 'message-start' };
+              await pausePromise;
+              yield { type: 'text-delta', text: 'ok' };
+              yield {
+                type: 'message-stop',
+                stopReason: 'end_turn',
+                usage: { inputTokens: 0, outputTokens: 0 },
+              };
+            },
+          }) as AsyncIterable<StreamChunk>,
+      ),
+    } as unknown as Provider;
+
+    // Small context window so history tokens cross the 0.75 threshold.
+    const historyRef: HistoryRef = { current: bigHistory };
+    const fakeAgent = {
+      getHistory: vi.fn(() => historyRef.current),
+      replaceHistory: vi.fn((h) => {
+        historyRef.current = h;
+      }),
+      getContextWindow: vi.fn(() => 1_000), // very small window
+      getProviderId: vi.fn(() => 'anthropic'),
+      getModelId: vi.fn(() => 'claude-opus-4-5'),
+    } as unknown as Agent;
+
+    const deps: CompactDeps = {
+      agent: fakeAgent,
+      summariser: async () => ({
+        provider: slowProvider,
+        model: 'claude-opus-4-5',
+        apiKey: 'test',
+      }),
+      mainWindow: mainWindowStub,
+      mode: modeFn,
+      workspace: workspaceStub,
+    };
+
+    const compactor = new Compactor(deps);
+
+    // Before starting: shouldAutoCompact should be true (tokens >> 0.75 * 1000).
+    expect(compactor.shouldAutoCompact()).toBe(true);
+
+    // Start the long-running compact. Don't await — it hangs until we release.
+    const compactPromise = compactor.compact({ reason: 'auto' });
+
+    // Yield once to the microtask queue so the compaction loop sets
+    // this.compacting = true before we interrogate shouldAutoCompact().
+    await Promise.resolve();
+
+    // While in-flight, shouldAutoCompact() must return false.
+    expect(compactor.shouldAutoCompact()).toBe(false);
+
+    // Unblock the stream so the test can clean up.
+    releaseFn!();
+    await compactPromise;
+  });
+
+  // Test 7 — setSectionMuted() persists across buildBreakdown() calls.
+  it('setSectionMuted() makes the section appear as muted in buildBreakdown()', () => {
+    const historyRef: HistoryRef = { current: [] };
+    const deps = makeDeps(historyRef);
+    const compactor = new Compactor(deps);
+
+    compactor.setSectionMuted('system', true);
+
+    const breakdown = compactor.buildBreakdown();
+    const systemSection = breakdown.sections.find((s) => s.id === 'system');
+    expect(systemSection).toBeDefined();
+    expect(systemSection!.muted).toBe(true);
+  });
+
+  // Test 8 — buildBreakdown() returns a coherent shape.
+  it('buildBreakdown() returns a well-formed ContextBreakdown', () => {
+    const historyRef: HistoryRef = { current: [] };
+    const deps = makeDeps(historyRef);
+    const compactor = new Compactor(deps);
+
+    const breakdown = compactor.buildBreakdown();
+
+    expect(typeof breakdown.current).toBe('number');
+    expect(breakdown.current).toBeGreaterThanOrEqual(0);
+    expect(breakdown.max).toBe(200_000);
+    expect(breakdown.provider).toBe('anthropic');
+    expect(breakdown.model).toBe('claude-opus-4-5');
+    expect(breakdown.autoCompactAt).toBe(0.75);
+    expect(breakdown.compacting).toBe(false);
+
+    // Required section ids must be present.
+    const sectionIds = breakdown.sections.map((s) => s.id);
+    for (const required of ['system', 'claudemd', 'files', 'tools']) {
+      expect(sectionIds).toContain(required);
+    }
+
+    expect(Array.isArray(breakdown.sections)).toBe(true);
+  });
+});

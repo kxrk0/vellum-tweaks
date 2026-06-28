@@ -1,0 +1,128 @@
+/**
+ * Lazy Shiki highlighter — single bundle-side singleton that initialises
+ * on the first fenced code block in chat. Eagerly importing `shiki` from
+ * module top would add ~400KB to the renderer's initial parse cost; the
+ * dynamic import lets vite split it into its own chunk that only loads
+ * when the user actually sends a message with code in it.
+ *
+ * The curated language set covers what we expect to see in coding chat
+ * — TS/JS family, web frontends (HTML/CSS), Python/Rust/Go for backend,
+ * a handful of config/data formats. Anything outside the set falls back
+ * to plain rendering (no highlight, just mono text) which is harmless.
+ *
+ * Theme: `github-dark-default`. Matches Vellum's charcoal monokrom
+ * surface without introducing brand-new accent colours.
+ */
+
+import type { Highlighter } from 'shiki';
+
+export type SupportedLang =
+  | 'typescript'
+  | 'tsx'
+  | 'javascript'
+  | 'jsx'
+  | 'json'
+  | 'html'
+  | 'css'
+  | 'scss'
+  | 'shellscript'
+  | 'bash'
+  | 'powershell'
+  | 'python'
+  | 'rust'
+  | 'go'
+  | 'java'
+  | 'sql'
+  | 'markdown'
+  | 'yaml'
+  | 'toml'
+  | 'diff'
+  | 'dockerfile';
+
+export const SUPPORTED_LANGS: ReadonlySet<string> = new Set([
+  'typescript', 'ts',
+  'tsx',
+  'javascript', 'js',
+  'jsx',
+  'json', 'jsonc',
+  'html',
+  'css',
+  'scss',
+  'shellscript', 'sh', 'shell', 'zsh',
+  'bash',
+  'powershell', 'ps', 'ps1',
+  'python', 'py',
+  'rust', 'rs',
+  'go',
+  'java',
+  'sql',
+  'markdown', 'md',
+  'yaml', 'yml',
+  'toml',
+  'diff',
+  'dockerfile',
+]);
+
+const LANG_ALIAS: Record<string, SupportedLang> = {
+  ts: 'typescript',
+  js: 'javascript',
+  py: 'python',
+  rs: 'rust',
+  sh: 'shellscript',
+  shell: 'shellscript',
+  zsh: 'shellscript',
+  ps: 'powershell',
+  ps1: 'powershell',
+  yml: 'yaml',
+  md: 'markdown',
+  jsonc: 'json',
+};
+
+let highlighterPromise: Promise<Highlighter> | null = null;
+
+export function getHighlighter(): Promise<Highlighter> {
+  if (!highlighterPromise) {
+    highlighterPromise = import('shiki').then(({ createHighlighter }) =>
+      createHighlighter({
+        themes: ['github-dark-default'],
+        langs: [
+          'typescript',
+          'tsx',
+          'javascript',
+          'jsx',
+          'json',
+          'html',
+          'css',
+          'scss',
+          'shellscript',
+          'bash',
+          'powershell',
+          'python',
+          'rust',
+          'go',
+          'java',
+          'sql',
+          'markdown',
+          'yaml',
+          'toml',
+          'diff',
+          'dockerfile',
+        ],
+      })
+    );
+  }
+  return highlighterPromise;
+}
+
+/**
+ * Normalise a lang string (with our aliases) to one Shiki actually knows.
+ * Returns null when nothing in the supported set matches — the caller
+ * should fall back to plain code rendering.
+ */
+export function resolveLang(raw: string | undefined): SupportedLang | null {
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  if (LANG_ALIAS[lower]) return LANG_ALIAS[lower];
+  if (SUPPORTED_LANGS.has(lower)) return lower as SupportedLang;
+  return null;
+}

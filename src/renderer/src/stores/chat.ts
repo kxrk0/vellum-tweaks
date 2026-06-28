@@ -1,0 +1,327 @@
+import { create } from 'zustand';
+import type { AgentEvent, ModeId, ProviderId } from '../lib/types';
+import type { ContextBreakdown } from '@shared/types';
+import type { ModelMetadataMsg } from '../lib/host';
+import { reduceChatEvent } from '../lib/chat-reducer';
+import { useChatSessions } from './chat-sessions';
+
+export { shouldStartThinkingTimer } from '../lib/chat-reducer';
+
+// ── Draft persistence helpers ──────────────────────────────────────────────
+
+/** localStorage key scoped to a chat session (or the transient no-session state). */
+export function draftStorageKey(chatId: string | null): string {
+  return chatId ? `vellum.draft.${chatId}` : 'vellum.draft.no-session';
+}
+
+/** Safe localStorage wrappers — swallow throws for private-mode / storage quota. */
+export function lsGet(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+export function lsSet(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* quota / private mode */ }
+}
+export function lsRemove(key: string): void {
+  try { localStorage.removeItem(key); } catch { /* private mode */ }
+}
+
+const DRAFT_KEY_PREFIX = 'vellum.draft.';
+const DRAFT_KEY_TRANSIENT = 'vellum.draft.no-session';
+
+/**
+ * Drop draft entries whose chat session no longer exists.
+ *
+ * Drafts are written under `vellum.draft.<chatId>` and only removed on send.
+ * When a chat is deleted (right-click → Delete, or /delete) the draft entry
+ * remained orphaned in localStorage indefinitely — a slow leak that
+ * eventually contended with the 5–10 MB localStorage quota for power users
+ * who churn many sessions. Called once after the full session list lands.
+ *
+ * Returns the number of orphan keys removed (for telemetry/tests).
+ */
+export function cleanupOrphanDrafts(validChatIds: Set<string>): number {
+  if (typeof window === 'undefined' || !window.localStorage) return 0;
+  let removed = 0;
+  try {
+    // Snapshot the keys first — mutating localStorage while iterating shifts
+    // indices and causes us to skip neighbours.
+    const candidates: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(DRAFT_KEY_PREFIX) && key !== DRAFT_KEY_TRANSIENT) {
+        candidates.push(key);
+      }
+    }
+    for (const key of candidates) {
+      const chatId = key.slice(DRAFT_KEY_PREFIX.length);
+      if (!validChatIds.has(chatId)) {
+        localStorage.removeItem(key);
+        removed++;
+      }
+    }
+  } catch {
+    /* quota / private mode — silently ignore, this is best-effort cleanup */
+  }
+  return removed;
+}
+
+/**
+ * Chat store — single source of truth for the rendered conversation.
+ *
+ * The shape mirrors how the agent reasons:
+ *   - turns: a flat array of "turns", each carrying user input and the
+ *     assistant response that followed (text + thinking + tool calls).
+ *   - toolCalls keyed by id so streaming partial inputs can update them.
+ *   - mode/provider/model surface as state so the picker is reactive.
+ */
+
+export type ToolStatus = 'pending' | 'running' | 'success' | 'error';
+
+export interface ToolCallView {
+  id: string;
+  name: string;
+  /** Live JSON string accumulated from input_json_delta. Parsed in finalInput. */
+  partialJson: string;
+  finalInput?: Record<string, unknown>;
+  status: ToolStatus;
+  result?: string;
+  isError?: boolean;
+  /** Wall-clock when this call first appeared (tool-use-start). Lets the card
+   *  hold its "Creating/Editing …" state briefly even when the whole tool
+   *  lifecycle lands in one render. Absent on history-replayed cards. */
+  createdAt?: number;
+}
+
+export interface AssistantTurn {
+  id: string;
+  thinking: string;
+  text: string;
+  toolCallIds: string[];
+  /** True while the model is still streaming this turn. */
+  streaming: boolean;
+  /** Reason emitted by stop event, used to drive UI state cleanup. */
+  stopReason?: string;
+  /** Wall-clock for the first thinking delta — used to render the
+   *  "Thought for Xs" badge. */
+  thinkingStartedAt?: number;
+  /** Wall-clock for when thinking visibly ended (first non-thinking
+   *  event arrived, or the turn ended). */
+  thinkingEndedAt?: number;
+  /** Error message from the host (network failure, auth, model
+   *  rejected, etc). When set, AssistantMessage renders an inline
+   *  error pill instead of the empty placeholder so the user knows
+   *  something actually went wrong. */
+  error?: string;
+  /** True if the user explicitly aborted this turn — distinguishes
+   *  "I cancelled" from "it errored out". */
+  aborted?: boolean;
+}
+
+export interface UserTurn {
+  id: string;
+  text: string;
+  /** Wall-clock timestamp for display. */
+  ts: number;
+}
+
+export type Turn =
+  | { kind: 'user'; turn: UserTurn }
+  | { kind: 'assistant'; turn: AssistantTurn };
+
+interface ChatState {
+  // Connection state
+  initialised: boolean;
+  version: string;
+  busy: boolean;
+  // Settings dump (host-driven)
+  mode: ModeId;
+  provider: ProviderId;
+  model: string;
+  configuredProviders: ProviderId[];
+  workspaceRoot: string | null;
+  /** Live model catalogue per provider — populated lazily by the
+   *  ModelPicker component when the user opens it (sends 'list-models'
+   *  to the host). Reset when a provider's API key changes. */
+  modelsByProvider: Partial<Record<ProviderId, ModelMetadataMsg[]>>;
+  // Conversation
+  turns: Turn[];
+  toolCalls: Record<string, ToolCallView>;
+  /** Currently composing input (textarea state). Lives here so we can
+   *  preserve it across re-renders cleanly. */
+  draft: string;
+  // Context engineering
+  /** Live token accounting — null until the first usage update fires. */
+  tokenUsage: ContextBreakdown | null;
+  /** Whether the ContextInspectorOverlay is shown. */
+  contextInspectorOpen: boolean;
+  /** Rolling tokens/sec estimate during active streaming. 0 when not streaming.
+   *  Computed from a 3-second sliding window of char deltas; chars / 4 ≈ tokens. */
+  streamingTokenRate: number;
+
+  // Mutators
+  setDraft(s: string): void;
+  setMode(m: ModeId): void;
+  setModel(provider: ProviderId, model: string): void;
+  setBusy(b: boolean): void;
+  setConfiguredProviders(p: ProviderId[]): void;
+  setWorkspaceRoot(root: string | null): void;
+  setModels(provider: ProviderId, models: ModelMetadataMsg[]): void;
+  /** Drop the cached model list for a provider so the next picker
+   *  open refetches against the (possibly new) API key. */
+  clearProviderModels(provider: ProviderId): void;
+  setInit(state: { version: string; mode: ModeId; provider: ProviderId; model: string; configuredProviders: ProviderId[]; workspaceRoot: string | null; busy: boolean }): void;
+
+  appendUserTurn(text: string): void;
+  applyAgentEvent(event: AgentEvent): void;
+  resetChat(): void;
+  /** Replace the entire turn list (and the tool-call map that backs the
+   *  rendered tool events) — used when switching into a persisted chat
+   *  session via the Hub sidebar. */
+  loadTurns(turns: Turn[], toolCalls: Record<string, ToolCallView>): void;
+  /** Drop all turns from turnIndex onward and append a fresh user turn with text. */
+  editTurnAt(turnIndex: number, text: string): void;
+  setTokenUsage(b: ContextBreakdown | null): void;
+  setContextInspectorOpen(open: boolean): void;
+  toggleContextInspector(): void;
+  /** Push a char count into the sliding-window rate estimator. Called on
+   *  every text-delta / thinking-delta by applyAgentEvent. */
+  _pushStreamingChars(charCount: number): void;
+  /** Reset the rate to 0 — called on turn-end / error / aborted. */
+  _resetStreamingRate(): void;
+}
+
+// Sliding-window state lives outside Zustand (mutable, not rendered directly).
+// Each entry is [timestamp_ms, token_count] where token_count = chars / 4.
+const _streamWindow: [number, number][] = [];
+let _lastRateEmit = 0;
+const STREAM_WINDOW_MS = 3000;
+
+function _computeRate(): number {
+  const now = Date.now();
+  const cutoff = now - STREAM_WINDOW_MS;
+  // Drop stale entries in-place (oldest first).
+  let i = 0;
+  while (i < _streamWindow.length && (_streamWindow[i]?.[0] ?? 0) < cutoff) i++;
+  if (i > 0) _streamWindow.splice(0, i);
+  if (_streamWindow.length === 0) return 0;
+  const totalTokens = _streamWindow.reduce((sum, entry) => sum + (entry[1] ?? 0), 0);
+  const windowSecs = (now - (_streamWindow[0]?.[0] ?? now)) / 1000;
+  return windowSecs > 0 ? totalTokens / windowSecs : 0;
+}
+
+export const useChat = create<ChatState>((set) => ({
+  initialised: false,
+  version: '',
+  busy: false,
+  mode: 'agent',
+  provider: 'anthropic',
+  model: 'claude-sonnet-4-6',
+  configuredProviders: [],
+  workspaceRoot: null,
+  modelsByProvider: {},
+  turns: [],
+  toolCalls: {},
+  draft: '',
+  tokenUsage: null,
+  contextInspectorOpen: false,
+  streamingTokenRate: 0,
+
+  setDraft: (s) => set({ draft: s }),
+  setMode: (mode) => set({ mode }),
+  setModel: (provider, model) => set({ provider, model }),
+  setBusy: (busy) => set({ busy }),
+  setConfiguredProviders: (configuredProviders) => set({ configuredProviders }),
+  setWorkspaceRoot: (workspaceRoot) => set({ workspaceRoot }),
+  setModels: (provider, models) =>
+    set((s) => ({
+      modelsByProvider: { ...s.modelsByProvider, [provider]: models }
+    })),
+  clearProviderModels: (provider) =>
+    set((s) => {
+      const next = { ...s.modelsByProvider };
+      delete next[provider];
+      return { modelsByProvider: next };
+    }),
+  setInit: ({ version, mode, provider, model, configuredProviders, workspaceRoot, busy }) =>
+    set({
+      initialised: true,
+      version,
+      mode,
+      provider,
+      model,
+      configuredProviders,
+      workspaceRoot,
+      busy
+    }),
+
+  setTokenUsage: (b) => set({ tokenUsage: b }),
+  setContextInspectorOpen: (open) => set({ contextInspectorOpen: open }),
+  toggleContextInspector: () => set((s) => ({ contextInspectorOpen: !s.contextInspectorOpen })),
+
+  _pushStreamingChars: (charCount) => {
+    const tokens = charCount / 4;
+    _streamWindow.push([Date.now(), tokens]);
+    set({ streamingTokenRate: _computeRate() });
+  },
+  _resetStreamingRate: () => {
+    _streamWindow.splice(0, _streamWindow.length);
+    set({ streamingTokenRate: 0 });
+  },
+
+  appendUserTurn: (text) => {
+    const id = `u-${Date.now().toString(36)}`;
+    set((s) => ({
+      turns: [...s.turns, { kind: 'user', turn: { id, text, ts: Date.now() } }]
+    }));
+  },
+
+  applyAgentEvent: (event) => {
+    // Compute the token-rate update first, then fold it into the reducer's
+    // single set() — two set() calls per delta means two subscriber-notify
+    // passes across the whole app on every streamed character.
+    let rate: number | undefined;
+    if (event.type === 'text-delta' || event.type === 'thinking-delta') {
+      const now = Date.now();
+      _streamWindow.push([now, event.text.length / 4]);
+      // Throttle the rate scalar to ~4Hz. The window still captures every
+      // delta for an accurate average, but emitting the scalar per-delta
+      // re-rendered the rate label ~60x/s and ran _computeRate each time.
+      if (now - _lastRateEmit >= 250) {
+        _lastRateEmit = now;
+        rate = _computeRate();
+      }
+    } else if (
+      event.type === 'turn-end' ||
+      event.type === 'error' ||
+      event.type === 'aborted'
+    ) {
+      _streamWindow.splice(0, _streamWindow.length);
+      _lastRateEmit = 0;
+      rate = 0;
+    }
+    set((state) => {
+      const next = reduceChatEvent(state, event);
+      return rate !== undefined ? { ...next, streamingTokenRate: rate } : next;
+    });
+  },
+
+  resetChat: () => {
+    // Clear the persisted draft for the session that's being reset so stale
+    // text doesn't surface if the user starts a new session with the same id.
+    const { activeChatId } = useChatSessions.getState();
+    lsRemove(draftStorageKey(activeChatId));
+    set({ turns: [], toolCalls: {} });
+  },
+
+  loadTurns: (turns, toolCalls) => set({ turns, toolCalls }),
+
+  editTurnAt: (turnIndex, text) => {
+    const id = `u-${Date.now().toString(36)}`;
+    set((s) => ({
+      turns: [
+        ...s.turns.slice(0, turnIndex),
+        { kind: 'user' as const, turn: { id, text, ts: Date.now() } }
+      ]
+    }));
+  }
+}));

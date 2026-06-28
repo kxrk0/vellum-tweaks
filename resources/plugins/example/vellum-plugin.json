@@ -1,0 +1,13 @@
+{
+  "id": "vellum-example",
+  "name": "Vellum Example",
+  "version": "2.0.0",
+  "description": "Starter plugin: skills + declarative commands + shell-template tools + bundled JS scripts + worker_threads script tools (v2 SDK).",
+  "author": "Vellum",
+  "api": "1",
+  "contributes": {
+    "skills": true,
+    "commands": "commands.json",
+    "tools": "tools.json"
+  }
+}

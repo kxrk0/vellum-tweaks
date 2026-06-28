@@ -1,0 +1,240 @@
+import { randomUUID } from 'node:crypto';
+import type { BrowserWindow } from 'electron';
+import { Agent } from './agent';
+import type { AgentDeps } from './agent';
+import { MODES, type ModeConfig, type ModeId } from './modes';
+import { toolsForMode } from '../tools/registry';
+import { loadAgentDefs, resolveAgent } from './agent-defs';
+import { resolveFastModel } from '../providers/fast-model';
+import { IPC } from '@shared/ipc-channels';
+import type { SubagentSummary } from '@shared/types';
+
+export interface SubagentSession {
+  id: string;
+  /** The `new_task` tool_use id that spawned this subagent (when known). */
+  parentToolId?: string;
+  /** The resolved subagent_type (agent-definition name). */
+  agentType: string;
+  prompt: string;
+  /** Underlying mode the agent ran in (drives tool capabilities). */
+  mode: ModeId;
+  /** Model the subagent actually ran on. */
+  model: string;
+  status: 'pending' | 'running' | 'completed' | 'aborted' | 'error';
+  result?: string;
+  error?: string;
+  startedAt: number;
+  endedAt?: number;
+  agent?: Agent;
+}
+
+/**
+ * SubagentManager — Claude-Code-style child-agent dispatch.
+ *
+ * `dispatch(subagentType, prompt)` resolves the named agent definition (a
+ * mode + tool allowlist + model + extra instructions), spins up an isolated
+ * `Agent` for it (fresh history, no chat persistence, no nested dispatch),
+ * forwards that child's full AgentEvent stream to the renderer (tagged with
+ * the subagent id, so the UI can show a live transcript), runs it to its
+ * `attempt_completion`, and returns that result. Several dispatches run
+ * concurrently when the parent emits multiple `new_task` calls in one turn.
+ */
+export class SubagentManager {
+  private sessions = new Map<string, SubagentSession>();
+  private readonly timeoutMs = 5 * 60 * 1000;
+
+  constructor(
+    private parentAgentDepsFactory: () => AgentDeps,
+    private mainWindow: BrowserWindow
+  ) {}
+
+  async dispatch(
+    subagentType: string,
+    prompt: string,
+    modelOverride?: string,
+    parentToolId?: string
+  ): Promise<string> {
+    let parentDeps: AgentDeps;
+    try {
+      parentDeps = this.parentAgentDepsFactory();
+    } catch (e) {
+      return `Subagent dispatch unavailable: ${e instanceof Error ? e.message : String(e)}`;
+    }
+
+    const workspaceRoot = parentDeps.workspace?.getRoot?.() ?? null;
+    const defs = await loadAgentDefs(workspaceRoot);
+    const def = resolveAgent(subagentType, defs);
+    if (!def) {
+      return `Unknown subagent_type "${subagentType}". Available: ${defs.map((d) => d.name).join(', ')}.`;
+    }
+
+    const id = randomUUID();
+    const baseMode: ModeConfig = MODES[def.mode] ?? MODES.agent;
+
+    // Model resolution: per-call override > def.model > inherit.
+    // `fast` → cheapest/fastest model (may be a different provider).
+    let model = parentDeps.model;
+    let provider = parentDeps.provider;
+    let apiKey = parentDeps.apiKey;
+    const wanted = (modelOverride && modelOverride.trim()) || def.model || 'inherit';
+    if (wanted === 'fast') {
+      const fast = parentDeps.secrets
+        ? await resolveFastModel(parentDeps.secrets, parentDeps.provider.id).catch(() => null)
+        : null;
+      if (fast) {
+        provider = fast.fastProvider;
+        apiKey = fast.fastApiKey;
+        model = fast.fastModel;
+      }
+    } else if (wanted !== 'inherit') {
+      model = wanted;
+    }
+
+    // Synthetic mode: same tool capabilities as the base mode, but the agent's
+    // own instructions are appended to the mode addon and the label shows the
+    // agent name.
+    const mode: ModeConfig = {
+      ...baseMode,
+      label: def.name,
+      systemPromptAddon: [baseMode.systemPromptAddon, def.instructions]
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join('\n\n'),
+    };
+
+    // Tools: mode-permitted set (incl. MCP), optionally narrowed to the def's
+    // allowlist, always minus subagent-dispatch tools (no nesting).
+    let tools = toolsForMode(mode, parentDeps.mcp).filter((t) => t.capability !== 'subagent');
+    if (def.tools.length > 0) {
+      const allow = new Set(def.tools);
+      tools = tools.filter((t) => allow.has(t.definition.name));
+    }
+
+    const session: SubagentSession = {
+      id,
+      parentToolId,
+      agentType: def.name,
+      prompt,
+      mode: def.mode,
+      model,
+      status: 'pending',
+      startedAt: Date.now(),
+    };
+    this.sessions.set(id, session);
+    this.broadcast();
+
+    const deps: AgentDeps = {
+      ...parentDeps,
+      provider,
+      apiKey,
+      model,
+      mode,
+      tools,
+      // Fresh, isolated history — no persistence, no nested dispatch.
+      chatPersistence: undefined,
+      currentChatId: `subagent-${id}`,
+      subagentManager: undefined,
+    };
+    const agent = new Agent(deps);
+    session.agent = agent;
+    session.status = 'running';
+    this.broadcast();
+
+    // Forward the child's event stream to the renderer (live transcript) and
+    // capture its final attempt_completion result for the parent.
+    let completionResult: string | undefined;
+    agent.on((e) => {
+      if (!this.mainWindow.isDestroyed()) {
+        this.mainWindow.webContents.send(IPC.Subagents.Event, { subagentId: id, event: e });
+      }
+      if (e.type === 'tool-execute-end' && e.name === 'attempt_completion' && !e.isError) {
+        completionResult = e.result;
+      }
+    });
+
+    const timeoutController = new AbortController();
+    const timer = setTimeout(() => {
+      timeoutController.abort();
+      agent.abort();
+    }, this.timeoutMs);
+
+    try {
+      await agent.sendMessage(prompt);
+
+      if (timeoutController.signal.aborted) {
+        session.status = 'aborted';
+        session.error = 'Timed out after 5 minutes.';
+        session.endedAt = Date.now();
+        this.broadcast();
+        return `Subagent "${def.name}" timed out after 5 minutes.`;
+      }
+      if ((session.status as string) === 'aborted') {
+        session.endedAt = Date.now();
+        this.broadcast();
+        return `Subagent "${def.name}" was aborted.`;
+      }
+
+      session.status = 'completed';
+      session.result = completionResult;
+      session.endedAt = Date.now();
+      this.broadcast();
+      return completionResult ?? `Subagent "${def.name}" finished with no explicit result.`;
+    } catch (err) {
+      session.status = 'error';
+      session.error = err instanceof Error ? err.message : String(err);
+      session.endedAt = Date.now();
+      this.broadcast();
+      return `Subagent "${def.name}" error: ${session.error}`;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  list(): SubagentSession[] {
+    return Array.from(this.sessions.values());
+  }
+
+  abort(id: string): void {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    if (s.status === 'running' || s.status === 'pending') {
+      s.agent?.abort();
+      s.status = 'aborted';
+      s.endedAt = Date.now();
+      this.broadcast();
+    }
+  }
+
+  abortAll(): void {
+    for (const s of this.sessions.values()) {
+      if (s.status === 'running' || s.status === 'pending') {
+        s.agent?.abort();
+        s.status = 'aborted';
+        s.endedAt = Date.now();
+      }
+    }
+    this.broadcast();
+  }
+
+  toSummary(s: SubagentSession): SubagentSummary {
+    return {
+      id: s.id,
+      parentToolId: s.parentToolId,
+      agentType: s.agentType,
+      prompt: s.prompt,
+      mode: s.mode,
+      model: s.model,
+      status: s.status,
+      result: s.result,
+      error: s.error,
+      startedAt: s.startedAt,
+      endedAt: s.endedAt,
+    };
+  }
+
+  private broadcast(): void {
+    if (this.mainWindow.isDestroyed()) return;
+    const summaries = Array.from(this.sessions.values()).map((s) => this.toSummary(s));
+    this.mainWindow.webContents.send(IPC.Subagents.Update, summaries);
+  }
+}

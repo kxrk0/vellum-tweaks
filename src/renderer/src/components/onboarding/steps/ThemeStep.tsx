@@ -1,0 +1,143 @@
+import { useState } from 'react';
+import { cn } from '@/lib/cn';
+import { setTheme as applyAndSaveTheme } from '@/lib/appearance';
+
+type ThemeId = 'dark' | 'light' | 'hc';
+
+interface ThemeTile {
+  id: ThemeId;
+  label: string;
+  hint: string;
+  bg: string;
+  surface: string;
+  text: string;
+  accent: string;
+  border: string;
+}
+
+const THEMES: ThemeTile[] = [
+  {
+    id: 'dark',
+    label: 'Charcoal',
+    hint: 'Default · warm near-black',
+    bg: '#0e0e0e',
+    surface: '#1d1d1d',
+    text: '#ffffff',
+    accent: '#ffffff',
+    border: 'rgba(255,255,255,0.08)',
+  },
+  {
+    id: 'light',
+    label: 'Paper',
+    hint: 'Warm light surface',
+    bg: '#f7f5f0',
+    surface: '#eceae3',
+    text: '#1a1916',
+    accent: '#1a1916',
+    border: 'rgba(0,0,0,0.10)',
+  },
+  {
+    id: 'hc',
+    label: 'High Contrast',
+    hint: 'Maximum legibility',
+    bg: '#000000',
+    surface: '#0a0a0a',
+    text: '#ffffff',
+    accent: '#ffffff',
+    border: 'rgba(255,255,255,0.22)',
+  },
+];
+
+interface Props {
+  onNext: (themeId: ThemeId) => void;
+  onBack: () => void;
+}
+
+export function ThemeStep({ onNext, onBack }: Props) {
+  const [selected, setSelected] = useState<ThemeId>('dark');
+
+  const choose = (id: ThemeId): void => {
+    setSelected(id);
+    applyAndSaveTheme(id);
+  };
+
+  return (
+    <div className="flex flex-col flex-1">
+      <div className="animate-rise" style={{ animationDelay: '0ms' }}>
+        <h2 className="vlm-onboarding-step-title">Pick a theme</h2>
+        <p className="vlm-onboarding-step-subtitle">
+          Applied live as you choose. Change it any time in Settings.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3 mt-8 animate-rise" style={{ animationDelay: '60ms' }}>
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => choose(t.id)}
+            className={cn(
+              'vlm-onboarding-card flex flex-col gap-3 text-left',
+              selected === t.id && 'is-active'
+            )}
+          >
+            <div
+              className="rounded-lg overflow-hidden"
+              style={{ background: t.bg, padding: '12px', border: `1px solid ${t.border}` }}
+            >
+              <div className="flex flex-col gap-2">
+                <div className="flex justify-end">
+                  <div
+                    className="text-[9px] leading-snug px-2.5 py-1.5 rounded-lg max-w-[80%]"
+                    style={{ background: t.accent, color: t.bg }}
+                  >
+                    Refactor this
+                  </div>
+                </div>
+                <div className="flex justify-start">
+                  <div
+                    className="text-[9px] leading-snug px-2.5 py-1.5 rounded-lg max-w-[90%]"
+                    style={{ background: t.surface, color: t.text, border: `1px solid ${t.border}` }}
+                  >
+                    Here is the result…
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div className="flex flex-col">
+                <span className="text-[12.5px] font-medium text-text-primary">{t.label}</span>
+                <span className="text-[10px] text-text-muted">{t.hint}</span>
+              </div>
+              {selected === t.id && (
+                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-text-primary shrink-0">
+                  <svg viewBox="0 0 12 12" fill="none" className="h-2.5 w-2.5">
+                    <path d="M2 6l3 3 5-5" stroke="#0a0a0a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              )}
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <div className="flex items-center justify-between mt-auto pt-8 animate-rise" style={{ animationDelay: '120ms' }}>
+        <button
+          type="button"
+          onClick={onBack}
+          className="text-[12px] text-text-tertiary hover:text-text-primary transition-colors px-2 py-1 rounded"
+        >
+          Back
+        </button>
+        <button
+          type="button"
+          onClick={() => onNext(selected)}
+          className="vlm-cta h-[36px] px-5 text-[13px]"
+        >
+          Continue
+        </button>
+      </div>
+    </div>
+  );
+}

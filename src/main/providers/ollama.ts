@@ -1,0 +1,156 @@
+import { OpenAICompatibleProvider } from './openai-compatible';
+import type { ModelMetadata } from './types';
+
+/**
+ * Ollama Cloud provider — OpenAI-compatible chat completions hosted at
+ * `https://ollama.com/v1`. Ollama recently launched managed inference
+ * for several large open-source models (gpt-oss 120B, deepseek-v3.1
+ * 671B, qwen3-coder 480B, kimi-k2 1T, glm-4.6) that would otherwise be
+ * impractical to run locally. Auth is a Bearer API key minted at
+ * https://ollama.com/settings/keys.
+ *
+ * The wire format is the same OpenAI Chat Completions spec the rest of
+ * our OpenAI-compat providers speak, so we lean on the shared base.
+ * Cloud models are generally tagged with the `:cloud` suffix in their
+ * id; the static catalog below mirrors what's currently advertised on
+ * the Ollama Cloud landing page. Live `/v1/models` fetch fills in
+ * anything we missed.
+ *
+ * Local Ollama installs (default `http://localhost:11434/v1`) are not
+ * targeted by this provider class — we focus on the cloud catalog so
+ * the user only needs an API key, not a long-running daemon. Wiring a
+ * local endpoint would be a follow-up settings option.
+ */
+
+const STATIC_MODELS: ModelMetadata[] = [
+  {
+    id: 'gpt-oss:120b-cloud',
+    displayName: 'GPT-OSS 120B (cloud)',
+    contextWindow: 131_000,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    freeTier: true,
+  },
+  {
+    id: 'gpt-oss:20b-cloud',
+    displayName: 'GPT-OSS 20B (cloud)',
+    contextWindow: 131_000,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    freeTier: true,
+  },
+  {
+    id: 'deepseek-v3.1:671b-cloud',
+    displayName: 'DeepSeek V3.1 671B (cloud)',
+    contextWindow: 131_000,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    freeTier: true,
+  },
+  {
+    id: 'qwen3-coder:480b-cloud',
+    displayName: 'Qwen3 Coder 480B (cloud)',
+    contextWindow: 262_000,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    freeTier: true,
+  },
+  {
+    id: 'kimi-k2:1t-cloud',
+    displayName: 'Kimi K2 1T (cloud)',
+    contextWindow: 131_000,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    freeTier: true,
+  },
+  {
+    id: 'glm-4.6:cloud',
+    displayName: 'GLM-4.6 (cloud)',
+    contextWindow: 131_000,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    freeTier: true,
+  },
+];
+
+export class OllamaProvider extends OpenAICompatibleProvider {
+  constructor() {
+    super({
+      id: 'ollama',
+      displayName: 'Ollama Cloud',
+      baseURL: 'https://ollama.com/v1',
+      modelsEndpoint: 'https://ollama.com/v1/models',
+      staticModels: STATIC_MODELS,
+      mapModel: (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const r = raw as { id?: string; created?: number; owned_by?: string };
+        if (!r.id) return null;
+        // Prefer a richer entry from the static catalog when available
+        // — we know the real context window + tool-use story for those.
+        const known = STATIC_MODELS.find((m) => m.id === r.id);
+        if (known) return known;
+        // Live entries we didn't pre-curate: assume the standard cloud
+        // window (131k) and tool-use support; mark as free since every
+        // Ollama Cloud model is currently included with the API key
+        // (no per-token billing surfaces in the /v1/models payload).
+        return {
+          id: r.id,
+          displayName: prettifyOllamaId(r.id),
+          contextWindow: 131_000,
+          inputCostPerMTok: 0,
+          outputCostPerMTok: 0,
+          supportsFunctionCalling: true,
+          supportsParallelToolUse: true,
+          supportsStreaming: true,
+          freeTier: true,
+        };
+      },
+    });
+  }
+}
+
+/**
+ * Turn `qwen3-coder:480b-cloud` into "Qwen3 Coder 480B (cloud)".
+ * Ollama ids carry information in three slots separated by `:` and `-`;
+ * the heuristic here just makes them legible in the model picker without
+ * needing a per-id static entry.
+ */
+function prettifyOllamaId(id: string): string {
+  const [base, tag] = id.split(':');
+  if (!base) return id;
+  const baseLabel = base
+    .split('-')
+    .map((part) => (/^\d/.test(part) ? part.toUpperCase() : capitalise(part)))
+    .join(' ');
+  if (!tag) return baseLabel;
+  // tag like "480b-cloud" → "480B (cloud)"
+  const segments = tag.split('-');
+  const sizePart = segments[0];
+  const trailing = segments.slice(1);
+  const size = sizePart && /\d/.test(sizePart) ? sizePart.toUpperCase() : sizePart ?? '';
+  const suffix = trailing.length > 0 ? ` (${trailing.join(' ')})` : '';
+  return `${baseLabel}${size ? ` ${size}` : ''}${suffix}`;
+}
+
+function capitalise(s: string): string {
+  if (!s) return s;
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

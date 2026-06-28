@@ -1,0 +1,1110 @@
+/**
+ * agent-bridge — assembles a CLI-flavoured `Agent` instance and exposes
+ * a thin surface the Ink REPL talks to.
+ *
+ * Runtime switching: `/provider`, `/model`, `/mode` slashes mutate the
+ * bridge's snapshot fields via the setter methods. Each setter
+ *   1. validates the new value
+ *   2. re-resolves API key / tool list as needed
+ *   3. calls `agent.updateDeps(patch)`
+ *   4. persists the change to the chat row
+ *   5. fires `onConfigChange` so the App's hint bar re-renders
+ */
+
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import type { ChatOptions, ModeId, ProviderId } from '../types';
+import {
+  getCliPersistence,
+  workspaceIdFor,
+  readLastChatId,
+  writeLastChatId,
+  closeCliPersistence,
+} from './persistence';
+import { createDiffHandler, type DiffHandler } from './diff-handler';
+import { createShellRunner } from './shell-runner';
+import { readSecret } from './secret-store';
+
+import type { AgentEvent } from '../../main/agent/agent';
+import type { Message } from '../../main/providers/types';
+import type { ChatSession } from '../../main/persistence/chat-store';
+
+const ENV_MAP: Record<string, string> = {
+  anthropic: 'ANTHROPIC_API_KEY',
+  openai: 'OPENAI_API_KEY',
+  google: 'GEMINI_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
+  groq: 'GROQ_API_KEY',
+  deepseek: 'DEEPSEEK_API_KEY',
+  ollama: '',
+};
+
+const NON_CLI_TOOL_NAMES = new Set([
+  'take_screenshot',
+  'open_in_browser',
+  'show_file_to_user',
+  'browser_navigate',
+  'browser_click',
+  'browser_type',
+  'browser_get_html',
+  'browser_close',
+]);
+
+export interface BridgeWorkspace {
+  readFile(relPath: string): Promise<string>;
+  resolvePath(relOrAbs: string): string;
+  /** Workspace-relative tracked file paths (gitignore + .vellumignore aware). */
+  listFiles(): Promise<string[]>;
+}
+
+export interface ContextStats {
+  /** Number of messages in the active Agent.history. */
+  historyLength: number;
+  /** Rough char-divided-by-4 token estimate over the whole history. */
+  estTokens: number;
+}
+
+export interface CompactSummary {
+  beforeTokens: number;
+  afterTokens: number;
+  preservedTurns: number;
+  durationMs: number;
+  summary: string;
+}
+
+export interface AgentBridge {
+  workspace: string;
+  /** Snapshot of the active provider id. Updated by setProvider(). */
+  provider: ProviderId;
+  /** Snapshot of the active model id. Updated by setModel(). */
+  model: string;
+  /** Snapshot of the active permission mode. Updated by setMode(). */
+  modeId: ModeId;
+  /** Persisted chat session id (`null` when persistence couldn't open). */
+  chatId: string | null;
+  diff: DiffHandler;
+  fs: BridgeWorkspace;
+
+  submit(text: string): Promise<void>;
+  abort(): void;
+  on(fn: (e: AgentEvent) => void): () => void;
+  getHistory(): readonly Message[];
+  reset(): Promise<void>;
+  shutdown(): void;
+  /** Manual compaction trigger — summarises the middle history block. */
+  compact(): Promise<CompactSummary>;
+  /** List active subagent sessions (multitask mode only). */
+  listSubagents(): Array<{
+    id: string;
+    agentType: string;
+    prompt: string;
+    status: string;
+    startedAt: number;
+    model: string;
+  }>;
+  /** Abort a single subagent by id; abort-all when id is omitted. */
+  abortSubagent(id?: string): void;
+  /** Switch the active chat to a saved session by id-prefix. */
+  jumpToSession(idPrefix: string): boolean;
+  /** Duplicate the current chat as a fresh session (returns new id, or null). */
+  cloneChat(): string | null;
+  /** Switch the workspace root mid-session (validates the path exists). */
+  setWorkspaceRoot(absPath: string): boolean;
+
+  // Memory store -----------------------------------------------------
+  listMemory(): Promise<Array<{ id: string; name: string; description: string; type: string; updatedAt: number }>>;
+  saveMemory(body: string, opts?: { name?: string; type?: string }): Promise<string>;
+  forgetMemory(idPrefix: string): Promise<string | null>;
+
+  // Recipe store -----------------------------------------------------
+  listRecipes(): Promise<Array<{ id: string; name: string; description: string; source: string }>>;
+  runRecipe(idPrefix: string, args?: Record<string, string>): Promise<string | null>;
+
+  // Hooks / DNA / Spend ---------------------------------------------
+  listHooks(): Array<{ event: string; pattern?: string; command: string }>;
+  getDna(): unknown;
+  getSpendStatus(): unknown;
+
+  // Audit + MCP -----------------------------------------------------
+  clearAuditLog(): Promise<void>;
+  mcpStatus(): Array<{ name: string; state: string; toolCount: number }>;
+  mcpRestart(name: string): Promise<boolean>;
+
+  // Skills ----------------------------------------------------------
+  listSkills(): Array<{ id: string; name: string; description: string; source: string }>;
+
+  // Custom agents ---------------------------------------------------
+  listCustomAgents(): Promise<Array<{ name: string; mode: string; tools: string[] }>>;
+
+  // Tool registry ---------------------------------------------------
+  listTools(): Array<{ name: string; description: string; capability: string }>;
+
+  // Subagent dispatch -----------------------------------------------
+  dispatchSubagent(type: string, prompt: string, model?: string): Promise<string>;
+
+  // Archive ---------------------------------------------------------
+  archiveChat(idPrefix?: string): boolean;
+
+  // Snapshots -------------------------------------------------------
+  captureSnapshot(): Promise<string | null>;
+  listSnapshots(): Array<{ id: string; turnIndex: number; ts: number; size: number }>;
+  restoreSnapshot(idPrefix: string): Promise<{ restored: number; deleted: number } | null>;
+
+  // History manipulation --------------------------------------------
+  /** Pop the last user+assistant pair from history. Returns true on success. */
+  popLastTurn(): boolean;
+  /** Find the last user message text in history (for /replay). */
+  lastUserText(): string | null;
+
+  // Runtime switching ----------------------------------------------
+  setProvider(id: ProviderId): Promise<void>;
+  setModel(id: string): void;
+  setMode(name: ModeId): void;
+  onConfigChange(fn: () => void): () => void;
+
+  // Persistence query helpers (slash-command consumers) -------------
+  searchChats(query: string, limit?: number): Array<{ chatId: string; snippet: string }>;
+  listSessions(limit?: number): ChatSession[];
+  updateTitle(text: string): boolean;
+  contextStats(): ContextStats;
+}
+
+function srcMain(): string {
+  const __filename = fileURLToPath(import.meta.url);
+  const __dirname = path.dirname(__filename);
+  return path.resolve(__dirname, '..', '..', 'main');
+}
+function urlForSrc(rel: string): string {
+  return new URL('file:///' + path.join(srcMain(), rel).replace(/\\/g, '/')).href;
+}
+
+function resolveApiKey(provider: ProviderId): string {
+  const envVar = ENV_MAP[provider];
+  if (envVar === undefined) {
+    throw new Error(
+      `Unknown provider: ${provider}. Valid: anthropic openai google openrouter groq deepseek ollama`
+    );
+  }
+  if (!envVar) return ''; // ollama
+  // Env var first, then ~/.vellum/cli/secrets.json.
+  const key = readSecret(provider);
+  if (!key) {
+    throw new Error(
+      `No key for ${provider}. Run \`vellum\` and pick it in the setup wizard, or set ${envVar} in your shell.`
+    );
+  }
+  return key;
+}
+
+interface ProviderRegistry {
+  getProvider(id: string): unknown;
+}
+interface ModesMod {
+  getMode(name: string): unknown;
+}
+interface ToolsMod {
+  toolsForMode(mode: unknown): Array<{ definition: { name: string } }>;
+}
+
+function filterCliTools(allTools: Array<{ definition: { name: string } }>): typeof allTools {
+  return allTools.filter((t) => !NON_CLI_TOOL_NAMES.has(t.definition.name));
+}
+
+export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge> {
+  if (!opts.provider) {
+    throw new Error('No provider configured. Pass --provider <id> --model <id>.');
+  }
+  if (!opts.model) {
+    throw new Error('No model configured. Pass --provider <id> --model <id>.');
+  }
+  let providerId: ProviderId = opts.provider;
+  let apiKey = resolveApiKey(providerId);
+  let model: string = opts.model;
+  let modeId: ModeId = opts.mode ?? 'agent';
+
+  const providerRegistry = (await import(urlForSrc('providers/registry.ts'))) as ProviderRegistry;
+  const provider = providerRegistry.getProvider(providerId);
+  if (!provider) throw new Error(`Provider '${providerId}' not found in registry`);
+
+  const agentMod = await import(urlForSrc('agent/agent.ts'));
+  const { Agent } = agentMod as { Agent: new (deps: unknown) => unknown };
+
+  const modesMod = (await import(urlForSrc('agent/modes.ts'))) as ModesMod;
+  const mode = modesMod.getMode(modeId);
+  if (!mode) throw new Error(`Unknown mode: ${modeId}`);
+
+  const toolsMod = (await import(urlForSrc('tools/registry.ts'))) as ToolsMod;
+  const wsMod = await import(urlForSrc('workspace/service.ts'));
+  const workspace = new wsMod.WorkspaceService();
+  workspace.setRoot(opts.workspace);
+
+  const tools = filterCliTools(toolsMod.toolsForMode(mode));
+
+  const diff = createDiffHandler();
+  const diffQueue = {
+    request: async (payload: {
+      path: string;
+      current: string;
+      proposed: string;
+      reason?: string;
+      kind: 'create' | 'overwrite' | 'patch';
+      id?: string;
+    }) => {
+      if (modeId === 'ask') {
+        return { id: payload.id ?? 'cli-ask', decision: 'reject' as const };
+      }
+      const response = await diff.request({
+        path: payload.path,
+        current: payload.current,
+        proposed: payload.proposed,
+        reason: payload.reason,
+        kind: payload.kind,
+      });
+      return {
+        id: response.id,
+        decision: response.decision,
+        ...(response.edited !== undefined ? { edited: response.edited } : {}),
+      };
+    },
+    resolve: () => {},
+    pendingCount: () => diff.pendingCount(),
+  };
+
+  const terminal = createShellRunner(workspace.getRoot() ?? process.cwd());
+
+  // Persistence — auto-resume the workspace's last chat unless told otherwise.
+  let persistence: ReturnType<typeof getCliPersistence> | null = null;
+  let chatId: string | null = null;
+  try {
+    persistence = getCliPersistence();
+    const workspaceId = workspaceIdFor(opts.workspace);
+
+    if (opts.newChat) {
+      chatId = persistence.createChat(workspaceId, 'CLI session').id;
+    } else if (opts.resume) {
+      const candidates = persistence.listChats(workspaceId, 50);
+      const match = candidates.find((c) => c.id.startsWith(opts.resume!));
+      chatId = match
+        ? match.id
+        : persistence.createChat(workspaceId, 'CLI session').id;
+    } else {
+      const last = readLastChatId(opts.workspace);
+      if (last && persistence.getChat(last)) chatId = last;
+      else chatId = persistence.createChat(workspaceId, 'CLI session').id;
+    }
+    persistence.updateChat(chatId, { provider: providerId, model, mode: modeId });
+  } catch {
+    persistence = null;
+    chatId = null;
+  }
+
+  // A no-op BrowserWindow stub for subsystems (Compactor, MCP) that
+  // still call `webContents.send` for IPC broadcasts.
+  const stubWindow = {
+    isDestroyed: () => false,
+    webContents: { send: () => {} },
+  } as unknown;
+
+  // LLM audit log — pulled up so spend manager (below) can subscribe.
+  let auditLog: { record: (r: unknown) => Promise<unknown>; list: (opts?: unknown) => Promise<unknown[]> } | null = null;
+  try {
+    const auditMod = await import(urlForSrc('privacy/llm-audit-log.ts'));
+    const AuditClass = auditMod.LLMAuditLog as new () => typeof auditLog;
+    auditLog = new AuditClass() as never;
+  } catch {
+    auditLog = null;
+  }
+
+  // SnapshotStore — per-turn workspace state captures (Phase 22).
+  // Needs both an open DB handle and the WorkspaceService; only
+  // wires up when persistence is available.
+  type SnapshotEntry = { id: string; turnIndex: number; ts: number; size: number };
+  type SnapshotStoreLike = {
+    setWorkspace(root: string | null): void;
+    capture(chatId: string, turnIndex: number): Promise<SnapshotEntry>;
+    list(chatId: string): SnapshotEntry[];
+    restore(snapshotId: string): Promise<{ restored: number; deleted: number }>;
+  };
+  let snapshotStore: SnapshotStoreLike | null = null;
+  if (persistence) {
+    try {
+      const snapMod = await import(urlForSrc('snapshots/store.ts'));
+      // SnapshotStore is constructed with (db, workspace). Pull the db
+      // out of ChatPersistence via a back-channel — both ride on the
+      // same handle.
+      const dbHandle = (persistence as unknown as { db?: unknown }).db ?? null;
+      if (dbHandle) {
+        const SnapshotStoreClass = snapMod.SnapshotStore as new (db: unknown, ws: unknown) => SnapshotStoreLike;
+        snapshotStore = new SnapshotStoreClass(dbHandle, workspace);
+        snapshotStore.setWorkspace(opts.workspace);
+      }
+    } catch {
+      snapshotStore = null;
+    }
+  }
+
+  // SkillLoader — discovers `*.md` skills in global + workspace +
+  // plugin dirs so the agent's `/skills` slash and the `apply_skill`
+  // tool both work.
+  type SkillEntry = { id: string; name: string; description: string; source: string };
+  type SkillLoaderLike = {
+    loadAll(): Promise<SkillEntry[]>;
+    list(): SkillEntry[];
+  };
+  let skillLoader: SkillLoaderLike | null = null;
+  try {
+    const skillMod = await import(urlForSrc('skills/loader.ts'));
+    const SkillLoaderClass = skillMod.SkillLoader as new (mainWindow: unknown) => SkillLoaderLike;
+    skillLoader = new SkillLoaderClass(stubWindow);
+    void skillLoader.loadAll().catch(() => {});
+  } catch {
+    skillLoader = null;
+  }
+
+  // MCPManager — loaded here too (in addition to the welcome-card
+  // boot path) so /mcp-status and /mcp-restart slashes have a live
+  // reference to query.
+  type MCPManagerLike = {
+    loadConfig(root?: string | null): Promise<void>;
+    startAll(): Promise<void>;
+    start(name: string): Promise<void>;
+    stop(name: string): Promise<void>;
+    getStatuses(): Array<{ name: string; state: string; toolCount: number }>;
+  };
+  let mcpManager: MCPManagerLike | null = null;
+  try {
+    const mcpMod = await import(urlForSrc('mcp/manager.ts'));
+    const MCPManagerClass = mcpMod.MCPManager as new (mainWindow: unknown) => MCPManagerLike;
+    mcpManager = new MCPManagerClass(stubWindow);
+    await mcpManager.loadConfig(opts.workspace);
+    // startAll runs in the welcome-card boot path already; calling it
+    // again here is idempotent (existing servers stay connected).
+    void mcpManager.startAll();
+  } catch {
+    mcpManager = null;
+  }
+
+  // HookManager — runs user automations on agent lifecycle events
+  // (PreToolUse, PostToolUse, SessionStart, etc.). Config lives at
+  // `~/.vellum/cli/hooks.json` via the shared loader.
+  type HookManagerLike = {
+    load(): Promise<void>;
+    list(): Array<{ event: string; pattern?: string; command: string }>;
+  };
+  let hookManager: HookManagerLike | null = null;
+  try {
+    const hookMod = await import(urlForSrc('hooks/manager.ts'));
+    const HookManagerClass = hookMod.HookManager as new (mainWindow: unknown) => HookManagerLike;
+    hookManager = new HookManagerClass(stubWindow);
+    await hookManager.load();
+  } catch {
+    hookManager = null;
+  }
+
+  // DNAScanner — workspace fingerprint (naming conventions, test
+  // framework). Feeds the system prompt so suggestions match the
+  // codebase house style.
+  type DNAScannerLike = {
+    scan(): Promise<unknown>;
+    get(): unknown;
+  };
+  let dnaScanner: DNAScannerLike | null = null;
+  try {
+    const dnaMod = await import(urlForSrc('dna/scanner.ts'));
+    const DNAScannerClass = dnaMod.DNAScanner as new (workspace: unknown, mainWindow: unknown) => DNAScannerLike;
+    dnaScanner = new DNAScannerClass(workspace, stubWindow);
+    // Async scan — kick off but don't block boot. The agent reads
+    // whatever's available at turn time.
+    void dnaScanner.scan().catch(() => {});
+  } catch {
+    dnaScanner = null;
+  }
+
+  // SpendManager — daily / monthly token cap with usage rollups.
+  // Constructor takes ONE arg (the audit log); earlier we accidentally
+  // passed (stubWindow, auditLog) which made `this.auditLog` point at
+  // the stub and broke every subsequent .list() call.
+  type SpendManagerLike = {
+    getStatus(): unknown;
+    assertNotBlocked(): void;
+    load?: () => Promise<void>;
+  };
+  let spendManager: SpendManagerLike | null = null;
+  if (auditLog) {
+    try {
+      const spendMod = await import(urlForSrc('spend/spend-manager.ts'));
+      const SpendManagerClass = spendMod.SpendManager as new (auditLog: unknown) => SpendManagerLike;
+      spendManager = new SpendManagerClass(auditLog);
+      void spendManager.load?.();
+    } catch {
+      spendManager = null;
+    }
+  }
+
+  // Recipe store — `/recipes` + `/run-recipe` slashes. Reads both
+  // `.vellum/recipes/*.json` (workspace) and `~/.vellum/cli/recipes/*.json`
+  // (user-global); workspace entries override user by id.
+  type RecipeStep = { instruction: string };
+  type Recipe = {
+    id: string;
+    name: string;
+    description: string;
+    source: string;
+    arguments: Array<{ name: string; default?: string }>;
+    steps: RecipeStep[];
+  };
+  type RecipeStoreLike = {
+    setWorkspace(root: string | null): void;
+    list(): Promise<Recipe[]>;
+    get(id: string): Promise<Recipe | null>;
+    resolve(recipe: Recipe, args: Record<string, string>): RecipeStep[];
+  };
+  let recipeStore: RecipeStoreLike | null = null;
+  try {
+    const recMod = await import(urlForSrc('recipes/store.ts'));
+    recipeStore = recMod.recipeStore as RecipeStoreLike;
+    recipeStore.setWorkspace(opts.workspace);
+  } catch {
+    recipeStore = null;
+  }
+
+  // Memory store — `/save-memory`, `/list-memory`, `/forget` slashes
+  // plus a feed for the agent's system-prompt memory section. Lives at
+  // `~/.vellum/cli/projects/<workspace-hash>/memory/<id>.md`.
+  type MemoryStoreLike = {
+    setWorkspace(root: string | null): void;
+    list(): Promise<{ entries: Array<{ id: string; name: string; description: string; type: string; updatedAt: number }> }>;
+    save(input: { id: string; name: string; description: string; type: string; pinned: boolean; body: string }): Promise<{ id: string }>;
+    delete(id: string): Promise<void>;
+  };
+  let memoryStore: MemoryStoreLike | null = null;
+  try {
+    const memMod = await import(urlForSrc('memory/store.ts'));
+    const MemoryStoreClass = memMod.MemoryStore as new (mainWindow: unknown) => MemoryStoreLike;
+    memoryStore = new MemoryStoreClass(stubWindow);
+    memoryStore.setWorkspace(opts.workspace);
+  } catch {
+    memoryStore = null;
+  }
+
+  const agentDeps: Record<string, unknown> = {
+    provider,
+    apiKey,
+    model,
+    mode,
+    tools,
+    workspace,
+    mainWindow: stubWindow,
+    diffQueue,
+    terminal,
+    chatPersistence: persistence ?? undefined,
+    currentChatId: chatId ?? undefined,
+    auditLog: auditLog ?? undefined,
+    memory: memoryStore ?? undefined,
+    hooks: hookManager ?? undefined,
+    dnaScanner: dnaScanner ?? undefined,
+    spendManager: spendManager ?? undefined,
+    mcp: mcpManager ?? undefined,
+  };
+
+  type AgentLike = {
+    sendMessage: (text: string) => Promise<void>;
+    abort: () => void;
+    reset: () => void;
+    on: (fn: (e: AgentEvent) => void) => () => void;
+    getHistory: () => readonly Message[];
+    updateDeps: (patch: Record<string, unknown>) => void;
+  };
+  const agent = new Agent(agentDeps) as unknown as AgentLike & {
+    replaceHistory?: (m: Message[]) => void;
+  };
+
+  if (persistence && chatId) {
+    try {
+      const prior = persistence.loadHistory(chatId);
+      if (prior.length > 0 && typeof agent.replaceHistory === 'function') {
+        agent.replaceHistory(prior);
+      }
+    } catch {
+      /* fresh session */
+    }
+  }
+
+  // ── SubagentManager — multitask-mode parallel child agents ────────
+  type SubagentManagerLike = {
+    dispatch(type: string, prompt: string, modelOverride?: string): Promise<string>;
+    list(): Array<{
+      id: string;
+      agentType: string;
+      prompt: string;
+      status: string;
+      startedAt: number;
+      model: string;
+    }>;
+    abort(id: string): void;
+    abortAll(): void;
+  };
+  let subagentManager: SubagentManagerLike | null = null;
+  try {
+    const subMod = await import(urlForSrc('agent/subagent-manager.ts'));
+    const SubagentManagerClass = subMod.SubagentManager as new (
+      factory: () => unknown,
+      mainWindow: unknown
+    ) => SubagentManagerLike;
+    // Factory rebuilds AgentDeps each call so a /provider switch
+    // mid-session is reflected in child agents too.
+    subagentManager = new SubagentManagerClass(() => {
+      const p = providerRegistry.getProvider(providerId);
+      const m = modesMod.getMode(modeId);
+      return {
+        provider: p,
+        apiKey,
+        model,
+        mode: m,
+        tools: filterCliTools(toolsMod.toolsForMode(m)),
+        workspace,
+        mainWindow: stubWindow,
+        diffQueue,
+        terminal,
+        chatPersistence: persistence ?? undefined,
+        currentChatId: chatId ?? undefined,
+      };
+    }, stubWindow);
+    agentDeps['subagentManager'] = subagentManager;
+    agent.updateDeps({ subagentManager });
+  } catch {
+    subagentManager = null;
+  }
+
+  // ── Compactor — auto-compact at 75% fill + manual /compact slash ─
+  // Wire after the agent so the compactor can read its history; share
+  // a closure over the mutable provider/model/apiKey refs so a
+  // mid-session switch picks up automatically.
+  type CompactorLike = {
+    compact: (req: { reason: string }) => Promise<{
+      beforeTokens: number;
+      afterTokens: number;
+      preservedTurns: number;
+      durationMs: number;
+      summary: string;
+    }>;
+    isCompacting: () => boolean;
+  };
+  let compactor: CompactorLike | null = null;
+  try {
+    const compactorMod = await import(urlForSrc('agent/compactor.ts'));
+    const CompactorClass = compactorMod.Compactor as new (deps: unknown) => CompactorLike;
+    compactor = new CompactorClass({
+      agent,
+      summariser: async () => {
+        const p = providerRegistry.getProvider(providerId);
+        if (!p || !apiKey) return null;
+        return { provider: p, model, apiKey };
+      },
+      mainWindow: stubWindow,
+      mode: () => modesMod.getMode(modeId),
+      workspace,
+    });
+    agentDeps['compactor'] = compactor;
+    // Refresh deps so auto-compact path on the agent picks it up too.
+    agent.updateDeps({ compactor });
+  } catch {
+    compactor = null;
+  }
+
+  // ── Config-change subscription bus ───────────────────────────────
+  const configListeners = new Set<() => void>();
+  function notifyConfig(): void {
+    for (const fn of configListeners) {
+      try {
+        fn();
+      } catch {
+        /* listener errors swallowed */
+      }
+    }
+  }
+
+  const bridgeWorkspace: BridgeWorkspace = {
+    readFile: (relPath) => workspace.readFile(relPath),
+    resolvePath: (relOrAbs) => workspace.resolvePath(relOrAbs),
+    listFiles: async () => {
+      const entries = (await workspace.getAllFiles()) as Array<{ path: string }>;
+      return entries.map((e) => e.path);
+    },
+  };
+
+  const bridge: AgentBridge = {
+    workspace: opts.workspace,
+    provider: providerId,
+    model,
+    modeId,
+    chatId,
+    diff,
+    fs: bridgeWorkspace,
+
+    submit: async (text) => {
+      // First-turn auto-title — derive from the user's opening line
+      // so /sessions and /recents have something readable instead of
+      // "CLI session" everywhere.
+      if (persistence && chatId) {
+        try {
+          const chat = persistence.getChat(chatId);
+          if (chat && (chat.title === 'CLI session' || chat.messageCount === 0)) {
+            const title = text
+              .split(/\n/)[0]!
+              .replace(/[`*_>#-]+/g, '')
+              .trim()
+              .slice(0, 64) || 'CLI session';
+            persistence.updateChat(chatId, { title });
+          }
+        } catch {
+          /* title-gen failure is harmless */
+        }
+      }
+      await agent.sendMessage(text);
+    },
+    abort: () => agent.abort(),
+    on: (fn) => agent.on(fn),
+    getHistory: () => agent.getHistory(),
+
+    compact: async () => {
+      if (!compactor) {
+        throw new Error('Compactor unavailable (failed to load at boot).');
+      }
+      const r = await compactor.compact({ reason: 'manual' });
+      return {
+        beforeTokens: r.beforeTokens,
+        afterTokens: r.afterTokens,
+        preservedTurns: r.preservedTurns,
+        durationMs: r.durationMs,
+        summary: r.summary,
+      };
+    },
+
+    listSubagents: () => subagentManager?.list() ?? [],
+    abortSubagent: (id) => {
+      if (!subagentManager) return;
+      if (id) subagentManager.abort(id);
+      else subagentManager.abortAll();
+    },
+    dispatchSubagent: async (type, prompt, modelOverride) => {
+      if (!subagentManager) {
+        throw new Error('Subagent manager unavailable in this bridge.');
+      }
+      return subagentManager.dispatch(type, prompt, modelOverride);
+    },
+    archiveChat: (idPrefix) => {
+      if (!persistence) return false;
+      try {
+        const target = idPrefix
+          ? persistence.listChats(workspaceIdFor(opts.workspace), 100).find((c) => c.id.startsWith(idPrefix))
+          : (chatId ? persistence.getChat(chatId) : null);
+        if (!target) return false;
+        persistence.setArchived(target.id, true);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    jumpToSession: (idPrefix) => {
+      if (!persistence) return false;
+      const workspaceId = workspaceIdFor(opts.workspace);
+      const candidates = persistence.listChats(workspaceId, 100);
+      const match = candidates.find((c) => c.id.startsWith(idPrefix));
+      if (!match) return false;
+      agent.reset();
+      chatId = match.id;
+      bridge.chatId = chatId;
+      // Re-hydrate history from the new chat row.
+      try {
+        const messages = persistence.loadHistory(chatId);
+        if (typeof agent.replaceHistory === 'function') {
+          agent.replaceHistory(messages);
+        }
+      } catch {
+        /* leave history empty */
+      }
+      agent.updateDeps({ currentChatId: chatId });
+      // Restore provider/model/mode metadata stored on the target chat
+      // so /context reflects the saved state, not the launch-time defaults.
+      if (match.provider) {
+        providerId = match.provider as ProviderId;
+        bridge.provider = providerId;
+      }
+      if (match.model) {
+        model = match.model;
+        bridge.model = model;
+      }
+      if (match.mode) {
+        modeId = match.mode as ModeId;
+        bridge.modeId = modeId;
+      }
+      notifyConfig();
+      return true;
+    },
+
+    cloneChat: () => {
+      if (!persistence || !chatId) return null;
+      const workspaceId = workspaceIdFor(opts.workspace);
+      try {
+        const src = persistence.getChat(chatId);
+        const newId = persistence.createChat(
+          workspaceId,
+          src ? `${src.title} (clone)` : 'CLI session (clone)'
+        ).id;
+        persistence.updateChat(newId, {
+          provider: providerId,
+          model,
+          mode: modeId,
+        });
+        // Copy history rows. The store has no bulk-copy API so we
+        // iterate and re-append per role.
+        const history = persistence.loadHistory(chatId);
+        for (const msg of history) {
+          const role = msg.role === 'user' || msg.role === 'assistant' ? msg.role : 'assistant';
+          persistence.appendMessage(newId, role, msg.content);
+        }
+        return newId;
+      } catch {
+        return null;
+      }
+    },
+
+    setWorkspaceRoot: (absPath) => {
+      try {
+        workspace.setRoot(absPath);
+        bridge.workspace = absPath;
+        memoryStore?.setWorkspace(absPath);
+        snapshotStore?.setWorkspace(absPath);
+        recipeStore?.setWorkspace(absPath);
+        // Trigger a fresh DNA scan against the new tree. Best-effort —
+        // the scan is async and feeds the system prompt the next turn.
+        void dnaScanner?.scan().catch(() => {});
+        // Re-load any MCP config that lives inside the new workspace.
+        void mcpManager?.loadConfig(absPath).catch(() => {});
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    listMemory: async () => {
+      if (!memoryStore) return [];
+      try {
+        const idx = await memoryStore.list();
+        return idx.entries;
+      } catch {
+        return [];
+      }
+    },
+
+    saveMemory: async (body, memOpts) => {
+      if (!memoryStore) throw new Error('Memory store unavailable.');
+      const id =
+        memOpts?.name?.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 32).toLowerCase() ||
+        `mem-${Date.now()}`;
+      const summary = body.replace(/\s+/g, ' ').slice(0, 80);
+      await memoryStore.save({
+        id,
+        name: memOpts?.name ?? id,
+        description: summary,
+        type: memOpts?.type ?? 'project',
+        pinned: false,
+        body,
+      });
+      return id;
+    },
+
+    forgetMemory: async (idPrefix) => {
+      if (!memoryStore) return null;
+      try {
+        const idx = await memoryStore.list();
+        const match = idx.entries.find((e) => e.id.startsWith(idPrefix));
+        if (!match) return null;
+        await memoryStore.delete(match.id);
+        return match.id;
+      } catch {
+        return null;
+      }
+    },
+
+    listRecipes: async () => {
+      if (!recipeStore) return [];
+      try {
+        const all = await recipeStore.list();
+        return all.map((r) => ({
+          id: r.id,
+          name: r.name,
+          description: r.description,
+          source: r.source,
+        }));
+      } catch {
+        return [];
+      }
+    },
+
+    listHooks: () => hookManager?.list() ?? [],
+    getDna: () => dnaScanner?.get() ?? null,
+    getSpendStatus: () => spendManager?.getStatus() ?? null,
+
+    clearAuditLog: async () => {
+      if (!auditLog) return;
+      try {
+        const clearable = auditLog as unknown as { clear?: () => Promise<void> };
+        await clearable.clear?.();
+      } catch {
+        /* best effort */
+      }
+    },
+
+    mcpStatus: () => mcpManager?.getStatuses() ?? [],
+
+    mcpRestart: async (name: string) => {
+      if (!mcpManager) return false;
+      try {
+        await mcpManager.stop(name);
+        await mcpManager.start(name);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    listSkills: () => skillLoader?.list() ?? [],
+
+    listTools: () => {
+      // Reach into the original mode-filtered tools list passed to AgentDeps.
+      const t = tools as Array<{ definition: { name: string; description?: string }; capability?: string }>;
+      return t.map((tool) => ({
+        name: tool.definition.name,
+        description: (tool.definition.description ?? '').slice(0, 120),
+        capability: tool.capability ?? 'read',
+      }));
+    },
+
+    listCustomAgents: async () => {
+      try {
+        const mod = await import(urlForSrc('agent/agent-defs.ts'));
+        const loader = mod.loadAgentDefs as (root: string | null) => Promise<
+          Array<{ name: string; mode: string; tools: string[] }>
+        >;
+        return await loader(opts.workspace);
+      } catch {
+        return [];
+      }
+    },
+
+    captureSnapshot: async () => {
+      if (!snapshotStore || !chatId) return null;
+      try {
+        const turnIndex = agent.getHistory().length;
+        const snap = await snapshotStore.capture(chatId, turnIndex);
+        return snap.id;
+      } catch {
+        return null;
+      }
+    },
+
+    listSnapshots: () => {
+      if (!snapshotStore || !chatId) return [];
+      try {
+        return snapshotStore.list(chatId);
+      } catch {
+        return [];
+      }
+    },
+
+    restoreSnapshot: async (idPrefix) => {
+      if (!snapshotStore || !chatId) return null;
+      try {
+        const entries = snapshotStore.list(chatId);
+        const match = entries.find((e) => e.id.startsWith(idPrefix));
+        if (!match) return null;
+        return await snapshotStore.restore(match.id);
+      } catch {
+        return null;
+      }
+    },
+
+    popLastTurn: () => {
+      const history = [...agent.getHistory()] as Message[];
+      if (history.length === 0) return false;
+      // Walk backwards: pop trailing assistant blocks (one round may
+      // include tool_results too), then the last user message.
+      while (history.length > 0 && history[history.length - 1]!.role !== 'user') {
+        history.pop();
+      }
+      if (history.length === 0) return false;
+      history.pop(); // the user turn itself
+      if (typeof agent.replaceHistory === 'function') {
+        agent.replaceHistory(history);
+        return true;
+      }
+      return false;
+    },
+
+    lastUserText: () => {
+      const history = agent.getHistory();
+      for (let i = history.length - 1; i >= 0; i--) {
+        const m = history[i]!;
+        if (m.role !== 'user') continue;
+        const blocks = Array.isArray(m.content) ? m.content : [];
+        for (const b of blocks) {
+          const block = b as { type: string; text?: string };
+          if (block.type === 'text' && block.text) return block.text;
+        }
+      }
+      return null;
+    },
+
+    runRecipe: async (idPrefix, recipeArgs) => {
+      if (!recipeStore) return null;
+      try {
+        const all = await recipeStore.list();
+        const match = all.find((r) => r.id.startsWith(idPrefix));
+        if (!match) return null;
+        const steps = recipeStore.resolve(match, recipeArgs ?? {});
+        // Concatenate the steps' instructions into one user message —
+        // multi-step run loop is a Phase 8 feature.
+        const message = steps.map((s) => s.instruction).join('\n\n');
+        await agent.sendMessage(message);
+        return match.id;
+      } catch {
+        return null;
+      }
+    },
+
+    reset: async () => {
+      agent.reset();
+      if (persistence) {
+        const workspaceId = workspaceIdFor(opts.workspace);
+        chatId = persistence.createChat(workspaceId, 'CLI session').id;
+        persistence.updateChat(chatId, { provider: providerId, model, mode: modeId });
+        bridge.chatId = chatId;
+      }
+    },
+
+    shutdown: () => {
+      try {
+        agent.abort();
+      } catch {
+        /* nothing to clean up */
+      }
+      if (chatId) {
+        try {
+          writeLastChatId(opts.workspace, chatId);
+        } catch {
+          /* sidecar is best-effort */
+        }
+      }
+      closeCliPersistence();
+    },
+
+    // ── Runtime switching ───────────────────────────────────────
+    setProvider: async (newId: ProviderId) => {
+      const newKey = resolveApiKey(newId); // throws if env var missing
+      const newProvider = providerRegistry.getProvider(newId);
+      if (!newProvider) throw new Error(`Unknown provider: ${newId}`);
+      providerId = newId;
+      apiKey = newKey;
+      agent.updateDeps({ provider: newProvider, apiKey });
+      bridge.provider = providerId;
+      if (persistence && chatId) {
+        try {
+          persistence.updateChat(chatId, { provider: providerId });
+        } catch {
+          /* persistence is optional */
+        }
+      }
+      notifyConfig();
+    },
+
+    setModel: (newModel: string) => {
+      const trimmed = newModel.trim();
+      if (!trimmed) throw new Error('Model id cannot be empty');
+      model = trimmed;
+      agent.updateDeps({ model });
+      bridge.model = model;
+      if (persistence && chatId) {
+        try {
+          persistence.updateChat(chatId, { model });
+        } catch {
+          /* swallow */
+        }
+      }
+      notifyConfig();
+    },
+
+    setMode: (newMode: ModeId) => {
+      const newModeCfg = modesMod.getMode(newMode);
+      if (!newModeCfg) throw new Error(`Unknown mode: ${newMode}`);
+      modeId = newMode;
+      const newTools = filterCliTools(toolsMod.toolsForMode(newModeCfg));
+      agent.updateDeps({ mode: newModeCfg, tools: newTools });
+      bridge.modeId = modeId;
+      if (persistence && chatId) {
+        try {
+          persistence.updateChat(chatId, { mode: modeId });
+        } catch {
+          /* swallow */
+        }
+      }
+      notifyConfig();
+    },
+
+    onConfigChange: (fn) => {
+      configListeners.add(fn);
+      return () => {
+        configListeners.delete(fn);
+      };
+    },
+
+    // ── Persistence query helpers ───────────────────────────────
+    searchChats: (query, limit = 10) => {
+      if (!persistence) return [];
+      try {
+        return persistence.searchChats(query, limit);
+      } catch {
+        return [];
+      }
+    },
+
+    listSessions: (limit = 20) => {
+      if (!persistence) return [];
+      try {
+        return persistence.listChats(workspaceIdFor(opts.workspace), limit);
+      } catch {
+        return [];
+      }
+    },
+
+    updateTitle: (text) => {
+      if (!persistence || !chatId) return false;
+      try {
+        persistence.updateChat(chatId, { title: text.slice(0, 80) });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    contextStats: () => {
+      const history = agent.getHistory();
+      let chars = 0;
+      for (const m of history) {
+        const blocks = Array.isArray(m.content) ? m.content : [];
+        for (const b of blocks) {
+          const block = b as { type: string; text?: string; content?: string; input?: unknown };
+          if (block.type === 'text' && block.text) chars += block.text.length;
+          else if (block.type === 'thinking' && block.text) chars += block.text.length;
+          else if (block.type === 'tool_use' && block.input) chars += JSON.stringify(block.input).length;
+          else if (block.type === 'tool_result' && block.content) chars += String(block.content).length;
+        }
+      }
+      return { historyLength: history.length, estTokens: Math.ceil(chars / 4) };
+    },
+  };
+
+  return bridge;
+}

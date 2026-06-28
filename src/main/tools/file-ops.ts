@@ -1,0 +1,555 @@
+import * as path from 'node:path';
+import * as fs from 'node:fs/promises';
+import type { Tool, ToolContext } from './types';
+import type { VerifyStage } from '@shared/types';
+
+/**
+ * Marker format contract (renderer must match this exactly):
+ *
+ *   <!--vlm:verify-fix
+ *   {"path":"src/foo.ts","failures":[{"stage":"typecheck","errorCount":3},{"stage":"lint","errorCount":1}]}
+ *   -->
+ *
+ * The renderer strips this comment from the displayed result and renders a
+ * "Fix these errors" button. The comment is invisible in markdown renderers
+ * that don't parse HTML comments, so it's safe to leave in the tool result.
+ */
+interface VerifyFixPayload {
+  path: string;
+  failures: Array<{ stage: VerifyStage; errorCount: number | undefined }>;
+}
+
+/**
+ * Run a fast post-write verification (typecheck + lint) using the workspace
+ * terminal. Returns a marker string to append to the tool result when
+ * failures are found, or an empty string when everything passes or when the
+ * terminal is unavailable.
+ *
+ * Only typecheck and lint are run (not tests) — tests are too slow for an
+ * inline post-write check. The agent can run tests explicitly via run_tests.
+ */
+async function autoVerifyAfterWrite(
+  relPath: string,
+  ctx: ToolContext,
+): Promise<string> {
+  if (!ctx.terminal) return '';
+  const cwd = ctx.workspace.getRoot();
+  if (!cwd) return '';
+
+  const stages: VerifyStage[] = ['typecheck', 'lint'];
+  const failures: VerifyFixPayload['failures'] = [];
+
+  const parseErrorCount = (stage: VerifyStage, output: string): number | undefined => {
+    const clean = output.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, ''); // strip ANSI
+    if (stage === 'typecheck') {
+      const matches = clean.match(/error TS\d+/g);
+      return matches ? matches.length : undefined;
+    }
+    if (stage === 'lint') {
+      try {
+        const jsonStart = clean.indexOf('[');
+        if (jsonStart === -1) return undefined;
+        const parsed = JSON.parse(clean.slice(jsonStart)) as Array<{ errorCount?: number }>;
+        return parsed.reduce((sum, f) => sum + (f.errorCount ?? 0), 0);
+      } catch {
+        return undefined;
+      }
+    }
+    return undefined;
+  };
+
+  const commands: Record<VerifyStage, string> = {
+    typecheck: 'npx tsc --noEmit --pretty false',
+    lint: `npx eslint --format json "${relPath.replace(/\\/g, '/')}"`,
+    tests: '',
+    custom: '',
+  };
+
+  for (const stage of stages) {
+    try {
+      const result = await ctx.terminal.run(commands[stage], cwd, {
+        signal: ctx.signal,
+        timeoutMs: 60_000,
+      });
+      if (result.timedOut || result.code === 0) continue;
+      const count = parseErrorCount(stage, result.output);
+      // Only flag when we actually detected errors, not just non-zero exit.
+      if (count === undefined || count > 0) {
+        failures.push({ stage, errorCount: count });
+      }
+    } catch {
+      // Terminal spawn failure — skip stage silently.
+    }
+  }
+
+  if (failures.length === 0) return '';
+
+  const payload: VerifyFixPayload = { path: relPath, failures };
+  return `\n\n<!--vlm:verify-fix\n${JSON.stringify(payload)}\n-->`;
+}
+
+/**
+ * read_file — read a file's content. Returns up to 2000 lines with line
+ * numbers (cat -n style); extra lines are truncated with a clear marker.
+ */
+export const readFileTool: Tool = {
+  capability: 'read',
+  destructive: false,
+  definition: {
+    name: 'read_file',
+    description:
+      'Read the contents of a file. Returns line-numbered content (up to 2000 lines). Use this before editing a file. Path is resolved against the workspace root unless absolute.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Path to the file, relative to workspace root or absolute.' },
+        start_line: { type: 'number', description: 'Optional 1-based start line.' },
+        end_line: { type: 'number', description: 'Optional 1-based end line (inclusive).' }
+      },
+      required: ['path']
+    }
+  },
+  async execute(input, ctx) {
+    const filePath = ctx.workspace.resolvePath(input['path'] as string);
+    try {
+      const text = await fs.readFile(filePath, 'utf-8');
+
+      // Detect stale-read: file changed since the agent last read it.
+      const staleWarning =
+        ctx.fileStateTracker?.hasChangedSince(filePath, text)
+          ? '[NOTE: This file changed since you last read it. The current content below differs from your earlier read.]\n\n'
+          : '';
+
+      // Record current content as the new baseline snapshot.
+      ctx.fileStateTracker?.recordRead(filePath, text);
+
+      const lines = text.split(/\r?\n/);
+      const start = Math.max(1, Number(input['start_line']) || 1);
+      const end = Math.min(lines.length, Number(input['end_line']) || lines.length);
+      const slice = lines.slice(start - 1, end);
+      const MAX = 2000;
+      const truncated = slice.length > MAX;
+      const display = (truncated ? slice.slice(0, MAX) : slice)
+        .map((l, i) => `${String(start + i).padStart(6)}\t${l}`)
+        .join('\n');
+      const trailer = truncated
+        ? `\n\n[truncated — ${slice.length - MAX} more lines not shown. Use start_line/end_line to read more.]`
+        : '';
+      return { content: staleWarning + display + trailer };
+    } catch (err) {
+      return {
+        content: `Failed to read ${filePath}: ${err instanceof Error ? err.message : String(err)}`,
+        isError: true
+      };
+    }
+  }
+};
+
+/**
+ * write_to_file — create or overwrite a file, pausing for user diff approval
+ * before touching disk. No-op writes (content already matches) skip approval.
+ */
+export const writeToFileTool: Tool = {
+  capability: 'write',
+  destructive: true,
+  definition: {
+    name: 'write_to_file',
+    description:
+      'Create a new file or overwrite an existing one with the given content. Use this for new files; prefer replace_in_file for partial edits to existing files.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Path relative to workspace root, or absolute.' },
+        content: { type: 'string', description: 'Full file content to write.' },
+        reason: { type: 'string', description: 'Optional human-readable description shown in the diff preview.' }
+      },
+      required: ['path', 'content']
+    }
+  },
+  async execute(input, ctx) {
+    const relPath = input['path'] as string;
+    const proposed = String(input['content'] ?? '');
+    const reason = input['reason'] as string | undefined;
+
+    // Determine current on-disk content and whether this is a create or overwrite.
+    let current = '';
+    let kind: 'create' | 'overwrite' = 'create';
+    try {
+      current = await ctx.workspace.readFile(relPath);
+      kind = 'overwrite';
+    } catch {
+      // File doesn't exist — treat as create.
+    }
+
+    // Read-before-edit invariant: an overwrite is destructive, and we will
+    // not let the model blow away a file it has never seen in this session.
+    // (Create kind is exempt — there's nothing to clobber.)
+    if (
+      kind === 'overwrite' &&
+      ctx.fileStateTracker &&
+      !ctx.fileStateTracker.hasBeenRead(ctx.workspace.resolvePath(relPath))
+    ) {
+      return {
+        content:
+          `Refusing to overwrite "${relPath}": you have not read this file in the current session. ` +
+          `Call read_file first, review the contents, then issue the write.`,
+        isError: true,
+      };
+    }
+
+    // No-op: content already matches, skip the approval round-trip.
+    if (proposed === current) {
+      return { content: 'No changes — file already matches.' };
+    }
+
+    // Validate proposed content against architectural rules before surfacing the diff.
+    const violations = ctx.architectureValidator
+      ? await ctx.architectureValidator.validateProposed(ctx.workspace.resolvePath(relPath), proposed).catch(() => [])
+      : [];
+
+    const response = await ctx.requestDiffApproval({ path: relPath, current, proposed, kind, reason, violations: violations.length > 0 ? violations : undefined });
+
+    const externalNote = response.externalChangeOverride
+      ? '\n\nNote: applied despite an external change to this file — the external edit was overwritten.'
+      : '';
+
+    switch (response.decision) {
+      case 'apply': {
+        try {
+          await ctx.workspace.writeFile(relPath, proposed);
+          ctx.fileStateTracker?.recordRead(ctx.workspace.resolvePath(relPath), proposed);
+          const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
+          return { content: `Wrote ${ctx.workspace.resolvePath(relPath)} (${proposed.length} chars).${externalNote}${verifyMarker}` };
+        } catch (err) {
+          return {
+            content: `Failed to write ${relPath}: ${err instanceof Error ? err.message : String(err)}`,
+            isError: true
+          };
+        }
+      }
+      case 'edit': {
+        const edited = response.edited ?? proposed;
+        try {
+          await ctx.workspace.writeFile(relPath, edited);
+          ctx.fileStateTracker?.recordRead(ctx.workspace.resolvePath(relPath), edited);
+          const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
+          return {
+            content: `Wrote ${ctx.workspace.resolvePath(relPath)} with user edits (${edited.length} chars).${externalNote}${verifyMarker}`
+          };
+        } catch (err) {
+          return {
+            content: `Failed to write ${relPath}: ${err instanceof Error ? err.message : String(err)}`,
+            isError: true
+          };
+        }
+      }
+      case 'reject':
+        return { content: 'User rejected the write.', isError: true };
+    }
+  }
+};
+
+/**
+ * replace_in_file — Cline-style SEARCH/REPLACE blocks. Applied in order;
+ * whitespace-tolerant fuzzy fallback when exact match fails. Pauses for
+ * user diff approval before touching disk.
+ */
+export const replaceInFileTool: Tool = {
+  capability: 'write',
+  destructive: true,
+  definition: {
+    name: 'replace_in_file',
+    description: [
+      'Apply targeted edits to an existing file using SEARCH/REPLACE blocks.',
+      'Format (one or more blocks):',
+      '<<<<<<< SEARCH',
+      '... text to find ...',
+      '=======',
+      '... text to replace it with ...',
+      '>>>>>>> REPLACE',
+      '',
+      'Each block must have an EXACT match in the file. Order does not matter — blocks apply against the file state after preceding blocks.'
+    ].join('\n'),
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'File path to edit, relative to workspace root or absolute.' },
+        diff: { type: 'string', description: 'One or more SEARCH/REPLACE blocks.' },
+        reason: { type: 'string', description: 'Optional human-readable description shown in the diff preview.' }
+      },
+      required: ['path', 'diff']
+    }
+  },
+  async execute(input, ctx) {
+    const relPath = input['path'] as string;
+    const filePath = ctx.workspace.resolvePath(relPath);
+    const diff = String(input['diff'] ?? '');
+    const reason = input['reason'] as string | undefined;
+
+    // Read-before-edit invariant — an edit operates on remembered content.
+    // If the model never read this file it is guessing at SEARCH text.
+    if (ctx.fileStateTracker && !ctx.fileStateTracker.hasBeenRead(filePath)) {
+      return {
+        content:
+          `Refusing to edit "${relPath}": you have not read this file in the current session. ` +
+          "Call read_file first so your SEARCH blocks match real content.",
+        isError: true,
+      };
+    }
+
+    try {
+      const current = await fs.readFile(filePath, 'utf-8');
+      const blocks = parseSearchReplace(diff);
+
+      if (blocks.length === 0) {
+        return {
+          content: 'No SEARCH/REPLACE blocks parsed. Check the marker syntax.',
+          isError: true
+        };
+      }
+
+      let proposed = current;
+      const failures: string[] = [];
+
+      for (const b of blocks) {
+        if (proposed.includes(b.search)) {
+          proposed = proposed.replace(b.search, b.replace);
+          continue;
+        }
+        // Whitespace-tolerant retry via shared helper.
+        const fuzzy = fuzzyReplace(proposed, b.search, b.replace);
+        if (fuzzy !== null) {
+          proposed = fuzzy;
+        } else {
+          failures.push(b.search.slice(0, 80) + (b.search.length > 80 ? '…' : ''));
+        }
+      }
+
+      if (failures.length > 0) {
+        return {
+          content: `Failed to match ${failures.length}/${blocks.length} block(s):\n${failures.map((f) => '  - ' + f).join('\n')}`,
+          isError: true
+        };
+      }
+
+      // No-op: all blocks were identity replacements.
+      if (proposed === current) {
+        return { content: 'No changes — every SEARCH block matched the proposal exactly.' };
+      }
+
+      const patchViolations = ctx.architectureValidator
+        ? await ctx.architectureValidator.validateProposed(filePath, proposed).catch(() => [])
+        : [];
+
+      const response = await ctx.requestDiffApproval({ path: relPath, current, proposed, kind: 'patch', reason, violations: patchViolations.length > 0 ? patchViolations : undefined });
+
+      switch (response.decision) {
+        case 'apply': {
+          await fs.writeFile(filePath, proposed, 'utf-8');
+          ctx.fileStateTracker?.recordRead(filePath, proposed);
+          const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
+          return { content: `Applied ${blocks.length} block(s) to ${filePath}.${verifyMarker}` };
+        }
+        case 'edit': {
+          const edited = response.edited ?? proposed;
+          await fs.writeFile(filePath, edited, 'utf-8');
+          ctx.fileStateTracker?.recordRead(filePath, edited);
+          const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
+          return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${verifyMarker}` };
+        }
+        case 'reject':
+          return { content: 'User rejected the patch.', isError: true };
+      }
+    } catch (err) {
+      return {
+        content: `Failed to edit ${filePath}: ${err instanceof Error ? err.message : String(err)}`,
+        isError: true
+      };
+    }
+  }
+};
+
+/**
+ * multi_edit_file — atomic, ordered list of {old, new} edits against a
+ * single file. All edits must succeed against the running buffer or the
+ * whole call is rejected before disk is touched. Falls back to a
+ * whitespace-tolerant fuzzy match when literal `includes()` misses.
+ */
+export const multiEditFileTool: Tool = {
+  capability: 'write',
+  destructive: true,
+  definition: {
+    name: 'multi_edit_file',
+    description:
+      'Apply an ordered list of literal-string replacements to a single file in one atomic operation. Each `old` must match (literal first, whitespace-tolerant fallback). Edits compose left-to-right. If any edit fails, NO write occurs.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'File path relative to workspace root, or absolute.' },
+        edits: {
+          type: 'array',
+          description: 'Ordered edits. Each {old, new}: literal text → replacement.',
+          items: {
+            type: 'object',
+            properties: {
+              old: { type: 'string' },
+              new: { type: 'string' },
+            },
+            required: ['old', 'new'],
+          },
+        },
+        reason: { type: 'string' },
+      },
+      required: ['path', 'edits'],
+    },
+  },
+  async execute(input, ctx) {
+    const relPath = input['path'] as string;
+    const filePath = ctx.workspace.resolvePath(relPath);
+    const edits = (input['edits'] as Array<{ old: string; new: string }> | undefined) ?? [];
+    const reason = input['reason'] as string | undefined;
+
+    if (!Array.isArray(edits) || edits.length === 0) {
+      return { content: 'multi_edit_file requires a non-empty `edits` array.', isError: true };
+    }
+
+    if (ctx.fileStateTracker && !ctx.fileStateTracker.hasBeenRead(filePath)) {
+      return {
+        content:
+          `Refusing to edit "${relPath}": you have not read this file in the current session. ` +
+          "Call read_file first so your 'old' strings match real content.",
+        isError: true,
+      };
+    }
+
+    let current: string;
+    try {
+      current = await fs.readFile(filePath, 'utf-8');
+    } catch (err) {
+      return {
+        content: `Cannot read ${relPath}: ${err instanceof Error ? err.message : String(err)}`,
+        isError: true,
+      };
+    }
+
+    let proposed = current;
+    const failures: Array<{ index: number; preview: string }> = [];
+
+    for (let i = 0; i < edits.length; i++) {
+      const e = edits[i]!;
+      if (typeof e.old !== 'string' || typeof e.new !== 'string') {
+        return { content: `Edit ${i + 1}: 'old' and 'new' must both be strings.`, isError: true };
+      }
+      if (e.old === e.new) continue;
+
+      if (proposed.includes(e.old)) {
+        proposed = proposed.replace(e.old, e.new);
+        continue;
+      }
+      const fuzzy = fuzzyReplace(proposed, e.old, e.new);
+      if (fuzzy !== null) {
+        proposed = fuzzy;
+        continue;
+      }
+      failures.push({
+        index: i + 1,
+        preview: e.old.slice(0, 80) + (e.old.length > 80 ? '…' : ''),
+      });
+    }
+
+    if (failures.length > 0) {
+      const lines = failures.map((f) => `  - edit ${f.index}: ${f.preview}`);
+      return {
+        content:
+          `Refusing to write ${relPath}: ${failures.length}/${edits.length} edit(s) did not match. ` +
+          `No changes were applied.\n${lines.join('\n')}`,
+        isError: true,
+      };
+    }
+
+    if (proposed === current) {
+      return { content: 'No changes — every edit was already in place.' };
+    }
+
+    const violations = ctx.architectureValidator
+      ? await ctx.architectureValidator.validateProposed(filePath, proposed).catch(() => [])
+      : [];
+
+    const response = await ctx.requestDiffApproval({
+      path: relPath,
+      current,
+      proposed,
+      kind: 'patch',
+      reason: reason ?? `multi_edit_file: ${edits.length} edits`,
+      violations: violations.length > 0 ? violations : undefined,
+    });
+
+    switch (response.decision) {
+      case 'apply': {
+        await fs.writeFile(filePath, proposed, 'utf-8');
+        ctx.fileStateTracker?.recordRead(filePath, proposed);
+        const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
+        return { content: `Applied ${edits.length} edit(s) to ${relPath}.${verifyMarker}` };
+      }
+      case 'edit': {
+        const edited = response.edited ?? proposed;
+        await fs.writeFile(filePath, edited, 'utf-8');
+        ctx.fileStateTracker?.recordRead(filePath, edited);
+        const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
+        return { content: `Applied ${edits.length} edit(s) to ${relPath} with user edits.${verifyMarker}` };
+      }
+      case 'reject':
+        return { content: 'User rejected the patch.', isError: true };
+    }
+  },
+};
+
+interface SearchReplaceBlock {
+  search: string;
+  replace: string;
+}
+
+/**
+ * Whitespace-tolerant search-and-replace. Returns the new buffer when a
+ * contiguous line range matches `needle` after collapsing runs of spaces
+ * / tabs and trimming, or null when no match is found. Preserves the
+ * file's trailing newline by length-checking instead of truthy-checking
+ * the joined-after slice.
+ */
+function fuzzyReplace(haystack: string, needle: string, replacement: string): string | null {
+  const norm = (s: string): string => s.replace(/[ \t]+/g, ' ').trim();
+  const targetNorm = norm(needle);
+  if (targetNorm.length === 0) return null;
+
+  const sourceLines = haystack.split('\n');
+  for (let i = 0; i < sourceLines.length; i++) {
+    for (let j = i; j < sourceLines.length; j++) {
+      const candidate = sourceLines.slice(i, j + 1).join('\n');
+      if (norm(candidate) === targetNorm) {
+        const hasBefore = i > 0;
+        const hasAfter = j + 1 < sourceLines.length;
+        const beforeText = sourceLines.slice(0, i).join('\n');
+        const afterText = sourceLines.slice(j + 1).join('\n');
+        return (
+          (hasBefore ? beforeText + '\n' : '') +
+          replacement +
+          (hasAfter ? '\n' + afterText : '')
+        );
+      }
+    }
+  }
+  return null;
+}
+
+function parseSearchReplace(diff: string): SearchReplaceBlock[] {
+  const blocks: SearchReplaceBlock[] = [];
+  const re = /<{7,} SEARCH\n([\s\S]*?)\n={7,}\n([\s\S]*?)\n>{7,} REPLACE/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(diff)) !== null) {
+    blocks.push({ search: m[1] ?? '', replace: m[2] ?? '' });
+  }
+  return blocks;
+}
+
+// suppress unused import warning
+void path;

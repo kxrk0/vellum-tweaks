@@ -1,0 +1,191 @@
+import { ipcMain, app, shell } from 'electron';
+import * as path from 'node:path';
+import * as fs from 'node:fs/promises';
+import { IPC } from '@shared/ipc-channels';
+import { WorkspaceService, type SearchOpts } from '../workspace/service';
+import { WorkspaceSettingsLoader } from '../settings/workspace-settings';
+import { saveAppSettings } from '../settings/app-settings';
+import { logger } from '../core/logger';
+
+const workspaceSettingsLoader = new WorkspaceSettingsLoader();
+
+const RECENTS_FILE = path.join(app.getPath('userData'), 'recent-folders.json');
+const MAX_RECENTS = 10;
+
+async function loadRecents(): Promise<string[]> {
+  try {
+    const data = await fs.readFile(RECENTS_FILE, 'utf-8');
+    return JSON.parse(data) as string[];
+  } catch {
+    return [];
+  }
+}
+
+async function saveRecent(folderPath: string): Promise<void> {
+  const recents = await loadRecents();
+  const filtered = recents.filter((r) => r !== folderPath);
+  filtered.unshift(folderPath);
+  await fs.writeFile(RECENTS_FILE, JSON.stringify(filtered.slice(0, MAX_RECENTS)));
+}
+
+export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
+  ipcMain.handle(IPC.Workspace.OpenFolder, async () => {
+    try {
+      const chosen = await workspace.openFolder();
+      if (chosen) {
+        await saveRecent(chosen);
+        // Persist as the auto-restore candidate for next launch.
+        saveAppSettings({ lastWorkspace: chosen });
+        logger.info(`Workspace opened: ${chosen}`);
+      }
+      return chosen;
+    } catch (err) {
+      logger.error('OpenFolder failed:', err);
+      return null;
+    }
+  });
+
+  ipcMain.handle(
+    IPC.Workspace.OpenAtPath,
+    async (_e, absPath: string): Promise<string | null> => {
+      try {
+        // Sanity check — must be an absolute path that exists and is a dir.
+        if (!absPath || !path.isAbsolute(absPath)) return null;
+        const stat = await fs.stat(absPath);
+        if (!stat.isDirectory()) return null;
+        workspace.setRoot(absPath);
+        await saveRecent(absPath);
+        saveAppSettings({ lastWorkspace: absPath });
+        logger.info(`Workspace opened at path: ${absPath}`);
+        return absPath;
+      } catch (err) {
+        logger.error('OpenAtPath failed:', err);
+        return null;
+      }
+    }
+  );
+
+  ipcMain.handle(IPC.Workspace.GetCurrent, () => workspace.getRoot());
+
+  ipcMain.handle(IPC.Workspace.RecentFolders, () => loadRecents());
+
+  ipcMain.handle(IPC.Workspace.ListFiles, async (_e, relPath: string, recursive: boolean) => {
+    try {
+      return await workspace.listFiles(relPath, recursive);
+    } catch (err) {
+      logger.error('ListFiles failed:', err);
+      return [];
+    }
+  });
+
+  ipcMain.handle(IPC.Workspace.GetAllFiles, async () => {
+    try {
+      return await workspace.getAllFiles();
+    } catch (err) {
+      logger.error('GetAllFiles failed:', err);
+      return [];
+    }
+  });
+
+  ipcMain.handle(IPC.Workspace.Search, async (_e, opts: SearchOpts) => {
+    try {
+      return await workspace.searchFiles(opts);
+    } catch (err) {
+      logger.error('Search failed:', err);
+      return [];
+    }
+  });
+
+  ipcMain.handle(IPC.Workspace.GetSettings, async (_e, workspacePath: string) => {
+    try {
+      // Invalidate cache on every direct call so callers can force a refresh
+      // by calling getSettings() again after editing .vellum/settings.json.
+      workspaceSettingsLoader.invalidate(workspacePath);
+      return await workspaceSettingsLoader.load(workspacePath);
+    } catch (err) {
+      logger.error('GetSettings failed:', err);
+      return {};
+    }
+  });
+
+  ipcMain.handle(
+    IPC.Workspace.SaveSettings,
+    async (_e, workspacePath: string, patch: import('@shared/types').WorkspaceSettings) => {
+      try {
+        const settingsDir = path.join(workspacePath, '.vellum');
+        const settingsFile = path.join(settingsDir, 'settings.json');
+        await fs.mkdir(settingsDir, { recursive: true });
+        // Load current on-disk state, merge patch, then write back.
+        let current: import('@shared/types').WorkspaceSettings = {};
+        try {
+          const raw = await fs.readFile(settingsFile, 'utf-8');
+          current = JSON.parse(raw) as import('@shared/types').WorkspaceSettings;
+        } catch { /* file doesn't exist yet — start fresh */ }
+        const merged = { ...current, ...patch };
+        await fs.writeFile(settingsFile, JSON.stringify(merged, null, 2), 'utf-8');
+        // Invalidate loader cache so next getSettings() reflects the write.
+        workspaceSettingsLoader.invalidate(workspacePath);
+        return merged;
+      } catch (err) {
+        logger.error('SaveSettings failed:', err);
+        throw err;
+      }
+    }
+  );
+
+  // ── UI-driven FS ops ─────────────────────────────────────────────────────
+
+  ipcMain.handle(IPC.WorkspaceFs.CreateFile, async (_e, relPath: string) => {
+    try {
+      await workspace.createFile(relPath);
+    } catch (err) {
+      logger.error('CreateFile failed:', err);
+      throw err;
+    }
+  });
+
+  ipcMain.handle(IPC.WorkspaceFs.CreateDirectory, async (_e, relPath: string) => {
+    try {
+      await workspace.createDirectory(relPath);
+    } catch (err) {
+      logger.error('CreateDirectory failed:', err);
+      throw err;
+    }
+  });
+
+  ipcMain.handle(IPC.WorkspaceFs.Rename, async (_e, srcRel: string, dstRel: string) => {
+    try {
+      await workspace.rename(srcRel, dstRel);
+    } catch (err) {
+      logger.error('Rename failed:', err);
+      throw err;
+    }
+  });
+
+  ipcMain.handle(IPC.WorkspaceFs.Delete, async (_e, relPath: string) => {
+    try {
+      await workspace.delete(relPath);
+    } catch (err) {
+      logger.error('Delete failed:', err);
+      throw err;
+    }
+  });
+
+  ipcMain.handle(IPC.WorkspaceFs.Copy, async (_e, srcRel: string, dstRel: string) => {
+    try {
+      await workspace.copy(srcRel, dstRel);
+    } catch (err) {
+      logger.error('Copy failed:', err);
+      throw err;
+    }
+  });
+
+  ipcMain.handle(IPC.WorkspaceFs.RevealInOS, async (_e, relPath: string) => {
+    try {
+      const absPath = workspace.resolvePath(relPath);
+      await shell.showItemInFolder(absPath);
+    } catch (err) {
+      logger.error('RevealInOS failed:', err);
+    }
+  });
+}

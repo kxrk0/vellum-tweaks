@@ -1,0 +1,422 @@
+import { dialog } from 'electron';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import type { SearchOpts, SearchMatch } from '@shared/types';
+
+export type { SearchOpts, SearchMatch };
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+}
+
+export interface FlatFileEntry {
+  name: string;
+  path: string;
+}
+
+/**
+ * WorkspaceService — manages the single open folder, file I/O, and search.
+ * All paths returned to the renderer are relative to currentRoot when possible.
+ */
+export class WorkspaceService {
+  private currentRoot: string | null = null;
+
+  async openFolder(): Promise<string | null> {
+    const result = await dialog.showOpenDialog({
+      properties: ['openDirectory'],
+      title: 'Open Folder'
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const chosen = result.filePaths[0];
+    if (!chosen) return null;
+    this.currentRoot = chosen;
+    return chosen;
+  }
+
+  setRoot(absolutePath: string): void {
+    this.currentRoot = absolutePath;
+  }
+
+  getRoot(): string | null {
+    return this.currentRoot;
+  }
+
+  resolvePath(relOrAbs: string): string {
+    if (!this.currentRoot) throw new Error('No workspace folder open.');
+    // Normalise + resolve so `..` segments collapse and we end up with a
+    // single absolute canonical path. Then require it starts with
+    // currentRoot (with a separator boundary so /work and /workspace
+    // don't both pass).
+    const resolved = path.isAbsolute(relOrAbs)
+      ? path.resolve(relOrAbs)
+      : path.resolve(this.currentRoot, relOrAbs);
+    const rootCanon = path.resolve(this.currentRoot);
+    const sep = path.sep;
+    if (resolved !== rootCanon && !resolved.startsWith(rootCanon + sep)) {
+      throw new Error(
+        `Path "${relOrAbs}" escapes the workspace root.`
+      );
+    }
+    return resolved;
+  }
+
+  async listFiles(relPath: string = '.', recursive: boolean = true): Promise<FileEntry[]> {
+    const absPath = this.resolvePath(relPath);
+    const entries: FileEntry[] = [];
+    await this.collectEntries(absPath, entries, recursive, 200);
+    // Return paths relative to workspace root when possible.
+    const root = this.currentRoot;
+    return entries.map((e) => ({
+      ...e,
+      path: root ? path.relative(root, e.path) : e.path
+    }));
+  }
+
+  // ── getAllFiles: flat recursive walk with gitignore + binary skip + 24h cache ──
+
+  private allFilesCache: { files: FlatFileEntry[]; ts: number; root: string } | null = null;
+  private readonly CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 h
+
+  /** Invalidate the getAllFiles cache (e.g. called by file-watcher). */
+  invalidateAllFilesCache(): void {
+    this.allFilesCache = null;
+  }
+
+  /**
+   * Returns a flat, gitignore-respected list of all non-binary files under the
+   * current workspace root. Result is cached for 24 h (or until
+   * `invalidateAllFilesCache()` is called).
+   */
+  async getAllFiles(): Promise<FlatFileEntry[]> {
+    const root = this.currentRoot;
+    if (!root) return [];
+
+    const now = Date.now();
+    if (
+      this.allFilesCache &&
+      this.allFilesCache.root === root &&
+      now - this.allFilesCache.ts < this.CACHE_TTL_MS
+    ) {
+      return this.allFilesCache.files;
+    }
+
+    const ignoreRules = await loadIgnoreRules(root);
+    const files: FlatFileEntry[] = [];
+    await this.walkForAllFiles(root, root, ignoreRules, files);
+
+    this.allFilesCache = { files, ts: now, root };
+    return files;
+  }
+
+  private async walkForAllFiles(
+    dir: string,
+    root: string,
+    parentRules: GitignoreRules,
+    out: FlatFileEntry[]
+  ): Promise<void> {
+    // Merge any nested .gitignore / .vellumignore in this dir.
+    const rules = dir === root ? parentRules : await mergeIgnoreRules(dir, parentRules);
+
+    let children: string[];
+    try {
+      children = await fs.readdir(dir);
+    } catch {
+      return;
+    }
+
+    for (const name of children) {
+      // Always skip .git itself regardless of gitignore.
+      if (name === '.git') continue;
+
+      const fullPath = path.join(dir, name);
+      const relPath = path.relative(root, fullPath).replace(/\\/g, '/');
+
+      if (isGitignored(relPath, name, rules)) continue;
+
+      let stat;
+      try {
+        stat = await fs.stat(fullPath);
+      } catch {
+        continue;
+      }
+
+      if (stat.isDirectory()) {
+        await this.walkForAllFiles(fullPath, root, rules, out);
+      } else if (!isBinaryExtension(path.extname(name).toLowerCase())) {
+        out.push({ name, path: relPath });
+      }
+    }
+  }
+
+  private async collectEntries(
+    dir: string,
+    out: FileEntry[],
+    recursive: boolean,
+    limit: number
+  ): Promise<void> {
+    if (out.length >= limit) return;
+    let children: string[];
+    try {
+      children = await fs.readdir(dir);
+    } catch {
+      return;
+    }
+    for (const name of children) {
+      if (out.length >= limit) break;
+      if (name === 'node_modules' || name.startsWith('.')) continue;
+      const fullPath = path.join(dir, name);
+      let stat;
+      try {
+        stat = await fs.stat(fullPath);
+      } catch {
+        continue;
+      }
+      out.push({ name, path: fullPath, isDirectory: stat.isDirectory() });
+      if (recursive && stat.isDirectory()) {
+        await this.collectEntries(fullPath, out, recursive, limit);
+      }
+    }
+  }
+
+  async readFile(relPath: string): Promise<string> {
+    const absPath = this.resolvePath(relPath);
+    return fs.readFile(absPath, 'utf-8');
+  }
+
+  async writeFile(relPath: string, content: string): Promise<void> {
+    const absPath = this.resolvePath(relPath);
+    await fs.mkdir(path.dirname(absPath), { recursive: true });
+    await fs.writeFile(absPath, content, 'utf-8');
+  }
+
+  // ── UI-driven FS ops (context menu / drag-drop) ───────────────────────────
+
+  async createFile(relPath: string): Promise<void> {
+    const absPath = this.resolvePath(relPath);
+    await fs.mkdir(path.dirname(absPath), { recursive: true });
+    // Only create if it doesn't exist — don't clobber.
+    await fs.writeFile(absPath, '', { flag: 'wx' });
+    this.invalidateAllFilesCache();
+  }
+
+  async createDirectory(relPath: string): Promise<void> {
+    const absPath = this.resolvePath(relPath);
+    await fs.mkdir(absPath, { recursive: true });
+    this.invalidateAllFilesCache();
+  }
+
+  async rename(srcRel: string, dstRel: string): Promise<void> {
+    const src = this.resolvePath(srcRel);
+    const dst = this.resolvePath(dstRel);
+    await fs.mkdir(path.dirname(dst), { recursive: true });
+    await fs.rename(src, dst);
+    this.invalidateAllFilesCache();
+  }
+
+  async delete(relPath: string): Promise<void> {
+    const absPath = this.resolvePath(relPath);
+    await fs.rm(absPath, { recursive: true, force: true });
+    this.invalidateAllFilesCache();
+  }
+
+  async copy(srcRel: string, dstRel: string): Promise<void> {
+    const src = this.resolvePath(srcRel);
+    const dst = this.resolvePath(dstRel);
+    await fs.mkdir(path.dirname(dst), { recursive: true });
+    const stat = await fs.stat(src);
+    if (stat.isDirectory()) {
+      await this.copyDirectory(src, dst);
+    } else {
+      await fs.copyFile(src, dst);
+    }
+    this.invalidateAllFilesCache();
+  }
+
+  private async copyDirectory(src: string, dst: string): Promise<void> {
+    await fs.mkdir(dst, { recursive: true });
+    const entries = await fs.readdir(src, { withFileTypes: true });
+    for (const e of entries) {
+      const s = path.join(src, e.name);
+      const d = path.join(dst, e.name);
+      if (e.isDirectory()) {
+        await this.copyDirectory(s, d);
+      } else {
+        await fs.copyFile(s, d);
+      }
+    }
+  }
+
+  async searchFiles(opts: SearchOpts): Promise<SearchMatch[]> {
+    const {
+      pattern,
+      regex = false,
+      caseSensitive = false,
+      wholeWord = false,
+      include,
+      exclude,
+      maxMatches = 200
+    } = opts;
+
+    if (!pattern) return [];
+
+    const root = this.currentRoot;
+    if (!root) throw new Error('No workspace folder open.');
+
+    // Build the RegExp from the pattern.
+    let reSource = regex ? pattern : escapeRegex(pattern);
+    if (wholeWord) reSource = `\\b${reSource}\\b`;
+    let re: RegExp;
+    try {
+      re = new RegExp(reSource, caseSensitive ? 'g' : 'gi');
+    } catch {
+      throw new Error(`Invalid pattern: ${pattern}`);
+    }
+
+    // Use getAllFiles which respects gitignore and binary extensions.
+    const allFiles = await this.getAllFiles();
+
+    // Apply include/exclude glob filters.
+    const filtered = allFiles.filter((e) => {
+      const rel = e.path;
+      if (exclude && exclude.some((g) => minimatch(rel, g))) return false;
+      if (include && include.length > 0) return include.some((g) => minimatch(rel, g));
+      return true;
+    });
+
+    const matches: SearchMatch[] = [];
+
+    for (const entry of filtered.slice(0, 1000)) {
+      if (matches.length >= maxMatches) break;
+      let fileContent: string;
+      try {
+        fileContent = await fs.readFile(path.join(root, entry.path), 'utf-8');
+      } catch {
+        continue;
+      }
+      const lines = fileContent.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        if (matches.length >= maxMatches) break;
+        re.lastIndex = 0;
+        const m = re.exec(lines[i] ?? '');
+        if (m) {
+          matches.push({
+            path: entry.path,
+            line: i + 1,
+            col: m.index + 1,
+            preview: lines[i] ?? '',
+            before: i > 0 ? [lines[i - 1] ?? ''] : [],
+            after: i < lines.length - 1 ? [lines[i + 1] ?? ''] : []
+          });
+        }
+      }
+    }
+    return matches;
+  }
+}
+
+// ── Ignore helpers (.gitignore + .vellumignore) ──────────────────────────────
+
+interface GitignoreRules {
+  patterns: Array<{ regex: RegExp; negated: boolean }>;
+}
+
+const IGNORE_FILES = ['.gitignore', '.vellumignore'] as const;
+
+async function loadIgnoreRules(dir: string): Promise<GitignoreRules> {
+  const patterns: GitignoreRules['patterns'] = [];
+  for (const name of IGNORE_FILES) {
+    try {
+      const raw = await fs.readFile(path.join(dir, name), 'utf-8');
+      patterns.push(...parseGitignore(raw).patterns);
+    } catch {
+      // Missing file — skip.
+    }
+  }
+  return { patterns };
+}
+
+async function mergeIgnoreRules(dir: string, parent: GitignoreRules): Promise<GitignoreRules> {
+  const nested = await loadIgnoreRules(dir);
+  return { patterns: [...parent.patterns, ...nested.patterns] };
+}
+
+function parseGitignore(raw: string): GitignoreRules {
+  const patterns: Array<{ regex: RegExp; negated: boolean }> = [];
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const negated = line.startsWith('!');
+    const pat = negated ? line.slice(1) : line;
+    try {
+      patterns.push({ regex: gitignorePatternToRegex(pat), negated });
+    } catch {
+      // Invalid pattern — skip.
+    }
+  }
+  return { patterns };
+}
+
+function gitignorePatternToRegex(pat: string): RegExp {
+  // Escape regex special chars except * ? and /
+  let s = pat
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\\\*/g, '__STAR__')
+    .replace(/\?/g, '[^/]');
+
+  if (s.includes('__STAR____STAR__')) {
+    s = s.replace(/__STAR____STAR__\//g, '(?:.+/)?').replace(/__STAR____STAR__/g, '.+');
+  }
+  s = s.replace(/__STAR__/g, '[^/]*');
+
+  // Pattern without a slash matches against the basename only.
+  if (!pat.includes('/') || pat.endsWith('/')) {
+    return new RegExp(`(?:^|/)${s}(?:/|$)`);
+  }
+  return new RegExp(`^${s}(?:/|$)`);
+}
+
+function isGitignored(relPath: string, name: string, rules: GitignoreRules): boolean {
+  let ignored = false;
+  for (const { regex, negated } of rules.patterns) {
+    const target = regex.source.includes('/') ? relPath : name;
+    if (regex.test(target)) ignored = !negated;
+  }
+  return ignored;
+}
+
+// ── Binary extension set ─────────────────────────────────────────────────────
+
+const BINARY_EXTENSIONS = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.ico', '.webp', '.svg',
+  '.pdf', '.zip', '.gz', '.tar', '.7z', '.rar', '.br',
+  '.exe', '.dll', '.so', '.dylib', '.node', '.bin',
+  '.woff', '.woff2', '.ttf', '.eot', '.otf',
+  '.mp3', '.mp4', '.wav', '.avi', '.mov', '.mkv', '.flac', '.ogg',
+  '.lock',
+]);
+
+function isBinaryExtension(ext: string): boolean {
+  return BINARY_EXTENSIONS.has(ext);
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Minimal glob matcher — supports ** and * only. */
+function minimatch(filePath: string, pattern: string): boolean {
+  // Convert glob to regex: ** matches any path segment(s), * matches filename chars.
+  const escaped = pattern
+    .replace(/\\/g, '/')
+    .replace(/[.+^${}()|[\]]/g, '\\$&')
+    .replace(/\*\*/g, '<<<ANY>>>')
+    .replace(/\*/g, '[^/]*')
+    .replace(/<<<ANY>>>/g, '.*');
+  try {
+    return new RegExp(`^${escaped}$`).test(filePath.replace(/\\/g, '/'));
+  } catch {
+    return true;
+  }
+}

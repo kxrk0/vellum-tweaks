@@ -1,0 +1,1783 @@
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import type { PluggableList } from 'unified';
+import {
+  ChevronRight,
+  Copy,
+  Check,
+  AlertTriangle,
+  CircleSlash,
+  Brain,
+  Pencil,
+  GitFork,
+  RotateCcw,
+  History,
+  FileText,
+  ChevronDown,
+  Play,
+  Edit2,
+  X as XIcon,
+  RefreshCw,
+  Star
+} from 'lucide-react';
+import { cn } from '@/lib/cn';
+import type { AssistantTurn, UserTurn } from '@/stores/chat';
+import { useChat } from '@/stores/chat';
+import { useChatSessions } from '@/stores/chat-sessions';
+import { openSession } from './hub/ProjectsSection';
+import { useSnapshots } from '@/stores/snapshots';
+import { ToolCallCard } from './ToolCallCard';
+import { ToolCallSummary } from './chat/ToolCallSummary';
+import { SubagentRow } from './chat/SubagentRow';
+import { useSubagents } from '@/stores/subagents';
+import { useStarred } from '@/stores/starred';
+import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
+import { host } from '@/lib/host';
+import { toast } from '@/lib/toast';
+
+const PLAN_READY_MARKER = '[PLAN_READY]';
+
+/**
+ * Stable remark plugins array — hoisted to module scope so it never
+ * re-allocates across renders. An inline `[remarkGfm]` literal forces
+ * ReactMarkdown to re-derive its plugin chain on every render tick,
+ * which was a measurable overhead on long streaming turns.
+ */
+const REMARK_PLUGINS: PluggableList = [remarkGfm];
+
+/**
+ * ReactMarkdown component overrides — hoisted to module scope so the
+ * <ReactMarkdown> identity check sees the same `components` object on
+ * every render. Inline `components={{...}}` allocates a new object per
+ * render and breaks ReactMarkdown's internal memoization, which made
+ * AssistantText re-parse the entire markdown tree on every parent tick
+ * during streaming.
+ *
+ * Two variants:
+ *   THINKING_MARKDOWN — collapsible "thought" block; uses cot-* classes.
+ *   ANSWER_MARKDOWN   — primary assistant text; tighter typography.
+ */
+const ANSWER_MARKDOWN = {
+  code({ children, className: cls }: { children?: React.ReactNode; className?: string }) {
+    const isInline = !cls;
+    if (isInline) {
+      return <code className="vlm-md-inline-code">{children}</code>;
+    }
+    // react-markdown nests a string inside <code> for fenced blocks.
+    // `cls` is `language-<lang>`; pull it out for Shiki. children may be
+    // an array — concatenate text nodes defensively.
+    const lang = cls?.replace(/^language-/, '');
+    const codeText = Array.isArray(children)
+      ? children.map((c) => (typeof c === 'string' ? c : '')).join('')
+      : typeof children === 'string'
+        ? children
+        : '';
+    return <MarkdownCodeBlock code={codeText.replace(/\n$/, '')} lang={lang} />;
+  },
+  a({ children, href }: { children?: React.ReactNode; href?: string }) {
+    return (
+      <a
+        href={href}
+        className="vlm-md-link"
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e: React.MouseEvent) => {
+          // Electron renderer's webPreferences.webSecurity blocks direct
+          // window-opens for cross-origin URLs. Route through main's shell.
+          if (!href) return;
+          // Allow chat:// / vellum:// deep links to use default routing.
+          if (href.startsWith('http://') || href.startsWith('https://')) {
+            e.preventDefault();
+            host.send({ type: 'open-external', url: href });
+          }
+        }}
+      >
+        {children}
+      </a>
+    );
+  },
+  p({ children }: { children?: React.ReactNode }) {
+    return <p className="vlm-md-p">{children}</p>;
+  },
+  ul({ children }: { children?: React.ReactNode }) {
+    return <ul className="vlm-md-ul">{children}</ul>;
+  },
+  ol({ children }: { children?: React.ReactNode }) {
+    return <ol className="vlm-md-ol">{children}</ol>;
+  },
+  li({ children }: { children?: React.ReactNode }) {
+    return <li className="vlm-md-li">{children}</li>;
+  },
+  h1({ children }: { children?: React.ReactNode }) {
+    return <h1 className="vlm-md-h vlm-md-h1">{children}</h1>;
+  },
+  h2({ children }: { children?: React.ReactNode }) {
+    return <h2 className="vlm-md-h vlm-md-h2">{children}</h2>;
+  },
+  h3({ children }: { children?: React.ReactNode }) {
+    return <h3 className="vlm-md-h vlm-md-h3">{children}</h3>;
+  },
+  h4({ children }: { children?: React.ReactNode }) {
+    return <h4 className="vlm-md-h vlm-md-h4">{children}</h4>;
+  },
+  blockquote({ children }: { children?: React.ReactNode }) {
+    return <blockquote className="vlm-md-blockquote">{children}</blockquote>;
+  },
+  hr() {
+    return <hr className="vlm-md-hr" />;
+  },
+  strong({ children }: { children?: React.ReactNode }) {
+    return <strong className="vlm-md-strong">{children}</strong>;
+  },
+} as const;
+
+const THINKING_MARKDOWN = {
+  code({ children, className: cls }: { children?: React.ReactNode; className?: string }) {
+    const isInline = !cls;
+    if (isInline) {
+      return (
+        <code
+          className="rounded bg-bg-elevated px-1 py-0.5 font-mono text-[11.5px] text-text-primary whitespace-nowrap"
+          style={{ fontFamily: "'Geist Mono Variable', ui-monospace, monospace" }}
+        >
+          {children}
+        </code>
+      );
+    }
+    return (
+      <div className="vlm-code-block my-2">
+        <pre>
+          <code className={cls}>{children}</code>
+        </pre>
+      </div>
+    );
+  },
+  a({ children, href }: { children?: React.ReactNode; href?: string }) {
+    return (
+      <a
+        href={href}
+        className="text-text-secondary underline decoration-text-muted underline-offset-2 hover:decoration-text-secondary"
+        onClick={(e: React.MouseEvent) => {
+          e.preventDefault();
+          if (!href) return;
+          // Same routing as ANSWER_MARKDOWN — main's shell.openExternal
+          // is the only path that actually launches the user's default
+          // browser from inside Electron's renderer process.
+          if (href.startsWith('http://') || href.startsWith('https://')) {
+            host.send({ type: 'open-external', url: href });
+          }
+        }}
+      >
+        {children}
+      </a>
+    );
+  },
+  h1({ children }: { children?: React.ReactNode }) { return <h1 className="cot-heading">{children}</h1>; },
+  h2({ children }: { children?: React.ReactNode }) { return <h2 className="cot-heading">{children}</h2>; },
+  h3({ children }: { children?: React.ReactNode }) { return <h3 className="cot-heading cot-heading-sm">{children}</h3>; },
+  h4({ children }: { children?: React.ReactNode }) { return <h4 className="cot-heading cot-heading-sm">{children}</h4>; },
+  p({ children }: { children?: React.ReactNode }) { return <p className="cot-p">{children}</p>; },
+  ul({ children }: { children?: React.ReactNode }) { return <ul className="cot-list cot-ul">{children}</ul>; },
+  ol({ children }: { children?: React.ReactNode }) { return <ol className="cot-list cot-ol">{children}</ol>; },
+  li({ children }: { children?: React.ReactNode }) { return <li className="cot-li">{children}</li>; },
+  blockquote({ children }: { children?: React.ReactNode }) {
+    return (
+      <blockquote className="border-l-2 border-border-default pl-3 italic text-text-secondary">
+        {children}
+      </blockquote>
+    );
+  }
+} as const;
+
+/* === User bubble — right-aligned, hover reveals edit + fork actions = */
+
+function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: number }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(turn.text);
+  const [copied, setCopied] = useState(false);
+  const [rewindConfirm, setRewindConfirm] = useState(false);
+  const [rewinding, setRewinding] = useState(false);
+  const [forkConfirm, setForkConfirm] = useState(false);
+  const [forking, setForking] = useState(false);
+  const [snapshotConfirm, setSnapshotConfirm] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editTurnAt = useChat((s) => s.editTurnAt);
+  const loadTurns = useChat((s) => s.loadTurns);
+  const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const getSnapshotForTurn = useSnapshots((s) => s.getSnapshotForTurn);
+  const bootstrapSnapshots = useSnapshots((s) => s.bootstrap);
+  // Exact-match: only show the snapshot marker when this turn has its own snapshot.
+  const snapshotByChat = useSnapshots((s) => s.byChat);
+  const exactSnapshot = activeChatId
+    ? (snapshotByChat[activeChatId] ?? []).find((snap) => snap.turnIndex === turnIndex) ?? null
+    : null;
+
+  // Auto-size textarea on mount + content change.
+  useEffect(() => {
+    if (!editing || !textareaRef.current) return;
+    const el = textareaRef.current;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [editing, draft]);
+
+  const cancelEdit = useCallback(() => {
+    setDraft(turn.text);
+    setEditing(false);
+  }, [turn.text]);
+
+  const submitEdit = useCallback(async () => {
+    const trimmed = draft.trim();
+    if (!trimmed || trimmed === turn.text) {
+      cancelEdit();
+      return;
+    }
+    // Optimistically update the UI before main responds.
+    editTurnAt(turnIndex, trimmed);
+    setEditing(false);
+    await window.api.chat.editAndResubmit(turnIndex, trimmed);
+  }, [draft, turn.text, turnIndex, editTurnAt, cancelEdit]);
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === 'Escape') {
+        cancelEdit();
+        return;
+      }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        void submitEdit();
+      }
+    },
+    [cancelEdit, submitEdit]
+  );
+
+  const handleForkConfirm = useCallback(async () => {
+    setForking(true);
+    try {
+      const newChatId = await window.api.chat.fork(turnIndex);
+      if (!newChatId) {
+        toast.error('Fork failed — no session returned.');
+        return;
+      }
+      await openSession(newChatId, loadTurns, setActiveChatId);
+      toast.success('Forked. Now in new session.');
+    } catch {
+      toast.error('Fork failed.');
+    } finally {
+      setForking(false);
+      setForkConfirm(false);
+    }
+  }, [turnIndex, loadTurns, setActiveChatId]);
+
+  // Bootstrap snapshots for this chat when the button is first shown.
+  useEffect(() => {
+    if (activeChatId) void bootstrapSnapshots(activeChatId);
+  }, [activeChatId, bootstrapSnapshots]);
+
+  const handleRewindConfirm = useCallback(async () => {
+    if (!activeChatId) return;
+    const snapshot = getSnapshotForTurn(activeChatId, turnIndex);
+    if (!snapshot) {
+      setRewindConfirm(false);
+      return;
+    }
+    setRewinding(true);
+    try {
+      await window.api.snapshots?.restore(snapshot.id);
+    } finally {
+      setRewinding(false);
+      setRewindConfirm(false);
+    }
+  }, [activeChatId, getSnapshotForTurn, turnIndex]);
+
+  const handleSnapshotRestore = useCallback(async () => {
+    if (!exactSnapshot) {
+      setSnapshotConfirm(false);
+      return;
+    }
+    setRestoring(true);
+    try {
+      const result = await window.api.snapshots?.restore(exactSnapshot.id);
+      toast.success(
+        result
+          ? `Restored ${result.restored} file${result.restored !== 1 ? 's' : ''} (${result.deleted} deleted)`
+          : 'Workspace restored.'
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Restore failed.');
+    } finally {
+      setRestoring(false);
+      setSnapshotConfirm(false);
+    }
+  }, [exactSnapshot]);
+
+  return (
+    <div className="vlm-user-message-wrapper flex justify-end">
+      <div className="vlm-surface-card vlm-user-message-bubble max-w-[85%] px-2.5 py-1.5 text-[12.5px] leading-[1.55] text-text-primary">
+        {/* Hover action row */}
+        <div className="vlm-user-message-actions" aria-hidden="true">
+          <button
+            type="button"
+            className="vlm-user-action-btn"
+            title={copied ? 'Copied' : 'Copy message'}
+            aria-label="Copy message"
+            onClick={() => {
+              void navigator.clipboard.writeText(turn.text).then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              });
+            }}
+          >
+            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+          </button>
+          <button
+            type="button"
+            className="vlm-user-action-btn"
+            title="Edit message"
+            aria-label="Edit message"
+            onClick={() => { setDraft(turn.text); setEditing(true); }}
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            className="vlm-user-action-btn"
+            title="Fork conversation from here"
+            aria-label="Fork conversation from here"
+            onClick={() => setForkConfirm(true)}
+          >
+            <GitFork className="h-3 w-3" />
+          </button>
+          {exactSnapshot && (
+            <button
+              type="button"
+              className="vlm-snapshot-marker-btn vlm-user-action-btn"
+              title="Restore workspace to this point"
+              aria-label="Restore workspace snapshot"
+              onClick={() => setSnapshotConfirm(true)}
+            >
+              <History className="h-3 w-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="vlm-rewind-btn vlm-user-action-btn"
+            title="Rewind to this point"
+            aria-label="Rewind to this point"
+            onClick={() => setRewindConfirm(true)}
+          >
+            <RotateCcw className="h-3 w-3" />
+          </button>
+        </div>
+
+        {/* Inline rewind confirm overlay */}
+        {rewindConfirm && (
+          <div className="vlm-rewind-confirm" role="alertdialog" aria-label="Confirm rewind">
+            <p className="vlm-rewind-confirm-text">
+              Rewind to this point? Files will revert.
+            </p>
+            <div className="vlm-rewind-confirm-actions">
+              <button
+                type="button"
+                className="vlm-rewind-confirm-cancel"
+                onClick={() => setRewindConfirm(false)}
+                disabled={rewinding}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="vlm-rewind-confirm-ok"
+                onClick={() => { void handleRewindConfirm(); }}
+                disabled={rewinding}
+              >
+                {rewinding ? 'Rewinding…' : 'Rewind'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Inline fork confirm overlay */}
+        {forkConfirm && (
+          <div className="vlm-fork-confirm" role="alertdialog" aria-label="Confirm fork">
+            <p className="vlm-fork-confirm-text">
+              Fork conversation from this message?
+            </p>
+            <div className="vlm-fork-confirm-actions">
+              <button
+                type="button"
+                className="vlm-fork-confirm-cancel"
+                onClick={() => setForkConfirm(false)}
+                disabled={forking}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="vlm-fork-confirm-ok"
+                onClick={() => { void handleForkConfirm(); }}
+                disabled={forking}
+              >
+                {forking ? 'Forking…' : 'Fork'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Inline snapshot restore confirm overlay */}
+        {snapshotConfirm && exactSnapshot && (
+          <div className="vlm-snapshot-confirm" role="alertdialog" aria-label="Confirm snapshot restore">
+            <p className="vlm-snapshot-confirm-text">
+              Restore workspace to this point? ({exactSnapshot.fileCount} file{exactSnapshot.fileCount !== 1 ? 's' : ''})
+            </p>
+            <div className="vlm-snapshot-confirm-actions">
+              <button
+                type="button"
+                className="vlm-snapshot-confirm-no"
+                onClick={() => setSnapshotConfirm(false)}
+                disabled={restoring}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="vlm-snapshot-confirm-yes"
+                onClick={() => { void handleSnapshotRestore(); }}
+                disabled={restoring}
+              >
+                {restoring ? 'Restoring…' : 'Restore'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {editing ? (
+          <div className="vlm-user-message-edit">
+            <textarea
+              ref={textareaRef}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={handleKeyDown}
+              className="vlm-user-edit-textarea"
+              rows={1}
+            />
+            <div className="vlm-user-edit-footer">
+              <button type="button" className="vlm-user-edit-cancel" onClick={cancelEdit}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="vlm-user-edit-submit"
+                onClick={() => { void submitEdit(); }}
+              >
+                Send
+              </button>
+            </div>
+          </div>
+        ) : (
+          turn.text
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * UserMessage is memoized: ChatTimeline re-renders on every store update
+ * (new chunks arriving, etc), but a stable turn object should NOT cause
+ * every prior message to re-render. Compare turn refs + turnIndex.
+ */
+export const UserMessage = memo(
+  UserMessageInner,
+  (a, b) => a.turn === b.turn && a.turnIndex === b.turnIndex
+);
+
+/* === Assistant bubble — full-width, contains thinking + text + tools */
+
+function AssistantMessageInner({
+  turn,
+  turnIndex,
+  lastUserText
+}: {
+  turn: AssistantTurn;
+  turnIndex: number;
+  /** Resolved by ChatTimeline so the bubble doesn't subscribe to
+   *  `useChat((s) => s.turns)` — that subscription was the single
+   *  biggest streaming-lag amplifier: every text-delta rebuilt the
+   *  turns array and forced every assistant bubble in history to
+   *  re-render. Now the bubble only depends on its own props. */
+  lastUserText: string | null;
+}) {
+  // Whether thinking is still actively streaming — we use this to drive
+  // the live shimmer + auto-expand. It's "in progress" if thinking has
+  // started but no closing event has fired yet.
+  const thinkingStreaming =
+    turn.streaming &&
+    !!turn.thinkingStartedAt &&
+    !turn.thinkingEndedAt;
+
+  const handleRetry = lastUserText
+    ? () => { host.send({ type: 'send-message', text: lastUserText }); }
+    : undefined;
+
+  // Plan mode: detect [PLAN_READY] marker in completed (non-streaming) text.
+  const planReady =
+    !turn.streaming &&
+    !!turn.text &&
+    turn.text.includes(PLAN_READY_MARKER);
+
+  // Strip the marker from the visible text.
+  const visibleText = planReady
+    ? turn.text?.replace(PLAN_READY_MARKER, '').trimEnd() ?? ''
+    : (turn.text ?? '');
+
+  // Subagents spawned by `new_task` calls in this turn — rendered as
+  // collapsible rows right under the tool calls (the floating dock is gone).
+  const allSubagents = useSubagents((s) => s.subagents);
+  const turnSubagents = useMemo(
+    () =>
+      allSubagents.filter(
+        (sa) => sa.parentToolId !== undefined && turn.toolCallIds.includes(sa.parentToolId)
+      ),
+    [allSubagents, turn.toolCallIds]
+  );
+
+  // Star bookmark — scoped per (chatId, turnIndex). Subscribed via
+  // useStarred so the icon updates on toggle without ChatTimeline re-render.
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const starred = useStarred((s) => s.starred.has(`${activeChatId ?? '_'}:${turnIndex}`));
+  const toggleStar = useStarred((s) => s.toggle);
+  // Trigger the vlm-star-bounce keyframe only on user-initiated toggles —
+  // mounting an already-starred message (history replay) should not bounce.
+  const [bounceKey, setBounceKey] = useState(0);
+  const handleStarClick = useCallback(() => {
+    toggleStar(activeChatId, turnIndex);
+    setBounceKey((k) => k + 1);
+  }, [activeChatId, turnIndex, toggleStar]);
+
+  return (
+    <div
+      className={cn('group flex flex-col gap-3 relative')}
+      style={
+        starred
+          ? {
+              borderLeft: '2px solid var(--accent, var(--text-primary))',
+              paddingLeft: 8,
+              marginLeft: -10,
+            }
+          : undefined
+      }
+    >
+      {/* Hover toolbar — currently just the star toggle. Top-right of the
+          bubble; opacity transitions on group hover so it doesn't compete
+          with the message content. */}
+      <button
+        type="button"
+        onClick={handleStarClick}
+        className={cn(
+          'absolute right-1 top-0 z-10 grid h-6 w-6 place-items-center rounded',
+          'transition-all duration-200 ease-out',
+          starred ? 'opacity-100 scale-100' : 'opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100',
+          'hover:bg-[var(--bg-elevated)] active:scale-95'
+        )}
+        style={{ color: starred ? 'var(--text-primary)' : 'var(--text-muted)' }}
+        aria-label={starred ? 'Unstar message' : 'Star message'}
+        title={starred ? 'Unstar' : 'Star this response'}
+      >
+        <Star
+          key={bounceKey}
+          size={12}
+          fill={starred ? 'currentColor' : 'none'}
+          className={bounceKey > 0 ? 'vlm-star-bounce' : undefined}
+        />
+      </button>
+      {turn.thinking && (
+        <ThinkingBlock
+          text={turn.thinking}
+          streaming={thinkingStreaming}
+          startedAt={turn.thinkingStartedAt}
+          endedAt={turn.thinkingEndedAt}
+        />
+      )}
+      {visibleText && <AssistantText text={visibleText} streaming={turn.streaming} />}
+      <ToolCallSummary toolCallIds={turn.toolCallIds}>
+        {turn.toolCallIds.map((id) => (
+          <ToolCallCard key={id} toolId={id} />
+        ))}
+      </ToolCallSummary>
+      {turnSubagents.length > 0 && (
+        <div className="flex flex-col gap-1">
+          {turnSubagents.map((sa) => (
+            <SubagentRow key={sa.id} subagent={sa} />
+          ))}
+        </div>
+      )}
+      {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} />}
+      {turn.aborted && !turn.error && <AbortedBlock />}
+      {!visibleText &&
+        !turn.thinking &&
+        turn.toolCallIds.length === 0 &&
+        !turn.error &&
+        !turn.aborted &&
+        turn.streaming && <ThinkingDots />}
+      {planReady && <PlanEditor initialPlan={visibleText} />}
+    </div>
+  );
+}
+
+/**
+ * AssistantMessage is memoized — same rationale as UserMessage. The turn
+ * object is rebuilt by the chat store whenever any of its fields update
+ * (events appended, text streamed, etc), so identity comparison is enough.
+ * `lastUserText` is also compared so retry handlers stay current.
+ */
+export const AssistantMessage = memo(
+  AssistantMessageInner,
+  (a, b) =>
+    a.turn === b.turn &&
+    a.turnIndex === b.turnIndex &&
+    a.lastUserText === b.lastUserText
+);
+
+/* ============================================================
+   Plan parser — line-walk strategy
+   ============================================================ */
+
+interface PlanStep {
+  number: number;
+  title: string;
+  body: string;
+  actionCount: number;
+}
+
+interface ParsedPlan {
+  steps: PlanStep[];
+  files: DetectedFile[];
+  /** Raw markdown for the whole plan (minus the marker). */
+  raw: string;
+}
+
+interface DetectedFile {
+  path: string;
+  status: 'touched' | 'created' | 'deleted';
+}
+
+/**
+ * Line-walk parser. Supports:
+ *   ## Step N [— title]  /  ### Step N [— title]
+ *   numbered-prefix headings e.g. "## 1. Title"
+ * Falls back to single section when none are found.
+ */
+function parsePlan(text: string): ParsedPlan {
+  const lines = text.split('\n');
+  const steps: PlanStep[] = [];
+  const fileSet = new Map<string, DetectedFile['status']>();
+
+  // Heading patterns:  ## Step 1 / ## 1. Title / ### Step 1 — Title
+  const stepHeadingRe = /^#{1,4}\s+(?:Step\s+)?(\d+)[\s.:\-–—]*(.*)/i;
+
+  let currentStep: { number: number; title: string; bodyLines: string[] } | null = null;
+
+  const finaliseStep = (): void => {
+    if (!currentStep) return;
+    const body = currentStep.bodyLines.join('\n').trim();
+    // Count action items: lines starting with - / * / + or numbered lists
+    const actionCount = currentStep.bodyLines.filter((l) =>
+      /^\s*[-*+]\s+/.test(l) || /^\s*\d+\.\s+/.test(l)
+    ).length;
+    steps.push({
+      number: currentStep.number,
+      title: currentStep.title || `Step ${currentStep.number}`,
+      body,
+      actionCount
+    });
+    currentStep = null;
+  };
+
+  for (const line of lines) {
+    const hm = stepHeadingRe.exec(line);
+    if (hm) {
+      finaliseStep();
+      currentStep = {
+        number: parseInt(hm[1]!, 10),
+        title: (hm[2] ?? '').trim(),
+        bodyLines: []
+      };
+      continue;
+    }
+    if (currentStep) {
+      currentStep.bodyLines.push(line);
+    }
+    // File path detection — two patterns:
+    //   1. backtick-wrapped relative paths with an extension
+    //   2. bare lines that look like a path (contain / or \ and end with .ext)
+    // Both patterns are permissive and de-duplicate via the Map.
+    const backtickRe = /`([^`]*\/[^`]+\.[a-zA-Z0-9]{1,10})`/g;
+    let bm: RegExpExecArray | null;
+    while ((bm = backtickRe.exec(line)) !== null) {
+      const p = bm[1]!.trim();
+      if (p && !fileSet.has(p)) {
+        fileSet.set(p, inferStatus(line));
+      }
+    }
+    // Bare path line: optional leading whitespace, a path-like token, nothing else significant
+    const barePathRe = /^[\s*\-]*([./\\]?[\w./\\-]+\.[a-zA-Z0-9]{1,10})\s*$/;
+    const pm = barePathRe.exec(line);
+    if (pm) {
+      const p = pm[1]!.trim();
+      if (p.includes('/') || p.includes('\\')) {
+        if (!fileSet.has(p)) fileSet.set(p, inferStatus(line));
+      }
+    }
+  }
+  finaliseStep();
+
+  const files: DetectedFile[] = [...fileSet.entries()].map(([path, status]) => ({ path, status }));
+
+  // If no steps found, produce a single synthetic step with the full body.
+  if (steps.length === 0) {
+    steps.push({
+      number: 1,
+      title: 'Plan',
+      body: text.trim(),
+      actionCount: text.split('\n').filter((l) => /^\s*[-*+]\s+/.test(l) || /^\s*\d+\.\s+/.test(l)).length
+    });
+  }
+
+  return { steps, files, raw: text };
+}
+
+function inferStatus(line: string): DetectedFile['status'] {
+  const lower = line.toLowerCase();
+  if (/creat|add|new|generat/.test(lower)) return 'created';
+  if (/delet|remov|drop/.test(lower)) return 'deleted';
+  return 'touched';
+}
+
+/* ============================================================
+   KbdHint — inline keyboard shortcut badge used in plan footer
+   ============================================================ */
+
+function KbdHint({ keys, label }: { keys: string; label: string }) {
+  return (
+    <span className="vlm-plan-kbd-hint">
+      <kbd className="vlm-plan-kbd">{keys}</kbd>
+      <span className="vlm-plan-kbd-label">{label}</span>
+    </span>
+  );
+}
+
+/* ============================================================
+   PlanReviewCard — structured plan review UI
+   ============================================================ */
+
+function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
+  const [plan]         = useState<ParsedPlan>(() => parsePlan(initialPlan));
+  const [editedRaw, setEditedRaw] = useState(initialPlan);
+  const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set());
+  const [editMode, setEditMode]   = useState(false);
+  // execState: null = idle, 'submitted' = approved/rejected, 'regenerating' = feedback sent
+  const [execState, setExecState] = useState<null | 'submitted' | 'regenerating'>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const regenTextareaRef = useRef<HTMLTextAreaElement>(null);
+  // Re-parse when user saves edits
+  const [livePlan, setLivePlan]   = useState<ParsedPlan>(plan);
+
+  // Regenerate feedback pane state
+  const [regenMode, setRegenMode] = useState(false);
+  const [regenFeedback, setRegenFeedback] = useState('');
+
+  const setMode  = useChat((s) => s.setMode);
+  const currentMode = useChat((s) => s.mode);
+
+  // Auto-size edit textarea
+  useEffect(() => {
+    if (!editMode || !textareaRef.current) return;
+    const el = textareaRef.current;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [editMode, editedRaw]);
+
+  // Auto-focus regen textarea when pane opens
+  useEffect(() => {
+    if (regenMode && regenTextareaRef.current) {
+      regenTextareaRef.current.focus();
+    }
+  }, [regenMode]);
+
+  const toggleStep = useCallback((n: number) => {
+    setExpandedSteps((prev) => {
+      const next = new Set(prev);
+      if (next.has(n)) next.delete(n);
+      else next.add(n);
+      return next;
+    });
+  }, []);
+
+  const handleApprove = useCallback(() => {
+    // 1. Switch store mode to agent
+    setMode('agent');
+    // 2. Sync main process — change-mode first, then send the plan body
+    host.send({ type: 'change-mode', mode: 'agent' });
+    host.send({ type: 'send-message', text: editedRaw.trim() });
+    setExecState('submitted');
+  }, [setMode, editedRaw]);
+
+  const handleReject = useCallback(() => {
+    setExecState('submitted');
+  }, []);
+
+  const handleSaveEdit = useCallback(() => {
+    setLivePlan(parsePlan(editedRaw));
+    setEditMode(false);
+  }, [editedRaw]);
+
+  const handleOpenFile = useCallback((relPath: string) => {
+    void window.api.editor.openFile(relPath);
+  }, []);
+
+  const handleRegenSubmit = useCallback(() => {
+    const feedback = regenFeedback.trim();
+    if (!feedback) return;
+
+    // Ensure we remain in plan mode — don't drift to agent
+    if (currentMode !== 'plan') {
+      setMode('plan');
+      host.send({ type: 'change-mode', mode: 'plan' });
+    }
+
+    const prompt = `Revise the previous plan with this feedback:\n\n${feedback}\n\nFor reference, the previous plan was:\n\n${livePlan.raw}\n\nKeep the same \`[PLAN_READY]\` marker conventions. If the feedback rejects the whole approach, propose a different plan rather than minor edits.`;
+
+    host.send({ type: 'send-message', text: prompt });
+    setExecState('regenerating');
+  }, [regenFeedback, livePlan.raw, currentMode, setMode]);
+
+  // Keyboard shortcuts: a=approve, r=reject, e=edit, g=regenerate
+  // Only fire when no input/textarea has focus (to avoid interfering with typing)
+  useEffect(() => {
+    if (execState !== null) return;
+
+    const onKey = (e: KeyboardEvent): void => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement).isContentEditable) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      switch (e.key) {
+        case 'a':
+          e.preventDefault();
+          handleApprove();
+          break;
+        case 'r':
+          e.preventDefault();
+          handleReject();
+          break;
+        case 'e':
+          e.preventDefault();
+          setEditMode((v) => !v);
+          break;
+        case 'g':
+          e.preventDefault();
+          setRegenMode((v) => {
+            // If opening, focus will happen via the useEffect above
+            return !v;
+          });
+          break;
+        case 'Escape':
+          if (regenMode) {
+            e.preventDefault();
+            setRegenMode(false);
+          } else if (editMode) {
+            e.preventDefault();
+            setEditMode(false);
+          }
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [execState, handleApprove, handleReject, regenMode, editMode]);
+
+  if (execState === 'submitted') {
+    return (
+      <div className="flex items-center gap-2 rounded-md border border-[var(--border-faint)] bg-[var(--bg-surface)] px-3 py-1.5 mt-2">
+        <Check className="h-3 w-3 text-[var(--success)]" />
+        <span className="vlm-mono-caps text-[9.5px]">Plan submitted</span>
+      </div>
+    );
+  }
+
+  if (execState === 'regenerating') {
+    return (
+      <div className="flex items-center gap-2 rounded-md border border-[var(--border-faint)] bg-[var(--bg-surface)] px-3 py-1.5 mt-2">
+        <RefreshCw className="h-3 w-3 text-[var(--text-muted)] animate-spin" />
+        <span className="vlm-mono-caps text-[9.5px]">Regenerating with feedback&hellip;</span>
+      </div>
+    );
+  }
+
+  const { steps, files } = livePlan;
+
+  return (
+    <div className="vlm-plan-card vlm-surface-card mt-2">
+      {/* ── Header ── */}
+      <header className="vlm-plan-card-header">
+        <span className="vlm-mono-caps text-[9px]">Plan ready</span>
+        <span className="vlm-plan-card-meta-chip">
+          {steps.length} step{steps.length !== 1 ? 's' : ''}
+          {files.length > 0 && (
+            <>
+              <span className="vlm-plan-card-sep" />
+              {files.length} file{files.length !== 1 ? 's' : ''}
+            </>
+          )}
+        </span>
+      </header>
+
+      {/* ── Steps ── */}
+      <div className="vlm-plan-card-steps">
+        {steps.map((step) => {
+          const open = expandedSteps.has(step.number);
+          return (
+            <div key={step.number} className={cn('vlm-plan-step', open && 'is-open')}>
+              <button
+                type="button"
+                className="vlm-plan-step-header"
+                onClick={() => toggleStep(step.number)}
+                aria-expanded={open}
+              >
+                <span className="vlm-plan-step-sigil">{step.number}</span>
+                <span className="vlm-plan-step-title">{step.title || `Step ${step.number}`}</span>
+                {step.actionCount > 0 && (
+                  <span className="vlm-plan-action-chip">
+                    {step.actionCount} action{step.actionCount !== 1 ? 's' : ''}
+                  </span>
+                )}
+                <ChevronDown
+                  className={cn(
+                    'vlm-plan-step-chevron',
+                    open && 'is-open'
+                  )}
+                  size={11}
+                />
+              </button>
+
+              {/* Collapsible body — CSS grid trick for smooth height */}
+              <div className={cn('vlm-plan-step-body-wrap', open && 'is-open')} aria-hidden={!open}>
+                <div className="overflow-hidden">
+                  <div className="vlm-plan-step-body vlm-composer-md">
+                    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_MARKDOWN}>
+                      {step.body}
+                    </ReactMarkdown>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* ── Files affected ── */}
+      {files.length > 0 && (
+        <div className="vlm-plan-files-panel">
+          <div className="vlm-plan-files-header">
+            <FileText size={10} className="text-[var(--text-muted)]" />
+            <span className="vlm-mono-caps text-[9px]">Files affected</span>
+          </div>
+          <ul className="vlm-plan-files-list">
+            {files.map((f) => (
+              <li key={f.path}>
+                <button
+                  type="button"
+                  className="vlm-plan-file-row"
+                  onClick={() => handleOpenFile(f.path)}
+                  title={`Open ${f.path}`}
+                >
+                  <span className={cn('vlm-plan-file-status', `is-${f.status}`)} />
+                  <span className="vlm-plan-file-path">{f.path}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* ── Edit textarea ── */}
+      {editMode && (
+        <div className="vlm-plan-edit-pane">
+          <textarea
+            ref={textareaRef}
+            value={editedRaw}
+            onChange={(e) => setEditedRaw(e.target.value)}
+            className="vlm-plan-edit-textarea"
+            spellCheck={false}
+            rows={4}
+          />
+          <div className="vlm-plan-edit-actions">
+            <button
+              type="button"
+              className="vlm-plan-edit-cancel"
+              onClick={() => { setEditedRaw(editedRaw); setEditMode(false); }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="vlm-plan-edit-save"
+              onClick={handleSaveEdit}
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Regenerate feedback pane ── */}
+      {regenMode && (
+        <div className="vlm-plan-regen-pane">
+          <textarea
+            ref={regenTextareaRef}
+            value={regenFeedback}
+            onChange={(e) => setRegenFeedback(e.target.value)}
+            className="vlm-plan-regen-textarea"
+            placeholder="What should change about this plan? e.g. 'add a step for migration scripts' or 'skip the legacy auth path'."
+            spellCheck={false}
+            rows={3}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                handleRegenSubmit();
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setRegenMode(false);
+              }
+            }}
+          />
+          <div className="vlm-plan-edit-actions">
+            <button
+              type="button"
+              className="vlm-plan-edit-cancel"
+              onClick={() => setRegenMode(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="vlm-plan-edit-save"
+              onClick={handleRegenSubmit}
+              disabled={!regenFeedback.trim()}
+            >
+              Regenerate plan
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Action bar ── */}
+      <footer className="vlm-plan-card-footer">
+        <button
+          type="button"
+          className="vlm-plan-btn-reject"
+          onClick={handleReject}
+          title="Reject — keep plan in chat as a record"
+        >
+          <XIcon size={11} />
+          Reject
+        </button>
+        <button
+          type="button"
+          className="vlm-plan-btn-edit"
+          onClick={() => setEditMode((v) => !v)}
+          aria-pressed={editMode}
+        >
+          <Edit2 size={11} />
+          Edit plan
+        </button>
+        <button
+          type="button"
+          className="vlm-plan-btn-regen"
+          onClick={() => setRegenMode((v) => !v)}
+          aria-pressed={regenMode}
+          title="Regenerate plan with feedback"
+        >
+          <RefreshCw size={11} />
+          Regenerate
+        </button>
+        <button
+          type="button"
+          className="vlm-cta vlm-plan-btn-approve"
+          onClick={handleApprove}
+          autoFocus
+        >
+          <Play size={11} />
+          Approve plan &amp; execute
+        </button>
+        {/* Keyboard hint cluster */}
+        <span className="vlm-plan-kbd-hints">
+          <KbdHint keys="a" label="approve" />
+          <KbdHint keys="r" label="reject" />
+          <KbdHint keys="e" label="edit" />
+          <KbdHint keys="g" label="regenerate" />
+        </span>
+      </footer>
+    </div>
+  );
+}
+
+/* Keep the old export name so the call site in AssistantMessageInner
+   doesn't need changing — we just swap the implementation. */
+const PlanEditor = PlanReviewCard;
+
+function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  // Long stack traces collapse behind a "Show details" toggle so the
+  // common case (one-liner like "401 Unauthorized") stays compact.
+  const isLong = message.length > 220 || message.includes('\n');
+  const [open, setOpen] = useState(false);
+  const model = useChat((s) => s.model);
+  const provider = useChat((s) => s.provider);
+  const summary = isLong ? message.split('\n')[0]!.slice(0, 200) : message;
+
+  // "Try cheaper model" — pick a known lighter model for the current provider.
+  const cheaperModelMap: Record<string, string> = {
+    anthropic: 'claude-haiku-4-5',
+    openai: 'gpt-4o-mini',
+    gemini: 'gemini-1.5-flash',
+  };
+  const cheaperModel = cheaperModelMap[provider];
+  const isCheaperAvailable = cheaperModel && cheaperModel !== model;
+
+  const handleCheaper = useCallback(() => {
+    if (!cheaperModel || !onRetry) return;
+    host.send({ type: 'change-model', provider, model: cheaperModel });
+    onRetry();
+  }, [cheaperModel, onRetry, provider]);
+
+  return (
+    <div
+      className="vlm-chat-error-block"
+      role="alert"
+    >
+      {/* Rose left-edge marker */}
+      <div className="vlm-chat-error-edge" aria-hidden />
+
+      <div className="min-w-0 flex-1 px-3 py-2.5">
+        {/* Header row */}
+        <div className="flex items-center gap-2 mb-1.5">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#f97171]" />
+          <span className="vlm-mono-caps text-[9.5px] text-[#f97171]">
+            Request failed
+          </span>
+          {provider && (
+            <span className="ml-auto rounded bg-bg-elevated border border-border-faint px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary">
+              {provider}
+            </span>
+          )}
+        </div>
+
+        {/* Error in mono code block */}
+        <pre className="vlm-code-block whitespace-pre-wrap text-[11.5px] text-text-secondary px-3 py-2">
+          {open ? message : summary}
+          {isLong && !open ? '…' : ''}
+        </pre>
+
+        {isLong && (
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            className="mt-1 text-[11px] text-text-tertiary underline decoration-text-muted underline-offset-2 hover:text-text-primary"
+          >
+            {open ? 'Hide details' : 'Show details'}
+          </button>
+        )}
+
+        {/* Action row */}
+        {onRetry && (
+          <div className="mt-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onRetry}
+              className="vlm-chat-error-btn-retry"
+              title="Retry last message"
+            >
+              <RotateCcw className="h-2.5 w-2.5" />
+              Retry
+            </button>
+            {isCheaperAvailable && (
+              <button
+                type="button"
+                onClick={handleCheaper}
+                className="vlm-chat-error-btn-cheaper"
+                title={`Retry with ${cheaperModel}`}
+              >
+                Try cheaper model
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AbortedBlock() {
+  return (
+    <div className="flex items-center gap-2 rounded-md border border-border-faint bg-bg-surface/40 px-3 py-1.5">
+      <CircleSlash className="h-3 w-3 text-text-tertiary" />
+      <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-tertiary">
+        Stopped by user
+      </span>
+    </div>
+  );
+}
+
+function ThinkingBlock({
+  text,
+  streaming,
+  startedAt,
+  endedAt
+}: {
+  text: string;
+  streaming: boolean;
+  startedAt?: number;
+  endedAt?: number;
+}) {
+  // Auto-open while streaming; manual click sticks.
+  const [openOverride, setOpenOverride] = useState<boolean | null>(null);
+  // Global Cmd+E / Ctrl+E toggle dispatches vlm:toggle-thinking with an
+  // explicit boolean. Each block adopts the new value as its override so
+  // every thinking pane flips together on one shortcut.
+  useEffect(() => {
+    function onToggle(e: Event): void {
+      const want = (e as CustomEvent<{ open: boolean }>).detail?.open;
+      if (typeof want === 'boolean') setOpenOverride(want);
+    }
+    window.addEventListener('vlm:toggle-thinking', onToggle);
+    return () => window.removeEventListener('vlm:toggle-thinking', onToggle);
+  }, []);
+  const open = openOverride ?? streaming;
+
+  // Final duration — only meaningful when the live turn actually recorded
+  // timing. Reloaded sessions don't persist it, so the row just reads
+  // "Thought" rather than inventing a fake "<1s".
+  const hasTiming = startedAt != null;
+  const staticDurationLabel = hasTiming
+    ? formatDuration((endedAt ?? startedAt!) - startedAt!)
+    : null;
+
+  // Auto-scroll the body to the bottom on every new chunk.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || !streaming) return;
+    const el = bodyRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [text, open, streaming]);
+
+  return (
+    <div className="vlm-tool-event">
+      {/* ── Header row — same structure as a tool-event row so thinking,
+         tool calls and the assistant text all sit in the same column. ── */}
+      <button
+        type="button"
+        onClick={() => setOpenOverride(!open)}
+        aria-label={open ? 'Collapse thinking section' : 'Expand thinking section'}
+        aria-expanded={open}
+        className="vlm-tool-event-header"
+      >
+        <Brain className="vlm-tool-event-icon" strokeWidth={1.6} />
+        <span
+          className={cn(
+            'vlm-tool-event-label',
+            streaming && 'vlm-thinking-shimmer'
+          )}
+        >
+          {streaming
+            ? <ThinkingTicker startedAt={startedAt ?? Date.now()} />
+            : (staticDurationLabel ? `Thought for ${staticDurationLabel}` : 'Thought')}
+        </span>
+        <ChevronRight className={cn('vlm-tool-event-chev', open && 'is-open')} />
+      </button>
+
+      {/* ── Body — always mounted, smoothly grows/shrinks ──────────
+         CSS-grid trick: animating `grid-template-rows` between 0fr
+         and 1fr produces a height transition that doesn't require
+         knowing the natural content height ahead of time. The inner
+         div clips with `overflow:hidden` so contents don't leak
+         while the row is closing. Opacity rides along for a
+         softer feel — content fades in just after the row starts
+         expanding, fades out just before it collapses. */}
+      <div
+        className={cn(
+          'vlm-cot-collapse',
+          open && 'is-open'
+        )}
+        aria-hidden={!open}
+      >
+        <div className="overflow-hidden">
+          <div
+            ref={bodyRef}
+            className="vlm-cot-body border-t border-border-faint"
+          >
+            <div className="vlm-cot-prose">
+              {/* While streaming, render raw text — re-parsing the full growing
+                 markdown on every thinking-delta is O(n²) and was the main
+                 cause of the "Thought for …" stutter. Parse to markdown once,
+                 after the stream settles. */}
+              {streaming ? (
+                <div className="vlm-cot-stream-raw">{text}</div>
+              ) : (
+                <ReactMarkdown
+                  remarkPlugins={REMARK_PLUGINS}
+                  components={THINKING_MARKDOWN}
+                >
+                  {text}
+                </ReactMarkdown>
+              )}
+              {streaming && <span className="vlm-caret" />}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Unescape JSON-style literals (`\n`, `\t`, `\r`, `\"`) that some free-tier
+ * models leak into their plain-text output. Rendering "step 1\n2️⃣ step 2"
+ * as one line is unreadable; replacing the literal `\n` with a real newline
+ * fixes the layout without changing the text's meaning.
+ *
+ * The rewrite is code-fence-aware so escapes inside ``` … ``` blocks and
+ * `inline code` are preserved verbatim — that's where a real `\n` literal
+ * can be intentional (regex patterns, language source code, etc.).
+ */
+function unescapeOutsideCode(text: string): string {
+  if (!text || text.indexOf('\\') < 0) return text;
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    // Triple-backtick code fence — verbatim until closing fence.
+    if (text.startsWith('```', i)) {
+      const end = text.indexOf('```', i + 3);
+      if (end >= 0) {
+        out += text.slice(i, end + 3);
+        i = end + 3;
+        continue;
+      }
+      out += text.slice(i);
+      break;
+    }
+    // Inline code (` … `) — verbatim until closing tick.
+    if (text[i] === '`') {
+      const end = text.indexOf('`', i + 1);
+      if (end >= 0) {
+        out += text.slice(i, end + 1);
+        i = end + 1;
+        continue;
+      }
+      out += text.slice(i);
+      break;
+    }
+    // Outside code: unescape common literals.
+    if (text[i] === '\\' && i + 1 < text.length) {
+      const next = text[i + 1];
+      if (next === 'n') { out += '\n'; i += 2; continue; }
+      if (next === 't') { out += '\t'; i += 2; continue; }
+      if (next === 'r') { i += 2; continue; }
+      if (next === '"') { out += '"'; i += 2; continue; }
+      if (next === '\\') { out += '\\'; i += 2; continue; }
+    }
+    out += text[i];
+    i++;
+  }
+  return out;
+}
+
+/**
+ * stripRawToolXml — defends against models that emit Cline-style raw tool
+ * calls (e.g. `compose_changes <arg_key>title</arg_key> <arg_value>…</arg_value>…`)
+ * instead of using the canonical Anthropic tool_use blocks. This happens
+ * with local models (qwen3-coder, llama, etc.) that lack tool-calling
+ * support but were fine-tuned on Cline-style transcripts.
+ *
+ * Strategy: identify any line carrying `<arg_key>…</arg_key>` markers and
+ * replace the contiguous span with a single muted blockquote so the user
+ * sees what the model attempted without staring at a wall of unrenderable
+ * XML. The optional leading tool name (any identifier ending at the first
+ * `<arg_key>`) gets captured for the placeholder text.
+ */
+function stripRawToolXml(text: string): string {
+  if (!text || !text.includes('<arg_key>')) return text;
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (line.includes('<arg_key>')) {
+      // Walk forward while subsequent lines look like continuation
+      // (contain arg_key/arg_value/closing markers OR are XML fragments).
+      let j = i;
+      while (j < lines.length) {
+        const cur = lines[j]!;
+        if (
+          cur.includes('<arg_key>') ||
+          cur.includes('</arg_value>') ||
+          cur.includes('<arg_value>') ||
+          /^[\s<>/]+$/.test(cur) ||
+          /^[\s]*<\/?[a-zA-Z]/.test(cur)
+        ) {
+          j++;
+          continue;
+        }
+        break;
+      }
+      // Best-effort tool name: word(s) before the first <arg_key> on the
+      // opening line.
+      const head = line.slice(0, line.indexOf('<arg_key>')).trim();
+      const toolName = head.match(/([a-z_][a-z0-9_]*)\s*$/i)?.[1] ?? 'tool';
+      out.push(
+        `> ⚠ Model emitted a raw \`${toolName}\` tool call instead of using the API's tool_use channel — this provider/model likely does not support tool calling. Switch to a tool-capable model (Claude / GPT / Gemini) to actually run it.`,
+      );
+      i = j;
+      continue;
+    }
+    out.push(line);
+    i++;
+  }
+  return out.join('\n');
+}
+
+function formatDuration(ms: number): string {
+  if (!ms) return '';
+  if (ms < 1000) return `<1s`;
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem ? `${m}m ${rem}s` : `${m}m`;
+}
+
+/**
+ * Isolated 250ms-tick duration display for the streaming "Thinking…"
+ * header. Owns its own setInterval so the parent ThinkingBlock — and
+ * everything underneath it inside the AssistantMessage — doesn't
+ * re-render four times per second purely to update a label.
+ */
+function ThinkingTicker({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, []);
+  const label = formatDuration(now - startedAt);
+  return <>{label ? `Thinking ${label}…` : 'Thinking…'}</>;
+}
+
+/**
+ * Smooth char-by-char reveal for streaming assistant text. Models on free
+ * tiers (and rate-limited routers) often dump 30–80 chars per chunk and then
+ * pause for a few hundred ms — that "kasa kasa" effect users complained
+ * about. We decouple the on-screen text from the actual buffer:
+ *
+ *   - `targetRef` always tracks the latest received text (cheap, no render).
+ *   - A single rAF loop runs while `streaming` and advances a "revealed"
+ *     length counter at a smooth rate (~220 chars/s baseline). When chunks
+ *     arrive, the loop catches up; when the stream pauses, the loop keeps
+ *     painting characters until the buffer is exhausted.
+ *   - When streaming ends, we snap to the full text immediately so copy/
+ *     paste and search don't race the animation.
+ *
+ * The reveal speed scales with backlog so a 2000-char dump still finishes
+ * in ~1s; nothing ever feels frozen.
+ */
+function useSmoothReveal(text: string, streaming: boolean): string {
+  const [revealed, setRevealed] = useState(text);
+  const targetRef = useRef(text);
+  const revealedLenRef = useRef(text.length);
+
+  // Keep target in sync with the latest text. If stream ended or text shrank
+  // (re-render with new turn), snap to the full value.
+  useEffect(() => {
+    targetRef.current = text;
+    if (!streaming || text.length < revealedLenRef.current) {
+      revealedLenRef.current = text.length;
+      setRevealed(text);
+    }
+  }, [text, streaming]);
+
+  // Single rAF loop, mounted while streaming. Advances revealed length and
+  // updates state once per frame.
+  useEffect(() => {
+    if (!streaming) return;
+    let raf = 0;
+    let last = performance.now();
+    // Commit `revealed` (which re-parses the whole markdown tree + re-highlights
+    // every code block) at most every EMIT_MS, not every frame. The reveal
+    // length still advances per frame for smooth pacing; only the React commit
+    // is throttled, cutting the streaming re-parse rate ~2.5x.
+    const EMIT_MS = 40;
+    let lastEmit = 0;
+
+    const tick = (now: number): void => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const target = targetRef.current;
+      const remaining = target.length - revealedLenRef.current;
+
+      if (remaining > 0) {
+        const baseRate = 220; // chars/sec — comfortable reading pace
+        let advance = Math.max(1, Math.ceil(baseRate * dt));
+        // Catch up if we're well behind so a big dump finishes in ~1s.
+        if (remaining > 300) advance = Math.max(advance, Math.ceil(remaining / 60));
+        const nextLen = Math.min(target.length, revealedLenRef.current + advance);
+        revealedLenRef.current = nextLen;
+        const reachedEnd = nextLen === target.length;
+        if (reachedEnd || now - lastEmit >= EMIT_MS) {
+          lastEmit = now;
+          setRevealed(target.slice(0, nextLen));
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [streaming]);
+
+  return revealed;
+}
+
+/**
+ * Collapse constants — threshold triggers fold; head/tail sizes control
+ * how many lines are shown when collapsed.
+ */
+const COLLAPSE_THRESHOLD = 50; // newline count that triggers fold
+const COLLAPSE_HEAD = 20;      // lines shown at top when collapsed
+const COLLAPSE_TAIL = 20;      // lines shown at bottom when collapsed
+
+/**
+ * Inline styles for the collapse fold UI elements. Using inline styles
+ * here because globals.css is owned by the user — the semantic class
+ * names (`vlm-assistant-collapse-*`) are applied for external CSS hooks
+ * but the baseline appearance is self-contained.
+ */
+const FOLD_ROW_STYLE: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  padding: '6px 10px',
+  margin: '6px 0',
+  borderTop: '1px solid var(--border-faint, rgba(255,255,255,0.07))',
+  borderBottom: '1px solid var(--border-faint, rgba(255,255,255,0.07))',
+  cursor: 'pointer',
+  userSelect: 'none' as const,
+  borderRadius: '3px',
+  background: 'var(--bg-elevated, rgba(255,255,255,0.03))',
+};
+
+const FOLD_COUNT_STYLE: React.CSSProperties = {
+  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
+  fontSize: '11px',
+  color: 'var(--text-muted, rgba(255,255,255,0.35))',
+  letterSpacing: '0.03em',
+};
+
+const FOLD_ACTION_STYLE: React.CSSProperties = {
+  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
+  fontSize: '11px',
+  color: 'var(--text-tertiary, rgba(255,255,255,0.45))',
+  background: 'none',
+  border: 'none',
+  padding: '0',
+  cursor: 'pointer',
+  textDecoration: 'underline',
+  textDecorationColor: 'var(--border-faint, rgba(255,255,255,0.15))',
+  textUnderlineOffset: '2px',
+  letterSpacing: '0.03em',
+};
+
+const COLLAPSE_TRIGGER_STYLE: React.CSSProperties = {
+  display: 'inline-block',
+  marginTop: '8px',
+  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
+  fontSize: '11px',
+  color: 'var(--text-muted, rgba(255,255,255,0.35))',
+  background: 'none',
+  border: 'none',
+  padding: '0',
+  cursor: 'pointer',
+  textDecoration: 'underline',
+  textDecorationColor: 'var(--border-faint, rgba(255,255,255,0.15))',
+  textUnderlineOffset: '2px',
+  letterSpacing: '0.03em',
+};
+
+function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const revealed = useSmoothReveal(text, streaming);
+  // While streaming, render the raw revealed slice verbatim — the two
+  // full-string scans (unescape + tool-xml strip) and the ReactMarkdown
+  // re-parse below both run O(n) per 40ms emit → O(n²) over a turn, the
+  // single biggest streaming freeze. Mirror ThinkingBlock: raw while
+  // streaming, transform + parse once after the stream settles.
+  const display = useMemo(
+    () => (streaming ? revealed : stripRawToolXml(unescapeOutsideCode(revealed))),
+    [revealed, streaming]
+  );
+
+  // Stable ref to latest text so the callback doesn't re-create on every chunk.
+  const textRef = useRef(text);
+  textRef.current = text;
+
+  // ── Collapse state ────────────────────────────────────────────────────
+  // `expanded` tracks whether the user has opened the fold. It resets to
+  // false whenever a NEW streaming turn begins (streaming flips true→false
+  // on the previous turn's end, then the next turn starts fresh).
+  // We intentionally do NOT reset on `streaming === true` because the
+  // expanded state should survive re-renders during the same stream.
+  const [expanded, setExpanded] = useState(false);
+  const prevStreamingRef = useRef(streaming);
+
+  // When a new stream begins (streaming goes false→true), reset expanded
+  // so the incoming turn starts collapsed once it finishes streaming.
+  useEffect(() => {
+    if (!prevStreamingRef.current && streaming) {
+      setExpanded(false);
+    }
+    prevStreamingRef.current = streaming;
+  }, [streaming]);
+
+  // Determine whether to apply the fold. Only after streaming ends and the
+  // text is long enough. Computed lazily so the O(n) split never runs during
+  // streaming (display changes every emit then).
+  const collapse = useMemo(() => {
+    if (streaming) return null;
+    const lines = display.split('\n');
+    const lineCount = lines.length;
+    if (lineCount <= COLLAPSE_THRESHOLD) return { isLong: false as const, lineCount };
+    return {
+      isLong: true as const,
+      lineCount,
+      middleLineCount: lineCount - COLLAPSE_HEAD - COLLAPSE_TAIL,
+      headText: lines.slice(0, COLLAPSE_HEAD).join('\n'),
+      tailText: lines.slice(lineCount - COLLAPSE_TAIL).join('\n'),
+    };
+  }, [display, streaming]);
+  const isLong = collapse?.isLong ?? false;
+  const middleLineCount = collapse?.isLong ? collapse.middleLineCount : 0;
+  const headText = collapse?.isLong ? collapse.headText : '';
+  const tailText = collapse?.isLong ? collapse.tailText : '';
+
+  const handleCopy = useCallback(() => {
+    void navigator.clipboard.writeText(textRef.current);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1400);
+  }, []);
+
+  // Shared markdown renderer — used for both full and split views so the
+  // pipeline (REMARK_PLUGINS + ANSWER_MARKDOWN) is always identical.
+  const renderMarkdown = (src: string, withCaret = false) => (
+    <div className="prose-vellum vlm-md-root text-[13.5px] leading-[1.6] text-text-primary">
+      {/* Always render through ReactMarkdown — including mid-stream — so
+         bold / inline code / lists / fenced blocks visually settle the
+         moment their markers appear, instead of waiting for the closing
+         token. The agent-event coalescer in App.tsx already caps the
+         delta firing rate at ~60Hz, and our `components` map + remark
+         plugin list are module-level constants so react-markdown sees
+         identical refs on every render and short-circuits work where
+         it can. Code-block Shiki highlighting is itself async, so it
+         naturally settles only when the streamed code stops changing. */}
+      <ReactMarkdown
+        remarkPlugins={REMARK_PLUGINS}
+        components={ANSWER_MARKDOWN}
+      >
+        {src}
+      </ReactMarkdown>
+      {withCaret && <span className="vlm-caret" />}
+    </div>
+  );
+
+  return (
+    <div className="group relative">
+      {isLong && !expanded ? (
+        // ── Collapsed view ──────────────────────────────────────────────
+        <>
+          {renderMarkdown(headText)}
+          {/* Fold indicator row */}
+          <div
+            className="vlm-assistant-collapse-fold"
+            style={FOLD_ROW_STYLE}
+            role="button"
+            tabIndex={0}
+            aria-label={`Show ${middleLineCount} hidden lines`}
+            onClick={() => setExpanded(true)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(true); } }}
+          >
+            <span className="vlm-assistant-collapse-fold__count" style={FOLD_COUNT_STYLE}>
+              &hellip;&nbsp;{middleLineCount} line{middleLineCount !== 1 ? 's' : ''} hidden
+            </span>
+            <button
+              type="button"
+              className="vlm-assistant-collapse-fold__action"
+              style={FOLD_ACTION_STYLE}
+              onClick={(e) => { e.stopPropagation(); setExpanded(true); }}
+              tabIndex={-1}
+            >
+              Show full response
+            </button>
+          </div>
+          {renderMarkdown(tailText)}
+        </>
+      ) : streaming ? (
+        // ── Streaming view — raw text, no markdown parse per emit ────────
+        <div className="prose-vellum vlm-md-root vlm-md-stream-raw text-[13.5px] leading-[1.6] text-text-primary">
+          {display}
+          <span className="vlm-caret" />
+        </div>
+      ) : (
+        // ── Settled full view — parse markdown once ─────────────────────
+        <>
+          {renderMarkdown(display)}
+          {/* Collapse trigger — only after expansion of a long turn */}
+          {isLong && expanded && (
+            <button
+              type="button"
+              className="vlm-assistant-collapse-trigger"
+              style={COLLAPSE_TRIGGER_STYLE}
+              onClick={() => setExpanded(false)}
+            >
+              Collapse
+            </button>
+          )}
+        </>
+      )}
+      <button
+        type="button"
+        onClick={handleCopy}
+        className="absolute right-1 top-1 rounded p-1 text-text-muted opacity-0 transition-opacity hover:text-text-primary group-hover:opacity-100"
+        aria-label={copied ? 'Copied' : 'Copy message'}
+      >
+        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+      </button>
+    </div>
+  );
+}
+
+function ThinkingDots() {
+  return (
+    <div className="flex items-center gap-1">
+      <span className="h-1.5 w-1.5 rounded-full bg-text-tertiary animate-thinking-dot-1" />
+      <span className="h-1.5 w-1.5 rounded-full bg-text-tertiary animate-thinking-dot-2" />
+      <span className="h-1.5 w-1.5 rounded-full bg-text-tertiary animate-thinking-dot-3" />
+    </div>
+  );
+}

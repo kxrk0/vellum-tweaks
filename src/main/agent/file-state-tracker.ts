@@ -1,0 +1,104 @@
+/**
+ * FileStateTracker — per-session record of files read/written by the agent.
+ *
+ * Tracks:
+ *   - content snapshots with a lightweight checksum (charcode sum) for
+ *     cheap change detection on subsequent reads.
+ *   - timestamps of last access, used by the Compactor for decay weighting.
+ *
+ * Clears on agent reset (new chat session). Not persisted to disk.
+ */
+
+export class FileStateTracker {
+  private snapshots = new Map<
+    string,
+    { content: string; readAt: number; checksum: number }
+  >();
+  private stale = new Set<string>();
+
+  /** Record that a file was read (or written) with the given content. */
+  recordRead(filePath: string, content: string): void {
+    this.snapshots.set(filePath, {
+      content,
+      readAt: Date.now(),
+      checksum: checksum(content)
+    });
+    // Reading/writing refreshes the baseline — no longer stale.
+    this.stale.delete(filePath);
+  }
+
+  /**
+   * Mark a path as externally changed. The snapshot is kept so the agent
+   * can still retrieve the last-read content, but `hasChangedSince` will
+   * return true regardless of content equality until the next `recordRead`.
+   */
+  markStale(filePath: string): void {
+    if (this.snapshots.has(filePath)) {
+      this.stale.add(filePath);
+    }
+  }
+
+  /**
+   * Returns true when `currentContent` differs from the snapshot recorded
+   * by the most recent `recordRead` call for this path.
+   * Returns false when the path is unknown (never read before).
+   */
+  hasChangedSince(filePath: string, currentContent: string): boolean {
+    const snap = this.snapshots.get(filePath);
+    if (!snap) return false;
+    // Externally stale-marked paths always report changed.
+    if (this.stale.has(filePath)) return true;
+    // Fast path: checksum mismatch → definitely changed.
+    if (snap.checksum !== checksum(currentContent)) return true;
+    // Slow path: full equality check as confirmation.
+    return snap.content !== currentContent;
+  }
+
+  /** Timestamp (ms epoch) of the most recent recordRead for this path. */
+  lastTouched(filePath: string): number | undefined {
+    return this.snapshots.get(filePath)?.readAt;
+  }
+
+  /** All paths that have been recorded at least once this session. */
+  knownPaths(): string[] {
+    return Array.from(this.snapshots.keys());
+  }
+
+  /**
+   * True when this path has been observed (read or written) at least once
+   * in the current session. Used by edit tools to enforce the
+   * read-before-edit invariant — editing a file without first reading it
+   * is forbidden, because the model would be operating on hallucinated
+   * content and racing with external changes.
+   */
+  hasBeenRead(filePath: string): boolean {
+    return this.snapshots.has(filePath);
+  }
+
+  /**
+   * True when the watcher has flagged the path as externally changed AND
+   * we have a snapshot for it. Distinct from `hasChangedSince` because it
+   * doesn't require the caller to have the current bytes — the diff
+   * approval flow uses this to surface the "file changed on disk" banner
+   * without re-reading from disk first.
+   */
+  isStale(filePath: string): boolean {
+    return this.snapshots.has(filePath) && this.stale.has(filePath);
+  }
+
+  /** Clear all state — called on chat reset. */
+  clear(): void {
+    this.snapshots.clear();
+    this.stale.clear();
+  }
+}
+
+/** Lightweight non-cryptographic checksum: sum of char codes mod 2^32. */
+function checksum(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    // biome-ignore lint: bitwise intentional for fast hash
+    h = (h + s.charCodeAt(i)) >>> 0;
+  }
+  return h;
+}

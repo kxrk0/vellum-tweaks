@@ -1,0 +1,617 @@
+import { useState, useEffect, useCallback, type ReactElement } from 'react';
+import {
+  X, GitCommit, FileCode2, MessageSquare,
+  Bot, Send, CheckCheck, AlertTriangle, Info,
+  ExternalLink, ThumbsUp, MessageCircle, RotateCcw
+} from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { usePR } from '@/stores/pr';
+import type { GhPR, GhPRFile, GhPRReviewComment, AiReviewComment, SubagentSummary } from '@shared/types';
+
+// Typed accessor for the contextBridge api — avoids importing the Electron
+// preload directly in renderer code.
+function getApi(): Window['api'] {
+  return (window as Window & { api: Window['api'] }).api;
+}
+
+type DetailTab = 'reviews' | 'commits' | 'changes';
+
+// ── Relative time ─────────────────────────────────────────────────────────────
+
+function relativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  return `${Math.floor(hrs / 24)}d`;
+}
+
+// ── File stat row ─────────────────────────────────────────────────────────────
+
+interface FileRowProps {
+  file: GhPRFile;
+  onSelect: (path: string) => void;
+  selected: boolean;
+}
+
+function FileRow({ file, onSelect, selected }: FileRowProps): ReactElement {
+  const total = file.additions + file.deletions;
+  const addPct = total > 0 ? (file.additions / total) * 100 : 0;
+
+  return (
+    <button
+      type="button"
+      className={cn(
+        'vlm-pr-file-row group flex w-full items-center gap-2 rounded-sm px-3 py-1.5 text-left transition-colors',
+        selected
+          ? 'bg-bg-overlay text-text-primary'
+          : 'text-text-secondary hover:bg-bg-elevated hover:text-text-primary'
+      )}
+      onClick={() => onSelect(file.path)}
+    >
+      <FileCode2 className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+      <span className="min-w-0 flex-1 truncate text-[12.5px]">{file.path}</span>
+      {/* Mini stat bar */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        <span className="text-[11px] text-[#50e3c2]">+{file.additions}</span>
+        <span className="text-[11px] text-[#ee0000]">-{file.deletions}</span>
+        <div className="h-1.5 w-12 overflow-hidden rounded-full bg-bg-overlay">
+          <div
+            className="h-full rounded-full bg-[#50e3c2]"
+            style={{ width: `${addPct}%` }}
+          />
+        </div>
+      </div>
+    </button>
+  );
+}
+
+// ── Review thread ─────────────────────────────────────────────────────────────
+
+function ReviewThread({ comment }: { comment: GhPRReviewComment }): ReactElement {
+  return (
+    <div className="vlm-pr-thread flex flex-col gap-1.5 rounded-md border border-border-faint bg-bg-elevated p-3">
+      <div className="flex items-center gap-1.5">
+        <span className="text-[11.5px] font-medium text-text-primary">{comment.author}</span>
+        {comment.path && (
+          <>
+            <span className="text-text-muted">·</span>
+            <span className="truncate text-[11px] text-text-muted">{comment.path}</span>
+            {comment.line !== undefined && (
+              <span className="shrink-0 text-[11px] text-text-muted">:{comment.line}</span>
+            )}
+          </>
+        )}
+        <span className="flex-1" />
+        <span className="text-[11px] text-text-muted">{relativeTime(comment.createdAt)}</span>
+      </div>
+      <p className="text-[12.5px] leading-relaxed text-text-secondary">{comment.body}</p>
+    </div>
+  );
+}
+
+// ── AI Review comment ─────────────────────────────────────────────────────────
+
+const SEVERITY_ICON = {
+  error: AlertTriangle,
+  warning: AlertTriangle,
+  info: Info,
+  suggestion: MessageCircle
+} as const;
+
+const SEVERITY_CLASS = {
+  error: 'text-[#ee0000]',
+  warning: 'text-[#f5a623]',
+  info: 'text-text-secondary',
+  suggestion: 'text-[#50e3c2]'
+} as const;
+
+function AiCommentRow({ comment }: { comment: AiReviewComment }): ReactElement {
+  const Icon = SEVERITY_ICON[comment.severity];
+  return (
+    <div className="flex gap-2.5 rounded-md border border-border-faint bg-bg-elevated p-3">
+      <Icon className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', SEVERITY_CLASS[comment.severity])} />
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex items-center gap-1.5 text-[11px] text-text-muted">
+          <span className="truncate">{comment.path}</span>
+          <span>:{comment.line}</span>
+        </div>
+        <p className="text-[12.5px] leading-relaxed text-text-secondary">{comment.comment}</p>
+      </div>
+    </div>
+  );
+}
+
+// ── AI Reviewer modal ─────────────────────────────────────────────────────────
+
+interface AIReviewerModalProps {
+  pr: GhPR;
+  onClose: () => void;
+}
+
+function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
+  const [phase, setPhase] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
+  const [comments, setComments] = useState<AiReviewComment[]>([]);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const run = useCallback(async () => {
+    const api = getApi();
+    if (!api?.pr?.diff) return;
+
+    setPhase('running');
+    setComments([]);
+    setErrorMsg('');
+
+    try {
+      const diff: string = await api.pr.diff(pr.number);
+
+      if (!api?.subagents || !api?.background) {
+        throw new Error('Subagent API unavailable');
+      }
+
+      // We use background dispatch in reviewer mode — main handles the actual
+      // subagent dispatch with reviewer persona.
+      const prompt =
+        `Review the following PR diff. For each issue, output a JSON object ` +
+        `{"path":"...","line":N,"severity":"error|warning|info|suggestion","comment":"..."} on its own line. ` +
+        `Be precise and terse.\n\nDiff:\n\`\`\`\n${diff}\n\`\`\``;
+
+      const result: string = await new Promise<string>((resolve, reject) => {
+        let settled = false;
+
+        const unsub = api.subagents.onUpdate((summaries: SubagentSummary[]) => {
+          const mine = summaries.find((s: SubagentSummary) => s.prompt === prompt);
+          if (!mine) return;
+          if (mine.status === 'completed') {
+            settled = true;
+            unsub();
+            resolve(mine.result ?? '');
+          }
+          if (mine.status === 'error' || mine.status === 'aborted') {
+            settled = true;
+            unsub();
+            reject(new Error(mine.error ?? 'Subagent failed'));
+          }
+        });
+
+        // Kick off — fire and forget
+        void api.background.dispatch({
+          prompt,
+          mode: 'reviewer',
+          isolate: false,
+          autoPr: false
+        }).catch((e: unknown) => {
+          if (!settled) {
+            unsub();
+            reject(e);
+          }
+        });
+      });
+
+      // Parse JSON lines from result
+      const parsed: AiReviewComment[] = [];
+      for (const line of result.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('{')) continue;
+        try {
+          const obj = JSON.parse(trimmed) as Partial<AiReviewComment>;
+          if (
+            typeof obj.path === 'string' &&
+            typeof obj.line === 'number' &&
+            typeof obj.comment === 'string'
+          ) {
+            parsed.push({
+              path: obj.path,
+              line: obj.line,
+              severity: obj.severity ?? 'suggestion',
+              comment: obj.comment
+            });
+          }
+        } catch {
+          // skip malformed lines
+        }
+      }
+      setComments(parsed);
+      setPhase('done');
+    } catch (err) {
+      setErrorMsg(String(err));
+      setPhase('error');
+    }
+  }, [pr.number]);
+
+  const postAll = useCallback(async () => {
+    const api = getApi();
+    if (!api?.pr?.comment) return;
+    for (const c of comments) {
+      try {
+        await api.pr.comment(pr.number, c.path, c.line, c.comment);
+      } catch {
+        // continue posting even if one fails
+      }
+    }
+    onClose();
+  }, [comments, pr.number, onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center"
+      style={{ background: 'rgba(0,0,0,0.72)' }}
+    >
+      <div className="vlm-surface-card flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center gap-2 border-b border-border-faint px-4 py-3">
+          <Bot className="h-4 w-4 text-text-secondary" />
+          <span className="text-[13px] font-medium text-text-primary">AI Reviewer — #{pr.number}</span>
+          <span className="flex-1" />
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid h-6 w-6 place-items-center rounded text-text-muted hover:bg-bg-elevated hover:text-text-primary"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-4">
+          {phase === 'idle' && (
+            <div className="flex flex-col items-center gap-4 py-8 text-center">
+              <Bot className="h-10 w-10 text-text-muted opacity-40" />
+              <p className="max-w-xs text-[12.5px] leading-relaxed text-text-secondary">
+                The AI Reviewer will analyse the PR diff and suggest inline comments.
+                Review suggested comments before posting.
+              </p>
+              <button type="button" className="vlm-cta" onClick={() => void run()}>
+                Start Review
+              </button>
+            </div>
+          )}
+
+          {phase === 'running' && (
+            <div className="flex flex-col items-center gap-3 py-8">
+              <span className="h-5 w-5 animate-spin rounded-full border border-text-muted border-t-transparent" />
+              <span className="text-[12px] text-text-muted">Analysing diff…</span>
+            </div>
+          )}
+
+          {phase === 'error' && (
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <AlertTriangle className="h-6 w-6 text-[#f5a623]" />
+              <p className="max-w-sm text-[12px] text-text-muted">{errorMsg}</p>
+              <button
+                type="button"
+                className="vlm-cta"
+                onClick={() => void run()}
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Retry
+              </button>
+            </div>
+          )}
+
+          {phase === 'done' && (
+            <div className="flex flex-col gap-2">
+              {comments.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 py-8 text-center">
+                  <CheckCheck className="h-6 w-6 text-[#50e3c2]" />
+                  <p className="text-[12px] text-text-secondary">No issues found. Clean diff!</p>
+                </div>
+              ) : (
+                <>
+                  <p className="mb-2 text-[11.5px] text-text-muted">
+                    {comments.length} suggested comment{comments.length !== 1 ? 's' : ''} — review before posting.
+                  </p>
+                  {comments.map((c, i) => (
+                    <AiCommentRow key={i} comment={c} />
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        {phase === 'done' && comments.length > 0 && (
+          <div className="flex items-center justify-end gap-2 border-t border-border-faint px-4 py-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded px-3 py-1.5 text-[12.5px] text-text-secondary hover:text-text-primary"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="vlm-cta"
+              onClick={() => void postAll()}
+            >
+              <Send className="h-3.5 w-3.5" />
+              Post all ({comments.length})
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── PR Detail Overlay ─────────────────────────────────────────────────────────
+
+export function PRDetailOverlay(): ReactElement | null {
+  const activePrNumber = usePR((s) => s.activePrNumber);
+  const prs = usePR((s) => s.prs);
+  const setActivePr = usePR((s) => s.setActivePr);
+
+  const [tab, setTab] = useState<DetailTab>('reviews');
+  const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [diffs, setDiffs] = useState<Record<string, string>>({});
+  const [aiReviewerOpen, setAiReviewerOpen] = useState(false);
+  const [prDetail, setPrDetail] = useState<GhPR | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+
+  const pr = prs.find((p) => p.number === activePrNumber) ?? null;
+
+  // Fetch full PR detail (commits, files, review comments) on open.
+  useEffect(() => {
+    if (activePrNumber === null) {
+      setPrDetail(null);
+      return;
+    }
+
+    const api = getApi();
+    if (!api?.pr?.view) {
+      // No view endpoint — use what we have from the list.
+      setPrDetail(pr);
+      return;
+    }
+
+    setLoadingDetail(true);
+    void api.pr.view(activePrNumber).then((detail: GhPR) => {
+      setPrDetail(detail);
+      setLoadingDetail(false);
+    }).catch(() => {
+      setPrDetail(pr);
+      setLoadingDetail(false);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePrNumber]);
+
+  const toggleFileExpand = useCallback((path: string) => {
+    setExpandedFiles((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleFileSelect = useCallback(async (path: string) => {
+    setSelectedFile(path);
+    toggleFileExpand(path);
+
+    if (diffs[path] || !activePrNumber) return;
+
+    const api = getApi();
+    if (!api?.pr?.diff) return;
+
+    try {
+      const fullDiff: string = await api.pr.diff(activePrNumber);
+      // Extract the hunk for this file from the full diff.
+      const lines = fullDiff.split('\n');
+      const start = lines.findIndex((l) => l.startsWith('diff --git') && l.includes(path));
+      if (start < 0) return;
+      let end = lines.length;
+      for (let i = start + 1; i < lines.length; i++) {
+        if ((lines[i] ?? '').startsWith('diff --git')) { end = i; break; }
+      }
+      setDiffs((prev) => ({ ...prev, [path]: lines.slice(start, end).join('\n') }));
+    } catch {
+      // swallow
+    }
+  }, [activePrNumber, diffs, toggleFileExpand]);
+
+  const active = prDetail ?? pr;
+
+  if (activePrNumber === null || !active) return null;
+
+  return (
+    <>
+      <div className="vlm-pr-detail-overlay fixed inset-0 z-50 flex flex-col">
+        {/* Header */}
+        <div className="flex shrink-0 items-center gap-3 border-b border-border-faint bg-bg-surface px-4 py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="vlm-mono-caps text-text-muted">#{active.number}</span>
+            <span
+              className={cn(
+                'vlm-pr-state-chip vlm-mono-caps',
+                active.state === 'open' && 'is-open',
+                active.state === 'merged' && 'is-merged',
+                active.state === 'closed' && 'is-closed',
+                active.state === 'draft' && 'is-draft'
+              )}
+            >
+              {active.state}
+            </span>
+            <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-text-primary">
+              {active.title}
+            </h2>
+          </div>
+
+          {/* Actions */}
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              className="vlm-pr-action-btn"
+              onClick={() => setAiReviewerOpen(true)}
+              title="AI Reviewer"
+            >
+              <Bot className="h-3.5 w-3.5" />
+              <span>AI Review</span>
+            </button>
+            <a
+              href={active.url}
+              target="_blank"
+              rel="noreferrer"
+              className="vlm-pr-action-btn"
+              title="Open in browser"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <button
+              type="button"
+              onClick={() => setActivePr(null)}
+              className="grid h-7 w-7 place-items-center rounded text-text-muted hover:bg-bg-elevated hover:text-text-primary"
+              aria-label="Close"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Tab strip */}
+        <div className="vlm-pr-tab-strip flex shrink-0 border-b border-border-faint bg-bg-surface px-4">
+          {(['reviews', 'commits', 'changes'] as DetailTab[]).map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={cn('vlm-pr-tab vlm-mono-caps', tab === t && 'is-active')}
+              onClick={() => setTab(t)}
+            >
+              {t === 'reviews' && <MessageSquare className="h-3 w-3" />}
+              {t === 'commits' && <GitCommit className="h-3 w-3" />}
+              {t === 'changes' && <FileCode2 className="h-3 w-3" />}
+              {t}
+            </button>
+          ))}
+        </div>
+
+        {/* Body */}
+        <div className="min-h-0 flex-1 overflow-y-auto bg-bg-base p-4">
+          {loadingDetail && (
+            <div className="flex items-center justify-center py-12">
+              <span className="h-4 w-4 animate-spin rounded-full border border-text-muted border-t-transparent" />
+            </div>
+          )}
+
+          {!loadingDetail && tab === 'reviews' && (
+            <div className="mx-auto max-w-3xl space-y-3">
+              {/* Review decision chips */}
+              {active.reviewState !== 'none' && active.reviewState !== 'pending' && (
+                <div className={cn(
+                  'mb-4 flex items-center gap-2 rounded-md border px-3 py-2 text-[12.5px]',
+                  active.reviewState === 'approved'
+                    ? 'border-[#50e3c2]/30 bg-[#50e3c2]/5 text-[#50e3c2]'
+                    : 'border-[#f5a623]/30 bg-[#f5a623]/5 text-[#f5a623]'
+                )}>
+                  {active.reviewState === 'approved'
+                    ? <><ThumbsUp className="h-3.5 w-3.5" /> Approved</>
+                    : <><AlertTriangle className="h-3.5 w-3.5" /> Changes Requested</>
+                  }
+                </div>
+              )}
+              {(active.reviewComments ?? []).length === 0 ? (
+                <div className="py-8 text-center text-[12px] text-text-muted">No review comments yet.</div>
+              ) : (
+                (active.reviewComments ?? []).map((c) => (
+                  <ReviewThread key={c.id} comment={c} />
+                ))
+              )}
+            </div>
+          )}
+
+          {!loadingDetail && tab === 'commits' && (
+            <div className="mx-auto max-w-3xl space-y-1">
+              {(active.commits ?? []).length === 0 ? (
+                <div className="py-8 text-center text-[12px] text-text-muted">No commits loaded.</div>
+              ) : (
+                (active.commits ?? []).map((c) => (
+                  <div
+                    key={c.sha}
+                    className="flex items-start gap-3 rounded-md px-3 py-2 hover:bg-bg-elevated"
+                  >
+                    <GitCommit className="mt-0.5 h-3.5 w-3.5 shrink-0 text-text-muted" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[12.5px] text-text-primary">{c.message}</p>
+                      <p className="mt-0.5 text-[11px] text-text-muted">
+                        {c.author} · {relativeTime(c.authoredAt)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-[11px] text-text-muted">{c.shortSha}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {!loadingDetail && tab === 'changes' && (
+            <div className="mx-auto max-w-3xl space-y-1">
+              {(active.files ?? []).length === 0 ? (
+                <div className="py-8 text-center text-[12px] text-text-muted">No files loaded.</div>
+              ) : (
+                (active.files ?? []).map((f) => (
+                  <div key={f.path}>
+                    <FileRow
+                      file={f}
+                      onSelect={(path) => void handleFileSelect(path)}
+                      selected={selectedFile === f.path}
+                    />
+                    {expandedFiles.has(f.path) && diffs[f.path] && (
+                      <div className="mx-3 mb-2 overflow-x-auto rounded-md border border-border-faint bg-bg-surface font-mono text-[11.5px]">
+                        <pre className="p-3 leading-relaxed">
+                          {(diffs[f.path] ?? '').split('\n').map((line, i) => (
+                            <div
+                              key={i}
+                              className={cn(
+                                'px-1',
+                                line.startsWith('+') && !line.startsWith('+++') && 'bg-[#50e3c2]/8 text-[#50e3c2]',
+                                line.startsWith('-') && !line.startsWith('---') && 'bg-[#ee0000]/8 text-[#ee0000]',
+                                line.startsWith('@@') && 'text-text-muted',
+                              )}
+                            >
+                              {line}
+                            </div>
+                          ))}
+                        </pre>
+                      </div>
+                    )}
+                    {expandedFiles.has(f.path) && !diffs[f.path] && (
+                      <div className="mx-3 mb-2 flex items-center gap-2 px-3 py-2 text-[11.5px] text-text-muted">
+                        <span className="h-3 w-3 animate-spin rounded-full border border-text-muted border-t-transparent" />
+                        Loading diff…
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer review actions */}
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border-faint bg-bg-surface px-4 py-2">
+          <button type="button" className="vlm-pr-footer-btn" title="Comment">
+            <MessageCircle className="h-3.5 w-3.5" />
+            Comment
+          </button>
+          <button type="button" className="vlm-pr-footer-btn is-changes" title="Request Changes">
+            <AlertTriangle className="h-3.5 w-3.5" />
+            Changes
+          </button>
+          <button type="button" className="vlm-cta h-7 px-3 text-[12px]" title="Approve">
+            <ThumbsUp className="h-3.5 w-3.5" />
+            Approve
+          </button>
+        </div>
+      </div>
+
+      {aiReviewerOpen && (
+        <AIReviewerModal pr={active} onClose={() => setAiReviewerOpen(false)} />
+      )}
+    </>
+  );
+}

@@ -1,0 +1,29 @@
+import type { EmbedderConfig } from '@shared/types';
+import type { EmbeddingProvider } from './types';
+import { OpenAIEmbedder } from './openai';
+import { VoyageEmbedder } from './voyage';
+import { OllamaEmbedder } from './ollama';
+
+export type { EmbedderConfig };
+
+export const DEFAULT_EMBEDDER: EmbedderConfig = { provider: 'openai' };
+
+/**
+ * Instantiate the EmbeddingProvider described by `config`.
+ * Throws if a required API key is missing.
+ */
+export function createEmbedder(config: EmbedderConfig): EmbeddingProvider {
+  switch (config.provider) {
+    case 'openai': {
+      if (!config.apiKey) throw new Error('OpenAI embedder requires an apiKey');
+      return new OpenAIEmbedder(config.apiKey);
+    }
+    case 'voyage': {
+      if (!config.apiKey) throw new Error('Voyage embedder requires an apiKey');
+      return new VoyageEmbedder(config.apiKey);
+    }
+    case 'ollama': {
+      return new OllamaEmbedder(config.modelId, config.ollamaUrl);
+    }
+  }
+}

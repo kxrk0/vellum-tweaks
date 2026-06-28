@@ -1,0 +1,836 @@
+/**
+ * TerminalManager — owns all PTY sessions for the app lifetime.
+ *
+ * Primary path: @homebridge/node-pty-prebuilt-multiarch (ships prebuilt
+ * binaries for common arch/OS combos, no native compile required).
+ *
+ * Fallback path: if the PTY import throws (unsupported arch / missing
+ * binary), we shim with child_process.spawn — same external API, but
+ * no interactive TTY support. Agent `run()` calls still work; the user
+ * terminal pane shows raw output without TTY control sequences.
+ */
+
+import { randomUUID } from 'node:crypto';
+import * as cp from 'node:child_process';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import { app } from 'electron';
+import type { BrowserWindow } from 'electron';
+import { IPC } from '@shared/ipc-channels';
+import type { TerminalCreateOpts, TerminalProfile, TerminalSessionMeta } from '@shared/types';
+import { logger } from '../core/logger';
+import { portableGitBashPath } from '../setup/portable-git';
+
+/* ------------------------------------------------------------------ */
+/* PTY import with fallback                                             */
+/* ------------------------------------------------------------------ */
+
+type IPty = {
+  pid: number;
+  cols: number;
+  rows: number;
+  onData: (cb: (data: string) => void) => { dispose(): void };
+  onExit: (cb: (e: { exitCode: number; signal?: number }) => void) => { dispose(): void };
+  write: (data: string) => void;
+  resize: (cols: number, rows: number) => void;
+  kill: (signal?: string) => void;
+};
+
+type PtyModule = {
+  spawn: (
+    file: string,
+    args: string[],
+    options: {
+      name: string;
+      cols: number;
+      rows: number;
+      cwd: string;
+      env: NodeJS.ProcessEnv;
+    }
+  ) => IPty;
+};
+
+let ptyMod: PtyModule | null = null;
+let ptyAvailable = false;
+
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  ptyMod = require('@homebridge/node-pty-prebuilt-multiarch') as PtyModule;
+  ptyAvailable = true;
+} catch (err) {
+  logger.warn(
+    '[TerminalManager] node-pty unavailable — falling back to child_process.spawn shim.',
+    err
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Internal types                                                       */
+/* ------------------------------------------------------------------ */
+
+const OUTPUT_CAP = 256 * 1024; // 256 KB absolute cap per run()
+const BUFFER_TAIL = 64 * 1024; // rolling tail for session buffer
+const OUTPUT_FLUSH_MS = 8; // coalesce PTY output into one IPC message per ~8ms
+
+const PROFILES_FILENAME = 'terminal-profiles.json';
+
+interface Session {
+  id: string;
+  pty: IPty | null;
+  shimProc: cp.ChildProcess | null;
+  meta: TerminalSessionMeta;
+  buffer: string;
+  onExitFns: Array<(code: number | null, signal?: string) => void>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Built-in profile detection                                           */
+/* ------------------------------------------------------------------ */
+
+async function exists(filePath: string): Promise<boolean> {
+  try {
+    await fs.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve the shell agent `execute_command` should run inside on the
+ * current OS. Decision order on Windows:
+ *
+ *   1. Git Bash (`bash.exe`) — supports `&&` chains, the conventional
+ *      bash glob/redirect operators, and matches what models trained
+ *      on Unix transcripts expect. This is the right default whenever
+ *      it's installed.
+ *   2. PowerShell 7 (`pwsh.exe`) — also speaks `&&` (added in PS 7).
+ *   3. Windows PowerShell 5.x (`powershell.exe`) — last resort. `&&`
+ *      will FAIL here; we still expose this so a totally vanilla Win
+ *      box can run single commands.
+ *
+ * Cached for the process lifetime — shells don't move during a session.
+ */
+let agentShellCache: { shell: string; args: string[] } | null = null;
+
+/**
+ * Drop the cached shell pick. Called after the portable-git auto-install
+ * completes so the next `execute_command` upgrades from PS to bash without
+ * waiting for the next app launch.
+ */
+export function resetAgentShellCache(): void {
+  agentShellCache = null;
+}
+
+async function resolveAgentShell(): Promise<{ shell: string; args: string[] }> {
+  if (agentShellCache) return agentShellCache;
+  if (process.platform === 'win32') {
+    const bash = await findGitBash();
+    if (bash) {
+      agentShellCache = { shell: bash, args: ['-c'] };
+      return agentShellCache;
+    }
+    // Try PowerShell 7 (supports &&)
+    const pwshCandidates = [
+      path.join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe'),
+      path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'PowerShell', '7', 'pwsh.exe'),
+    ];
+    for (const c of pwshCandidates) {
+      if (await exists(c)) {
+        agentShellCache = { shell: c, args: ['-NoLogo', '-NoProfile', '-Command'] };
+        return agentShellCache;
+      }
+    }
+    // Fall back to Windows PowerShell 5.x — no && support.
+    const ps = path.join(
+      process.env['SystemRoot'] ?? 'C:\\Windows',
+      'System32',
+      'WindowsPowerShell',
+      'v1.0',
+      'powershell.exe'
+    );
+    agentShellCache = { shell: ps, args: ['-NoLogo', '-NoProfile', '-Command'] };
+    return agentShellCache;
+  }
+  // POSIX: prefer the user's $SHELL, then /bin/bash, then /bin/sh.
+  const envShell = process.env['SHELL'];
+  if (envShell && (await exists(envShell))) {
+    agentShellCache = { shell: envShell, args: ['-c'] };
+    return agentShellCache;
+  }
+  if (await exists('/bin/bash')) {
+    agentShellCache = { shell: '/bin/bash', args: ['-c'] };
+    return agentShellCache;
+  }
+  agentShellCache = { shell: '/bin/sh', args: ['-c'] };
+  return agentShellCache;
+}
+
+/** Locate Git Bash on Windows. Checks system + per-user installs.
+ *  Returns null when Git for Windows is not installed. */
+async function findGitBash(): Promise<string | null> {
+  if (process.platform !== 'win32') return null;
+  const candidates = [
+    // System Git for Windows installs — preferred when present because
+    // they get updated alongside the user's git client.
+    'C:\\Program Files\\Git\\bin\\bash.exe',
+    'C:\\Program Files (x86)\\Git\\bin\\bash.exe',
+    path.join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe'),
+    path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Git', 'bin', 'bash.exe'),
+    path.join(process.env['LOCALAPPDATA'] ?? '', 'Programs', 'Git', 'bin', 'bash.exe'),
+    // Fast-path when scoop/chocolatey put it on PATH.
+    path.join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'usr', 'bin', 'bash.exe'),
+    // Vellum-managed PortableGit fallback — only present after the first-
+    // launch auto-installer has run. Last in the chain so a fresh user Git
+    // install always wins over our cached portable copy.
+    portableGitBashPath(),
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (await exists(c)) return c;
+  }
+  return null;
+}
+
+/** Standard Git Bash environment overlay. MSYSTEM picks the bash flavour;
+ *  CHERE_INVOKING keeps the user's cwd instead of jumping to $HOME on
+ *  --login. MSYS_NO_PATHCONV stops mintty from rewriting forward-slash
+ *  args (we want raw paths through bash). */
+function gitBashEnv(): Record<string, string> {
+  return {
+    MSYSTEM: 'MINGW64',
+    CHERE_INVOKING: '1',
+    MSYS_NO_PATHCONV: '1',
+  };
+}
+
+async function buildBuiltinProfiles(): Promise<TerminalProfile[]> {
+  const profiles: TerminalProfile[] = [];
+
+  if (process.platform === 'win32') {
+    // Git Bash FIRST when present — Vellum/Claude Code both default to bash
+    // semantics on Windows so workflows stay portable across machines.
+    const gitBash = await findGitBash();
+    if (gitBash) {
+      profiles.push({
+        id: 'builtin-git-bash',
+        name: 'Git Bash',
+        shell: gitBash,
+        args: ['--login', '-i'],
+        env: gitBashEnv(),
+        builtin: true,
+      });
+    }
+
+    // cmd.exe — always present on Windows
+    profiles.push({ id: 'builtin-cmd', name: 'Command Prompt', shell: 'cmd.exe', args: [], builtin: true });
+
+    // PowerShell (built-in Windows PowerShell 5.x)
+    const ps = path.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    if (await exists(ps)) {
+      profiles.push({ id: 'builtin-powershell', name: 'PowerShell', shell: ps, args: [], builtin: true });
+    }
+
+    // pwsh (PowerShell 7+)
+    const pwshPaths = [
+      path.join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe'),
+      path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'PowerShell', '7', 'pwsh.exe'),
+      'pwsh.exe' // may be on PATH
+    ];
+    for (const p of pwshPaths) {
+      try {
+        if (await exists(p)) {
+          profiles.push({ id: 'builtin-pwsh', name: 'PowerShell 7', shell: p, args: [], builtin: true });
+          break;
+        }
+      } catch { /* skip */ }
+    }
+  } else {
+    // macOS / Linux
+    const shells: Array<{ id: string; name: string; path: string }> = [
+      { id: 'builtin-bash', name: 'bash', path: '/bin/bash' },
+      { id: 'builtin-zsh',  name: 'zsh',  path: '/bin/zsh'  },
+      { id: 'builtin-fish', name: 'fish', path: '/usr/local/bin/fish' },
+      { id: 'builtin-fish2', name: 'fish', path: '/opt/homebrew/bin/fish' },
+      { id: 'builtin-sh',   name: 'sh',   path: '/bin/sh'   },
+    ];
+    const seen = new Set<string>();
+    for (const s of shells) {
+      if (seen.has(s.name)) continue;
+      if (await exists(s.path)) {
+        profiles.push({ id: s.id, name: s.name, shell: s.path, args: [], builtin: true });
+        seen.add(s.name);
+      }
+    }
+    // If the current SHELL env var points to something not yet listed, add it.
+    const envShell = process.env['SHELL'];
+    if (envShell && !profiles.some((p) => p.shell === envShell)) {
+      profiles.push({ id: 'builtin-env-shell', name: path.basename(envShell), shell: envShell, args: [], builtin: true });
+    }
+  }
+
+  return profiles;
+}
+
+/* ------------------------------------------------------------------ */
+/* TerminalManager                                                      */
+/* ------------------------------------------------------------------ */
+
+export class TerminalManager {
+  private sessions = new Map<string, Session>();
+  private userProfiles: TerminalProfile[] = [];
+  private builtinProfiles: TerminalProfile[] = [];
+  private profilesLoaded = false;
+  private readonly profilesPath: string;
+
+  // Output coalescing — a PTY emits a flood of tiny chunks for full-screen
+  // TUIs (cursor moves, repaints). Sending one IPC message per chunk saturates
+  // the renderer bridge and stutters. We accumulate per session and flush on a
+  // short timer, exactly like a normal terminal's data bufferer.
+  private pendingOutput = new Map<string, string>();
+  private outputFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private mainWindow: BrowserWindow) {
+    this.profilesPath = path.join(app.getPath('userData'), PROFILES_FILENAME);
+    // Kick off async profile detection; don't await here so the constructor
+    // stays synchronous. Callers hit getProfiles() which awaits load.
+    void this.loadProfiles();
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Profile management                                                */
+  /* ---------------------------------------------------------------- */
+
+  private async loadProfiles(): Promise<void> {
+    if (this.profilesLoaded) return;
+
+    // Load user profiles from disk (parallel with builtin detection).
+    const [builtins, userRaw] = await Promise.all([
+      buildBuiltinProfiles(),
+      (async (): Promise<TerminalProfile[]> => {
+        try {
+          const data = await fs.readFile(this.profilesPath, 'utf-8');
+          return JSON.parse(data) as TerminalProfile[];
+        } catch {
+          return [];
+        }
+      })()
+    ]);
+
+    this.builtinProfiles = builtins;
+    this.userProfiles = userRaw;
+    this.profilesLoaded = true;
+  }
+
+  async getProfiles(): Promise<TerminalProfile[]> {
+    await this.loadProfiles();
+    return [...this.builtinProfiles, ...this.userProfiles];
+  }
+
+  async saveProfile(profile: TerminalProfile): Promise<void> {
+    await this.loadProfiles();
+    const idx = this.userProfiles.findIndex((p) => p.id === profile.id);
+    if (idx >= 0) {
+      this.userProfiles[idx] = { ...profile, builtin: false };
+    } else {
+      this.userProfiles.push({ ...profile, builtin: false });
+    }
+    await this.persistUserProfiles();
+  }
+
+  async deleteProfile(id: string): Promise<void> {
+    await this.loadProfiles();
+    this.userProfiles = this.userProfiles.filter((p) => p.id !== id);
+    await this.persistUserProfiles();
+  }
+
+  private async persistUserProfiles(): Promise<void> {
+    const dir = path.dirname(this.profilesPath);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(this.profilesPath, JSON.stringify(this.userProfiles, null, 2), 'utf-8');
+  }
+
+  /** Resolve effective shell + args from opts, with profile lookup. */
+  private async resolveShell(opts: TerminalCreateOpts): Promise<{ shell: string; args: string[]; env: NodeJS.ProcessEnv; cwd?: string }> {
+    if (opts.profileId) {
+      await this.loadProfiles();
+      const all = [...this.builtinProfiles, ...this.userProfiles];
+      const profile = all.find((p) => p.id === opts.profileId);
+      if (profile) {
+        const mergedEnv: NodeJS.ProcessEnv = profile.env
+          ? { ...process.env, ...profile.env }
+          : (process.env as NodeJS.ProcessEnv);
+        return {
+          shell: profile.shell,
+          args: profile.args ?? [],
+          env: mergedEnv,
+          cwd: opts.cwd ?? profile.cwd
+        };
+      }
+    }
+
+    // Default shell — on Windows we prefer Git Bash for portable bash
+    // semantics (mirrors Claude Code's behaviour). PowerShell stays as a
+    // fallback when Git for Windows isn't installed. Unix follows $SHELL.
+    if (process.platform === 'win32') {
+      const gitBash = await findGitBash();
+      if (gitBash) {
+        return {
+          shell: gitBash,
+          args: ['--login', '-i'],
+          env: { ...process.env, ...gitBashEnv() } as NodeJS.ProcessEnv,
+          cwd: opts.cwd,
+        };
+      }
+      return {
+        shell: 'powershell.exe',
+        args: [],
+        env: process.env as NodeJS.ProcessEnv,
+        cwd: opts.cwd,
+      };
+    }
+    return {
+      shell: process.env['SHELL'] ?? '/bin/bash',
+      args: [],
+      env: process.env as NodeJS.ProcessEnv,
+      cwd: opts.cwd,
+    };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Helper — CWD resolution                                           */
+  /* ---------------------------------------------------------------- */
+
+  /** Resolve the effective working directory for a new session. */
+  private resolveCwd(requested?: string): string {
+    if (requested) return requested;
+    try {
+      return app.getPath('home');
+    } catch {
+      return process.cwd();
+    }
+  }
+
+  /** Queue output for the renderer, coalesced into one IPC message per flush. */
+  private sendOutput(id: string, data: string): void {
+    this.pendingOutput.set(id, (this.pendingOutput.get(id) ?? '') + data);
+    if (this.outputFlushTimer) return;
+    this.outputFlushTimer = setTimeout(() => this.flushOutput(), OUTPUT_FLUSH_MS);
+  }
+
+  /** Send all queued output as one IPC message per session, then clear. */
+  private flushOutput(): void {
+    this.outputFlushTimer = null;
+    if (this.pendingOutput.size === 0) return;
+    if (this.mainWindow.isDestroyed()) {
+      this.pendingOutput.clear();
+      return;
+    }
+    for (const [id, data] of this.pendingOutput) {
+      this.mainWindow.webContents.send(IPC.Terminal.Output, { id, data });
+    }
+    this.pendingOutput.clear();
+  }
+
+  /** Broadcast exit to the renderer. */
+  private sendExit(id: string, code: number | null, signal?: string): void {
+    // Flush any queued output first so the exit line never races ahead of the
+    // process's final bytes.
+    this.flushOutput();
+    if (!this.mainWindow.isDestroyed()) {
+      this.mainWindow.webContents.send(IPC.Terminal.Exit, { id, code, signal });
+    }
+  }
+
+  /** Append data to a session's rolling buffer (capped at BUFFER_TAIL). */
+  private appendBuffer(session: Session, data: string): void {
+    session.buffer += data;
+    if (session.buffer.length > BUFFER_TAIL) {
+      session.buffer = session.buffer.slice(session.buffer.length - BUFFER_TAIL);
+    }
+  }
+
+  /** Internal exit handler — notify run() waiters and clean up. */
+  private onSessionExit(
+    id: string,
+    code: number | null,
+    signal?: string
+  ): void {
+    const session = this.sessions.get(id);
+    if (!session) return;
+
+    this.sendExit(id, code, signal);
+
+    for (const fn of session.onExitFns) {
+      try {
+        fn(code, signal);
+      } catch {
+        /* listener errors don't break cleanup */
+      }
+    }
+
+    // Agent sessions clean themselves up on exit so they don't clutter
+    // the tab list. User sessions stay until the user closes them.
+    if (session.meta.agent) {
+      this.sessions.delete(id);
+    }
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* PTY spawn path                                                    */
+  /* ---------------------------------------------------------------- */
+
+  private spawnPty(session: Session, shell: string, args: string[], env: NodeJS.ProcessEnv, opts: TerminalCreateOpts): void {
+    if (!ptyMod) {
+      this.spawnShim(session, shell, args, env);
+      return;
+    }
+
+    // node-pty's index.js loads cleanly but its lazy native dependencies
+    // (windowsPtyAgent → conpty.node, on macOS pty.node, on Linux pty.node)
+    // are only resolved at spawn-time. When the prebuild postinstall failed
+    // or the user moved the binary, the require chain throws HERE — well
+    // past the import-time try/catch up top. Catch it and disable PTY for
+    // the rest of this process so we don't spam the same error each call.
+    let pty: IPty;
+    try {
+      pty = ptyMod.spawn(shell, args, {
+        name: 'xterm-256color',
+        cols: session.meta.cols,
+        rows: session.meta.rows,
+        cwd: session.meta.cwd,
+        env
+      });
+    } catch (err) {
+      logger.warn(
+        '[TerminalManager] node-pty spawn failed at runtime — falling back to child_process.spawn for the rest of this session.',
+        err
+      );
+      ptyAvailable = false;
+      ptyMod = null;
+      this.spawnShim(session, shell, args, env);
+      return;
+    }
+
+    session.pty = pty;
+
+    pty.onData((data) => {
+      this.appendBuffer(session, data);
+      this.sendOutput(session.id, data);
+    });
+
+    pty.onExit(({ exitCode, signal }) => {
+      this.onSessionExit(session.id, exitCode, signal?.toString());
+    });
+
+    // If initial command provided (for run()), write it after spawn.
+    if (opts.agent && (opts as { _command?: string })._command) {
+      const cmd = (opts as { _command?: string })._command!;
+      const newline = process.platform === 'win32' ? '\r\n' : '\n';
+      pty.write(cmd + newline);
+    }
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Shim spawn path (fallback when node-pty is unavailable)          */
+  /* ---------------------------------------------------------------- */
+
+  private spawnShim(session: Session, shell: string, args: string[], env: NodeJS.ProcessEnv, command?: string): void {
+    const shellArgs: string[] =
+      args.length > 0
+        ? args
+        : process.platform === 'win32'
+        ? command
+          ? ['-Command', command]
+          : []
+        : command
+        ? ['-c', command]
+        : [];
+
+    const proc = cp.spawn(shell, shellArgs, {
+      cwd: session.meta.cwd,
+      env,
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+
+    session.shimProc = proc;
+
+    const onData = (data: Buffer): void => {
+      const str = data.toString('utf8');
+      this.appendBuffer(session, str);
+      this.sendOutput(session.id, str);
+    };
+
+    proc.stdout?.on('data', onData);
+    proc.stderr?.on('data', onData);
+
+    proc.on('close', (code, sig) => {
+      this.onSessionExit(session.id, code, sig ?? undefined);
+    });
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Public API                                                        */
+  /* ---------------------------------------------------------------- */
+
+  async create(opts: TerminalCreateOpts): Promise<TerminalSessionMeta> {
+    const resolved = await this.resolveShell(opts);
+    const id = randomUUID();
+    const cwd = this.resolveCwd(resolved.cwd ?? opts.cwd);
+
+    const meta: TerminalSessionMeta = {
+      id,
+      title: opts.title ?? 'Terminal',
+      cwd,
+      cols: opts.cols ?? 80,
+      rows: opts.rows ?? 24,
+      agent: opts.agent ?? false
+    };
+
+    const session: Session = {
+      id,
+      pty: null,
+      shimProc: null,
+      meta,
+      buffer: '',
+      onExitFns: []
+    };
+
+    this.sessions.set(id, session);
+
+    if (ptyAvailable) {
+      this.spawnPty(session, resolved.shell, resolved.args, resolved.env, opts);
+    } else {
+      this.spawnShim(session, resolved.shell, resolved.args, resolved.env);
+    }
+
+    return meta;
+  }
+
+  list(): TerminalSessionMeta[] {
+    return Array.from(this.sessions.values()).map((s) => s.meta);
+  }
+
+  write(id: string, data: string): void {
+    const session = this.sessions.get(id);
+    if (!session) return;
+    if (session.pty) {
+      session.pty.write(data);
+    } else if (session.shimProc?.stdin) {
+      session.shimProc.stdin.write(data);
+    }
+  }
+
+  resize(id: string, cols: number, rows: number): void {
+    const session = this.sessions.get(id);
+    if (!session) return;
+    session.meta.cols = cols;
+    session.meta.rows = rows;
+    session.pty?.resize(cols, rows);
+    // Shim processes don't support resize.
+  }
+
+  dispose(id: string): void {
+    const session = this.sessions.get(id);
+    if (!session) return;
+    try {
+      session.pty?.kill();
+    } catch {
+      /* already dead */
+    }
+    try {
+      session.shimProc?.kill();
+    } catch {
+      /* already dead */
+    }
+    this.sessions.delete(id);
+  }
+
+  /**
+   * One-shot: spawns a dedicated session, runs `command`, captures all
+   * output, resolves when the process exits. Used by `execute_command`.
+   */
+  async run(
+    command: string,
+    cwd?: string,
+    opts: { signal?: AbortSignal; timeoutMs?: number } = {}
+  ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean }> {
+    // Resolve the shell BEFORE we enter the Promise constructor — the
+    // constructor body is sync, so async resolution has to happen up here.
+    const agentShell = await resolveAgentShell();
+    return new Promise((resolve) => {
+      const id = randomUUID();
+      const resolvedCwd = this.resolveCwd(cwd);
+
+      const meta: TerminalSessionMeta = {
+        id,
+        title: command.slice(0, 40),
+        cwd: resolvedCwd,
+        cols: 120,
+        rows: 30,
+        agent: true
+      };
+
+      const session: Session = {
+        id,
+        pty: null,
+        shimProc: null,
+        meta,
+        buffer: '',
+        onExitFns: []
+      };
+
+      this.sessions.set(id, session);
+
+      // Single accumulator. wrappedSend is the ONLY writer — both PTY
+      // onData and shim onData call it. Writing to fullOutput in both
+      // places caused the output-doubling bug.
+      let fullOutput = '';
+      let timedOut = false;
+
+      const origSendOutput = this.sendOutput.bind(this);
+      const wrappedSend = (sid: string, data: string): void => {
+        if (sid === id) {
+          fullOutput += data;
+          if (fullOutput.length > OUTPUT_CAP) {
+            fullOutput = '[...output truncated...]\n' + fullOutput.slice(-OUTPUT_CAP);
+          }
+        }
+        origSendOutput(sid, data);
+      };
+
+      // Abort + timeout wiring. Tree-kill: on Windows use taskkill /T /F
+      // (bash forks node as a grandchild — SIGTERM leaves the orphan
+      // holding stdout). On POSIX, the shim spawns detached, so a
+      // negative-pid signal hits the whole process group.
+      let killed = false;
+      const killSession = (reason: 'abort' | 'timeout'): void => {
+        if (killed) return;
+        killed = true;
+        if (reason === 'timeout') timedOut = true;
+        if (process.platform === 'win32') {
+          const pid = session.pty?.pid ?? session.shimProc?.pid;
+          if (pid && pid > 0) {
+            try {
+              const killer = cp.spawn('taskkill', ['/T', '/F', '/PID', String(pid)], {
+                windowsHide: true,
+                stdio: 'ignore',
+              });
+              killer.on('error', () => { /* taskkill missing — best effort */ });
+              killer.unref();
+            } catch { /* spawn failed */ }
+          }
+          try { session.pty?.kill(); } catch { /* already dead */ }
+        } else {
+          try { session.pty?.kill(); } catch { /* already dead */ }
+          const shimPid = session.shimProc?.pid;
+          if (shimPid && shimPid > 0) {
+            try {
+              process.kill(-shimPid, 'SIGTERM');
+            } catch {
+              try { session.shimProc?.kill('SIGTERM'); } catch { /* already dead */ }
+            }
+          }
+        }
+      };
+
+      const onAbort = (): void => killSession('abort');
+      if (opts.signal) {
+        if (opts.signal.aborted) {
+          // Pre-aborted — resolve immediately without spawning.
+          resolve({ id, code: null, output: '', timedOut: false });
+          this.sessions.delete(id);
+          return;
+        }
+        opts.signal.addEventListener('abort', onAbort);
+      }
+
+      const timeoutMs = opts.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : 0;
+      let timeoutHandle: NodeJS.Timeout | null = null;
+      if (timeoutMs > 0) {
+        timeoutHandle = setTimeout(() => killSession('timeout'), timeoutMs);
+      }
+
+      const resolveOnExit = (code: number | null): void => {
+        if (timeoutHandle) clearTimeout(timeoutHandle);
+        if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
+        resolve({ id, code, output: fullOutput, timedOut });
+      };
+
+      session.onExitFns.push(resolveOnExit);
+
+      let usedPty = false;
+      if (ptyAvailable && ptyMod) {
+        try {
+          // Spawn shell with `[...agentShell.args, command]` so bash exits
+          // as soon as the command completes. Old code spawned bash with
+          // no args + typed the command into an interactive prompt; bash
+          // never exited so onExit never fired.
+          const pty = ptyMod.spawn(agentShell.shell, [...agentShell.args, command], {
+            name: 'xterm-256color',
+            cols: meta.cols,
+            rows: meta.rows,
+            cwd: resolvedCwd,
+            env: process.env as NodeJS.ProcessEnv
+          });
+
+          session.pty = pty;
+
+          pty.onData((data) => {
+            this.appendBuffer(session, data);
+            wrappedSend(id, data);
+          });
+
+          pty.onExit(({ exitCode, signal }) => {
+            this.onSessionExit(id, exitCode, signal?.toString());
+          });
+
+          usedPty = true;
+        } catch (err) {
+          logger.warn(
+            '[TerminalManager] node-pty spawn failed in run() — using child_process.spawn fallback.',
+            err
+          );
+          ptyAvailable = false;
+          ptyMod = null;
+        }
+      }
+
+      if (!usedPty) {
+        const proc = cp.spawn(agentShell.shell, [...agentShell.args, command], {
+          cwd: resolvedCwd,
+          env: process.env,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          // POSIX: own process group so killSession can SIGTERM the tree.
+          detached: process.platform !== 'win32',
+        });
+
+        session.shimProc = proc;
+
+        const onData = (data: Buffer): void => {
+          const str = data.toString('utf8');
+          this.appendBuffer(session, str);
+          wrappedSend(id, str);
+        };
+
+        proc.stdout?.on('data', onData);
+        proc.stderr?.on('data', onData);
+
+        proc.on('close', (code, sig) => {
+          this.onSessionExit(id, code, sig ?? undefined);
+        });
+
+        proc.on('error', (err) => {
+          wrappedSend(id, `\n[spawn error: ${err.message}]\n`);
+          this.onSessionExit(id, null, undefined);
+        });
+      }
+    });
+  }
+
+  /** Kill every live session — called on app quit. */
+  disposeAll(): void {
+    for (const id of this.sessions.keys()) {
+      this.dispose(id);
+    }
+  }
+}

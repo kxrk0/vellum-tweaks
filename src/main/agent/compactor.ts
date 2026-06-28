@@ -1,0 +1,733 @@
+/**
+ * Compactor — context engineering Pillar I.
+ *
+ * Responsibilities:
+ *   1. buildBreakdown()    — structured token accounting for the Inspector.
+ *   2. compact()           — summarise older turns, shrink history in-place.
+ *   3. shouldAutoCompact() — threshold guard (current/max ≥ 0.75 by default).
+ *   4. broadcastUsage()    — push a fresh breakdown to the renderer after each turn.
+ */
+
+import type { BrowserWindow } from 'electron';
+import type { Agent } from './agent';
+import type { Provider, Message } from '../providers/types';
+import type {
+  CompactRequest,
+  CompactResult,
+  CompactProgress,
+  ContextBreakdown,
+  ContextSection,
+  ContextCategory
+} from '@shared/types';
+import { IPC } from '@shared/ipc-channels';
+import { buildSystemPrompt } from './prompts/system';
+import { toolsForMode } from '../tools/registry';
+import { tokenizerFor, estimateMessageTokens, estimateContentBlockTokens } from './tokenize';
+import type { TokenizeFn } from './tokenize';
+import type { ModeConfig } from './modes';
+import type { WorkspaceService } from '../workspace/service';
+import type { ClaudeMdLoader } from './claudemd-loader';
+import type { RulesLoader } from '../rules/loader';
+import type { MemoryStore } from '../memory/store';
+import type { HookManager } from '../hooks/manager';
+import type { FileStateTracker } from './file-state-tracker';
+
+/** How many of the most-recent turns to keep verbatim during compaction. */
+const PRESERVE_RECENT_TURNS = 8;
+/** Recent file reads (lastTouched within this window) are pulled out of
+ *  the middle block and kept verbatim through compaction. */
+const RECENT_READ_PROTECTION_MS = 2 * 60 * 60 * 1000;
+/** At what context-fill ratio (0..1) auto-compact fires. */
+const AUTO_COMPACT_THRESHOLD = 0.75;
+
+export interface CompactDeps {
+  agent: Agent;
+  /** Resolves the model used for summarisation. Called fresh per compact()
+   *  call so the user's current selection wins even after a mid-session
+   *  provider/model switch. Returns null when no key is configured. */
+  summariser: () => Promise<{
+    provider: Provider;
+    model: string;
+    apiKey: string;
+  } | null>;
+  mainWindow: BrowserWindow;
+  /** Active mode config — needed for system-prompt tokenisation. */
+  mode: () => ModeConfig;
+  workspace: WorkspaceService;
+  /** CLAUDE.md cascade loader — optional; absent when no workspace is open. */
+  claudemd?: ClaudeMdLoader;
+  /** Path-scoped rules engine — optional; absent until wired by chat handler. */
+  rules?: RulesLoader;
+  /** Memory store — optional; used for the Inspector's memory section. */
+  memory?: MemoryStore;
+  /** Hook manager — optional; fires PreCompact / PostCompact events. */
+  hooks?: HookManager;
+  /** File-state tracker — used to populate lastAccessed / decayWeight on
+   *  file-related context sections. */
+  fileStateTracker?: FileStateTracker;
+}
+
+export class Compactor {
+  /** True while a compact pass is in flight — guards concurrent invocations. */
+  private compacting = false;
+  /** Per-section mute state. Phase 4: cosmetic only. */
+  private mutedSections = new Map<string, boolean>();
+  /** Cached memory sections — refreshed asynchronously in broadcastUsage. */
+  private cachedMemorySections: ContextSection[] = [];
+
+  constructor(private deps: CompactDeps) {}
+
+  // -------------------------------------------------------------------------
+  // Public API
+  // -------------------------------------------------------------------------
+
+  /**
+   * Fire a compaction pass on the agent's current history.
+   * - Preserves last PRESERVE_RECENT_TURNS turns verbatim.
+   * - Preserves first 2 user turns (original task framing).
+   * - Summarises the middle block via the fast model.
+   * - Replaces history in-place on the agent.
+   */
+  async compact(req: CompactRequest): Promise<CompactResult> {
+    if (this.compacting) {
+      throw new Error('A compaction pass is already in flight.');
+    }
+    this.compacting = true;
+    const startMs = Date.now();
+
+    try {
+      this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
+        stage: 'preparing',
+        percent: 0,
+        label: 'Preparing compaction…'
+      });
+
+      const history = [...this.deps.agent.getHistory()] as Message[];
+      const tokenize = this.makeTokenizeFn();
+      const beforeTokens = estimateMessageTokens(history, tokenize);
+
+      // PreCompact hook — fire before summarisation begins.
+      void this.deps.hooks?.fire('PreCompact', { reason: req.reason, beforeTokens });
+
+      // Nothing meaningful to compact below a certain size.
+      if (history.length <= PRESERVE_RECENT_TURNS + 2) {
+        const trivial: CompactResult = {
+          beforeTokens,
+          afterTokens: beforeTokens,
+          preservedTurns: history.length,
+          summary: '',
+          durationMs: Date.now() - startMs
+        };
+        this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
+          stage: 'done',
+          percent: 100,
+          label: 'Nothing to compact.'
+        });
+        this.broadcast(IPC.Context.CompactDone, trivial);
+        return trivial;
+      }
+
+      // Split the history:
+      //   [0..headEnd)        — always preserved (first 2 user-turn framing)
+      //   [headEnd..tailStart) — candidate for summarisation
+      //   [tailStart..]        — always preserved verbatim (recent context)
+      //
+      // A `tool_use` (assistant) and its matching `tool_result` (the very next
+      // user message) are an atomic pair: every provider rejects a tool_use
+      // with no following tool_result, or an orphan tool_result. The naive
+      // fixed-index cut splits these pairs at the head/middle and middle/tail
+      // boundaries, so after the first auto-compaction the whole session
+      // becomes unsendable. Snap both cut points off any tool_result message
+      // so a pair is never severed.
+      const headCount = 2;
+      const tailCount = PRESERVE_RECENT_TURNS;
+
+      let headEnd = Math.min(headCount, history.length);
+      // If the boundary lands on a tool_result, its tool_use is the last
+      // message already in head — pull the result into head to keep the pair.
+      while (headEnd < history.length && isToolResultMessage(history[headEnd])) {
+        headEnd++;
+      }
+
+      let tailStart = Math.max(history.length - tailCount, headEnd);
+      // If the tail would start on a tool_result, its tool_use sits in the
+      // middle (about to be summarised) — pull the boundary back so the pair
+      // stays together in the verbatim tail.
+      while (tailStart > headEnd && isToolResultMessage(history[tailStart])) {
+        tailStart--;
+      }
+
+      const headMessages = history.slice(0, headEnd);
+      const middleMessages = history.slice(headEnd, tailStart);
+      const tailMessages = history.slice(tailStart);
+
+      // Protect recent file reads from summarisation. Without this the
+      // model re-reads the same files on the next turn — paying tokens twice.
+      const { stale: middleToSummarise, protectedPairs } = splitProtectedReads(
+        middleMessages,
+        this.deps.fileStateTracker,
+        RECENT_READ_PROTECTION_MS
+      );
+
+      this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
+        stage: 'summarising',
+        percent: 40,
+        label: 'Summarising older turns…'
+      });
+
+      const summary =
+        middleToSummarise.length > 0
+          ? await this.summarise(middleToSummarise, req.focus)
+          : '';
+
+      this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
+        stage: 'rebuilding',
+        percent: 80,
+        label: 'Rebuilding context…'
+      });
+
+      // [head] → [summary of stale] → [recently-read files] → [tail]
+      const newHistory: Message[] = [...headMessages];
+      if (summary) {
+        newHistory.push({
+          role: 'user',
+          content:
+            `[Compacted summary of earlier conversation, replacing ${middleToSummarise.length} turns]` +
+            `\n\n${summary}`
+        });
+      }
+      newHistory.push(...protectedPairs, ...tailMessages);
+      this.deps.agent.replaceHistory(newHistory);
+
+      const afterTokens = estimateMessageTokens(newHistory, tokenize);
+
+      const result: CompactResult = {
+        beforeTokens,
+        afterTokens,
+        preservedTurns: headMessages.length + tailMessages.length,
+        summary,
+        durationMs: Date.now() - startMs
+      };
+
+      this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
+        stage: 'done',
+        percent: 100,
+        label: `Compacted: ${beforeTokens.toLocaleString()} → ${afterTokens.toLocaleString()} tokens`
+      });
+      this.broadcast(IPC.Context.CompactDone, result);
+
+      // PostCompact hook — fire after history has been rebuilt.
+      void this.deps.hooks?.fire('PostCompact', { result });
+
+      return result;
+    } finally {
+      this.compacting = false;
+    }
+  }
+
+  /** Build the structured Inspector breakdown from current agent state. */
+  buildBreakdown(): ContextBreakdown {
+    const tokenize = this.makeTokenizeFn();
+    const history = [...this.deps.agent.getHistory()] as Message[];
+    const mode = this.deps.mode();
+    const provider = this.deps.agent.getProviderId();
+    const model = this.deps.agent.getModelId();
+    const contextWindow = this.deps.agent.getContextWindow();
+
+    // 1. System prompt
+    const systemText = buildSystemPrompt({
+      mode,
+      workspaceRoot: this.deps.workspace.getRoot() ?? undefined,
+      toolNames: toolsForMode(mode).map((t) => t.definition.name)
+    });
+    const systemTokens = tokenize(systemText);
+    const now = Date.now();
+    const systemSection: ContextSection = {
+      id: 'system',
+      label: 'System prompt',
+      category: 'system' as ContextCategory,
+      tokens: systemTokens,
+      muted: this.mutedSections.get('system'),
+      preview: systemText.slice(0, 80),
+      reason: 'system prompt',
+      lastAccessed: now,
+      decayWeight: 1
+    };
+
+    // 2. CLAUDE.md cascade.
+    // The claudemd content is NOT compacted away — it is re-injected via
+    // buildSystemPrompt on every turn, so the compactor never needs to
+    // summarise or evict it. The section here is purely for token accounting
+    // in the Inspector overlay.
+    const loadedCascade = this.deps.claudemd?.getCached();
+    let claudemdSection: ContextSection;
+    if (loadedCascade && loadedCascade.fragments.length > 0) {
+      claudemdSection = {
+        id: 'claudemd',
+        label: 'CLAUDE.md cascade',
+        category: 'claudemd' as ContextCategory,
+        tokens: loadedCascade.totalTokens,
+        muted: this.mutedSections.get('claudemd'),
+        preview: `${loadedCascade.fragments.length} file(s) loaded`,
+        reason: 'loaded from CLAUDE.md cascade',
+        lastAccessed: now,
+        decayWeight: 1,
+        children: loadedCascade.fragments.map((f) => {
+          const filename = f.path.split(/[\\/]/).pop() ?? f.path;
+          return {
+            id: f.path,
+            label: `${filename} (${f.source})`,
+            category: 'claudemd' as ContextCategory,
+            tokens: f.tokens,
+            muted: this.mutedSections.get(f.path),
+            preview: f.body.slice(0, 80),
+            reason: `loaded from CLAUDE.md cascade (${f.source}: ${f.path})`,
+            lastAccessed: now,
+            decayWeight: 1
+          } satisfies ContextSection;
+        })
+      };
+    } else {
+      claudemdSection = {
+        id: 'claudemd',
+        label: 'CLAUDE.md cascade',
+        category: 'claudemd' as ContextCategory,
+        tokens: 0,
+        muted: this.mutedSections.get('claudemd'),
+        preview: 'No CLAUDE.md found',
+        reason: 'loaded from CLAUDE.md cascade',
+        lastAccessed: now,
+        decayWeight: 1
+      };
+    }
+
+    // 2b. Active path-scoped rules — lumped under the 'claudemd' category
+    // so the Inspector groups them visually with project instructions.
+    const activeRules = this.deps.rules?.active() ?? [];
+    const ruleSections: ContextSection[] = activeRules.map((rule) => {
+      const ruleText = `### ${rule.name}\n${rule.description}\n\n${rule.body}`;
+      return {
+        id: `rule:${rule.id}`,
+        label: `Rule: ${rule.name}`,
+        category: 'claudemd' as ContextCategory,
+        tokens: tokenize(ruleText),
+        muted: this.mutedSections.get(`rule:${rule.id}`),
+        preview: rule.description || rule.body.slice(0, 80),
+        reason: `path-scoped rule matched active files`,
+        lastAccessed: now,
+        decayWeight: 1
+      } satisfies ContextSection;
+    });
+
+    // 3. Files — Phase 6 stub
+    const filesSection: ContextSection = {
+      id: 'files',
+      label: 'Open files (Phase 6)',
+      category: 'files' as ContextCategory,
+      tokens: 0,
+      muted: this.mutedSections.get('files'),
+      preview: 'Wired in Phase 6',
+      reason: 'open editor tab snapshots in context',
+      lastAccessed: now,
+      decayWeight: 1
+    };
+
+    // 4. Tools
+    const toolTokens = tokenize(
+      JSON.stringify(toolsForMode(mode).map((t) => t.definition))
+    );
+    const toolsSection: ContextSection = {
+      id: 'tools',
+      label: 'Tool definitions',
+      category: 'tools' as ContextCategory,
+      tokens: toolTokens,
+      muted: this.mutedSections.get('tools'),
+      preview: `${toolsForMode(mode).length} active tools`,
+      reason: 'tool definitions injected for current mode',
+      lastAccessed: now,
+      decayWeight: 1
+    };
+
+    // 5. Conversation turns
+    const turnSections: ContextSection[] = buildTurnSections(
+      history,
+      tokenize,
+      this.mutedSections,
+      this.deps.fileStateTracker,
+      now
+    );
+
+    // 6. Memory — live sections from cached index (refreshed in broadcastUsage).
+    const memoryChildren = this.cachedMemorySections;
+    const memoryTotalTokens = memoryChildren.reduce((s, e) => s + e.tokens, 0);
+    const memorySection: ContextSection = {
+      id: 'memory',
+      label: 'Project memory',
+      category: 'memory' as ContextCategory,
+      tokens: memoryTotalTokens,
+      muted: this.mutedSections.get('memory'),
+      preview:
+        memoryChildren.length > 0
+          ? `${memoryChildren.length} entr${memoryChildren.length === 1 ? 'y' : 'ies'}`
+          : 'No entries',
+      reason: 'user-pinned memory entries auto-loaded for context',
+      lastAccessed: now,
+      decayWeight: 1,
+      ...(memoryChildren.length > 0 ? { children: memoryChildren } : {})
+    };
+
+    const sections: ContextSection[] = [
+      systemSection,
+      claudemdSection,
+      ...ruleSections,
+      filesSection,
+      toolsSection,
+      ...turnSections,
+      memorySection
+    ];
+
+    const current = sections.reduce((s, sec) => s + sec.tokens, 0);
+
+    return {
+      current,
+      max: contextWindow,
+      provider,
+      model,
+      sections,
+      autoCompactAt: AUTO_COMPACT_THRESHOLD,
+      compacting: this.compacting
+    };
+  }
+
+  /** Returns true when the context fill ratio meets or exceeds the auto-compact threshold. */
+  shouldAutoCompact(): boolean {
+    if (this.compacting) return false;
+    const tokenize = this.makeTokenizeFn();
+    const history = [...this.deps.agent.getHistory()] as Message[];
+    const historyTokens = estimateMessageTokens(history, tokenize);
+    const contextWindow = this.deps.agent.getContextWindow();
+    return historyTokens / contextWindow >= AUTO_COMPACT_THRESHOLD;
+  }
+
+  /** Broadcast a fresh breakdown to the renderer. Called after every turn. */
+  broadcastUsage(): void {
+    if (this.deps.mainWindow.isDestroyed()) return;
+    // Refresh memory sections asynchronously, then broadcast.
+    void this.refreshAndBroadcast();
+  }
+
+  private async refreshAndBroadcast(): Promise<void> {
+    try {
+      if (this.deps.memory) {
+        const tokenize = this.makeTokenizeFn();
+        const idx = await this.deps.memory.list();
+        const topEntries = idx.entries.slice(0, 5);
+        const refreshNow = Date.now();
+        this.cachedMemorySections = await Promise.all(
+          topEntries.map(async (e) => {
+            const entry = await this.deps.memory!.get(e.id);
+            const text = entry
+              ? `### ${entry.name}\n${entry.description}\n\n${entry.body}`
+              : e.name;
+            const lastMs = entry ? entry.updatedAt : refreshNow;
+            return {
+              id: `memory:${e.id}`,
+              label: `${e.pinned ? '★ ' : ''}${e.name}`,
+              category: 'memory' as ContextCategory,
+              tokens: tokenize(text),
+              muted: this.mutedSections.get(`memory:${e.id}`),
+              preview: e.description || e.name,
+              reason: e.pinned ? 'user-pinned memory' : 'project memory entry',
+              lastAccessed: lastMs,
+              decayWeight: computeDecayWeight(lastMs, refreshNow)
+            } satisfies ContextSection;
+          })
+        );
+      }
+      const breakdown = this.buildBreakdown();
+      this.broadcast(IPC.Context.UsageUpdate, breakdown);
+    } catch {
+      // Non-fatal — don't crash the agent loop over a telemetry broadcast.
+    }
+  }
+
+  /** Record the muted state for a section id. */
+  setSectionMuted(sectionId: string, muted: boolean): void {
+    this.mutedSections.set(sectionId, muted);
+  }
+
+  // -------------------------------------------------------------------------
+  // Private helpers
+  // -------------------------------------------------------------------------
+
+  private makeTokenizeFn(): TokenizeFn {
+    return tokenizerFor(
+      this.deps.agent.getProviderId(),
+      this.deps.agent.getModelId()
+    );
+  }
+
+  private async summarise(messages: Message[], focus?: string): Promise<string> {
+    const transcript = formatTranscript(messages);
+
+    const userPrompt = [
+      'Summarise the following conversation transcript in 200–400 words, preserving:',
+      '(a) the original user requests,',
+      '(b) any code changes made,',
+      '(c) decisions taken,',
+      '(d) the current status of each task.',
+      '',
+      focus ? `Pay particular attention to: ${focus}` : '',
+      '',
+      'Output ONLY the summary, no preamble.',
+      '',
+      '---',
+      transcript
+    ]
+      .filter((l) => l !== undefined)
+      .join('\n');
+
+    const resolved = await this.deps.summariser();
+    if (!resolved) {
+      throw new Error(
+        'No model available for summarisation — configure an API key for the current provider.'
+      );
+    }
+
+    const chunks = resolved.provider.stream(
+      {
+        model: resolved.model,
+        messages: [{ role: 'user', content: userPrompt }],
+        toolChoice: { type: 'none' }
+      },
+      resolved.apiKey
+    );
+
+    const parts: string[] = [];
+    for await (const chunk of chunks) {
+      if (chunk.type === 'text-delta') {
+        parts.push(chunk.text);
+      }
+    }
+    return parts.join('').trim();
+  }
+
+  private broadcast<T>(channel: string, payload: T): void {
+    if (!this.deps.mainWindow.isDestroyed()) {
+      this.deps.mainWindow.webContents.send(channel, payload);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * True when a message is a user turn carrying tool_result blocks — i.e. the
+ * second half of a tool_use/tool_result pair. Compaction must never cut a
+ * segment boundary onto one of these, or the matching tool_use is orphaned.
+ */
+function isToolResultMessage(msg: Message | undefined): boolean {
+  return (
+    !!msg &&
+    msg.role === 'user' &&
+    typeof msg.content !== 'string' &&
+    msg.content.some((b) => b.type === 'tool_result')
+  );
+}
+
+/**
+ * Decay weight: 1.0 when `lastMs === now`, fades linearly to 0.0 at 14 days.
+ * Clamped to [0, 1].
+ */
+function computeDecayWeight(lastMs: number, now: number): number {
+  const DECAY_WINDOW_DAYS = 14;
+  const daysSince = (now - lastMs) / 86_400_000;
+  return Math.max(0, Math.min(1, 1 - daysSince / DECAY_WINDOW_DAYS));
+}
+
+/**
+ * Walk the middle slice and split it into:
+ *   - `stale`           — messages that will be summarised away
+ *   - `protectedPairs`  — `(read_file tool_use, matching tool_result)` pairs
+ *                         whose file was touched recently per FileStateTracker.
+ */
+function splitProtectedReads(
+  middle: Message[],
+  tracker: import('./file-state-tracker').FileStateTracker | undefined,
+  recentMs: number
+): { stale: Message[]; protectedPairs: Message[] } {
+  if (!tracker) return { stale: middle, protectedPairs: [] };
+  const cutoff = Date.now() - recentMs;
+  const stale: Message[] = [];
+  const protectedPairs: Message[] = [];
+
+  for (let i = 0; i < middle.length; i++) {
+    const msg = middle[i];
+    if (!msg || typeof msg.content === 'string' || msg.role !== 'assistant') {
+      if (msg) stale.push(msg);
+      continue;
+    }
+
+    const readPaths: string[] = [];
+    for (const block of msg.content) {
+      if (block.type === 'tool_use' && block.name === 'read_file') {
+        const path = (block.input as Record<string, unknown>)['path'];
+        if (typeof path === 'string') readPaths.push(path);
+      }
+    }
+
+    const anyRecent = readPaths.some((p) => {
+      const ts = tracker.lastTouched(p);
+      return ts !== undefined && ts >= cutoff;
+    });
+
+    if (!anyRecent) {
+      stale.push(msg);
+      continue;
+    }
+
+    protectedPairs.push(msg);
+    const next = middle[i + 1];
+    const isResultMsg =
+      !!next &&
+      next.role === 'user' &&
+      typeof next.content !== 'string' &&
+      next.content.some((b) => b.type === 'tool_result');
+    if (isResultMsg) {
+      protectedPairs.push(next!);
+      i++;
+    }
+  }
+
+  return { stale, protectedPairs };
+}
+
+function formatTranscript(messages: Message[]): string {
+  return messages
+    .map((m, i) => {
+      const roleLabel = m.role === 'user' ? 'User' : 'Assistant';
+      const text =
+        typeof m.content === 'string'
+          ? m.content
+          : m.content
+              .map((b) => {
+                if (b.type === 'text') return b.text;
+                if (b.type === 'tool_use') return `[tool call: ${b.name}(${JSON.stringify(b.input).slice(0, 120)})]`;
+                if (b.type === 'tool_result')
+                  return `[tool result: ${typeof b.content === 'string' ? b.content.slice(0, 200) : '(image)'}]`;
+                if (b.type === 'thinking') return `[thinking: ${b.text.slice(0, 100)}…]`;
+                return '';
+              })
+              .filter(Boolean)
+              .join('\n');
+      return `[${i + 1}] ${roleLabel}: ${text.slice(0, 2000)}`;
+    })
+    .join('\n\n');
+}
+
+function buildTurnSections(
+  history: Message[],
+  tokenize: TokenizeFn,
+  mutedSections: Map<string, boolean>,
+  fileStateTracker: import('./file-state-tracker').FileStateTracker | undefined,
+  now: number
+): ContextSection[] {
+  const sections: ContextSection[] = [];
+  const totalTurns = history.length;
+
+  // Group messages into user-turn / assistant-turn pairs for display.
+  // A "turn" is one user message plus all following assistant messages until
+  // the next user message.
+  let turnIndex = 0;
+  let i = 0;
+
+  while (i < history.length) {
+    const msg = history[i];
+    if (!msg) { i++; continue; }
+
+    const id = `turn-${turnIndex}`;
+    const role = msg.role;
+    const tokens = msgTokens(msg, tokenize);
+    const preview = previewMessage(msg);
+
+    // Detect read_file tool results to derive lastAccessed from the tracker.
+    // For non-file turns, approximate age by position: oldest turns decay fastest.
+    let lastAccessed = now;
+    let resolvedPath: string | undefined;
+    if (typeof msg.content !== 'string') {
+      for (const block of msg.content) {
+        if (block.type === 'tool_use' && block.name === 'read_file') {
+          const p = (block.input as Record<string, unknown>)['path'];
+          if (typeof p === 'string') {
+            resolvedPath = p;
+          }
+        }
+      }
+    }
+    if (resolvedPath && fileStateTracker) {
+      const ts = fileStateTracker.lastTouched(resolvedPath);
+      if (ts !== undefined) lastAccessed = ts;
+    } else {
+      // Scale age linearly: oldest turn → up to ~14 days apparent age.
+      const ageFraction = totalTurns > 1 ? (totalTurns - 1 - turnIndex) / (totalTurns - 1) : 0;
+      const MAX_APPARENT_DAYS = 14;
+      lastAccessed = now - ageFraction * MAX_APPARENT_DAYS * 86_400_000;
+    }
+
+    const reasonLabel = resolvedPath
+      ? `tool result for read_file('${resolvedPath}')`
+      : role === 'user'
+        ? `user message turn ${turnIndex + 1}`
+        : `assistant response turn ${turnIndex + 1}`;
+
+    sections.push({
+      id,
+      label: role === 'user' ? `User turn ${turnIndex + 1}` : `Assistant turn ${turnIndex + 1}`,
+      category: 'turns' as ContextCategory,
+      tokens,
+      muted: mutedSections.get(id),
+      preview,
+      reason: reasonLabel,
+      lastAccessed,
+      decayWeight: computeDecayWeight(lastAccessed, now)
+    });
+
+    turnIndex++;
+    i++;
+  }
+
+  return sections;
+}
+
+function msgTokens(msg: Message, tokenize: TokenizeFn): number {
+  let t = 3; // message envelope
+  if (typeof msg.content === 'string') {
+    t += tokenize(msg.content);
+  } else {
+    for (const block of msg.content) {
+      t += estimateContentBlockTokens(block, tokenize);
+    }
+  }
+  return t;
+}
+
+function previewMessage(msg: Message): string {
+  if (typeof msg.content === 'string') {
+    return msg.content.slice(0, 80);
+  }
+  for (const block of msg.content) {
+    if (block.type === 'text' && block.text.length > 0) {
+      return block.text.slice(0, 80);
+    }
+    if (block.type === 'tool_use') {
+      return `→ ${block.name}(…)`;
+    }
+    if (block.type === 'tool_result') {
+      const c = block.content;
+      return `← ${typeof c === 'string' ? c.slice(0, 75) : '(image)'}`;
+    }
+  }
+  return '';
+}

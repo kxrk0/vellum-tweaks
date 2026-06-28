@@ -1,0 +1,35 @@
+Vellum Code — End User License Agreement
+
+By installing Vellum Code, you agree to the terms below.
+
+1. License
+   Vellum Code is licensed, not sold. You are granted a personal,
+   non-exclusive, non-transferable license to install and use this
+   software on devices you own or control.
+
+2. AI Providers
+   Vellum Code connects to third-party AI providers using API keys that
+   you supply. Your prompts, code, and related context are sent to the
+   provider you select in order to fulfil your requests. You are
+   responsible for reviewing and accepting the terms and privacy policies
+   of each provider you enable.
+
+3. Privacy
+   Vellum Code stores your settings, API keys, and chat history locally on
+   your device. The application does not transmit your data to Vellum
+   except for anonymous update checks against the configured update server.
+
+4. Updates
+   Vellum Code may check for, download, and install updates automatically.
+   You can disable automatic updates in Settings.
+
+5. No Warranty
+   This software is provided "as is", without warranty of any kind, express
+   or implied. To the maximum extent permitted by law, the authors are not
+   liable for any damages arising from the use of this software.
+
+6. Restrictions
+   You may not resell, sublicense, or redistribute the installer or the
+   application for commercial gain without prior written permission.
+
+If you do not agree with these terms, do not install the software.

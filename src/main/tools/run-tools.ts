@@ -1,0 +1,175 @@
+import type { Tool } from './types';
+
+/**
+ * run_tsc — run TypeScript compiler in noEmit mode and return parsed errors.
+ * Non-zero exit is expected when type errors exist; that is NOT an isError.
+ * Only a spawn failure or terminal being unavailable is flagged as isError.
+ */
+export const runTscTool: Tool = {
+  capability: 'execute',
+  destructive: false,
+  definition: {
+    name: 'run_tsc',
+    description:
+      'Run `npx tsc --noEmit --pretty false` in the workspace root and return up to 50 type errors as formatted markdown. Non-zero exit due to type errors is normal — only spawn failures are reported as errors.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Optional path filter — only errors whose file path contains this string are returned.'
+        }
+      },
+      required: []
+    }
+  },
+  async execute(input, ctx) {
+    if (!ctx.terminal) return { content: 'Terminal service unavailable.', isError: true };
+
+    const cwd = ctx.workspace.getRoot() ?? process.cwd();
+    const pathFilter = (input['path'] as string | undefined) ?? '';
+
+    let output: string;
+    try {
+      const result = await ctx.terminal.run('npx tsc --noEmit --pretty false', cwd, {
+        signal: ctx.signal,
+        timeoutMs: 5 * 60 * 1000,
+      });
+      if (result.timedOut) {
+        return {
+          content: 'tsc timed out after 5 minutes. The workspace may be too large or have a project-references cycle.',
+          isError: true,
+        };
+      }
+      output = result.output;
+    } catch (err) {
+      return {
+        content: `tsc spawn failed: ${err instanceof Error ? err.message : String(err)}`,
+        isError: true
+      };
+    }
+
+    // Lines matching: src/foo.ts(10,5): error TS2304: Cannot find name 'x'.
+    const errorRe = /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.+)$/;
+    const errors: string[] = [];
+
+    for (const line of output.split(/\r?\n/)) {
+      const m = errorRe.exec(line.trim());
+      if (!m) continue;
+      const [, file = '', lineNo = '0', col = '0', severity = 'error', code = '', message = ''] = m;
+      if (pathFilter && !file.includes(pathFilter)) continue;
+      errors.push(`**${file}** (${lineNo}:${col}) \`${code}\` ${severity}: ${message}`);
+      if (errors.length >= 50) break;
+    }
+
+    if (errors.length === 0) {
+      const msg = output.trim() ? `tsc output (no parseable errors):\n\n${output.trim()}` : 'No type errors found.';
+      return { content: msg + '\n\nNext: types are clean — proceed.' };
+    }
+
+    const header = errors.length === 50 ? '### TypeScript Errors (first 50)\n\n' : `### TypeScript Errors (${errors.length})\n\n`;
+    return { content: header + errors.join('\n') + '\n\nNext: read_file each reported location and fix the type. Re-run run_tsc after the fix.' };
+  }
+};
+
+/**
+ * run_eslint — run ESLint with JSON formatter and return up to 50 findings.
+ * Same semantics as run_tsc: lint findings are not isError; spawn failure is.
+ */
+export const runEslintTool: Tool = {
+  capability: 'execute',
+  destructive: false,
+  definition: {
+    name: 'run_eslint',
+    description:
+      'Run `npx eslint --format json` on specified paths (or `.` if none given) and return up to 50 lint findings as formatted text.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        paths: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Paths to lint. Defaults to `.` (workspace root).'
+        }
+      },
+      required: []
+    }
+  },
+  async execute(input, ctx) {
+    if (!ctx.terminal) return { content: 'Terminal service unavailable.', isError: true };
+
+    const cwd = ctx.workspace.getRoot() ?? process.cwd();
+    const paths = Array.isArray(input['paths']) ? (input['paths'] as string[]) : [];
+    const targets = paths.length > 0 ? paths.join(' ') : '.';
+    const command = `npx eslint --format json ${targets}`;
+
+    let output: string;
+    try {
+      const result = await ctx.terminal.run(command, cwd, {
+        signal: ctx.signal,
+        timeoutMs: 3 * 60 * 1000,
+      });
+      if (result.timedOut) {
+        return {
+          content: 'eslint timed out after 3 minutes. Consider narrowing the `paths` argument.',
+          isError: true,
+        };
+      }
+      output = result.output;
+    } catch (err) {
+      return {
+        content: `eslint spawn failed: ${err instanceof Error ? err.message : String(err)}`,
+        isError: true
+      };
+    }
+
+    // ESLint --format json may emit non-JSON prefix lines (e.g. deprecation warnings).
+    // Find the first '[' to locate the JSON array.
+    const jsonStart = output.indexOf('[');
+    if (jsonStart === -1) {
+      return {
+        content: output.trim() ? `eslint output (no JSON found):\n\n${output.trim()}` : 'No lint output.',
+        isError: false
+      };
+    }
+
+    let parsed: EslintFileResult[];
+    try {
+      parsed = JSON.parse(output.slice(jsonStart)) as EslintFileResult[];
+    } catch {
+      return {
+        content: `eslint JSON parse failed. Raw output:\n\n${output.slice(0, 2000)}`,
+        isError: true
+      };
+    }
+
+    const findings: string[] = [];
+    outer: for (const fileResult of parsed) {
+      for (const msg of fileResult.messages) {
+        const severity = msg.severity === 2 ? 'error' : 'warn';
+        const rule = msg.ruleId ?? 'unknown';
+        findings.push(`${fileResult.filePath}:${msg.line}:${msg.column}  ${severity}  ${msg.message}  (${rule})`);
+        if (findings.length >= 50) break outer;
+      }
+    }
+
+    if (findings.length === 0) return { content: 'No lint findings.' };
+
+    const header = findings.length === 50 ? '### ESLint Findings (first 50)\n\n' : `### ESLint Findings (${findings.length})\n\n`;
+    return { content: header + '```\n' + findings.join('\n') + '\n```' };
+  }
+};
+
+// Minimal shape for ESLint JSON output — only fields we actually use.
+interface EslintMessage {
+  line: number;
+  column: number;
+  severity: number;
+  message: string;
+  ruleId: string | null;
+}
+
+interface EslintFileResult {
+  filePath: string;
+  messages: EslintMessage[];
+}

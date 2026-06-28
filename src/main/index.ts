@@ -1,0 +1,898 @@
+import { app, BrowserWindow, shell, ipcMain } from 'electron';
+import path from 'node:path';
+import chokidar from 'chokidar';
+import { electronApp, optimizer, is } from '@electron-toolkit/utils';
+import { initLogger, logger } from './core/logger';
+import { loadAppSettingsSync } from './settings/app-settings';
+import { registerAppSettingsHandlers } from './ipc/app-settings';
+
+// ── Hardware acceleration toggle ─────────────────────────────────────────────
+// Must run BEFORE app.whenReady() — Electron freezes the GPU policy at first
+// app event. Defaults to ON; renderer Settings UI can flip it off, change
+// takes effect on next launch.
+const _appSettingsAtBoot = loadAppSettingsSync();
+if (_appSettingsAtBoot.hardwareAcceleration === false) {
+  app.disableHardwareAcceleration();
+}
+if (is.dev) app.commandLine.appendSwitch('remote-debugging-port', '9222');
+// NOTE: do NOT add GPU command-line switches here (enable-gpu-rasterization /
+// enable-zero-copy / enable-accelerated-2d-canvas / ignore-gpu-blocklist).
+// On this NVIDIA + Chromium combo they made the GPU process fall back to
+// SOFTWARE compositing for the entire UI (measured via app.getGPUFeatureStatus
+// — all features "disabled_software"). Default Electron with no switches uses
+// full hardware acceleration. Leave the GPU policy to Chromium's defaults.
+import { SecretStore } from './secrets';
+import { WorkspaceService } from './workspace/service';
+import { DiffApprovalQueue } from './diff/queue';
+import { TerminalManager } from './terminal/manager';
+import { ClaudeMdLoader } from './agent/claudemd-loader';
+import { RulesLoader } from './rules/loader';
+import { registerWindowHandlers } from './ipc/window';
+import { registerWorkspaceHandlers } from './ipc/workspace';
+import { registerSecretsHandlers } from './ipc/secrets';
+import { registerChatHandlers, getChatDispatcher } from './ipc/chat';
+import { registerDiffHandlers } from './ipc/diff';
+import { registerModelsHandlers } from './ipc/models';
+import { registerEditorHandlers } from './ipc/editor';
+import { registerTerminalHandlers } from './ipc/terminal';
+import { registerClaudeMdHandlers } from './ipc/claudemd';
+import { registerRulesHandlers } from './ipc/rules';
+import { MemoryStore } from './memory/store';
+import { registerMemoryHandlers } from './ipc/memory';
+import { HookManager } from './hooks/manager';
+import { registerHooksHandlers } from './ipc/hooks';
+import { GitService } from './git/service';
+import { GitStatusPoller } from './git/status-poller';
+import { registerGitHandlers } from './ipc/git';
+import { LspHost } from './lsp/lsp-host';
+import { registerLspHandlers } from './ipc/lsp';
+import { getDb, closeDb } from './persistence/db';
+import { ChatPersistence } from './persistence/chat-store';
+import { SnippetStore } from './snippets/store';
+import { registerSnippetHandlers } from './ipc/snippets';
+import { Chunker } from './index/chunker';
+import { VectorStore } from './index/vector-store';
+import { IndexingPipeline } from './index/pipeline';
+import { registerIndexHandlers, initIndexEmbedder } from './ipc/index';
+import { MCPManager } from './mcp/manager';
+import { registerMcpHandlers } from './ipc/mcp';
+import { SubagentManager } from './agent/subagent-manager';
+import { registerSubagentHandlers } from './ipc/subagents';
+import type { BackgroundManager } from './background/manager';
+import { registerBackgroundHandlers } from './ipc/background';
+import { DNAScanner } from './dna/scanner';
+import { registerDnaHandlers } from './ipc/dna';
+import { SkillLoader } from './skills/loader';
+import { SkillExecutor } from './skills/executor';
+import { registerSkillHandlers } from './ipc/skills';
+import { registerAgentsHandlers } from './ipc/agents';
+import { TabEngine } from './tab/engine';
+import { registerTabHandlers } from './ipc/tab';
+import { InlineAIEngine } from './inline-ai/engine';
+import { registerInlineAIHandlers } from './ipc/inline-ai';
+import { DebateRunner } from './agent/debate';
+import { registerDebateHandlers } from './ipc/debate';
+import { SnapshotStore } from './snapshots/store';
+import { registerSnapshotHandlers } from './ipc/snapshots';
+import { DependencyGraphParser } from './dependency-graph/parser';
+import { DependencyGraphStore } from './dependency-graph/store';
+import { registerGraphHandlers } from './ipc/graph';
+import { registerCoverageHandlers } from './ipc/coverage';
+import { VerificationRunner } from './verify/runner';
+import { registerVerifyHandlers } from './ipc/verify';
+import { registerAuditHandlers } from './ipc/audit';
+import { ArchitectureLoader } from './architecture/loader';
+import { ArchitectureValidator } from './architecture/validator';
+import { registerArchitectureHandlers } from './ipc/architecture';
+import { GhService } from './gh/service';
+import { registerPrHandlers } from './ipc/pr';
+import { recipeStore } from './recipes/store';
+import { registerRecipeHandlers } from './ipc/recipes';
+import { VoiceTranscriber } from './voice/transcriber';
+import { registerVoiceHandlers } from './ipc/voice';
+import { AgentBrowser } from './browser/agent-browser';
+import { AutoUpdaterService } from './updater/auto-updater';
+import { registerUpdaterHandlers } from './ipc/updater';
+import { seedFirstRunVersion } from './updater/changelog';
+import { DeepLinkRouter, registerVellumProtocol } from './protocol/deep-links';
+import { LicenseManager } from './license/license-manager';
+import { registerLicenseHandlers } from './ipc/license';
+import { CrashReporter, installMainProcessHandlers } from './crash/crash-reporter';
+import { registerCrashHandlers } from './ipc/crash';
+import { IPC } from '../shared/ipc-channels';
+import { PermissionEngine } from './permissions/permission-engine';
+import { registerPermissionHandlers } from './ipc/permissions';
+import { PermissionRulesStore } from './permissions/rules-store';
+import { registerPermissionRulesHandlers } from './ipc/permission-rules';
+import { PrivacyManager } from './privacy/privacy-manager';
+import { installEgressGate } from './privacy/egress-gate';
+import { registerPrivacyHandlers } from './ipc/privacy';
+import { LLMAuditLog } from './privacy/llm-audit-log';
+import { registerLLMAuditHandlers } from './ipc/llm-audit';
+import { PluginHost } from './plugins/plugin-host';
+import { setPluginTools } from './tools/registry';
+import { buildPluginTool } from './tools/plugin-tool-builder';
+import { registerPluginHandlers } from './ipc/plugins';
+import { PluginInstaller } from './plugins/installer';
+import { registerMarketplaceHandlers } from './ipc/marketplace';
+import { SpendManager } from './spend/spend-manager';
+import { ApiServer } from './api-server/server';
+import { buildHttpToolRunner } from './api-server/tool-runner';
+import { registerApiServerHandlers } from './ipc/api-server';
+import { registerSpendHandlers } from './ipc/spend';
+import { registerSecurityAgentHandlers } from './ipc/security-agents';
+import { OrgPolicyLoader } from './org/policy-loader';
+import { registerOrgPolicyHandlers } from './ipc/org-policy';
+import { PulseAggregator } from './pulse/aggregator';
+import { registerPulseHandlers } from './ipc/pulse';
+import { registerTerminalAIHandlers } from './ipc/terminal-ai';
+import { ToolApprovalQueue } from './permissions/tool-approval-queue';
+import { registerToolApprovalHandlers } from './ipc/tool-approval';
+import { VsixLoader } from './extensions/vsix-loader';
+import { registerExtensionHandlers } from './ipc/extensions';
+import { ExtensionHostManager } from './extensions/host-manager';
+import { registerExtHostHandlers } from './ipc/exthost';
+import { DiscordPresence, VELLUM_DISCORD_CLIENT_ID } from './integrations/discord-presence';
+import { registerDebugHandlers, onWorkspaceChanged as onDebugWorkspaceChanged } from './ipc/debug';
+import { registerProjectHandlers } from './ipc/projects';
+
+// Crash reporter — instantiated before app.whenReady so uncaught exceptions
+// during module initialisation are captured.
+const crashReporter = new CrashReporter();
+installMainProcessHandlers(crashReporter);
+
+// Deep-link router — must be created before requestSingleInstanceLock so the
+// second-instance handler can forward protocol URLs to the first instance.
+const deepLinkRouter = new DeepLinkRouter();
+registerVellumProtocol(deepLinkRouter);
+
+let mainWindow: BrowserWindow | null = null;
+let terminalManager: TerminalManager | null = null;
+let gitStatusPoller: GitStatusPoller | null = null;
+let subagentManagerInstance: SubagentManager | null = null;
+let backgroundManagerInstance: BackgroundManager | null = null;
+
+/**
+ * Returns the live BrowserWindow, throwing if it is null or already destroyed.
+ * Every call site inside the whenReady bootstrap is after createWindow(), so
+ * null here is a bootstrap-order bug, not a runtime race — fail loudly.
+ */
+function getWindow(): BrowserWindow {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    throw new Error('[main] mainWindow is null or destroyed — bootstrap order bug');
+  }
+  return mainWindow;
+}
+
+/**
+ * Sends an IPC channel+payload to the renderer. Silently degrades if the
+ * window is gone (background timers, broadcast callbacks firing after close).
+ */
+function sendToWindow(ch: string, p?: unknown): void {
+  try {
+    getWindow().webContents.send(ch, p);
+  } catch {
+    // window closed or destroyed — discard the broadcast
+  }
+}
+
+const lsp = new LspHost();
+
+// Singletons — live for the app lifetime.
+const store = new SecretStore();
+const workspace = new WorkspaceService();
+const privacyManager = new PrivacyManager();
+const llmAuditLog = new LLMAuditLog();
+const spendManager = new SpendManager(llmAuditLog);
+const permissionEngine = new PermissionEngine();
+const permissionRulesStore = new PermissionRulesStore();
+const gitService = new GitService();
+const ghService = new GhService();
+const agentBrowser = new AgentBrowser();
+const dnaScanner = new DNAScanner(workspace, gitService);
+const snippetStore = new SnippetStore();
+const chunker = new Chunker();
+const tabEngine = new TabEngine(store);
+const inlineAIEngine = new InlineAIEngine(store);
+const discordPresence = new DiscordPresence();
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    // 3-column IDE layout (240 file tree + flex editor + 400 chat)
+    // wants ≥1100 to feel right at default zoom; we open at a comfortable
+    // 1480×940 so editor + chat both have breathing room out of the box.
+    width: 1480,
+    height: 940,
+    minWidth: 1080,
+    minHeight: 680,
+    center: true,
+    show: false,
+    frame: false,
+    titleBarStyle: 'hidden',
+    backgroundColor: '#0e0e0e',
+    autoHideMenuBar: true,
+    icon: is.dev
+      ? path.join(__dirname, '../../build/icon.png')
+      : path.join(process.resourcesPath, 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      webSecurity: true,
+      webviewTag: true
+    }
+  });
+
+  mainWindow.on('ready-to-show', () => {
+    mainWindow?.show();
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+  }
+
+  if (is.dev) {
+    mainWindow.webContents.openDevTools({ mode: 'detach' });
+  }
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    // Windows / Linux: forward protocol URL to the running instance.
+    const urlArg = argv.find((a) => a.startsWith('vellum://'));
+    if (urlArg) {
+      deepLinkRouter.receiveRawUrl(urlArg);
+    } else if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(async () => {
+    initLogger();
+    electronApp.setAppUserModelId('com.vellum.code');
+
+    app.on('browser-window-created', (_event, window) => {
+      optimizer.watchWindowShortcuts(window);
+    });
+
+    // Org policy — loaded before everything so permission/privacy managers
+    // can have their forced fields applied at first use.
+    const orgPolicyLoader = new OrgPolicyLoader();
+    await orgPolicyLoader.load();
+
+    // Privacy — must be loaded before egress gate and IPC handlers.
+    await privacyManager.load();
+    installEgressGate(privacyManager);
+
+    registerAppSettingsHandlers();
+
+    // Auto-restore the last opened workspace so chat history, file tree, and
+    // git/lsp pollers all initialise against the user's previous folder.
+    // Falls through silently if the path is gone (renamed, drive unmounted).
+    if (_appSettingsAtBoot.lastWorkspace) {
+      try {
+        const fsSync = await import('node:fs');
+        if (fsSync.existsSync(_appSettingsAtBoot.lastWorkspace)) {
+          workspace.setRoot(_appSettingsAtBoot.lastWorkspace);
+          logger.info(`Auto-restored workspace: ${_appSettingsAtBoot.lastWorkspace}`);
+        }
+      } catch (err) {
+        logger.warn('Auto-restore workspace failed:', err);
+      }
+    }
+
+    registerWindowHandlers();
+    registerWorkspaceHandlers(workspace);
+    registerEditorHandlers(workspace);
+    registerSecretsHandlers(store);
+    registerModelsHandlers(store);
+    registerCrashHandlers(crashReporter);
+    registerLLMAuditHandlers(llmAuditLog, () => mainWindow);
+
+    // Org policy IPC — registered early so the renderer can query on mount.
+    registerOrgPolicyHandlers(orgPolicyLoader, (ch, p) => sendToWindow(ch, p));
+
+    // License manager — loads persisted token, registers IPC handlers.
+    const licenseManager = new LicenseManager();
+    await licenseManager.load();
+
+    createWindow();
+
+    // Wire the deep-link router to the main window.
+    registerLicenseHandlers(licenseManager, () => mainWindow);
+    deepLinkRouter.setWindow(getWindow());
+    deepLinkRouter.setHandler((link) => {
+      sendToWindow(IPC.Protocol.DeepLink, link);
+    });
+
+    // Wire the crash reporter to the window so renderer-side crashes are broadcast.
+    crashReporter.setWindow(getWindow());
+
+    // Privacy IPC — mainWindow is now available for Changed broadcasts.
+    registerPrivacyHandlers(privacyManager, () => mainWindow);
+    privacyManager.setWorkspaceRoot(workspace.getRoot());
+
+    // Apply org policy to permission and privacy managers now that both are loaded.
+    permissionEngine.applyOrgPolicy(orgPolicyLoader.get().policy);
+    privacyManager.applyOrgPolicy(orgPolicyLoader.get().policy);
+
+    // Re-apply whenever policy reloads (e.g. admin hot-drops a new file).
+    orgPolicyLoader.onChange(() => {
+      const p = orgPolicyLoader.get().policy;
+      permissionEngine.applyOrgPolicy(p);
+      privacyManager.applyOrgPolicy(p);
+    });
+
+    // Queue, terminal manager, and chat handlers all need mainWindow non-null.
+    // createWindow() has already run at this point — getWindow() is safe here.
+    const diffQueue = new DiffApprovalQueue(getWindow());
+    diffQueue.setPermissionEngine(permissionEngine);
+    // registerDiffHandlers is called after registerChatHandlers so we can
+    // pass the FileStateWatcher for the external-change guard.
+
+    // Tool-approval queue — gates non-edit tool calls in 'ask' / 'accept-edits' modes.
+    const toolApprovalQueue = new ToolApprovalQueue(getWindow());
+    toolApprovalQueue.setPermissionEngine(permissionEngine);
+    registerToolApprovalHandlers(toolApprovalQueue);
+
+    registerPermissionHandlers(permissionEngine, () => mainWindow);
+
+    // Permission rules — fine-grained allow/deny overrides that layer on top of the mode gate.
+    await permissionRulesStore.loadGlobal();
+    const initialWorkspaceRoot = workspace.getRoot();
+    if (initialWorkspaceRoot) {
+      await permissionRulesStore.loadWorkspace(initialWorkspaceRoot);
+    }
+    permissionEngine.setRulesStore(permissionRulesStore);
+    registerPermissionRulesHandlers(permissionRulesStore, () => mainWindow);
+
+    terminalManager = new TerminalManager(getWindow());
+    registerTerminalHandlers(terminalManager);
+
+    // Portable Git auto-installer (Windows only). Fire-and-forget on
+    // first launch when no system Git Bash is found; agent commands
+    // upgrade from PowerShell to bash transparently once it lands.
+    const { ensurePortableGit, registerPortableGitHandlers } = await import('./setup/portable-git');
+    registerPortableGitHandlers(() => mainWindow);
+    void ensurePortableGit().catch(() => undefined);
+
+    // CLAUDE.md cascade loader — watches global + workspace files and
+    // re-injects into every agent system prompt on change.
+    const claudeMdLoader = new ClaudeMdLoader(getWindow());
+    claudeMdLoader.watch(workspace.getRoot());
+    registerClaudeMdHandlers(claudeMdLoader);
+
+    // Path-scoped rules engine — watches .vellum/rules/*.md.
+    const rulesLoader = new RulesLoader(getWindow());
+    rulesLoader.setWorkspace(workspace.getRoot());
+    registerRulesHandlers(rulesLoader);
+
+    // Memory store — per-workspace, keyed by a hash of the workspace root.
+    const memoryStore = new MemoryStore(getWindow());
+    memoryStore.setWorkspace(workspace.getRoot());
+    registerMemoryHandlers(memoryStore, getWindow());
+
+    // Hook manager — event-driven automation engine. Persists to hooks.json in userData.
+    const hookManager = new HookManager(getWindow());
+    await hookManager.load();
+    hookManager.setWorkspace(workspace.getRoot());
+    registerHooksHandlers(hookManager);
+
+    // Git status poller — broadcasts workspace diff state to the file tree.
+    gitStatusPoller = new GitStatusPoller(getWindow(), gitService);
+    gitStatusPoller.setWorkspace(workspace.getRoot());
+    gitStatusPoller.start(5000);
+    // registerGitHandlers is called after registerChatHandlers so we can pass
+    // the resolveFastModel closure from chatResult (needed for commit-message
+    // generation). The poller and gitService are captured here and forwarded.
+
+    // LSP IPC handlers — registered unconditionally; they degrade gracefully
+    // if tsserver hasn't started yet (e.g. no workspace open on boot).
+    registerLspHandlers(lsp);
+
+    // Push missing-server hints to the renderer as one-shot banners.
+    lsp.onMissingServer((hint) => {
+      sendToWindow(IPC.Lsp.MissingServer, hint);
+    });
+
+    // Start LSP against the initial workspace root (if one is already set).
+    const initialRoot = workspace.getRoot();
+    if (initialRoot) {
+      lsp.start(initialRoot).catch((err) => logger.warn('LSP start failed:', err));
+    }
+
+    // Watch package.json changes — dependency installs can affect tsserver resolution.
+    let pkgWatcher: ReturnType<typeof chokidar.watch> | null = null;
+    function watchPackageJson(root: string): void {
+      pkgWatcher?.close().catch(() => undefined);
+      pkgWatcher = chokidar.watch(path.join(root, 'package.json'), { ignoreInitial: true });
+      pkgWatcher.on('change', () => {
+        lsp.restart().catch((err) => logger.warn('LSP restart (pkg change) failed:', err));
+      });
+    }
+    if (initialRoot) watchPackageJson(initialRoot);
+
+    // Re-watch whenever the user opens a different folder.
+    const _origSetRoot = workspace.setRoot.bind(workspace);
+    workspace.setRoot = (absolutePath: string): void => {
+      _origSetRoot(absolutePath);
+      claudeMdLoader.watch(absolutePath);
+      rulesLoader.setWorkspace(absolutePath);
+      permissionRulesStore.loadWorkspace(absolutePath).catch(() => undefined);
+      memoryStore.setWorkspace(absolutePath);
+      hookManager.setWorkspace(absolutePath);
+      gitStatusPoller?.setWorkspace(absolutePath);
+      snippetStore.setWorkspace(absolutePath);
+      privacyManager.setWorkspaceRoot(absolutePath);
+      lsp.restart().catch((err) => logger.warn('LSP restart (workspace change) failed:', err));
+      watchPackageJson(absolutePath);
+      // Index pipeline: switch workspace and kick off a fresh reindex.
+      // vecStore / indexPipeline are not yet in scope here; they're hoisted via
+      // closure — the assignment below captures the local variables defined
+      // later in this function. We use a late-binding helper instead.
+      onWorkspaceChanged(absolutePath);
+    };
+
+    // Closure-safe callback used by workspace.setRoot override above.
+    // Filled in after vecStore and indexPipeline are created.
+    let onWorkspaceChanged = (_root: string): void => { /* noop until pipeline is ready */ };
+
+    // Semantic index — embedding pipeline backed by SQLite vector store.
+    // Must be created before registerChatHandlers so the tools have references.
+    const vecStore = new VectorStore(getDb());
+    const indexPipeline = new IndexingPipeline(chunker, vecStore, workspace, getWindow());
+    vecStore.setWorkspace(workspace.getRoot());
+    registerIndexHandlers(indexPipeline, vecStore);
+    await initIndexEmbedder(indexPipeline);
+
+    // Wire up the workspace-change callback now that the pipeline exists.
+    onWorkspaceChanged = (root: string): void => {
+      vecStore.setWorkspace(root);
+      indexPipeline.cancel();
+      void indexPipeline.runFullReindex();
+    };
+
+    // Kick off initial index if a workspace is already open.
+    if (workspace.getRoot()) {
+      void indexPipeline.runFullReindex();
+    }
+
+    // MCP manager — connects to external MCP servers and vends their tools
+    // to the agent. Config is loaded from .vellum/mcp.json (workspace) or
+    // userData/mcp.json (global). Failures are per-server and non-fatal.
+    const mcpManager = new MCPManager(getWindow());
+    await mcpManager.loadConfig(workspace.getRoot());
+    void mcpManager.startAll();
+    registerMcpHandlers(mcpManager);
+
+    // Reload MCP config whenever the workspace changes.
+    const _prevOnWorkspaceChanged = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChanged(root);
+      void mcpManager.loadConfig(root).then(() => mcpManager.startAll());
+    };
+
+    // Chat persistence — SQLite database initialised once, closed on app exit.
+    const chatPersistence = new ChatPersistence(getDb());
+    spendManager.setChatPersistence(chatPersistence);
+
+    // Local HTTP API server — Phase B "vellum serve". JSON endpoints on
+    // 127.0.0.1, started on demand via /serve slash. v1.1: POST chat/send
+    // routed through the live chat dispatcher (registered later in boot).
+    // v1.2: spend series + plugins + recipes read endpoints + POST
+    // /v1/recipes/:id/run trigger.
+    const apiServer = new ApiServer({
+      chatPersistence,
+      workspace,
+      git: gitService,
+      spend: spendManager,
+      chatDispatcher: () => getChatDispatcher(),
+      pluginHost: () => apiPluginHostRef,
+      recipeStore: () => apiRecipeStoreRef,
+      toolRunner: () => buildHttpToolRunner(workspace, gitService, chatPersistence),
+    });
+    // Late-bound refs — populated after PluginHost.load() / once recipes
+    // are imported. The route handlers read these per-call.
+    let apiPluginHostRef: { list: () => unknown[] } | null = null;
+    let apiRecipeStoreRef: {
+      list: () => Promise<unknown[]>;
+      get: (id: string) => Promise<unknown | null>;
+    } | null = null;
+    // Recipe store is a module singleton — bind immediately.
+    apiRecipeStoreRef = recipeStore;
+    registerApiServerHandlers(apiServer);
+    // Auto-boot when the user has opted in via AppSettings.
+    const initialApiSettings = loadAppSettingsSync();
+    if (initialApiSettings.apiServerEnabled) {
+      const port = initialApiSettings.apiServerPort ?? 3839;
+      apiServer.start(port).catch((err) => {
+        logger.warn('[api-server] auto-start failed:', err);
+      });
+    }
+
+    // Snapshot store — per-turn workspace state engine (Phase 22A).
+    const snapshotStore = new SnapshotStore(getDb(), workspace);
+    snapshotStore.setWorkspace(workspace.getRoot());
+    registerSnapshotHandlers(snapshotStore, () => null);
+
+    // Hook snapshot store into workspace changes.
+    const _prevOnWorkspaceChangedForSnapshots = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedForSnapshots(root);
+      snapshotStore.setWorkspace(root);
+    };
+
+    // Dependency graph — Phase 23A.
+    const depGraphParser = new DependencyGraphParser(workspace);
+    const depGraphStore = new DependencyGraphStore(depGraphParser, getWindow());
+    registerGraphHandlers(depGraphStore);
+    registerCoverageHandlers(workspace);
+
+    // Staged verification runner — Phase 24A.
+    // terminalManager was assigned above in this same bootstrap sequence.
+    const verificationRunner = new VerificationRunner(workspace, getWindow(), terminalManager!);
+    await verificationRunner.loadConfig();
+    registerVerifyHandlers(verificationRunner);
+
+    const depGraphRoot = workspace.getRoot();
+    if (depGraphRoot) {
+      void depGraphStore.build(depGraphRoot).then(() => depGraphStore.watch());
+    }
+
+    // Hook dependency graph into workspace changes.
+    const _prevOnWorkspaceChangedForGraph = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedForGraph(root);
+      depGraphStore.dispose();
+      void depGraphStore.build(root).then(() => depGraphStore.watch());
+    };
+
+    // Architecture rules engine — Phase 25A (created before chat handlers so the
+    // validator can be injected into AgentDeps).
+    const archLoader = new ArchitectureLoader(getWindow());
+    archLoader.setWorkspace(workspace.getRoot());
+    const archValidator = new ArchitectureValidator(archLoader, workspace, depGraphStore);
+    registerArchitectureHandlers(archLoader, archValidator);
+
+    // Hook architecture loader into workspace changes.
+    const _prevOnWorkspaceChangedForArch = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedForArch(root);
+      archLoader.setWorkspace(root);
+    };
+
+    let chatResult: ReturnType<typeof registerChatHandlers>;
+    try {
+      chatResult = registerChatHandlers(getWindow(), store, workspace, diffQueue, terminalManager, claudeMdLoader, rulesLoader, memoryStore, hookManager, gitService, lsp, chatPersistence, indexPipeline, vecStore, mcpManager, dnaScanner, snapshotStore, depGraphStore, archValidator, ghService, agentBrowser, permissionEngine, llmAuditLog, spendManager, toolApprovalQueue);
+    } catch (err) {
+      // Boot-time failure here cascades: every handler registered AFTER this
+      // line (PR / Recipe / Voice / Subagent / Background / Spend / Pulse /
+      // Security / Audit / Updater / DNA / Snippets / Plugins / …) silently
+      // fails to register, so the renderer logs a flood of "No handler
+      // registered for X" errors. Log loudly here so the actual cause shows
+      // up in the dev console instead of being swallowed by the async whenReady.
+      // eslint-disable-next-line no-console
+      console.error('[FATAL] registerChatHandlers threw — chat IPC + everything below it will be missing:', err);
+      logger.error('[FATAL] registerChatHandlers threw:', err);
+      throw err;
+    }
+
+    // Wire diff handlers with watcher now that chatResult is available.
+    // The FileStateWatcher enables the external-change guard in the overlay.
+    registerDiffHandlers(diffQueue, getWindow(), chatResult.getFileStateWatcher());
+
+    // Git IPC handlers — registered here (after chatResult) so we can pass the
+    // resolveFastModel closure for commit-message generation.
+    registerGitHandlers(gitStatusPoller!, gitService, workspace, async () => {
+      const fast = await chatResult.resolveFastModel();
+      if (!fast) return null;
+      return { provider: fast.fastProvider, model: fast.fastModel, apiKey: fast.fastApiKey };
+    });
+
+    // Hook the file watcher into workspace changes so it tracks the new root.
+    const _prevOnWorkspaceChangedForFileWatcher = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedForFileWatcher(root);
+      chatResult.restartFileWatcher(root);
+    };
+
+    // PR sidebar handlers — Phase 26A.
+    registerPrHandlers(ghService);
+
+    // Recipe store — Phase 27A.
+    recipeStore.setWorkspace(workspace.getRoot());
+    registerRecipeHandlers(recipeStore);
+
+    // Voice mode — Phase 28A. Uses OpenAI Whisper for transcription.
+    const voiceTranscriber = new VoiceTranscriber(store);
+    registerVoiceHandlers(voiceTranscriber);
+    subagentManagerInstance = chatResult.subagentManager;
+    backgroundManagerInstance = chatResult.backgroundManager;
+    registerSubagentHandlers(subagentManagerInstance);
+    registerBackgroundHandlers(backgroundManagerInstance);
+
+    // Terminal AI — Phase 38. NL-to-shell command + error explainer.
+    registerTerminalAIHandlers({
+      store,
+      getCurrentProvider: chatResult.getCurrentProvider,
+    });
+
+    // Spend limits — load persisted limits and wire IPC.
+    await spendManager.load();
+    registerSpendHandlers(spendManager, () => mainWindow, llmAuditLog);
+
+    // Vellum Pulse — live operational dashboard (Phase 37).
+    // gitStatusPoller and backgroundManagerInstance are assigned earlier in this
+    // bootstrap sequence and are guaranteed non-null at this point.
+    const pulseAggregator = new PulseAggregator(
+      () => mainWindow,
+      spendManager,
+      llmAuditLog,
+      gitStatusPoller!,  // assigned above; invariant: always set before this line
+      gitService,
+      backgroundManagerInstance!,  // assigned via chatResult above; invariant holds
+      workspace
+    );
+    pulseAggregator.start();
+    registerPulseHandlers(pulseAggregator);
+
+    // Wire chat-session notifications into Pulse. Aggregator overrides the
+    // sessionTokens field with a measured value from the audit log, so the
+    // tokens field we pass here is informational only.
+    const PROVIDER_LABEL: Record<string, string> = {
+      anthropic: 'Anthropic',
+      openai: 'OpenAI',
+      google: 'Google',
+      openrouter: 'OpenRouter',
+      groq: 'Groq',
+      deepseek: 'DeepSeek',
+      ollama: 'Ollama',
+    };
+    chatResult.subscribeSession((info) => {
+      pulseAggregator.notifyChatSession({
+        modelId: info.model,
+        modelLabel: info.model,
+        provider: PROVIDER_LABEL[info.provider] ?? info.provider,
+        // Pass the chat mode through verbatim — the Pulse Session card
+        // displays this label as-is so users see "agent" / "plan" / "chat"
+        // rather than the permission-gate buckets.
+        mode: info.mode,
+        sessionTokens: info.sessionTokens,
+      });
+    });
+
+    // Wire tool-execute-end events into Pulse so the Audit card shows real counts.
+    chatResult.subscribeToolExecuted((toolName) => {
+      pulseAggregator.notifyToolExecuted(toolName);
+    });
+
+    // Security review agents — static definitions + subagent dispatch.
+    registerSecurityAgentHandlers(subagentManagerInstance);
+
+    // Audit trail export — Phase 25B.
+    registerAuditHandlers(getWindow(), chatPersistence, chatResult.getCurrentChatId);
+
+    // Auto-updater — electron-updater bridge.
+    const updaterService = new AutoUpdaterService();
+    updaterService.init(getWindow());
+    registerUpdaterHandlers(updaterService);
+    // Record the running version on first-ever launch so the post-update
+    // changelog only surfaces after a genuine update, never on fresh install.
+    seedFirstRunVersion();
+    // Initial check after 30 s; then every 6 h.
+    setTimeout(() => { void updaterService.checkNow(); }, 30_000);
+    setInterval(() => { void updaterService.checkNow(); }, 6 * 60 * 60 * 1000);
+
+    // DNA scanner — workspace structural fingerprint (Phase 15C).
+    registerDnaHandlers(dnaScanner, getWindow(), () => workspace.getRoot());
+
+    // Snippet store — user + workspace-level VSCode-compat snippets.
+    snippetStore.setWorkspace(workspace.getRoot());
+    registerSnippetHandlers(snippetStore, getWindow());
+
+    // Plugin host — Phase 29A. Boots before SkillLoader so plugin
+    // skill directories can be registered before the initial skill load.
+    const pluginHost = new PluginHost();
+    await pluginHost.load();
+    registerPluginHandlers(pluginHost, () => mainWindow);
+    // Wire plugin host into the HTTP API ref now that it's loaded.
+    apiPluginHostRef = pluginHost;
+
+    // Plugin tool contributions — v1.5 SDK. Re-rebuild on every plugin
+    // change so install / enable / disable / uninstall surfaces in the
+    // agent's tool list immediately, no app restart required.
+    async function refreshPluginTools(): Promise<void> {
+      try {
+        const contributions = await pluginHost.toolContributions();
+        setPluginTools(contributions.map(buildPluginTool));
+      } catch (err) {
+        logger.warn('[plugins] refreshPluginTools failed:', err);
+        setPluginTools([]);
+      }
+    }
+    await refreshPluginTools();
+    pluginHost.onChange(() => void refreshPluginTools());
+
+    // Plugin marketplace — remote registry browser + tarball install pipeline.
+    const pluginInstaller = new PluginInstaller(pluginHost);
+    registerMarketplaceHandlers(pluginInstaller, orgPolicyLoader);
+
+    // VSIX extension loader — installs/parses VSIX; data contributions
+    // (themes/grammars/snippets) apply directly, code extensions run in the host.
+    const vsixLoader = new VsixLoader();
+    await vsixLoader.load();
+    registerExtensionHandlers(vsixLoader, () => mainWindow);
+
+    // Extension host — runs code-running extensions (those with a `main`)
+    // in a Node utilityProcess (Discord Rich Presence, etc.).
+    const extHostManager = new ExtensionHostManager(store);
+    registerExtHostHandlers(extHostManager, vsixLoader, () => mainWindow);
+    extHostManager.setWorkspace(
+      workspace.getRoot() ? [{ path: workspace.getRoot()!, name: path.basename(workspace.getRoot()!) }] : []
+    );
+    extHostManager.start(vsixLoader.list());
+
+    const feedPresenceGit = (root: string | null): void => {
+      if (!root) { discordPresence.update({ gitRemoteUrl: null }); return; }
+      void gitService.for(root).getRemotes(true)
+        .then((remotes) => {
+          const origin = remotes.find((r) => r.name === 'origin') ?? remotes[0];
+          discordPresence.update({ gitRemoteUrl: origin?.refs?.fetch ?? null });
+        })
+        .catch(() => discordPresence.update({ gitRemoteUrl: null }));
+    };
+
+    const _prevOnWorkspaceChangedForExtHost = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedForExtHost(root);
+      extHostManager.setWorkspace(root ? [{ path: root, name: path.basename(root) }] : []);
+      discordPresence.update({ workspaceName: root ? path.basename(root) : null });
+      feedPresenceGit(root || null);
+    };
+
+    // Discord Rich Presence — native, always on with Vellum's own app id.
+    discordPresence.enable(VELLUM_DISCORD_CLIENT_ID);
+    if (workspace.getRoot()) {
+      discordPresence.update({ workspaceName: path.basename(workspace.getRoot()!) });
+      feedPresenceGit(workspace.getRoot());
+    }
+
+    // Active-editor reporter (renderer → main). Feeds both the extension host's
+    // activeTextEditor and Discord presence.
+    ipcMain.on(IPC.Editor.ReportActive, (_e, payload: {
+      path: string; languageId: string;
+      line?: number; lineCount?: number; column?: number; errorCount?: number;
+    } | null) => {
+      const abs = payload
+        ? (path.isAbsolute(payload.path) ? payload.path : workspace.resolvePath(payload.path))
+        : null;
+      extHostManager.setActiveEditor(abs ? { path: abs, languageId: payload!.languageId } : null);
+      discordPresence.update({
+        editorPath: abs,
+        languageId: payload?.languageId ?? null,
+        line: payload?.line ?? null,
+        lineCount: payload?.lineCount ?? null,
+        errorCount: typeof payload?.errorCount === 'number' ? payload.errorCount : null,
+      });
+    });
+
+    // Hub-mode projects — flat store persisted to userData/projects.json.
+    registerProjectHandlers();
+
+    // DAP Debugger — register IPC handlers for the debug pane.
+    registerDebugHandlers(getWindow(), workspace.getRoot());
+
+    // Wire debug breakpoint store into workspace changes.
+    const _prevOnWorkspaceChangedForDebug = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedForDebug(root);
+      onDebugWorkspaceChanged(root);
+    };
+
+    // Skill engine — Phase 16A.
+    const skillLoader = new SkillLoader(getWindow());
+    skillLoader.setWorkspace(workspace.getRoot());
+
+    // Register enabled plugin skill directories now (before loadAll).
+    // addExtraDir is idempotent so the onChange hook below can safely re-call it.
+    for (const p of pluginHost.list()) {
+      if (p.enabled && p.manifest.contributes?.skills !== false) {
+        skillLoader.registerPluginSkillsDir(path.join(p.rootDir, 'skills'));
+      }
+    }
+
+    // Keep skill dirs in sync when the user enables/disables plugins.
+    pluginHost.onChange(() => {
+      for (const p of pluginHost.list()) {
+        if (p.enabled && p.manifest.contributes?.skills !== false) {
+          skillLoader.registerPluginSkillsDir(path.join(p.rootDir, 'skills'));
+        }
+      }
+    });
+
+    await skillLoader.loadAll();
+    skillLoader.watch();
+
+    const skillExecutor = new SkillExecutor(
+      skillLoader,
+      () => {
+        const a = chatResult.getAgent();
+        if (!a) throw new Error('No active agent session; send a message first.');
+        return a;
+      },
+      subagentManagerInstance
+    );
+    registerSkillHandlers(skillLoader, skillExecutor);
+
+    // Custom-agent CRUD handlers — backs the Settings → Agents tab.
+    registerAgentsHandlers(getWindow(), workspace);
+
+    // Tab autocomplete engine — Phase 17A.
+    await tabEngine.init();
+    registerTabHandlers(tabEngine);
+
+    // Inline AI engine — Phase 18 (Cmd+K selection editing).
+    await inlineAIEngine.init();
+    registerInlineAIHandlers(inlineAIEngine);
+
+    // Debate runner — Phase 21B (multi-participant debate + consensus prompting).
+    const debateRunner = new DebateRunner(store, getWindow());
+    registerDebateHandlers(debateRunner);
+
+    // Re-wire skill loader workspace on folder change.
+    const _prevOnWorkspaceChangedSkills = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedSkills(root);
+      skillLoader.setWorkspace(root);
+      skillLoader.watch();
+      skillLoader.loadAll().catch(() => {});
+      recipeStore.setWorkspace(root);
+    };
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  }).catch((err) => {
+    // Bootstrap failures here cascade silently — no IPC handlers register
+    // beyond the throw point, the renderer floods with "No handler" errors,
+    // and the only way to see what actually broke is by attaching this catch.
+    // eslint-disable-next-line no-console
+    console.error('\n[FATAL BOOTSTRAP] whenReady chain rejected — handlers below the throw never registered:\n', err);
+    try {
+      const fs = require('node:fs') as typeof import('node:fs');
+      const p = require('node:path') as typeof import('node:path');
+      const logFile = p.join(app.getPath('userData'), 'bootstrap-error.log');
+      fs.writeFileSync(
+        logFile,
+        `${new Date().toISOString()}\n${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
+        'utf-8'
+      );
+      // eslint-disable-next-line no-console
+      console.error('[FATAL BOOTSTRAP] full stack written to:', logFile);
+    } catch { /* ignore secondary failure */ }
+  });
+
+  app.on('window-all-closed', () => {
+    subagentManagerInstance?.abortAll();
+    backgroundManagerInstance?.abortAll();
+    terminalManager?.disposeAll();
+    gitStatusPoller?.stop();
+    lsp.stop().catch(() => undefined);
+    void agentBrowser.close().catch(() => {});
+    closeDb();
+    if (process.platform !== 'darwin') app.quit();
+  });
+
+}

@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { X } from 'lucide-react';
+import { BrandMark } from '../BrandMark';
+
+const REMARK_PLUGINS = [remarkGfm];
+
+/**
+ * Post-update changelog.
+ *
+ * Surfaces automatically on the first launch after an update (main decides via
+ * lastSeenVersion). Also opens on demand via the `vellum:show-changelog`
+ * CustomEvent — used by the command palette so the user can re-read the notes
+ * any time. Closing the auto-shown variant records the version as seen so it
+ * won't reappear.
+ */
+export function ChangelogModal() {
+  const [open, setOpen] = useState(false);
+  const [version, setVersion] = useState('');
+  const [notes, setNotes] = useState('');
+  // Tracks whether this open cycle was the automatic post-update one, so we
+  // only mark-seen for that case (manual re-opens shouldn't change state).
+  const [auto, setAuto] = useState(false);
+
+  const close = useCallback(() => {
+    if (auto) void window.api?.updater?.markChangelogSeen?.();
+    setOpen(false);
+    setAuto(false);
+  }, [auto]);
+
+  // Auto-check once on mount.
+  useEffect(() => {
+    let cancelled = false;
+    void window.api?.updater
+      ?.getChangelog?.()
+      .then((payload) => {
+        if (cancelled || !payload) return;
+        if (payload.shouldShow) {
+          setVersion(payload.version);
+          setNotes(payload.notes);
+          setAuto(true);
+          setOpen(true);
+        }
+      })
+      .catch(() => {
+        /* changelog unavailable — silently skip */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Manual open via command palette / menu.
+  useEffect(() => {
+    function onShow(): void {
+      void window.api?.updater
+        ?.getChangelog?.()
+        .then((payload) => {
+          if (!payload) return;
+          setVersion(payload.version);
+          setNotes(payload.notes || 'No release notes available.');
+          setAuto(false);
+          setOpen(true);
+        })
+        .catch(() => {});
+    }
+    window.addEventListener('vellum:show-changelog', onShow);
+    return () => window.removeEventListener('vellum:show-changelog', onShow);
+  }, []);
+
+  // Esc closes.
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent): void {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, close]);
+
+  if (!open) return null;
+
+  return createPortal(
+    <div
+      className="vlm-changelog-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`What's new in version ${version}`}
+    >
+      <div className="vlm-changelog-panel">
+        <div className="vlm-changelog-head">
+          <BrandMark size={34} />
+          <div className="vlm-changelog-head-text">
+            <span className="vlm-changelog-eyebrow">What's new</span>
+            <span className="vlm-changelog-version">Vellum Code {version}</span>
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            className="vlm-changelog-close"
+            aria-label="Close"
+          >
+            <X size={14} />
+          </button>
+        </div>
+
+        <div className="vlm-changelog-body">
+          <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{notes}</ReactMarkdown>
+        </div>
+
+        <div className="vlm-changelog-foot">
+          <button type="button" className="vlm-changelog-cta" onClick={close}>
+            Got it
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}

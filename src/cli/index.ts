@@ -1,0 +1,218 @@
+/**
+ * index — Vellum CLI sub-command router.
+ *
+ * `bin/vellum-cli.mjs` self-relaunches with `--experimental-transform-types`,
+ * installs the electron-stub loader hook, then imports this module's `main()`.
+ * Routes:
+ *
+ *   vellum                    → chat (interactive REPL, default)
+ *   vellum chat               → chat
+ *   vellum task <prompt>      → single-shot
+ *   vellum --task <prompt>    → single-shot (legacy alias, preserved verbatim)
+ *   vellum serve              → standalone API server
+ *   vellum doctor             → health snapshot
+ *   vellum --version / -v     → print version
+ *   vellum --help / -h        → usage
+ */
+
+import cac from 'cac';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runTask } from './sub-commands/task';
+import { runChat } from './sub-commands/chat';
+import { runServe } from './sub-commands/serve';
+import { runDoctor } from './sub-commands/doctor';
+import { runRebuild } from './sub-commands/rebuild';
+import { runInit } from './sub-commands/init';
+import { runMcp } from './sub-commands/mcp';
+import { runKeys } from './sub-commands/keys';
+import { runUpgrade } from './sub-commands/upgrade';
+import { runConfig } from './sub-commands/config';
+import { disableColor } from './themes';
+import type { ModeId, ProviderId, TaskOptions } from './types';
+
+function readPkgVersion(): string {
+  const __filename = fileURLToPath(import.meta.url);
+  const __dirname = path.dirname(__filename);
+  const ROOT = path.resolve(__dirname, '..', '..');
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    return pkg.version ?? '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+/**
+ * Parse `vellum --task "..."` legacy syntax — same flags the pre-refactor
+ * `bin/vellum-cli.mjs` accepted. Routes straight to `runTask()` without
+ * touching cac so the existing tooling that depends on this exact argv
+ * shape keeps working.
+ */
+function parseLegacyTaskArgs(argv: string[]): TaskOptions {
+  const result: TaskOptions = {
+    task: '',
+    workspace: process.cwd(),
+    provider: undefined,
+    model: undefined,
+    mode: 'ask',
+    json: false,
+  };
+
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === undefined) continue;
+    switch (a) {
+      case '--task':
+        result.task = argv[++i] ?? '';
+        break;
+      case '--workspace':
+        result.workspace = argv[++i] ?? process.cwd();
+        break;
+      case '--provider':
+        result.provider = (argv[++i] as ProviderId) ?? undefined;
+        break;
+      case '--model':
+        result.model = argv[++i] ?? undefined;
+        break;
+      case '--mode':
+        result.mode = (argv[++i] as ModeId) ?? 'ask';
+        break;
+      case '--json':
+        result.json = true;
+        break;
+      default:
+        if (a.startsWith('--task=')) result.task = a.slice('--task='.length);
+        else if (a.startsWith('--workspace=')) result.workspace = a.slice('--workspace='.length);
+        else if (a.startsWith('--provider=')) result.provider = a.slice('--provider='.length) as ProviderId;
+        else if (a.startsWith('--model=')) result.model = a.slice('--model='.length);
+        else if (a.startsWith('--mode=')) result.mode = a.slice('--mode='.length) as ModeId;
+        break;
+    }
+  }
+  return result;
+}
+
+export async function main(): Promise<void> {
+  const rawArgs = process.argv.slice(2);
+
+  if (rawArgs.includes('--no-color') || process.env['NO_COLOR'] !== undefined) {
+    disableColor();
+  }
+
+  // Legacy `--task` flag — route directly to single-shot, bypass cac so
+  // pre-refactor invocations behave identically to before.
+  if (rawArgs.some((a) => a === '--task' || a.startsWith('--task='))) {
+    const opts = parseLegacyTaskArgs(rawArgs);
+    await runTask(opts);
+    return;
+  }
+
+  const cli = cac('vellum');
+
+  cli
+    .command('chat', 'Start interactive REPL (default)')
+    .option('--resume <id>', 'Resume saved chat by id-prefix')
+    .option('--new', 'Force a fresh chat (skip last-active resume)')
+    .action(async (options: Record<string, unknown>) => {
+      await runChat({
+        workspace: (options['workspace'] as string) ?? process.cwd(),
+        provider: options['provider'] as ProviderId | undefined,
+        model: options['model'] as string | undefined,
+        mode: options['mode'] as ModeId | undefined,
+        json: Boolean(options['json']),
+        resume: options['resume'] as string | undefined,
+        newChat: Boolean(options['new']),
+      });
+    });
+
+  cli
+    .command('task <prompt>', 'Single-shot non-interactive agent run')
+    .action(async (prompt: string, options: Record<string, unknown>) => {
+      await runTask({
+        task: prompt,
+        workspace: (options['workspace'] as string) ?? process.cwd(),
+        provider: options['provider'] as ProviderId | undefined,
+        model: options['model'] as string | undefined,
+        mode: (options['mode'] as ModeId | undefined) ?? 'ask',
+        json: Boolean(options['json']),
+      });
+    });
+
+  cli
+    .command('serve', 'Start the standalone HTTP API server')
+    .option('--port <port>', 'Listen port', { default: 3839 })
+    .action(async (options: Record<string, unknown>) => {
+      await runServe({
+        port: Number(options['port']) || 3839,
+        workspace: (options['workspace'] as string) ?? process.cwd(),
+      });
+    });
+
+  cli.command('doctor', 'Print a health snapshot').action(async (options: Record<string, unknown>) => {
+    await runDoctor({ workspace: (options['workspace'] as string) ?? process.cwd() });
+  });
+
+  cli
+    .command('rebuild', 'Rebuild better-sqlite3 for host Node (enables persistence)')
+    .action(async () => {
+      await runRebuild();
+    });
+
+  cli
+    .command('init', 'Scaffold .vellum/ + .vellumignore in the workspace')
+    .action(async (options: Record<string, unknown>) => {
+      await runInit({ workspace: (options['workspace'] as string) ?? process.cwd() });
+    });
+
+  cli
+    .command('mcp <action> [...args]', 'Manage .vellum/mcp.json (list / add / remove)')
+    .option('--global', 'Target ~/.vellum/cli/mcp.json instead of the workspace file')
+    .action(
+      async (action: string, args: string[], options: Record<string, unknown>) => {
+        await runMcp({
+          action,
+          args: args ?? [],
+          workspace: (options['workspace'] as string) ?? process.cwd(),
+          global: Boolean(options['global']),
+        });
+      }
+    );
+
+  cli
+    .command('keys <action> [...args]', 'Manage ~/.vellum/cli/secrets.json (list / set / unset / show)')
+    .action(async (action: string, args: string[]) => {
+      await runKeys({ action, args: args ?? [] });
+    });
+
+  cli
+    .command('upgrade', 'Upgrade vellum-code globally via npm')
+    .action(async () => {
+      await runUpgrade();
+    });
+
+  cli
+    .command('config [action] [...args]', 'Inspect / edit CLI config (list / get / set / edit / keys)')
+    .action(async (action: string | undefined, args: string[] | undefined) => {
+      await runConfig({ action: action ?? 'list', args: args ?? [] });
+    });
+
+  cli.option('--workspace <path>', 'Workspace root (default: cwd)');
+  cli.option('--provider <id>', 'Provider id (anthropic | openai | google | openrouter | groq | deepseek | ollama)');
+  cli.option('--model <id>', 'Model id (provider-specific)');
+  cli.option('--mode <name>', 'Permission mode (ask | plan | agent | agent-yolo | multitask)');
+  cli.option('--json', 'Emit JSON-lines instead of human-readable output');
+  cli.option('--no-color', 'Disable color output (also honors NO_COLOR env)');
+
+  cli.help();
+  cli.version(readPkgVersion());
+
+  // Empty argv → default to chat REPL.
+  if (rawArgs.length === 0) {
+    await runChat({ workspace: process.cwd() });
+    return;
+  }
+
+  cli.parse();
+}

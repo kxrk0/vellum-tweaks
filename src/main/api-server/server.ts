@@ -1,0 +1,473 @@
+import http from 'node:http';
+import { URL } from 'node:url';
+import { app } from 'electron';
+import type { Server } from 'node:http';
+import type { ChatPersistence } from '../persistence/chat-store';
+import type { WorkspaceService } from '../workspace/service';
+import type { GitService } from '../git/service';
+import type { SpendManager } from '../spend/spend-manager';
+import type { ApiServerStatus } from '@shared/types';
+import { logger } from '../core/logger';
+
+/**
+ * Local HTTP API server — Phase B "vellum serve" foundation.
+ *
+ * v1 / v1.1 / v1.2 / v1.3 scope: read endpoints + chat dispatch +
+ * recipe trigger + per-tool invocation. Localhost-only binding
+ * (127.0.0.1); no auth (security boundary is the loopback interface).
+ *
+ * Routes:
+ *   GET  /v1/status              → { ok, version, port, startedAt }
+ *   GET  /v1/workspace           → { root, branch?, dirty? }
+ *   GET  /v1/chats               → ChatSession[]
+ *   GET  /v1/chats/:id           → { session, messageCount }
+ *   GET  /v1/spend               → SpendStatus
+ *   GET  /v1/spend/series?days=N → SpendDayPoint[]                       (v1.2)
+ *   GET  /v1/plugins             → InstalledPlugin[]                     (v1.2)
+ *   GET  /v1/recipes             → Recipe[]                              (v1.2)
+ *   GET  /v1/tools               → { tools: ToolDescriptor[] }           (v1.3)
+ *   POST /v1/chat/send           → { queued: true } — body { message }
+ *   POST /v1/recipes/:id/run     → { queued: true, steps: N }            (v1.2)
+ *   POST /v1/tools/:name         → { content, isError? } — body { input } (v1.3)
+ *
+ * All getters are evaluated per-call so the server can start before the
+ * chat handler / plugin host / etc. register their deps.
+ *
+ * v1.3 per-tool invocation policy: only an allowlisted set of read
+ * tools is exposed. main/index.ts builds the `runTool` callable so the
+ * api-server stays unaware of ToolContext internals; the route handler
+ * checks the allowlist and forwards.
+ */
+export interface ApiServerDeps {
+  chatPersistence: ChatPersistence | null;
+  workspace: WorkspaceService;
+  git: GitService;
+  spend: SpendManager | null;
+  chatDispatcher: () => ((text: string) => Promise<void>) | null;
+  pluginHost?: () => { list: () => unknown[] } | null;
+  recipeStore?: () => {
+    list: () => Promise<unknown[]>;
+    get: (id: string) => Promise<unknown | null>;
+  } | null;
+  toolRunner?: () => {
+    /** Names of tools the runner will accept. Anything else 403s. */
+    allowed: ReadonlySet<string>;
+    /** Tool descriptors for the GET /v1/tools index. */
+    describe(): Array<{ name: string; description: string; capability: string }>;
+    /** Execute by name. Throws on unknown/disallowed names. */
+    run(name: string, input: Record<string, unknown>):
+      Promise<{ content: string; isError?: boolean }>;
+  } | null;
+}
+
+export class ApiServer {
+  private server: Server | null = null;
+  private port = 0;
+  private startedAt: number | null = null;
+  private readonly deps: ApiServerDeps;
+
+  constructor(deps: ApiServerDeps) {
+    this.deps = deps;
+  }
+
+  status(): ApiServerStatus {
+    return {
+      running: this.server !== null && this.server.listening,
+      port: this.server?.listening ? this.port : null,
+      startedAt: this.startedAt,
+    };
+  }
+
+  async start(port: number): Promise<ApiServerStatus> {
+    if (this.server) await this.stop();
+
+    const server = http.createServer((req, res) => {
+      void this.handle(req, res);
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, '127.0.0.1', () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+
+    this.server = server;
+    this.port = port;
+    this.startedAt = Date.now();
+    logger.info(`[api-server] listening on 127.0.0.1:${port}`);
+    return this.status();
+  }
+
+  async stop(): Promise<ApiServerStatus> {
+    if (!this.server) return this.status();
+    const server = this.server;
+    this.server = null;
+    this.startedAt = null;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    logger.info('[api-server] stopped');
+    return this.status();
+  }
+
+  // ── Routing ─────────────────────────────────────────────────────────────
+
+  private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const method = req.method ?? 'GET';
+    const url = new URL(req.url ?? '/', `http://127.0.0.1:${this.port}`);
+
+    // Defense in depth — we already bind to 127.0.0.1, but rejecting
+    // anything except localhost-flavoured Host headers closes off DNS
+    // rebinding attacks where a malicious page in the user's browser
+    // resolves a hostile DNS name to 127.0.0.1 and then POSTs to it.
+    if (!isLocalhostHost(req.headers.host)) {
+      return this.respond(res, 421, {
+        error: 'Host header not allowed — localhost only',
+        host: req.headers.host ?? null,
+      });
+    }
+
+    if (method === 'OPTIONS') {
+      res.writeHead(204, this.corsHeaders());
+      res.end();
+      return;
+    }
+    if (method !== 'GET' && method !== 'POST') {
+      return this.respond(res, 405, { error: 'Method not allowed' });
+    }
+
+    try {
+      const path = url.pathname;
+
+      if (method === 'POST') {
+        if (path === '/v1/chat/send') return this.routeChatSend(req, res);
+        const runMatch = path.match(/^\/v1\/recipes\/([^/]+)\/run$/);
+        if (runMatch) return this.routeRecipeRun(res, decodeURIComponent(runMatch[1]!));
+        const toolMatch = path.match(/^\/v1\/tools\/([^/]+)$/);
+        if (toolMatch) return this.routeToolInvoke(req, res, decodeURIComponent(toolMatch[1]!));
+        return this.respond(res, 404, { error: 'Not found', path });
+      }
+
+      // method === 'GET' from here on.
+      if (path === '/v1/status') return this.routeStatus(res);
+      if (path === '/v1/workspace') return this.routeWorkspace(res);
+      if (path === '/v1/chats') return this.routeChats(res);
+      if (path.startsWith('/v1/chats/')) {
+        const id = path.slice('/v1/chats/'.length);
+        return this.routeChatById(res, id);
+      }
+      if (path === '/v1/spend') return this.routeSpend(res);
+      if (path === '/v1/spend/series') return this.routeSpendSeries(res, url);
+      if (path === '/v1/plugins') return this.routePlugins(res);
+      if (path === '/v1/recipes') return this.routeRecipes(res);
+      if (path === '/v1/tools') return this.routeToolsList(res);
+      return this.respond(res, 404, { error: 'Not found', path });
+    } catch (err) {
+      logger.error('[api-server] handler threw:', err);
+      return this.respond(res, 500, {
+        error: 'Internal error',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  private async routeChatSend(
+    req: http.IncomingMessage,
+    res: http.ServerResponse
+  ): Promise<void> {
+    const dispatcher = this.deps.chatDispatcher();
+    if (!dispatcher) {
+      return this.respond(res, 503, { error: 'chat dispatcher not ready' });
+    }
+
+    let body: string;
+    try {
+      body = await readJsonBody(req, 64 * 1024);
+    } catch (err) {
+      return this.respond(res, 413, {
+        error: 'Body too large or unreadable',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    let payload: { message?: unknown };
+    try {
+      payload = JSON.parse(body) as { message?: unknown };
+    } catch (err) {
+      return this.respond(res, 400, {
+        error: 'Invalid JSON',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    const message = typeof payload.message === 'string' ? payload.message.trim() : '';
+    if (!message) {
+      return this.respond(res, 400, { error: 'message field required (non-empty string)' });
+    }
+    if (message.length > 32 * 1024) {
+      return this.respond(res, 413, { error: 'message exceeds 32 KB cap' });
+    }
+
+    // Fire-and-forget. The dispatcher handles its own errors via the
+    // chat broadcast channel — the HTTP caller doesn't wait for the
+    // agent loop to complete.
+    dispatcher(message).catch((err) => {
+      logger.error('[api-server] dispatcher threw:', err);
+    });
+
+    return this.respond(res, 202, { queued: true });
+  }
+
+  private routeStatus(res: http.ServerResponse): void {
+    const version = app.getVersion();
+    this.respond(res, 200, {
+      ok: true,
+      version,
+      port: this.port,
+      startedAt: this.startedAt,
+    });
+  }
+
+  private async routeWorkspace(res: http.ServerResponse): Promise<void> {
+    const root = this.deps.workspace.getRoot();
+    if (!root) {
+      this.respond(res, 200, { root: null });
+      return;
+    }
+    let branch: string | null = null;
+    let dirty: number | null = null;
+    try {
+      const status = await this.deps.git.for(root).status();
+      branch = status.current ?? null;
+      dirty =
+        status.modified.length +
+        status.created.length +
+        status.deleted.length +
+        status.renamed.length +
+        status.staged.length +
+        status.not_added.length;
+    } catch {
+      // Not a git repo or git unavailable — leave as null.
+    }
+    this.respond(res, 200, { root, branch, dirty });
+  }
+
+  private routeChats(res: http.ServerResponse): void {
+    if (!this.deps.chatPersistence) {
+      this.respond(res, 503, { error: 'chat persistence not initialised' });
+      return;
+    }
+    // Scope to the active workspace when a chat is open, else list everything.
+    const all = this.deps.chatPersistence.listAllChats();
+    this.respond(res, 200, { chats: all });
+  }
+
+  private routeChatById(res: http.ServerResponse, id: string): void {
+    if (!this.deps.chatPersistence) {
+      this.respond(res, 503, { error: 'chat persistence not initialised' });
+      return;
+    }
+    const decodedId = decodeURIComponent(id);
+    const session = this.deps.chatPersistence.getChat(decodedId);
+    if (!session) {
+      this.respond(res, 404, { error: 'chat not found', id: decodedId });
+      return;
+    }
+    const history = this.deps.chatPersistence.loadHistory(decodedId);
+    this.respond(res, 200, { session, messageCount: history.length });
+  }
+
+  private async routeSpend(res: http.ServerResponse): Promise<void> {
+    if (!this.deps.spend) {
+      this.respond(res, 503, { error: 'spend manager not initialised' });
+      return;
+    }
+    const status = await this.deps.spend.status();
+    this.respond(res, 200, status);
+  }
+
+  private async routeSpendSeries(res: http.ServerResponse, url: URL): Promise<void> {
+    if (!this.deps.spend) {
+      this.respond(res, 503, { error: 'spend manager not initialised' });
+      return;
+    }
+    const daysRaw = url.searchParams.get('days');
+    const days = daysRaw ? Number.parseInt(daysRaw, 10) : 14;
+    if (!Number.isFinite(days) || days <= 0) {
+      this.respond(res, 400, { error: '`days` must be a positive integer' });
+      return;
+    }
+    const series = await this.deps.spend.dailySeries(days);
+    this.respond(res, 200, { series });
+  }
+
+  private routePlugins(res: http.ServerResponse): void {
+    const host = this.deps.pluginHost?.();
+    if (!host) {
+      this.respond(res, 503, { error: 'plugin host not initialised' });
+      return;
+    }
+    this.respond(res, 200, { plugins: host.list() });
+  }
+
+  private async routeRecipes(res: http.ServerResponse): Promise<void> {
+    const store = this.deps.recipeStore?.();
+    if (!store) {
+      this.respond(res, 503, { error: 'recipe store not initialised' });
+      return;
+    }
+    const recipes = await store.list();
+    this.respond(res, 200, { recipes });
+  }
+
+  private routeToolsList(res: http.ServerResponse): void {
+    const runner = this.deps.toolRunner?.();
+    if (!runner) {
+      this.respond(res, 503, { error: 'tool runner not initialised' });
+      return;
+    }
+    this.respond(res, 200, { tools: runner.describe() });
+  }
+
+  private async routeToolInvoke(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    name: string
+  ): Promise<void> {
+    const runner = this.deps.toolRunner?.();
+    if (!runner) {
+      this.respond(res, 503, { error: 'tool runner not initialised' });
+      return;
+    }
+    if (!runner.allowed.has(name)) {
+      this.respond(res, 403, {
+        error: 'tool not exposed over HTTP',
+        name,
+        allowed: [...runner.allowed].sort(),
+      });
+      return;
+    }
+
+    let body: string;
+    try {
+      body = await readJsonBody(req, 64 * 1024);
+    } catch (err) {
+      this.respond(res, 413, {
+        error: 'Body too large or unreadable',
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
+    let payload: { input?: unknown } = {};
+    if (body.trim()) {
+      try {
+        payload = JSON.parse(body) as { input?: unknown };
+      } catch (err) {
+        this.respond(res, 400, {
+          error: 'Invalid JSON',
+          message: err instanceof Error ? err.message : String(err),
+        });
+        return;
+      }
+    }
+    const input = typeof payload.input === 'object' && payload.input !== null
+      ? (payload.input as Record<string, unknown>)
+      : {};
+
+    try {
+      const result = await runner.run(name, input);
+      this.respond(res, 200, result);
+    } catch (err) {
+      this.respond(res, 500, {
+        error: 'tool execution failed',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  private async routeRecipeRun(res: http.ServerResponse, id: string): Promise<void> {
+    const store = this.deps.recipeStore?.();
+    if (!store) {
+      this.respond(res, 503, { error: 'recipe store not initialised' });
+      return;
+    }
+    const dispatcher = this.deps.chatDispatcher();
+    if (!dispatcher) {
+      this.respond(res, 503, { error: 'chat dispatcher not ready' });
+      return;
+    }
+    const recipe = (await store.get(id)) as
+      | { name: string; steps: Array<{ instruction: string }> }
+      | null;
+    if (!recipe) {
+      this.respond(res, 404, { error: 'recipe not found', id });
+      return;
+    }
+    if (recipe.steps.length === 0) {
+      this.respond(res, 400, { error: 'recipe has no steps', id });
+      return;
+    }
+    // Dispatch the first step into the chat agent. Multi-step replay
+    // happens via the agent's apply_recipe tool — see /run-recipe in
+    // the renderer for the human-in-the-loop variant.
+    dispatcher(recipe.steps[0]!.instruction).catch((err) => {
+      logger.error('[api-server] recipe dispatcher threw:', err);
+    });
+    this.respond(res, 202, { queued: true, recipeId: id, steps: recipe.steps.length });
+  }
+
+  // ── Helpers ─────────────────────────────────────────────────────────────
+
+  private corsHeaders(): Record<string, string> {
+    // Localhost-only: allow any origin since the bind already restricts hosts.
+    return {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    };
+  }
+
+  private respond(res: http.ServerResponse, code: number, body: unknown): void {
+    res.writeHead(code, {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...this.corsHeaders(),
+    });
+    res.end(JSON.stringify(body));
+  }
+}
+
+/** Accept only Host headers that point at the local loopback. Catches
+ *  the common DNS-rebinding shape ("Host: evil.com" resolving to
+ *  127.0.0.1) while staying tolerant of explicit port suffixes. */
+function isLocalhostHost(host: string | undefined): boolean {
+  if (!host) return false;
+  // Strip port suffix so "localhost:3839" and "127.0.0.1:3839" both pass.
+  const justHost = host.split(':')[0]?.toLowerCase() ?? '';
+  return (
+    justHost === '127.0.0.1' ||
+    justHost === '::1' ||
+    justHost === 'localhost' ||
+    justHost === '[::1]'
+  );
+}
+
+/** Read a request body into a string, capping at `maxBytes` to bound
+ *  memory use on hostile or runaway callers. Rejects when the cap is
+ *  exceeded; resolves with the buffered string when the stream ends. */
+function readJsonBody(req: http.IncomingMessage, maxBytes: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    req.on('data', (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error(`body exceeds ${maxBytes} byte cap`));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
+    req.on('error', reject);
+  });
+}

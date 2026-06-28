@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#1a1a1a"/>
+  <!-- Geometric bold "V" glyph — two angled strokes meeting at a point -->
+  <path
+    d="M 220 240 L 428 784 L 512 784 L 596 784 L 804 240 L 718 240 L 512 700 L 306 240 Z"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="14"
+    stroke-linejoin="miter"
+    stroke-linecap="square"
+  />
+</svg>

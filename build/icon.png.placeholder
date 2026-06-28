@@ -1,0 +1,2 @@
+Replace with real 1024x1024 PNG before release; electron-builder needs PNG/ICNS/ICO.
+See build/ICON_README.md for generation instructions.

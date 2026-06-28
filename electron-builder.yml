@@ -1,0 +1,100 @@
+appId: com.vellum.code
+productName: Vellum Code
+copyright: Copyright (c) 2026 Vellum
+asar: true
+compression: maximum
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - out/**/*
+  - package.json
+  - '!node_modules/**/{CHANGELOG.md,README.md,readme.md,*.flow,*.mk}'
+  - '!**/{.DS_Store,.git,.idea,.vscode,*.log}'
+
+extraResources:
+  - from: resources/skills
+    to: skills
+    filter:
+      - '**/*'
+  - from: CHANGELOG.md
+    to: CHANGELOG.md
+
+asarUnpack:
+  - resources/**
+
+# Windows
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: VellumCodeSetup-${arch}-${version}.${ext}
+  icon: build/icon.ico
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: false # handled by the custom "Additional tasks" page
+  createStartMenuShortcut: true
+  shortcutName: Vellum Code
+  uninstallDisplayName: Vellum Code ${version}
+  license: build/license.txt
+  include: build/installer.nsh
+
+# macOS
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  icon: build/icon.icns
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: false # set to true with APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD env to enable
+  extendInfo:
+    NSCameraUsageDescription: Vellum Code may capture screenshots and webcam frames for AI-assisted multimodal input.
+    NSMicrophoneUsageDescription: Vellum Code records audio for voice-to-text transcription via the AI provider.
+
+dmg:
+  background: build/dmg-background.png # optional — fall back if missing
+  iconSize: 110
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+
+# Linux
+linux:
+  target:
+    - AppImage
+    - deb
+    - snap
+  category: Development
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  icon: build/icons
+  desktop:
+    Name: Vellum Code
+    Comment: AI engineering IDE
+    Categories: Development;IDE
+    StartupWMClass: Vellum Code
+
+publish:
+  - provider: github
+    owner: kxrk0
+    repo: vellum-tweaks
+    releaseType: release
