@@ -100,7 +100,7 @@ export function OnboardingWizard({ onComplete }: Props) {
           </div>
         </div>
 
-        <div className="flex flex-col flex-1 min-h-0">
+        <div className="flex flex-col flex-1 min-h-0 overflow-y-auto">
           {step === 1 && <WelcomeStep onNext={advance} />}
           {step === 2 && <ThemeStep onNext={advance} onBack={retreat} />}
           {step === 3 && <TypefaceStep onNext={advance} onBack={retreat} />}
