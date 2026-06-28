@@ -1,4 +1,4 @@
-; Vellum Code — custom NSIS installer logic.
+﻿; Vellum Code - custom NSIS installer logic.
 ;
 ; Adds a Cursor-style "Additional tasks" wizard page after the install
 ; directory page, with three opt-out tasks (all enabled by default):
@@ -8,7 +8,7 @@
 ;
 ; The actual work runs in customInstall, guarded by the page's checkbox
 ; state. State variables default to checked in customInit so silent
-; installs — and the case where the page macro is not inserted — still
+; installs - and the case where the page macro is not inserted - still
 ; apply the tasks.
 
 !include "nsDialogs.nsh"
@@ -19,6 +19,9 @@
 !endif
 !ifndef WM_WININICHANGE
   !define WM_WININICHANGE 0x001A
+!endif
+!ifndef WM_SETTEXT
+  !define WM_SETTEXT 0x000C
 !endif
 
 Var VlmTasksDialog
@@ -40,24 +43,50 @@ Var VlmStatePath
 !macroend
 
 Function vlmTasksPageCreate
+  ; Set the wizard header (title + subtitle) for this page. Done at runtime via
+  ; the MUI header controls because MUI_HEADER_TEXT isn't defined when this
+  ; include is processed.
+  GetDlgItem $0 $HWNDPARENT 1037
+  GetDlgItem $1 $HWNDPARENT 1038
+  ${If} $LANGUAGE == 1055
+    SendMessage $0 ${WM_SETTEXT} 0 "STR:Ek işlemler"
+    SendMessage $1 ${WM_SETTEXT} 0 "STR:Kurulumun ayarlayacağı diğer şeyleri seçin."
+  ${Else}
+    SendMessage $0 ${WM_SETTEXT} 0 "STR:Additional tasks"
+    SendMessage $1 ${WM_SETTEXT} 0 "STR:Choose what else the installer should set up."
+  ${EndIf}
+
   nsDialogs::Create 1018
   Pop $VlmTasksDialog
   ${If} $VlmTasksDialog == error
     Abort
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 0 100% 24u "Select the extra tasks to perform during installation, then click Next."
+  ; Localized strings (Turkish when the installer language is Turkish, 1055).
+  ${If} $LANGUAGE == 1055
+    StrCpy $R1 "Kurulum sırasında yapılacak ek işlemleri seçin, sonra İleri'ye tıklayın."
+    StrCpy $R2 "Masaüstü kısayolu oluştur"
+    StrCpy $R3 'Windows Gezgini sağ tık menüsüne "${PRODUCT_NAME} ile Aç" ekle'
+    StrCpy $R4 "PATH'e ekle (terminalde 'vellum' komutunu kullan)"
+  ${Else}
+    StrCpy $R1 "Select the extra tasks to perform during installation, then click Next."
+    StrCpy $R2 "Create a desktop shortcut"
+    StrCpy $R3 'Add "Open with ${PRODUCT_NAME}" to the Windows Explorer context menu'
+    StrCpy $R4 "Add to PATH (use the 'vellum' command in your terminal)"
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0 0 100% 24u "$R1"
   Pop $0
 
-  ${NSD_CreateCheckbox} 0 34u 100% 12u "Create a desktop shortcut"
+  ${NSD_CreateCheckbox} 0 34u 100% 12u "$R2"
   Pop $VlmCbDesktop
   ${NSD_SetState} $VlmCbDesktop $VlmStateDesktop
 
-  ${NSD_CreateCheckbox} 0 52u 100% 12u 'Add "Open with ${PRODUCT_NAME}" to the Windows Explorer context menu'
+  ${NSD_CreateCheckbox} 0 52u 100% 12u "$R3"
   Pop $VlmCbContext
   ${NSD_SetState} $VlmCbContext $VlmStateContext
 
-  ${NSD_CreateCheckbox} 0 70u 100% 12u "Add to PATH (use the 'vellum' command in your terminal)"
+  ${NSD_CreateCheckbox} 0 70u 100% 12u "$R4"
   Pop $VlmCbPath
   ${NSD_SetState} $VlmCbPath $VlmStatePath
 
