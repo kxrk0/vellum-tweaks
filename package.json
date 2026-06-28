@@ -2,6 +2,7 @@
   "name": "vellum-code",
   "version": "0.1.0",
   "description": "Agentic AI coding companion — multi-provider, standalone Electron app.",
+  "author": "Vellum",
   "license": "MIT",
   "main": "./out/main/index.js",
   "bin": {

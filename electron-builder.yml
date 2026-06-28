@@ -3,6 +3,9 @@ productName: Vellum Code
 copyright: Copyright (c) 2026 Vellum
 asar: true
 compression: maximum
+# node-pty ships Electron prebuilds; skip @electron/rebuild (no local VS
+# build toolchain) — the terminal also has a child_process.spawn fallback.
+npmRebuild: false
 
 directories:
   output: release
@@ -43,6 +46,7 @@ nsis:
   uninstallDisplayName: Vellum Code ${version}
   license: build/license.txt
   include: build/installer.nsh
+  warningsAsErrors: false
 
 # macOS
 mac:

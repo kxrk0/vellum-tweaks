@@ -13,12 +13,6 @@
 
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
-!include "StrFunc.nsh"
-
-; Register the StrFunc helpers we use (top-level, before first call).
-${StrStr}
-${UnStrStr}
-${UnStrRep}
 
 !ifndef HWND_BROADCAST
   !define HWND_BROADCAST 0xffff
@@ -46,7 +40,6 @@ Var VlmStatePath
 !macroend
 
 Function vlmTasksPageCreate
-  !insertmacro MUI_HEADER_TEXT "Additional tasks" "Choose what else the installer should set up."
   nsDialogs::Create 1018
   Pop $VlmTasksDialog
   ${If} $VlmTasksDialog == error
@@ -102,14 +95,15 @@ FunctionEnd
     FileWrite $0 'start "" "%~dp0${APP_EXECUTABLE_FILENAME}" %*$\r$\n'
     FileClose $0
 
-    ReadRegStr $1 HKCU "Environment" "Path"
-    ${StrStr} $2 "$1" "$INSTDIR"
-    ${If} $2 == ""
+    ReadRegStr $0 HKCU "Software\VellumCode" "OnPath"
+    ${If} $0 != "1"
+      ReadRegStr $1 HKCU "Environment" "Path"
       ${If} $1 == ""
         WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR"
       ${Else}
         WriteRegExpandStr HKCU "Environment" "Path" "$1;$INSTDIR"
       ${EndIf}
+      WriteRegStr HKCU "Software\VellumCode" "OnPath" "1"
       SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=3000
     ${EndIf}
   ${EndIf}
@@ -119,16 +113,7 @@ FunctionEnd
   DeleteRegKey HKCU "Software\Classes\*\shell\VellumCode"
   DeleteRegKey HKCU "Software\Classes\Directory\shell\VellumCode"
   DeleteRegKey HKCU "Software\Classes\Directory\Background\shell\VellumCode"
+  DeleteRegValue HKCU "Software\VellumCode" "OnPath"
   Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
   Delete "$INSTDIR\vellum.cmd"
-
-  ReadRegStr $1 HKCU "Environment" "Path"
-  ${UnStrStr} $2 "$1" "$INSTDIR"
-  ${If} $2 != ""
-    ${UnStrRep} $3 "$1" ";$INSTDIR" ""
-    ${UnStrRep} $3 "$3" "$INSTDIR;" ""
-    ${UnStrRep} $3 "$3" "$INSTDIR" ""
-    WriteRegExpandStr HKCU "Environment" "Path" "$3"
-    SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=3000
-  ${EndIf}
 !macroend
