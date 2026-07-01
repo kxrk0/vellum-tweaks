@@ -2681,7 +2681,7 @@ const pluginsCommand: SlashCommand = {
 const serveCommand: SlashCommand = {
   id: 'serve',
   label: '/serve',
-  description: 'Start / stop the local HTTP API server (read-only, 127.0.0.1)',
+  description: 'Start / stop the local HTTP API server (token-gated, 127.0.0.1)',
   args: [{ name: 'port|stop|status', description: 'Port (e.g. 3839), "stop", or "status"' }],
   visible: true,
   aliases: ['api-server'],
@@ -2695,6 +2695,7 @@ const serveCommand: SlashCommand = {
           `- running: ${status.running}`,
           `- port: ${status.port ?? '(stopped)'}`,
           `- started: ${status.startedAt ? new Date(status.startedAt).toISOString() : '(never)'}`,
+          `- token: ${status.token ?? '(none)'}`,
         ];
         clearDraft();
         window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
@@ -2726,6 +2727,16 @@ const serveCommand: SlashCommand = {
 
       status = await window.api.apiServer.start(port);
       clearDraft();
+      if (status.token) {
+        window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
+          detail: {
+            text:
+              `API server on http://127.0.0.1:${status.port}\n` +
+              `Every request needs a bearer token (also in userData/api-server-token):\n\n` +
+              `  curl -H "Authorization: Bearer ${status.token}" http://127.0.0.1:${status.port}/v1/workspace`,
+          },
+        }));
+      }
       toast('success', `API server listening on http://127.0.0.1:${status.port}`);
     } catch (err) {
       toast('error', err instanceof Error ? err.message : String(err));

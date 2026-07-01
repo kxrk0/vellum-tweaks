@@ -5,15 +5,23 @@ import { ApiServer, isLocalhostHost, isLocalhostOrigin } from './server';
 
 // Electron's `app` is unavailable in vitest's node env — stub the version call.
 vi.mock('electron', () => ({
-  app: { getVersion: () => 'test-1.0.0' },
+  app: {
+    getVersion: () => 'test-1.0.0',
+    getPath: () => process.env.TEMP ?? process.env.TMPDIR ?? '/tmp',
+  },
 }));
 
 const PORT = 38_400 + Math.floor(Math.random() * 100);
 let dispatcherCalls: string[] = [];
+let authToken = '';
+
+function authHeaders(): Record<string, string> {
+  return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+}
 
 function fetchJson(path: string): Promise<{ status: number; body: any }> {
   return new Promise((resolve, reject) => {
-    http.get({ host: '127.0.0.1', port: PORT, path }, (res) => {
+    http.get({ host: '127.0.0.1', port: PORT, path, headers: authHeaders() }, (res) => {
       const chunks: Buffer[] = [];
       res.on('data', (c) => chunks.push(Buffer.from(c)));
       res.on('end', () => {
@@ -37,7 +45,7 @@ function postJson(path: string, body: unknown): Promise<{ status: number; body: 
         port: PORT,
         path,
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), ...authHeaders() },
       },
       (res) => {
         const chunks: Buffer[] = [];
@@ -92,11 +100,29 @@ describe('ApiServer', () => {
         },
       }),
     });
-    await server.start(PORT);
+    const st = await server.start(PORT);
+    authToken = st.token ?? '';
   });
 
   afterAll(async () => {
     await server.stop();
+  });
+
+  it('rejects requests without a valid bearer token (401)', async () => {
+    const saved = authToken;
+    authToken = '';
+    try {
+      const noToken = await fetchJson('/v1/workspace');
+      expect(noToken.status).toBe(401);
+      authToken = 'wrong-token';
+      const badToken = await fetchJson('/v1/workspace');
+      expect(badToken.status).toBe(401);
+      // Health check stays open.
+      const health = await fetchJson('/v1/status');
+      expect(health.status).toBe(200);
+    } finally {
+      authToken = saved;
+    }
   });
 
   it('GET /v1/status returns ok + version', async () => {
