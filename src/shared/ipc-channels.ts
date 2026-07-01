@@ -976,6 +976,14 @@ export const IPC = {
     Output: 'exthost:output',
   },
 
+  /** System clipboard via Electron's native module (no focus/permission quirks). */
+  Clipboard: {
+    /** invoke(text: string): void */
+    WriteText: 'clipboard:write-text',
+    /** invoke(): string */
+    ReadText: 'clipboard:read-text',
+  },
+
   /**
    * Hub-mode projects — CRUD for the Project store persisted to
    * userData/projects.json. list/create/rename/delete are renderer-invoke;

@@ -506,7 +506,11 @@ export class TerminalManager {
         cols: session.meta.cols,
         rows: session.meta.rows,
         cwd: session.meta.cwd,
-        env
+        // Export COLUMNS/LINES so tools that read the env for width (many Node
+        // CLIs, incl. full-screen TUIs) match the pty size instead of guessing.
+        // On Windows/ConPTY the child's own size query can disagree with the
+        // real winsize; the env override keeps them aligned.
+        env: { ...env, COLUMNS: String(session.meta.cols), LINES: String(session.meta.rows) }
       });
     } catch (err) {
       logger.warn(

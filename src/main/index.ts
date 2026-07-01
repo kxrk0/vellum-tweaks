@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, ipcMain, session, dialog } from 'electron';
+import { app, BrowserWindow, shell, ipcMain, session, dialog, clipboard } from 'electron';
 import { isWorkspaceTrusted, setWorkspaceTrusted } from './core/workspace-trust';
 import path from 'node:path';
 import chokidar from 'chokidar';
@@ -863,6 +863,11 @@ if (!gotLock) {
       workspace.getRoot() ? [{ path: workspace.getRoot()!, name: path.basename(workspace.getRoot()!) }] : []
     );
     extHostManager.start(vsixLoader.list());
+
+    // System clipboard bridge — Electron's native module works regardless of
+    // document focus / Permissions API state (unlike navigator.clipboard).
+    ipcMain.handle(IPC.Clipboard.WriteText, (_e, text: string) => clipboard.writeText(String(text ?? '')));
+    ipcMain.handle(IPC.Clipboard.ReadText, () => clipboard.readText());
 
     const feedPresenceGit = (root: string | null): void => {
       if (!root) { discordPresence.update({ gitRemoteUrl: null }); return; }

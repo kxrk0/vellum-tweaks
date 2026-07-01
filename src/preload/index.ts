@@ -203,6 +203,11 @@ export const api = {
       ipcRenderer.invoke(IPC.Fs.SaveFileDialog, defaultName, content)
   },
 
+  clipboard: {
+    writeText: (text: string): Promise<void> => ipcRenderer.invoke(IPC.Clipboard.WriteText, text),
+    readText: (): Promise<string> => ipcRenderer.invoke(IPC.Clipboard.ReadText),
+  },
+
   secrets: {
     getKey: (provider: ProviderId): Promise<string | null> =>
       ipcRenderer.invoke(IPC.Secrets.GetKey, provider),

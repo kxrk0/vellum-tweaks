@@ -6,6 +6,7 @@ import { Eraser, ChevronDown, ChevronUp, RotateCw, SquareTerminal } from 'lucide
 import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
 import { cn } from '@/lib/cn';
+import { toast } from '@/lib/toast';
 
 /**
  * TerminalPanel — bottom-docked, toggleable xterm.js terminal wired to the
@@ -134,6 +135,35 @@ export function TerminalPanel() {
       if (sessionIdRef.current) void window.api.terminal.write(sessionIdRef.current, data);
     });
 
+    // Select-to-copy + right-click paste (classic terminal ergonomics).
+    const host = hostRef.current;
+    const copySelection = (): boolean => {
+      const sel = term.getSelection();
+      if (sel.length === 0) return false;
+      void window.api.clipboard.writeText(sel).then(() => toast.info('Copied to clipboard'));
+      return true;
+    };
+    const onMouseUp = (): void => {
+      if (term.hasSelection()) copySelection();
+    };
+    const onContextMenu = (e: MouseEvent): void => {
+      e.preventDefault();
+      // A selection under the cursor → copy it; otherwise paste the clipboard.
+      if (copySelection()) return;
+      void window.api.clipboard
+        .readText()
+        .then((text) => {
+          if (text && sessionIdRef.current) {
+            void window.api.terminal.write(sessionIdRef.current, text);
+          }
+        })
+        .catch(() => {
+          /* clipboard unavailable — no-op */
+        });
+    };
+    host?.addEventListener('mouseup', onMouseUp);
+    host?.addEventListener('contextmenu', onContextMenu);
+
     void window.api.terminal
       .create({ cwd: workspaceRoot ?? undefined, cols: term.cols, rows: term.rows })
       .then((meta) => {
@@ -167,6 +197,8 @@ export function TerminalPanel() {
       offOutput();
       offExit();
       dataSub.dispose();
+      host?.removeEventListener('mouseup', onMouseUp);
+      host?.removeEventListener('contextmenu', onContextMenu);
       if (sessionIdRef.current) void window.api.terminal.dispose(sessionIdRef.current);
       sessionIdRef.current = null;
       term.dispose();

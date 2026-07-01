@@ -618,6 +618,11 @@ interface VellumCodeApi {
     getThemes(): Promise<PreparedTheme[]>;
     onChanged(cb: (extensions: InstalledExtension[]) => void): () => void;
   };
+  /** System clipboard via Electron's native module. */
+  clipboard: {
+    writeText(text: string): Promise<void>;
+    readText(): Promise<string>;
+  };
   /** Extension host — code-running extensions (Discord Rich Presence, etc.). */
   extHost: {
     getState(): Promise<ExtHostState>;
