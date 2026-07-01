@@ -139,6 +139,14 @@ export function TerminalPanel() {
           refit();
           term.focus();
         });
+        // The Geist Mono webfont may still be loading when the first fit runs,
+        // so xterm measures the cell with a fallback metric and picks the wrong
+        // column count — a full-screen TUI (Claude Code, vim…) then overflows the
+        // panel once the real, differently-sized font swaps in. Re-fit once
+        // fonts settle so the pty's cols match what's actually on screen.
+        if (document.fonts?.ready) {
+          void document.fonts.ready.then(() => { if (!disposed) refit(); });
+        }
       })
       .catch(() => {
         if (disposed) return;
