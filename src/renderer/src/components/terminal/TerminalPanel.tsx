@@ -111,6 +111,14 @@ export function TerminalPanel() {
     termRef.current = term;
     fitRef.current = fit;
 
+    // Fit once BEFORE spawning the pty so the shell is born at the real terminal
+    // width. A full-screen TUI (Claude Code, vim) reads its column count at
+    // launch; spawning at the 80-col default and resizing afterwards races that
+    // read, leaving the TUI convinced it has more columns than are visible — its
+    // output then overflows the panel and clips on the right. cols is stable from
+    // the first fit even while the panel is still animating open.
+    try { fit.fit(); } catch { /* host not laid out yet */ }
+
     const offOutput = window.api.terminal.onOutput((chunk) => {
       if (chunk.id === sessionIdRef.current) term.write(chunk.data);
     });
@@ -127,7 +135,7 @@ export function TerminalPanel() {
     });
 
     void window.api.terminal
-      .create({ cwd: workspaceRoot ?? undefined })
+      .create({ cwd: workspaceRoot ?? undefined, cols: term.cols, rows: term.rows })
       .then((meta) => {
         if (disposed) {
           void window.api.terminal.dispose(meta.id);
