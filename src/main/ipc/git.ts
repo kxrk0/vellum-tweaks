@@ -62,7 +62,7 @@ export function registerGitHandlers(
       if (!name) throw new Error('Branch name is required.');
       // Reject obviously bad names — git would reject most of these too but
       // we surface a friendly message instead of a raw git error.
-      if (/[\s~^:?*\[\\]/.test(name)) {
+      if (/[\s~^:?*[\\]/.test(name)) {
         throw new Error(`Invalid branch name "${name}": no spaces or special chars (~^:?*[\\).`);
       }
       const git = gitService.for(root);

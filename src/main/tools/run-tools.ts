@@ -123,23 +123,14 @@ export const runEslintTool: Tool = {
       };
     }
 
-    // ESLint --format json may emit non-JSON prefix lines (e.g. deprecation warnings).
-    // Find the first '[' to locate the JSON array.
-    const jsonStart = output.indexOf('[');
-    if (jsonStart === -1) {
+    // ESLint --format json can be preceded by prefix lines that themselves
+    // contain '[' (e.g. a deprecation warning `(node:1) [DEP0040] …`). Scan for
+    // the real JSON array instead of grabbing the first '['.
+    const parsed = extractEslintJson(output);
+    if (!parsed) {
       return {
-        content: output.trim() ? `eslint output (no JSON found):\n\n${output.trim()}` : 'No lint output.',
+        content: output.trim() ? `eslint output (no JSON found):\n\n${output.slice(0, 2000)}` : 'No lint output.',
         isError: false
-      };
-    }
-
-    let parsed: EslintFileResult[];
-    try {
-      parsed = JSON.parse(output.slice(jsonStart)) as EslintFileResult[];
-    } catch {
-      return {
-        content: `eslint JSON parse failed. Raw output:\n\n${output.slice(0, 2000)}`,
-        isError: true
       };
     }
 
@@ -172,4 +163,25 @@ interface EslintMessage {
 interface EslintFileResult {
   filePath: string;
   messages: EslintMessage[];
+}
+
+/**
+ * Extract ESLint's `--format json` array from raw terminal output. ESLint, npx,
+ * and node can emit prefix text whose own '[' (e.g. a deprecation warning
+ * `(node:1) [DEP0040] …`) is NOT the JSON — the old `indexOf('[')` grabbed it
+ * and JSON.parse failed, so a perfectly clean lint run reported "JSON parse
+ * failed". Scan each '[' and return the first that parses into an array; the
+ * real JSON is followed only by whitespace, so slicing from its '[' parses,
+ * while a prefix '[' leaves trailing garbage that throws.
+ */
+export function extractEslintJson(output: string): EslintFileResult[] | null {
+  for (let i = output.indexOf('['); i !== -1; i = output.indexOf('[', i + 1)) {
+    try {
+      const parsed: unknown = JSON.parse(output.slice(i));
+      if (Array.isArray(parsed)) return parsed as EslintFileResult[];
+    } catch {
+      // This '[' isn't the JSON start — try the next one.
+    }
+  }
+  return null;
 }

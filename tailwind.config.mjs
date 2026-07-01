@@ -18,6 +18,18 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      // App-wide softer corners — every rounded-* utility steps up so the
+      // whole UI reads modern/round, matching the composer. `full` stays for
+      // pills/circles.
+      borderRadius: {
+        sm: '0.3125rem',  // 5px
+        DEFAULT: '0.5rem',// 8px
+        md: '0.625rem',   // 10px
+        lg: '0.875rem',   // 14px
+        xl: '1.125rem',   // 18px
+        '2xl': '1.5rem',  // 24px
+        '3xl': '2rem',    // 32px
+      },
       fontFamily: {
         sans: ['"Geist Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         display: ['"Geist Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],

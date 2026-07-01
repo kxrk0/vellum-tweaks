@@ -120,7 +120,7 @@ export function MarketplaceBrowser() {
   const filtered = useMemo(() => {
     if (!registry) return [];
     const q = query.trim().toLowerCase();
-    let list = [...registry.listings];
+    const list = [...registry.listings];
     // Featured first, then by install count desc, then name.
     list.sort((a, b) => {
       if (a.featured !== b.featured) return a.featured ? -1 : 1;

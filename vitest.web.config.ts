@@ -5,6 +5,9 @@ import path from 'node:path';
 // unions exclude arrays, so renderer would be excluded by the base config's
 // `src/renderer/**`. Define the jsdom test surface explicitly here.
 export default defineConfig({
+  // Match the app's automatic JSX runtime so .tsx component tests don't need a
+  // `import React` shim (the renderer build uses @vitejs/plugin-react).
+  esbuild: { jsx: 'automatic', jsxImportSource: 'react' },
   test: {
     environment: 'jsdom',
     // test-setup.ts uses bare `beforeEach` (no import) — needs globals on.
@@ -18,6 +21,7 @@ export default defineConfig({
       '@shared': path.resolve(__dirname, 'src/shared'),
       '@main': path.resolve(__dirname, 'src/main'),
       '@renderer': path.resolve(__dirname, 'src/renderer/src'),
+      '@': path.resolve(__dirname, 'src/renderer/src'),
     },
   },
 });

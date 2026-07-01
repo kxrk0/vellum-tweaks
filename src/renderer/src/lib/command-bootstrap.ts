@@ -11,9 +11,6 @@
 import { commandRegistry, type Command } from './commands';
 import { host } from './host';
 import { useChat } from '../stores/chat';
-import { useLayout } from '../stores/layout';
-import { useEditor } from '../stores/editor';
-import { useEditorSettings } from '../stores/editor-settings';
 
 export interface BootstrapDeps {
   /** Callback to open the settings modal — lives in App's local state. */
@@ -40,7 +37,7 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
   reg({
     id: 'file.openFolder',
     label: 'Open Folder…',
-    description: 'Open a workspace folder in the editor',
+    description: 'Open a workspace folder',
     group: 'File',
     keybinding: { modifiers: ['cmd'], key: 'o' },
     visible: true,
@@ -62,42 +59,6 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
   });
 
   // ── View ──────────────────────────────────────────────────────────────────
-
-  reg({
-    id: 'view.toggleFileTree',
-    label: 'Toggle File Tree',
-    description: 'Show or hide the left-side file explorer',
-    group: 'View',
-    keybinding: { modifiers: ['cmd'], key: 'b' },
-    visible: true,
-    run() {
-      useLayout.getState().toggleFileTree();
-    },
-  });
-
-  reg({
-    id: 'view.toggleTerminal',
-    label: 'Toggle Terminal',
-    description: 'Show or hide the integrated terminal pane',
-    group: 'View',
-    keybinding: { modifiers: ['cmd'], key: '`' },
-    visible: true,
-    run() {
-      useLayout.getState().toggleTerminal();
-    },
-  });
-
-  reg({
-    id: 'view.toggleChat',
-    label: 'Toggle Chat',
-    description: 'Show or hide the AI chat sidebar',
-    group: 'View',
-    keybinding: { modifiers: ['cmd'], key: 'l' },
-    visible: true,
-    run() {
-      useLayout.getState().toggleChat();
-    },
-  });
 
   reg({
     id: 'view.openSettings',
@@ -167,105 +128,6 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
     visible: true,
     run() {
       deps.openConversationGraph?.();
-    },
-  });
-
-  // ── Editor ────────────────────────────────────────────────────────────────
-
-  reg({
-    id: 'editor.closeTab',
-    label: 'Close Tab',
-    description: 'Close the active tab in the focused editor pane',
-    group: 'Editor',
-    keybinding: { modifiers: ['cmd'], key: 'w' },
-    visible: true,
-    run() {
-      const s = useEditor.getState();
-      const pane = s.panes.find((p) => p.id === s.activePaneId) ?? s.panes[0];
-      if (pane?.activeTabId) s.closeTab(pane.activeTabId);
-    },
-  });
-
-  reg({
-    id: 'editor.reopenClosedTab',
-    label: 'Reopen Closed Tab',
-    description: 'Reopen the last closed tab (Cmd+Shift+T)',
-    group: 'Editor',
-    keybinding: { modifiers: ['cmd', 'shift'], key: 't' },
-    visible: true,
-    run() {
-      const s = useEditor.getState();
-      const entry = s.popClosedTab();
-      if (entry) s.openTab(entry);
-    },
-  });
-
-  reg({
-    id: 'editor.splitRight',
-    label: 'Split Editor Right',
-    description: 'Open a new editor pane to the right of the current one',
-    group: 'Editor',
-    keybinding: { modifiers: ['cmd'], key: '\\' },
-    visible: true,
-    run() {
-      useEditor.getState().splitPane('right');
-    },
-  });
-
-  // Tab 1–9: switch to Nth tab in the active pane
-  for (let n = 1; n <= 9; n++) {
-    const nth = n;
-    reg({
-      id: `editor.tab${nth}`,
-      label: `Go to Tab ${nth}`,
-      description: `Switch to tab ${nth} in the active editor pane`,
-      group: 'Editor',
-      visible: false,
-      run() {
-        const s = useEditor.getState();
-        const pane = s.panes.find((p) => p.id === s.activePaneId) ?? s.panes[0];
-        if (!pane) return;
-        const tab = pane.tabs[nth - 1];
-        if (tab) s.setActiveTab(tab.id);
-      },
-    });
-  }
-
-  // ── Editor ────────────────────────────────────────────────────────────────
-
-  reg({
-    id: 'editor.toggleStickyScroll',
-    label: 'Toggle Sticky Scroll',
-    description: 'Show or hide sticky scroll headers in the editor',
-    group: 'Editor',
-    visible: true,
-    run() {
-      const s = useEditorSettings.getState();
-      s.setStickyScroll(!s.stickyScroll);
-    },
-  });
-
-  reg({
-    id: 'editor.toggleInlineBlame',
-    label: 'Toggle Inline Git Blame',
-    description: 'Show or hide the inline git blame annotation on the active line',
-    group: 'Editor',
-    visible: true,
-    run() {
-      const s = useEditorSettings.getState();
-      s.setInlineBlame(!s.inlineBlame);
-    },
-  });
-
-  reg({
-    id: 'editor.toggleMinimap',
-    label: 'Toggle Minimap',
-    description: 'Show or hide the code minimap in the editor',
-    group: 'Editor',
-    visible: true,
-    run() {
-      const s = useEditorSettings.getState();
-      s.setMinimap(!s.minimap);
     },
   });
 

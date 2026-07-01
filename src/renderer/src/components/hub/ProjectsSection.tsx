@@ -28,6 +28,37 @@ export async function openSession(
   if (!api) return;
   // Light-up the sidebar row immediately.
   setActive(chatId);
+
+  // Rebind the workspace to the session's project BEFORE switching. ChatSessions
+  // .Switch rebuilds the agent eagerly against the CURRENT workspace root, so
+  // opening a chat from the flat Chats list or a different project would leave
+  // the agent editing the previously-bound tree. We can't reverse the stored
+  // workspaceId hash to a path in main, but the renderer has the projects list.
+  //   • known project   → bind to its root
+  //   • project-less ('') → detach to no project
+  //   • unknown project  → leave the workspace untouched (can't resolve a path;
+  //                         detaching would lose context just as wrongly)
+  try {
+    const sess = useChatSessions.getState().sessions.find((s) => s.id === chatId);
+    const wid = sess?.workspaceId ?? '';
+    const currentRoot = useChat.getState().workspaceRoot;
+    const setWorkspaceRoot = useChat.getState().setWorkspaceRoot;
+    if (wid) {
+      const project = useProjects.getState().projects.find((p) => p.workspaceId === wid);
+      const target = project?.workspaceRoot ?? null;
+      if (target && target !== currentRoot) {
+        const root = await window.api?.workspace?.openAtPath(target);
+        if (root) setWorkspaceRoot(root);
+      }
+    } else if (currentRoot !== null) {
+      await window.api?.workspace?.closeRoot();
+      setWorkspaceRoot(null);
+    }
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error('[hub] workspace rebind failed for', chatId, err);
+  }
+
   // Pull the transcript first — it's a single SQLite read, ~5ms — and
   // paint the conversation. Switch (which rebuilds the agent + resolves
   // a fast-model + restores provider/model/mode) can take 200ms+ when an
@@ -69,6 +100,8 @@ function ProjectRow({ project, isActive, onSelect }: {
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
   const loadTurns = useChat((s) => s.loadTurns);
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
   const renameProject = useProjects((s) => s.renameProject);
   const deleteProject = useProjects((s) => s.deleteProject);
 
@@ -89,10 +122,23 @@ function ProjectRow({ project, isActive, onSelect }: {
   const visible = showAll ? sessions : sessions.slice(0, RECENT_LIMIT);
   const hasMore = sessions.length > RECENT_LIMIT && !showAll;
 
+  // Rebind the agent's workspace to this project before entering it. Selecting
+  // a project/chat used to be cosmetic (only setActiveProjectId), so with more
+  // than one project the agent kept reading/editing the PREVIOUS project's tree
+  // and the bound-folder pill lied. openAtPath runs the full root hot-reload;
+  // guarded so switching chats within the same project doesn't re-trigger it.
+  const bindProjectRoot = useCallback(async () => {
+    const target = project.workspaceRoot;
+    if (!target || target === workspaceRoot) return;
+    const root = await window.api?.workspace?.openAtPath(target);
+    if (root) setWorkspaceRoot(root);
+  }, [project.workspaceRoot, workspaceRoot, setWorkspaceRoot]);
+
   const handleSelectProject = useCallback(() => {
+    void bindProjectRoot();
     onSelect(project.id);
     setExpanded(true);
-  }, [project.id, onSelect]);
+  }, [project.id, onSelect, bindProjectRoot]);
 
   const handleToggleExpand = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
@@ -100,8 +146,11 @@ function ProjectRow({ project, isActive, onSelect }: {
   }, []);
 
   const handleSelectChat = useCallback((chatId: string) => {
-    void openSession(chatId, loadTurns, setActiveChatId);
-  }, [loadTurns, setActiveChatId]);
+    void (async () => {
+      await bindProjectRoot();
+      await openSession(chatId, loadTurns, setActiveChatId);
+    })();
+  }, [bindProjectRoot, loadTurns, setActiveChatId]);
 
   const wsRoot = project.workspaceRoot;
   const localPin = usePinnedProjects((s) => s.pinned.has(project.id));
@@ -202,6 +251,7 @@ export function ProjectsSection({ onNewProject }: Props) {
   const activeProjectId = useProjects((s) => s.activeProjectId);
   const setActiveProjectId = useProjects((s) => s.setActiveProjectId);
   const localPinned = usePinnedProjects((s) => s.pinned);
+  const [collapsed, setCollapsed] = useState(false);
 
   // Pinned projects float to the top, preserving the main-process ordering
   // among the rest. project.pinned (currently no IPC to flip) unions with
@@ -220,7 +270,19 @@ export function ProjectsSection({ onNewProject }: Props) {
   return (
     <section className="vlm-hub-section">
       <div className="vlm-hub-section-header">
-        <span className="vlm-hub-section-label">Projects</span>
+        <button
+          type="button"
+          className="vlm-hub-section-toggle vlm-hub-section-toggle--inline"
+          onClick={() => setCollapsed((c) => !c)}
+          aria-expanded={!collapsed}
+        >
+          <ChevronDown
+            className={`vlm-hub-section-caret h-3 w-3 ${collapsed ? '-rotate-90' : ''}`}
+            strokeWidth={2}
+          />
+          <span className="vlm-hub-section-label">Projects</span>
+          {ordered.length > 0 && <span className="vlm-hub-section-count">{ordered.length}</span>}
+        </button>
         <button
           type="button"
           className="vlm-hub-section-action"
@@ -231,24 +293,26 @@ export function ProjectsSection({ onNewProject }: Props) {
           <Plus className="h-3 w-3" />
         </button>
       </div>
-      {ordered.length === 0 ? (
-        <p className="vlm-hub-empty-hint">
-          No projects yet.{' '}
-          <button type="button" className="vlm-hub-inline-btn" onClick={onNewProject}>
-            Create one
-          </button>
-        </p>
-      ) : (
-        <ul className="vlm-hub-project-list" role="list">
-          {ordered.map((project) => (
-            <ProjectRow
-              key={project.id}
-              project={project}
-              isActive={project.id === activeProjectId}
-              onSelect={setActiveProjectId}
-            />
-          ))}
-        </ul>
+      {!collapsed && (
+        ordered.length === 0 ? (
+          <p className="vlm-hub-empty-hint">
+            No projects yet.{' '}
+            <button type="button" className="vlm-hub-inline-btn" onClick={onNewProject}>
+              Create one
+            </button>
+          </p>
+        ) : (
+          <ul className="vlm-hub-project-list" role="list">
+            {ordered.map((project) => (
+              <ProjectRow
+                key={project.id}
+                project={project}
+                isActive={project.id === activeProjectId}
+                onSelect={setActiveProjectId}
+              />
+            ))}
+          </ul>
+        )
       )}
     </section>
   );

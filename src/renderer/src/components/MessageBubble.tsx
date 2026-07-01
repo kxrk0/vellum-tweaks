@@ -25,6 +25,8 @@ import { cn } from '@/lib/cn';
 import type { AssistantTurn, UserTurn } from '@/stores/chat';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
+import { usePlan } from '@/stores/plan';
+import { usePermissions } from '@/stores/permissions';
 import { openSession } from './hub/ProjectsSection';
 import { useSnapshots } from '@/stores/snapshots';
 import { ToolCallCard } from './ToolCallCard';
@@ -35,8 +37,9 @@ import { useStarred } from '@/stores/starred';
 import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
 import { host } from '@/lib/host';
 import { toast } from '@/lib/toast';
-
-const PLAN_READY_MARKER = '[PLAN_READY]';
+import { approvedPlanPrompt } from '@/lib/plan-prompt';
+import { computePlanView } from '@/lib/plan-turn';
+import { parsePlan, type ParsedPlan } from '@/lib/parse-plan';
 
 /**
  * Stable remark plugins array — hoisted to module scope so it never
@@ -318,7 +321,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
 
   return (
     <div className="vlm-user-message-wrapper flex justify-end">
-      <div className="vlm-surface-card vlm-user-message-bubble max-w-[85%] px-2.5 py-1.5 text-[12.5px] leading-[1.55] text-text-primary">
+      <div className="vlm-surface-card vlm-user-message-bubble max-w-[85%] px-3.5 py-2.5 text-[12.5px] leading-[1.55] text-text-primary">
         {/* Hover action row */}
         <div className="vlm-user-message-actions" aria-hidden="true">
           <button
@@ -525,16 +528,19 @@ function AssistantMessageInner({
     ? () => { host.send({ type: 'send-message', text: lastUserText }); }
     : undefined;
 
-  // Plan mode: detect [PLAN_READY] marker in completed (non-streaming) text.
-  const planReady =
-    !turn.streaming &&
-    !!turn.text &&
-    turn.text.includes(PLAN_READY_MARKER);
-
-  // Strip the marker from the visible text.
-  const visibleText = planReady
-    ? turn.text?.replace(PLAN_READY_MARKER, '').trimEnd() ?? ''
-    : (turn.text ?? '');
+  // Plan mode: a turn is a "plan turn" either when the completed text carries the
+  // [PLAN_READY] marker, OR while it is still streaming in read-only plan mode
+  // (so the structured card renders LIVE as the plan is written, instead of the
+  // raw markdown streaming first and the card duplicating it afterwards).
+  const permissionMode = usePermissions((s) => s.mode);
+  // A plan is produced ONE way only: in plan mode (entered via /plan). The
+  // approval card therefore renders ONLY when permission mode is 'plan'; a
+  // stray [PLAN_READY] in normal mode is not a plan and the marker is stripped.
+  const { isPlanTurn, planText, visibleText } = computePlanView(
+    turn.text ?? '',
+    permissionMode === 'plan',
+    turn.streaming
+  );
 
   // Subagents spawned by `new_task` calls in this turn — rendered as
   // collapsible rows right under the tool calls (the floating dock is gone).
@@ -604,12 +610,37 @@ function AssistantMessageInner({
           endedAt={turn.thinkingEndedAt}
         />
       )}
-      {visibleText && <AssistantText text={visibleText} streaming={turn.streaming} />}
-      <ToolCallSummary toolCallIds={turn.toolCallIds}>
-        {turn.toolCallIds.map((id) => (
-          <ToolCallCard key={id} toolId={id} />
-        ))}
-      </ToolCallSummary>
+      {/* Ordered body — text runs and grouped tool activity in the exact order
+          the model produced them, so the Explore block sits IN the flow (after
+          a plan preamble, before the answer) instead of hoisted above or below
+          all text. Consecutive tools coalesce into one Explore group. */}
+      {turn.body.map((block, i) => {
+        if (block.kind === 'tools') {
+          return (
+            <ToolCallSummary
+              key={`b${i}`}
+              toolCallIds={block.ids}
+              streaming={turn.streaming && i === turn.body.length - 1}
+            >
+              {block.ids.map((id) => (
+                <ToolCallCard key={id} toolId={id} />
+              ))}
+            </ToolCallSummary>
+          );
+        }
+        // In a plan turn the plan text is rendered by the live PlanReviewCard
+        // below — suppress the raw markdown so the plan isn't shown twice.
+        if (isPlanTurn) return null;
+        const shown = block.text;
+        if (!shown) return null;
+        return (
+          <AssistantText
+            key={`b${i}`}
+            text={shown}
+            streaming={turn.streaming && i === turn.body.length - 1}
+          />
+        );
+      })}
       {turnSubagents.length > 0 && (
         <div className="flex flex-col gap-1">
           {turnSubagents.map((sa) => (
@@ -625,7 +656,7 @@ function AssistantMessageInner({
         !turn.error &&
         !turn.aborted &&
         turn.streaming && <ThinkingDots />}
-      {planReady && <PlanEditor initialPlan={visibleText} />}
+      {isPlanTurn && <PlanEditor text={planText} streaming={turn.streaming} />}
     </div>
   );
 }
@@ -645,155 +676,32 @@ export const AssistantMessage = memo(
 );
 
 /* ============================================================
-   Plan parser — line-walk strategy
-   ============================================================ */
-
-interface PlanStep {
-  number: number;
-  title: string;
-  body: string;
-  actionCount: number;
-}
-
-interface ParsedPlan {
-  steps: PlanStep[];
-  files: DetectedFile[];
-  /** Raw markdown for the whole plan (minus the marker). */
-  raw: string;
-}
-
-interface DetectedFile {
-  path: string;
-  status: 'touched' | 'created' | 'deleted';
-}
-
-/**
- * Line-walk parser. Supports:
- *   ## Step N [— title]  /  ### Step N [— title]
- *   numbered-prefix headings e.g. "## 1. Title"
- * Falls back to single section when none are found.
- */
-function parsePlan(text: string): ParsedPlan {
-  const lines = text.split('\n');
-  const steps: PlanStep[] = [];
-  const fileSet = new Map<string, DetectedFile['status']>();
-
-  // Heading patterns:  ## Step 1 / ## 1. Title / ### Step 1 — Title
-  const stepHeadingRe = /^#{1,4}\s+(?:Step\s+)?(\d+)[\s.:\-–—]*(.*)/i;
-
-  let currentStep: { number: number; title: string; bodyLines: string[] } | null = null;
-
-  const finaliseStep = (): void => {
-    if (!currentStep) return;
-    const body = currentStep.bodyLines.join('\n').trim();
-    // Count action items: lines starting with - / * / + or numbered lists
-    const actionCount = currentStep.bodyLines.filter((l) =>
-      /^\s*[-*+]\s+/.test(l) || /^\s*\d+\.\s+/.test(l)
-    ).length;
-    steps.push({
-      number: currentStep.number,
-      title: currentStep.title || `Step ${currentStep.number}`,
-      body,
-      actionCount
-    });
-    currentStep = null;
-  };
-
-  for (const line of lines) {
-    const hm = stepHeadingRe.exec(line);
-    if (hm) {
-      finaliseStep();
-      currentStep = {
-        number: parseInt(hm[1]!, 10),
-        title: (hm[2] ?? '').trim(),
-        bodyLines: []
-      };
-      continue;
-    }
-    if (currentStep) {
-      currentStep.bodyLines.push(line);
-    }
-    // File path detection — two patterns:
-    //   1. backtick-wrapped relative paths with an extension
-    //   2. bare lines that look like a path (contain / or \ and end with .ext)
-    // Both patterns are permissive and de-duplicate via the Map.
-    const backtickRe = /`([^`]*\/[^`]+\.[a-zA-Z0-9]{1,10})`/g;
-    let bm: RegExpExecArray | null;
-    while ((bm = backtickRe.exec(line)) !== null) {
-      const p = bm[1]!.trim();
-      if (p && !fileSet.has(p)) {
-        fileSet.set(p, inferStatus(line));
-      }
-    }
-    // Bare path line: optional leading whitespace, a path-like token, nothing else significant
-    const barePathRe = /^[\s*\-]*([./\\]?[\w./\\-]+\.[a-zA-Z0-9]{1,10})\s*$/;
-    const pm = barePathRe.exec(line);
-    if (pm) {
-      const p = pm[1]!.trim();
-      if (p.includes('/') || p.includes('\\')) {
-        if (!fileSet.has(p)) fileSet.set(p, inferStatus(line));
-      }
-    }
-  }
-  finaliseStep();
-
-  const files: DetectedFile[] = [...fileSet.entries()].map(([path, status]) => ({ path, status }));
-
-  // If no steps found, produce a single synthetic step with the full body.
-  if (steps.length === 0) {
-    steps.push({
-      number: 1,
-      title: 'Plan',
-      body: text.trim(),
-      actionCount: text.split('\n').filter((l) => /^\s*[-*+]\s+/.test(l) || /^\s*\d+\.\s+/.test(l)).length
-    });
-  }
-
-  return { steps, files, raw: text };
-}
-
-function inferStatus(line: string): DetectedFile['status'] {
-  const lower = line.toLowerCase();
-  if (/creat|add|new|generat/.test(lower)) return 'created';
-  if (/delet|remov|drop/.test(lower)) return 'deleted';
-  return 'touched';
-}
-
-/* ============================================================
-   KbdHint — inline keyboard shortcut badge used in plan footer
-   ============================================================ */
-
-function KbdHint({ keys, label }: { keys: string; label: string }) {
-  return (
-    <span className="vlm-plan-kbd-hint">
-      <kbd className="vlm-plan-kbd">{keys}</kbd>
-      <span className="vlm-plan-kbd-label">{label}</span>
-    </span>
-  );
-}
-
-/* ============================================================
    PlanReviewCard — structured plan review UI
    ============================================================ */
 
-function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
-  const [plan]         = useState<ParsedPlan>(() => parsePlan(initialPlan));
-  const [editedRaw, setEditedRaw] = useState(initialPlan);
+function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean }) {
+  const [editedRaw, setEditedRaw] = useState(text);
   const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set());
   const [editMode, setEditMode]   = useState(false);
   // execState: null = idle, 'submitted' = approved/rejected, 'regenerating' = feedback sent
   const [execState, setExecState] = useState<null | 'submitted' | 'regenerating'>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const regenTextareaRef = useRef<HTMLTextAreaElement>(null);
-  // Re-parse when user saves edits
-  const [livePlan, setLivePlan]   = useState<ParsedPlan>(plan);
+
+  // While the plan is still streaming, mirror the growing text so the structured
+  // card fills in live; once it completes, stop syncing so the user's edits stick.
+  useEffect(() => {
+    if (streaming) setEditedRaw(text);
+  }, [streaming, text]);
+
+  // The plan is derived from the (live or edited) text — no frozen copy.
+  const livePlan = useMemo<ParsedPlan>(() => parsePlan(editedRaw), [editedRaw]);
 
   // Regenerate feedback pane state
   const [regenMode, setRegenMode] = useState(false);
   const [regenFeedback, setRegenFeedback] = useState('');
 
   const setMode  = useChat((s) => s.setMode);
-  const currentMode = useChat((s) => s.mode);
 
   // Auto-size edit textarea
   useEffect(() => {
@@ -819,23 +727,41 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
     });
   }, []);
 
-  const handleApprove = useCallback(() => {
+  const handleApprove = useCallback(async () => {
     // 1. Switch store mode to agent
     setMode('agent');
-    // 2. Sync main process — change-mode first, then send the plan body
+    // 2. Sync main process — change-mode first, then send the plan wrapped in an
+    //    explicit execute directive (bare plan text reads as "re-explain" to a
+    //    weaker model; approvedPlanPrompt makes "approve" mean "do it now").
     host.send({ type: 'change-mode', mode: 'agent' });
-    host.send({ type: 'send-message', text: editedRaw.trim() });
+    // Restore write permissions BEFORE executing — /plan put us in read-only
+    // 'plan' permission mode for the research phase. Await so the engine flips
+    // before the agent's first tool call, or that call would be denied.
+    await usePermissions.getState().exitPlanMode();
+    host.send({ type: 'send-message', text: approvedPlanPrompt(editedRaw.trim()) });
+    // 3. Surface the approved plan in the pinned summary (top-right). The
+    //    [PLAN_READY] flow never goes through the update_plan tool, so without
+    //    this the pin stayed "No plan yet" after approval. Steps start pending;
+    //    if the agent calls update_plan while executing, its broadcast takes over.
+    usePlan.getState().setPlan({
+      title: livePlan.title,
+      summary: livePlan.summary,
+      steps: livePlan.steps.map((s) => ({ title: s.title, status: 'pending' as const })),
+      updatedAt: Date.now(),
+    });
     setExecState('submitted');
-  }, [setMode, editedRaw]);
+  }, [setMode, editedRaw, livePlan]);
 
   const handleReject = useCallback(() => {
+    // Planning cancelled — leave read-only plan mode, restoring the prior mode.
+    void usePermissions.getState().exitPlanMode();
     setExecState('submitted');
   }, []);
 
   const handleSaveEdit = useCallback(() => {
-    setLivePlan(parsePlan(editedRaw));
+    // livePlan derives from editedRaw via useMemo — just leave edit mode.
     setEditMode(false);
-  }, [editedRaw]);
+  }, []);
 
   const handleOpenFile = useCallback((relPath: string) => {
     void window.api.editor.openFile(relPath);
@@ -845,22 +771,18 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
     const feedback = regenFeedback.trim();
     if (!feedback) return;
 
-    // Ensure we remain in plan mode — don't drift to agent
-    if (currentMode !== 'plan') {
-      setMode('plan');
-      host.send({ type: 'change-mode', mode: 'plan' });
-    }
-
+    // Still planning — read-only 'plan' permission mode stays active (we don't
+    // exit it), so the revised pass also can't touch files until approved.
     const prompt = `Revise the previous plan with this feedback:\n\n${feedback}\n\nFor reference, the previous plan was:\n\n${livePlan.raw}\n\nKeep the same \`[PLAN_READY]\` marker conventions. If the feedback rejects the whole approach, propose a different plan rather than minor edits.`;
 
     host.send({ type: 'send-message', text: prompt });
     setExecState('regenerating');
-  }, [regenFeedback, livePlan.raw, currentMode, setMode]);
+  }, [regenFeedback, livePlan.raw]);
 
   // Keyboard shortcuts: a=approve, r=reject, e=edit, g=regenerate
   // Only fire when no input/textarea has focus (to avoid interfering with typing)
   useEffect(() => {
-    if (execState !== null) return;
+    if (execState !== null || streaming) return;
 
     const onKey = (e: KeyboardEvent): void => {
       const tag = (e.target as HTMLElement).tagName;
@@ -903,7 +825,7 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [execState, handleApprove, handleReject, regenMode, editMode]);
+  }, [execState, streaming, handleApprove, handleReject, regenMode, editMode]);
 
   if (execState === 'submitted') {
     return (
@@ -923,23 +845,34 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
     );
   }
 
-  const { steps, files } = livePlan;
+  const { steps, files, title: planTitle, summary: planSummary } = livePlan;
 
   return (
-    <div className="vlm-plan-card vlm-surface-card mt-2">
+    <div className={`vlm-plan-card vlm-surface-card mt-2${streaming ? ' is-writing' : ''}`}>
       {/* ── Header ── */}
       <header className="vlm-plan-card-header">
-        <span className="vlm-mono-caps text-[9px]">Plan ready</span>
-        <span className="vlm-plan-card-meta-chip">
-          {steps.length} step{steps.length !== 1 ? 's' : ''}
-          {files.length > 0 && (
-            <>
-              <span className="vlm-plan-card-sep" />
-              {files.length} file{files.length !== 1 ? 's' : ''}
-            </>
-          )}
-        </span>
+        {streaming && <span className="vlm-plan-writing-dot" aria-hidden="true" />}
+        <span className="vlm-mono-caps text-[9px]">{streaming ? 'Writing plan' : 'Plan ready'}</span>
+        {steps.length > 0 && (
+          <span className="vlm-plan-card-meta-chip">
+            {steps.length} step{steps.length !== 1 ? 's' : ''}
+            {files.length > 0 && (
+              <>
+                <span className="vlm-plan-card-sep" />
+                {files.length} file{files.length !== 1 ? 's' : ''}
+              </>
+            )}
+          </span>
+        )}
       </header>
+
+      {/* ── Spec — the plan's thesis: name + approach, above the steps ── */}
+      {(planTitle || planSummary) && (
+        <div className="vlm-plan-spec">
+          {planTitle && <div className="vlm-plan-spec-title">{planTitle}</div>}
+          {planSummary && <p className="vlm-plan-spec-summary">{planSummary}</p>}
+        </div>
+      )}
 
       {/* ── Steps ── */}
       <div className="vlm-plan-card-steps">
@@ -1081,53 +1014,60 @@ function PlanReviewCard({ initialPlan }: { initialPlan: string }) {
         </div>
       )}
 
-      {/* ── Action bar ── */}
-      <footer className="vlm-plan-card-footer">
-        <button
-          type="button"
-          className="vlm-plan-btn-reject"
-          onClick={handleReject}
-          title="Reject — keep plan in chat as a record"
-        >
-          <XIcon size={11} />
-          Reject
-        </button>
-        <button
-          type="button"
-          className="vlm-plan-btn-edit"
-          onClick={() => setEditMode((v) => !v)}
-          aria-pressed={editMode}
-        >
-          <Edit2 size={11} />
-          Edit plan
-        </button>
-        <button
-          type="button"
-          className="vlm-plan-btn-regen"
-          onClick={() => setRegenMode((v) => !v)}
-          aria-pressed={regenMode}
-          title="Regenerate plan with feedback"
-        >
-          <RefreshCw size={11} />
-          Regenerate
-        </button>
-        <button
-          type="button"
-          className="vlm-cta vlm-plan-btn-approve"
-          onClick={handleApprove}
-          autoFocus
-        >
-          <Play size={11} />
-          Approve plan &amp; execute
-        </button>
-        {/* Keyboard hint cluster */}
-        <span className="vlm-plan-kbd-hints">
-          <KbdHint keys="a" label="approve" />
-          <KbdHint keys="r" label="reject" />
-          <KbdHint keys="e" label="edit" />
-          <KbdHint keys="g" label="regenerate" />
-        </span>
-      </footer>
+      {/* ── Footer ── while writing, a quiet drafting line stands in for the
+           action bar (the plan isn't approvable yet); it settles into the three
+           ghost actions + white primary once the plan completes. Each shortcut
+           lives ON its button as a mono kbd badge. */}
+      {streaming ? (
+        <div className="vlm-plan-drafting">
+          <span className="vlm-plan-writing-dot" aria-hidden="true" />
+          Drafting the plan&hellip;
+        </div>
+      ) : (
+        <footer className="vlm-plan-card-footer">
+          <button
+            type="button"
+            className="vlm-plan-btn vlm-plan-btn--reject"
+            onClick={handleReject}
+            title="Reject — keep plan in chat as a record"
+          >
+            <XIcon size={11} />
+            Reject
+            <span className="vlm-plan-btn-key" aria-hidden="true">r</span>
+          </button>
+          <button
+            type="button"
+            className="vlm-plan-btn"
+            onClick={() => setEditMode((v) => !v)}
+            aria-pressed={editMode}
+          >
+            <Edit2 size={11} />
+            Edit
+            <span className="vlm-plan-btn-key" aria-hidden="true">e</span>
+          </button>
+          <button
+            type="button"
+            className="vlm-plan-btn"
+            onClick={() => setRegenMode((v) => !v)}
+            aria-pressed={regenMode}
+            title="Regenerate plan with feedback"
+          >
+            <RefreshCw size={11} />
+            Regenerate
+            <span className="vlm-plan-btn-key" aria-hidden="true">g</span>
+          </button>
+          <button
+            type="button"
+            className="vlm-plan-btn-approve"
+            onClick={handleApprove}
+            autoFocus
+          >
+            <Play size={11} />
+            Approve &amp; run
+            <span className="vlm-plan-btn-key" aria-hidden="true">a</span>
+          </button>
+        </footer>
+      )}
     </div>
   );
 }
@@ -1146,10 +1086,13 @@ function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => voi
   const summary = isLong ? message.split('\n')[0]!.slice(0, 200) : message;
 
   // "Try cheaper model" — pick a known lighter model for the current provider.
+  // Keys MUST be the ProviderId ('google', not 'gemini') or the lookup misses
+  // and the button silently never renders. Values must match a real model id in
+  // the provider catalogue so the cost/metadata lookup + API call both resolve.
   const cheaperModelMap: Record<string, string> = {
-    anthropic: 'claude-haiku-4-5',
+    anthropic: 'claude-haiku-4-5-20251001',
     openai: 'gpt-4o-mini',
-    gemini: 'gemini-1.5-flash',
+    google: 'gemini-2.5-flash',
   };
   const cheaperModel = cheaperModelMap[provider];
   const isCheaperAvailable = cheaperModel && cheaperModel !== model;
@@ -1624,14 +1567,14 @@ const COLLAPSE_TRIGGER_STYLE: React.CSSProperties = {
 function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
   const [copied, setCopied] = useState(false);
   const revealed = useSmoothReveal(text, streaming);
-  // While streaming, render the raw revealed slice verbatim — the two
-  // full-string scans (unescape + tool-xml strip) and the ReactMarkdown
-  // re-parse below both run O(n) per 40ms emit → O(n²) over a turn, the
-  // single biggest streaming freeze. Mirror ThinkingBlock: raw while
-  // streaming, transform + parse once after the stream settles.
+  // Transform (unescape + strip raw tool-xml) on every revealed slice, streaming
+  // included, so the streamed text renders as real markdown live — bold / inline
+  // code / lists / fences settle the moment their markers arrive (Codex/ChatGPT
+  // behaviour). The App.tsx coalescer caps emits at ~60Hz and the scan is a
+  // single linear pass, so the per-frame cost stays bounded.
   const display = useMemo(
-    () => (streaming ? revealed : stripRawToolXml(unescapeOutsideCode(revealed))),
-    [revealed, streaming]
+    () => stripRawToolXml(unescapeOutsideCode(revealed)),
+    [revealed]
   );
 
   // Stable ref to latest text so the callback doesn't re-create on every chunk.
@@ -1738,11 +1681,8 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
           {renderMarkdown(tailText)}
         </>
       ) : streaming ? (
-        // ── Streaming view — raw text, no markdown parse per emit ────────
-        <div className="prose-vellum vlm-md-root vlm-md-stream-raw text-[13.5px] leading-[1.6] text-text-primary">
-          {display}
-          <span className="vlm-caret" />
-        </div>
+        // ── Streaming view — live markdown (parse settles each marker) ───
+        renderMarkdown(display, true)
       ) : (
         // ── Settled full view — parse markdown once ─────────────────────
         <>

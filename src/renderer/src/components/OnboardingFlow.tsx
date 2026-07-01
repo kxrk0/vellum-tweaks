@@ -24,19 +24,32 @@ export function OnboardingFlow() {
   // user's choice even before the host's state-patch round-trips.
   const setModel = useChat((s) => s.setModel);
 
-  const submit = () => {
+  const submit = async (): Promise<void> => {
     if (!picked || !key.trim()) return;
     setError(null);
     setSubmitting(true);
+    const trimmed = key.trim();
+    // Probe the key before committing — a bad key would otherwise pass
+    // onboarding and only surface as a 401 on the first real message.
+    let valid = true;
+    try {
+      const r = await window.api?.models?.validateKey(picked.id, trimmed);
+      if (r && r.valid === false) valid = false;
+    } catch {
+      // Probe itself failed (offline) — don't trap a possibly-good key here.
+    }
+    if (!valid) {
+      setSubmitting(false);
+      setError('That API key was rejected. Double-check it and try again.');
+      return;
+    }
     const defaultModel = picked.defaultModel;
     try {
       // 1. Local first — store update is synchronous and ModelPicker
       //    sees the new provider context immediately on next open.
-      //    `modelsByProvider[picked.id]` is undefined for a fresh
-      //    provider, so the picker's own effect will fetch the list.
       setModel(picked.id, defaultModel);
       // 2. Host syncs — secret persist + agent rebuild + state-patch echo.
-      host.send({ type: 'set-api-key', provider: picked.id, key: key.trim() });
+      host.send({ type: 'set-api-key', provider: picked.id, key: trimmed });
       host.send({
         type: 'change-model',
         provider: picked.id,
@@ -161,7 +174,7 @@ export function OnboardingFlow() {
               </button>
               <button
                 type="button"
-                onClick={submit}
+                onClick={() => void submit()}
                 disabled={!key.trim() || submitting}
                 className="vlm-cta"
               >

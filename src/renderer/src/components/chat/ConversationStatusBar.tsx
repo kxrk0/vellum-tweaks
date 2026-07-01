@@ -1,12 +1,14 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { X, GitPullRequest, Workflow, Layers } from 'lucide-react';
+import { X, GitPullRequest, Workflow, Layers, SquareTerminal } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat } from '@/stores/chat';
+import { useTerminal } from '@/stores/terminal';
 import { useSpend } from '@/stores/spend';
 import { useDiff } from '@/stores/diff';
 import { useBackground } from '@/stores/background';
 import { useSubagents } from '@/stores/subagents';
 import { host } from '@/lib/host';
+import { formatSpendCost } from '@/lib/format-cost';
 import type { MCPServerStatus } from '@shared/types';
 
 /**
@@ -94,6 +96,23 @@ const tokenFmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFr
 // Background tasks badge — shows count of pending/running tasks. Click opens
 // the Hub Tasks pane (HubSidebar listens for vellum:open-tasks-panel).
 // ---------------------------------------------------------------------------
+
+/** Bottom-terminal toggle — gilt when the panel is open. Mirrors Ctrl+`. */
+function TerminalToggle() {
+  const open = useTerminal((s) => s.open);
+  const toggle = useTerminal((s) => s.toggle);
+  return (
+    <button
+      type="button"
+      className={cn('vlm-terminal-toggle', open && 'is-active')}
+      onClick={toggle}
+      title="Terminal (Ctrl+`)"
+      aria-pressed={open}
+    >
+      <SquareTerminal className="h-3 w-3" strokeWidth={1.75} />
+    </button>
+  );
+}
 
 function BackgroundTasksBadge() {
   const tasks = useBackground((s) => s.tasks);
@@ -278,7 +297,12 @@ function McpStatusPill() {
       if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        // Consume Escape so it only closes this popover — otherwise it also
+        // reaches App's global Escape, which aborts a running agent when busy.
+        e.stopPropagation();
+        setOpen(false);
+      }
     };
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -441,17 +465,24 @@ function CostPill() {
   const { input, output, total } = status.usage.today;
   if (total === 0) return null;
 
-  const cost = (input * 3 + output * 15) / 1_000_000;
-  const costLabel = cost === 0 ? '$0.00' : cost < 0.01 ? '<$0.01' : `$${cost.toFixed(2)}`;
+  // Real cost from the spend manager's per-model price table — 0 for local/free
+  // models (Ollama has no price entry), undefined when no price table is set.
+  // Showing tokens alone in that case beats the old hard-coded Claude-rate
+  // estimate, which fabricated a dollar cost for every non-Claude model.
+  const costLabel = formatSpendCost(status.usage.todayUsd);
   const tokLabel = tokenFmt.format(total);
-  const titleText = `Input: ${input.toLocaleString()} tok · Output: ${output.toLocaleString()} tok`;
+  const titleText =
+    `Input: ${input.toLocaleString()} tok · Output: ${output.toLocaleString()} tok` +
+    (status.usage.todayUsd === undefined
+      ? ' · set a price table in Settings → Spend to track cost'
+      : '');
 
   return (
     <span
       className="vlm-chat-status-cost-pill"
       title={titleText}
     >
-      {tokLabel} · {costLabel}
+      {tokLabel}{costLabel ? ` · ${costLabel}` : ''}
     </span>
   );
 }
@@ -605,6 +636,7 @@ function ConversationStatusBarInner() {
 
       {/* Right side */}
       <span className="vlm-chat-status-right">
+        <TerminalToggle />
         <StreamingRateLabel />
         <CostPill />
         <ApiServerBadge />

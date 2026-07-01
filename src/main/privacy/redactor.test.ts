@@ -107,6 +107,39 @@ describe('Redactor — secret patterns', () => {
     expect(out.matches).toEqual([]);
   });
 
+  it('redacts a generic SHOUTY_VAR=bareValue via the env catch-all', () => {
+    const out = redact('Run with DB_HOST=prod.internal then go');
+    expect(out.text).toContain('DB_HOST=[REDACTED]');
+    expect(out.text).not.toContain('prod.internal');
+  });
+
+  it('redacts QUOTED env values — double, single, and backtick (was leaking)', () => {
+    const cases: [string, string][] = [
+      ['DB_PASSWORD="hunter2secret"', 'hunter2secret'],
+      ["API_SECRET='s3cr3t-value'", 's3cr3t-value'],
+      ['AUTH_TOKEN=`tok-en-value`', 'tok-en-value'],
+    ];
+    for (const [input, secret] of cases) {
+      const out = redact(input);
+      expect(out.text, `failed for ${input}`).toContain('=[REDACTED]');
+      expect(out.text, `failed for ${input}`).not.toContain(secret);
+    }
+  });
+
+  it('keeps the var name and drops only the value for a quoted secret', () => {
+    const out = redact('DB_PASSWORD="hunter2"');
+    expect(out.text).toBe('DB_PASSWORD=[REDACTED]');
+  });
+
+  it('does not double-redact an env value a specific pass already handled', () => {
+    // The token pass redacts ghp_… first; the env pass must leave the label be.
+    const out = redact('GITHUB_TOKEN=ghp_abcdefghij0123456789ABCDEF');
+    // The specific token label must survive — env must not overwrite it with a
+    // plain [REDACTED] (that would drop the `:token` kind).
+    expect(out.text).toContain('[REDACTED:token]');
+    expect(out.text).not.toContain('ghp_abcdefghij');
+  });
+
   it('records start/end offsets that align with the original text', () => {
     const txt = 'Header AKIAIOSFODNN7EXAMPLE trailer';
     const out = redact(txt);

@@ -47,9 +47,10 @@ export const rewindToTurnTool: Tool = {
       };
     }
 
-    const { restored, deleted } = await snapshotStore.restore(snapshot.id);
+    const { restored, deleted, missing } = await snapshotStore.restore(snapshot.id);
+    const missingNote = missing > 0 ? ` ${missing} skipped (blob missing).` : '';
     return {
-      content: `Rewound to turn ${turnIndex}. ${restored} files restored, ${deleted} deleted.`
+      content: `Rewound to turn ${turnIndex}. ${restored} files restored, ${deleted} deleted.${missingNote}`
     };
   }
 };
@@ -109,8 +110,17 @@ export const branchFromTurnTool: Tool = {
       };
     }
 
-    // Fork the chat through the last message at this turn.
-    const forked = chatPersistence.forkChat(currentChatId, Number.MAX_SAFE_INTEGER, newTitle);
+    // Fork the chat THROUGH this turn — not the whole history. Passing
+    // MAX_SAFE_INTEGER copied every later turn into the branch while the
+    // workspace below gets rolled back to `turnIndex`, leaving the new chat's
+    // transcript ahead of its files. Map the turn to its message rowid; forkChat
+    // is pair-safe so a tool-use boundary still pulls in its tool_result.
+    const cutId = chatPersistence.messageIdAtTurn(currentChatId, turnIndex);
+    const forked = chatPersistence.forkChat(
+      currentChatId,
+      cutId ?? Number.MAX_SAFE_INTEGER,
+      newTitle
+    );
 
     // Restore the workspace to the snapshot's state.
     await snapshotStore.restore(snapshot.id);

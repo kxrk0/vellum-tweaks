@@ -59,8 +59,13 @@ const PATTERNS: PatternDef[] = [
     // specific token regex above. The negative-lookahead skips values that a
     // prior pass already redacted, so the label produced by api-key/token/aws
     // (e.g. `[REDACTED:api-key]`) survives this pass intact.
+    //
+    // The value alternation includes quoted forms BEFORE the bare-token form:
+    // a quoted secret like `DB_PASSWORD="hunter2"` used to slip through because
+    // the bare charset stops at the opening quote (it can't begin on a `"` it
+    // excludes), leaving the value un-redacted in the outbound transcript.
     kind: 'env',
-    re: /\b([A-Z][A-Z0-9_]*)=(?!\[REDACTED)([^\s"'`,;]+)/g,
+    re: /\b([A-Z][A-Z0-9_]*)=(?!\[REDACTED)("[^"]*"|'[^']*'|`[^`]*`|[^\s"'`,;]+)/g,
     replacement: (m) => `${m.split('=')[0]}=[REDACTED]`
   },
   {

@@ -29,15 +29,18 @@ export const listCapabilitiesTool: Tool = {
       required: [],
     },
   },
-  async execute(_input: Record<string, unknown>, _ctx: ToolContext): Promise<ToolResult> {
-    const tools = getAllTools();
+  async execute(_input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+    // Pass the MCP manager so connected-server tools are included — the model
+    // can call them this turn, so "what can I do?" must list them. Calling
+    // getAllTools() bare dropped every MCP tool from the introspection answer.
+    const tools = getAllTools(ctx.mcpManager);
     const byCap = new Map<string, string[]>();
     for (const t of tools) {
       const list = byCap.get(t.capability) ?? [];
       list.push(`${t.definition.name} — ${truncate(t.definition.description, 80)}`);
       byCap.set(t.capability, list);
     }
-    const ordered = ['read', 'write', 'execute', 'interact', 'log-only', 'subagent'];
+    const ordered = ['read', 'write', 'execute', 'interact', 'log-only', 'subagent', 'mcp-read', 'mcp-all'];
     const lines: string[] = [`Available tools (${tools.length} total):`, ''];
     for (const cap of ordered) {
       const entries = byCap.get(cap);

@@ -8,12 +8,15 @@
  */
 
 import type { AgentEvent } from './types';
-import type { Turn, AssistantTurn, ToolCallView } from '../stores/chat';
+import type { Turn, AssistantTurn, TurnBlock, ToolCallView } from '../stores/chat';
 
 export interface ChatTimelineState {
   turns: Turn[];
   toolCalls: Record<string, ToolCallView>;
 }
+
+/** Trailing window kept for a tool's live stdout stream (~16 KB). */
+const LIVE_OUTPUT_CAP = 16 * 1024;
 
 /**
  * Whether to start ticking the "thinking…" timer for this turn. Only when the
@@ -28,12 +31,33 @@ export function shouldStartThinkingTimer(
   return turn.thinkingStartedAt == null && turn.text.length === 0 && turn.toolCallIds.length === 0;
 }
 
+// Append a text delta to the ordered body, coalescing into the trailing text
+// run so a paragraph streamed across many deltas stays one block.
+function pushTextBlock(body: TurnBlock[], text: string): TurnBlock[] {
+  const last = body[body.length - 1];
+  if (last && last.kind === 'text') {
+    return [...body.slice(0, -1), { kind: 'text', text: last.text + text }];
+  }
+  return [...body, { kind: 'text', text }];
+}
+
+// Append a tool id to the ordered body, coalescing consecutive tool calls into
+// one group → one Explore row, while a text run between them splits the groups.
+function pushToolBlock(body: TurnBlock[], id: string): TurnBlock[] {
+  const last = body[body.length - 1];
+  if (last && last.kind === 'tools') {
+    return [...body.slice(0, -1), { kind: 'tools', ids: [...last.ids, id] }];
+  }
+  return [...body, { kind: 'tools', ids: [id] }];
+}
+
 function openAssistantTurn(state: ChatTimelineState): Partial<ChatTimelineState> {
   const assistant: AssistantTurn = {
     id: `a-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     thinking: '',
     text: '',
     toolCallIds: [],
+    body: [],
     streaming: true,
   };
   return { turns: [...state.turns, { kind: 'assistant', turn: assistant }] };
@@ -75,6 +99,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
       return mutateLastAssistant(state, (a) => ({
         ...a,
         text: a.text + event.text,
+        body: pushTextBlock(a.body, event.text),
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
       }));
@@ -99,6 +124,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
         ...mutateLastAssistant(state, (a) => ({
           ...a,
           toolCallIds: [...a.toolCallIds, event.id],
+          body: pushToolBlock(a.body, event.id),
           thinkingEndedAt:
             a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
         })),
@@ -130,6 +156,19 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
       return { toolCalls: { ...state.toolCalls, [event.id]: { ...existing, status: 'running' } } };
     }
 
+    case 'tool-output-chunk': {
+      const existing = state.toolCalls[event.id];
+      if (!existing) return {};
+      const merged = (existing.liveOutput ?? '') + event.chunk;
+      // Keep only the trailing window — a runaway build can spew megabytes;
+      // the card only ever shows the tail anyway.
+      const liveOutput =
+        merged.length > LIVE_OUTPUT_CAP ? merged.slice(-LIVE_OUTPUT_CAP) : merged;
+      return {
+        toolCalls: { ...state.toolCalls, [event.id]: { ...existing, liveOutput } },
+      };
+    }
+
     case 'tool-execute-end': {
       const existing = state.toolCalls[event.id];
       if (!existing) return {};
@@ -149,7 +188,11 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
     case 'turn-end':
       return mutateLastAssistant(state, (a) => ({
         ...a,
-        streaming: false,
+        // Intermediate turn-ends (more tool iterations coming) keep the turn
+        // OPEN so the whole agent run renders as one grouped activity block;
+        // only a final turn-end (no further iteration) finalises it. Legacy
+        // events without `final` default to finalising.
+        streaming: !(event.final ?? true),
         stopReason: event.stopReason,
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,

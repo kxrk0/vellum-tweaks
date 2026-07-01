@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import type { AgentBridge } from './agent-bridge';
 import type { ModeId, ProviderId } from '../types';
 import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics';
@@ -402,7 +403,7 @@ export const cliSlashCommands: CliSlash[] = [
     tags: ['system'],
     run(_a, ctx) {
       try {
-        const __filename = require('node:url').fileURLToPath(import.meta.url);
+        const __filename = fileURLToPath(import.meta.url);
         const __dirname = path.dirname(__filename);
         const ROOT = path.resolve(__dirname, '..', '..', '..');
         const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -1707,7 +1708,9 @@ export const cliSlashCommands: CliSlash[] = [
     description: 'List every supported provider with env-var + description',
     tags: ['mode'],
     run(_a, ctx) {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      // Lazy require keeps provider-catalog (→ Anthropic SDK) out of the test
+      // fakeBridge surface; intentional, so silence the require-style lint.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
       const { PROVIDERS } = require('./provider-catalog') as typeof import('./provider-catalog');
       ctx.notice(
         PROVIDERS.map((p) => `  ${p.id.padEnd(12)} ${(p.envVar || '(local)').padEnd(22)} ${p.description}`)
@@ -1737,7 +1740,7 @@ export const cliSlashCommands: CliSlash[] = [
       const id = (args.trim() || ctx.bridge?.provider) as never;
       if (!id) return ctx.notice('Usage: /list-models <provider>', 'yellow');
       // Lazy import to avoid pulling the catalog into the test fakeBridge surface.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
       const { getProviderInfo } = require('./provider-catalog') as typeof import('./provider-catalog');
       const info = getProviderInfo(id);
       if (!info) return ctx.notice(`unknown provider: ${id}`, 'yellow');

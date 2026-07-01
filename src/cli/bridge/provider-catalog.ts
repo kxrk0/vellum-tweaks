@@ -5,8 +5,16 @@
  */
 
 import type { ProviderId } from '../types';
+import { AnthropicProvider } from '../../main/providers/anthropic';
 
 export type ProviderGroup = 'Popular' | 'Other';
+
+// Anthropic's model ids are hand-tuned with full metadata in the main provider
+// (context window, cost, capabilities) — the authoritative source. Derive the
+// CLI picker list from it so a new model (e.g. claude-opus-4-8) shows up here
+// automatically instead of drifting out of sync. Order follows MODELS in
+// anthropic.ts (coding default first).
+const ANTHROPIC_MODELS = new AnthropicProvider().models.map((m) => m.id);
 
 export interface ProviderInfo {
   id: ProviderId;
@@ -30,7 +38,7 @@ export const PROVIDERS: ProviderInfo[] = [
     hint: 'Keys at console.anthropic.com — sk-ant-…',
     description: '(API key)',
     group: 'Popular',
-    models: ['claude-opus-4-7', 'claude-sonnet-4-6', 'claude-haiku-4-5-20251001'],
+    models: ANTHROPIC_MODELS,
   },
   {
     id: 'openai',

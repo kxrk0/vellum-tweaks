@@ -20,6 +20,11 @@ import { logger } from '../core/logger';
 
 const CONFIG_FILENAME = 'verify-config.json';
 
+/** Hard ceiling per verify stage. Without it a hung `tsc`/test command runs
+ *  forever (the stage never resolves); generous so a real full test suite
+ *  isn't false-failed. */
+const VERIFY_STAGE_TIMEOUT_MS = 10 * 60 * 1000;
+
 const DEFAULT_COMMANDS: Record<VerifyStage, string> = {
   typecheck: 'npx tsc --noEmit --pretty false',
   lint: 'npx eslint --format json .',
@@ -49,7 +54,7 @@ function stripAnsi(str: string): string {
  * - lint: parse top-level JSON array and sum errorCount fields
  * - tests: parse "X passed, Y failed" or "X failed" patterns
  */
-function parseErrorCount(stage: VerifyStage, output: string): number | undefined {
+export function parseErrorCount(stage: VerifyStage, output: string): number | undefined {
   const clean = stripAnsi(output);
   if (stage === 'typecheck') {
     const matches = clean.match(/error TS\d+/g);
@@ -229,11 +234,18 @@ export class VerificationRunner {
         return;
       }
 
-      const runPromise = this.terminalManager.run(command, cwd);
+      // Pass the signal AND a timeout into run() so a cancel actually KILLS the
+      // underlying tsc/eslint/test process (tree-kill) instead of leaking it,
+      // and a hung command can't run forever. The old call passed neither —
+      // cancelling rejected the promise but left the process running.
+      const runPromise = this.terminalManager.run(command, cwd, {
+        signal,
+        timeoutMs: VERIFY_STAGE_TIMEOUT_MS,
+      });
 
       const onAbort = (): void => {
-        // We can't cancel an in-flight run() call synchronously, so we
-        // reject immediately and let the terminal session drain on its own.
+        // Reject the verify promise immediately for UI responsiveness; run()'s
+        // own signal handling kills the spawned process tree.
         reject(new Error('Aborted'));
       };
 

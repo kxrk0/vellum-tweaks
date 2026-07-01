@@ -101,6 +101,35 @@ type PendingEntry = {
   method: string;
 };
 
+/**
+ * Send the LSP shutdown/exit handshake but ALWAYS force-kill afterwards, even
+ * when the server is alive-but-unresponsive. `stop()` is awaited by
+ * `ServerRegistry.stopAll()` on workspace-switch / app-quit, so a server that
+ * never answers `shutdown` would otherwise hang the whole teardown forever.
+ * Races the handshake against `timeoutMs`, then kills regardless. Exported
+ * (thunk-based, no `this`) so it's unit-testable without spawning a server.
+ */
+export async function shutdownSequence(
+  ops: { request: () => Promise<unknown>; notify: () => void; kill: () => void },
+  timeoutMs = 2000
+): Promise<void> {
+  // `.catch` so a late rejection (the process exit rejecting the still-pending
+  // shutdown request after the timeout won) never surfaces as unhandledRejection.
+  const handshake = (async () => {
+    await ops.request();
+    ops.notify();
+  })().catch(() => {});
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs);
+  });
+
+  await Promise.race([handshake, timeout]);
+  if (timer) clearTimeout(timer);
+  ops.kill();
+}
+
 // ── LspClient ─────────────────────────────────────────────────────────────────
 
 export class LspClient {
@@ -141,13 +170,14 @@ export class LspClient {
     this.stopRequested = true;
     this._rejectAll('LspClient stopped');
     if (this.proc) {
-      try {
-        await this._request('shutdown', null);
-        this._notify('exit', null);
-      } catch {
-        // Server may already be dead.
-      }
-      this.proc.kill();
+      const proc = this.proc;
+      // proc stays set during the handshake so _request/_notify can still write
+      // to stdin; shutdownSequence force-kills if the server doesn't answer.
+      await shutdownSequence({
+        request: () => this._request('shutdown', null),
+        notify: () => this._notify('exit', null),
+        kill: () => proc.kill()
+      });
       this.proc = null;
     }
     this.initialized = false;

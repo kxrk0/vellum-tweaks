@@ -5,7 +5,7 @@ import type {
   StreamChunk,
   ToolDefinition
 } from '../providers/types';
-import type { Tool, ToolContext, TerminalRunner } from '../tools/types';
+import type { Tool, ToolContext, ToolResult, TerminalRunner } from '../tools/types';
 import type { ModeConfig } from './modes';
 import type { WorkspaceService } from '../workspace/service';
 import type { BrowserWindow } from 'electron';
@@ -18,6 +18,7 @@ import type { MemoryStore } from '../memory/store';
 import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
 import type { ProviderId } from '@shared/types';
 import { buildSystemPrompt } from './prompts/system';
+import { supports1MContext, CONTEXT_1M_WINDOW } from '../providers/anthropic';
 import type { HookManager } from '../hooks/manager';
 import type { GitService } from '../git/service';
 import type { LspHost } from '../lsp/lsp-host';
@@ -42,6 +43,11 @@ import type { ToolCapability } from './modes';
 import { extractFirstArg } from '../permissions/tool-arg-extractor';
 import { TOOL_ALIASES } from './tool-aliases';
 import { getTool as registryGetTool } from '../tools/registry';
+import { isToolParallelSafe, isToolIdempotent } from '../tools/tool-traits';
+import { truncateToolOutput } from '../tools/trim-output';
+import { validateToolInput } from '../tools/validate-input';
+import { isTransientToolError } from '../tools/transient-error';
+import { streamWithRetry, MidStreamError } from '../providers/retry';
 import { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { SpendManager } from '../spend/spend-manager';
 import { SpendLimitError } from '../spend/spend-manager';
@@ -84,7 +90,8 @@ export type AgentEvent =
       result: string;
       isError: boolean;
     }
-  | { type: 'turn-end'; stopReason: string }
+  | { type: 'tool-output-chunk'; id: string; chunk: string }
+  | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
   | { type: 'aborted' };
 
@@ -101,6 +108,10 @@ export interface AgentDeps {
   diffQueue: DiffApprovalQueue;
   /** PTY terminal manager — routes execute_command through the live pane. */
   terminal: TerminalRunner;
+  /** Live read of the Anthropic 1M-context opt-in. A thunk (not a value) so a
+   *  mid-session toggle takes effect on the next turn without rebuilding the
+   *  agent. Drives both the beta header and the effective context window. */
+  anthropic1M?: () => boolean;
   /** Context compactor — optional; absent until chat handler wires it up. */
   compactor?: Compactor;
   /** CLAUDE.md cascade loader — optional; absent when no workspace is open. */
@@ -180,6 +191,13 @@ export class Agent {
   private history: Message[] = [];
   private listeners = new Set<(e: AgentEvent) => void>();
   private currentAbort: AbortController | null = null;
+  /** Sticky user-abort flag. `currentAbort` is recreated at the top of every
+   *  singleTurn and nulled in its finally, so an abort that lands during tool
+   *  execution (after this iteration's stream already completed) would be lost
+   *  when the next iteration installs a fresh, non-aborted controller — the loop
+   *  would silently keep going. This flag persists across that cycle; runLoop
+   *  checks it between iterations to actually stop. */
+  private abortRequested = false;
   /** Cached memory digest — invalidated after save_to_memory / forget_memory. */
   private memoryDigest: string = '';
   /**
@@ -226,10 +244,14 @@ export class Agent {
   }
 
   abort(): void {
+    // Set the sticky flag unconditionally — even if no stream is in flight
+    // right now (e.g. abort lands between the stream completing and the next
+    // iteration starting), runLoop's between-iteration check must still see it.
+    this.abortRequested = true;
     if (this.currentAbort) {
       this.currentAbort.abort();
-      this.emit({ type: 'aborted' });
     }
+    this.emit({ type: 'aborted' });
   }
 
   getHistory(): readonly Message[] {
@@ -263,6 +285,16 @@ export class Agent {
   }
 
   getContextWindow(): number {
+    // 1M opt-in scales the window so the auto-compactor fires at 75% of the
+    // real cap instead of 75% of 200k (which would compact ~5× too early and
+    // throw away the larger window the user paid for).
+    if (
+      this.deps.provider.id === 'anthropic' &&
+      this.deps.anthropic1M?.() &&
+      supports1MContext(this.deps.model)
+    ) {
+      return CONTEXT_1M_WINDOW;
+    }
     const meta = this.deps.provider.models.find((m) => m.id === this.deps.model);
     return meta?.contextWindow ?? 128_000;
   }
@@ -300,8 +332,13 @@ export class Agent {
     // Each iteration is one round-trip with the model. We keep going as
     // long as the model returns stop_reason 'tool_use' — that means it
     // wants to call tools. Once we get 'end_turn' (or an error) we exit.
-    // Hard cap at 25 iterations to avoid runaway loops on broken models.
-    const MAX_ITER = 25;
+    // Cap at 50 iterations: a real multi-file refactor / investigation
+    // routinely makes 30+ tool calls, and stopping at 25 cut the agent off
+    // mid-task. The REAL guards against runaway are the 15-min wall-clock
+    // watchdog, the stuck-detector (3 identical failures), spend limits, and
+    // auto-compaction — none of which this cap relaxes; it's just a runaway
+    // backstop for a broken model that never returns end_turn.
+    const MAX_ITER = 50;
     // Wall-clock watchdog. A hung tool (network call without timeout,
     // a stuck PTY, a misbehaving MCP server) can pin the loop forever.
     // Bound total runtime at 15 minutes; abort + surface the cause so
@@ -309,11 +346,21 @@ export class Agent {
     const MAX_WALLCLOCK_MS = 15 * 60 * 1000;
     const loopStart = Date.now();
     this.stuck = false;
+    this.abortRequested = false;
     this.emptyTurnRetries = 0;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
     // can't spin the loop forever.
     const MAX_EMPTY_RETRIES = 2;
     for (let iter = 0; iter < MAX_ITER; iter++) {
+      // User-requested abort takes priority over everything else. abort()
+      // fires the in-flight controller (caught mid-stream by singleTurn's catch)
+      // AND sets this sticky flag — which we check here so an abort that landed
+      // during tool execution or auto-compaction (after this iteration's stream
+      // already finished) stops the loop instead of starting a fresh turn with a
+      // brand-new, non-aborted controller. abort() already emitted 'aborted'.
+      if (this.abortRequested) {
+        return 'aborted';
+      }
       if (Date.now() - loopStart > MAX_WALLCLOCK_MS) {
         this.abort();
         this.emit({
@@ -353,39 +400,66 @@ export class Agent {
         }
       }
 
-      // Reasoning-model dead-end: the turn ended with a thinking block but no
-      // visible answer and no tool call (the model dumped everything into the
-      // analysis channel, then stopped — "devamı gelmiyor"). The thinking is
-      // dropped when replayed to the provider, so a plain re-stream repeats the
-      // stall; inject a one-shot nudge (history-only, not emitted/persisted, so
-      // no synthetic bubble appears) to force the final answer or tool call.
+      // Dead-end turn: ended with no visible answer and no tool call. Two
+      // sub-cases, both bounded by MAX_EMPTY_RETRIES:
+      //   - thinking-only — the model dumped everything into the analysis
+      //     channel, then stopped ("devamı gelmiyor"). The thinking is dropped
+      //     when replayed, so a plain re-stream repeats the stall; inject a
+      //     one-shot nudge (history-only, not emitted/persisted, so no synthetic
+      //     bubble appears) to force the final answer or tool call.
+      //   - fully empty — no text, no tool, no thinking (a transient empty
+      //     completion from the provider). There's nothing to nudge, and the
+      //     last history message is still the prior user turn, so injecting a
+      //     nudge here would create two consecutive user messages (rejected by
+      //     Anthropic). Just re-stream — a fresh attempt against identical
+      //     context, which usually clears a transient empty response.
       if (
         stopReason === 'end_turn' &&
         !this.lastTurnVisibleOutput &&
-        this.lastTurnHadThinking &&
         this.emptyTurnRetries < MAX_EMPTY_RETRIES
       ) {
         this.emptyTurnRetries++;
-        this.history.push({
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text:
-                'Continue. Output your actual response now — write the answer as ' +
-                'normal text, or call the tool you described. Do not put it in ' +
-                'your reasoning.'
-            }
-          ]
-        });
+        if (this.lastTurnHadThinking) {
+          this.history.push({
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text:
+                  'Continue. Output your actual response now — write the answer as ' +
+                  'normal text, or call the tool you described. Do not put it in ' +
+                  'your reasoning.'
+              }
+            ]
+          });
+        }
         continue;
+      }
+
+      // Retries exhausted and the turn is STILL empty — surface it instead of
+      // returning end_turn silently (the user would otherwise just see the
+      // spinner stop with no answer and no error).
+      if (
+        stopReason === 'end_turn' &&
+        !this.lastTurnVisibleOutput &&
+        this.emptyTurnRetries >= MAX_EMPTY_RETRIES
+      ) {
+        this.emit({
+          type: 'error',
+          message:
+            'The model returned an empty response (no text and no tool call) after ' +
+            `${MAX_EMPTY_RETRIES} retries. Resend the message, rephrase it, or switch the model.`,
+        });
+        return 'empty-response';
       }
 
       if (stopReason !== 'tool_use') return stopReason;
     }
     this.emit({
       type: 'error',
-      message: 'Hit max iteration limit (25). Stopping to avoid runaway loop.'
+      message:
+        'Hit the 50-step limit for one message. Stopping to avoid a runaway loop — ' +
+        'send "continue" to keep going, or break the task into smaller steps.'
     });
     return 'max_iter';
   }
@@ -480,16 +554,26 @@ export class Agent {
     };
 
     try {
-      const stream = this.deps.provider.stream(
-        {
-          model: this.deps.model,
-          system,
-          messages: this.history,
-          tools: toolDefs,
-          toolChoice: { type: 'auto' },
-          signal: this.currentAbort.signal
-        },
-        this.deps.apiKey
+      // Wrap the provider stream in retry: a transient 429 / 502-504 / dropped
+      // socket on connection-open is retried (1s → 2s → 4s) instead of killing
+      // the turn outright. streamWithRetry only retries BEFORE the first chunk —
+      // once output has started it can't re-attempt without duplicating, so a
+      // mid-stream failure surfaces as a MidStreamError (unwrapped below). The
+      // shared abort signal cancels both the in-flight request and the backoff.
+      const stream = streamWithRetry(
+        () => this.deps.provider.stream(
+          {
+            model: this.deps.model,
+            system,
+            messages: this.history,
+            tools: toolDefs,
+            toolChoice: { type: 'auto' },
+            beta1M: this.deps.anthropic1M?.() ?? false,
+            signal: this.currentAbort!.signal
+          },
+          this.deps.apiKey
+        ),
+        { signal: this.currentAbort.signal }
       );
 
       let lastStopReason = 'end_turn';
@@ -557,7 +641,18 @@ export class Agent {
       this.lastTurnVisibleOutput = textParts.length > 0 || toolUses.length > 0;
       this.lastTurnHadThinking = thinkingParts.length > 0;
 
-      this.emit({ type: 'turn-end', stopReason: lastStopReason });
+      // The loop runs again only when the model asked for NON-terminal tools;
+      // every other case (final answer, terminal tool like attempt_completion /
+      // ask_followup_question, or no tools) finalises this assistant turn. The
+      // renderer keeps non-final turns open and groups every iteration into one
+      // activity block, so this flag must mirror the loop's real continuation.
+      const willContinue =
+        lastStopReason === 'tool_use' &&
+        toolUses.length > 0 &&
+        !toolUses.some(
+          (tu) => tu.name === 'ask_followup_question' || tu.name === 'attempt_completion'
+        );
+      this.emit({ type: 'turn-end', stopReason: lastStopReason, final: !willContinue });
 
       // Fire-and-forget audit record — never blocks the agent loop.
       if (this.deps.auditLog) {
@@ -601,9 +696,18 @@ export class Agent {
         // its wall-clock awaiting its own LLM calls, so they genuinely overlap.
         // Mixed turns and single calls stay strictly sequential: file writes
         // and shell commands can race each other.
+        // Concurrency: a turn whose calls are ALL subagent dispatches (the
+        // multitask case) OR ALL parallel-safe read-class tools (independent
+        // reads / searches with no side effects) runs via Promise.all — array
+        // order is preserved so each tool_result still maps to its tool_use.
+        // A single write / shell / interactive / unknown tool in the turn
+        // forces the whole batch sequential (they can race the filesystem or
+        // each other).
         const allSubagentDispatch =
           toolUses.length > 1 && toolUses.every((tu) => tu.name === 'new_task');
-        if (allSubagentDispatch) {
+        const allParallelSafe =
+          toolUses.length > 1 && toolUses.every((tu) => this.isCallParallelSafe(tu));
+        if (allSubagentDispatch || allParallelSafe) {
           const blocks = await Promise.all(
             toolUses.map(async (tu): Promise<ContentBlock> => {
               const result = await this.executeTool(tu);
@@ -750,6 +854,81 @@ export class Agent {
       case 'message-stop':
         return { stopReason: chunk.stopReason };
     }
+  }
+
+  /**
+   * Whether a queued tool call is safe to run concurrently with its siblings
+   * this turn. Resolves the call to its Tool the same way executeTool does
+   * (alias-aware) and reads the derived parallel-safe trait. Unknown / MCP /
+   * mode-filtered calls resolve to undefined here → treated as NOT safe, so a
+   * turn containing one falls back to sequential execution.
+   */
+  private isCallParallelSafe(tu: { name: string }): boolean {
+    const resolvedName = TOOL_ALIASES[tu.name] ?? tu.name;
+    const tool = this.deps.tools.find((t) => t.definition.name === resolvedName);
+    return tool ? isToolParallelSafe(tool) : false;
+  }
+
+  /**
+   * Run a tool, auto-retrying ONCE on a transient failure when the tool is
+   * idempotent. A thrown transient error is retried; a second throw propagates
+   * so the caller's catch (PostToolUseFailure) still fires. A returned isError
+   * that's transient is retried and the second result used. Non-idempotent
+   * tools (writes, shell) are never retried — a first attempt may have already
+   * partially applied.
+   */
+  private async execWithTransientRetry(
+    tool: Tool,
+    input: Record<string, unknown>,
+    ctx: ToolContext
+  ): Promise<ToolResult> {
+    const TRANSIENT_RETRY_MS = 500;
+    const canRetry = isToolIdempotent(tool);
+
+    let first: ToolResult;
+    try {
+      first = await tool.execute(input, ctx);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (canRetry && !ctx.signal.aborted && isTransientToolError(msg)) {
+        await this.sleep(TRANSIENT_RETRY_MS, ctx.signal);
+        return tool.execute(input, ctx); // a second throw propagates to the caller's catch
+      }
+      throw err;
+    }
+
+    if (first.isError && canRetry && !ctx.signal.aborted && isTransientToolError(first.content)) {
+      await this.sleep(TRANSIENT_RETRY_MS, ctx.signal);
+      try {
+        return await tool.execute(input, ctx);
+      } catch (err) {
+        // The retry threw — surface it as a normal error result rather than
+        // escalating a transient retry into the exception path.
+        return { content: err instanceof Error ? err.message : String(err), isError: true };
+      }
+    }
+
+    return first;
+  }
+
+  /** Abortable delay used by the transient-retry backoff. Resolves early if
+   *  the turn's abort signal fires so a retry never outlives a user stop. */
+  private sleep(ms: number, signal: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      if (signal.aborted) {
+        resolve();
+        return;
+      }
+      const onAbort = (): void => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
   private async executeTool(tu: {
@@ -941,6 +1120,25 @@ export class Agent {
       return { content: result, isError: true };
     }
 
+    // Boundary validation — reject a call that omits a required argument BEFORE
+    // running the tool, with a precise self-correctable message instead of a
+    // deep failure inside the tool body (a weaker model omitting `path` /
+    // `command` would otherwise hit `String(undefined)`). Only required-field
+    // presence is checked; types are left to each tool's own coercion.
+    const validationError = validateToolInput(tool.definition.input_schema, tu.input);
+    if (validationError) {
+      this.emit({
+        type: 'tool-execute-end',
+        id: tu.id,
+        name: tu.name,
+        result: validationError,
+        isError: true,
+      });
+      this.recentResults.push({ fp: fingerprint, isError: true });
+      if (this.recentResults.length > 5) this.recentResults.shift();
+      return { content: validationError, isError: true };
+    }
+
     try {
       const ctx: ToolContext = {
         workspace: this.deps.workspace,
@@ -948,6 +1146,7 @@ export class Agent {
         signal: this.currentAbort?.signal ?? new AbortController().signal,
         requestDiffApproval: (payload) => this.deps.diffQueue.request(payload),
         terminal: this.deps.terminal,
+        emitToolOutput: (chunk) => this.emit({ type: 'tool-output-chunk', id: tu.id, chunk }),
         compactor: this.deps.compactor,
         memory: this.deps.memory,
         diagnostics: this.deps.diagnostics,
@@ -957,6 +1156,7 @@ export class Agent {
         vectorStore: this.deps.vectorStore,
         secrets: this.deps.secrets,
         subagentManager: this.deps.subagentManager,
+        mcpManager: this.deps.mcp,
         backgroundManager: this.deps.backgroundManager,
         fileStateTracker: this.deps.fileStateTracker,
         dnaScanner: this.deps.dnaScanner,
@@ -970,7 +1170,7 @@ export class Agent {
         agentBrowser: this.deps.agentBrowser,
         currentToolUseId: tu.id
       };
-      const r = await tool.execute(tu.input, ctx);
+      const r = await this.execWithTransientRetry(tool, tu.input, ctx);
 
       // Invalidate the cached memory digest so the next turn re-fetches it.
       if (tu.name === 'save_to_memory' || tu.name === 'forget_memory') {
@@ -1061,15 +1261,11 @@ export class Agent {
  * rather than a generic JSON dump.
  */
 /**
- * Soft cap for any single tool result fed back into the model. ~32KB ≈
- * 8k tokens worst-case, which gives the model plenty of payload without
- * letting a single read_file on a giant log eat the whole window. Tools
- * that need full output explicitly opt out via TOOL_NO_TRUNCATE.
+ * Tools that own short, structured output and must never be trimmed — their
+ * results are already context-budget-safe (terminal/interaction tools, memory,
+ * DNA, composer, audit, …). Everything else funnels through the line-aware
+ * truncateToolOutput (../tools/trim-output).
  */
-const TOOL_RESULT_MAX_CHARS = 32_000;
-const TOOL_RESULT_HEAD_CHARS = 20_000;
-const TOOL_RESULT_TAIL_CHARS = 8_000;
-
 const TOOL_NO_TRUNCATE: Set<string> = new Set([
   'attempt_completion',
   'ask_followup_question',
@@ -1084,17 +1280,6 @@ const TOOL_NO_TRUNCATE: Set<string> = new Set([
   'export_session_audit',
   'validate_against_rules',
 ]);
-
-function truncateToolOutput(content: string): string {
-  if (content.length <= TOOL_RESULT_MAX_CHARS) return content;
-  const dropped = content.length - TOOL_RESULT_HEAD_CHARS - TOOL_RESULT_TAIL_CHARS;
-  return (
-    content.slice(0, TOOL_RESULT_HEAD_CHARS) +
-    `\n\n... [${dropped.toLocaleString('en-US')} characters truncated to keep the context window healthy; ` +
-    `re-run with a narrower path / line range / grep if you need the dropped section] ...\n\n` +
-    content.slice(-TOOL_RESULT_TAIL_CHARS)
-  );
-}
 
 /**
  * Order-stable JSON stringify for tool-call loop fingerprinting. JSON.stringify
@@ -1198,6 +1383,10 @@ function toolCapabilityToClass(cap: ToolCapability): ToolCapabilityClass {
  * a sensible chat-bubble display and bail to the raw message otherwise.
  */
 function formatProviderError(err: unknown, providerLabel: string, model: string): string {
+  // Mid-stream failures arrive wrapped — unwrap so the status-based actionable
+  // copy (401/404/429/5xx) fires on the real cause instead of the generic
+  // fallback (MidStreamError carries the message but not .status/.response).
+  if (err instanceof MidStreamError) err = err.cause;
   if (!(err instanceof Error)) {
     return `${providerLabel} (${model}): ${String(err)}`;
   }
@@ -1235,6 +1424,7 @@ function formatProviderError(err: unknown, providerLabel: string, model: string)
  * Never throws — unknown errors fall back to 'unknown'.
  */
 function classifyProviderError(err: unknown): string {
+  if (err instanceof MidStreamError) err = err.cause;
   if (!(err instanceof Error)) return 'unknown';
   const e = err as Error & { status?: number; response?: { status?: number } };
   const status = e.status ?? e.response?.status;

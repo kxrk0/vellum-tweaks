@@ -62,6 +62,19 @@ export function registerProjectHandlers(): void {
     (_e, name: string, workspaceRoot: string | null) => {
       const projects = readProjects();
       const now = Date.now();
+      // Dedupe by workspace root — a repo maps to exactly one project. This
+      // makes Create idempotent, so the renderer can safely "ensure a project
+      // for this folder" on every workspace bind without racing the list or
+      // spawning duplicates.
+      if (workspaceRoot) {
+        const existing = projects.find((p) => p.workspaceRoot === workspaceRoot);
+        if (existing) {
+          existing.updatedAt = now;
+          writeProjects(projects);
+          broadcastChanged(projects);
+          return existing;
+        }
+      }
       const project: Project = {
         id: crypto.randomUUID(),
         name,

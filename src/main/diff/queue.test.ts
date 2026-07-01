@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { DiffApprovalQueue } from './queue';
+import { DiffApprovalQueue, diffPathMatches } from './queue';
 import type { PermissionEngine } from '../permissions/permission-engine';
 
 vi.mock('electron', () => ({ BrowserWindow: class {} }));
@@ -112,5 +112,43 @@ describe('DiffApprovalQueue', () => {
     expect(result.decision).toBe('apply');
     expect(sent).toHaveLength(0);
     expect(q.pendingCount()).toBe(0);
+  });
+
+  it('findPendingByPath resolves a relative key from a Windows absolute path (external-change guard)', () => {
+    const { win } = makeMainWindow();
+    const q = new DiffApprovalQueue(win);
+    // The model emitted a forward-slash relative path…
+    void q.request({ ...BASE_PAYLOAD, path: 'src/index.ts' });
+    // …and the file watcher reports the OS-absolute, back-slashed path.
+    const found = q.findPendingByPath('C:\\proj\\src\\index.ts');
+    expect(found?.path).toBe('src/index.ts');
+  });
+});
+
+describe('diffPathMatches', () => {
+  it('matches a forward-slash relative key against a Windows back-slashed absolute path', () => {
+    expect(diffPathMatches('C:\\proj\\src\\foo.ts', 'src/foo.ts')).toBe(true);
+  });
+
+  it('matches a back-slash relative key against a POSIX absolute path', () => {
+    expect(diffPathMatches('/home/u/proj/src/foo.ts', 'src\\foo.ts')).toBe(true);
+  });
+
+  it('matches same-separator forms', () => {
+    expect(diffPathMatches('/home/u/proj/src/foo.ts', 'src/foo.ts')).toBe(true);
+    expect(diffPathMatches('C:\\proj\\src\\foo.ts', 'src\\foo.ts')).toBe(true);
+  });
+
+  it('matches a top-level file key and an exact absolute key', () => {
+    expect(diffPathMatches('C:\\proj\\README.md', 'README.md')).toBe(true);
+    expect(diffPathMatches('/home/u/proj/a.ts', '/home/u/proj/a.ts')).toBe(true);
+  });
+
+  it('respects the path-segment boundary — foo.ts does NOT match barfoo.ts', () => {
+    expect(diffPathMatches('C:\\proj\\src\\barfoo.ts', 'foo.ts')).toBe(false);
+  });
+
+  it('does not match an unrelated path', () => {
+    expect(diffPathMatches('C:\\proj\\src\\other.ts', 'src/foo.ts')).toBe(false);
   });
 });

@@ -39,13 +39,13 @@ export const PROVIDERS: ProviderEntry[] = [
   {
     id: 'google',
     label: 'Google AI Studio',
-    tagline: 'Gemini 1.5 Flash · free tier',
+    tagline: 'Gemini 2.5 Flash · free tier',
     free: true,
     keyUrl: 'https://aistudio.google.com/apikey',
-    // Picked for the live `/v1beta/models` endpoint to definitely
-    // confirm. The picker auto-replaces this with whatever the user
-    // wants once the live catalogue lands.
-    defaultModel: 'gemini-1.5-flash'
+    // Seed value only — Google ships no static catalogue (live
+    // `/v1beta/models` fetch replaces this once it lands). Kept current
+    // so onboarding's first request doesn't hit a near-deprecated model.
+    defaultModel: 'gemini-2.5-flash'
   },
   {
     id: 'openrouter',

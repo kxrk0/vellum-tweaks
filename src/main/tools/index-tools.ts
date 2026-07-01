@@ -146,27 +146,29 @@ export const findSimilarCodeTool: Tool = {
     const rawK = input['k'];
     const k = typeof rawK === 'number' ? Math.min(Math.max(1, Math.floor(rawK)), 30) : 10;
 
-    // Find the chunk whose [startLine, endLine] range contains the requested line.
-    // We search for the anchor file and pick the best-fitting chunk.
-    const allForFile = await ctx.vectorStore.search(
-      new Array<number>(ctx.indexEmbedder.dimensions).fill(0),
-      1000,
-      ctx.indexEmbedder.modelId
-    );
-
-    const anchor = allForFile.find(
-      (r) =>
-        r.path === filePath.trim() &&
-        r.startLine <= line &&
-        r.endLine >= line
-    );
-
-    if (!anchor) {
+    // Resolve the anchor chunk by a direct metadata lookup. The old code ran a
+    // similarity search with a ZERO query vector (cosine is degenerate → arbitrary
+    // ordering) capped at 1000 results, so on any index with >1000 chunks the
+    // target file's chunk could be absent and the lookup falsely reported "not
+    // indexed". chunksForPath returns exactly this file's chunks, reliably.
+    const fileChunks = ctx.vectorStore.chunksForPath(filePath.trim(), ctx.indexEmbedder.modelId);
+    if (fileChunks.length === 0) {
       return {
-        content: `No indexed chunk found at ${filePath}:${line}. The file may not be indexed yet.`,
+        content: `No indexed chunk found for ${filePath}. The file may not be indexed yet.`,
         isError: false
       };
     }
+
+    // Prefer the chunk whose [startLine, endLine] range contains the line; when
+    // the line falls in a gap (a blank line, or between chunk boundaries), fall
+    // back to the nearest chunk so a slightly-off anchor still works.
+    const anchor =
+      fileChunks.find((r) => r.startLine <= line && r.endLine >= line) ??
+      fileChunks.reduce((best, r) => {
+        const d = line < r.startLine ? r.startLine - line : line - r.endLine;
+        const bd = line < best.startLine ? best.startLine - line : line - best.endLine;
+        return d < bd ? r : best;
+      });
 
     let embeddings: Float32Array[];
     try {

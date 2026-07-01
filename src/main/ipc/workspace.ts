@@ -65,6 +65,15 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     }
   );
 
+  ipcMain.handle(IPC.Workspace.CloseRoot, () => {
+    workspace.clearRoot();
+    // Clear the auto-restore candidate too — "Don't work in a project" must
+    // survive a relaunch. Otherwise the next boot re-binds the old root and
+    // the user lands back in a project they explicitly detached from.
+    saveAppSettings({ lastWorkspace: null });
+    logger.info('Workspace detached (project-less mode)');
+  });
+
   ipcMain.handle(IPC.Workspace.GetCurrent, () => workspace.getRoot());
 
   ipcMain.handle(IPC.Workspace.RecentFolders, () => loadRecents());

@@ -335,7 +335,7 @@ describe('Compactor', () => {
     const historyRef: HistoryRef = { current: buildHistory(14) };
 
     // Slow provider: stream does not yield until released.
-    let releaseFn!: () => void;
+    let releaseFn: (() => void) | undefined;
     const slowProvider = {
       id: 'anthropic',
       displayName: 'slow',
@@ -370,7 +370,11 @@ describe('Compactor', () => {
       'A compaction pass is already in flight.',
     );
 
-    // Unblock the first call so it can complete cleanly.
+    // Unblock the first call so it can complete cleanly. The slow stream only
+    // assigns releaseFn once summarise() pulls its SECOND chunk; streamWithRetry
+    // adds an await hop, so that can land a few microtasks after the rejection
+    // above — wait for it to arm rather than racing it.
+    while (!releaseFn) await Promise.resolve();
     releaseFn();
     await first;
   });

@@ -4,6 +4,7 @@ import { useChat } from '@/stores/chat';
 import { UserMessage, AssistantMessage } from './MessageBubble';
 import { EmptyState } from './EmptyState';
 import { ConversationStatusBar } from './chat/ConversationStatusBar';
+import { PinnedSummary } from './chat/PinnedSummary';
 import { useScope } from '@/stores/scope';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { X as XIcon, Archive, Loader2 } from 'lucide-react';
@@ -269,6 +270,7 @@ export function ChatTimeline() {
     return (
       <div className="relative flex flex-1 flex-col overflow-hidden vlm-chat-surface" data-mode={currentMode}>
         <ConversationStatusBar />
+        <PinnedSummary />
         <EmptyState />
       </div>
     );
@@ -281,6 +283,7 @@ export function ChatTimeline() {
     <div className="relative flex flex-1 flex-col overflow-hidden vlm-chat-surface" data-mode={currentMode}>
       {/* Sticky status bar — always above the scroll area */}
       <ConversationStatusBar />
+      <PinnedSummary />
       <ScopeChip />
       <CompactionEventChip />
 

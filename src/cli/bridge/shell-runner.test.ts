@@ -31,21 +31,24 @@ describe('shell-runner', () => {
   it('aborts when the supplied signal fires', async () => {
     const runner = createShellRunner(process.cwd());
     const ctrl = new AbortController();
-    const sleepCmd = isWin
-      ? 'powershell -nop -c "Start-Sleep 10"'
-      : 'sleep 10';
+    // `ping -n 11 127.0.0.1` blocks ~10s with NO nested quotes. The old
+    // `powershell -c "Start-Sleep 10"` got its inner quotes mangled by
+    // `cmd.exe /s /c`, so it exited in ~250ms and the test "passed" only by
+    // racing that fast-exit. ping actually blocks, so the kill path is real —
+    // and the runner now tree-kills (taskkill /T) so the child closes promptly.
+    const sleepCmd = isWin ? 'ping -n 11 127.0.0.1' : 'sleep 10';
     const promise = runner.run(sleepCmd, undefined, { signal: ctrl.signal, timeoutMs: 5000 });
-    setTimeout(() => ctrl.abort(), 100);
+    setTimeout(() => ctrl.abort(), 600);
     const result = await promise;
     expect(result.code).not.toBe(0);
   });
 
   it('marks timedOut when the timer fires before the child exits', async () => {
     const runner = createShellRunner(process.cwd());
-    const sleepCmd = isWin
-      ? 'powershell -nop -c "Start-Sleep 10"'
-      : 'sleep 10';
-    const result = await runner.run(sleepCmd, undefined, { timeoutMs: 200 });
+    const sleepCmd = isWin ? 'ping -n 11 127.0.0.1' : 'sleep 10';
+    // 1500ms timer vs a ~10s blocker: the child is reliably running when the
+    // timer fires, and tree-kill closes it promptly so the promise resolves.
+    const result = await runner.run(sleepCmd, undefined, { timeoutMs: 1500 });
     expect(result.timedOut).toBe(true);
   });
 });

@@ -105,9 +105,17 @@ export class RecipeStore {
    * Also resolves defaults for omitted args.
    */
   resolve(recipe: Recipe, args: Record<string, string>): RecipeStep[] {
-    const resolved: Record<string, string> = {};
+    // Null-proto lookup so an instruction placeholder like `$constructor` /
+    // `$toString` / `$__proto__` reads as undefined (→ left literal) instead of
+    // resolving to an inherited Object.prototype member and being coerced to
+    // garbage in the replacement. Read `args` via hasOwnProperty for the same
+    // reason (a declared arg name that collides with a prototype key).
+    const resolved: Record<string, string> = Object.create(null);
     for (const arg of recipe.arguments) {
-      resolved[arg.name] = args[arg.name] ?? arg.default ?? '';
+      const provided = Object.prototype.hasOwnProperty.call(args, arg.name)
+        ? args[arg.name]
+        : undefined;
+      resolved[arg.name] = provided ?? arg.default ?? '';
     }
 
     return recipe.steps.map((step) => {

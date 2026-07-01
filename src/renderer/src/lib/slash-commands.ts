@@ -12,7 +12,6 @@ import { useChat } from '../stores/chat';
 import { useChatSessions } from '../stores/chat-sessions';
 import { useProjects } from '../stores/projects';
 import { usePermissions } from '../stores/permissions';
-import { useEditor } from '../stores/editor';
 import { usePinnedChats } from '../stores/pinned-chats';
 import { useScope } from '../stores/scope';
 import { useStarred } from '../stores/starred';
@@ -374,6 +373,27 @@ const acceptEditsCommand: SlashCommand = {
   }
 };
 
+// /plan — enter read-only plan mode. The agent researches the codebase (writes
+// + shell are blocked by the permission engine), drafts a plan ending in
+// [PLAN_READY], and MessageBubble surfaces the approval card. Approving restores
+// the prior mode and executes; rejecting restores it without running.
+const planCommand: SlashCommand = {
+  id: 'plan',
+  label: '/plan',
+  description: 'Plan first — research read-only, then draft a plan for you to approve',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    useChat.getState().setPlanFirst(true);
+    try {
+      await usePermissions.getState().enterPlanMode();
+    } catch {
+      /* main not ready — the prompt wrap still asks the agent to plan first */
+    }
+    toast('success', 'Plan mode — research only; I\'ll draft a plan for you to approve');
+  }
+};
+
 // /hooks — opens the Hooks settings tab.
 const hooksCommand: SlashCommand = {
   id: 'hooks',
@@ -548,72 +568,6 @@ const sessionsCommand: SlashCommand = {
   }
 };
 
-// /show <path> — open a file in the editor pane via window.api.editor.
-// Renderer-side companion to the show_file_to_user agent tool — same
-// effect but reachable by the user directly.
-const showCommand: SlashCommand = {
-  id: 'show',
-  label: '/show',
-  description: 'Open a file in the editor pane (usage: /show <path>)',
-  args: [{ name: 'path', description: 'File path relative to workspace root', required: true }],
-  visible: true,
-  aliases: ['open-file'],
-  async handler({ rawArgs, clearDraft }) {
-    const p = rawArgs.trim();
-    if (!p) {
-      toast('error', 'Usage: /show <path>');
-      return;
-    }
-    let opened;
-    try {
-      opened = await window.api.editor.openFile(p);
-    } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
-      return;
-    }
-    try {
-      useEditor.getState().openTab(opened);
-    } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
-      return;
-    }
-    clearDraft();
-    toast('success', `Opened ${p}`);
-  }
-};
-
-// /tabs — drops the list of currently-open editor tabs into the chat input.
-const tabsCommand: SlashCommand = {
-  id: 'tabs',
-  label: '/tabs',
-  description: 'List open editor tabs in your prompt',
-  visible: true,
-  handler({ clearDraft }) {
-    const panes = useEditor.getState().panes;
-    const seen = new Set<string>();
-    const paths: string[] = [];
-    for (const pane of panes) {
-      for (const tab of pane.tabs) {
-        if (!tab.path || tab.path.startsWith('virtual:') || seen.has(tab.path)) continue;
-        seen.add(tab.path);
-        paths.push(tab.path);
-      }
-    }
-    if (paths.length === 0) {
-      toast('info', 'No editor tabs open');
-      return;
-    }
-    const CAP = 30;
-    const shown = paths.slice(0, CAP);
-    const overflow = paths.length - shown.length;
-    const bullets = shown.map((p) => `- \`${p}\``).join('\n');
-    const suffix = overflow > 0 ? `\n\n(+${overflow} more)` : '';
-    const text = `Open editor tabs:\n${bullets}${suffix}`;
-    clearDraft();
-    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
-    toast('success', `Loaded ${shown.length} tab${shown.length === 1 ? '' : 's'}`);
-  }
-};
 
 // /restore — list or restore workspace snapshots by id-prefix.
 const restoreCommand: SlashCommand = {
@@ -1538,7 +1492,7 @@ const gitTagCommand: SlashCommand = {
     }
     // Git tag-name rules: no spaces, no leading -, no .., no '@{', no ASCII
     // controls. Conservative subset that covers the typical v1.2.3 pattern.
-    if (!/^[A-Za-z0-9._\/-]+$/.test(name) || name.startsWith('-') || name.includes('..')) {
+    if (!/^[A-Za-z0-9._/-]+$/.test(name) || name.startsWith('-') || name.includes('..')) {
       toast('error', `Invalid tag name "${name}"`);
       return;
     }
@@ -3998,6 +3952,7 @@ export const slashCommands: SlashCommand[] = [
   yoloCommand,
   askPermissionCommand,
   acceptEditsCommand,
+  planCommand,
   hooksCommand,
   mcpCommand,
   mcpRestartCommand,
@@ -4007,8 +3962,6 @@ export const slashCommands: SlashCommand[] = [
   copyCommand,
   retryCommand,
   helpCommand,
-  tabsCommand,
-  showCommand,
   sessionsCommand,
   workspaceCommand,
   restoreCommand,

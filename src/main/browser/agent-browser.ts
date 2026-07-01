@@ -12,6 +12,70 @@ import { app, BrowserWindow } from 'electron';
  * a future phase — that requires passing screen images + action coordinates
  * directly to the Anthropic API rather than the DOM-abstraction approach here.
  */
+export interface NavigationEvents {
+  on(event: string, listener: (...args: unknown[]) => void): void;
+  off(event: string, listener: (...args: unknown[]) => void): void;
+}
+
+/**
+ * Resolve when the page finishes loading; reject on a real main-frame failure or
+ * timeout. ALWAYS detaches BOTH listeners on settle — the AgentBrowser window is
+ * reused across navigations, and the old code only removed the listener that
+ * DIDN'T fire, so the fired one leaked: handlers accumulated on the long-lived
+ * webContents (MaxListenersExceededWarning + stale handlers re-firing on every
+ * later load). Exported (+ decoupled from Electron types) so it's unit-testable.
+ */
+export function awaitNavigation(
+  events: NavigationEvents,
+  load: () => Promise<unknown>,
+  url: string,
+  timeoutMs = 30_000
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+
+    const onLoad = (): void => settle(resolve);
+    const onFail = (...args: unknown[]): void => {
+      // did-fail-load: (event, errorCode, errorDescription, validatedURL, isMainFrame, …)
+      const code = args[1] as number;
+      const desc = args[2] as string;
+      const isMainFrame = args[4] as boolean;
+      // ERR_ABORTED (-3) fires on every cross-origin redirect; sub-frame
+      // failures are informational. Both benign — the real did-finish-load
+      // arrives after the redirect target loads.
+      if (code === -3 || !isMainFrame) return;
+      settle(() => reject(new Error(`navigate: failed to load ${url} — ${desc} (${code})`)));
+    };
+
+    const timeout = setTimeout(
+      () =>
+        settle(() =>
+          reject(new Error(`navigate: timed out after ${Math.round(timeoutMs / 1000)} s loading ${url}`))
+        ),
+      timeoutMs
+    );
+
+    function settle(fn: () => void): void {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      events.off('did-finish-load', onLoad);
+      events.off('did-fail-load', onFail);
+      fn();
+    }
+
+    events.on('did-finish-load', onLoad);
+    events.on('did-fail-load', onFail);
+
+    load().catch((err: unknown) => {
+      // loadURL rejects on ERR_ABORTED too — same benign redirect case.
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('ERR_ABORTED')) return;
+      settle(() => reject(err));
+    });
+  });
+}
+
 export class AgentBrowser {
   private window: BrowserWindow | null = null;
 
@@ -46,44 +110,11 @@ export class AgentBrowser {
   /** Navigate to a URL and wait for the page to finish loading. */
   async navigate(url: string): Promise<void> {
     const win = await this.getOrCreate();
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const settle = (fn: () => void): void => {
-        if (settled) return;
-        settled = true;
-        fn();
-      };
-
-      const timeout = setTimeout(
-        () => settle(() => reject(new Error(`navigate: timed out after 30 s loading ${url}`))),
-        30_000
-      );
-
-      const onLoad = (): void => {
-        clearTimeout(timeout);
-        win.webContents.off('did-fail-load', onFail);
-        settle(resolve);
-      };
-      const onFail = (_e: Electron.Event, code: number, desc: string, _u: string, isMainFrame: boolean): void => {
-        // ERR_ABORTED (-3) fires on every cross-origin redirect AND on iframe
-        // navigations that the main frame doesn't care about. Treat it as
-        // benign: the real `did-finish-load` will fire after the redirect
-        // target loads. Sub-frame failures are also informational.
-        if (code === -3 || !isMainFrame) return;
-        clearTimeout(timeout);
-        win.webContents.off('did-finish-load', onLoad);
-        settle(() => reject(new Error(`navigate: failed to load ${url} — ${desc} (${code})`)));
-      };
-
-      win.webContents.on('did-finish-load', onLoad);
-      win.webContents.on('did-fail-load', onFail);
-
-      win.loadURL(url).catch((err) => {
-        // loadURL rejects on ERR_ABORTED too — same benign redirect case.
-        if (typeof err?.message === 'string' && err.message.includes('ERR_ABORTED')) return;
-        settle(() => reject(err));
-      });
-    });
+    await awaitNavigation(
+      win.webContents as unknown as NavigationEvents,
+      () => win.loadURL(url),
+      url
+    );
   }
 
   /**

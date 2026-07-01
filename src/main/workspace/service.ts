@@ -39,6 +39,12 @@ export class WorkspaceService {
     this.currentRoot = absolutePath;
   }
 
+  /** Detach from any repo — project-less chat. Tools that need a root then
+   *  no-op/refuse; general conversation still works. */
+  clearRoot(): void {
+    this.currentRoot = null;
+  }
+
   getRoot(): string | null {
     return this.currentRoot;
   }
@@ -188,7 +194,18 @@ export class WorkspaceService {
   async writeFile(relPath: string, content: string): Promise<void> {
     const absPath = this.resolvePath(relPath);
     await fs.mkdir(path.dirname(absPath), { recursive: true });
+    // Creating a NEW file changes the workspace file list; an overwrite doesn't.
+    // The other FS mutators (createFile/rename/delete/copy) invalidate the
+    // getAllFiles cache, but writeFile — the path the agent's write_to_file
+    // takes — did not, so an agent-created file stayed invisible to getAllFiles
+    // until the 24h TTL: snapshots captured an incomplete manifest (the new file
+    // couldn't be restored, and a rewind left it as an orphan), and @-mentions /
+    // the index missed it too. Detect "new" against the cache (a missing/empty
+    // cache or a path-shape mismatch falls to the safe side — invalidate) and
+    // skip the walk only for a genuine overwrite.
+    const isNew = !this.allFilesCache?.files.some((f) => f.path === relPath);
     await fs.writeFile(absPath, content, 'utf-8');
+    if (isNew) this.invalidateAllFilesCache();
   }
 
   // ── UI-driven FS ops (context menu / drag-drop) ───────────────────────────

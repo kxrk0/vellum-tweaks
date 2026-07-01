@@ -111,6 +111,7 @@ import { readPackageJsonTool } from './package-json-tool';
 import { deleteLinesTool } from './delete-lines-tool';
 import { countMatchesTool } from './count-matches-tool';
 import { currentTimeTool } from './current-time-tool';
+import { updatePlanTool } from './plan-tool';
 
 /**
  * Central tool registry. Day 1: 8 native tools + 2 context-engineering tools.
@@ -230,7 +231,8 @@ const ALL: Tool[] = [
   readPackageJsonTool,
   deleteLinesTool,
   countMatchesTool,
-  currentTimeTool
+  currentTimeTool,
+  updatePlanTool
 ];
 
 /** Plugin-contributed tools (v1.5 SDK). Set by main/index.ts after the
@@ -288,5 +290,10 @@ function modeAllowsCapability(mode: ModeConfig, capability: ToolCapability): boo
   // the underlying write tools. The model is asked via prompt to scope
   // edits to log statements only.
   if (capability === 'write' && mode.allowed.includes('log-only')) return true;
+  // A mode cleared for ALL MCP tools is implicitly cleared for read-only MCP
+  // tools too (mcp-all ⊇ mcp-read). Without this, full modes (agent/multitask/
+  // tester/…) would lose the read-tagged MCP tools the bridge now classifies,
+  // since their `allowed` lists name `mcp-all` but not `mcp-read`.
+  if (capability === 'mcp-read' && mode.allowed.includes('mcp-all')) return true;
   return false;
 }

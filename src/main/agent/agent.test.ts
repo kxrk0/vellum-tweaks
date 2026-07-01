@@ -313,12 +313,13 @@ describe('Agent.runLoop', () => {
     expect(ask.calls).toHaveLength(1);
   });
 
-  it('hits the 25-iteration cap and emits an error event', async () => {
+  it('hits the 50-iteration cap and emits an error event', async () => {
     const tool = makeStubTool('read_file', () => Promise.resolve(`r-${Math.random()}`));
-    // Build 26 identical scripts that each request the same tool.
-    // We vary the input so the recent-tool-calls loop guard does not kick in.
+    // Build identical scripts that each request the same tool (more than the
+    // 50-iter cap). We vary the input so the recent-tool-calls loop guard does
+    // not kick in.
     const scripts: StreamChunk[][] = [];
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 55; i++) {
       scripts.push([
         { type: 'message-start' },
         { type: 'tool-use-start', id: `tu_${i}`, name: 'read_file' },
@@ -338,12 +339,76 @@ describe('Agent.runLoop', () => {
 
     await agent.sendMessage('infinite');
 
-    // 25 turns then error — provider.stream called 25 times.
-    expect(provider.calls.length).toBe(25);
+    // 50 turns then error — provider.stream called 50 times.
+    expect(provider.calls.length).toBe(50);
     const err = events.find((e) => e.type === 'error') as
       | Extract<AgentEvent, { type: 'error' }>
       | undefined;
-    expect(err?.message).toMatch(/max iteration/i);
+    expect(err?.message).toMatch(/50-step limit/i);
+  });
+
+  it('a fully-empty completion re-streams and recovers (no synthetic user turn)', async () => {
+    // Provider returns end_turn with no text, no tool, no thinking — a transient
+    // empty completion. The loop must re-stream the same context (NOT inject a
+    // nudge, which would double the trailing user message) and recover when the
+    // retry produces a real answer.
+    const emptyTurn: StreamChunk[] = [
+      { type: 'message-start' },
+      {
+        type: 'message-stop',
+        stopReason: 'end_turn',
+        usage: { inputTokens: 1, outputTokens: 0 },
+      },
+    ];
+    const { agent, provider, events } = makeAgent([
+      emptyTurn,
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'recovered answer' },
+        {
+          type: 'message-stop',
+          stopReason: 'end_turn',
+          usage: { inputTokens: 1, outputTokens: 1 },
+        },
+      ],
+    ]);
+
+    await agent.sendMessage('hi');
+
+    // First empty turn re-streamed; second produced the answer.
+    expect(provider.calls).toHaveLength(2);
+    // No error surfaced — the retry cleared the transient empty response.
+    expect(events.find((e) => e.type === 'error')).toBeUndefined();
+    // History stayed well-formed: exactly user → assistant (no doubled user).
+    const history = agent.getHistory();
+    expect(history).toHaveLength(2);
+    expect(history[0]!.role).toBe('user');
+    expect(history[1]!.role).toBe('assistant');
+    const textBlock = (history[1]!.content as Array<{ type: string; text?: string }>).find(
+      (b) => b.type === 'text',
+    );
+    expect(textBlock?.text).toBe('recovered answer');
+  });
+
+  it('a persistently-empty completion exhausts retries and surfaces an error', async () => {
+    const emptyTurn: StreamChunk[] = [
+      { type: 'message-start' },
+      {
+        type: 'message-stop',
+        stopReason: 'end_turn',
+        usage: { inputTokens: 1, outputTokens: 0 },
+      },
+    ];
+    // Three empty turns: 1 initial + 2 retries (MAX_EMPTY_RETRIES) → error.
+    const { agent, provider, events } = makeAgent([emptyTurn, emptyTurn, emptyTurn]);
+
+    await agent.sendMessage('hi');
+
+    expect(provider.calls).toHaveLength(3);
+    const err = events.find((e) => e.type === 'error') as
+      | Extract<AgentEvent, { type: 'error' }>
+      | undefined;
+    expect(err?.message).toMatch(/empty response/i);
   });
 
   it('repeated identical tool call three times in a row trips the loop guard', async () => {
@@ -407,7 +472,7 @@ describe('Agent.runLoop', () => {
     ];
 
     // Script enough turns that without the Tier-2 break the loop would
-    // run the full 25 iterations. With the break it exits well before.
+    // run the full iteration cap. With the break it exits well before.
     const scripts: StreamChunk[][] = [];
     for (let i = 0; i < 6; i++) scripts.push(failingTurn);
 
@@ -914,6 +979,141 @@ describe('Agent.runLoop', () => {
 
     expect(abortSignalReceived).toBe(true);
     expect(events.map((e) => e.type)).toContain('aborted');
+  });
+
+  it('abort during tool execution stops the loop — no fresh model call', async () => {
+    // Reproduces the swallowed-abort bug: `currentAbort` is recreated at the top
+    // of every singleTurn and nulled in its finally, so an abort landing during
+    // tool execution (after this iteration's stream already completed) used to be
+    // lost when the next iteration installed a fresh, non-aborted controller —
+    // the loop kept going. The sticky `abortRequested` flag + the
+    // between-iteration check must stop it instead.
+    let toolStarted = false;
+    const slowTool: Tool & { calls: Record<string, unknown>[] } = {
+      capability: 'read',
+      destructive: false,
+      definition: {
+        name: 'read_file',
+        description: 'resolves when aborted',
+        input_schema: { type: 'object', properties: {} },
+      },
+      async execute(_input, ctx) {
+        toolStarted = true;
+        await new Promise<void>((resolve) => {
+          if (ctx.signal.aborted) { resolve(); return; }
+          ctx.signal.addEventListener('abort', () => resolve(), { once: true });
+        });
+        return { content: 'aborted mid-read' };
+      },
+      calls: [],
+    };
+
+    const { agent, provider, events } = makeAgent(
+      [
+        // Turn 1: model requests the tool.
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 's1', name: 'read_file' },
+          { type: 'tool-use-stop', id: 's1', finalInput: { path: 'a.ts' } },
+          { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+        // Turn 2: must NEVER run — if the abort were swallowed the loop would
+        // consume this and stream the forbidden text.
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'SHOULD_NOT_APPEAR' },
+          { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+      ],
+      { tools: [slowTool] },
+    );
+
+    const promise = agent.sendMessage('read then abort');
+    // Pump microtasks until the tool is mid-execution, then abort.
+    while (!toolStarted) await Promise.resolve();
+    agent.abort();
+    await promise;
+
+    // Exactly ONE model call — the loop stopped after the aborted tool.
+    expect(provider.calls).toHaveLength(1);
+    expect(events.map((e) => e.type)).toContain('aborted');
+    expect(
+      events.some(
+        (e) => e.type === 'text-delta' && (e as { text: string }).text.includes('SHOULD_NOT_APPEAR'),
+      ),
+    ).toBe(false);
+  });
+
+  it('retries a transient pre-stream 429 on the provider stream and recovers', async () => {
+    // Proves streamWithRetry is wired into the agent's stream: a retryable error
+    // raised before the first chunk is retried (not surfaced), and the recovered
+    // attempt produces the answer.
+    vi.useFakeTimers();
+    try {
+      let attempts = 0;
+      const provider: Provider = {
+        id: 'anthropic',
+        displayName: 'Stub',
+        models: [
+          {
+            id: 'stub-model',
+            displayName: 'Stub',
+            contextWindow: 200_000,
+            inputCostPerMTok: 0,
+            outputCostPerMTok: 0,
+            supportsFunctionCalling: true,
+            supportsParallelToolUse: false,
+            supportsStreaming: true,
+          },
+        ],
+        stream() {
+          attempts++;
+          if (attempts === 1) {
+            // First attempt throws a retryable 429 before yielding any chunk.
+            return {
+              // eslint-disable-next-line require-yield
+              async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+                throw Object.assign(new Error('rate limited'), { status: 429 });
+              },
+            };
+          }
+          return streamFrom([
+            { type: 'message-start' },
+            { type: 'text-delta', text: 'recovered after retry' },
+            { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+          ]);
+        },
+      };
+      const agent = new Agent({
+        provider,
+        apiKey: 'k',
+        model: 'stub-model',
+        mode: MODES.agent,
+        tools: [],
+        workspace: workspaceStub,
+        mainWindow: null,
+        diffQueue: diffQueueStub,
+        terminal: terminalStub,
+      });
+      const events: AgentEvent[] = [];
+      agent.on((e) => events.push(e));
+
+      const promise = agent.sendMessage('hi');
+      await vi.runAllTimersAsync();
+      await promise;
+
+      // Two stream attempts: the 429, then the success.
+      expect(attempts).toBe(2);
+      // The retry absorbed the 429 — no error surfaced to the user.
+      expect(events.find((e) => e.type === 'error')).toBeUndefined();
+      const last = agent.getHistory().at(-1);
+      const textBlock = (last?.content as Array<{ type: string; text?: string }>).find(
+        (b) => b.type === 'text',
+      );
+      expect(textBlock?.text).toBe('recovered after retry');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sendMessage after ask_followup_question resumes from a clean state', async () => {

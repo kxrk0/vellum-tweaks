@@ -52,6 +52,12 @@ interface ProjectsState {
   bootstrap(): () => void;
 
   createProject(name: string, workspaceRoot: string | null): Promise<Project | null>;
+  /**
+   * Ensure a project exists for the bound workspace root and make it active.
+   * Idempotent — main dedupes by root, so this is safe to call on every
+   * workspace bind even before the list has loaded. No-op for a null root.
+   */
+  ensureProjectForRoot(root: string | null): Promise<void>;
   renameProject(id: string, name: string): Promise<void>;
   deleteProject(id: string): Promise<void>;
 }
@@ -106,6 +112,22 @@ export const useProjects = create<ProjectsState>((set, get) => ({
     } catch {
       return null;
     }
+  },
+
+  ensureProjectForRoot: async (root) => {
+    if (!root || !window.api?.projects) return;
+    const existing = get().projects.find((p) => p.workspaceRoot === root);
+    if (existing) {
+      if (get().activeProjectId !== existing.id) {
+        saveActiveProjectId(existing.id);
+        set({ activeProjectId: existing.id });
+      }
+      return;
+    }
+    // Name the project after the folder. createProject sets it active; main
+    // dedupes by root so a stale list can't spawn a duplicate.
+    const name = root.split(/[/\\]/).filter(Boolean).pop() ?? root;
+    await get().createProject(name, root);
   },
 
   renameProject: async (id, name) => {

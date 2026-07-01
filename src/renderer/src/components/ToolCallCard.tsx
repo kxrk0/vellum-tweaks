@@ -8,6 +8,8 @@ import {
   Pencil,
   Search,
   FolderTree,
+  Folder,
+  File as FileIcon,
   Terminal,
   TerminalSquare,
   HelpCircle,
@@ -19,14 +21,12 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat, type ToolCallView } from '@/stores/chat';
-import { useTerminal } from '@/stores/terminal';
-import { useLayout } from '@/stores/layout';
-import { useEditor } from '@/stores/editor';
 import { host } from '@/lib/host';
 import { StreamingFilePreview } from './StreamingFilePreview';
 import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview';
 import { AskFollowupCard } from './AskFollowupCard';
 import { AttemptCompletionCard } from './AttemptCompletionCard';
+import { PlanCard } from './chat/PlanCard';
 import type { VerifyStage } from '@shared/types';
 
 // ── CountUp — animated integer that ticks 0 → value on first paint ────────────
@@ -59,49 +59,6 @@ function CountUp({ value, durationMs }: { value: number; durationMs?: number }) 
     return () => cancelAnimationFrame(raf);
   }, [value, durationMs]);
   return <>{shown}</>;
-}
-
-// ── Open a side-by-side HEAD-vs-working diff (Cursor-style red/green) ──────────
-// Falls back to a plain file open when there's no git baseline difference (the
-// DiffEditor would otherwise render two identical panes, which reads as "nothing
-// happened"). Monaco's DiffEditor auto-scrolls to the first change, so the view
-// lands on the written region without an explicit goto.
-async function openDiffInEditor(filePath: string, line: number | null): Promise<void> {
-  if (!filePath) return;
-  useLayout.getState().setEditorOpen(true);
-  try {
-    const [head, file] = await Promise.all([
-      window.api.git.getFileAtHead(filePath).catch(() => ''),
-      window.api.editor.openFile(filePath)
-    ]);
-    if (head === file.content) {
-      // No tracked change vs HEAD (e.g. already committed, or non-git workspace):
-      // open the file directly and jump to the written line instead.
-      useEditor.getState().openTab(file);
-      if (line && line > 0) {
-        setTimeout(() => {
-          window.dispatchEvent(new CustomEvent('vlm:goto-line', { detail: { line } }));
-        }, 120);
-      }
-      return;
-    }
-    useEditor.getState().openLiveDiffTab({
-      path: filePath,
-      original: head,
-      modified: file.content,
-      language: file.language
-    });
-  } catch {
-    // File no longer readable (deleted/renamed after the write) — no-op.
-  }
-}
-
-/** First line number that was added/removed in a parsed diff, for goto-line. */
-function firstChangedLine(lines: readonly DiffLine[]): number | null {
-  for (const l of lines) {
-    if ((l.kind === 'add' || l.kind === 'del') && typeof l.no === 'number') return l.no;
-  }
-  return null;
 }
 
 // ── verify-fix marker parsing ─────────────────────────────────────────────────
@@ -238,6 +195,35 @@ function ToolElapsed({ startedAt }: ToolElapsedProps) {
   return <span className="vlm-tool-elapsed">{label}</span>;
 }
 
+// ── LiveOutputTail ────────────────────────────────────────────────────────────
+//
+// Streams a tool's stdout into a capped, auto-scrolling terminal pane while the
+// tool is in flight (execute_command). Replaces the black-box spinner — the user
+// watches the build / test run unfold instead of waiting blind for up to 10 min.
+// Auto-scroll pins to the bottom only when the user is already near it, so
+// scrolling up to read earlier output isn't yanked back down by new chunks.
+
+interface LiveOutputTailProps {
+  text: string;
+}
+
+function LiveOutputTail({ text }: LiveOutputTailProps) {
+  const ref = useRef<HTMLPreElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    if (nearBottom) el.scrollTop = el.scrollHeight;
+  }, [text]);
+  return (
+    <div className="vlm-tool-live">
+      <pre ref={ref} className="vlm-tool-live-output" aria-label="Live command output">
+        {text}
+      </pre>
+    </div>
+  );
+}
+
 const TOOL_ICONS: Record<string, typeof FileText> = {
   read_file: FileText,
   write_to_file: FilePlus2,
@@ -266,16 +252,6 @@ interface Props {
  */
 function ToolCallCardInner({ toolId }: Props) {
   const tool = useChat((s) => s.toolCalls[toolId]);
-  const activeTerminalId = useTerminal((s) => s.activeId);
-  const livePreview = useLayout((s) => s.livePreview);
-  // Fires once per card so the completion retarget can't re-trigger on re-render.
-  const autoPreviewedRef = useRef(false);
-  // HEAD blob cached per file so streaming frames don't re-fetch every chunk.
-  const liveHeadRef = useRef<{ path: string; head: string } | null>(null);
-  // Throttle stamp + last-pushed length for streaming diff pushes (Monaco
-  // diff recompute is not free — skip redundant and oversized frames).
-  const lastPushRef = useRef(0);
-  const lastLenRef = useRef(-1);
   // All tool cards start collapsed — the header line ("Created x", "+154")
   // is enough at a glance; click the bar to disclose the diff / output.
   // Exception: errors auto-expand on the transition into the error state so
@@ -348,62 +324,6 @@ function ToolCallCardInner({ toolId }: Props) {
     return () => clearTimeout(t);
   }, [isInFlight, heldUntil]);
 
-  // Live Preview: when the composer toggle is on, the single live diff tab
-  // mirrors the file being written — live AS it streams (Cursor-style), then a
-  // disk-accurate pass on completion. `createdAt != null` admits only writes
-  // made this session (history-replayed cards lack it, so reopening a chat
-  // never auto-jumps the editor).
-  useEffect(() => {
-    if (!livePreview) return;
-    if (tool?.createdAt == null) return;
-    if (tool?.status === 'error') return;
-    const fp = fileDiff?.filePath;
-    if (!fp) return;
-
-    // Streaming frames — full-content writes reconstruct cleanly from the parsed
-    // add-lines; replace/multi-edit can't be rebuilt mid-stream, so they wait
-    // for the completion pass below.
-    if (isInFlight) {
-      if (tool?.name !== 'write_to_file') return;
-      const now = Date.now();
-      if (now - lastPushRef.current < 70) return;
-      const modified = fileDiff.lines.map((l) => l.text).join('\n');
-      // Skip frames with no growth, and very large files (Monaco diff over a
-      // 120KB document every frame stutters) — completion still renders them.
-      if (modified.length === lastLenRef.current) return;
-      if (modified.length > 120_000) return;
-      lastPushRef.current = now;
-      lastLenRef.current = modified.length;
-      if (liveHeadRef.current?.path !== fp) {
-        liveHeadRef.current = { path: fp, head: '' };
-        useLayout.getState().setEditorOpen(true);
-        void window.api.git.getFileAtHead(fp)
-          .then((h) => { if (liveHeadRef.current?.path === fp) liveHeadRef.current.head = h; })
-          .catch(() => {});
-      }
-      useEditor.getState().openLiveDiffTab({
-        path: fp,
-        original: liveHeadRef.current?.head ?? '',
-        modified,
-        language: ''
-      });
-      return;
-    }
-
-    // Completion — disk-accurate diff (handles replace_in_file too), once.
-    if (autoPreviewedRef.current) return;
-    autoPreviewedRef.current = true;
-    void openDiffInEditor(fp, firstChangedLine(fileDiff.lines));
-  }, [livePreview, isInFlight, fileDiff, tool?.createdAt, tool?.status, tool?.name]);
-
-  const handleSendToTerminal = useCallback(
-    (result: string) => {
-      if (!activeTerminalId) return;
-      void window.api.terminal.write(activeTerminalId, result + '\n');
-    },
-    [activeTerminalId]
-  );
-
   if (!tool) return null;
 
   // Specialised renders for tools whose output is interactive UI.
@@ -412,6 +332,9 @@ function ToolCallCardInner({ toolId }: Props) {
   }
   if (tool.name === 'attempt_completion') {
     return <AttemptCompletionCard tool={tool} />;
+  }
+  if (tool.name === 'update_plan') {
+    return <PlanCard tool={tool} />;
   }
 
   const Icon = TOOL_ICONS[tool.name] ?? FileText;
@@ -461,6 +384,13 @@ function ToolCallCardInner({ toolId }: Props) {
         )}
       </button>
 
+      {/* Live stdout while the command runs — disappears once the result
+          lands (status flips, `live` false) and the collapsed body owns the
+          full output. Only meaningful for streaming tools. */}
+      {live && tool.liveOutput && tool.result === undefined && (
+        <LiveOutputTail text={tool.liveOutput} />
+      )}
+
       {hasBody && (
         <div
           className={cn('vlm-tool-event-collapse', open && 'is-open')}
@@ -494,8 +424,6 @@ function ToolCallCardInner({ toolId }: Props) {
               toolName={tool.name}
               result={tool.result}
               isError={tool.isError}
-              activeTerminalId={activeTerminalId ?? null}
-              onSendToTerminal={handleSendToTerminal}
               finalInput={tool.finalInput as Record<string, unknown> | undefined}
             />
           )}
@@ -607,6 +535,444 @@ function InlineDiffBlock({ toolName: _toolName, lines, open, onToggle }: InlineD
             )}
           </pre>
         </div>
+      )}
+    </div>
+  );
+}
+
+// ── UnifiedDiffView ───────────────────────────────────────────────────────────
+//
+// Colourises a raw unified-diff string (git_diff / git_show output) instead of
+// dumping it as flat text: +lines green, -lines red, @@ hunk headers accented,
+// file/index headers dimmed. Reuses the file-mutation diff CSS. Long diffs cap
+// at DIFF_RESULT_MAX_LINES behind a one-click expand.
+
+const DIFF_RESULT_TOOLS = new Set(['git_diff', 'git_show']);
+const DIFF_RESULT_MAX_LINES = 400;
+
+function diffLineClass(line: string): string {
+  if (line.startsWith('@@')) return 'vlm-tool-diff-line-hunk';
+  // Meta headers (file/index/mode) — dim, before the +++/--- check so those
+  // marker lines don't read as additions/deletions.
+  if (/^(diff --git |index |--- |\+\+\+ |new file|deleted file|similarity |rename |old mode|new mode|Binary )/.test(line)) {
+    return 'vlm-tool-diff-line-context';
+  }
+  if (line.startsWith('+')) return 'vlm-tool-diff-line-add';
+  if (line.startsWith('-')) return 'vlm-tool-diff-line-del';
+  return 'vlm-tool-diff-line-context';
+}
+
+function UnifiedDiffView({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const lines = useMemo(() => text.replace(/\n$/, '').split('\n'), [text]);
+  const truncated = lines.length > DIFF_RESULT_MAX_LINES && !expanded;
+  const shown = truncated ? lines.slice(0, DIFF_RESULT_MAX_LINES) : lines;
+  const hidden = lines.length - DIFF_RESULT_MAX_LINES;
+  return (
+    <div className="vlm-tool-diff-block" aria-label="Diff">
+      <pre>
+        {shown.map((line, i) => (
+          <div key={i} className={diffLineClass(line)}>{line || ' '}</div>
+        ))}
+        {truncated && (
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="vlm-tool-diff-line-context vlm-tool-diff-more"
+          >
+            {'  '}… show {hidden} more line{hidden !== 1 ? 's' : ''}
+          </button>
+        )}
+      </pre>
+    </div>
+  );
+}
+
+// ── WebSearchResults ──────────────────────────────────────────────────────────
+//
+// Renders web_search output as a clickable result list (title → opens in the
+// browser, host shown, snippet) instead of the numbered "1. title / url /
+// snippet" plain-text dump. Parses the exact format web-tools.ts emits; falls
+// back to raw text if the shape doesn't match (e.g. a "No results" message).
+
+interface WebHit { title: string; url: string; snippet: string }
+
+function parseWebSearch(text: string): WebHit[] | null {
+  const blocks = text.split('\n\n');
+  if (blocks.length < 2 || !/^Search results for/.test(blocks[0] ?? '')) return null;
+  const hits: WebHit[] = [];
+  for (const b of blocks.slice(1)) {
+    const m = /^\d+\.\s+([\s\S]+?)\n\s+(https?:\/\/\S+)\n\s+([\s\S]*)$/.exec(b.trim());
+    if (m) hits.push({ title: m[1]!.trim(), url: m[2]!.trim(), snippet: m[3]!.trim() });
+  }
+  return hits.length ? hits : null;
+}
+
+function WebSearchResults({ text }: { text: string }) {
+  const hits = useMemo(() => parseWebSearch(text), [text]);
+  if (!hits) {
+    return <pre className={cn('vlm-tool-event-output')}>{text}</pre>;
+  }
+  return (
+    <div className="vlm-websearch-list">
+      {hits.map((h, i) => (
+        <button
+          key={i}
+          type="button"
+          className="vlm-websearch-item"
+          onClick={() => host.send({ type: 'open-external', url: h.url })}
+          title={h.url}
+        >
+          <span className="vlm-websearch-title">{h.title}</span>
+          <span className="vlm-websearch-url">{truncate(prettyHost(h.url), 60)}</span>
+          {h.snippet && <span className="vlm-websearch-snippet">{h.snippet}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ── DiagnosticsView ───────────────────────────────────────────────────────────
+//
+// Renders get_diagnostics output (`path:line:col  SEVERITY: message`) as a
+// severity-coloured list — ERROR red, WARNING amber, INFO/HINT dim — instead of
+// flat text, so the model's compiler/lint feedback reads at a glance. Raw
+// fallback when the shape doesn't match.
+
+type DiagSeverity = 'ERROR' | 'WARNING' | 'INFO' | 'HINT';
+interface DiagRow { loc: string; severity: DiagSeverity; message: string }
+
+function parseDiagnostics(text: string): DiagRow[] | null {
+  const rows: DiagRow[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^(.+?:\d+:\d+)\s{2}(ERROR|WARNING|INFO|HINT):\s(.+)$/.exec(line);
+    if (m) rows.push({ loc: m[1]!, severity: m[2] as DiagSeverity, message: m[3]! });
+  }
+  return rows.length ? rows : null;
+}
+
+function DiagnosticsView({ text }: { text: string }) {
+  const rows = useMemo(() => parseDiagnostics(text), [text]);
+  if (!rows) return <pre className="vlm-tool-event-output">{text}</pre>;
+  return (
+    <div className="vlm-diag-list">
+      {rows.map((r, i) => (
+        <div key={i} className="vlm-diag-row">
+          <span className={`vlm-diag-sev vlm-diag-sev--${r.severity.toLowerCase()}`}>
+            {r.severity}
+          </span>
+          <div className="vlm-diag-body">
+            <span className="vlm-diag-msg">{r.message}</span>
+            <span className="vlm-diag-loc">{r.loc}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── GitLogView ────────────────────────────────────────────────────────────────
+//
+// Renders git_log's JSON array as a commit list — short hash chip, first line of
+// the message, author + date — instead of a raw JSON dump. Raw fallback when the
+// payload isn't the expected commit array.
+
+interface GitCommit { abbrev: string; message: string; author: string; date: string }
+
+function parseGitLog(text: string): GitCommit[] | null {
+  try {
+    const arr: unknown = JSON.parse(text);
+    if (!Array.isArray(arr) || arr.length === 0) return null;
+    const first = arr[0] as Record<string, unknown>;
+    if (typeof first?.['abbrev'] !== 'string' || typeof first?.['message'] !== 'string') return null;
+    return arr.map((c: Record<string, unknown>) => ({
+      abbrev: String(c['abbrev'] ?? ''),
+      message: String(c['message'] ?? ''),
+      author: String(c['author'] ?? ''),
+      date: String(c['date'] ?? ''),
+    }));
+  } catch {
+    return null;
+  }
+}
+
+function GitLogView({ text }: { text: string }) {
+  const commits = useMemo(() => parseGitLog(text), [text]);
+  if (!commits) return <pre className="vlm-tool-event-output">{text}</pre>;
+  return (
+    <div className="vlm-gitlog-list">
+      {commits.map((c, i) => (
+        <div key={i} className="vlm-gitlog-row">
+          <span className="vlm-gitlog-hash">{c.abbrev}</span>
+          <div className="vlm-gitlog-body">
+            <span className="vlm-gitlog-msg">{c.message.split('\n')[0]}</span>
+            <span className="vlm-gitlog-meta">
+              {c.author}{c.date ? ` · ${c.date.slice(0, 10)}` : ''}
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── FileListingView ───────────────────────────────────────────────────────────
+//
+// Renders read_file output (`<padded line no>\t<content>` per line) as a proper
+// two-column code listing — a muted, right-aligned line-number gutter beside the
+// monospace source — instead of a flat <pre> where the padded numbers and tab
+// blur into the code. The stale-read NOTE banner and the truncation trailer the
+// tool emits are pulled out and shown as their own annotations. Long files fold
+// at FILE_LISTING_MAX_LINES behind a one-click expand. Raw fallback (returns null
+// → caller renders ToolResultBody) whenever a line doesn't fit the shape, so a
+// future format change degrades gracefully rather than mis-rendering.
+
+const FILE_LISTING_MAX_LINES = 60;
+
+interface FileListing {
+  note?: string;
+  rows: { num: number; text: string }[];
+  trailer?: string;
+}
+
+function parseFileListing(text: string): FileListing | null {
+  let body = text;
+  let note: string | undefined;
+  let trailer: string | undefined;
+  const noteMatch = /^(\[NOTE:[^\]]*\])\n\n/.exec(body);
+  if (noteMatch) {
+    note = noteMatch[1];
+    body = body.slice(noteMatch[0].length);
+  }
+  const trailerMatch = /\n\n(\[truncated[^\]]*\])\s*$/.exec(body);
+  if (trailerMatch) {
+    trailer = trailerMatch[1];
+    body = body.slice(0, trailerMatch.index);
+  }
+  const rows: { num: number; text: string }[] = [];
+  for (const line of body.split('\n')) {
+    const m = /^\s*(\d+)\t(.*)$/.exec(line);
+    if (!m) return null;
+    rows.push({ num: Number(m[1]), text: m[2]! });
+  }
+  return rows.length ? { note, rows, trailer } : null;
+}
+
+function FileListingView({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const parsed = useMemo(() => parseFileListing(text), [text]);
+  if (!parsed) return <ToolResultBody text={text} isError={false} />;
+  const { note, rows, trailer } = parsed;
+  const truncated = rows.length > FILE_LISTING_MAX_LINES && !expanded;
+  const shown = truncated ? rows.slice(0, FILE_LISTING_MAX_LINES) : rows;
+  const hidden = rows.length - FILE_LISTING_MAX_LINES;
+  return (
+    <div className="vlm-tool-codelist" aria-label="File contents">
+      {note && <div className="vlm-tool-codelist-note">{note}</div>}
+      <div className="vlm-tool-codelist-body">
+        {shown.map((r) => (
+          <div key={r.num} className="vlm-tool-codeline">
+            <span className="vlm-tool-codeline-num">{r.num}</span>
+            <span className="vlm-tool-codeline-text">{r.text || ' '}</span>
+          </div>
+        ))}
+      </div>
+      {truncated && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="vlm-tool-codelist-more"
+        >
+          show {hidden} more line{hidden !== 1 ? 's' : ''}
+        </button>
+      )}
+      {trailer && <div className="vlm-tool-codelist-trailer">{trailer}</div>}
+    </div>
+  );
+}
+
+// ── SearchResultsView ─────────────────────────────────────────────────────────
+//
+// Renders search_files output (ripgrep-style `path:line: preview` per match) as a
+// grouped result list — one header per file, then its matches as a muted
+// line-number gutter beside the matched line — instead of a flat <pre> where the
+// path repeats on every row and the line numbers blur into the code. A summary
+// strip shows the match/file totals. Long result sets fold at SEARCH_MAX_ROWS
+// behind a one-click expand. Raw fallback (null) when a line doesn't fit the
+// shape — e.g. the "(no matches)" sentinel — so it degrades gracefully.
+
+const SEARCH_MAX_ROWS = 60;
+
+interface SearchGroup { file: string; matches: { line: number; preview: string }[] }
+
+function parseSearchResults(text: string): SearchGroup[] | null {
+  const groups: SearchGroup[] = [];
+  let cur: SearchGroup | null = null;
+  for (const raw of text.split('\n')) {
+    const m = /^(.+?):(\d+):\s?(.*)$/.exec(raw);
+    if (!m) return null;
+    const file = m[1]!;
+    if (!cur || cur.file !== file) {
+      cur = { file, matches: [] };
+      groups.push(cur);
+    }
+    cur.matches.push({ line: Number(m[2]), preview: m[3] ?? '' });
+  }
+  return groups.length ? groups : null;
+}
+
+function SearchResultsView({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const groups = useMemo(() => parseSearchResults(text), [text]);
+  if (!groups) return <pre className="vlm-tool-event-output">{text}</pre>;
+
+  const total = groups.reduce((s, g) => s + g.matches.length, 0);
+  let shownRows = 0;
+  const visible: SearchGroup[] = [];
+  for (const g of groups) {
+    if (!expanded && shownRows >= SEARCH_MAX_ROWS) break;
+    const room = expanded ? g.matches.length : SEARCH_MAX_ROWS - shownRows;
+    const matches = expanded ? g.matches : g.matches.slice(0, room);
+    if (matches.length === 0) break;
+    visible.push({ file: g.file, matches });
+    shownRows += matches.length;
+  }
+  const hidden = total - shownRows;
+
+  return (
+    <div className="vlm-search-list" aria-label="Search results">
+      <div className="vlm-search-summary">
+        {total} match{total !== 1 ? 'es' : ''} in {groups.length} file{groups.length !== 1 ? 's' : ''}
+      </div>
+      {visible.map((g, gi) => (
+        <div key={gi} className="vlm-search-group">
+          <div className="vlm-search-file">{g.file}</div>
+          {g.matches.map((mt, mi) => (
+            <div key={mi} className="vlm-search-row">
+              <span className="vlm-search-ln">{mt.line}</span>
+              <span className="vlm-search-text">{mt.preview || ' '}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+      {hidden > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="vlm-search-more"
+        >
+          show {hidden} more match{hidden !== 1 ? 'es' : ''}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── FileTreeView ──────────────────────────────────────────────────────────────
+//
+// Renders list_files output (a flat list of workspace-relative paths, dirs marked
+// with a trailing `/`) as an indented file tree — folders before files, each row
+// an icon + name at its depth — instead of a flat <pre> of 200 repeated-prefix
+// paths. Intermediate directories implied by a file path are synthesised so the
+// hierarchy is complete even when only leaves were listed. Long trees fold at
+// TREE_MAX_ROWS behind a one-click expand. Raw fallback (null) when nothing
+// parses — e.g. the "(no files found)" sentinel.
+
+const TREE_MAX_ROWS = 80;
+const TREE_INDENT_PX = 14;
+
+interface TreeNode {
+  name: string;
+  path: string;
+  isDir: boolean;
+  children: Map<string, TreeNode>;
+}
+interface FlatTreeRow { name: string; depth: number; isDir: boolean }
+
+function parseFileTree(text: string): FlatTreeRow[] | null {
+  const root: TreeNode = { name: '', path: '', isDir: true, children: new Map() };
+  let count = 0;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    // Skip the tool's sentinels: "(no files found)", "(truncated at 200)".
+    if (!line || line.startsWith('(')) continue;
+    const isDir = line.endsWith('/');
+    const parts = (isDir ? line.slice(0, -1) : line).split('/').filter(Boolean);
+    if (parts.length === 0) continue;
+    count++;
+    let cur = root;
+    let path = '';
+    for (let i = 0; i < parts.length; i++) {
+      const name = parts[i]!;
+      path = path ? `${path}/${name}` : name;
+      const leaf = i === parts.length - 1;
+      let node = cur.children.get(name);
+      if (!node) {
+        node = { name, path, isDir: leaf ? isDir : true, children: new Map() };
+        cur.children.set(name, node);
+      } else if (!leaf) {
+        node.isDir = true;
+      }
+      cur = node;
+    }
+  }
+  if (count === 0) return null;
+
+  const rows: FlatTreeRow[] = [];
+  const walk = (node: TreeNode, depth: number): void => {
+    const kids = [...node.children.values()].sort((a, b) =>
+      a.isDir !== b.isDir ? (a.isDir ? -1 : 1) : a.name.localeCompare(b.name),
+    );
+    for (const k of kids) {
+      rows.push({ name: k.name, depth, isDir: k.isDir });
+      if (k.children.size) walk(k, depth + 1);
+    }
+  };
+  walk(root, 0);
+  return rows.length ? rows : null;
+}
+
+function FileTreeView({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const rows = useMemo(() => parseFileTree(text), [text]);
+  if (!rows) return <pre className="vlm-tool-event-output">{text}</pre>;
+
+  const dirCount = rows.filter((r) => r.isDir).length;
+  const fileCount = rows.length - dirCount;
+  const truncated = rows.length > TREE_MAX_ROWS && !expanded;
+  const shown = truncated ? rows.slice(0, TREE_MAX_ROWS) : rows;
+  const hidden = rows.length - TREE_MAX_ROWS;
+
+  return (
+    <div className="vlm-tree-list" aria-label="File tree">
+      <div className="vlm-tree-summary">
+        {fileCount} file{fileCount !== 1 ? 's' : ''}
+        {dirCount > 0 ? ` · ${dirCount} folder${dirCount !== 1 ? 's' : ''}` : ''}
+      </div>
+      <div className="vlm-tree-body">
+        {shown.map((r, i) => (
+          <div
+            key={i}
+            className="vlm-tree-row"
+            style={{ paddingLeft: r.depth * TREE_INDENT_PX + 8 }}
+          >
+            {r.isDir ? (
+              <Folder size={12} strokeWidth={1.75} className="vlm-tree-icon vlm-tree-icon--dir" />
+            ) : (
+              <FileIcon size={12} strokeWidth={1.75} className="vlm-tree-icon" />
+            )}
+            <span className={cn('vlm-tree-name', r.isDir && 'vlm-tree-name--dir')}>{r.name}</span>
+          </div>
+        ))}
+      </div>
+      {truncated && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="vlm-tree-more"
+        >
+          show {hidden} more entr{hidden !== 1 ? 'ies' : 'y'}
+        </button>
       )}
     </div>
   );
@@ -754,13 +1120,11 @@ interface ToolResultPreviewProps {
   toolName: string;
   result: string;
   isError: boolean | undefined;
-  activeTerminalId: string | null;
-  onSendToTerminal: (result: string) => void;
   /** finalInput from the ToolCallView — used to source write_to_file file content for copy. */
   finalInput?: Record<string, unknown>;
 }
 
-function ToolResultPreview({ toolName, result, isError, activeTerminalId, onSendToTerminal, finalInput }: ToolResultPreviewProps) {
+function ToolResultPreview({ toolName, result, isError, finalInput }: ToolResultPreviewProps) {
   const [fixSent, setFixSent] = useState(false);
   const [retrySent, setRetrySent] = useState(false);
   const { display, fix } = useMemo(() => parseVerifyFixMarker(result), [result]);
@@ -816,20 +1180,23 @@ function ToolResultPreview({ toolName, result, isError, activeTerminalId, onSend
   return (
     <div className="vlm-tool-event-result group">
       <div className="vlm-tool-event-result-actions">
-        {!isError && activeTerminalId && (
-          <button
-            type="button"
-            onClick={() => onSendToTerminal(display)}
-            className="vlm-tool-event-result-action"
-            title="Send result to active terminal"
-            aria-label="Send to terminal"
-          >
-            Send to terminal →
-          </button>
-        )}
         {showCopy && <CopyResultButton text={copyText!} />}
       </div>
-      {useCollapse ? (
+      {DIFF_RESULT_TOOLS.has(toolName) && !isError && display.trim() ? (
+        <UnifiedDiffView text={display} />
+      ) : toolName === 'web_search' && !isError && display.trim() ? (
+        <WebSearchResults text={display} />
+      ) : toolName === 'get_diagnostics' && !isError && display.trim() ? (
+        <DiagnosticsView text={display} />
+      ) : toolName === 'git_log' && !isError && display.trim() ? (
+        <GitLogView text={display} />
+      ) : toolName === 'read_file' && !isError && display.trim() ? (
+        <FileListingView text={display} />
+      ) : toolName === 'search_files' && !isError && display.trim() ? (
+        <SearchResultsView text={display} />
+      ) : toolName === 'list_files' && !isError && display.trim() ? (
+        <FileTreeView text={display} />
+      ) : useCollapse ? (
         <ToolResultBody text={display} isError={isError} />
       ) : (
         <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
@@ -952,7 +1319,7 @@ function ExecuteCommandRerunBlock({ command }: ExecuteCommandRerunBlockProps) {
  * gymnastics. Falls back to the bare tool name when input shape is
  * unfamiliar (e.g. an MCP tool we don't know about).
  */
-function describeToolEvent(tool: ToolCallView, live: boolean, pathOverride?: string): string {
+export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverride?: string): string {
   const input = tool.finalInput ?? {};
   // For file mutations the caller passes the path parsed from the (possibly
   // still-streaming) input, so "Creating <path>" shows the real path the
@@ -960,6 +1327,14 @@ function describeToolEvent(tool: ToolCallView, live: boolean, pathOverride?: str
   const path = pathOverride || (typeof input.path === 'string' ? input.path : '');
   const cmd = typeof input.command === 'string' ? input.command : '';
   const pattern = typeof input.pattern === 'string' ? input.pattern : '';
+  const query = typeof input.query === 'string' ? input.query : '';
+  const url = typeof input.url === 'string' ? input.url : '';
+  const symbol =
+    typeof input.symbol === 'string'
+      ? input.symbol
+      : typeof input.name === 'string'
+        ? input.name
+        : '';
   // `live` true → present tense ("Creating x", "Editing x", "Running …") so
   // the spinner reads as an in-progress action; false → past tense.
   switch (tool.name) {
@@ -988,6 +1363,58 @@ function describeToolEvent(tool: ToolCallView, live: boolean, pathOverride?: str
       const v = live ? 'Running' : 'Ran';
       return cmd ? `${v} ${truncate(cmd, 60)}` : `${v} command`;
     }
+    case 'multi_edit_file': {
+      const v = live ? 'Editing' : 'Edited';
+      return path ? `${v} ${shortenPath(path)}` : `${v} file`;
+    }
+    case 'apply_unified_diff':
+    case 'delete_lines': {
+      const v = live ? 'Patching' : 'Patched';
+      return path ? `${v} ${shortenPath(path)}` : `${v} file`;
+    }
+    case 'git_status':
+      return live ? 'Checking git status' : 'Checked git status';
+    case 'git_diff':
+      return live ? 'Reviewing changes' : 'Reviewed changes';
+    case 'git_log':
+      return live ? 'Reading history' : 'Read history';
+    case 'git_commit':
+      return live ? 'Committing' : 'Committed';
+    case 'git_blame':
+      return path ? `${live ? 'Blaming' : 'Blamed'} ${shortenPath(path)}` : (live ? 'Reading blame' : 'Read blame');
+    case 'web_search': {
+      const v = live ? 'Searching the web for' : 'Searched the web for';
+      return query ? `${v} "${truncate(query, 36)}"` : (live ? 'Searching the web' : 'Searched the web');
+    }
+    case 'fetch_url':
+    case 'web_fetch_markdown':
+    case 'check_url_status': {
+      const v = live ? 'Fetching' : 'Fetched';
+      return url ? `${v} ${truncate(prettyHost(url), 40)}` : `${v} a page`;
+    }
+    case 'find_symbol':
+      return symbol ? `${live ? 'Finding' : 'Found'} ${truncate(symbol, 36)}` : (live ? 'Finding symbol' : 'Found symbol');
+    case 'go_to_definition':
+      return live ? 'Locating definition' : 'Located definition';
+    case 'find_references':
+      return live ? 'Finding references' : 'Found references';
+    case 'get_outline':
+      return path ? `${live ? 'Reading outline of' : 'Read outline of'} ${shortenPath(path)}` : (live ? 'Reading outline' : 'Read outline');
+    case 'semantic_search':
+    case 'find_similar_code': {
+      const v = live ? 'Searching the codebase for' : 'Searched the codebase for';
+      return query ? `${v} "${truncate(query, 36)}"` : (live ? 'Searching the codebase' : 'Searched the codebase');
+    }
+    case 'run_tsc':
+      return live ? 'Type-checking' : 'Type-checked';
+    case 'run_eslint':
+      return live ? 'Linting' : 'Linted';
+    case 'get_diagnostics':
+      return live ? 'Reading diagnostics' : 'Read diagnostics';
+    case 'new_task':
+      return live ? 'Dispatching a subagent' : 'Dispatched a subagent';
+    case 'save_to_memory':
+      return live ? 'Saving to memory' : 'Saved to memory';
     default: {
       // Generic tool — show its name in mono so MCP / debug tools still
       // read clearly without inventing a verb we don't have data for.
@@ -1005,4 +1432,16 @@ function shortenPath(p: string): string {
 
 function truncate(s: string, max: number): string {
   return s.length > max ? s.slice(0, max - 1) + '…' : s;
+}
+
+/** Host + path tail of a URL for a compact "Fetched example.com/docs" label.
+ *  Falls back to the raw string when it isn't a parseable URL. */
+function prettyHost(u: string): string {
+  try {
+    const { host, pathname } = new URL(u);
+    const tail = pathname && pathname !== '/' ? pathname : '';
+    return host.replace(/^www\./, '') + tail;
+  } catch {
+    return u.replace(/^https?:\/\//, '');
+  }
 }

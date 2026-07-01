@@ -12,6 +12,15 @@ export class DependencyGraphStore {
   private graph: DependencyGraph | null = null;
   private watcher: ReturnType<typeof chokidar.watch> | undefined;
   private buildPromise: Promise<void> | null = null;
+  /** Serialises graph mutations. Each watcher event used to read `this.graph`
+   *  as a snapshot and overwrite it when its async updateFile resolved — so
+   *  concurrent file changes (a branch switch, a bulk edit) raced and the
+   *  last writer CLOBBERED every other file's update. Chaining makes each task
+   *  build on the latest graph. */
+  private updateChain: Promise<void> = Promise.resolve();
+  /** Trailing-debounce timer so a burst of file changes broadcasts the full
+   *  graph to the renderer ONCE, not once per changed file. */
+  private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private parser: DependencyGraphParser,
@@ -107,22 +116,16 @@ export class DependencyGraphStore {
     });
 
     const handleChange = (filePath: string): void => {
-      if (!this.graph) return;
-      this.parser.updateFile(filePath, this.graph).then((updated) => {
-        this.graph = updated;
-        this.broadcast();
-      }).catch(() => undefined);
+      this.enqueue((g) => this.parser.updateFile(filePath, g));
     };
 
     const handleRemove = (filePath: string): void => {
-      if (!this.graph) return;
       const relPath = path.relative(root, filePath).replace(/\\/g, '/');
-      this.graph = {
-        ...this.graph,
-        nodes: this.graph.nodes.filter((n) => n.id !== relPath),
-        edges: this.graph.edges.filter((e) => e.from !== relPath && e.to !== relPath),
-      };
-      this.broadcast();
+      this.enqueue((g) => ({
+        ...g,
+        nodes: g.nodes.filter((n) => n.id !== relPath),
+        edges: g.edges.filter((e) => e.from !== relPath && e.to !== relPath),
+      }));
     };
 
     this.watcher
@@ -134,6 +137,34 @@ export class DependencyGraphStore {
   dispose(): void {
     this.watcher?.close().catch(() => undefined);
     this.watcher = undefined;
+    if (this.broadcastTimer) {
+      clearTimeout(this.broadcastTimer);
+      this.broadcastTimer = null;
+    }
+  }
+
+  /** Apply a graph mutation on the serialised chain, then debounce-broadcast. */
+  private enqueue(
+    task: (g: DependencyGraph) => DependencyGraph | Promise<DependencyGraph>
+  ): void {
+    this.updateChain = this.updateChain.then(async () => {
+      if (!this.graph) return;
+      try {
+        this.graph = await task(this.graph);
+        this.scheduleBroadcast();
+      } catch {
+        /* a single file's parse failure must not break the chain */
+      }
+    });
+  }
+
+  /** Trailing debounce — coalesce a burst of mutations into one broadcast. */
+  private scheduleBroadcast(): void {
+    if (this.broadcastTimer) clearTimeout(this.broadcastTimer);
+    this.broadcastTimer = setTimeout(() => {
+      this.broadcastTimer = null;
+      this.broadcast();
+    }, 300);
   }
 
   private broadcast(): void {

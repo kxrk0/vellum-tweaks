@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import http from 'node:http';
-import { ApiServer } from './server';
+import { ApiServer, isLocalhostHost, isLocalhostOrigin } from './server';
 
 // Electron's `app` is unavailable in vitest's node env — stub the version call.
 vi.mock('electron', () => ({
@@ -256,5 +256,128 @@ describe('ApiServer', () => {
       req.end();
     });
     expect(status).toBe(405);
+  });
+
+  it('blocks a cross-origin POST BEFORE it reaches the agent (CSRF guard)', async () => {
+    dispatcherCalls = [];
+    // text/plain skips the CORS preflight — without the Origin guard this POST
+    // would execute and drive the agent for a website the user is visiting.
+    const payload = JSON.stringify({ message: 'pwn the agent' });
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1', port: PORT, path: '/v1/chat/send', method: 'POST',
+          headers: {
+            'Content-Type': 'text/plain',
+            'Content-Length': Buffer.byteLength(payload),
+            Origin: 'https://evil.com',
+          },
+        },
+        (res) => { res.resume(); resolve(res.statusCode ?? 0); }
+      );
+      req.on('error', reject);
+      req.write(payload);
+      req.end();
+    });
+    expect(status).toBe(403);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(dispatcherCalls).toEqual([]); // the agent never ran
+  });
+
+  it('allows a localhost-origin request and reflects that exact origin (never *)', async () => {
+    const { status, acao } = await new Promise<{ status: number; acao: string | undefined }>(
+      (resolve, reject) => {
+        const req = http.request(
+          {
+            host: '127.0.0.1', port: PORT, path: '/v1/status', method: 'GET',
+            headers: { Origin: 'http://localhost:5173' },
+          },
+          (res) => {
+            res.resume();
+            resolve({
+              status: res.statusCode ?? 0,
+              acao: res.headers['access-control-allow-origin'] as string | undefined,
+            });
+          }
+        );
+        req.on('error', reject);
+        req.end();
+      }
+    );
+    expect(status).toBe(200);
+    expect(acao).toBe('http://localhost:5173');
+  });
+
+  it('sends no ACAO header for a no-origin (curl / CLI) request', async () => {
+    const acao = await new Promise<string | undefined>((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port: PORT, path: '/v1/status', method: 'GET' },
+        (res) => {
+          res.resume();
+          resolve(res.headers['access-control-allow-origin'] as string | undefined);
+        }
+      );
+      req.on('error', reject);
+      req.end();
+    });
+    expect(acao).toBeUndefined();
+  });
+});
+
+describe('isLocalhostHost', () => {
+  it('accepts loopback hosts with or without a port', () => {
+    // The server binds IPv4 loopback only, so these are the reachable forms.
+    for (const h of ['127.0.0.1', '127.0.0.1:3839', 'localhost', 'localhost:3839']) {
+      expect(isLocalhostHost(h)).toBe(true);
+    }
+  });
+
+  it('rejects a missing or non-loopback host (DNS-rebind shape)', () => {
+    for (const h of [undefined, '', 'evil.com', '127.0.0.1.evil.com', 'localhost.evil.com', '10.0.0.5']) {
+      expect(isLocalhostHost(h)).toBe(false);
+    }
+  });
+
+  it('accepts IPv6 loopback, bracketed and with a port (was a dead branch)', () => {
+    for (const h of ['::1', '[::1]', '[::1]:3839']) {
+      expect(isLocalhostHost(h)).toBe(true);
+    }
+  });
+
+  it('does not let a bracketed-IPv6 trick smuggle a hostile authority past the check', () => {
+    // "[::1].evil.com" must NOT reduce to "::1" — a naive bracket-slice would.
+    for (const h of ['[::1].evil.com', '[::1]evil', '[::1]:80x', '[::1', '::1.evil.com']) {
+      expect(isLocalhostHost(h)).toBe(false);
+    }
+  });
+});
+
+describe('isLocalhostOrigin (cross-origin CSRF gate)', () => {
+  it('accepts loopback origins (a legit local browser tool)', () => {
+    for (const o of [
+      'http://localhost:5173',
+      'http://127.0.0.1:3839',
+      'https://localhost',
+      'http://[::1]:8080'
+    ]) {
+      expect(isLocalhostOrigin(o)).toBe(true);
+    }
+  });
+
+  it('rejects a website origin — the agent must not run for a visited page', () => {
+    for (const o of ['https://evil.com', 'http://attacker.test']) {
+      expect(isLocalhostOrigin(o)).toBe(false);
+    }
+  });
+
+  it('rejects a host that only LOOKS like loopback via a subdomain trick', () => {
+    expect(isLocalhostOrigin('https://127.0.0.1.evil.com')).toBe(false);
+    expect(isLocalhostOrigin('https://localhost.evil.com')).toBe(false);
+  });
+
+  it('rejects empty / malformed / non-origin values', () => {
+    for (const o of [undefined, '', 'not a url', 'null']) {
+      expect(isLocalhostOrigin(o)).toBe(false);
+    }
   });
 });

@@ -209,7 +209,14 @@ export function Popover({
       onOpenChange(false);
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onOpenChange(false);
+      if (e.key === 'Escape') {
+        // Consume the Escape so it closes ONLY this popover. Without this it
+        // also reaches App's global window-level Escape handler, which aborts a
+        // running agent when busy — so dismissing a popover mid-run would
+        // silently stop the agent.
+        e.stopPropagation();
+        onOpenChange(false);
+      }
     };
     document.addEventListener('mousedown', onClick);
     document.addEventListener('keydown', onKey);

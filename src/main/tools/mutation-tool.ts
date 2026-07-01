@@ -141,13 +141,21 @@ export const mutationTestTool: Tool = {
     const survivingResults: { line: number; mutation: string }[] = [];
 
     for (const mutant of mutants) {
+      if (ctx.signal?.aborted) break;
       try {
         await ctx.workspace.writeFile(filePath, mutant.text);
+        // No shell pipe: piping through `tail` made `result.code` the exit code
+        // of `tail` (always 0), so every mutant looked like a survivor and the
+        // score was always 0%. Run the suite directly so `code` is the real
+        // test exit. We never read the output, so there's nothing to truncate.
         const result = await ctx.terminal.run(
-          `npm test -- --findRelatedTests "${filePath}" --passWithNoTests 2>&1 | tail -10`,
-          cwd
+          `npm test -- --findRelatedTests "${filePath}" --passWithNoTests`,
+          cwd,
+          { signal: ctx.signal, timeoutMs: 2 * 60 * 1000 }
         );
-        if (result.code === 0) {
+        // Clean exit → suite still passed despite the mutation → mutant SURVIVED.
+        // Non-zero exit (a test failed) or a timeout → suite caught it → KILLED.
+        if (!result.timedOut && result.code === 0) {
           survivors++;
           survivingResults.push({ line: mutant.line, mutation: mutant.description });
         } else {

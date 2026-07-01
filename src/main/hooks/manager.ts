@@ -18,6 +18,32 @@ export interface HookFirePayload {
   [key: string]: unknown;
 }
 
+/**
+ * Map a `child_process.exec` callback error to a hook outcome.
+ *
+ * Contract: exit code 2 is the hook's explicit veto (block); a clean exit is
+ * allow; anything else is an error. The subtlety is a process killed by the
+ * timeout/a signal: exec reports `code === null` (no exit code), and the old
+ * `Number(null) === 0` collapsed that to 'allow' — i.e. a hook that NEVER
+ * returned a verdict (a PreToolUse gate that hung) read as if it had approved
+ * the call. A killed/timed-out hook is now an error, not a silent allow.
+ */
+type ExecError = NodeJS.ErrnoException & { killed?: boolean; signal?: NodeJS.Signals | null };
+
+export function hookOutcomeFromExit(
+  err: ExecError | null
+): 'block' | 'error' | 'allow' {
+  if (!err) return 'allow';
+  if (err.killed || err.signal) return 'error';
+  const code = err.code;
+  if (typeof code === 'number') {
+    if (code === 2) return 'block';
+    return code === 0 ? 'allow' : 'error';
+  }
+  // Spawn failure (code is a string like 'ENOENT') or otherwise unknown.
+  return 'error';
+}
+
 export class HookManager {
   private hooks: HookConfig[] = [];
   private hooksFile: string;
@@ -150,13 +176,9 @@ export class HookManager {
         h.command,
         { cwd, env: { ...process.env, ...h.env }, timeout },
         (err, stdout, stderr) => {
-          const code =
-            err && 'code' in err
-              ? Number((err as NodeJS.ErrnoException).code)
-              : err
-                ? 1
-                : 0;
-          if (code === 2) {
+          const e = err as ExecError | null;
+          const outcome = hookOutcomeFromExit(e);
+          if (outcome === 'block') {
             resolve({
               hookId: hook.id,
               outcome: 'block',
@@ -165,11 +187,15 @@ export class HookManager {
             });
             return;
           }
-          if (code !== 0) {
+          if (outcome === 'error') {
+            const reason =
+              e?.killed || e?.signal
+                ? `Hook killed (${e.signal ?? 'timeout'}) before returning a verdict`
+                : stderr || `exit ${e?.code ?? 'unknown'}`;
             resolve({
               hookId: hook.id,
               outcome: 'error',
-              reason: stderr || `exit ${code}`,
+              reason,
               durationMs: Date.now() - start
             });
             return;

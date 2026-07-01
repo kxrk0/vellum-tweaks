@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type {
   AgentEvent,
+  ImportCandidate,
   CrashReport,
   DeepLink,
   ModeId,
@@ -37,6 +38,7 @@ import type {
   DiagnosticsResponsePayload,
   SearchOpts,
   SearchMatch,
+  AgentPlan,
   GitStatusSummary,
   BlameLineResult,
   LspLocation,
@@ -60,11 +62,6 @@ import type {
   SkillSummary,
   SkillEntry,
   SkillFrontmatter,
-  TabRequest,
-  TabResponse,
-  TabConfig,
-  InlineEditRequest,
-  InlineEditResponse,
   ComposerRequestPayload,
   ComposerResponsePayload,
   BackgroundTaskSummary,
@@ -118,16 +115,6 @@ import type {
   OpenVsxResult,
   PreparedTheme,
   ExtHostState,
-  LaunchConfig,
-  Breakpoint,
-  DebugSessionState,
-  DebugFrame,
-  DebugScope,
-  DebugVariable,
-  DebugThread,
-  DebugOutputEvent,
-  DebugBreakpointEvent,
-  DebugAdapterHint,
 } from '@shared/types';
 
 /**
@@ -137,6 +124,12 @@ import type {
  */
 
 export const api = {
+  settingsImport: {
+    detect: (): Promise<ImportCandidate[]> =>
+      ipcRenderer.invoke(IPC.SettingsImport.Detect),
+    apply: (ids: string[]): Promise<{ applied: number }> =>
+      ipcRenderer.invoke(IPC.SettingsImport.Apply, ids),
+  },
   workspace: {
     openFolder: (): Promise<string | null> =>
       ipcRenderer.invoke(IPC.Workspace.OpenFolder),
@@ -144,6 +137,8 @@ export const api = {
      *  recents and auto-restore of the last workspace. */
     openAtPath: (absPath: string): Promise<string | null> =>
       ipcRenderer.invoke(IPC.Workspace.OpenAtPath, absPath),
+    closeRoot: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Workspace.CloseRoot),
     getCurrent: (): Promise<string | null> =>
       ipcRenderer.invoke(IPC.Workspace.GetCurrent),
     recentFolders: (): Promise<string[]> =>
@@ -236,7 +231,9 @@ export const api = {
 
   models: {
     list: (provider: ProviderId): Promise<ModelMetadataMsg[]> =>
-      ipcRenderer.invoke(IPC.Models.List, provider)
+      ipcRenderer.invoke(IPC.Models.List, provider),
+    validateKey: (provider: ProviderId, key: string): Promise<{ valid: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC.Models.ValidateKey, provider, key)
   },
 
   /**
@@ -506,6 +503,17 @@ export const api = {
   },
 
   /**
+   * Agent task plan — PlanTracker subscribes to `update_plan` broadcasts.
+   */
+  plan: {
+    onUpdate: (cb: (plan: AgentPlan) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, plan: AgentPlan): void => cb(plan);
+      ipcRenderer.on(IPC.Plan.Update, handler);
+      return () => ipcRenderer.off(IPC.Plan.Update, handler);
+    },
+  },
+
+  /**
    * Git status — file tree decoration polling.
    * getStatus returns the latest cached GitStatusSummary (or null if not in a repo).
    * onStatusUpdate fires every ~5 s when the workspace changes.
@@ -606,8 +614,8 @@ export const api = {
   chatSessions: {
     list: (workspaceId: string | null): Promise<ChatSession[]> =>
       ipcRenderer.invoke(IPC.ChatSessions.List, workspaceId),
-    create: (workspaceId: string): Promise<ChatSession | null> =>
-      ipcRenderer.invoke(IPC.ChatSessions.Create, workspaceId),
+    create: (): Promise<ChatSession | null> =>
+      ipcRenderer.invoke(IPC.ChatSessions.Create),
     switch: (chatId: string): Promise<void> =>
       ipcRenderer.invoke(IPC.ChatSessions.Switch, chatId),
     delete: (chatId: string): Promise<void> =>
@@ -812,28 +820,6 @@ export const api = {
     }
   },
 
-  /**
-   * Tab autocomplete engine — Phase 17A.
-   * complete calls the engine with a fill-in-the-middle request;
-   * getConfig/setConfig persist user preferences across sessions.
-   */
-  tab: {
-    complete: (req: TabRequest): Promise<TabResponse | null> =>
-      ipcRenderer.invoke(IPC.Tab.Complete, req),
-    getConfig: (): Promise<TabConfig> =>
-      ipcRenderer.invoke(IPC.Tab.GetConfig),
-    setConfig: (config: TabConfig): Promise<void> =>
-      ipcRenderer.invoke(IPC.Tab.SetConfig, config)
-  },
-
-  /**
-   * Inline AI — Phase 18 (Cmd+K selection editing).
-   * edit sends a selection + instruction and returns the replacement text.
-   */
-  inlineAI: {
-    edit: (req: InlineEditRequest): Promise<InlineEditResponse> =>
-      ipcRenderer.invoke(IPC.InlineAI.Edit, req)
-  },
 
   /**
    * Composer — multi-file structured agent edits (Phase 19).
@@ -1071,11 +1057,6 @@ export const api = {
       ipcRenderer.invoke(IPC.Recipes.Save, recipe),
     delete: (id: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Recipes.Delete, id),
-    onChanged: (cb: (recipes: Recipe[]) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, recipes: Recipe[]): void => cb(recipes);
-      ipcRenderer.on(IPC.Recipes.Changed, handler);
-      return () => ipcRenderer.off(IPC.Recipes.Changed, handler);
-    }
   },
 
   /**
@@ -1162,7 +1143,7 @@ export const api = {
 
   /**
    * Crash reporting — local-first JSONL log with optional remote stub.
-   * record/list/clear/send are invoke; onReported subscribes to main broadcasts.
+   * record/list/clear/send are invoke.
    */
   crash: {
     record: (report: Omit<CrashReport, 'id' | 'ts'>): Promise<CrashReport> =>
@@ -1173,11 +1154,6 @@ export const api = {
       ipcRenderer.invoke(IPC.Crash.Clear),
     send: (payload: { report: CrashReport; endpoint: string }): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC.Crash.Send, payload),
-    onReported: (cb: (r: CrashReport) => void): (() => void) => {
-      const listener = (_e: unknown, r: CrashReport): void => cb(r);
-      ipcRenderer.on(IPC.Crash.Reported, listener);
-      return () => ipcRenderer.off(IPC.Crash.Reported, listener);
-    },
   },
 
   /**
@@ -1549,105 +1525,6 @@ export const api = {
     },
   },
 
-  /**
-   * DAP Debugger — full Debug Adapter Protocol integration.
-   */
-  debug: {
-    /** invoke(config): void — start a debug session. */
-    start: (config: LaunchConfig): Promise<void> =>
-      ipcRenderer.invoke(IPC.Debug.Start, config),
-
-    /** invoke(): void — stop the active session. */
-    stop: (): Promise<void> =>
-      ipcRenderer.invoke(IPC.Debug.Stop),
-
-    /** invoke(): void */
-    continue: (): Promise<void> =>
-      ipcRenderer.invoke(IPC.Debug.Continue),
-
-    /** invoke(): void — step over. */
-    stepOver: (): Promise<void> =>
-      ipcRenderer.invoke(IPC.Debug.StepOver),
-
-    /** invoke(): void — step into. */
-    stepIn: (): Promise<void> =>
-      ipcRenderer.invoke(IPC.Debug.StepIn),
-
-    /** invoke(): void — step out. */
-    stepOut: (): Promise<void> =>
-      ipcRenderer.invoke(IPC.Debug.StepOut),
-
-    /** invoke(): void — pause execution. */
-    pause: (): Promise<void> =>
-      ipcRenderer.invoke(IPC.Debug.Pause),
-
-    /** invoke(filePath, breakpoints[]): Breakpoint[] — set breakpoints for a file. */
-    setBreakpoints: (filePath: string, breakpoints: Breakpoint[]): Promise<Breakpoint[]> =>
-      ipcRenderer.invoke(IPC.Debug.SetBreakpoints, filePath, breakpoints),
-
-    /** invoke(): DebugThread[] */
-    getThreads: (): Promise<DebugThread[]> =>
-      ipcRenderer.invoke(IPC.Debug.GetThreads),
-
-    /** invoke(threadId): DebugFrame[] */
-    getStackTrace: (threadId: number): Promise<DebugFrame[]> =>
-      ipcRenderer.invoke(IPC.Debug.GetStackTrace, threadId),
-
-    /** invoke(frameId): DebugScope[] */
-    getScopes: (frameId: number): Promise<DebugScope[]> =>
-      ipcRenderer.invoke(IPC.Debug.GetScopes, frameId),
-
-    /** invoke(reference): DebugVariable[] */
-    getVariables: (reference: number): Promise<DebugVariable[]> =>
-      ipcRenderer.invoke(IPC.Debug.GetVariables, reference),
-
-    /** invoke(expression, frameId?): DebugVariable */
-    evaluate: (expression: string, frameId?: number): Promise<DebugVariable> =>
-      ipcRenderer.invoke(IPC.Debug.Evaluate, expression, frameId),
-
-    /** invoke(workspaceRoot): LaunchConfig[] */
-    listConfigs: (workspaceRoot: string): Promise<LaunchConfig[]> =>
-      ipcRenderer.invoke(IPC.Debug.ListConfigs, workspaceRoot),
-
-    /** invoke(workspaceRoot, config): void — save config to .vellum/debug.json. */
-    saveConfig: (workspaceRoot: string, config: LaunchConfig): Promise<void> =>
-      ipcRenderer.invoke(IPC.Debug.SaveConfig, workspaceRoot, config),
-
-    /** Subscribe to session state changes. Returns unsubscribe fn. */
-    onStateChanged: (cb: (state: DebugSessionState) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, state: DebugSessionState): void => cb(state);
-      ipcRenderer.on(IPC.Debug.StateChanged, handler);
-      return () => ipcRenderer.off(IPC.Debug.StateChanged, handler);
-    },
-
-    /** Subscribe to stopped events (breakpoint/step). Returns unsubscribe fn. */
-    onStopped: (cb: (payload: { threadId: number; reason: string; filePath?: string; line?: number }) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, payload: { threadId: number; reason: string; filePath?: string; line?: number }): void => cb(payload);
-      ipcRenderer.on(IPC.Debug.Stopped, handler);
-      return () => ipcRenderer.off(IPC.Debug.Stopped, handler);
-    },
-
-    /** Subscribe to debuggee output events. Returns unsubscribe fn. */
-    onOutput: (cb: (event: DebugOutputEvent) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, event: DebugOutputEvent): void => cb(event);
-      ipcRenderer.on(IPC.Debug.Output, handler);
-      return () => ipcRenderer.off(IPC.Debug.Output, handler);
-    },
-
-    /** Subscribe to breakpoint-changed broadcasts (verified state updates). Returns unsubscribe fn. */
-    onBreakpointChanged: (cb: (event: DebugBreakpointEvent) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, event: DebugBreakpointEvent): void => cb(event);
-      ipcRenderer.on(IPC.Debug.BreakpointChanged, handler);
-      return () => ipcRenderer.off(IPC.Debug.BreakpointChanged, handler);
-    },
-
-    /** Subscribe to adapter-missing hints (install banners). Returns unsubscribe fn. */
-    onAdapterMissing: (cb: (hint: DebugAdapterHint) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, hint: DebugAdapterHint): void => cb(hint);
-      ipcRenderer.on(IPC.Debug.AdapterMissing, handler);
-      return () => ipcRenderer.off(IPC.Debug.AdapterMissing, handler);
-    },
-  },
   /**
    * Hub-mode projects — CRUD for the flat Project store in
    * userData/projects.json. list/create/rename/delete are invoke;

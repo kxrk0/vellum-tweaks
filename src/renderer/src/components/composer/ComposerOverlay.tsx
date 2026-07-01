@@ -1,33 +1,14 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { DiffEditor } from '@monaco-editor/react';
 import ReactMarkdown from 'react-markdown';
 import { X, ChevronRight, ChevronDown, Layers, FileText, FileX, FilePlus, FileEdit, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { useRegisterOverlay } from '@/stores/overlay-stack';
+import { UnifiedDiffView } from '../diff/UnifiedDiffView';
 import type { ComposerPlan, ComposerStep, ComposerFileChange, ComposerRequestPayload } from '@shared/types';
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                              */
 /* ------------------------------------------------------------------ */
-
-function langFromPath(p: string): string {
-  const ext = p.split('.').pop()?.toLowerCase() ?? '';
-  const map: Record<string, string> = {
-    ts: 'typescript', tsx: 'typescript',
-    js: 'javascript', jsx: 'javascript',
-    json: 'json', jsonc: 'json',
-    css: 'css', scss: 'scss', less: 'less',
-    html: 'html', htm: 'html',
-    md: 'markdown', mdx: 'markdown',
-    py: 'python', rb: 'ruby', go: 'go',
-    rs: 'rust', java: 'java', c: 'c', cpp: 'cpp',
-    sh: 'shell', bash: 'shell', zsh: 'shell',
-    yaml: 'yaml', yml: 'yaml', toml: 'toml',
-    xml: 'xml', svg: 'xml',
-    sql: 'sql', graphql: 'graphql',
-    dockerfile: 'dockerfile'
-  };
-  return map[ext] ?? 'plaintext';
-}
 
 const ACTION_CONFIG = {
   create:  { label: 'CREATE', cls: 'vlm-composer-action-chip is-create', Icon: FilePlus   },
@@ -35,20 +16,6 @@ const ACTION_CONFIG = {
   delete:  { label: 'DELETE', cls: 'vlm-composer-action-chip is-delete', Icon: FileX      },
   rename:  { label: 'RENAME', cls: 'vlm-composer-action-chip is-rename', Icon: FileText   }
 } satisfies Record<ComposerFileChange['action'], { label: string; cls: string; Icon: React.FC<{ size?: number; className?: string }> }>;
-
-const DIFF_OPTIONS = {
-  readOnly: true,
-  renderSideBySide: true,
-  fontSize: 11,
-  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
-  lineNumbers: 'on' as const,
-  scrollBeyondLastLine: false,
-  minimap: { enabled: false },
-  folding: false,
-  renderLineHighlight: 'none' as const,
-  scrollbar: { verticalScrollbarSize: 4, horizontalScrollbarSize: 4 },
-  padding: { top: 8, bottom: 8 }
-};
 
 /* ------------------------------------------------------------------ */
 /* Internal types                                                       */
@@ -86,7 +53,6 @@ function FileRow({
   const [expanded, setExpanded] = useState(false);
   const actionCfg = ACTION_CONFIG[file.action];
   const displayPath = file.path.replace(/\\/g, '/');
-  const lang = langFromPath(file.path);
   const isEditable = file.action === 'create' || file.action === 'modify';
 
   return (
@@ -139,17 +105,10 @@ function FileRow({
         )}
       </div>
 
-      {/* Diff viewer — Monaco side-by-side */}
+      {/* Diff viewer — unified line-by-line (proposed content) */}
       {isEditable && expanded && (
         <div className="vlm-composer-diff-pane">
-          <DiffEditor
-            height="100%"
-            language={lang}
-            original={file.action === 'modify' ? '' : ''}
-            modified={file.proposed}
-            theme="vs-dark"
-            options={DIFF_OPTIONS}
-          />
+          <UnifiedDiffView original="" modified={file.proposed} />
         </div>
       )}
     </div>
@@ -277,6 +236,10 @@ export function ComposerOverlay() {
   const [checkedPaths, setCheckedPaths] = useState<Set<string>>(new Set());
   const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep App's global Escape (agent-abort when busy) from firing while this
+  // approval is up — Escape should reject the plan, not kill the run.
+  useRegisterOverlay('composer-approval', active !== null);
 
   // Subscribe to incoming requests.
   useEffect(() => {

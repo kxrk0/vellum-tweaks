@@ -50,7 +50,7 @@ export class CodemodRunner {
       const content = await fs.readFile(filePath, 'utf-8').catch(() => null);
       if (content === null) continue;
 
-      const matches = this.findMatches(content, rule);
+      const matches = previewCodemod(content, rule);
       if (matches.length > 0) {
         results.push({ path: path.relative(workspaceRoot, filePath).replace(/\\/g, '/'), matches });
       }
@@ -68,14 +68,7 @@ export class CodemodRunner {
       const content = await fs.readFile(filePath, 'utf-8').catch(() => null);
       if (content === null) continue;
 
-      const regex = this.buildRegex(rule);
-      let count = 0;
-      const next = content.replace(regex, (...args) => {
-        count++;
-        // Rebuild back-reference substitution manually.
-        return applyReplacement(rule.replacement, args);
-      });
-
+      const { next, count } = applyCodemod(content, rule);
       if (count > 0 && next !== content) {
         await fs.writeFile(filePath, next, 'utf-8');
         filesChanged++;
@@ -87,34 +80,6 @@ export class CodemodRunner {
   }
 
   // ── Private ──────────────────────────────────────────────────────────────────
-
-  private buildRegex(rule: CodemodRule): RegExp {
-    // Ensure 'g' flag is always present for replace-all semantics.
-    const flags = rule.flags.includes('g') ? rule.flags : rule.flags + 'g';
-    return new RegExp(rule.pattern, flags);
-  }
-
-  private findMatches(content: string, rule: CodemodRule): CodemodMatch[] {
-    const lines = content.split('\n');
-    const regex = this.buildRegex(rule);
-    const matches: CodemodMatch[] = [];
-
-    lines.forEach((line, idx) => {
-      // Reset lastIndex for each line (the 'g' flag retains state across calls).
-      const lineRegex = new RegExp(rule.pattern, rule.flags.replace(/g/g, '') + 'g');
-      if (lineRegex.test(line)) {
-        const after = line.replace(
-          new RegExp(rule.pattern, rule.flags.replace(/g/g, '') + 'g'),
-          (...args) => applyReplacement(rule.replacement, args)
-        );
-        matches.push({ line: idx + 1, before: line, after });
-      }
-    });
-
-    // Touch regex to suppress unused warning.
-    void regex;
-    return matches;
-  }
 
   private async matchFiles(scope: string, workspaceRoot: string): Promise<string[]> {
     const allFiles = await this.walkDir(workspaceRoot, workspaceRoot);
@@ -159,4 +124,44 @@ function applyReplacement(template: string, args: unknown[]): string {
     const capture = args[n];
     return typeof capture === 'string' ? capture : '';
   });
+}
+
+/**
+ * The single transform that both preview and apply run, so the preview can
+ * never disagree with what apply actually writes. Forces the 'g' flag for
+ * replace-all semantics. Returns the new content + the match count.
+ */
+export function applyCodemod(content: string, rule: CodemodRule): { next: string; count: number } {
+  const flags = rule.flags.includes('g') ? rule.flags : rule.flags + 'g';
+  const regex = new RegExp(rule.pattern, flags);
+  let count = 0;
+  const next = content.replace(regex, (...args) => {
+    count++;
+    return applyReplacement(rule.replacement, args);
+  });
+  return { next, count };
+}
+
+/**
+ * Preview derived from the EXACT apply transform: run the same full-content
+ * replace, then line-diff old vs new. This fixes the divergence where the old
+ * per-line preview matched `^`/`$` at every line boundary (and missed
+ * cross-line matches) while apply ran the regex over the whole file — so the
+ * preview promised matches apply wouldn't make (and vice-versa). Reports each
+ * line that the real transform changed.
+ */
+export function previewCodemod(content: string, rule: CodemodRule): CodemodMatch[] {
+  const { next, count } = applyCodemod(content, rule);
+  if (count === 0 || next === content) return [];
+
+  const beforeLines = content.split('\n');
+  const afterLines = next.split('\n');
+  const matches: CodemodMatch[] = [];
+  const max = Math.max(beforeLines.length, afterLines.length);
+  for (let i = 0; i < max; i++) {
+    const before = beforeLines[i] ?? '';
+    const after = afterLines[i] ?? '';
+    if (before !== after) matches.push({ line: i + 1, before, after });
+  }
+  return matches;
 }

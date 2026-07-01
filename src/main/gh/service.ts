@@ -88,6 +88,25 @@ function mapListItem(item: GhListItem): GhPR {
 const GH_JSON_FIELDS =
   'number,title,body,state,url,baseRefName,headRefName,author,createdAt,updatedAt,reviewDecision,isDraft,labels,statusCheckRollup';
 
+/**
+ * `gh pr create` is a WRITE command — it has no `--json` flag (that's only on
+ * the read commands: list/view/checks). It prints the new PR's URL as plain
+ * text (the last non-empty stdout line). Derive the number from the trailing
+ * `/pull/<n>` segment. (The old code pushed `--json url,number` onto create,
+ * which gh rejected as an unknown flag → every PR-create errored out.)
+ */
+export function parseCreatedPr(stdout: string): { url: string; number: number } {
+  const url =
+    stdout
+      .trim()
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith('http'))
+      .pop() ?? '';
+  const m = url.match(/\/pull\/(\d+)/);
+  return { url, number: m ? Number(m[1]) : 0 };
+}
+
 export class GhService {
   private ghPath: string = 'gh';
 
@@ -182,11 +201,8 @@ export class GhService {
     const args = ['pr', 'create', '--title', opts.title, '--body', opts.body];
     if (opts.base) args.push('--base', opts.base);
     if (opts.draft) args.push('--draft');
-    // Return JSON so we can parse url + number.
-    args.push('--json', 'url,number');
     const raw = await this.run(args);
-    const result: { url: string; number: number } = JSON.parse(raw);
-    return result;
+    return parseCreatedPr(raw);
   }
 
   async review(

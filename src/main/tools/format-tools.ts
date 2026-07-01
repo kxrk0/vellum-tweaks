@@ -1,6 +1,34 @@
 import * as prettier from 'prettier';
 import type { Tool } from './types';
 
+/**
+ * Char offsets for the 1-based line span [startLine, endLine] within `content`,
+ * suitable for prettier's `rangeStart`/`rangeEnd`. Splitting on '\n' keeps any
+ * '\r' attached to each line, so the +1 per line accounts for the consumed '\n'
+ * and offsets stay correct for CRLF files. The span is normalised (start ≤ end)
+ * and clamped: a start past EOF formats from 0, an end past EOF runs to the end.
+ */
+export function lineRangeToOffsets(
+  content: string,
+  startLine: number,
+  endLine: number
+): { rangeStart: number; rangeEnd: number } {
+  const lo = Math.max(1, Math.min(startLine, endLine));
+  const hi = Math.max(startLine, endLine);
+  const lines = content.split('\n');
+  let offset = 0;
+  let rangeStart = 0;
+  let rangeEnd = content.length;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? '';
+    const lineNo = i + 1;
+    if (lineNo === lo) rangeStart = offset;
+    if (lineNo === hi) rangeEnd = offset + line.length;
+    offset += line.length + 1; // +1 for the '\n' consumed by split
+  }
+  return { rangeStart, rangeEnd };
+}
+
 export const formatFileTool: Tool = {
   capability: 'write',
   destructive: false,
@@ -68,14 +96,21 @@ export const formatSelectionTool: Tool = {
     const endLine = Number(input['endLine']);
     try {
       const content = await ctx.workspace.readFile(path);
-      const lines = content.split(/\r?\n/);
-      const before = lines.slice(0, startLine - 1).join('\n');
-      const target = lines.slice(startLine - 1, endLine).join('\n');
-      const after = lines.slice(endLine).join('\n');
       const absPath = ctx.workspace.resolvePath(path);
       const config = (await prettier.resolveConfig(absPath)) ?? {};
-      const formatted = await prettier.format(target, { ...config, filepath: absPath });
-      const proposed = [before, formatted.trimEnd(), after].filter(Boolean).join('\n');
+      // Format only the selected range while parsing the WHOLE file for context.
+      // Slicing the lines out and formatting them standalone throws on any
+      // selection that isn't a complete top-level node (a few lines inside a
+      // function, a couple of object properties, …). prettier's rangeStart/
+      // rangeEnd reformats just the range against the full document and expands
+      // to the nearest enclosing statement, leaving everything else byte-identical.
+      const { rangeStart, rangeEnd } = lineRangeToOffsets(content, startLine, endLine);
+      const proposed = await prettier.format(content, {
+        ...config,
+        filepath: absPath,
+        rangeStart,
+        rangeEnd
+      });
       if (proposed === content) return { content: 'No changes (already formatted).' };
       const result = await ctx.requestDiffApproval({
         path,

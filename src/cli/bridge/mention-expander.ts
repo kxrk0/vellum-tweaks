@@ -24,7 +24,7 @@ interface WorkspaceLike {
   resolvePath(relOrAbs: string): string;
 }
 
-const MENTION_RE = /@([\w./\-]+)/g;
+const MENTION_RE = /@([\w./-]+)/g;
 const MAX_BYTES_PER_FILE = 64 * 1024;
 
 export interface ExpandResult {

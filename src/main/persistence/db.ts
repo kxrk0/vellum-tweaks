@@ -46,6 +46,13 @@ export function migrate(db: Database.Database): void {
     db.exec(`ALTER TABLE chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`);
   }
 
+  // Migrate the old project-less sentinel to an empty workspace id. Early
+  // builds stored standalone chats under 'no-workspace' — a truthy string that
+  // matched no project AND failed the sidebar's `!workspaceId` Chats filter, so
+  // those chats vanished from the UI. The empty string is the canonical
+  // project-less id. Idempotent: a no-op once migrated.
+  db.exec(`UPDATE chats SET workspace_id = '' WHERE workspace_id = 'no-workspace'`);
+
   // ── Full-text search over messages.body — contentless FTS5 mirror.
   // Sidebar search and `/find` slash command query this. Updates flow
   // through the INSERT/DELETE triggers below; we keep FTS in sync with

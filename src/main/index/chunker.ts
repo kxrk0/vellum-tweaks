@@ -267,7 +267,6 @@ export class Chunker {
   async chunk(absPath: string, content: string, language: string): Promise<CodeChunk[]> {
     const ext = path.extname(absPath).toLowerCase();
     const lines = content.split('\n');
-    const root = absPath; // caller holds the workspace root; we receive absPath as-is
     const relPath = absPath; // VectorStore normalises later; keep as provided
 
     if (TS_JS_EXTENSIONS.has(ext)) {

@@ -65,14 +65,26 @@ function checkNaming(name: string, pattern: ArchRule['naming']): boolean {
 
 // ── Import extraction (simple regex; same approach as dep-graph parser) ──────
 
-const RE_IMPORTS = /(?:^|\n)(?:import\s+(?:type\s+)?[^'"(]*from\s+|require\s*\(\s*)['"]([^'"]+)['"]/g;
+// ESM statement imports — line-anchored (with optional indentation). The
+// `(?:[^'"(]*from\s+)?` makes the named/namespace/default part optional, so a
+// bare side-effect `import 'x'` matches too (it used to slip past
+// forbidden-import rules entirely).
+const RE_STATEMENT_IMPORT =
+  /(?:^|\n)[ \t]*import\s+(?:type\s+)?(?:[^'"(]*from\s+)?['"]([^'"]+)['"]/g;
+// `require('x')` / dynamic `import('x')` — these are almost always MID-line
+// (`const x = require(...)`, `await import(...)`), so they're matched on a word
+// boundary rather than at line start. The old line-anchored regex never caught
+// them, so a forbidden `require()` import was invisible to the rule.
+const RE_CALL_IMPORT = /\b(?:require|import)\s*\(\s*['"]([^'"]+)['"]/g;
 
-function extractImports(content: string): string[] {
+export function extractImports(content: string): string[] {
   const imports: string[] = [];
-  let m: RegExpExecArray | null;
-  const re = new RegExp(RE_IMPORTS.source, RE_IMPORTS.flags);
-  while ((m = re.exec(content)) !== null) {
-    if (m[1]) imports.push(m[1]);
+  for (const pattern of [RE_STATEMENT_IMPORT, RE_CALL_IMPORT]) {
+    const re = new RegExp(pattern.source, pattern.flags);
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(content)) !== null) {
+      if (m[1]) imports.push(m[1]);
+    }
   }
   return imports;
 }

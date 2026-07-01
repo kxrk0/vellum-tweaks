@@ -10,6 +10,8 @@ export const IPC = {
      *  screen recents list. Returns the path on success, null if the
      *  directory cannot be opened. */
     OpenAtPath: 'workspace:open-at-path',
+    /** invoke(): void — detach from any repo (project-less chat). */
+    CloseRoot: 'workspace:close-root',
     GetCurrent: 'workspace:get-current',
     RecentFolders: 'workspace:recent-folders',
     ListFiles: 'workspace:list-files',
@@ -57,7 +59,9 @@ export const IPC = {
     ListWorkspaceKeys: 'secrets:list-workspace-keys'
   },
   Models: {
-    List: 'models:list'
+    List: 'models:list',
+    /** invoke(providerId, key): { valid, error? } — auth-probes the key. */
+    ValidateKey: 'models:validate-key'
   },
   /**
    * Editor surface — opens a file's content for the renderer's Monaco
@@ -244,6 +248,14 @@ export const IPC = {
      *  branch to the named remote (default `origin`). Refuses main/master
      *  unless force is explicitly true. Never force-pushes silently. */
     Push: 'git:push'
+  },
+  /**
+   * Agent task plan — the `update_plan` tool broadcasts the current plan so the
+   * PlanTracker widget can surface it. Main → renderer broadcast only.
+   */
+  Plan: {
+    /** Main → renderer broadcast: AgentPlan whenever update_plan runs. */
+    Update: 'plan:update',
   },
   /**
    * Local HTTP API server — Phase B "vellum serve". Localhost-only,
@@ -434,28 +446,6 @@ export const IPC = {
     Delete: 'agents:delete',
     /** Main → renderer broadcast: AgentDef[] after Save or Delete. */
     Changed: 'agents:changed'
-  },
-
-  /**
-   * Tab autocomplete engine — Phase 17B.
-   * complete is a fire-once invoke; getConfig/setConfig persist user preferences.
-   */
-  Tab: {
-    /** invoke(req: TabRequest): TabResponse | null */
-    Complete: 'tab:complete',
-    /** invoke(): TabConfig */
-    GetConfig: 'tab:get-config',
-    /** invoke(config: TabConfig): void */
-    SetConfig: 'tab:set-config'
-  },
-
-  /**
-   * Inline AI — Cmd+K selection editing. Fire-once invoke per edit request.
-   * Main streams the result back as a single resolved response.
-   */
-  InlineAI: {
-    /** invoke(req: InlineEditRequest): InlineEditResponse */
-    Edit: 'inline-ai:edit'
   },
 
   /**
@@ -1003,53 +993,6 @@ export const IPC = {
   },
 
   /**
-   * DAP Debugger — full Debug Adapter Protocol implementation.
-   * Invoke channels are renderer → main; broadcast channels are main → renderer.
-   */
-  Debug: {
-    /** invoke(config: LaunchConfig): void — start a debug session. */
-    Start: 'debug:start',
-    /** invoke(): void — disconnect/terminate the active session. */
-    Stop: 'debug:stop',
-    /** invoke(): void */
-    Continue: 'debug:continue',
-    /** invoke(): void — step over (next). */
-    StepOver: 'debug:step-over',
-    /** invoke(): void — step into. */
-    StepIn: 'debug:step-in',
-    /** invoke(): void — step out. */
-    StepOut: 'debug:step-out',
-    /** invoke(): void — pause execution. */
-    Pause: 'debug:pause',
-    /** invoke(filePath: string, breakpoints: Breakpoint[]): Breakpoint[] — set breakpoints for a file; returns verified list. */
-    SetBreakpoints: 'debug:set-breakpoints',
-    /** invoke(): DebugThread[] */
-    GetThreads: 'debug:get-threads',
-    /** invoke(threadId: number): DebugFrame[] */
-    GetStackTrace: 'debug:get-stack-trace',
-    /** invoke(frameId: number): DebugScope[] */
-    GetScopes: 'debug:get-scopes',
-    /** invoke(reference: number): DebugVariable[] */
-    GetVariables: 'debug:get-variables',
-    /** invoke(expression: string, frameId?: number): DebugVariable — evaluate expression. */
-    Evaluate: 'debug:evaluate',
-    /** invoke(workspaceRoot: string): LaunchConfig[] — read .vellum/debug.json + .vscode/launch.json. */
-    ListConfigs: 'debug:list-configs',
-    /** invoke(workspaceRoot: string, config: LaunchConfig): void — save config to .vellum/debug.json. */
-    SaveConfig: 'debug:save-config',
-    /** Main → renderer broadcast: DebugSessionState — any status change. */
-    StateChanged: 'debug:state-changed',
-    /** Main → renderer broadcast: { threadId, reason, filePath?, line? } — hit a breakpoint / stepped. */
-    Stopped: 'debug:stopped',
-    /** Main → renderer broadcast: DebugOutputEvent — stdout/stderr from debuggee. */
-    Output: 'debug:output',
-    /** Main → renderer broadcast: DebugBreakpointEvent — breakpoint verified/changed. */
-    BreakpointChanged: 'debug:breakpoint-changed',
-    /** Main → renderer broadcast: DebugAdapterHint — adapter not found. */
-    AdapterMissing: 'debug:adapter-missing',
-  },
-
-  /**
    * Portable Git auto-installer (Windows only). Main downloads Git for
    * Windows on first launch when no system Git Bash is detected, so
    * agent commands have a `&&`-capable shell out of the box.
@@ -1062,5 +1005,11 @@ export const IPC = {
     Install: 'portable-git:install',
     /** Main → renderer broadcast: PortableGitStatus on every state change. */
     Changed: 'portable-git:changed',
+  },
+  SettingsImport: {
+    /** invoke(): ImportCandidate[] — adoptable config from another agent app. */
+    Detect: 'settings-import:detect',
+    /** invoke(ids: string[]): { applied: number } — migrate the chosen items. */
+    Apply: 'settings-import:apply',
   },
 } as const;

@@ -1,18 +1,17 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { ArrowUp, Square, Mic, MicOff, Loader2, Plus, Image, FileText, X } from 'lucide-react';
+import { memo, useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
+import { ArrowUp, Mic, MicOff, Loader2, Plus, FileText, X, ListChecks } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { detectSecret } from '@/lib/secret-detect';
+import { planFirstPrompt } from '@/lib/plan-prompt';
+import { isVisionCapable } from '@/lib/vision-gate';
+import { usePermissions } from '@/stores/permissions';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { useChat, draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
-import { useEditor } from '@/stores/editor';
 import { applyScope, useScope } from '@/stores/scope';
-import { estimateTokens } from '@/lib/token-estimate';
 import { host } from '@/lib/host';
-import { ModePicker } from './ModePicker';
 import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
-import { LivePreviewPill } from './chat/LivePreviewPill';
 import { HubWorkspacePill } from './hub/HubWorkspacePill';
 import { SlashDropdown } from './SlashDropdown';
 import type { SlashDropdownNav } from './SlashDropdown';
@@ -44,6 +43,8 @@ interface AttachmentFile {
 
 type Attachment = AttachmentImage | AttachmentFile;
 
+// ── Plan-first ────────────────────────────────────────────────────────────────
+
 // ── Diff-as-spec detection ────────────────────────────────────────────────────
 
 /** Returns true when the text looks like a unified diff header. */
@@ -62,20 +63,6 @@ function looksLikeDiff(text: string): boolean {
     }
   }
   return false;
-}
-
-// ── Vision model gate ──────────────────────────────────────────────────────
-
-const VISION_PATTERNS = [
-  /^claude-/,
-  /^gpt-4o/,
-  /^gpt-4-vision/,
-  /^gemini-1\.5/,
-  /^gemini-2\./
-];
-
-function isVisionCapable(modelId: string): boolean {
-  return VISION_PATTERNS.some((p) => p.test(modelId));
 }
 
 // ── Draft persistence ──────────────────────────────────────────────────────
@@ -237,6 +224,11 @@ export function ChatInput() {
   const [width, panelRef] = usePanelWidth();
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
+  // "Plan first" — armed by the `/plan` command (store-backed so the slash
+  // handler can set it). When armed, the next message is wrapped so the agent
+  // writes a plan to approve before executing ([PLAN_READY] → PlanReviewCard).
+  const planFirst = useChat((s) => s.planFirst);
+  const setPlanFirst = useChat((s) => s.setPlanFirst);
   const dragCounterRef = useRef(0);
 
   // ── Draft persistence (localStorage, debounced 500ms) ─────────────
@@ -335,11 +327,6 @@ export function ChatInput() {
   // the actual download autonomously during the next turn.
   const webExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ── @open-tabs mention state ──────────────────────────────────────
-  // True while the tab-list expansion is in-flight (debounce settle).
-  const [openTabsExpanding, setOpenTabsExpanding] = useState(false);
-  const openTabsExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   // ── @symbol mention state ─────────────────────────────────────────
   // True while the LSP workspace symbol lookup is in-flight.
   const [symbolExpanding, setSymbolExpanding] = useState(false);
@@ -349,9 +336,6 @@ export function ChatInput() {
   // No expansion is async (store read only); the timer just debounces
   // mid-typing so we don't replace while the user keeps writing.
   const errorExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // ── @active-file mention state ────────────────────────────────────
-  const activeFileExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── @last / @assistant mention state ──────────────────────────────
   const turnRecallExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -471,7 +455,6 @@ export function ChatInput() {
   const [cmdError, setCmdError] = useState<string | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showChips = width >= 560;
   const showMic = width >= 480;
 
   // Deferred copy of `draft` — React schedules updates to this value at low
@@ -531,63 +514,6 @@ export function ChatInput() {
     };
     // diffExpanding is intentionally omitted — it's an in-flight guard, not
     // a reactive trigger. Only deferredDraft drives re-runs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deferredDraft]);
-
-  // ── @open-tabs token expansion ────────────────────────────────────
-  // When the draft contains a bare `@open-tabs` token, collect all open
-  // editor tab paths (workspace-relative, POSIX) across every pane and
-  // inline them as a markdown bullet list. The 150ms debounce matches
-  // the @diff pattern — fast typing won't fire until the user pauses.
-  const OPEN_TABS_MAX = 20;
-  useEffect(() => {
-    const openTabsPattern = /(^|\s)@open-tabs(\s|$)/;
-    if (!openTabsPattern.test(deferredDraft)) return;
-    if (openTabsExpanding) return; // already settling
-
-    if (openTabsExpandTimerRef.current) clearTimeout(openTabsExpandTimerRef.current);
-    openTabsExpandTimerRef.current = setTimeout(() => {
-      setOpenTabsExpanding(true);
-
-      // Collect unique, non-virtual tab paths across all panes. Read panes via
-      // getState() at expand-time instead of subscribing — subscribing made the
-      // whole composer re-render on every tab open/close/edit.
-      const seen = new Set<string>();
-      const paths: string[] = [];
-      for (const pane of useEditor.getState().panes) {
-        for (const tab of pane.tabs) {
-          if (tab.kind === 'virtual') continue;
-          if (!seen.has(tab.path)) {
-            seen.add(tab.path);
-            paths.push(tab.path);
-          }
-        }
-      }
-
-      let replacement: string;
-      if (paths.length === 0) {
-        replacement = '(no editor tabs open)';
-      } else {
-        const capped = paths.slice(0, OPEN_TABS_MAX);
-        const overflow = paths.length - OPEN_TABS_MAX;
-        const bullets = capped.map((p) => `- \`${p}\``).join('\n');
-        const trailer = overflow > 0 ? `\n- ...and ${overflow} more` : '';
-        replacement = `Open editor tabs:\n${bullets}${trailer}`;
-      }
-
-      const next = deferredDraft.replace(
-        /(^|\s)@open-tabs(\s|$)/,
-        (_match, pre, post) => `${pre}${replacement}${post}`
-      );
-      setDraft(next);
-      setOpenTabsExpanding(false);
-    }, 150);
-
-    return () => {
-      if (openTabsExpandTimerRef.current) clearTimeout(openTabsExpandTimerRef.current);
-    };
-    // openTabsExpanding is intentionally omitted — in-flight guard, not a
-    // reactive trigger. Only deferredDraft drives re-runs; panes are read live.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deferredDraft]);
 
@@ -877,39 +803,6 @@ export function ChatInput() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deferredDraft]);
 
-  // ── @active-file token expansion ──────────────────────────────────
-  // Inject the active editor tab's path + content (capped) as a fenced
-  // block. Works in IDE mode; in Hub mode falls back to a friendly
-  // message. 150ms debounce mirrors the other @-mention patterns.
-  const ACTIVE_FILE_MAX_BYTES = 4 * 1024;
-  useEffect(() => {
-    const pattern = /(^|\s)@active-file(\s|$)/;
-    if (!pattern.test(deferredDraft)) return;
-
-    if (activeFileExpandTimerRef.current) clearTimeout(activeFileExpandTimerRef.current);
-    activeFileExpandTimerRef.current = setTimeout(() => {
-      const ed = useEditor.getState();
-      const pane = ed.panes.find((p) => p.id === ed.activePaneId) ?? ed.panes[0];
-      const tab = pane?.tabs.find((t) => t.id === pane.activeTabId);
-      if (!tab || !tab.path || tab.path.startsWith('virtual:')) {
-        flashError('@active-file: no editor file is focused');
-        return;
-      }
-      const lang = tab.language || '';
-      let body = tab.content ?? '';
-      if (body.length > ACTIVE_FILE_MAX_BYTES) {
-        body = `${body.slice(0, ACTIVE_FILE_MAX_BYTES)}\n... (truncated; ${body.length - ACTIVE_FILE_MAX_BYTES} more chars)`;
-      }
-      const replacement = `Active file \`${tab.path}\`:\n\`\`\`${lang}\n${body}\n\`\`\``;
-      const next = deferredDraft.replace(pattern, (_match, pre, post) => `${pre}${replacement}${post}`);
-      setDraft(next);
-    }, 150);
-
-    return () => {
-      if (activeFileExpandTimerRef.current) clearTimeout(activeFileExpandTimerRef.current);
-    };
-  }, [deferredDraft]);
-
   // ── @symbol token expansion ───────────────────────────────────────
   // When the draft contains a completed `@symbol <name>` token (name is
   // at least one non-whitespace character), call LSP workspaceSymbol and
@@ -1117,26 +1010,6 @@ export function ChatInput() {
     []
   );
 
-  const insertAtCursor = (ch: string): void => {
-    const el = ref.current;
-    if (!el) {
-      setDraft(draft + ch);
-      return;
-    }
-    const start = el.selectionStart ?? draft.length;
-    const end = el.selectionEnd ?? draft.length;
-    const next = draft.slice(0, start) + ch + draft.slice(end);
-    setDraft(next);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.selectionStart = el.selectionEnd = start + ch.length;
-      // Trigger mention detection when the chip inserts `@`.
-      if (ch === '@') {
-        updateMentionState(next, start + ch.length);
-      }
-    });
-  };
-
   const acceptMention = (filePath: string | typeof CODEBASE_MENTION): void => {
     const el = ref.current;
     const triggerIdx = mentionStartRef.current;
@@ -1233,10 +1106,10 @@ export function ChatInput() {
       return;
     }
 
-    // Internal drop from FileTreePane: payload is the workspace-relative path
-    // as text/plain (see FileTreePane.handleDragStart). The DataTransfer's
-    // `files` array stays empty for in-app drags, so we have to read the file
-    // ourselves through the editor IPC bridge.
+    // Internal drop: payload is a workspace-relative path as text/plain
+    // (e.g. from the file picker). The DataTransfer's `files` array stays
+    // empty for in-app drags, so we read the file ourselves through the IPC
+    // bridge and attach its content.
     const internalPath = e.dataTransfer.getData('text/plain');
     if (internalPath && internalPath.trim().length > 0) {
       void ingestWorkspacePath(internalPath.trim());
@@ -1386,14 +1259,18 @@ export function ChatInput() {
     // text so the agent sees it on every turn, without polluting the
     // rendered user-turn display.
     const scopedText = applyScope(activeChatId, text);
+    // "Plan first" toggle: wrap the outgoing text so the agent writes a plan
+    // ending in [PLAN_READY] and waits for approval before it touches files.
+    // Display text (appendUserTurn above) stays the raw prompt.
+    const outgoing = planFirst ? planFirstPrompt(scopedText) : scopedText;
 
     if (attachments.length === 0) {
-      host.send({ type: 'send-message', text: scopedText });
+      host.send({ type: 'send-message', text: outgoing });
     } else {
       // Build RichContentBlock array.
       const blocks: RichContentBlock[] = [];
       // Text block first (may be empty if only attachments).
-      const messageText = buildMessageText(scopedText, attachments);
+      const messageText = buildMessageText(outgoing, attachments);
       if (messageText) blocks.push({ type: 'text', text: messageText });
       // Image blocks.
       for (const att of attachments) {
@@ -1411,6 +1288,7 @@ export function ChatInput() {
     lsRemove(draftStorageKey(activeChatId));
     setDraft('');
     setAttachments([]);
+    setPlanFirst(false);
   };
 
   const executeSlashCommand = async (cmd: SlashCommand, rawArgs: string): Promise<void> => {
@@ -1614,23 +1492,6 @@ export function ChatInput() {
               </div>
             )}
 
-            {/* @open-tabs expanding badge — shown during the 150ms debounce settle */}
-            {openTabsExpanding && (
-              <div
-                className="flex items-center gap-1.5 px-[18px] py-2"
-                style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
-              >
-                <span
-                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
-                >
-                  <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden className="animate-spin">
-                    <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" strokeDasharray="28" strokeDashoffset="10" strokeLinecap="round" />
-                  </svg>
-                  Expanding open tabs…
-                </span>
-              </div>
-            )}
-
             {/* @symbol expanding badge — shown while LSP workspace symbol lookup is in-flight */}
             {symbolExpanding && (
               <div
@@ -1706,9 +1567,10 @@ export function ChatInput() {
                       flexShrink: 0,
                       width: '60px',
                       height: '60px',
-                      borderRadius: '4px',
-                      border: '1px solid rgba(255,255,255,0.10)',
+                      borderRadius: '10px',
+                      border: '1px solid var(--vlm-soft-border)',
                       overflow: 'hidden',
+                      boxShadow: 'var(--shadow-panel)',
                     }}
                   >
                     <img
@@ -1752,12 +1614,16 @@ export function ChatInput() {
               </div>
             )}
 
-            {/* Attachment strip — file chips + image chips (name/size label row) */}
-            {attachments.length > 0 && (
+            {/* Attachment strip — name/size chips for non-image files only.
+                Images get the 60×60 thumbnail row above; a second chip for the
+                same image was redundant. */}
+            {attachments.some((a) => a.kind !== 'image') && (
               <div className="vlm-attachment-strip">
-                {attachments.map((att) => (
-                  <AttachmentChip key={att.id} att={att} onRemove={() => removeAttachment(att.id)} />
-                ))}
+                {attachments
+                  .filter((a) => a.kind !== 'image')
+                  .map((att) => (
+                    <AttachmentChip key={att.id} att={att} onRemove={() => removeAttachment(att.id)} />
+                  ))}
               </div>
             )}
 
@@ -1802,6 +1668,10 @@ export function ChatInput() {
             {/* Composer textarea */}
             <textarea
               ref={ref}
+              // Stable hook for code that needs to focus the composer (the
+              // ask_followup "edit" path, the feature tour). Querying by
+              // placeholder text broke once already when the copy changed.
+              data-composer-input=""
               value={draft}
               onChange={(e) => {
                 const value = e.target.value;
@@ -1823,16 +1693,34 @@ export function ChatInput() {
               style={{ maxHeight: '280px' }}
             />
 
-            {/* Codex-style action row. Left cluster: + (attach) + permission
-               pill. Right cluster: optional busy spinner, model picker,
-               mic, send. The @/#// shortcut chips were dropped — the user
-               types those characters directly and the mention/slash drop-
-               downs still trigger on those keystrokes. */}
+            {/* Action row (Codex register). Left: + (attach) + agent mode.
+               Right: model + mic + send. The @/#// shortcut chips were
+               dropped — the user types those characters directly and the
+               mention/slash dropdowns still trigger on those keystrokes. */}
             <div className="flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
               <AttachPlusButton onFiles={ingestFiles} />
               <PermissionModePill />
-              <LivePreviewPill />
-              <TokenChip draft={deferredDraft} model={model} />
+              {planFirst && (
+                <span
+                  className="vlm-plan-armed"
+                  title="Plan mode — your next message is sent plan-first for approval. Type or press × to cancel."
+                >
+                  <span className="vlm-plan-armed__dot" aria-hidden="true" />
+                  <ListChecks size={12} strokeWidth={1.75} aria-hidden="true" />
+                  Plan mode
+                  <button
+                    type="button"
+                    className="vlm-plan-armed__x"
+                    onClick={() => {
+                      setPlanFirst(false);
+                      void usePermissions.getState().exitPlanMode();
+                    }}
+                    aria-label="Cancel plan mode"
+                  >
+                    <X size={11} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                </span>
+              )}
 
               <div className="min-w-0 flex-1" />
 
@@ -1843,6 +1731,8 @@ export function ChatInput() {
                   title="Working…"
                 />
               )}
+
+              <ModelPicker className="min-w-0" />
 
               {showMic && (
                 <MicButton
@@ -1858,13 +1748,10 @@ export function ChatInput() {
                 <button
                   type="button"
                   onClick={() => host.send({ type: 'abort' })}
-                  className="vlm-focus-ring vlm-press group ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-text-secondary transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-overlay)] hover:text-text-primary"
+                  className="vlm-focus-ring vlm-press group ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg)] text-text-secondary [transition:background_160ms_var(--ease-out-soft),border-color_160ms_var(--ease-out-soft),color_160ms_var(--ease-out-soft)] hover:border-[var(--vlm-soft-border-hover)] hover:bg-[var(--vlm-soft-bg-hover)] hover:text-text-primary"
                   aria-label="Stop generation"
                   title="Stop (Esc)"
                 >
-                  {/* Matte square — solid fill, no gradient, no glow. Sits
-                      inside a soft charcoal pill so it reads as "active
-                      affordance" rather than "danger CTA". */}
                   <span
                     aria-hidden
                     className="block h-2.5 w-2.5 rounded-[1.5px] bg-current"
@@ -1878,7 +1765,7 @@ export function ChatInput() {
                   className={cn(
                     'vlm-focus-ring vlm-press ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all',
                     canSend
-                      ? 'bg-[var(--accent)] text-bg-base hover:scale-105 hover:bg-[var(--accent-strong)] hover:shadow-[0_0_14px_rgba(192,160,98,0.45)]'
+                      ? 'bg-[var(--text-primary)] text-bg-base hover:scale-105'
                       : 'cursor-not-allowed bg-bg-elevated text-text-muted'
                   )}
                   aria-label="Send"
@@ -1888,19 +1775,10 @@ export function ChatInput() {
                 </button>
               )}
             </div>
-          </div>{/* /composer surface */}
 
-          {/* Below-input sub-row — context selectors (workspace · agent mode ·
-             model). Kept off the primary action row so the model name reads in
-             full at narrow dock widths instead of truncating to "g…". Mirrors
-             Cursor/VS Code, which park mode + model on a secondary row. */}
-          <div className="mt-1.5 flex min-w-0 items-center gap-1 px-1">
+            {/* Bound-folder row — internal bottom section of the composer card. */}
             <HubWorkspacePill />
-            <ModePicker compact />
-            <div className="flex min-w-0 flex-1 justify-end">
-              <ModelPicker compact={false} className="min-w-0" />
-            </div>
-          </div>
+          </div>{/* /composer surface */}
         </div>{/* /wrapperRef */}
 
         {/* Error flash — shown 2s for unknown commands or file-type rejections */}
@@ -1921,63 +1799,6 @@ export function ChatInput() {
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────
-
-/**
- * Live token estimate chip — passive budget hint in the chat input action
- * row. Hidden for short drafts (<24 chars) so it doesn't clutter the row
- * on every keystroke; surfaces once the draft has real substance.
- *
- * Heuristic only — same estimator as the /estimate slash. Tooltip shows
- * the exact word/char counts; clicking dispatches the /estimate slash
- * for the full breakdown including projected cost.
- */
-const TOKEN_CHIP_FMT = new Intl.NumberFormat('en-US', {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-});
-
-const TokenChip = memo(function TokenChip({ draft, model }: { draft: string; model: string }) {
-  const info = useMemo(() => {
-    const trimmed = draft.replace(/^\s*\/[a-z0-9-]+\s*/i, '');
-    if (trimmed.length < 24) return null;
-    const tokens = estimateTokens(trimmed);
-    return {
-      tokens,
-      chars: trimmed.length,
-      words: (trimmed.match(/\S+/g) ?? []).length,
-    };
-  }, [draft]);
-  if (!info) return null;
-  const { tokens, chars, words } = info;
-  const title = [
-    `Heuristic input estimate`,
-    `· ${tokens.toLocaleString()} tokens`,
-    `· ${chars.toLocaleString()} chars`,
-    `· ${words.toLocaleString()} words`,
-    model ? `· model: ${model}` : null,
-    ``,
-    `Click to insert /estimate for the full cost breakdown.`,
-  ].filter(Boolean).join('\n');
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
-          detail: { text: '/estimate' },
-        }));
-      }}
-      className="vlm-mono-caps shrink-0 select-none rounded-full px-1.5 py-0.5 text-[10px] transition-colors hover:bg-[var(--bg-overlay)]"
-      style={{
-        color: 'var(--text-muted)',
-        background: 'var(--bg-elevated)',
-        border: '1px solid var(--border-faint)',
-      }}
-      title={title}
-    >
-      ~{TOKEN_CHIP_FMT.format(tokens)} tok
-    </button>
-  );
-});
 
 /**
  * Codex-style "+" attach button — single affordance that opens the native
@@ -2020,22 +1841,10 @@ const AttachPlusButton = memo(function AttachPlusButton({
 });
 
 function AttachmentChip({ att, onRemove }: { att: Attachment; onRemove: () => void }) {
-  const isImage = att.kind === 'image';
+  // Only non-image attachments reach this chip — images render as thumbnails.
   return (
     <div className="vlm-attachment-chip group">
-      {isImage ? (
-        <Image className="h-3 w-3 shrink-0 text-text-tertiary" />
-      ) : (
-        <FileText className="h-3 w-3 shrink-0 text-text-tertiary" />
-      )}
-      {isImage && (
-        <div
-          className="vlm-attachment-image-preview"
-          style={{
-            backgroundImage: `url('data:${(att as AttachmentImage).mediaType};base64,${(att as AttachmentImage).base64}')`
-          }}
-        />
-      )}
+      <FileText className="h-3 w-3 shrink-0 text-text-tertiary" />
       <span className="min-w-0 max-w-[120px] truncate text-[11px] text-text-secondary">
         {att.name}
       </span>
@@ -2093,7 +1902,7 @@ const MicButton = memo(function MicButton({
       aria-pressed={isRecording}
       disabled={isDisabled}
       className={cn(
-        'vlm-mic-btn relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors',
+        'vlm-mic-btn relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors',
         isRecording
           ? 'vlm-mic-btn--recording is-recording'
           : isTranscribing

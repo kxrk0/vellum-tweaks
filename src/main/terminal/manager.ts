@@ -54,8 +54,15 @@ let ptyMod: PtyModule | null = null;
 let ptyAvailable = false;
 
 try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  ptyMod = require('@homebridge/node-pty-prebuilt-multiarch') as PtyModule;
+  // Prefer Microsoft node-pty (locally built ConPTY on Win10+, winpty fallback);
+  // fall back to the prebuilt homebridge fork if that's what's installed instead.
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  try {
+    ptyMod = require('node-pty') as PtyModule;
+  } catch {
+    ptyMod = require('@homebridge/node-pty-prebuilt-multiarch') as PtyModule;
+  }
+  /* eslint-enable @typescript-eslint/no-require-imports */
   ptyAvailable = true;
 } catch (err) {
   logger.warn(
@@ -71,6 +78,7 @@ try {
 const OUTPUT_CAP = 256 * 1024; // 256 KB absolute cap per run()
 const BUFFER_TAIL = 64 * 1024; // rolling tail for session buffer
 const OUTPUT_FLUSH_MS = 8; // coalesce PTY output into one IPC message per ~8ms
+const KILL_ESCALATE_MS = 2000; // SIGTERM grace before escalating to SIGKILL (POSIX)
 
 const PROFILES_FILENAME = 'terminal-profiles.json';
 
@@ -652,7 +660,11 @@ export class TerminalManager {
   async run(
     command: string,
     cwd?: string,
-    opts: { signal?: AbortSignal; timeoutMs?: number } = {}
+    opts: {
+      signal?: AbortSignal;
+      timeoutMs?: number;
+      onData?: (chunk: string) => void;
+    } = {}
   ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean }> {
     // Resolve the shell BEFORE we enter the Promise constructor — the
     // constructor body is sync, so async resolution has to happen up here.
@@ -694,6 +706,11 @@ export class TerminalManager {
           if (fullOutput.length > OUTPUT_CAP) {
             fullOutput = '[...output truncated...]\n' + fullOutput.slice(-OUTPUT_CAP);
           }
+          // Live tail for the caller (agent tool → renderer tool card).
+          // Best-effort: a throwing consumer must not break the run.
+          if (opts.onData) {
+            try { opts.onData(data); } catch { /* consumer error — ignore */ }
+          }
         }
         origSendOutput(sid, data);
       };
@@ -703,10 +720,30 @@ export class TerminalManager {
       // holding stdout). On POSIX, the shim spawns detached, so a
       // negative-pid signal hits the whole process group.
       let killed = false;
+      let settled = false;
+      let killEscalateTimer: NodeJS.Timeout | null = null;
+      let forceResolveTimer: NodeJS.Timeout | null = null;
       const killSession = (reason: 'abort' | 'timeout'): void => {
         if (killed) return;
         killed = true;
         if (reason === 'timeout') timedOut = true;
+        // A tree-killed process can leave the PTY without ever emitting an
+        // exit event — a `npx serve`/dev-server grandchild keeps the conpty
+        // alive, so onExit never fires and the run() promise (and the agent
+        // tool call awaiting it) would hang forever. Guarantee resolution:
+        // shortly after the kill, resolve with whatever output we captured
+        // even if the natural exit never lands. resolveOnExit is idempotent
+        // (settled guard), so a real exit arriving first wins cleanly.
+        if (!forceResolveTimer) {
+          forceResolveTimer = setTimeout(() => {
+            // Route through the normal exit path so the promise resolves AND
+            // the (possibly orphaned) session is cleaned from the map + the
+            // renderer gets its exit event. resolveOnExit's settled guard
+            // makes a later real onExit a no-op.
+            if (!settled) this.onSessionExit(id, null, 'killed');
+          }, KILL_ESCALATE_MS + 1500);
+          forceResolveTimer.unref?.();
+        }
         if (process.platform === 'win32') {
           const pid = session.pty?.pid ?? session.shimProc?.pid;
           if (pid && pid > 0) {
@@ -730,6 +767,21 @@ export class TerminalManager {
               try { session.shimProc?.kill('SIGTERM'); } catch { /* already dead */ }
             }
           }
+          // Escalate to SIGKILL if SIGTERM is ignored. (Windows taskkill /F is
+          // already a hard kill, so this is POSIX-only.) The timer is cleared
+          // in resolveOnExit the moment the process actually exits, so it can
+          // never fire against a recycled pid.
+          killEscalateTimer = setTimeout(() => {
+            try { session.pty?.kill('SIGKILL'); } catch { /* already dead */ }
+            if (shimPid && shimPid > 0) {
+              try {
+                process.kill(-shimPid, 'SIGKILL');
+              } catch {
+                try { session.shimProc?.kill('SIGKILL'); } catch { /* already dead */ }
+              }
+            }
+          }, KILL_ESCALATE_MS);
+          killEscalateTimer.unref?.();
         }
       };
 
@@ -751,51 +803,26 @@ export class TerminalManager {
       }
 
       const resolveOnExit = (code: number | null): void => {
+        // Idempotent: the natural exit event and the force-resolve fallback
+        // can both fire — first one wins, the rest are no-ops.
+        if (settled) return;
+        settled = true;
         if (timeoutHandle) clearTimeout(timeoutHandle);
+        // Clear the SIGKILL-escalation timer the instant the process exits so a
+        // later force-kill can't land on a recycled pid.
+        if (killEscalateTimer) clearTimeout(killEscalateTimer);
+        if (forceResolveTimer) clearTimeout(forceResolveTimer);
         if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
         resolve({ id, code, output: fullOutput, timedOut });
       };
 
       session.onExitFns.push(resolveOnExit);
 
-      let usedPty = false;
-      if (ptyAvailable && ptyMod) {
-        try {
-          // Spawn shell with `[...agentShell.args, command]` so bash exits
-          // as soon as the command completes. Old code spawned bash with
-          // no args + typed the command into an interactive prompt; bash
-          // never exited so onExit never fired.
-          const pty = ptyMod.spawn(agentShell.shell, [...agentShell.args, command], {
-            name: 'xterm-256color',
-            cols: meta.cols,
-            rows: meta.rows,
-            cwd: resolvedCwd,
-            env: process.env as NodeJS.ProcessEnv
-          });
-
-          session.pty = pty;
-
-          pty.onData((data) => {
-            this.appendBuffer(session, data);
-            wrappedSend(id, data);
-          });
-
-          pty.onExit(({ exitCode, signal }) => {
-            this.onSessionExit(id, exitCode, signal?.toString());
-          });
-
-          usedPty = true;
-        } catch (err) {
-          logger.warn(
-            '[TerminalManager] node-pty spawn failed in run() — using child_process.spawn fallback.',
-            err
-          );
-          ptyAvailable = false;
-          ptyMod = null;
-        }
-      }
-
-      if (!usedPty) {
+      // execute_command always runs via child_process, never the PTY: the agent
+      // consumes command output as text and wants clean, separated stdout/stderr
+      // without a pseudo-terminal's input echo or control sequences. node-pty is
+      // reserved for the interactive terminal (create() → spawnPty).
+      {
         const proc = cp.spawn(agentShell.shell, [...agentShell.args, command], {
           cwd: resolvedCwd,
           env: process.env,

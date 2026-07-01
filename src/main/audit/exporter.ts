@@ -10,7 +10,7 @@ export interface SessionAudit {
   modelsUsed: string[];
   totalTurns: number;
   fileChanges: { path: string; turnIndex: number; action: string }[];
-  toolCalls: { name: string; turnIndex: number; success: boolean }[];
+  toolCalls: { id: string; name: string; turnIndex: number; success: boolean }[];
   reasoning: string[];
   alternatives: string[];
   signoffs: { gate: string; passed: boolean; ts: number }[];
@@ -65,7 +65,8 @@ export class AuditExporter {
           for (const block of msg.content as Array<Record<string, unknown>>) {
             if (block['type'] !== 'tool_use') continue;
             const toolName = typeof block['name'] === 'string' ? block['name'] : 'unknown';
-            toolCalls.push({ name: toolName, turnIndex, success: true });
+            const toolUseId = typeof block['id'] === 'string' ? block['id'] : '';
+            toolCalls.push({ id: toolUseId, name: toolName, turnIndex, success: true });
 
             if (FILE_WRITE_TOOLS.has(toolName)) {
               const input = block['input'] as Record<string, unknown> | undefined;
@@ -94,11 +95,14 @@ export class AuditExporter {
         if (Array.isArray(msg.content)) {
           for (const block of msg.content as Array<Record<string, unknown>>) {
             if (block['type'] === 'tool_result' && block['is_error'] === true) {
-              // Best-effort: mark the most recent tool call with matching id as failed.
+              // Mark the tool call whose id matches this result as failed. The
+              // old code used `find(() => true)` on the reversed list, which
+              // ignored the id and flagged the LAST call overall — wrong whenever
+              // an earlier call in a parallel batch was the one that errored.
               const toolUseId = block['tool_use_id'];
               if (typeof toolUseId === 'string') {
-                const lastMatch = [...toolCalls].reverse().find(() => true);
-                if (lastMatch) lastMatch.success = false;
+                const match = toolCalls.find((tc) => tc.id === toolUseId);
+                if (match) match.success = false;
               }
             }
           }

@@ -32,20 +32,30 @@ import { IPC } from '@shared/ipc-channels';
 // ---------------------------------------------------------------------------
 
 /**
- * Minimal glob matcher — handles **, *, and ? correctly.
+ * Minimal glob matcher — handles globstar, star, and question marks correctly.
  * Operates on POSIX-normalised relative paths.
+ *
+ * A globstar spans zero or more path segments. The globstar-then-slash form
+ * must match ZERO segments too, so a pattern like `src/api` + globstar-slash +
+ * `*.ts` matches a DIRECT child `src/api/x.ts` (not only nested ones) — the
+ * documented, most-common rule-glob shape. A bare globstar (no trailing slash)
+ * becomes `.*`; a single star or question mark never crosses a slash.
  */
-function globMatch(pattern: string, filePath: string): boolean {
+export function globMatch(pattern: string, filePath: string): boolean {
   const p = filePath.replace(/\\/g, '/');
   const norm = pattern.replace(/\\/g, '/');
 
-  // Escape regex metacharacters except our placeholder substitutions.
+  // Escape regex metacharacters (NOT * ? /), then substitute glob tokens via
+  // NUL placeholders so the escape pass can't touch them. `**/` is handled
+  // before bare `**` so its trailing slash collapses into the optional group.
   const escaped = norm
     .replace(/[.+^${}()|[\]]/g, '\\$&')
-    .replace(/\*\*/g, '\x00ANYPATH\x00')
+    .replace(/\*\*\//g, '\x00GLOBSTARSLASH\x00')
+    .replace(/\*\*/g, '\x00GLOBSTAR\x00')
     .replace(/\*/g, '[^/]*')
     .replace(/\?/g, '[^/]')
-    .replace(/\x00ANYPATH\x00/g, '.*');
+    .replace(/\x00GLOBSTARSLASH\x00/g, '(?:.*/)?')
+    .replace(/\x00GLOBSTAR\x00/g, '.*');
 
   try {
     return new RegExp(`^${escaped}$`).test(p);

@@ -163,13 +163,6 @@ function relativeTime(ms: number): string {
   return `${d}d ago`;
 }
 
-function slugify(s: string): string {
-  return (
-    s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') ||
-    `hook-${Date.now()}`
-  );
-}
-
 /* Handler-type → weight/opacity differentiation (no hue). */
 const HANDLER_META: Record<HookHandlerKind, { label: string; opacity: string }> = {
   command:  { label: 'CMD',  opacity: 'opacity-100' },

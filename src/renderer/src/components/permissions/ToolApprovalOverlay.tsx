@@ -1,6 +1,7 @@
 import { useEffect, useCallback, useState } from 'react';
 import { Terminal, Globe, Cpu, ShieldAlert, ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { useRegisterOverlay } from '@/stores/overlay-stack';
 import type { ToolApprovalRequest } from '@shared/types';
 
 /* ------------------------------------------------------------------ */
@@ -27,6 +28,10 @@ export function ToolApprovalOverlay() {
   const [active, setActive] = useState<ToolApprovalRequest | null>(null);
   const [entering, setEntering] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+
+  // Hold off App's global Escape-abort while this approval is up — Escape
+  // should deny the tool, not stop the whole agent run.
+  useRegisterOverlay('tool-approval', active !== null);
 
   // Subscribe to incoming requests.
   useEffect(() => {
@@ -85,8 +90,10 @@ export function ToolApprovalOverlay() {
       <div
         className={cn(
           'vlm-surface-card flex flex-col',
-          'w-[480px] max-w-[calc(100vw-40px)] rounded-xl border border-[var(--border-default)]',
-          'shadow-[0_24px_64px_rgba(0,0,0,0.55)]',
+          // surface-card already paints the frosted gradient edge + 16px radius;
+          // the extra hard border / rounded-xl was a redundant double-edge.
+          'w-[480px] max-w-[calc(100vw-40px)]',
+          'shadow-[var(--shadow-pop)]', // theme-mirroring floating elevation (was a dark-only literal)
           'transition-transform duration-180 ease-[var(--ease-spring)]',
           entering ? 'translate-y-0' : 'translate-y-3'
         )}

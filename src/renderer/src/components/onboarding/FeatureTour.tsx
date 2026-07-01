@@ -28,36 +28,35 @@ interface Step {
 
 const STEPS: Step[] = [
   {
-    // Match the real composer placeholder ("Ask Vellum anything…"). The old
-    // "Ask anything" prefix never matched, so step 1 rendered the broken
-    // "not visible" fallback on first launch.
-    target: 'textarea[placeholder^="Ask Vellum"]',
+    // Stable composer hook — the old placeholder-prefix selector broke when
+    // the copy changed; `data-composer-input` is redesign-proof.
+    target: 'textarea[data-composer-input]',
     title: 'Chat with the agent',
     body: 'Type a prompt here. Use @ to mention files, / for slash commands.',
     placement: 'top'
   },
   {
     target: '[aria-haspopup="listbox"][aria-expanded]',
-    title: 'Pick a mode',
-    body: 'Switch between Chat / Agent / Plan / Persona modes per turn.',
+    title: 'Pick a model',
+    body: 'Switch the model per chat — Claude, GPT, Gemini, or local Ollama.',
     placement: 'top'
   },
   {
-    target: '.vlm-sidebar-icon-row',
-    title: 'Sidebar tabs',
-    body: 'Files, Search, Agents, Pulse, Outline. Click the chevron to manage which tabs are pinned.',
-    placement: 'right'
+    target: '.vlm-hub-project-pill',
+    title: 'Work in a project',
+    body: 'Bind a local folder so the agent reads and edits it directly — or chat with no project bound.',
+    placement: 'top'
   },
   {
-    target: '.vlm-sidebar-chevron',
-    title: 'More tabs',
-    body: 'Codebase Map, Pull Requests, Preview, Security Review and Pulse live here. Pin the ones you use.',
-    placement: 'bottom'
+    target: '.vlm-hub-sidebar',
+    title: 'Projects & chats',
+    body: 'Your projects and conversations live here. Switch anytime and pick up where you left off.',
+    placement: 'right'
   },
   {
     target: 'header',
     title: 'Command palette',
-    body: 'Press Ctrl+Shift+P (Cmd+Shift+P on Mac) to fuzzy-find every IDE action.',
+    body: 'Press Ctrl+Shift+P (Cmd+Shift+P on Mac) to fuzzy-find every action.',
     placement: 'bottom'
   }
 ];

@@ -84,10 +84,74 @@ function isLicensePayload(val: unknown): val is LicensePayload {
 // StoredLicense — the on-disk shape
 // ---------------------------------------------------------------------------
 
-interface StoredLicense {
+export interface StoredLicense {
   payload: LicensePayload;
+  /** base64url of the EXACT signed payload bytes (the token's first segment).
+   *  Present on licenses activated after the round-trip fix; load() verifies
+   *  against these directly so it never depends on JSON.stringify reproducing
+   *  the server's canonical byte layout — and never trusts the unsigned
+   *  `payload` field above. Absent on legacy files (re-stringify fallback). */
+  payloadB64?: string;
   /** base64url-encoded raw Ed25519 signature (64 bytes → 86 chars). */
   signature: string;
+}
+
+/**
+ * Verify a StoredLicense and return the trusted payload (or null).
+ *
+ * Security-critical: the payload is derived from and verified against the EXACT
+ * signed bytes (`payloadB64`), never the unsigned `payload` side-field — so a
+ * tampered on-disk `payload` can't elevate the tier, and verification doesn't
+ * depend on `JSON.stringify` reproducing the server's canonical byte layout (a
+ * non-Node JSON emitter would otherwise fail the round-trip and silently wipe a
+ * valid paid license on the next launch). Legacy files without `payloadB64`
+ * fall back to verifying the re-serialised payload for backward compatibility.
+ *
+ * `now` is injectable for deterministic expiry tests.
+ */
+export function verifyStoredLicense(
+  data: StoredLicense,
+  publicKey: crypto.KeyObject,
+  now: number
+): LicensePayload | null {
+  let sigBytes: Buffer;
+  try {
+    sigBytes = b64urlDecode(data.signature);
+  } catch {
+    return null;
+  }
+  if (sigBytes.length !== 64) return null;
+
+  const payloadBytes =
+    data.payloadB64 != null
+      ? b64urlDecode(data.payloadB64)
+      : Buffer.from(JSON.stringify(data.payload), 'utf8');
+
+  let ok: boolean;
+  try {
+    ok = crypto.verify(null, payloadBytes, publicKey, sigBytes);
+  } catch {
+    return null;
+  }
+  if (!ok) return null;
+
+  // Derive the payload from the SIGNED bytes — never trust the unsigned field.
+  let payload: unknown;
+  if (data.payloadB64 != null) {
+    try {
+      payload = JSON.parse(payloadBytes.toString('utf8'));
+    } catch {
+      return null;
+    }
+  } else {
+    payload = data.payload;
+  }
+  if (!isLicensePayload(payload)) return null;
+
+  // Reject tokens fully past the offline grace window.
+  if (now > payload.expiresAt + GRACE_DAYS * 86_400_000) return null;
+
+  return payload;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,52 +168,17 @@ export class LicenseManager {
     try {
       const raw = await fs.readFile(file, 'utf8');
       const data = JSON.parse(raw) as StoredLicense;
-      if (this.verify(data.payload, data.signature)) {
-        this.payload = data.payload;
+      const verified = verifyStoredLicense(data, getPublicKey(), Date.now());
+      if (verified) {
+        this.payload = verified;
         this.lastValidatedAt = Date.now();
       } else {
-        // Bad signature — clear the persisted token so next launch starts clean.
+        // Bad signature / past grace — clear the persisted token so next launch
+        // starts clean.
         await this.clearLicenseFile(file);
       }
     } catch { /* no license file = free tier */ }
     return this.payload;
-  }
-
-  /**
-   * Verifies an Ed25519 signature over a LicensePayload.
-   *
-   * @param payload  - Parsed payload object.
-   * @param signature - base64url-encoded raw 64-byte Ed25519 signature over
-   *                    the canonical JSON bytes of `payload` (JSON.stringify,
-   *                    NOT the base64 encoding of those bytes).
-   */
-  private verify(payload: LicensePayload, signature: string): boolean {
-    try {
-      if (!isLicensePayload(payload)) return false;
-
-      const payloadBytes = Buffer.from(JSON.stringify(payload), 'utf8');
-      const sigBytes = b64urlDecode(signature);
-
-      if (sigBytes.length !== 64) return false;
-
-      const ok = crypto.verify(
-        null, // algorithm null → use the key's native algorithm (ed25519)
-        payloadBytes,
-        getPublicKey(),
-        sigBytes,
-      );
-
-      if (!ok) return false;
-
-      // Expiry check — grace window is applied in getTier(), but we still
-      // reject completely expired tokens (past grace) here during load.
-      const graceMs = GRACE_DAYS * 86_400_000;
-      if (Date.now() > payload.expiresAt + graceMs) return false;
-
-      return true;
-    } catch {
-      return false;
-    }
   }
 
   /**
@@ -204,10 +233,12 @@ export class LicenseManager {
         return { ok: false, error: 'License has expired.' };
       }
 
-      // Persist using the canonical stored format:
-      //   signature = base64url of raw sig bytes
+      // Persist the EXACT signed bytes (payloadB64 = the token's first segment)
+      // alongside the parsed payload + signature, so load() verifies the same
+      // bytes that were signed instead of re-serialising the payload.
       const stored: StoredLicense = {
         payload: payloadJson,
+        payloadB64,
         signature: b64urlEncode(sigBytes),
       };
 

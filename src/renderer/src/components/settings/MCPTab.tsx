@@ -421,7 +421,7 @@ export function MCPTab() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[640px] px-5 py-5">
+      <div className="mx-auto w-full max-w-[800px]">
         <div className="mb-6">
           <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">MCP Servers</h2>
           <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">

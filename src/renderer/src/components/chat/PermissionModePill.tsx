@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Hand, Eye, AlertCircle, BookOpen, ChevronDown, Check } from 'lucide-react';
+import { Hand, ShieldCheck, Zap, ChevronDown, Check } from 'lucide-react';
 import { usePermissions } from '@/stores/permissions';
 import type { PermissionMode } from '@shared/types';
 
@@ -15,30 +15,28 @@ interface ModeOption {
   hot?: boolean;
 }
 
+// Approval tiers — Codex/Claude register. The agent always runs at full
+// autonomy (all tools); these only govern *approval*, not capability. `plan`
+// is intentionally absent — Vellum Code is agent-only, there is no read-only
+// mode to opt into here.
 const MODES: ModeOption[] = [
   {
     mode: 'ask',
-    label: 'Default permissions',
-    tagline: 'Confirm every write or shell action.',
+    label: 'Ask for approval',
+    tagline: 'Confirm edits, commands, network.',
     icon: Hand,
   },
   {
     mode: 'accept-edits',
-    label: 'Auto-review',
-    tagline: 'Auto-apply file edits. Confirm shell + network.',
-    icon: Eye,
-  },
-  {
-    mode: 'plan',
-    label: 'Plan mode',
-    tagline: 'Read-only. Vellum produces a plan instead of writing.',
-    icon: BookOpen,
+    label: 'Approve for me',
+    tagline: 'Auto-approve edits; ask if risky.',
+    icon: ShieldCheck,
   },
   {
     mode: 'bypass-permissions',
-    label: 'Full access',
-    tagline: 'Run anything without asking. Use carefully.',
-    icon: AlertCircle,
+    label: 'Bypass permissions',
+    tagline: 'Run everything, never ask.',
+    icon: Zap,
     hot: true,
   },
 ];
@@ -131,7 +129,10 @@ function PermissionModePillInner() {
           open ? 'is-open' : '',
         ].join(' ')}
       >
-        <Icon className="h-3 w-3 shrink-0" strokeWidth={2} />
+        <Icon
+          className={`h-3 w-3 shrink-0 ${current.hot ? 'text-[var(--perm-bypass)]' : ''}`}
+          strokeWidth={2}
+        />
         <span className="vlm-perm-pill-label">{current.label}</span>
         <ChevronDown className="h-3 w-3 shrink-0 opacity-70" strokeWidth={2} />
       </button>
@@ -165,7 +166,7 @@ function PermissionModePillInner() {
                 <ItemIcon
                   className={[
                     'mt-[2px] h-3.5 w-3.5 shrink-0',
-                    opt.hot ? 'text-[#ee8855]' : 'text-text-tertiary',
+                    opt.hot ? 'text-[var(--perm-bypass)]' : 'text-text-tertiary',
                   ].join(' ')}
                   strokeWidth={1.85}
                 />

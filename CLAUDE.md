@@ -74,7 +74,7 @@ classes + register their IPC handlers via a function called from
 know where to look.
 
 ### Agent + prompts
-- `agent/agent.ts` — `Agent` class, the single-session controller. `runLoop()` ≤25 iterations with a 15-minute wall-clock watchdog. Per-iter: `singleTurn()` → provider.stream → emit AgentEvents → if `stop_reason==='tool_use'` execute tools → recurse. Stuck-detector aborts after 3 identical-input failures. (`agent.ts:195`, deps `AgentDeps:90`)
+- `agent/agent.ts` — `Agent` class, the single-session controller. `runLoop()` ≤50 iterations with a 15-minute wall-clock watchdog. Per-iter: `singleTurn()` → provider.stream → emit AgentEvents → if `stop_reason==='tool_use'` execute tools → recurse. Stuck-detector aborts after 3 identical-input failures. (`agent.ts:195`, deps `AgentDeps:90`)
 - `agent/agent-defs.ts` — `AgentDef` static catalogue + custom-agent loading (frontmatter + body parser).
 - `agent/claudemd-loader.ts` — global + ancestor + project + local cascade for `CLAUDE.md` **and** `AGENTS.md`; chokidar watcher; emits to system prompt.
 - `agent/compactor.ts` — auto-compact when context fills (≥75% by default). Replaces `agent.history` in place.
@@ -345,7 +345,7 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 ## Important conventions
 
 ### Agent loop discipline
-- `MAX_ITER = 25` iterations per `sendMessage`. Wall-clock budget 15 minutes (added recently for hung-tool defence).
+- `MAX_ITER = 50` iterations per `sendMessage` (raised from 25 so the agent can finish longer multi-file tasks autonomously; the wall-clock + stuck-detector + spend limits are the real guards). Wall-clock budget 15 minutes (added recently for hung-tool defence).
 - Streaming events are coalesced into a `requestAnimationFrame` flush in App.tsx so fast providers (50–200 chunks/s) don't melt the renderer.
 - Auto-compact fires between iterations when context ≥ 75% full.
 - Stuck-detector: 3 identical-input tool failures in a row → abort with `'tool-stuck'` error.

@@ -7,16 +7,18 @@ import { useWorkspaceSettings } from '@/stores/workspaceSettings';
 import { OnboardingWizard } from './components/onboarding/OnboardingWizard';
 import { FeatureTour, isTourCompleted } from './components/onboarding/FeatureTour';
 import { useChat } from '@/stores/chat';
+import { useTerminal } from '@/stores/terminal';
 import { useStarred } from '@/stores/starred';
 import { useLayout } from '@/stores/layout';
 import { bootstrapBackground } from '@/stores/background';
 import { bootstrapSubagents } from '@/stores/subagents';
 import { useChatSessions } from '@/stores/chat-sessions';
+import { useProjects } from '@/stores/projects';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { Settings } from './components/Settings';
-import { useEditor } from '@/stores/editor';
 import { DiffPreviewOverlay } from './components/diff/DiffPreviewOverlay';
 import { useDiff } from '@/stores/diff';
+import { anyOverlayOpen } from '@/stores/overlay-stack';
 import { ComposerOverlay } from './components/composer/ComposerOverlay';
 import { ToolApprovalOverlay } from './components/permissions/ToolApprovalOverlay';
 import { ContextInspectorOverlay } from './components/context/ContextInspectorOverlay';
@@ -40,6 +42,7 @@ import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { WorkspaceSwitcherOverlay } from './components/overlays/WorkspaceSwitcherOverlay';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { HooksFiredListener } from './components/listeners/HooksFiredListener';
+import { SettingsImportModal } from './components/SettingsImportModal';
 import { SpendBlockedModal } from './components/SpendBlockedModal';
 import { SlashHelpOverlay } from './components/SlashHelpOverlay';
 import { ToastOverlay } from './components/ToastOverlay';
@@ -67,6 +70,7 @@ export function App() {
   const applyAgentEvent = useChat((s) => s.applyAgentEvent);
   const configured = useChat((s) => s.configuredProviders);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const ensureProjectForRoot = useProjects((s) => s.ensureProjectForRoot);
   const refreshWorkspaceSettings = useWorkspaceSettings((s) => s.refresh);
   const resetWorkspaceSettings = useWorkspaceSettings((s) => s.reset);
 
@@ -81,8 +85,7 @@ export function App() {
 
   // Modal fallback — used when no workspace is open (no EditorPane to embed into).
   const [showSettings, setShowSettings] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<'providers' | 'memory' | 'rules' | 'hooks' | 'editor' | 'snippets' | 'terminal' | 'index' | 'dna' | 'spend-limits' | undefined>(undefined);
-  const openVirtualTab = useEditor((s) => s.openVirtualTab);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'providers' | 'memory' | 'rules' | 'hooks' | 'spend-limits' | undefined>(undefined);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [debateOpen, setDebateOpen] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(
@@ -182,10 +185,13 @@ export function App() {
     if (workspaceRoot) {
       pushRecentWorkspace(workspaceRoot);
       void refreshWorkspaceSettings(workspaceRoot);
+      // Binding a repo registers it as a project so it shows in the sidebar
+      // immediately — the first chat under it then nests automatically.
+      void ensureProjectForRoot(workspaceRoot);
     } else {
       resetWorkspaceSettings();
     }
-  }, [workspaceRoot, refreshWorkspaceSettings, resetWorkspaceSettings]);
+  }, [workspaceRoot, refreshWorkspaceSettings, resetWorkspaceSettings, ensureProjectForRoot]);
 
   // Reflect the active workspace + chat title in the window title bar so
   // OS task-switchers / dock previews surface the right context.
@@ -201,26 +207,6 @@ export function App() {
     if (activeChatTitle) parts.push(activeChatTitle);
     document.title = parts.join(' · ');
   }, [workspaceRoot, activeChatTitle]);
-
-  // Agent-driven focus-file: when the agent calls show_file_to_user, main
-  // broadcasts editor:focus. We load the file via the existing editor IPC
-  // and mount it as a tab so the user immediately sees what the agent is
-  // pointing at.
-  useEffect(() => {
-    const unsub = window.api.editor.onFocus(async (req) => {
-      try {
-        const opened = await window.api.editor.openFile(req.path);
-        useEditor.getState().openTab(opened);
-        // Future: scroll Monaco to req.line. Tabs API doesn't expose that
-        // hook today; the file is open + selected, which is the main win.
-      } catch {
-        window.dispatchEvent(new CustomEvent('vlm:toast', {
-          detail: { tone: 'error', message: `Could not open ${req.path}` }
-        }));
-      }
-    });
-    return unsub;
-  }, []);
 
   // Rewind toast listener — fired by the double-Esc handler above.
   const [rewindToast, setRewindToast] = useState<{ turnIndex: number } | null>(null);
@@ -248,6 +234,12 @@ export function App() {
       const isModifier = e.metaKey || e.ctrlKey;
 
       if (e.key === 'Escape' && !isModifier) {
+        // Stand down when a modal/approval overlay is open. Those overlays keep
+        // the agent busy and run their OWN window-level Escape handler; App
+        // registered first, so without this gate App's abort would fire before
+        // the overlay's reject — Escape-to-reject-one-diff would kill the run.
+        // The overlay's own handler still closes just itself.
+        if (anyOverlayOpen()) return;
         // Single Esc stops a running agent — the Stop button's "Stop (Esc)"
         // tooltip promised this but nothing was wired. Read busy fresh from the
         // store so we don't need it in the effect deps.
@@ -327,6 +319,12 @@ export function App() {
         openSettings();
         return;
       }
+      // Ctrl/Cmd+` — toggle the bottom terminal panel (VS Code parity).
+      if (isModifier && !e.shiftKey && e.key === '`') {
+        e.preventDefault();
+        useTerminal.getState().toggle();
+        return;
+      }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -372,7 +370,11 @@ export function App() {
     const isDelta = (e: AgentEvent): boolean =>
       e.type === 'text-delta' ||
       e.type === 'thinking-delta' ||
-      e.type === 'tool-input-delta';
+      e.type === 'tool-input-delta' ||
+      // Live stdout fires per raw PTY chunk (uncoalesced) — batch it at 60Hz
+      // with the other deltas so a chatty build doesn't storm the renderer.
+      // Accumulation in the reducer is additive, so batching preserves order.
+      e.type === 'tool-output-chunk';
 
     const off = host.subscribe(onHostMessage);
     host.send({ type: 'request-init' });
@@ -385,10 +387,20 @@ export function App() {
       switch (msg.type) {
         case 'init':
           setInit(msg.state);
+          // GUI-first agentic app — the agent always runs at full autonomy.
+          // There is no agent-mode picker; coerce any persisted or
+          // workspace-default mode back to 'agent'.
+          if (msg.state.mode !== 'agent') {
+            setMode('agent');
+            host.send({ type: 'change-mode', mode: 'agent' });
+          }
           return;
         case 'state-patch':
           if (msg.patch.busy !== undefined) setBusy(msg.patch.busy);
-          if (msg.patch.mode) setMode(msg.patch.mode);
+          if (msg.patch.mode) {
+            setMode('agent');
+            if (msg.patch.mode !== 'agent') host.send({ type: 'change-mode', mode: 'agent' });
+          }
           if (msg.patch.provider && msg.patch.model)
             setModel(msg.patch.provider, msg.patch.model);
           if (msg.patch.configuredProviders)
@@ -415,19 +427,22 @@ export function App() {
               if (isAuth || isQuota) {
                 void import('./lib/toast').then(({ toast }) => {
                   void import('./stores/chat').then(({ useChat }) => {
-                    void import('./lib/host').then(({ host }) => {
-                      const provider = useChat.getState().provider;
-                      if (provider === 'ollama') {
-                        toast.error(`Ollama: ${errMsg.slice(0, 80)}`);
-                        return;
-                      }
-                      toast.error(`${provider}: ${isAuth ? 'auth failed' : 'quota / rate limit'}`, {
-                        label: 'Switch to Ollama',
-                        onClick: () => {
-                          useChat.getState().setModel('ollama', 'llama3.2');
-                          host.send({ type: 'change-model', provider: 'ollama', model: 'llama3.2' });
-                        },
-                      });
+                    const provider = useChat.getState().provider;
+                    if (provider === 'ollama') {
+                      toast.error(`Ollama: ${errMsg.slice(0, 80)}`);
+                      return;
+                    }
+                    // Recovery routes to Providers settings — the old "Switch to
+                    // Ollama" hardcoded a local llama3.2 tag that usually isn't
+                    // pulled, so it just failed again. Fixing the key (or picking
+                    // another provider) there always works.
+                    toast.error(`${provider}: ${isAuth ? 'auth failed' : 'quota / rate limit'}`, {
+                      label: isAuth ? 'Fix API key' : 'Open Settings',
+                      onClick: () => {
+                        window.dispatchEvent(
+                          new CustomEvent('vlm:open-settings', { detail: { tab: 'providers' } }),
+                        );
+                      },
                     });
                   });
                 });
@@ -519,6 +534,7 @@ export function App() {
       <ErrorBoundary fallback={() => null}><QuickFileOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><WorkspaceSwitcherOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><HooksFiredListener /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><SettingsImportModal workspaceRoot={workspaceRoot} /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><SpendBlockedModal /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><SlashHelpOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><ToastOverlay /></ErrorBoundary>

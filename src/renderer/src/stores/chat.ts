@@ -86,17 +86,33 @@ export interface ToolCallView {
   status: ToolStatus;
   result?: string;
   isError?: boolean;
+  /** Live stdout tail accumulated from tool-output-chunk while the tool runs
+   *  (execute_command). Capped to the last ~16 KB. Lets the card show a live
+   *  terminal stream instead of a black-box spinner until completion. */
+  liveOutput?: string;
   /** Wall-clock when this call first appeared (tool-use-start). Lets the card
    *  hold its "Creating/Editing …" state briefly even when the whole tool
    *  lifecycle lands in one render. Absent on history-replayed cards. */
   createdAt?: number;
 }
 
+/** Ordered render block — a text run or a coalesced group of consecutive tool
+ *  calls, in the exact order they streamed. Lets the UI place activity in the
+ *  conversation flow (model speaks, acts, speaks) instead of hoisting every
+ *  tool above or below the answer text. */
+export type TurnBlock =
+  | { kind: 'text'; text: string }
+  | { kind: 'tools'; ids: string[] };
+
 export interface AssistantTurn {
   id: string;
   thinking: string;
   text: string;
   toolCallIds: string[];
+  /** Ordered body — text runs interleaved with tool groups in stream order.
+   *  `text` and `toolCallIds` are kept as flat mirrors for title generation,
+   *  retry, token counting, etc.; `body` drives the in-flow render. */
+  body: TurnBlock[];
   /** True while the model is still streaming this turn. */
   streaming: boolean;
   /** Reason emitted by stop event, used to drive UI state cleanup. */
@@ -149,6 +165,11 @@ interface ChatState {
   /** Currently composing input (textarea state). Lives here so we can
    *  preserve it across re-renders cleanly. */
   draft: string;
+  /** Armed by the `/plan` command: the next message is wrapped in a plan-first
+   *  instruction so the agent writes a plan to approve before executing. Lives
+   *  in the store (not local composer state) so the slash command can set it.
+   *  Cleared after the message is dispatched. */
+  planFirst: boolean;
   // Context engineering
   /** Live token accounting — null until the first usage update fires. */
   tokenUsage: ContextBreakdown | null;
@@ -160,6 +181,7 @@ interface ChatState {
 
   // Mutators
   setDraft(s: string): void;
+  setPlanFirst(v: boolean): void;
   setMode(m: ModeId): void;
   setModel(provider: ProviderId, model: string): void;
   setBusy(b: boolean): void;
@@ -222,11 +244,13 @@ export const useChat = create<ChatState>((set) => ({
   turns: [],
   toolCalls: {},
   draft: '',
+  planFirst: false,
   tokenUsage: null,
   contextInspectorOpen: false,
   streamingTokenRate: 0,
 
   setDraft: (s) => set({ draft: s }),
+  setPlanFirst: (v) => set({ planFirst: v }),
   setMode: (mode) => set({ mode }),
   setModel: (provider, model) => set({ provider, model }),
   setBusy: (busy) => set({ busy }),
@@ -299,9 +323,27 @@ export const useChat = create<ChatState>((set) => ({
       _lastRateEmit = 0;
       rate = 0;
     }
+    // Drive the global `busy` flag (composer Stop button, Esc-to-abort, spinner)
+    // off the agent lifecycle. Nothing else sets it — without this it stays
+    // false forever, so the Stop button never appears and there's no way to
+    // halt a running turn from the UI. `turn-started` fires once per
+    // sendMessage; intermediate `turn-end`s (more tool iterations coming) carry
+    // `final:false` and must NOT clear it — only a final/legacy turn-end does.
+    let busyUpdate: boolean | undefined;
+    if (event.type === 'turn-started') {
+      busyUpdate = true;
+    } else if (event.type === 'error' || event.type === 'aborted') {
+      busyUpdate = false;
+    } else if (event.type === 'turn-end' && event.final !== false) {
+      busyUpdate = false;
+    }
     set((state) => {
       const next = reduceChatEvent(state, event);
-      return rate !== undefined ? { ...next, streamingTokenRate: rate } : next;
+      return {
+        ...next,
+        ...(rate !== undefined ? { streamingTokenRate: rate } : {}),
+        ...(busyUpdate !== undefined ? { busy: busyUpdate } : {}),
+      };
     });
   },
 

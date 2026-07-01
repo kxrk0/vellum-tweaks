@@ -127,6 +127,22 @@ export class ApiServer {
       });
     }
 
+    // Cross-origin CSRF guard. A browser ALWAYS attaches an Origin header to a
+    // cross-origin request (and to same-origin POSTs); native callers (curl,
+    // the CLI) attach none. The loopback bind + DNS-rebind Host check do NOT
+    // stop a website the user is visiting from POSTing straight to
+    // 127.0.0.1:<port> — and a `text/plain` body skips the CORS preflight, so
+    // the request EXECUTES (driving the agent via /v1/chat/send) even though
+    // the page can't read the response. Reject a present, non-localhost Origin
+    // before any side effect; reflect a localhost Origin so a legit local
+    // browser tool still works. ACAO is never `*`.
+    const origin = req.headers.origin;
+    if (origin !== undefined && !isLocalhostOrigin(origin)) {
+      return this.respond(res, 403, { error: 'cross-origin request blocked', origin });
+    }
+    if (origin !== undefined) res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+
     if (method === 'OPTIONS') {
       res.writeHead(204, this.corsHeaders());
       res.end();
@@ -419,9 +435,10 @@ export class ApiServer {
   // ── Helpers ─────────────────────────────────────────────────────────────
 
   private corsHeaders(): Record<string, string> {
-    // Localhost-only: allow any origin since the bind already restricts hosts.
+    // ACAO + Vary are set per-request in handle() — reflected only for a
+    // localhost Origin, never `*`, so a website the user visits can neither
+    // read API responses nor pass a JSON-POST preflight to the local agent.
     return {
-      'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
     };
@@ -436,18 +453,59 @@ export class ApiServer {
   }
 }
 
+/** Strip the optional `:port` from a Host header, handling bracketed IPv6.
+ *  `split(':')[0]` is wrong for IPv6 — "[::1]" → "[" and "::1" → "" — so the
+ *  IPv6 loopback branches below were dead. A bracketed literal must be exactly
+ *  "[ipv6]" or "[ipv6]:port"; anything else after the "]" (e.g. the forged
+ *  authority "[::1].evil.com") is returned whole so it fails the allowlist. */
+export function hostWithoutPort(host: string): string {
+  const h = host.trim();
+  if (h.startsWith('[')) {
+    const end = h.indexOf(']');
+    if (end !== -1) {
+      const after = h.slice(end + 1);
+      if (after === '' || /^:\d+$/.test(after)) return h.slice(1, end);
+    }
+    return h; // malformed bracketed authority → won't match the allowlist
+  }
+  // IPv4 / hostname: strip a single trailing ":port". A bare unbracketed IPv6
+  // literal has multiple colons and no port to strip — keep it whole.
+  if (h.includes(':') && h.indexOf(':') === h.lastIndexOf(':')) {
+    return h.slice(0, h.indexOf(':'));
+  }
+  return h;
+}
+
 /** Accept only Host headers that point at the local loopback. Catches
  *  the common DNS-rebinding shape ("Host: evil.com" resolving to
  *  127.0.0.1) while staying tolerant of explicit port suffixes. */
-function isLocalhostHost(host: string | undefined): boolean {
+export function isLocalhostHost(host: string | undefined): boolean {
   if (!host) return false;
-  // Strip port suffix so "localhost:3839" and "127.0.0.1:3839" both pass.
-  const justHost = host.split(':')[0]?.toLowerCase() ?? '';
+  const justHost = hostWithoutPort(host).toLowerCase();
   return (
     justHost === '127.0.0.1' ||
     justHost === '::1' ||
-    justHost === 'localhost' ||
-    justHost === '[::1]'
+    justHost === 'localhost'
+  );
+}
+
+/** True only for an Origin header pointing at the local loopback. Used as the
+ *  cross-origin CSRF gate: a present, non-localhost Origin is a website the
+ *  user is visiting and must be rejected. Parses via URL so a hostile value
+ *  like "https://127.0.0.1.evil.com" (hostname = the evil host) can't pass. */
+export function isLocalhostOrigin(origin: string | undefined): boolean {
+  if (!origin) return false;
+  let hostname: string;
+  try {
+    hostname = new URL(origin).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return (
+    hostname === '127.0.0.1' ||
+    hostname === 'localhost' ||
+    hostname === '::1' ||
+    hostname === '[::1]'
   );
 }
 

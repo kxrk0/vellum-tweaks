@@ -18,6 +18,24 @@ import type { PermissionEngine } from '../permissions/permission-engine';
  *   → original tool Promise resolves
  *   → tool writes (or skips) the file
  */
+/**
+ * Separator-agnostic path match used to find a pending diff by the path the
+ * FileStateWatcher reports. The stored `key` is the tool's path arg (usually
+ * workspace-relative, and the model often emits forward slashes) while the
+ * watcher reports an OS-absolute path — back-slashed on Windows. The previous
+ * `absPath.endsWith('/' + key) || endsWith('\\' + key)` pair mixed separators
+ * (key `src/foo.ts` never ends an absPath `…\src\foo.ts`), so the match silently
+ * failed on Windows — dropping the external-change banner and letting a stale
+ * diff overwrite an outside edit without warning. Normalise both sides to '/'
+ * first; the leading `/` keeps the suffix on a path-segment boundary so
+ * `foo.ts` does not match `barfoo.ts`.
+ */
+export function diffPathMatches(absPath: string, key: string): boolean {
+  const norm = absPath.replace(/\\/g, '/');
+  const k = key.replace(/\\/g, '/');
+  return norm === k || norm.endsWith('/' + k);
+}
+
 export class DiffApprovalQueue {
   private pending = new Map<string, (r: DiffResponsePayload) => void>();
   /** Optional permission engine — when set, auto-resolves in accept-edits / bypass modes. */
@@ -48,9 +66,11 @@ export class DiffApprovalQueue {
    * request exists for that path.
    */
   findPendingByPath(absPath: string): DiffRequestPayload | undefined {
-    if (this.pendingByPath.has(absPath)) return this.pendingByPath.get(absPath);
+    // Exact key hit (the tool passed the same string we stored).
+    const exact = this.pendingByPath.get(absPath);
+    if (exact) return exact;
     for (const [key, req] of this.pendingByPath) {
-      if (absPath.endsWith('/' + key) || absPath.endsWith('\\' + key)) return req;
+      if (diffPathMatches(absPath, key)) return req;
     }
     return undefined;
   }

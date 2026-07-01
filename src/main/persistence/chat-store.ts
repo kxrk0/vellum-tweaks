@@ -59,6 +59,31 @@ interface MessageRow {
   ts: number;
 }
 
+/** True when a stored `content_blocks` JSON array contains any tool_use block. */
+function blocksHaveToolUse(contentBlocks: string): boolean {
+  try {
+    const blocks: unknown = JSON.parse(contentBlocks);
+    return Array.isArray(blocks) && blocks.some((b) => (b as { type?: string })?.type === 'tool_use');
+  } catch {
+    return false;
+  }
+}
+
+/** True when a stored `content_blocks` JSON array is non-empty and made up
+ *  entirely of tool_result blocks — the agent loop's reply to a tool-use turn. */
+function blocksAreAllToolResult(contentBlocks: string): boolean {
+  try {
+    const blocks: unknown = JSON.parse(contentBlocks);
+    return (
+      Array.isArray(blocks) &&
+      blocks.length > 0 &&
+      blocks.every((b) => (b as { type?: string })?.type === 'tool_result')
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Derive a workspace id from the absolute workspace path — mirrors MemoryStore's slug pattern. */
 export function workspaceIdFromPath(absolutePath: string): string {
   return crypto.createHash('sha1').update(absolutePath).digest('hex').slice(0, 12);
@@ -91,6 +116,7 @@ export class ChatPersistence {
   private readonly stmtTouchUpdated: Database.Statement;
   private readonly stmtLoadHistory: Database.Statement;
   private readonly stmtListMessagesUpTo: Database.Statement;
+  private readonly stmtListMessagesAfter: Database.Statement;
   private readonly stmtTruncateAfter: Database.Statement;
   private readonly stmtFtsInsert: Database.Statement;
   private readonly stmtFtsRankedChatIds: Database.Statement;
@@ -158,6 +184,10 @@ export class ChatPersistence {
 
     this.stmtListMessagesUpTo = db.prepare(`
       SELECT * FROM messages WHERE chat_id = ? AND id < ? ORDER BY ts ASC, id ASC
+    `);
+
+    this.stmtListMessagesAfter = db.prepare(`
+      SELECT * FROM messages WHERE chat_id = ? AND id > ? ORDER BY ts ASC, id ASC
     `);
 
     this.stmtTruncateAfter = db.prepare(`
@@ -320,6 +350,26 @@ export class ChatPersistence {
     if (!src) throw new Error(`Source chat ${srcChatId} not found`);
 
     const rows = this.stmtListMessagesUpTo.all(srcChatId, throughMessageId + 1) as MessageRow[];
+
+    // Pair-safety: a fork must never end on an assistant `tool_use` whose
+    // matching `tool_result` lands just past the cut — that orphan makes the
+    // branch unsendable (every provider rejects a tool_use with no following
+    // tool_result). When the boundary message is such a turn, pull in the
+    // trailing tool_result frame(s) that complete it.
+    if (rows.length > 0) {
+      const last = rows[rows.length - 1]!;
+      if (last.role === 'assistant' && blocksHaveToolUse(last.content_blocks)) {
+        const after = this.stmtListMessagesAfter.all(srcChatId, last.id) as MessageRow[];
+        for (const m of after) {
+          if (m.role === 'user' && blocksAreAllToolResult(m.content_blocks)) {
+            rows.push(m);
+          } else {
+            break;
+          }
+        }
+      }
+    }
+
     const newChat = this.createChat(src.workspaceId, newTitle ?? `${src.title} (fork)`);
 
     const insertMany = this.db.transaction((msgs: MessageRow[]) => {
@@ -344,6 +394,22 @@ export class ChatPersistence {
     insertMany(rows);
 
     return { ...newChat, messageCount: rows.length };
+  }
+
+  /**
+   * Translate a 1-based message position (a snapshot's `turnIndex`, which is
+   * `agent.history.length` at capture) into the rowid of that message, so a
+   * caller can fork *through that turn* instead of forking the whole chat.
+   * Returns null when the chat has fewer than `position` messages — the caller
+   * should then fork everything. (Post-compaction histories are shorter than
+   * the stored message list, so the mapping is exact only when no compaction
+   * happened before the branch; it degrades to a coherent earlier prefix.)
+   */
+  messageIdAtTurn(chatId: string, position: number): number | null {
+    if (position <= 0) return null;
+    const rows = this.stmtLoadHistory.all(chatId) as MessageRow[];
+    const row = rows[position - 1];
+    return row ? row.id : null;
   }
 
   truncateAfter(chatId: string, messageId: number): void {

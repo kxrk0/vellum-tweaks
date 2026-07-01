@@ -21,6 +21,59 @@ function userPolicyPath(): string {
   return path.join(app.getPath('userData'), FILE);
 }
 
+/**
+ * Enforcement fields an org sets to RESTRICT. When `allowUserOverride` is on, a
+ * user-writable policy file may fill gaps the org left or add its own
+ * restrictions — but it must NOT be able to RELAX any of these once the org has
+ * set them, otherwise dropping a JSON file in userData defeats forced redaction
+ * / permission mode / provider allowlists.
+ */
+const PROTECTED_FIELDS: readonly (keyof OrgPolicy)[] = [
+  'forcePermissionMode',
+  'forceLocalOnly',
+  'forceRedactSecrets',
+  'disablePluginInstall',
+  'disableTelemetry',
+  'allowedProviders',
+  'allowedModels',
+  'disabledTools',
+  'disabledMcpServers',
+  'allowUserOverride'
+];
+
+function isFieldSet(v: unknown): boolean {
+  if (Array.isArray(v)) return v.length > 0;
+  return v !== undefined && v !== null && v !== false;
+}
+
+/**
+ * Resolve the effective org policy from the system + user files. System policy
+ * is authoritative; a user file only layers in when the system explicitly sets
+ * `allowUserOverride`, and even then it cannot weaken any enforcement field the
+ * org configured. Pure (no fs/electron) so it's unit-testable.
+ */
+export function resolveOrgPolicy(
+  system: OrgPolicy | null,
+  user: OrgPolicy | null
+): { policy: OrgPolicy | null; source: ResolvedOrgPolicy['source'] } {
+  if (system) {
+    if (system.allowUserOverride && user) {
+      const merged: OrgPolicy = { ...system, ...user };
+      // Re-assert every enforcement field the org actually set — the user may
+      // tighten unset fields but never loosen ones the org imposed.
+      for (const f of PROTECTED_FIELDS) {
+        if (isFieldSet(system[f])) {
+          (merged as unknown as Record<string, unknown>)[f] = system[f];
+        }
+      }
+      return { policy: merged, source: 'user' };
+    }
+    return { policy: system, source: 'system' };
+  }
+  if (user) return { policy: user, source: 'user' };
+  return { policy: null, source: 'none' };
+}
+
 export class OrgPolicyLoader {
   private resolved: ResolvedOrgPolicy = { policy: null, source: 'none', locks: [] };
   private listeners = new Set<() => void>();
@@ -39,22 +92,7 @@ export class OrgPolicyLoader {
       user = JSON.parse(raw) as OrgPolicy;
     } catch { /* none */ }
 
-    let policy: OrgPolicy | null = null;
-    let source: ResolvedOrgPolicy['source'] = 'none';
-
-    if (system) {
-      policy = system;
-      source = 'system';
-      // System explicitly permits user override and a user file exists — merge user on top.
-      if (system.allowUserOverride && user) {
-        policy = { ...system, ...user };
-        source = 'user';
-      }
-    } else if (user) {
-      policy = user;
-      source = 'user';
-    }
-
+    const { policy, source } = resolveOrgPolicy(system, user);
     this.resolved = { policy, source, locks: this.deriveLocks(policy) };
     this.notify();
   }

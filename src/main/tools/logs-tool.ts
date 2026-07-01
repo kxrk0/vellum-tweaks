@@ -44,7 +44,10 @@ export const readRecentLogsTool: Tool = {
     },
   },
   async execute(input: Record<string, unknown>, _ctx: ToolContext): Promise<ToolResult> {
-    const wanted = Math.min(Number(input['lines'] ?? 200) || 200, MAX_LINES_PER_CALL);
+    // Clamp to [1, MAX]: a bare `Number(x) || 200` lets a negative through, and
+    // a negative `wanted` makes collectChronologicalTail's `>= wanted` guard true
+    // immediately → it returns no lines for a perfectly valid request.
+    const wanted = Math.min(Math.max(1, Math.floor(Number(input['lines'] ?? 200) || 200)), MAX_LINES_PER_CALL);
     const grepRaw = typeof input['grep'] === 'string' ? (input['grep'] as string).trim() : '';
     let grep: RegExp | null = null;
     if (grepRaw) {
@@ -64,28 +67,17 @@ export const readRecentLogsTool: Tool = {
       return { content: `No log files found at ${logDir}.` };
     }
 
-    const collected: string[] = [];
-    let byteBudget = MAX_BYTES;
-
+    // Read each rotation's tail (newest file first), then assemble in true
+    // chronological order. The old code appended each file's block as it read
+    // them — newest file first — so when the tail spanned a rotation boundary
+    // the OLDER file's (earlier) lines were printed BELOW the newer file's
+    // (later) lines, scrambling the timeline. collectChronologicalTail budgets
+    // newest-first but emits the oldest file's block first.
+    const filesNewestFirst: string[][] = [];
     for (const file of files) {
-      if (collected.length >= wanted || byteBudget <= 0) break;
-      const lines = await tailLines(file, TAIL_READ_BUFFER);
-      // Walk lines from end to start; filter; push reversed so the final
-      // output stays chronological.
-      const reversed: string[] = [];
-      for (let i = lines.length - 1; i >= 0; i--) {
-        if (collected.length + reversed.length >= wanted) break;
-        const line = lines[i] ?? '';
-        if (grep && !grep.test(line)) continue;
-        if (line.length > byteBudget) break;
-        reversed.push(line);
-        byteBudget -= line.length + 1;
-      }
-      for (let i = reversed.length - 1; i >= 0; i--) {
-        const r = reversed[i];
-        if (r !== undefined) collected.push(r);
-      }
+      filesNewestFirst.push(await tailLines(file, TAIL_READ_BUFFER));
     }
+    const collected = collectChronologicalTail(filesNewestFirst, wanted, MAX_BYTES, grep);
 
     if (collected.length === 0) {
       const hint = grep ? ` matching /${grepRaw}/i` : '';
@@ -98,6 +90,42 @@ export const readRecentLogsTool: Tool = {
     return { content: `${header}\n\`\`\`\n${collected.join('\n')}\n\`\`\`` };
   },
 };
+
+/**
+ * Assemble the chronological tail across rotated log files. `filesNewestFirst`
+ * holds each file's lines in chronological order, with the newest FILE first
+ * (the order `listLogFilesNewestFirst` returns). We budget newest-first — the
+ * most recent lines win the line/byte caps — but emit the oldest file's block
+ * first so the combined output reads oldest→newest across rotation boundaries.
+ */
+export function collectChronologicalTail(
+  filesNewestFirst: string[][],
+  wanted: number,
+  maxBytes: number,
+  grep: RegExp | null
+): string[] {
+  const blocks: string[][] = [];
+  let byteBudget = maxBytes;
+  let total = 0;
+  for (const lines of filesNewestFirst) {
+    if (total >= wanted || byteBudget <= 0) break;
+    const picked: string[] = []; // newest-first within this file
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (total + picked.length >= wanted) break;
+      const line = lines[i] ?? '';
+      if (grep && !grep.test(line)) continue;
+      if (line.length > byteBudget) break;
+      picked.push(line);
+      byteBudget -= line.length + 1;
+    }
+    picked.reverse(); // chronological within the file
+    blocks.push(picked); // blocks[0] = newest file
+    total += picked.length;
+  }
+  // Newest file was collected first but holds the most-recent lines → emit it
+  // LAST so the timeline isn't scrambled at the rotation boundary.
+  return blocks.reverse().flat();
+}
 
 async function listLogFilesNewestFirst(dir: string): Promise<string[]> {
   let names: string[];

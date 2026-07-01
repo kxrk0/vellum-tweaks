@@ -15,7 +15,7 @@ interface ModelOption {
 const MODEL_OPTIONS: ModelOption[] = [
   { providerId: 'anthropic', modelId: 'claude-opus-4-7',    label: 'Claude Opus 4.7' },
   { providerId: 'anthropic', modelId: 'claude-sonnet-4-6',  label: 'Claude Sonnet 4.6' },
-  { providerId: 'anthropic', modelId: 'claude-haiku-4-5',   label: 'Claude Haiku 4.5' },
+  { providerId: 'anthropic', modelId: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' },
   { providerId: 'openai',    modelId: 'gpt-4o',             label: 'GPT-4o' },
   { providerId: 'openai',    modelId: 'o4-mini',            label: 'o4-mini' },
   { providerId: 'google',    modelId: 'gemini-2.0-flash',   label: 'Gemini 2.0 Flash' },

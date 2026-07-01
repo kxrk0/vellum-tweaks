@@ -15,6 +15,26 @@ export interface CrashReport {
 const CRASH_LOG = 'crashes.jsonl';
 const MAX_REPORTS = 200;
 
+/**
+ * Parse the crash JSONL, SKIPPING any corrupt/truncated line rather than
+ * letting one bad line throw and hide EVERY recorded crash. This matters
+ * precisely here: a crash that kills the process mid-`appendFile` can leave a
+ * half-written last line, and the old `lines.map(JSON.parse)` threw on it →
+ * `list()`'s catch returned `[]`, so the crash hid all 199 valid reports.
+ */
+export function parseCrashLog(raw: string): CrashReport[] {
+  const out: CrashReport[] = [];
+  for (const line of raw.split('\n')) {
+    if (!line) continue;
+    try {
+      out.push(JSON.parse(line) as CrashReport);
+    } catch {
+      // Corrupt/partial line — skip it, keep the rest.
+    }
+  }
+  return out;
+}
+
 export class CrashReporter {
   private window: BrowserWindow | null = null;
   private logPath = path.join(app.getPath('userData'), CRASH_LOG);
@@ -48,7 +68,7 @@ export class CrashReporter {
   async list(): Promise<CrashReport[]> {
     try {
       const raw = await fs.readFile(this.logPath, 'utf8');
-      return raw.split('\n').filter(Boolean).map((l) => JSON.parse(l) as CrashReport);
+      return parseCrashLog(raw);
     } catch { return []; }
   }
 

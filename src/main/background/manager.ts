@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import * as path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { Agent } from '../agent/agent';
 import type { AgentDeps } from '../agent/agent';
@@ -10,9 +11,23 @@ import { toolsForMode } from '../tools/registry';
 import { IPC } from '@shared/ipc-channels';
 import type { BackgroundTaskSummary } from '@shared/types';
 import type { GitService } from '../git/service';
+import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 
 const execFileAsync = promisify(execFile);
+
+/** Branch name for an isolated background task. */
+export function bgBranchName(slug: string): string {
+  return `vellum/bg-${slug}`;
+}
+
+/** Worktree directory for an isolated background task — a sibling of the
+ *  workspace (a worktree can't live inside the main worktree). Built with
+ *  path.join so it normalises cleanly on Windows instead of the old
+ *  `${root}/../name` string concat that mixed `\` and `/`. */
+export function bgWorktreePath(workspaceRoot: string, slug: string): string {
+  return path.join(workspaceRoot, '..', `vellum-bg-${slug}`);
+}
 
 export interface BackgroundTask {
   id: string;
@@ -144,6 +159,23 @@ export class BackgroundManager {
     const git = this.gitService.for(workspaceRoot);
     await git.fetch();
     await git.merge([task.branch]);
+
+    // The worktree's job is done once its branch is merged. Remove it so
+    // isolated tasks don't leave a growing pile of sibling checkouts + stale
+    // `git worktree list` entries on disk. Best-effort — a failed cleanup must
+    // not fail the merge that already succeeded.
+    if (task.worktreePath) {
+      try {
+        await git.raw(['worktree', 'remove', task.worktreePath, '--force']);
+        task.worktreePath = undefined;
+        this.broadcastUpdate();
+      } catch (err) {
+        logger.warn(
+          'BackgroundManager: worktree cleanup after merge failed:',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    }
   }
 
   // ── Private helpers ────────────────────────────────────────────────────────
@@ -228,8 +260,8 @@ export class BackgroundManager {
       // Verify we are inside a git repo — throws if not.
       await git.status();
 
-      const branchName = `vellum/bg-${slug}`;
-      const worktreePath = `${workspaceRoot}/../vellum-bg-${slug}`;
+      const branchName = bgBranchName(slug);
+      const worktreePath = bgWorktreePath(workspaceRoot, slug);
 
       const addArgs: string[] = ['worktree', 'add', worktreePath, '-b', branchName];
       if (baseBranch) addArgs.push(baseBranch);
@@ -283,13 +315,18 @@ export class BackgroundManager {
     const parent = this.agentDepsFactory();
     const mode = MODES[task.mode] ?? MODES['agent'];
 
-    // Override workspace root when isolated to the worktree path.
+    // Point file tools at the worktree when isolated. A prototype override of
+    // getRoot() alone is NOT enough — resolvePath / getAllFiles / readFile /
+    // writeFile all read the private `currentRoot` field directly, not
+    // getRoot(), so an Object.create(parent) clone still resolved against the
+    // MAIN root and the "isolated" task silently edited the user's working
+    // tree. A real WorkspaceService rooted at the worktree fixes it at the
+    // source: every path op resolves against currentRoot = the worktree.
     let workspace = parent.workspace;
     if (task.worktreePath) {
-      // Shallow prototype override so file tools resolve against the worktree.
-      const worktreePath = task.worktreePath;
-      workspace = Object.create(parent.workspace) as typeof parent.workspace;
-      workspace.getRoot = (): string | null => worktreePath;
+      const isolated = new WorkspaceService();
+      isolated.setRoot(task.worktreePath);
+      workspace = isolated;
     }
 
     return {

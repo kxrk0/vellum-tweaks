@@ -107,12 +107,6 @@ export function ConversationSearchOverlay() {
     setActiveIndex(0);
   }, []);
 
-  // Flush cache when overlay opens so stale data doesn't linger across openings.
-  const openOverlay = useCallback(() => {
-    historyCache.current.clear();
-    setOpen(true);
-  }, []);
-
   // ── Global keydown — Ctrl+Shift+F toggle ──────────────────────────────────
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {

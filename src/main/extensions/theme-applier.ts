@@ -18,7 +18,6 @@ import path from 'node:path';
 import type {
   InstalledExtension,
   MonacoTokenRule,
-  MonacoThemeData,
   PreparedTheme,
 } from '../../shared/types';
 

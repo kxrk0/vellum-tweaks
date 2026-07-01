@@ -157,7 +157,10 @@ export const gitBlameTool: Tool = {
     const filePath = String(input['path']);
     const lineRange = input['lines'] as [number, number] | undefined;
 
-    const args = ['blame', '--porcelain'];
+    // --line-porcelain (not --porcelain): re-emits the author/time metadata for
+    // EVERY line, so lines from an already-seen commit don't end up with empty
+    // author/date. The real line number comes from the header, not a counter.
+    const args = ['blame', '--line-porcelain'];
     if (lineRange && lineRange.length === 2) {
       args.push(`-L${lineRange[0]},${lineRange[1]}`);
     }
@@ -169,18 +172,21 @@ export const gitBlameTool: Tool = {
   }
 };
 
-function parsePorcelainBlame(raw: string): BlameLine[] {
+export function parsePorcelainBlame(raw: string): BlameLine[] {
   const results: BlameLine[] = [];
   const lineChunks = raw.split('\n');
   let i = 0;
-  let lineNum = 1;
 
   while (i < lineChunks.length) {
     const headerLine = lineChunks[i] ?? '';
-    // Each chunk starts with a 40-char commit hash.
-    if (!/^[0-9a-f]{40}/.test(headerLine)) { i++; continue; }
+    // Header: `<40-hex sha> <orig-line> <final-line> [<group-size>]`. The 3rd
+    // field is the REAL (1-based) line number in the working file — using a
+    // local counter instead reported wrong numbers under `-L<start>,<end>`.
+    const header = /^([0-9a-f]{40})\s+\d+\s+(\d+)/.exec(headerLine);
+    if (!header) { i++; continue; }
 
-    const commit = headerLine.slice(0, 40);
+    const commit = header[1]!;
+    const lineNum = Number(header[2]);
     let author = '';
     let date = '';
     i++;
@@ -189,14 +195,14 @@ function parsePorcelainBlame(raw: string): BlameLine[] {
     while (i < lineChunks.length) {
       const h = lineChunks[i] ?? '';
       if (h.startsWith('\t')) {
-        results.push({ line: lineNum++, commit: commit.slice(0, 8), author, date, content: h.slice(1) });
+        results.push({ line: lineNum, commit: commit.slice(0, 8), author, date, content: h.slice(1) });
         i++;
         break;
       }
       if (h.startsWith('author ') && !h.startsWith('author-')) author = h.slice(7);
       if (h.startsWith('author-time ')) {
         const ts = parseInt(h.slice(12), 10);
-        date = new Date(ts * 1000).toISOString().slice(0, 10);
+        date = Number.isFinite(ts) ? new Date(ts * 1000).toISOString().slice(0, 10) : '';
       }
       i++;
     }

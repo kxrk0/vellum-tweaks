@@ -342,7 +342,7 @@ export function PermissionRulesSection() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="w-full max-w-[640px]">
+      <div className="mx-auto w-full max-w-[800px]">
         <div className="mb-6">
           <div className="flex items-baseline justify-between">
             <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">Permission Rules</h2>

@@ -13,6 +13,19 @@ interface CachedRegistry {
   data: MarketplaceRegistry;
 }
 
+/**
+ * A registry-supplied id+version pair becomes a temp FILENAME (and the extract
+ * dir name), so strip anything that could turn it into a path. The installer
+ * validates `id` strictly, but `version` was unguarded — a malicious registry
+ * could set `version: "../../x"`, and since the SHA256 is the registry's own
+ * declared hash it can't catch that, so the tarball would land outside
+ * plugins-tmp. `[^A-Za-z0-9._-] → _` removes separators; the surrounding
+ * `<id>-` / `-extract` guarantees the result is never a bare `..` segment.
+ */
+export function safeArtifactBase(id: string, version: string): string {
+  return `${id}-${version}`.replace(/[^A-Za-z0-9._-]/g, '_');
+}
+
 export class MarketplaceFetcher {
   private cachePath = path.join(app.getPath('userData'), CACHE_FILE);
 
@@ -83,7 +96,7 @@ export class MarketplaceFetcher {
   async downloadAndVerify(listing: MarketplaceListing): Promise<string> {
     const tmpDir = path.join(app.getPath('userData'), 'plugins-tmp');
     await fs.mkdir(tmpDir, { recursive: true });
-    const dest = path.join(tmpDir, `${listing.id}-${listing.version}.tar.gz`);
+    const dest = path.join(tmpDir, `${safeArtifactBase(listing.id, listing.version)}.tar.gz`);
     await this.downloadTo(listing.tarball, dest);
     const buf = await fs.readFile(dest);
     const actual = crypto.createHash('sha256').update(buf).digest('hex');

@@ -114,6 +114,25 @@ describe('OpenAI-compatible adapter — content streaming', () => {
     expect(stop?.usage).toEqual({ inputTokens: 5, outputTokens: 2 });
   });
 
+  it('reads usage from a trailing chunk whose choices array is EMPTY (include_usage final chunk)', async () => {
+    // The actual regression: vanilla OpenAI / Groq / DeepSeek emit the token
+    // totals on a FINAL chunk that has NO choices. The `if (!choice) continue`
+    // guard used to skip that chunk entirely, leaving inputTokens/outputTokens
+    // at 0 and zeroing spend tracking + the audit log for every compatible
+    // provider. Usage must now be read before the guard.
+    scriptedChunks = [
+      { choices: [{ delta: { content: 'merhaba dunya hosgeldin' } }] },
+      { choices: [{ delta: {}, finish_reason: 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 128, completion_tokens: 64 } },
+    ];
+    const chunks = await drain();
+    const stop = chunks.find((c) => c.type === 'message-stop') as
+      | Extract<StreamChunk, { type: 'message-stop' }>
+      | undefined;
+    expect(stop?.usage).toEqual({ inputTokens: 128, outputTokens: 64 });
+    expect(stop?.stopReason).toBe('end_turn');
+  });
+
   it('routes reasoning_content / reasoning fields to thinking-delta', async () => {
     scriptedChunks = [
       { choices: [{ delta: { reasoning_content: 'düşünüyorum...' } }] },

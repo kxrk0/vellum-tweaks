@@ -68,16 +68,35 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
         child.stdout?.on('data', append);
         child.stderr?.on('data', append);
 
+        // Tree-kill: on Windows `child.kill()` only terminates cmd.exe, leaving
+        // the real grandchild (powershell, ping, a dev server) orphaned AND
+        // holding the stdout pipe open — so 'close' never fires and the run
+        // hangs past its timeout. `taskkill /T /F` kills the whole process
+        // tree. On POSIX, SIGTERM → SIGKILL escalation. Mirrors TerminalManager.
+        const killTree = (): void => {
+          if (process.platform === 'win32' && child.pid) {
+            try {
+              const killer = spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], {
+                windowsHide: true,
+                stdio: 'ignore',
+              });
+              killer.on('error', () => { /* taskkill missing — best effort */ });
+            } catch { /* spawn failed — best effort */ }
+          } else {
+            child.kill('SIGTERM');
+            setTimeout(() => {
+              if (!child.killed) child.kill('SIGKILL');
+            }, 1500);
+          }
+        };
+
         const killTimer = setTimeout(() => {
           timedOut = true;
-          child.kill('SIGTERM');
-          setTimeout(() => {
-            if (!child.killed) child.kill('SIGKILL');
-          }, 1500);
+          killTree();
         }, timeoutMs);
 
         const onAbort = (): void => {
-          child.kill('SIGTERM');
+          killTree();
         };
         if (opts?.signal) {
           if (opts.signal.aborted) {

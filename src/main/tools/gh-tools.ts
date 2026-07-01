@@ -1,8 +1,4 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { Tool, ToolContext } from './types';
-
-const execFileAsync = promisify(execFile);
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 

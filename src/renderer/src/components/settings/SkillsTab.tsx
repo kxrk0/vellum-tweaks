@@ -188,7 +188,7 @@ function FrontmatterPanel({
               type="text"
               value={draft.model}
               onChange={(e) => setField('model', e.target.value)}
-              placeholder="e.g. claude-opus-4-5"
+              placeholder="e.g. claude-opus-4-8"
               className="vlm-settings-input"
             />
           </ModalField>

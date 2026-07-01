@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { app } from 'electron';
 import type { WorkspaceService } from '../workspace/service';
+import { orphanedHashes } from './blob-gc';
 
 export interface Snapshot {
   id: string;
@@ -46,7 +47,8 @@ export class SnapshotStore {
   private readonly stmtGetByChatTurn: Database.Statement;
   private readonly stmtDeleteOldest: Database.Statement;
   private readonly stmtCountByChat: Database.Statement;
-  private readonly stmtOldestByChat: Database.Statement;
+  private readonly stmtOldestRowsByChat: Database.Statement;
+  private readonly stmtAllManifests: Database.Statement;
 
   constructor(
     private readonly db: Database.Database,
@@ -86,9 +88,11 @@ export class SnapshotStore {
       `SELECT COUNT(*) AS cnt FROM snapshots WHERE chat_id = ?`
     );
 
-    this.stmtOldestByChat = db.prepare(
-      `SELECT id FROM snapshots WHERE chat_id = ? ORDER BY turn_index ASC LIMIT ?`
+    this.stmtOldestRowsByChat = db.prepare(
+      `SELECT id, manifest FROM snapshots WHERE chat_id = ? ORDER BY turn_index ASC LIMIT ?`
     );
+
+    this.stmtAllManifests = db.prepare(`SELECT manifest FROM snapshots`);
 
     this.stmtDeleteOldest = db.prepare(`DELETE FROM snapshots WHERE id = ?`);
   }
@@ -163,7 +167,7 @@ export class SnapshotStore {
   }
 
   /** Restore workspace files to a snapshot. Returns count of files changed. */
-  async restore(snapshotId: string): Promise<{ restored: number; deleted: number }> {
+  async restore(snapshotId: string): Promise<{ restored: number; deleted: number; missing: number }> {
     const snapshot = this.get(snapshotId);
     if (!snapshot) throw new Error(`Snapshot ${snapshotId} not found`);
 
@@ -176,6 +180,7 @@ export class SnapshotStore {
 
     let restored = 0;
     let deleted = 0;
+    let missing = 0;
 
     // Restore or write each file in the manifest.
     for (const [relPath, hash] of Object.entries(snapshot.manifest)) {
@@ -191,16 +196,27 @@ export class SnapshotStore {
       }
 
       if (needsWrite) {
-        const blob = await fs.readFile(this.blobPath(hash));
+        // Tolerate a missing blob (manual cleanup / disk error / a GC that
+        // raced an in-flight capture): skip just that file rather than
+        // aborting the whole rewind and losing every other file's restore.
+        let blob: Buffer;
+        try {
+          blob = await fs.readFile(this.blobPath(hash));
+        } catch {
+          missing++;
+          continue;
+        }
         await fs.mkdir(path.dirname(absPath), { recursive: true });
         await fs.writeFile(absPath, blob);
         restored++;
       }
     }
 
-    // Delete files that exist now but weren't in the snapshot.
+    // Delete files that exist now but weren't in the snapshot. hasOwnProperty
+    // (not `in`) so a file literally named `constructor`/`__proto__` isn't
+    // treated as present via the prototype chain and wrongly kept.
     for (const relPath of currentPaths) {
-      if (!(relPath in snapshot.manifest)) {
+      if (!Object.prototype.hasOwnProperty.call(snapshot.manifest, relPath)) {
         const absPath = path.join(root, relPath);
         try {
           await fs.rm(absPath, { force: true });
@@ -214,7 +230,7 @@ export class SnapshotStore {
     // Invalidate cache so subsequent reads reflect the restored state.
     this.workspace.invalidateAllFilesCache();
 
-    return { restored, deleted };
+    return { restored, deleted, missing };
   }
 
   /** Compare two snapshots, return per-file change list. */
@@ -241,7 +257,7 @@ export class SnapshotStore {
 
     // Files in A not in B → deleted.
     for (const relPath of Object.keys(snapA.manifest)) {
-      if (!(relPath in snapB.manifest)) {
+      if (!Object.prototype.hasOwnProperty.call(snapB.manifest, relPath)) {
         result.push({ path: relPath, change: 'deleted' });
       }
     }
@@ -249,19 +265,95 @@ export class SnapshotStore {
     return result;
   }
 
-  /** Cap at N snapshots per chat — drops oldest by turn_index. */
+  /**
+   * Cap at N snapshots per chat — drops oldest by turn_index AND garbage-
+   * collects the content-addressed blobs those dropped snapshots referenced
+   * but no surviving snapshot still does. Without the GC the blobs dir grew
+   * unbounded: every turn captures a snapshot, the 50-cap drops the oldest, and
+   * its blobs leaked on disk forever.
+   */
   enforceLimit(chatId: string, max: number): void {
     const row = this.stmtCountByChat.get(chatId) as { cnt: number };
     const excess = row.cnt - max;
     if (excess <= 0) return;
 
-    const oldest = this.stmtOldestByChat.all(chatId, excess) as { id: string }[];
-    const del = this.db.transaction((ids: { id: string }[]) => {
-      for (const { id } of ids) {
+    const oldest = this.stmtOldestRowsByChat.all(chatId, excess) as {
+      id: string;
+      manifest: string;
+    }[];
+
+    // Hashes referenced by the snapshots we're about to drop.
+    const candidates = new Set<string>();
+    for (const r of oldest) {
+      try {
+        for (const h of Object.values(JSON.parse(r.manifest) as Record<string, string>)) {
+          candidates.add(h);
+        }
+      } catch {
+        // Corrupt manifest — nothing to collect from it.
+      }
+    }
+
+    const del = this.db.transaction((rows: { id: string }[]) => {
+      for (const { id } of rows) {
         this.stmtDeleteOldest.run(id);
       }
     });
     del(oldest);
+
+    // GC after the rows are gone so the reference scan sees only survivors.
+    // Fire-and-forget: a failed blob unlink must never fail the cap. Blobs are
+    // shared (CAS) across chats, so the scan checks every remaining manifest.
+    void this.gcBlobs(candidates);
+  }
+
+  /**
+   * Purge every snapshot of a chat and garbage-collect the blobs they alone
+   * referenced. Call this BEFORE the chat row is deleted: the `chats` →
+   * `snapshots` FOREIGN KEY cascade removes the snapshot ROWS but never the
+   * content-addressed blobs on disk, so deleting a chat used to leak all of its
+   * snapshot blobs forever (same class as the per-turn cap leak enforceLimit
+   * fixed). Blobs are shared (CAS) across chats, so the GC scan checks every
+   * surviving manifest before removing anything.
+   */
+  purgeChat(chatId: string): void {
+    const rows = this.stmtListByChat.all(chatId) as SnapshotRow[];
+    if (rows.length === 0) return;
+
+    const candidates = new Set<string>();
+    for (const r of rows) {
+      try {
+        for (const h of Object.values(JSON.parse(r.manifest) as Record<string, string>)) {
+          candidates.add(h);
+        }
+      } catch {
+        // Corrupt manifest — nothing to collect from it.
+      }
+    }
+
+    const del = this.db.transaction((ids: string[]) => {
+      for (const id of ids) this.stmtDeleteOldest.run(id);
+    });
+    del(rows.map((r) => r.id));
+
+    // GC after the rows are gone so the reference scan sees only survivors.
+    void this.gcBlobs(candidates);
+  }
+
+  private async gcBlobs(candidates: Set<string>): Promise<void> {
+    if (candidates.size === 0) return;
+    const rows = this.stmtAllManifests.all() as { manifest: string }[];
+    const manifests = rows.map((r) => {
+      try {
+        return JSON.parse(r.manifest) as Record<string, string>;
+      } catch {
+        return {};
+      }
+    });
+    const orphans = orphanedHashes(candidates, manifests);
+    await Promise.all(
+      orphans.map((h) => fs.rm(this.blobPath(h), { force: true }).catch(() => {}))
+    );
   }
 
   // ── Private helpers ──────────────────────────────────────────────────────────

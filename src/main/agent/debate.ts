@@ -3,6 +3,7 @@ import type { DebateConfig, DebateRound, DebateResult, ConsensusResult } from '@
 import type { ProviderId } from '@shared/types';
 import type { SecretStore } from '../secrets';
 import { getProvider } from '../providers/registry';
+import { streamWithRetry } from '../providers/retry';
 import { IPC } from '@shared/ipc-channels';
 
 /**
@@ -142,14 +143,14 @@ export class DebateRunner {
     if (!apiKey) throw new Error(`No API key configured for provider: ${providerId}`);
 
     const chunks: string[] = [];
-    const stream = provider.stream(
+    const stream = streamWithRetry(() => provider.stream(
       {
         model: modelId,
         messages: [{ role: 'user', content: prompt }],
         temperature
       },
       apiKey
-    );
+    ));
 
     for await (const chunk of stream) {
       if (chunk.type === 'text-delta') {

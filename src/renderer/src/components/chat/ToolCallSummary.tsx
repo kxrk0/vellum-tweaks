@@ -1,149 +1,94 @@
-import { memo, useCallback, useState } from 'react';
-import { Eye, Pencil, Terminal, ChevronDown, AlertCircle } from 'lucide-react';
-import { useChat } from '@/stores/chat';
+import { memo, useState } from 'react';
+import { ChevronRight, Loader2, Wrench, AlertCircle } from 'lucide-react';
+import { useChat, type ToolCallView } from '@/stores/chat';
 import { cn } from '@/lib/cn';
+import { describeToolEvent } from '../ToolCallCard';
 
 /**
- * ToolCallSummary — compact folded strip when an assistant turn has 3+ tool
- * calls and ALL of them are completed (no pending/running).
+ * ToolCallSummary — Explore-style activity group (Codex register).
  *
- * Renders a "Read 4 · Wrote 2 · Ran 3 — show details ▾" chip strip.
- * Click → expands to pass-through rendering of the full ToolCallCard list.
+ * Wraps an assistant turn's tool calls in ONE collapsible row so the
+ * transcript stays calm. Collapsed (the default) it shows a single live
+ * status line — the action the model is performing right now ("Reading
+ * eslint.config.js", "Searched for '\.ts'") while running, or a step count
+ * once finished. Click to expand the step-by-step list of tool cards.
  *
- * While any tool is in progress, renders null (caller renders cards directly).
+ * A single tool call is rendered directly — it's already a compact,
+ * self-collapsing row, so a group wrapper would only add a layer.
  */
-
-type Category = 'read' | 'write' | 'shell' | 'other';
-
-const CATEGORY_MAP: Record<string, Category> = {
-  read_file: 'read',
-  list_files: 'read',
-  search_files: 'read',
-  write_to_file: 'write',
-  replace_in_file: 'write',
-  execute_command: 'shell',
-  open_terminal: 'shell',
-};
-
-function categorise(name: string): Category {
-  return CATEGORY_MAP[name] ?? 'other';
-}
-
-const CATEGORY_ICON: Record<Category, typeof Eye> = {
-  read: Eye,
-  write: Pencil,
-  shell: Terminal,
-  other: Eye
-};
-
-const CATEGORY_LABEL: Record<Category, string> = {
-  read: 'Read',
-  write: 'Wrote',
-  shell: 'Ran',
-  other: 'Other'
-};
 
 interface Props {
   toolCallIds: string[];
   children: React.ReactNode;
+  /** True while this is the active tool group of a still-streaming turn. Keeps
+   *  the live action label + shimmer visible THROUGHOUT the run instead of
+   *  flickering to "N steps" in the gaps between tool iterations (when no tool
+   *  is momentarily in-flight but the agent is still working). */
+  streaming?: boolean;
 }
 
-function ToolCallSummaryInner({ toolCallIds, children }: Props) {
+function ToolCallSummaryInner({ toolCallIds, children, streaming = false }: Props) {
   const toolCalls = useChat((s) => s.toolCalls);
   const [expanded, setExpanded] = useState(false);
 
-  const tools = toolCallIds.map((id) => toolCalls[id]).filter(Boolean);
+  const tools = toolCallIds
+    .map((id) => toolCalls[id])
+    .filter((t): t is ToolCallView => Boolean(t));
 
-  // Only fold when 3+ calls AND all are done (no pending/running)
-  const allDone = tools.length >= 3 && tools.every(
-    (t) => t && (t.status === 'success' || t.status === 'error')
-  );
+  // One (or zero) calls → no group; the card is already a compact row.
+  if (tools.length <= 1) return <>{children}</>;
 
-  const toggleExpanded = useCallback(() => setExpanded((v) => !v), []);
+  const toolInFlight = tools.some((t) => t.status === 'pending' || t.status === 'running');
+  // The agent is "working" while a tool is in flight OR the turn is still
+  // streaming (between iterations the model is deciding the next call).
+  const running = toolInFlight || streaming;
+  const errorCount = tools.filter((t) => t.isError || t.status === 'error').length;
 
-  if (!allDone) {
-    // Render children directly — live cards
-    return <>{children}</>;
-  }
-
-  if (expanded) {
-    return (
-      <div>
-        <button
-          type="button"
-          onClick={toggleExpanded}
-          className="vlm-chat-summary-toggle"
-          aria-expanded={true}
-        >
-          <ChevronDown className="h-3 w-3 rotate-180 transition-transform duration-200" />
-          <span>Hide details</span>
-        </button>
-        {children}
-      </div>
-    );
-  }
-
-  // Build counts per category
-  const counts = new Map<Category, number>();
-  for (const t of tools) {
-    if (!t) continue;
-    const cat = categorise(t.name);
-    counts.set(cat, (counts.get(cat) ?? 0) + 1);
-  }
-  // Error count is independent of category — a failed read still counts as
-  // "Read 1" so totals stay honest; the failed chip surfaces it separately.
-  const errorCount = tools.reduce(
-    (n, t) => (t && (t.status === 'error' || t.isError) ? n + 1 : n),
-    0,
-  );
-
-  const orderedCategories: Category[] = ['read', 'write', 'shell', 'other'];
-  const chips = orderedCategories
-    .filter((cat) => (counts.get(cat) ?? 0) > 0)
-    .map((cat) => {
-      const Icon = CATEGORY_ICON[cat];
-      const n = counts.get(cat)!;
-      return (
-        <span key={cat} className="vlm-chat-summary-chip">
-          <Icon className="h-2.5 w-2.5" />
-          {CATEGORY_LABEL[cat]} {n}
-        </span>
-      );
-    });
-
-  if (errorCount > 0) {
-    chips.push(
-      <span
-        key="failed"
-        className="vlm-chat-summary-chip"
-        style={{ color: 'var(--danger)' }}
-        title={`${errorCount} tool call${errorCount === 1 ? '' : 's'} failed — expand to inspect.`}
-      >
-        <AlertCircle className="h-2.5 w-2.5" />
-        Failed {errorCount}
-      </span>,
-    );
-  }
+  // Live status: the action in flight (latest pending/running call), else the
+  // most recent call — so between iterations the label holds the last action
+  // ("Read package.json") rather than collapsing to a bare count.
+  const active =
+    [...tools].reverse().find((t) => t.status === 'running' || t.status === 'pending') ??
+    tools[tools.length - 1]!;
+  const label = running ? describeToolEvent(active, true) : `${tools.length} steps`;
 
   return (
-    <div className="vlm-chat-summary-bar">
-      <div className="vlm-chat-summary-chips">
-        {chips.map((chip, i) => (
-          <span key={i}>
-            {i > 0 && <span className="vlm-chat-summary-sep">·</span>}
-            {chip}
-          </span>
-        ))}
-      </div>
+    <div className="vlm-explore-group">
       <button
         type="button"
-        onClick={toggleExpanded}
-        className={cn('vlm-chat-summary-toggle')}
-        aria-expanded={false}
+        className="vlm-tool-event-header"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
       >
-        show details
-        <ChevronDown className="h-3 w-3 transition-transform duration-200" />
+        {running ? (
+          <Loader2 className="vlm-tool-event-icon animate-spin" strokeWidth={1.7} />
+        ) : (
+          <Wrench className="vlm-tool-event-icon" strokeWidth={1.7} />
+        )}
+        <span className={cn('vlm-tool-event-label', running && 'vlm-thinking-shimmer')}>
+          {label}
+        </span>
+        {errorCount > 0 && (
+          <span
+            className="vlm-explore-error"
+            title={`${errorCount} tool call${errorCount === 1 ? '' : 's'} failed — expand to inspect.`}
+          >
+            <AlertCircle className="h-3 w-3" strokeWidth={2} />
+            {errorCount}
+          </span>
+        )}
+        {/* The total only adds info WHILE running (the live label shows the
+            action, not the count). Once finished the "N steps" label already
+            carries it, so the chip would just repeat the number. */}
+        {running && <span className="vlm-explore-count">{tools.length}</span>}
+        <ChevronRight className={cn('vlm-tool-event-chev', expanded && 'is-open')} />
       </button>
+
+      <div className={cn('vlm-cot-collapse', expanded && 'is-open')} aria-hidden={!expanded}>
+        <div className="overflow-hidden">
+          <div className="vlm-explore-steps">{children}</div>
+        </div>
+      </div>
     </div>
   );
 }

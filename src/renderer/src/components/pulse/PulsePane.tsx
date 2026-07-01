@@ -3,7 +3,6 @@ import { usePulse } from '@/stores/pulse';
 import { SessionCard } from './cards/SessionCard';
 import { SpendCard } from './cards/SpendCard';
 import { GitCard } from './cards/GitCard';
-import { LSPCard } from './cards/LSPCard';
 import { AuditCard } from './cards/AuditCard';
 import { WatcherCard } from './cards/WatcherCard';
 import { AgentsCard } from './cards/AgentsCard';
@@ -81,7 +80,6 @@ export function PulsePane() {
             <SessionCard />
             <SpendCard />
             <GitCard />
-            <LSPCard />
             <AuditCard />
             <WatcherCard />
             <AgentsCard />

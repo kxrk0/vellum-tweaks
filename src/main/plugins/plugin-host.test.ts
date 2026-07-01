@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
 }));
 
 // Import AFTER the mock is registered.
-import { PluginHost } from './plugin-host';
+import { PluginHost, isValidPluginId } from './plugin-host';
 
 async function writePlugin(id: string, body: {
   manifest: Record<string, unknown>;
@@ -186,5 +186,52 @@ describe('PluginHost.commandContributions', () => {
     await host.load();
     const out = await host.commandContributions();
     expect(out).toEqual([]);
+  });
+});
+
+describe('isValidPluginId — install-dir path-traversal gate', () => {
+  it('accepts real plugin ids', () => {
+    for (const id of ['vellum-example', 'my-plugin', 'a1', 'abc-123-xyz']) {
+      expect(isValidPluginId(id)).toBe(true);
+    }
+  });
+
+  it('rejects traversal, separators, dots, caps, and length violations', () => {
+    for (const id of [
+      '../../evil',
+      '..\\evil',
+      'a/b',
+      'a\\b',
+      'has.dot',
+      '..',
+      'UPPER',
+      'with space',
+      'a', // too short (2-64)
+      '',
+      'x'.repeat(65) // too long
+    ]) {
+      expect(isValidPluginId(id)).toBe(false);
+    }
+  });
+
+  it('rejects non-string ids (a runtime-undefined id must not coerce to valid)', () => {
+    expect(isValidPluginId(undefined)).toBe(false);
+    expect(isValidPluginId(null)).toBe(false);
+    expect(isValidPluginId(42)).toBe(false);
+  });
+});
+
+describe('PluginHost.installFromDir — refuses a path-unsafe manifest id', () => {
+  it('throws before touching the filesystem for a traversing id', async () => {
+    const host = new PluginHost();
+    await expect(
+      host.installFromDir('/tmp/whatever-src', {
+        id: '../../../../evil',
+        name: 'Evil',
+        version: '1.0.0',
+        description: '',
+        api: '1'
+      })
+    ).rejects.toThrow(/path-unsafe/i);
   });
 });

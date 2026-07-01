@@ -2,6 +2,7 @@ import * as os from 'node:os';
 import type { SecretStore } from '../secrets';
 import type { ProviderId } from '@shared/types';
 import { resolveFastModel } from '../providers/fast-model';
+import { streamWithRetry } from '../providers/retry';
 import { logger } from '../core/logger';
 
 /**
@@ -96,7 +97,7 @@ export async function suggestCommand(
   userBlocks.push('', `Request: ${prompt}`);
 
   try {
-    const stream = fast.fastProvider.stream(
+    const stream = streamWithRetry(() => fast.fastProvider.stream(
       {
         model: fast.fastModel,
         system: SUGGEST_SYSTEM,
@@ -106,7 +107,7 @@ export async function suggestCommand(
         temperature: 0.2,
       },
       fast.fastApiKey
-    );
+    ));
     const raw = await collectText(stream);
     // Strip markdown fences / leading "$" if the model ignored instructions.
     return raw
@@ -139,7 +140,7 @@ export async function explainError(
   userBlocks.push('', 'Error output:', trimmed);
 
   try {
-    const stream = fast.fastProvider.stream(
+    const stream = streamWithRetry(() => fast.fastProvider.stream(
       {
         model: fast.fastModel,
         system: EXPLAIN_SYSTEM,
@@ -149,7 +150,7 @@ export async function explainError(
         temperature: 0.2,
       },
       fast.fastApiKey
-    );
+    ));
     return (await collectText(stream)) || null;
   } catch (err) {
     logger.error('[terminal-ai] explain failed:', err);

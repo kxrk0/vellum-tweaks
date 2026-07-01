@@ -8,7 +8,6 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { fuzzyScore } from '@/lib/commands';
-import { useLayout } from '@/stores/layout';
 import { host } from '@/lib/host';
 import type { Recipe } from '@shared/types';
 

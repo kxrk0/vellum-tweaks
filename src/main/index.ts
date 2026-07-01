@@ -29,6 +29,7 @@ import { ClaudeMdLoader } from './agent/claudemd-loader';
 import { RulesLoader } from './rules/loader';
 import { registerWindowHandlers } from './ipc/window';
 import { registerWorkspaceHandlers } from './ipc/workspace';
+import { registerSettingsImportHandlers } from './ipc/settings-import';
 import { registerSecretsHandlers } from './ipc/secrets';
 import { registerChatHandlers, getChatDispatcher } from './ipc/chat';
 import { registerDiffHandlers } from './ipc/diff';
@@ -66,10 +67,6 @@ import { SkillLoader } from './skills/loader';
 import { SkillExecutor } from './skills/executor';
 import { registerSkillHandlers } from './ipc/skills';
 import { registerAgentsHandlers } from './ipc/agents';
-import { TabEngine } from './tab/engine';
-import { registerTabHandlers } from './ipc/tab';
-import { InlineAIEngine } from './inline-ai/engine';
-import { registerInlineAIHandlers } from './ipc/inline-ai';
 import { DebateRunner } from './agent/debate';
 import { registerDebateHandlers } from './ipc/debate';
 import { SnapshotStore } from './snapshots/store';
@@ -133,7 +130,6 @@ import { registerExtensionHandlers } from './ipc/extensions';
 import { ExtensionHostManager } from './extensions/host-manager';
 import { registerExtHostHandlers } from './ipc/exthost';
 import { DiscordPresence, VELLUM_DISCORD_CLIENT_ID } from './integrations/discord-presence';
-import { registerDebugHandlers, onWorkspaceChanged as onDebugWorkspaceChanged } from './ipc/debug';
 import { registerProjectHandlers } from './ipc/projects';
 
 // Crash reporter — instantiated before app.whenReady so uncaught exceptions
@@ -192,8 +188,6 @@ const agentBrowser = new AgentBrowser();
 const dnaScanner = new DNAScanner(workspace, gitService);
 const snippetStore = new SnippetStore();
 const chunker = new Chunker();
-const tabEngine = new TabEngine(store);
-const inlineAIEngine = new InlineAIEngine(store);
 const discordPresence = new DiscordPresence();
 
 function createWindow(): void {
@@ -295,6 +289,7 @@ if (!gotLock) {
 
     registerWindowHandlers();
     registerWorkspaceHandlers(workspace);
+    registerSettingsImportHandlers(workspace);
     registerEditorHandlers(workspace);
     registerSecretsHandlers(store);
     registerModelsHandlers(store);
@@ -791,16 +786,6 @@ if (!gotLock) {
     // Hub-mode projects — flat store persisted to userData/projects.json.
     registerProjectHandlers();
 
-    // DAP Debugger — register IPC handlers for the debug pane.
-    registerDebugHandlers(getWindow(), workspace.getRoot());
-
-    // Wire debug breakpoint store into workspace changes.
-    const _prevOnWorkspaceChangedForDebug = onWorkspaceChanged;
-    onWorkspaceChanged = (root: string): void => {
-      _prevOnWorkspaceChangedForDebug(root);
-      onDebugWorkspaceChanged(root);
-    };
-
     // Skill engine — Phase 16A.
     const skillLoader = new SkillLoader(getWindow());
     skillLoader.setWorkspace(workspace.getRoot());
@@ -838,14 +823,6 @@ if (!gotLock) {
 
     // Custom-agent CRUD handlers — backs the Settings → Agents tab.
     registerAgentsHandlers(getWindow(), workspace);
-
-    // Tab autocomplete engine — Phase 17A.
-    await tabEngine.init();
-    registerTabHandlers(tabEngine);
-
-    // Inline AI engine — Phase 18 (Cmd+K selection editing).
-    await inlineAIEngine.init();
-    registerInlineAIHandlers(inlineAIEngine);
 
     // Debate runner — Phase 21B (multi-participant debate + consensus prompting).
     const debateRunner = new DebateRunner(store, getWindow());

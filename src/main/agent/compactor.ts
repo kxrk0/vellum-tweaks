@@ -21,6 +21,7 @@ import type {
 } from '@shared/types';
 import { IPC } from '@shared/ipc-channels';
 import { buildSystemPrompt } from './prompts/system';
+import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
 import { tokenizerFor, estimateMessageTokens, estimateContentBlockTokens } from './tokenize';
 import type { TokenizeFn } from './tokenize';
@@ -399,14 +400,16 @@ export class Compactor {
     };
   }
 
-  /** Returns true when the context fill ratio meets or exceeds the auto-compact threshold. */
+  /** Returns true when the FULL prompt fill ratio meets or exceeds the
+   *  auto-compact threshold. History-only accounting ignored the system
+   *  prompt, the full tool-definition JSON, the CLAUDE.md cascade, rules and
+   *  memory — tens of thousands of tokens — so on long autonomous runs the
+   *  real prompt could exceed the window (a hard provider error) while history
+   *  alone sat under 75%. Reuse buildBreakdown's complete accounting. */
   shouldAutoCompact(): boolean {
     if (this.compacting) return false;
-    const tokenize = this.makeTokenizeFn();
-    const history = [...this.deps.agent.getHistory()] as Message[];
-    const historyTokens = estimateMessageTokens(history, tokenize);
-    const contextWindow = this.deps.agent.getContextWindow();
-    return historyTokens / contextWindow >= AUTO_COMPACT_THRESHOLD;
+    const breakdown = this.buildBreakdown();
+    return breakdown.current / breakdown.max >= AUTO_COMPACT_THRESHOLD;
   }
 
   /** Broadcast a fresh breakdown to the renderer. Called after every turn. */
@@ -494,13 +497,19 @@ export class Compactor {
       );
     }
 
-    const chunks = resolved.provider.stream(
-      {
-        model: resolved.model,
-        messages: [{ role: 'user', content: userPrompt }],
-        toolChoice: { type: 'none' }
-      },
-      resolved.apiKey
+    // Retry transient 429/5xx on the summariser request. A swallowed failure
+    // here is worse than it looks: compact() is the only thing shrinking a
+    // near-full context, so if it can't run the next agent turn streams a
+    // still-full prompt and may hit a hard (non-retryable) context-length 400.
+    const chunks = streamWithRetry(
+      () => resolved.provider.stream(
+        {
+          model: resolved.model,
+          messages: [{ role: 'user', content: userPrompt }],
+          toolChoice: { type: 'none' }
+        },
+        resolved.apiKey
+      )
     );
 
     const parts: string[] = [];

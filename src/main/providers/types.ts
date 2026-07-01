@@ -81,6 +81,12 @@ export interface StreamRequest {
    * providers that don't support prompt caching.
    */
   cacheBreakpoints?: number[];
+  /**
+   * Opt in to Anthropic's 1M-token context window. When set, the Anthropic
+   * adapter sends the `context-1m-2025-08-07` beta header for 1M-capable
+   * Claude 4 models. Ignored by providers that don't support it.
+   */
+  beta1M?: boolean;
   signal?: AbortSignal;
 }
 
@@ -142,4 +148,8 @@ export interface Provider {
    * this after a key is configured to populate a searchable list.
    */
   fetchAvailableModels?(apiKey: string): Promise<ModelMetadata[]>;
+  /** Cheap auth probe — returns whether the key actually authenticates. Distinct
+   *  from fetchAvailableModels, which falls back to a static list and so can't
+   *  tell a bad key from a network blip. Absent → caller treats as unverifiable. */
+  validateKey?(apiKey: string): Promise<{ valid: boolean; error?: string }>;
 }

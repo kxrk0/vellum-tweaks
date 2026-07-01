@@ -65,6 +65,7 @@ export class MemoryStore {
   }
 
   async get(id: string): Promise<MemoryEntry | null> {
+    if (!isSafeMemoryId(id)) return null;
     const dir = await this.ensureDir();
     try {
       const raw = await fs.readFile(path.join(dir, `${id}.md`), 'utf-8');
@@ -85,6 +86,11 @@ export class MemoryStore {
   }
 
   async save(input: Omit<MemoryEntry, 'createdAt' | 'updatedAt'>): Promise<MemoryEntry> {
+    if (!isSafeMemoryId(input.id)) {
+      throw new Error(
+        `Unsafe memory id ${JSON.stringify(input.id)} — use letters, digits, '.', '-', '_' only (no path separators).`
+      );
+    }
     return this.enqueue(async () => {
       const dir = await this.ensureDir();
       const now = Date.now();
@@ -96,8 +102,8 @@ export class MemoryStore {
       };
       const fm = [
         '---',
-        `name: ${escapeYaml(entry.name)}`,
-        `description: ${escapeYaml(entry.description)}`,
+        `name: ${frontmatterValue(entry.name)}`,
+        `description: ${frontmatterValue(entry.description)}`,
         `type: ${entry.type}`,
         `pinned: ${!!entry.pinned}`,
         `createdAt: ${entry.createdAt}`,
@@ -118,6 +124,9 @@ export class MemoryStore {
   }
 
   async delete(id: string): Promise<void> {
+    if (!isSafeMemoryId(id)) {
+      throw new Error(`Unsafe memory id ${JSON.stringify(id)} (no path separators).`);
+    }
     return this.enqueue(async () => {
       const dir = await this.ensureDir();
       try {
@@ -174,8 +183,21 @@ export class MemoryStore {
   }
 }
 
-function escapeYaml(s: string): string {
-  return s.replace(/\n/g, ' ').replace(/"/g, '\\"');
+/** Memory ids become filenames (`<id>.md`), so they must not contain path
+ *  separators or `..` — otherwise a model-supplied id from save/read/forget
+ *  could traverse out of the per-workspace memory dir (arbitrary .md
+ *  read/write/delete). Mirrors the tool's documented slug format. */
+export function isSafeMemoryId(id: string): boolean {
+  return /^[A-Za-z0-9._-]+$/.test(id) && !id.includes('..');
+}
+
+/** Frontmatter values are read back by a line-based `key: value` parser, so the
+ *  only thing that must be neutralised is a newline (it would split the value
+ *  across lines, inject a fake key, or fake the `---` terminator). Quotes are
+ *  left alone — the parser doesn't unescape, so escaping them would round-trip
+ *  as literal backslashes and corrupt the value on every save. */
+export function frontmatterValue(s: string): string {
+  return s.replace(/[\r\n]+/g, ' ');
 }
 
 function parseFrontmatter(raw: string): Record<string, string | boolean | number> {

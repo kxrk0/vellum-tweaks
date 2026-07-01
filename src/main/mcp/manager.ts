@@ -6,6 +6,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { IPC } from '@shared/ipc-channels';
 import { logger } from '../core/logger';
+import { parseMcpConfig } from './parse-config';
 
 export interface MCPServerConfig {
   name: string;
@@ -72,10 +73,12 @@ export class MCPManager {
     this.configPath = this.resolveConfigPath(workspaceRoot);
     let configs: MCPServerConfig[] = [];
     try {
-      const raw = await fs.readFile(this.configPath, 'utf8');
-      configs = JSON.parse(raw) as MCPServerConfig[];
+      // parseMcpConfig guards the array shape — a valid-JSON-but-wrong-shape
+      // config (e.g. the Claude-Desktop `{ mcpServers: {...} }` object) used to
+      // pass JSON.parse and then crash on `configs.find` below.
+      configs = parseMcpConfig(await fs.readFile(this.configPath, 'utf8'));
     } catch {
-      // Missing or malformed config — start with empty list.
+      // File missing/unreadable — start with empty list.
       configs = [];
     }
     // Remove entries no longer in config.
@@ -133,19 +136,27 @@ export class MCPManager {
     this.setStatus(name, { state: 'connecting', toolCount: 0 });
 
     // Replace client so we get a fresh connection.
-    entry.client = this.buildClient(name);
+    const client = this.buildClient(name);
+    entry.client = client;
 
     try {
       const transport = this.buildTransport(entry.config);
-      await entry.client.connect(transport);
+      await client.connect(transport);
 
       // If the transport dies (server process crashes, stdio pipe
       // closes, SSE stream drops) the client's onclose fires. Without
       // this listener we kept stale 'connected' status while subsequent
-      // tool calls silently 503'd. Now we flip to 'disconnected' so
-      // /pulse and the MCP status pill show the truth, and surface a
-      // friendly toast so the user knows to /mcp-restart.
-      entry.client.onclose = (): void => {
+      // tool calls silently 503'd. Now we flip to 'error' so
+      // /pulse and the MCP status pill show the truth.
+      //
+      // Guard on `entry.client !== client`: stop()/restart() replaces the
+      // client, and the OLD client's onclose can fire LATE (process exit is
+      // async) — after start() has already connected a fresh client. Without
+      // this check that stale close would wipe the tools and mark the healthy
+      // new connection as 'error'. Only the entry's CURRENT client may mutate
+      // its status.
+      client.onclose = (): void => {
+        if (entry.client !== client) return; // superseded by a newer connection
         if (entry.status.state === 'disconnected') return; // explicit stop()
         logger.warn(`[MCPManager] server "${name}" closed unexpectedly`);
         entry.tools = [];
@@ -155,11 +166,12 @@ export class MCPManager {
           lastError: 'transport closed unexpectedly — server may have crashed',
         });
       };
-      entry.client.onerror = (err: Error): void => {
+      client.onerror = (err: Error): void => {
+        if (entry.client !== client) return;
         logger.warn(`[MCPManager] server "${name}" error:`, err.message);
       };
 
-      const result = await entry.client.listTools();
+      const result = await client.listTools();
       const tools: McpToolMeta[] = result.tools.map((t) => ({
         serverName: sanitizeName(name),
         toolName: sanitizeName(t.name),

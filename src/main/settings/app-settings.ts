@@ -25,6 +25,7 @@ const DEFAULTS: AppSettings = {
   lastWorkspace: null,
   lastActiveChatId: null,
   lastSeenVersion: null,
+  anthropic1MContext: false,
 };
 
 const FILE_NAME = 'app-settings.json';
@@ -71,6 +72,10 @@ export function loadAppSettingsSync(): AppSettings {
         typeof parsed.lastActiveChatId === 'string' ? parsed.lastActiveChatId : null,
       lastSeenVersion:
         typeof parsed.lastSeenVersion === 'string' ? parsed.lastSeenVersion : null,
+      anthropic1MContext:
+        typeof parsed.anthropic1MContext === 'boolean'
+          ? parsed.anthropic1MContext
+          : DEFAULTS.anthropic1MContext,
     };
   } catch {
     return { ...DEFAULTS };

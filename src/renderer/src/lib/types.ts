@@ -49,34 +49,11 @@ export type AgentEvent =
       result: string;
       isError: boolean;
     }
-  | { type: 'turn-end'; stopReason: string }
+  | { type: 'tool-output-chunk'; id: string; chunk: string }
+  | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
   | { type: 'aborted' };
 
-export type ModeGroup = 'core' | 'persona' | 'tone';
-
-export interface ModeMeta {
-  id: ModeId;
-  label: string;
-  icon: string;
-  tagline: string;
-  group: ModeGroup;
-}
-
-export const MODES: ModeMeta[] = [
-  // Core
-  { id: 'agent',       label: 'Agent',       icon: 'Infinity',      tagline: 'Full autonomy — all tools',            group: 'core' },
-  { id: 'plan',        label: 'Plan',         icon: 'ListTodo',      tagline: 'Explore + plan, await approval',       group: 'core' },
-  { id: 'debug',       label: 'Debug',        icon: 'Bug',           tagline: 'Hypothesise → instrument → fix',       group: 'core' },
-  { id: 'multitask',   label: 'Multitask',    icon: 'LayoutGrid',    tagline: 'Parallel subagents',                   group: 'core' },
-  { id: 'ask',         label: 'Ask',          icon: 'MessageCircle', tagline: 'Read-only Q&A',                        group: 'core' },
-  // Personas
-  { id: 'architect',   label: 'Architect',    icon: 'Compass',       tagline: 'Investigate + design, no writes',      group: 'persona' },
-  { id: 'reviewer',    label: 'Reviewer',     icon: 'Eye',           tagline: 'Read-only audit: bugs, design, security', group: 'persona' },
-  { id: 'tester',      label: 'Tester',       icon: 'FlaskConical',  tagline: 'Write tests only — no production edits', group: 'persona' },
-  { id: 'investigator',label: 'Investigator', icon: 'Search',        tagline: 'Hypothesise → instrument → root cause', group: 'persona' },
-  { id: 'implementer', label: 'Implementer',  icon: 'Wrench',        tagline: 'Precise execution of a given spec',    group: 'persona' },
-  // Tone
-  { id: 'slow',        label: 'Slow',         icon: 'Hourglass',     tagline: 'Deliberate reflection before every move', group: 'tone' },
-  { id: 'story',       label: 'Story',        icon: 'Feather',       tagline: 'Editorial prose — work as a notebook', group: 'tone' }
-];
+// Agent mode is locked to 'agent' (GUI-first — full autonomy). The former
+// mode catalogue (MODES/ModeMeta/ModeGroup) and its picker were removed; the
+// `ModeId` union stays for the few places that still type a mode value.

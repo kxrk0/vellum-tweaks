@@ -107,6 +107,7 @@ export class VectorStore {
   private readonly stmtCount: Database.Statement;
   private readonly stmtClear: Database.Statement;
   private readonly stmtLoadForSearch: Database.Statement;
+  private readonly stmtForPath: Database.Statement;
 
   constructor(private readonly db: Database.Database) {
     migrateVecIndex(db);
@@ -144,6 +145,11 @@ export class VectorStore {
 
     this.stmtLoadForSearch = db.prepare(`
       SELECT * FROM vec_index WHERE workspace_id = ? AND model_id = ? AND embedding IS NOT NULL
+    `);
+
+    this.stmtForPath = db.prepare(`
+      SELECT * FROM vec_index WHERE workspace_id = ? AND path = ? AND model_id = ?
+      ORDER BY start_line ASC
     `);
   }
 
@@ -200,6 +206,18 @@ export class VectorStore {
 
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, k).map(({ row }) => rowToEntry(row));
+  }
+
+  /**
+   * All indexed chunks for one file path, ordered by start line. A direct
+   * metadata lookup (uses the `vec_workspace_path` index) — NOT a similarity
+   * search, so callers can reliably resolve a chunk by location regardless of
+   * how many chunks the index holds.
+   */
+  chunksForPath(path: string, modelId: string): VectorEntry[] {
+    const wsId = this.workspaceId ?? '';
+    const rows = this.stmtForPath.all(wsId, path, modelId) as VecRow[];
+    return rows.map(rowToEntry);
   }
 
   /** Total entries indexed for current workspace. */

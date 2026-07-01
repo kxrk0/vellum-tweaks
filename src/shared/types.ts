@@ -22,6 +22,16 @@ export const ENTITLEMENTS: Record<Tier, Entitlement[]> = {
   team: ['background-agents', 'codebase-map', 'ai-reviewer', 'skills-marketplace', 'org-controls'],
 };
 
+/** A config file from another agent app that Vellum can adopt — surfaced by
+ *  the settings-import flow (e.g. migrate CLAUDE.md → AGENTS.md). */
+export interface ImportCandidate {
+  id: string;
+  label: string;
+  detail: string;
+  source: string;
+  target: string;
+}
+
 export interface LicensePayload {
   tier: Tier;
   email: string;
@@ -315,7 +325,8 @@ export type AgentEvent =
   | { type: 'tool-use-stop'; id: string; finalInput: Record<string, unknown> }
   | { type: 'tool-execute-start'; id: string; name: string; input: Record<string, unknown> }
   | { type: 'tool-execute-end'; id: string; name: string; result: string; isError: boolean }
-  | { type: 'turn-end'; stopReason: string }
+  | { type: 'tool-output-chunk'; id: string; chunk: string }
+  | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
   | { type: 'aborted' };
 
@@ -968,6 +979,17 @@ export interface HistoryToolCall {
 }
 
 /**
+ * Ordered render block for a replayed assistant turn — a text run or a
+ * coalesced group of consecutive tool calls, in the exact order they were
+ * streamed and stored. Mirrors the renderer's live `TurnBlock` so a reloaded
+ * session interleaves "model speaks → acts → speaks" identically to live,
+ * rather than hoisting every tool above or below the answer text.
+ */
+export type HistoryTurnBlock =
+  | { kind: 'text'; text: string }
+  | { kind: 'tools'; ids: string[] };
+
+/**
  * Replay payload for switching to a persisted chat. The main process
  * walks the stored Message[] for the chat and projects it into a flat
  * sequence of UI turns — user text, assistant text/thinking, and the
@@ -981,6 +1003,10 @@ export interface HistoryTurn {
   /** Tool calls issued in this assistant turn, in order. Absent on user
    *  turns and on assistant turns that called no tools. */
   toolCalls?: HistoryToolCall[];
+  /** Exact interleaved render order (text runs ↔ tool groups). Absent on
+   *  user turns and on legacy rows persisted before ordering was tracked —
+   *  the renderer falls back to an approximate tools-then-text body then. */
+  body?: HistoryTurnBlock[];
 }
 
 /** One gutter decoration entry returned by chat:get-ai-authorship-for-file. */
@@ -1070,72 +1096,6 @@ export interface LspMissingServerHint {
   extension: string;
   /** Suggested install command to show in the banner. */
   installHint: string;
-}
-
-/* ============================================================
-   Tab autocomplete engine (Phase 17B)
-   Fill-in-the-middle completions with optional rationale.
-   ============================================================ */
-
-export type TabProvider = 'anthropic' | 'openai' | 'google' | 'auto';
-export type TabAggressiveness = 'off' | 'conservative' | 'balanced' | 'aggressive';
-
-export interface TabRequest {
-  /** Absolute or workspace-relative file path. */
-  path: string;
-  /** Monaco language id (e.g. 'typescript', 'python'). */
-  language: string;
-  /** Character offset of the cursor in the full document. */
-  offset: number;
-  /** Up to ~50 lines before the cursor. */
-  prefix: string;
-  /** Up to ~10 lines after the cursor. */
-  suffix: string;
-}
-
-export interface TabResponse {
-  /** Completion text to insert at the cursor position. */
-  text: string;
-  /** Optional one-liner explaining why this completion was chosen. */
-  rationale?: string;
-}
-
-export interface TabConfig {
-  enabled: boolean;
-  provider: TabProvider;
-  aggressiveness: TabAggressiveness;
-  /** Language ids for which autocomplete is active. */
-  enabledLanguages: string[];
-}
-
-/* ============================================================
-   Inline AI — Phase 18 (Cmd+K selection editing)
-   ============================================================ */
-
-export interface InlineEditRequest {
-  filePath: string;
-  language: string;
-  /** Full file content (so the model sees full context). */
-  fullContent: string;
-  /** The selected range. */
-  selection: { startLine: number; endLine: number; startCol: number; endCol: number };
-  /** The selected text (extract). */
-  selectedText: string;
-  /** User's instruction. */
-  prompt: string;
-  /** Provider/model overrides; default to user's primary. */
-  provider?: ProviderId;
-  model?: string;
-}
-
-export interface InlineEditResponse {
-  /** Replacement text for the selected range. */
-  replacement: string;
-  /** Optional explanation. */
-  rationale?: string;
-  /** Provider+model used. */
-  provider: string;
-  model: string;
 }
 
 /* ============================================================
@@ -2178,90 +2138,6 @@ export interface PreparedTheme {
   data: MonacoThemeData;
 }
 
-/* ============================================================
-   Debug Adapter Protocol — shared types used by main + renderer.
-   ============================================================ */
-
-export interface LaunchConfig {
-  name: string;
-  type: 'node' | 'python' | 'custom';
-  request: 'launch' | 'attach';
-  program?: string;
-  cwd?: string;
-  args?: string[];
-  env?: Record<string, string>;
-  /** Custom adapter binary (overrides type-based detection). */
-  adapter?: string;
-  adapterArgs?: string[];
-  /** For attach configs: host:port of the debug target. */
-  host?: string;
-  port?: number;
-}
-
-export interface Breakpoint {
-  filePath: string;
-  line: number;
-  column?: number;
-  condition?: string;
-  hitCondition?: string;
-  enabled: boolean;
-  verified?: boolean;
-}
-
-export interface DebugSessionState {
-  status: 'idle' | 'starting' | 'running' | 'paused' | 'terminating' | 'error';
-  configName?: string;
-  threadId?: number;
-  pausedReason?: 'breakpoint' | 'step' | 'exception' | 'pause' | 'entry';
-  errorMessage?: string;
-}
-
-export interface DebugFrame {
-  id: number;
-  name: string;
-  filePath?: string;
-  line: number;
-  column: number;
-}
-
-export interface DebugScope {
-  name: string;
-  variablesReference: number;
-  expensive: boolean;
-}
-
-export interface DebugVariable {
-  name: string;
-  value: string;
-  type?: string;
-  variablesReference: number; // 0 = leaf
-}
-
-export interface DebugThread {
-  id: number;
-  name: string;
-}
-
-export interface DebugOutputEvent {
-  category: 'console' | 'stdout' | 'stderr' | 'telemetry' | string;
-  output: string;
-  source?: string;
-  line?: number;
-}
-
-export interface DebugBreakpointEvent {
-  reason: 'changed' | 'new' | 'removed' | string;
-  breakpoint: Breakpoint;
-}
-
-export interface DebugAdapterHint {
-  type: 'node' | 'python';
-  missing: 'adapter';
-  installHint: string;
-}
-
-/* ============================================================ */
-
 export interface AppSettings {
   /** Hardware (GPU) acceleration. Default true. Toggle requires restart. */
   hardwareAcceleration: boolean;
@@ -2288,6 +2164,12 @@ export interface AppSettings {
    *  to surface the post-update changelog. Null until the first launch is
    *  recorded. */
   lastSeenVersion?: string | null;
+  /** Opt in to Anthropic's 1M-token context window (Claude 4 Sonnet/Opus).
+   *  Sends the `context-1m-2025-08-07` beta header and scales the auto-compact
+   *  threshold to 1M. Requires an eligible usage tier — leave off unless your
+   *  account has 1M access, or requests overflow the real 200k cap. Default
+   *  false. */
+  anthropic1MContext?: boolean;
 }
 
 /** Status snapshot for the local HTTP API server. */
@@ -2423,5 +2305,30 @@ export interface PulseSnapshot {
   agents: PulseAgentEntry[];
   /** 12 buckets of 5min each → last 60 minutes. Oldest first. */
   activity: PulseActivityBucket[];
+}
+
+/* ============================================================
+   Agent task plan (update_plan tool → PlanTracker widget)      */
+/* ============================================================ */
+
+export type PlanStepStatus = 'pending' | 'in_progress' | 'completed';
+
+export interface PlanStep {
+  title: string;
+  status: PlanStepStatus;
+}
+
+/** The agent's current task plan, broadcast on every `update_plan` call. */
+export interface AgentPlan {
+  steps: PlanStep[];
+  /** Optional short plan title (e.g. "Test plan"). Shown in the pinned summary. */
+  title?: string;
+  /** Optional 1–3 sentence rationale / approach (the "why", not the steps).
+   *  This is what makes the plan more than a bare todo list. */
+  summary?: string;
+  /** Optional one-line note on what changed / what's next. */
+  explanation?: string;
+  /** Epoch ms when this plan was produced (main-process clock). */
+  updatedAt: number;
 }
 

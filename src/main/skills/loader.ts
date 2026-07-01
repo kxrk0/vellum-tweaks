@@ -128,6 +128,52 @@ function execSync(cmd: string, cwd?: string): string {
   }
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export interface SkillSubstitutionContext {
+  sessionId: string;
+  skillDir: string;
+  effort: string;
+}
+
+/**
+ * Substitute $ARGUMENTS, $0..$N positional, named $args, and $VELLUM_* context
+ * variables in a skill body.
+ *
+ * Named-arg matching is regex-escaped and trailing-boundaried so `$path` can't
+ * corrupt `$pathExt` and a malformed arg name (e.g. `a.b`) can't act as a regex
+ * wildcard. Every replacement uses a function callback so a value containing `$`
+ * (e.g. `$5.00`) is inserted literally rather than interpreted as a `$&`/`$1`
+ * replacement pattern.
+ */
+export function substituteVariables(
+  body: string,
+  argDefs: SkillArgumentDef[],
+  args: Record<string, string>,
+  ctx: SkillSubstitutionContext
+): string {
+  const positional: string[] = [];
+  for (let i = 0; i < argDefs.length; i++) {
+    const def = argDefs[i]!;
+    positional.push(args[def.name] ?? args[String(i)] ?? def.default ?? '');
+  }
+
+  let out = body.replace(/\$ARGUMENTS/g, () => positional.join(' '));
+  out = out.replace(/\$(\d+)/g, (_m, idx: string) => positional[Number(idx)] ?? '');
+
+  for (const def of argDefs) {
+    const val = args[def.name] ?? def.default ?? '';
+    out = out.replace(new RegExp(`\\$${escapeRegExp(def.name)}(?![A-Za-z0-9_])`, 'g'), () => val);
+  }
+
+  out = out.replace(/\$VELLUM_SESSION_ID/g, () => ctx.sessionId);
+  out = out.replace(/\$VELLUM_SKILL_DIR/g, () => ctx.skillDir);
+  out = out.replace(/\$VELLUM_EFFORT/g, () => ctx.effort);
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // SkillLoader
 // ---------------------------------------------------------------------------
@@ -314,35 +360,11 @@ export class SkillLoader {
     const skill = this.skills.get(skillId);
     if (!skill) throw new Error(`Skill not found: ${skillId}`);
 
-    let body = skill.rawBody;
-
-    // Build positional args array from args object keys that are numeric strings
-    // or from the special $ARGUMENTS key.
-    const positional: string[] = [];
-    // Gather all arg values in order of frontmatter.arguments definitions
-    const argDefs = skill.frontmatter.arguments ?? [];
-    for (let i = 0; i < argDefs.length; i++) {
-      const def = argDefs[i]!;
-      const val = args[def.name] ?? args[String(i)] ?? def.default ?? '';
-      positional.push(val);
-    }
-
-    // $ARGUMENTS — all args joined by space
-    body = body.replace(/\$ARGUMENTS/g, positional.join(' '));
-
-    // $0, $1, ..., $N — positional
-    body = body.replace(/\$(\d+)/g, (_m, idx: string) => positional[Number(idx)] ?? '');
-
-    // Named args defined in frontmatter
-    for (const def of argDefs) {
-      const val = args[def.name] ?? def.default ?? '';
-      body = body.replace(new RegExp(`\\$${def.name}`, 'g'), val);
-    }
-
-    // Context variables
-    body = body.replace(/\$VELLUM_SESSION_ID/g, this.sessionId);
-    body = body.replace(/\$VELLUM_SKILL_DIR/g, path.dirname(skill.path));
-    body = body.replace(/\$VELLUM_EFFORT/g, skill.frontmatter.effort ?? 'medium');
+    let body = substituteVariables(skill.rawBody, skill.frontmatter.arguments ?? [], args, {
+      sessionId: this.sessionId,
+      skillDir: path.dirname(skill.path),
+      effort: skill.frontmatter.effort ?? 'medium'
+    });
 
     // Dynamic command injection — multiline first (```!\n...\n```)
     // Matches: ```!\n<shell-script>\n``` (any content between)

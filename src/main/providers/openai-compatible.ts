@@ -91,6 +91,24 @@ export class OpenAICompatibleProvider implements Provider {
     }
   }
 
+  async validateKey(apiKey: string): Promise<{ valid: boolean; error?: string }> {
+    if (this.cfg.modelsEndpoint === null) return { valid: true };
+    const url = this.cfg.modelsEndpoint ?? `${this.cfg.baseURL.replace(/\/$/, '')}/models`;
+    try {
+      const res = await fetch(url, {
+        headers: {
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+          ...(this.cfg.defaultHeaders ?? {}),
+        },
+      });
+      if (res.ok) return { valid: true };
+      if (res.status === 401 || res.status === 403) return { valid: false, error: 'Invalid API key' };
+      return { valid: false, error: `Provider returned HTTP ${res.status}` };
+    } catch (e) {
+      return { valid: false, error: e instanceof Error ? e.message : 'Network error' };
+    }
+  }
+
   async *stream(req: StreamRequest, apiKey: string): AsyncIterable<StreamChunk> {
     const client = new OpenAI({
       apiKey,
@@ -151,6 +169,17 @@ export class OpenAICompatibleProvider implements Provider {
     const thinkSplit = createThinkTagSplitter();
 
     for await (const chunk of stream) {
+      // Usage arrives on a choices-empty FINAL chunk when include_usage is set
+      // (vanilla OpenAI, Groq, DeepSeek, …). Read it BEFORE the `!choice` guard
+      // below — otherwise the guard `continue`s straight past the usage block and
+      // inputTokens/outputTokens stay 0, zeroing spend tracking + the audit log
+      // for every OpenAI-compatible provider.
+      const usage = (chunk as { usage?: { prompt_tokens?: number; completion_tokens?: number } | null }).usage;
+      if (usage) {
+        inputTokens = usage.prompt_tokens ?? inputTokens;
+        outputTokens = usage.completion_tokens ?? outputTokens;
+      }
+
       const choice = chunk.choices[0];
       if (!choice) continue;
       const delta = choice.delta as {
@@ -216,15 +245,6 @@ export class OpenAICompatibleProvider implements Provider {
 
       if (choice.finish_reason) {
         stopReason = mapStopReason(choice.finish_reason);
-      }
-      if (
-        (chunk as { usage?: { prompt_tokens?: number; completion_tokens?: number } }).usage
-      ) {
-        const u = (
-          chunk as { usage: { prompt_tokens?: number; completion_tokens?: number } }
-        ).usage;
-        inputTokens = u.prompt_tokens ?? inputTokens;
-        outputTokens = u.completion_tokens ?? outputTokens;
       }
     }
 

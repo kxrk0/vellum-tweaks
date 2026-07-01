@@ -339,7 +339,7 @@ export function RecipesTab() {
 
   return (
     <div className="relative h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[640px] px-5 py-5">
+      <div className="mx-auto w-full max-w-[800px]">
         <div className="mb-6 flex items-start justify-between">
           <div>
             <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">Recipes</h2>

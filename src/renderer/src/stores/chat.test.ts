@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { shouldStartThinkingTimer, cleanupOrphanDrafts, draftStorageKey } from './chat';
+import { shouldStartThinkingTimer, cleanupOrphanDrafts, draftStorageKey, useChat } from './chat';
 
 describe('shouldStartThinkingTimer', () => {
   it('starts when reasoning leads the turn (nothing else yet)', () => {
@@ -69,5 +69,47 @@ describe('cleanupOrphanDrafts', () => {
 
   it('returns 0 when there are no drafts to clean', () => {
     expect(cleanupOrphanDrafts(new Set(['anything']))).toBe(0);
+  });
+});
+
+describe('busy lifecycle (applyAgentEvent)', () => {
+  beforeEach(() => {
+    useChat.setState({ busy: false, turns: [], toolCalls: {} });
+  });
+
+  it('turn-started sets busy true; a final turn-end clears it', () => {
+    const { applyAgentEvent } = useChat.getState();
+    applyAgentEvent({ type: 'turn-started' });
+    expect(useChat.getState().busy).toBe(true);
+    applyAgentEvent({ type: 'turn-end', stopReason: 'end_turn', final: true });
+    expect(useChat.getState().busy).toBe(false);
+  });
+
+  it('an intermediate (final:false) turn-end keeps busy true — more tools coming', () => {
+    const { applyAgentEvent } = useChat.getState();
+    applyAgentEvent({ type: 'turn-started' });
+    applyAgentEvent({ type: 'turn-end', stopReason: 'tool_use', final: false });
+    expect(useChat.getState().busy).toBe(true);
+  });
+
+  it('a legacy turn-end without `final` clears busy', () => {
+    const { applyAgentEvent } = useChat.getState();
+    applyAgentEvent({ type: 'turn-started' });
+    applyAgentEvent({ type: 'turn-end', stopReason: 'end_turn' });
+    expect(useChat.getState().busy).toBe(false);
+  });
+
+  it('error clears busy', () => {
+    const { applyAgentEvent } = useChat.getState();
+    applyAgentEvent({ type: 'turn-started' });
+    applyAgentEvent({ type: 'error', message: 'boom' });
+    expect(useChat.getState().busy).toBe(false);
+  });
+
+  it('aborted clears busy', () => {
+    const { applyAgentEvent } = useChat.getState();
+    applyAgentEvent({ type: 'turn-started' });
+    applyAgentEvent({ type: 'aborted' });
+    expect(useChat.getState().busy).toBe(false);
   });
 });

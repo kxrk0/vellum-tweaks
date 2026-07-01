@@ -5,6 +5,7 @@ import { Agent } from '../agent/agent';
 import { MODES } from '../agent/modes';
 import { getProvider } from '../providers/registry';
 import type { Provider } from '../providers/types';
+import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
 import { SecretStore } from '../secrets';
 import { loadAppSettingsSync, saveAppSettings } from '../settings/app-settings';
@@ -416,10 +417,13 @@ export function registerChatHandlers(
         try { cb(event.name); } catch { /* ignore */ }
       }
     }
-    // Auto-title on the first assistant turn-end for a fresh session. Hub
-    // mode has no manual "Generate title" affordance, so without this the
-    // sidebar entry stays "New chat" forever.
-    if (event.type === 'turn-end' && currentChatId && chatPersistence) {
+    // Auto-title on the first COMPLETE assistant response for a fresh session.
+    // Hub mode has no manual "Generate title" affordance, so without this the
+    // sidebar entry stays "New chat" forever. Gate on a final turn-end: an
+    // intermediate one (more tool iterations coming, final===false) fires while
+    // the assistant has only emitted a tool_use and no prose, so the title would
+    // be drawn from the user prompt alone.
+    if (event.type === 'turn-end' && event.final !== false && currentChatId && chatPersistence) {
       const chatId = currentChatId;
       if (!autoTitledSessions.has(chatId)) {
         autoTitledSessions.add(chatId);
@@ -439,8 +443,10 @@ export function registerChatHandlers(
     const fast = await resolveFastModel();
     if (!fast) return;
 
-    const tail = history.slice(-4);
-    const snippet = tail
+    // Build the snippet from text-bearing turns only. A tool-heavy turn's last
+    // few raw messages are tool_use / tool_result frames with no prose, which
+    // would feed the titler empty lines; drop them and keep the real exchange.
+    const textTurns = history
       .map((m) => {
         const text =
           typeof m.content === 'string'
@@ -449,13 +455,18 @@ export function registerChatHandlers(
                 .filter((b) => b.type === 'text')
                 .map((b) => b.text ?? '')
                 .join(' ');
-        return `${m.role}: ${text.slice(0, 300)}`;
+        return { role: m.role, text: text.trim() };
       })
+      .filter((t) => t.text.length > 0);
+    if (textTurns.length === 0) return;
+    const snippet = textTurns
+      .slice(-4)
+      .map((t) => `${t.role}: ${t.text.slice(0, 300)}`)
       .join('\n');
 
     let title: string | null = null;
     try {
-      const stream = fast.fastProvider.stream(
+      const stream = streamWithRetry(() => fast.fastProvider.stream(
         {
           model: fast.fastModel,
           system:
@@ -467,7 +478,7 @@ export function registerChatHandlers(
           toolChoice: { type: 'none' },
         },
         fast.fastApiKey
-      );
+      ));
       const parts: string[] = [];
       for await (const chunk of stream) {
         if (chunk.type === 'text-delta') parts.push(chunk.text);
@@ -527,6 +538,7 @@ export function registerChatHandlers(
       mainWindow,
       diffQueue: queue,
       terminal,
+      anthropic1M: () => loadAppSettingsSync().anthropic1MContext === true,
       claudemd,
       rules,
       memory,
@@ -595,7 +607,12 @@ export function registerChatHandlers(
   function ensureChatSession(): void {
     if (currentChatId || !chatPersistence) return;
     const root = workspace.getRoot();
-    const wid = root ? workspaceIdFromPath(root) : 'no-workspace';
+    // Project-less chats use an EMPTY workspaceId, not a sentinel string: the
+    // Hub sidebar's Chats section shows sessions where `!workspaceId` is truthy
+    // (and ProjectsSection matches a project by equality). A non-empty sentinel
+    // like 'no-workspace' is truthy → the auto-created chat would match no
+    // project AND fail the Chats filter, vanishing from the sidebar entirely.
+    const wid = root ? workspaceIdFromPath(root) : '';
     const session = chatPersistence.createChat(wid);
     currentChatId = session.id;
     saveAppSettings({ lastActiveChatId: session.id });
@@ -922,7 +939,7 @@ export function registerChatHandlers(
 
   ipcMain.handle(
     IPC.ChatSessions.Create,
-    async (_e, workspaceId: string): Promise<ChatSession | null> => {
+    async (): Promise<ChatSession | null> => {
       if (!chatPersistence) return null;
       // End the old session.
       if (agent) {
@@ -931,7 +948,15 @@ export function registerChatHandlers(
         agent = null;
         compactor = null;
       }
-      const session = chatPersistence.createChat(workspaceId);
+      // Derive the workspace id from the bound root — the single source of
+      // truth, identical to ensureChatSession. Earlier callers passed the
+      // workspace PATH here, which got stored verbatim as workspace_id: it
+      // matched no project (a hash) AND was truthy (so it failed the flat
+      // Chats `!workspaceId` filter), making the new chat invisible. Empty
+      // string is the canonical project-less id.
+      const root = workspace.getRoot();
+      const wid = root ? workspaceIdFromPath(root) : '';
+      const session = chatPersistence.createChat(wid);
       currentChatId = session.id;
       return session;
     }
@@ -967,6 +992,9 @@ export function registerChatHandlers(
 
   ipcMain.handle(IPC.ChatSessions.Delete, (_e, chatId: string): void => {
     if (!chatPersistence) return;
+    // Purge this chat's snapshot blobs BEFORE the chats→snapshots cascade drops
+    // the rows — the cascade frees rows, not the content-addressed blobs on disk.
+    snapshotStore?.purgeChat(chatId);
     chatPersistence.deleteChat(chatId);
     if (currentChatId === chatId) {
       agent?.reset();
@@ -1086,6 +1114,24 @@ export function registerChatHandlers(
       // that follows it (stored as role:'user') can back-fill each call's
       // raw output + error status.
       let lastAssistant: import('@shared/types').HistoryTurn | undefined;
+
+      // Body builders — mirror the live reducer's pushTextBlock/pushToolBlock
+      // so a reloaded turn interleaves text ↔ tool groups exactly as it
+      // streamed. Folding the next assistant message's blocks through the same
+      // helpers also coalesces tool groups across merged tool-iteration rows
+      // (tools→tools merge when no text intervenes), matching live grouping.
+      type Block = import('@shared/types').HistoryTurnBlock;
+      const pushText = (body: Block[], text: string): void => {
+        if (!text) return;
+        const last = body[body.length - 1];
+        if (last && last.kind === 'text') last.text += text;
+        else body.push({ kind: 'text', text });
+      };
+      const pushTool = (body: Block[], id: string): void => {
+        const last = body[body.length - 1];
+        if (last && last.kind === 'tools') last.ids.push(id);
+        else body.push({ kind: 'tools', ids: [id] });
+      };
       for (const m of messages) {
         // User messages are stored as either plain strings (text-only
         // sends) or block arrays — rich sends with images, or the pure
@@ -1127,14 +1173,42 @@ export function registerChatHandlers(
                 b.type === 'tool_use'
             )
             .map((b) => ({ id: b.id, name: b.name, input: b.input ?? {} }));
-          const turn: import('@shared/types').HistoryTurn = {
-            kind: 'assistant',
-            text,
-            thinking: thinking || undefined,
-            toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
-          };
-          turns.push(turn);
-          lastAssistant = turn;
+          // Exact streamed order: walk text + tool_use blocks in place. Thinking
+          // is rendered as a separate leading block, so it stays out of the body.
+          const msgBody: Block[] = [];
+          for (const b of blocks) {
+            if (b.type === 'text') pushText(msgBody, b.text);
+            else if (b.type === 'tool_use') pushTool(msgBody, b.id);
+          }
+          // Merge consecutive assistant messages — the agent loop's tool
+          // iterations are stored as separate assistant rows separated only by
+          // pure tool_result frames (which push no user turn). Folding them into
+          // ONE turn matches the live grouping, so a reloaded session shows the
+          // same single activity block instead of N split think/tool rows.
+          const prev = turns[turns.length - 1];
+          if (prev && prev.kind === 'assistant') {
+            if (text) prev.text = prev.text ? `${prev.text}\n${text}` : text;
+            if (thinking) prev.thinking = prev.thinking ? `${prev.thinking}\n${thinking}` : thinking;
+            if (toolCalls.length > 0) prev.toolCalls = [...(prev.toolCalls ?? []), ...toolCalls];
+            // Fold this message's blocks into the running body so tool groups
+            // coalesce across the iteration boundary exactly like live.
+            const body = (prev.body ??= []);
+            for (const blk of msgBody) {
+              if (blk.kind === 'text') pushText(body, blk.text);
+              else for (const id of blk.ids) pushTool(body, id);
+            }
+            lastAssistant = prev;
+          } else {
+            const turn: import('@shared/types').HistoryTurn = {
+              kind: 'assistant',
+              text,
+              thinking: thinking || undefined,
+              toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+              body: msgBody.length > 0 ? msgBody : undefined,
+            };
+            turns.push(turn);
+            lastAssistant = turn;
+          }
         }
       }
       return turns;
@@ -1151,8 +1225,9 @@ export function registerChatHandlers(
       const fast = await resolveFastModel();
       if (!fast) return null;
 
-      const tail = history.slice(-4);
-      const snippet = tail
+      // Text-bearing turns only — tool_use / tool_result frames carry no prose
+      // and would feed the titler empty lines on a tool-heavy conversation.
+      const textTurns = history
         .map((m) => {
           const text =
             typeof m.content === 'string'
@@ -1161,13 +1236,18 @@ export function registerChatHandlers(
                   .filter((b) => b.type === 'text')
                   .map((b) => b.text ?? '')
                   .join(' ');
-          return `${m.role}: ${text.slice(0, 300)}`;
+          return { role: m.role, text: text.trim() };
         })
+        .filter((t) => t.text.length > 0);
+      if (textTurns.length === 0) return null;
+      const snippet = textTurns
+        .slice(-4)
+        .map((t) => `${t.role}: ${t.text.slice(0, 300)}`)
         .join('\n');
 
       let title: string | null = null;
       try {
-        const stream = fast.fastProvider.stream(
+        const stream = streamWithRetry(() => fast.fastProvider.stream(
           {
             model: fast.fastModel,
             system:
@@ -1182,7 +1262,7 @@ export function registerChatHandlers(
             toolChoice: { type: 'none' }
           },
           fast.fastApiKey
-        );
+        ));
         const parts: string[] = [];
         for await (const chunk of stream) {
           if (chunk.type === 'text-delta') parts.push(chunk.text);

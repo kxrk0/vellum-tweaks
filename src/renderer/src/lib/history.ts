@@ -1,5 +1,5 @@
 import type { HistoryTurn } from '@shared/types';
-import type { Turn, ToolCallView } from '@/stores/chat';
+import type { Turn, TurnBlock, ToolCallView } from '@/stores/chat';
 
 /**
  * Project a persisted HistoryTurn[] payload into the renderer's live
@@ -36,6 +36,20 @@ export function historyToTurns(history: HistoryTurn[]): {
         isError: tc.isError,
       };
     }
+    // Prefer the exact streamed order persisted on the turn. Legacy rows
+    // (saved before ordering was tracked) carry no body — fall back to an
+    // approximate reconstruction: tool group then answer text (the dominant
+    // explore→reply shape).
+    let body: TurnBlock[];
+    if (h.body && h.body.length > 0) {
+      body = h.body.map((b) =>
+        b.kind === 'text' ? { kind: 'text', text: b.text } : { kind: 'tools', ids: [...b.ids] }
+      );
+    } else {
+      body = [];
+      if (toolCallIds.length > 0) body.push({ kind: 'tools', ids: toolCallIds });
+      if (h.text) body.push({ kind: 'text', text: h.text });
+    }
     turns.push({
       kind: 'assistant',
       turn: {
@@ -43,6 +57,7 @@ export function historyToTurns(history: HistoryTurn[]): {
         text: h.text,
         thinking: h.thinking ?? '',
         toolCallIds,
+        body,
         streaming: false,
       },
     });

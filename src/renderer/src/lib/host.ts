@@ -10,7 +10,7 @@
  */
 
 import type { ModeId, ProviderId, AgentEvent } from './types';
-import type { DeepLink, PermissionMode, PermissionRule, PermissionRuleSet, Project } from '@shared/types';
+import type { DeepLink, ImportCandidate, PermissionMode, PermissionRule, PermissionRuleSet, Project } from '@shared/types';
 import type {
   CrashReport,
   FileTreeEntry,
@@ -37,6 +37,7 @@ import type {
   DiagnosticsResponsePayload,
   SearchOpts,
   SearchMatch,
+  AgentPlan,
   GitStatusSummary,
   LspLocation,
   LspHover,
@@ -60,11 +61,6 @@ import type {
   SkillSummary,
   SkillEntry,
   SkillFrontmatter,
-  TabRequest,
-  TabResponse,
-  TabConfig,
-  InlineEditRequest,
-  InlineEditResponse,
   ComposerRequestPayload,
   ComposerResponsePayload,
   BackgroundTaskSummary,
@@ -118,25 +114,20 @@ import type {
   OpenVsxResult,
   PreparedTheme,
   ExtHostState,
-  LaunchConfig,
-  Breakpoint,
-  DebugSessionState,
-  DebugFrame,
-  DebugScope,
-  DebugVariable,
-  DebugThread,
-  DebugOutputEvent,
-  DebugBreakpointEvent,
-  DebugAdapterHint,
   ClaudeMdLoaded,
 } from '@shared/types';
 
 // Shape of the contextBridge API exposed by src/preload/index.ts.
 // Declared here as an interface to avoid importing Node-context code.
 interface VellumCodeApi {
+  settingsImport: {
+    detect(): Promise<ImportCandidate[]>;
+    apply(ids: string[]): Promise<{ applied: number }>;
+  };
   workspace: {
     openFolder(): Promise<string | null>;
     openAtPath(absPath: string): Promise<string | null>;
+    closeRoot(): Promise<void>;
     getCurrent(): Promise<string | null>;
     recentFolders(): Promise<string[]>;
     listFiles(relPath: string, recursive: boolean): Promise<FileTreeEntry[]>;
@@ -198,6 +189,7 @@ interface VellumCodeApi {
   };
   models: {
     list(provider: ProviderId): Promise<ModelMetadataMsg[]>;
+    validateKey(provider: ProviderId, key: string): Promise<{ valid: boolean; error?: string }>;
   };
   diff: {
     onRequest(cb: (req: DiffRequestPayload) => void): () => void;
@@ -263,6 +255,9 @@ interface VellumCodeApi {
     onRequest(cb: (req: DiagnosticsRequestPayload) => void): () => void;
     respond(payload: DiagnosticsResponsePayload): Promise<void>;
   };
+  plan: {
+    onUpdate(cb: (plan: AgentPlan) => void): () => void;
+  };
   git: {
     getStatus(): Promise<GitStatusSummary | null>;
     onStatusUpdate(cb: (summary: GitStatusSummary | null) => void): () => void;
@@ -317,7 +312,7 @@ interface VellumCodeApi {
   chatSessions: {
     /** Returns all sessions for a workspace, most recently updated first. */
     list(workspaceId: string | null): Promise<ChatSession[]>;
-    create(workspaceId: string): Promise<ChatSession | null>;
+    create(): Promise<ChatSession | null>;
     rename(id: string, title: string): Promise<void>;
     /** Toggles a session's archived flag (hides it from the active lists). */
     setArchived(id: string, archived: boolean): Promise<void>;
@@ -384,16 +379,6 @@ interface VellumCodeApi {
     save(payload: import('@shared/types').AgentSavePayload): Promise<{ ok: boolean; error?: string }>;
     delete(name: string): Promise<{ ok: boolean; error?: string }>;
     onChanged(cb: (defs: import('@shared/types').AgentDef[]) => void): () => void;
-  };
-  /** Tab autocomplete engine — Phase 17B. */
-  tab: {
-    complete(req: TabRequest): Promise<TabResponse | null>;
-    getConfig(): Promise<TabConfig>;
-    setConfig(config: TabConfig): Promise<void>;
-  };
-  /** Inline AI — Phase 18 (Cmd+K selection editing). */
-  inlineAI: {
-    edit(req: InlineEditRequest): Promise<InlineEditResponse>;
   };
   /** Composer — multi-file structured agent edits (Phase 19). */
   composer: {
@@ -487,7 +472,6 @@ interface VellumCodeApi {
     get(id: string): Promise<Recipe | null>;
     save(recipe: Omit<Recipe, 'createdAt' | 'updatedAt'>): Promise<Recipe>;
     delete(id: string): Promise<void>;
-    onChanged(cb: (recipes: Recipe[]) => void): () => void;
   };
   /** Voice mode — Whisper transcription (Phase 28A). */
   voice: {
@@ -526,7 +510,6 @@ interface VellumCodeApi {
     list(): Promise<CrashReport[]>;
     clear(): Promise<void>;
     send(payload: { report: CrashReport; endpoint: string }): Promise<{ ok: boolean; error?: string }>;
-    onReported(cb: (r: CrashReport) => void): () => void;
   };
   /** Permission modes — agent tool-approval policy. */
   permissions: {
@@ -645,29 +628,6 @@ interface VellumCodeApi {
       cb: (n: { level: 'info' | 'warning' | 'error'; message: string; extensionId?: string }) => void
     ): () => void;
     onOutput(cb: (o: { name: string; value: string }) => void): () => void;
-  };
-  /** DAP Debugger — full Debug Adapter Protocol integration. */
-  debug: {
-    start(config: LaunchConfig): Promise<void>;
-    stop(): Promise<void>;
-    continue(): Promise<void>;
-    stepOver(): Promise<void>;
-    stepIn(): Promise<void>;
-    stepOut(): Promise<void>;
-    pause(): Promise<void>;
-    setBreakpoints(filePath: string, breakpoints: Breakpoint[]): Promise<Breakpoint[]>;
-    getThreads(): Promise<DebugThread[]>;
-    getStackTrace(threadId: number): Promise<DebugFrame[]>;
-    getScopes(frameId: number): Promise<DebugScope[]>;
-    getVariables(reference: number): Promise<DebugVariable[]>;
-    evaluate(expression: string, frameId?: number): Promise<DebugVariable>;
-    listConfigs(workspaceRoot: string): Promise<LaunchConfig[]>;
-    saveConfig(workspaceRoot: string, config: LaunchConfig): Promise<void>;
-    onStateChanged(cb: (state: DebugSessionState) => void): () => void;
-    onStopped(cb: (payload: { threadId: number; reason: string; filePath?: string; line?: number }) => void): () => void;
-    onOutput(cb: (event: DebugOutputEvent) => void): () => void;
-    onBreakpointChanged(cb: (event: DebugBreakpointEvent) => void): () => void;
-    onAdapterMissing(cb: (hint: DebugAdapterHint) => void): () => void;
   };
   /** Hub-mode projects — CRUD + change subscription. */
   projects: {

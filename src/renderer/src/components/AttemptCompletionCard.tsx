@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Terminal, Copy } from 'lucide-react';
+import { Check, Terminal, Copy, Play, Loader2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
@@ -67,6 +67,24 @@ export function AttemptCompletionCard({ tool }: Props) {
 
   const [copied, setCopied] = useState(false);
   const [cmdCopied, setCmdCopied] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [runOut, setRunOut] = useState<{ output: string; code: number | null } | null>(null);
+
+  // One-click run the agent's suggested follow-up command (build/test/serve)
+  // in an ephemeral terminal session and show the output inline — so the user
+  // acts on the completion without copy-pasting into a shell.
+  const runCmd = async (): Promise<void> => {
+    if (!cmd || running) return;
+    setRunning(true);
+    try {
+      const res = await window.api.terminal.run(cmd);
+      setRunOut({ output: res.output, code: res.code });
+    } catch (err) {
+      setRunOut({ output: err instanceof Error ? err.message : String(err), code: null });
+    } finally {
+      setRunning(false);
+    }
+  };
 
   const copyCmd = (): void => {
     if (!cmd) return;
@@ -120,8 +138,23 @@ export function AttemptCompletionCard({ tool }: Props) {
             <code className="vlm-task-complete-cmd-text">{cmd}</code>
             <button
               type="button"
-              onClick={copyCmd}
+              onClick={() => void runCmd()}
+              disabled={running}
               className="vlm-task-complete-cmd-run"
+              title="Run command"
+              aria-label="Run command"
+            >
+              {running ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Play className="h-3 w-3" />
+              )}
+              Run
+            </button>
+            <button
+              type="button"
+              onClick={copyCmd}
+              className="vlm-task-complete-cmd-run vlm-task-complete-cmd-ghost"
               title="Copy command to clipboard"
               aria-label={cmdCopied ? 'Command copied' : 'Copy command'}
             >
@@ -137,6 +170,15 @@ export function AttemptCompletionCard({ tool }: Props) {
                 </>
               )}
             </button>
+          </div>
+        )}
+
+        {runOut && (
+          <div className="vlm-tool-rerun-output mt-2">
+            <div className="vlm-tool-rerun-output-header">
+              Output (exit {runOut.code ?? '?'})
+            </div>
+            <pre className="vlm-tool-rerun-output-body">{runOut.output || '(no output)'}</pre>
           </div>
         )}
       </div>

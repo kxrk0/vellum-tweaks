@@ -48,69 +48,6 @@ const ZOOM_FOR_SIZE: Record<string, number> = {
   '16': 1.25,
 };
 
-const APP_THEME_TO_MONACO: Record<ThemeId, string> = {
-  dark: 'vellum-dark',
-  light: 'vellum-light',
-  hc: 'hc-black',
-};
-
-interface MonacoLike {
-  editor?: {
-    defineTheme?: (id: string, data: unknown) => void;
-    setTheme?: (id: string) => void;
-  };
-}
-
-function getMonaco(): MonacoLike | undefined {
-  return (window as unknown as { monaco?: MonacoLike }).monaco;
-}
-
-let lightThemeDefined = false;
-
-/**
- * Register a light Monaco theme that matches the light shell palette so the
- * editor doesn't stay dark-on-paper. Defined lazily the first time the user
- * picks the light theme, since the Monaco global only exists once an editor
- * has mounted.
- */
-function ensureLightMonacoTheme(monaco: MonacoLike): void {
-  if (lightThemeDefined || !monaco.editor?.defineTheme) return;
-  lightThemeDefined = true;
-  monaco.editor.defineTheme('vellum-light', {
-    base: 'vs',
-    inherit: true,
-    rules: [
-      { token: '', foreground: '1a1916' },
-      { token: 'comment', foreground: '807c72', fontStyle: 'italic' },
-      { token: 'keyword', foreground: '57544c', fontStyle: 'bold' },
-      { token: 'string', foreground: '3f6f5f' },
-      { token: 'number', foreground: '9a6a0e' },
-      { token: 'type', foreground: '2f3b46' },
-    ],
-    colors: {
-      'editor.background': '#F7F5F0',
-      'editor.foreground': '#1a1916',
-      'editor.lineHighlightBackground': '#ECEAE3',
-      'editor.selectionBackground': '#CDC9BE',
-      'editorLineNumber.foreground': '#ADA899',
-      'editorLineNumber.activeForeground': '#57544c',
-      'editorCursor.foreground': '#1a1916',
-      'editorIndentGuide.background1': '#DEDBD2',
-      'editorWidget.background': '#F2F0EA',
-      'editorWidget.border': '#CDC9BE',
-    },
-  });
-}
-
-function applyMonacoTheme(themeId: ThemeId): void {
-  const tryApply = (): void => {
-    const monaco = getMonaco();
-    if (!monaco?.editor?.setTheme) return;
-    if (themeId === 'light') ensureLightMonacoTheme(monaco);
-    monaco.editor.setTheme(APP_THEME_TO_MONACO[themeId]);
-  };
-  requestAnimationFrame(tryApply);
-}
 
 function isThemeId(v: string): v is ThemeId {
   return v === 'dark' || v === 'light' || v === 'hc';
@@ -124,15 +61,15 @@ export function applyTheme(value: string): void {
   } else {
     root.dataset.theme = theme;
   }
-  applyMonacoTheme(theme);
 }
 
-/** Sets a custom Monaco theme id (from an installed extension) — editor only. */
-export function applyEditorTheme(themeId: string): void {
-  requestAnimationFrame(() => {
-    const monaco = getMonaco();
-    monaco?.editor?.setTheme?.(themeId);
-  });
+/**
+ * No-op since the Monaco editor was removed — custom (.vsix) editor themes
+ * have no surface left to apply to. Kept so the appearance API the settings
+ * handlers call stays intact.
+ */
+export function applyEditorTheme(_themeId: string): void {
+  /* editor surface removed; custom editor themes are inert */
 }
 
 export function applyFontFamily(value: string): void {

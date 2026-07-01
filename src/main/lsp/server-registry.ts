@@ -119,8 +119,10 @@ type MissingServerListener = (hint: MissingServerHint) => void;
 // ── ServerRegistry ────────────────────────────────────────────────────────────
 
 export class ServerRegistry {
-  /** Active clients: key = `${workspaceRoot}\0${extension}` */
-  private clients = new Map<string, LspClient>();
+  /** Active clients: key = `${workspaceRoot}\0${extension}`. A `null` value is a
+   *  tombstone — the binary was absent, so we've already emitted the missing
+   *  hint and won't re-probe/re-emit for that extension this session. */
+  private clients = new Map<string, LspClient | null>();
   private onMissingListeners: MissingServerListener[] = [];
   private workspaceRoot: string | null = null;
 
@@ -149,20 +151,22 @@ export class ServerRegistry {
 
     const key = `${this.workspaceRoot}\0${ext}`;
     const existing = this.clients.get(key);
-    if (existing?.isRunning()) return existing;
+    if (existing && existing.isRunning()) return existing;
 
     const binaryPath = resolveBinary(def.binary);
     if (!binaryPath) {
-      // Emit hint once per extension per session.
-      if (!existing) {
+      // Emit the missing-server hint only the FIRST time this extension is seen.
+      // The bug: `!existing` couldn't tell a `null` tombstone (already emitted)
+      // from an absent key — both are falsy — so the install banner re-fired on
+      // EVERY file open of that language. `has(key)` distinguishes them.
+      if (!this.clients.has(key)) {
         const hint: MissingServerHint = {
           languageName: def.languageName,
           extension: ext,
           installHint: def.installHint
         };
         for (const fn of this.onMissingListeners) fn(hint);
-        // Store a tombstone so we don't spam the hint on every file open.
-        this.clients.set(key, null as unknown as LspClient);
+        this.clients.set(key, null); // tombstone — suppress further hints
       }
       return null;
     }

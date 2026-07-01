@@ -2,8 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';
 import type { MarketplaceListing, PluginManifest } from '../../shared/types';
-import type { PluginHost } from './plugin-host';
-import { MarketplaceFetcher } from './marketplace-fetcher';
+import { PluginHost, isValidPluginId } from './plugin-host';
+import { MarketplaceFetcher, safeArtifactBase } from './marketplace-fetcher';
 import { extractTarball } from './extract-tarball';
 
 export class PluginInstaller {
@@ -12,12 +12,19 @@ export class PluginInstaller {
   constructor(private host: PluginHost) {}
 
   async installFromMarketplace(listing: MarketplaceListing): Promise<void> {
+    // listing.id (from the marketplace registry) is interpolated into the temp
+    // extraction path AND ends up as the install dir — validate it up front so a
+    // hostile/compromised registry can't traverse out via "../../evil".
+    if (!isValidPluginId(listing.id)) {
+      throw new Error(`Invalid plugin id "${String(listing.id)}" from marketplace listing.`);
+    }
+
     const tarballPath = await this.fetcher.downloadAndVerify(listing);
 
     const tmpRoot = path.join(
       app.getPath('userData'),
       'plugins-tmp',
-      `${listing.id}-${listing.version}-extract`
+      `${safeArtifactBase(listing.id, listing.version)}-extract`
     );
     await fs.rm(tmpRoot, { recursive: true, force: true });
     await fs.mkdir(tmpRoot, { recursive: true });

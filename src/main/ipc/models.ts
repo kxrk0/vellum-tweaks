@@ -33,4 +33,24 @@ export function registerModelsHandlers(store: SecretStore): void {
       freeTier: m.freeTier
     }));
   });
+
+  ipcMain.handle(
+    IPC.Models.ValidateKey,
+    async (
+      _e,
+      providerId: ProviderId,
+      key: string,
+    ): Promise<{ valid: boolean; error?: string }> => {
+      const provider = getProvider(providerId);
+      // No probe available → can't disprove the key; treat as acceptable so we
+      // never block a legitimately-configured provider behind a missing check.
+      if (!provider || !provider.validateKey) return { valid: true };
+      try {
+        return await provider.validateKey(key);
+      } catch (err) {
+        logger.warn(`validateKey failed for ${providerId}:`, err);
+        return { valid: false, error: err instanceof Error ? err.message : 'Validation failed' };
+      }
+    },
+  );
 }

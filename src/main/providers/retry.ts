@@ -34,6 +34,50 @@ export interface RetryOpts {
  *   - AbortError (caller cancelled)
  *   - Any other 4xx
  */
+/** Upper bound on how long we'll wait for a server-requested `Retry-After`.
+ *  A 429 asking for more than this fails through the normal retry budget
+ *  rather than blocking the agent for minutes. */
+const MAX_RETRY_AFTER_MS = 60_000;
+
+/** Read a header off a provider error, tolerating the SDK shapes we see:
+ *  a `Headers` instance, a plain `Record<string,string>`, or one nested
+ *  under `.response.headers`. Case-insensitive. */
+function errorHeader(err: unknown, name: string): string | null {
+  if (!(err instanceof Error)) return null;
+  const lower = name.toLowerCase();
+  const sources = [
+    (err as { headers?: unknown }).headers,
+    (err as { response?: { headers?: unknown } }).response?.headers,
+  ];
+  for (const h of sources) {
+    if (!h || typeof h !== 'object') continue;
+    const get = (h as { get?: (k: string) => string | null }).get;
+    if (typeof get === 'function') {
+      const v = get.call(h, name);
+      if (typeof v === 'string' && v) return v;
+    }
+    // Plain object: header names are case-insensitive, so scan keys rather
+    // than assuming the SDK lowercased them (some expose `Retry-After`).
+    for (const [k, v] of Object.entries(h as Record<string, unknown>)) {
+      if (k.toLowerCase() === lower && typeof v === 'string' && v) return v;
+    }
+  }
+  return null;
+}
+
+/** Parse a `Retry-After` header (delta-seconds OR an HTTP-date) into a
+ *  millisecond delay. Returns null when absent/unparseable. `now` is
+ *  injectable so tests don't depend on the wall clock. */
+export function parseRetryAfterMs(err: unknown, now = Date.now()): number | null {
+  const raw = errorHeader(err, 'retry-after');
+  if (!raw) return null;
+  const secs = Number(raw.trim());
+  if (Number.isFinite(secs)) return Math.max(0, secs * 1000);
+  const when = Date.parse(raw);
+  if (!Number.isNaN(when)) return Math.max(0, when - now);
+  return null;
+}
+
 export function isRetryableProviderError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
 
@@ -121,7 +165,16 @@ export async function withRetry<T>(
       // Exhausted all retries.
       if (attempt >= maxRetries) break;
 
-      const delayMs = baseBackoffMs * Math.pow(2, attempt);
+      // Honour the server's Retry-After (429 / 503 often send it) — waiting
+      // less than it just burns an attempt on another rate-limit. Never wait
+      // LESS than our exponential floor, and cap the server value so a large
+      // Retry-After can't stall the agent indefinitely.
+      const backoffMs = baseBackoffMs * Math.pow(2, attempt);
+      const retryAfterMs = parseRetryAfterMs(err);
+      const delayMs =
+        retryAfterMs !== null
+          ? Math.min(Math.max(retryAfterMs, backoffMs), MAX_RETRY_AFTER_MS)
+          : backoffMs;
       opts.onRetry?.(attempt + 1, err, delayMs);
 
       await abortableDelay(delayMs, opts.signal);

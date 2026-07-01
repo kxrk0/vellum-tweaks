@@ -21,6 +21,7 @@ import type { DependencyGraphStore } from '../dependency-graph/store';
 import type { ArchitectureValidator } from '../architecture/validator';
 import type { GhService } from '../gh/service';
 import type { AgentBrowser } from '../browser/agent-browser';
+import type { MCPManager } from '../mcp/manager';
 
 /**
  * Minimal terminal interface exposed to tools — prevents tools from
@@ -30,7 +31,11 @@ export interface TerminalRunner {
   run(
     command: string,
     cwd?: string,
-    opts?: { signal?: AbortSignal; timeoutMs?: number }
+    opts?: {
+      signal?: AbortSignal;
+      timeoutMs?: number;
+      onData?: (chunk: string) => void;
+    }
   ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean }>;
 }
 
@@ -49,6 +54,25 @@ export interface Tool {
    * tools default to false; destructive tools to true.
    */
   readonly destructive: boolean;
+  /**
+   * Whether this tool can run concurrently with other tool calls in the same
+   * assistant turn without racing — i.e. it has no filesystem / shell /
+   * network-write side effects. When omitted, `isToolParallelSafe` derives it
+   * from `capability` (only `read` / `mcp-read` default true). The agent runs
+   * an all-parallel-safe multi-tool turn concurrently; a single non-safe tool
+   * in the turn forces the whole batch sequential. Set explicitly to override
+   * the capability default.
+   */
+  readonly parallelSafe?: boolean;
+  /**
+   * Whether re-running this tool with identical input is safe (produces the
+   * same effect, no partial-application risk). When omitted, `isToolIdempotent`
+   * derives it from `capability` (only `read` / `mcp-read` default true). Gates
+   * the transient-error auto-retry: a non-idempotent tool (a write, a shell
+   * command) is never auto-retried because the first attempt may have already
+   * applied part of its effect.
+   */
+  readonly idempotent?: boolean;
   /**
    * Execute the tool. `input` is the parsed JSON arguments from the model.
    * `ctx` carries the workspace service, cancellation signal, and a handle
@@ -76,6 +100,13 @@ export interface ToolContext {
    * completion. Provided by the agent; present at tool-call time.
    */
   terminal: TerminalRunner;
+  /**
+   * Live stdout tail — when present, a long-running tool (execute_command)
+   * forwards each output chunk here so the renderer can stream it into the
+   * tool card instead of showing a black-box spinner until completion.
+   * Wired by the agent per tool call (carries the active tool_use id).
+   */
+  emitToolOutput?: (chunk: string) => void;
   /**
    * Context compactor — available when the session was initialised with one.
    * Tools that don't touch context can safely ignore this field.
@@ -122,6 +153,13 @@ export interface ToolContext {
    * is enabled. Tools that don't spawn child agents can safely ignore this.
    */
   subagentManager?: SubagentManager;
+  /**
+   * MCP manager — connected Model Context Protocol servers and their bridged
+   * tools. Present when MCP is wired in. Tools that introspect the full
+   * available toolset (e.g. list_capabilities) pass it to `getAllTools` so the
+   * MCP-bridged tools are included.
+   */
+  mcpManager?: MCPManager;
   /**
    * Background manager — dispatches long-running agent tasks with optional
    * git worktree isolation. Present when wired in by the chat handler.

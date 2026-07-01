@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { isRetryableProviderError, withRetry } from './retry';
+import { isRetryableProviderError, withRetry, parseRetryAfterMs } from './retry';
 
 describe('isRetryableProviderError', () => {
   it('returns true for HTTP 429', () => {
@@ -67,6 +67,69 @@ describe('isRetryableProviderError', () => {
       response: { status: 429 }
     });
     expect(isRetryableProviderError(err)).toBe(true);
+  });
+});
+
+describe('parseRetryAfterMs', () => {
+  it('parses numeric delta-seconds into milliseconds', () => {
+    const err = Object.assign(new Error('rate limited'), {
+      headers: { 'retry-after': '5' }
+    });
+    expect(parseRetryAfterMs(err)).toBe(5000);
+  });
+
+  it('parses a fractional second value', () => {
+    const err = Object.assign(new Error('rate limited'), {
+      headers: { 'retry-after': '0.5' }
+    });
+    expect(parseRetryAfterMs(err)).toBe(500);
+  });
+
+  it('parses an HTTP-date relative to the injected now', () => {
+    const now = Date.parse('2026-01-01T00:00:00Z');
+    const err = Object.assign(new Error('rate limited'), {
+      headers: { 'retry-after': 'Thu, 01 Jan 2026 00:00:30 GMT' }
+    });
+    expect(parseRetryAfterMs(err, now)).toBe(30_000);
+  });
+
+  it('clamps a past HTTP-date to 0 rather than going negative', () => {
+    const now = Date.parse('2026-01-01T00:01:00Z');
+    const err = Object.assign(new Error('rate limited'), {
+      headers: { 'retry-after': 'Thu, 01 Jan 2026 00:00:00 GMT' }
+    });
+    expect(parseRetryAfterMs(err, now)).toBe(0);
+  });
+
+  it('reads from a Headers instance via .get()', () => {
+    const err = Object.assign(new Error('rate limited'), {
+      headers: new Headers({ 'retry-after': '12' })
+    });
+    expect(parseRetryAfterMs(err)).toBe(12_000);
+  });
+
+  it('reads from the nested response.headers shape', () => {
+    const err = Object.assign(new Error('rate limited'), {
+      response: { headers: { 'Retry-After': '7' } }
+    });
+    expect(parseRetryAfterMs(err)).toBe(7000);
+  });
+
+  it('returns null when the header is absent', () => {
+    const err = Object.assign(new Error('rate limited'), { status: 429 });
+    expect(parseRetryAfterMs(err)).toBeNull();
+  });
+
+  it('returns null for an unparseable header value', () => {
+    const err = Object.assign(new Error('rate limited'), {
+      headers: { 'retry-after': 'soon-ish' }
+    });
+    expect(parseRetryAfterMs(err)).toBeNull();
+  });
+
+  it('returns null for non-Error values', () => {
+    expect(parseRetryAfterMs('nope')).toBeNull();
+    expect(parseRetryAfterMs(null)).toBeNull();
   });
 });
 
@@ -170,5 +233,44 @@ describe('withRetry', () => {
     expect(onRetry).toHaveBeenNthCalledWith(1, 1, expect.anything(), 1000);
     expect(onRetry).toHaveBeenNthCalledWith(2, 2, expect.anything(), 2000);
     expect(onRetry).toHaveBeenNthCalledWith(3, 3, expect.anything(), 4000);
+  });
+
+  it('honours a Retry-After header over the exponential floor', async () => {
+    // Server asks for 5s; the exponential floor on attempt 1 is only 100ms.
+    // We must wait the longer server-requested delay, not burn the attempt.
+    const rateLimited = Object.assign(new Error('rate limited'), {
+      status: 429,
+      headers: { 'retry-after': '5' }
+    });
+    const fn = vi.fn()
+      .mockRejectedValueOnce(rateLimited)
+      .mockResolvedValue('ok');
+    const onRetry = vi.fn();
+
+    const promise = withRetry(fn, { baseBackoffMs: 100, maxRetries: 3, onRetry });
+    await vi.runAllTimersAsync();
+    const result = await promise;
+
+    expect(result).toBe('ok');
+    expect(onRetry).toHaveBeenCalledWith(1, rateLimited, 5000);
+  });
+
+  it('caps an oversized Retry-After at the 60s ceiling', async () => {
+    // A server demanding a 10-minute wait must not stall the agent — the
+    // delay is clamped so the retry budget stays bounded.
+    const rateLimited = Object.assign(new Error('rate limited'), {
+      status: 429,
+      headers: { 'retry-after': '600' }
+    });
+    const fn = vi.fn()
+      .mockRejectedValueOnce(rateLimited)
+      .mockResolvedValue('ok');
+    const onRetry = vi.fn();
+
+    const promise = withRetry(fn, { baseBackoffMs: 100, maxRetries: 3, onRetry });
+    await vi.runAllTimersAsync();
+    await promise;
+
+    expect(onRetry).toHaveBeenCalledWith(1, rateLimited, 60_000);
   });
 });

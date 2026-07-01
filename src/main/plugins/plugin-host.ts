@@ -115,6 +115,13 @@ export class PluginHost {
    * Worker B (marketplace) uses this after downloading + extracting a zip.
    */
   async installFromDir(sourceDir: string, manifest: PluginManifest): Promise<void> {
+    // manifest.id becomes the install directory — validate BEFORE any path use.
+    // installFromFolder validates first, but the marketplace path (PluginInstaller)
+    // only checked id == listing.id, so a hostile registry serving an id like
+    // "../../evil" would traverse out of the plugins dir here (fs.rm + fs.cp).
+    if (!isValidPluginId(manifest.id)) {
+      throw new Error(`Invalid plugin id "${String(manifest.id)}" — refusing to install (path-unsafe).`);
+    }
     const dest = path.join(this.pluginsDir, manifest.id);
     await fs.rm(dest, { recursive: true, force: true });
     await fs.cp(sourceDir, dest, { recursive: true });
@@ -241,7 +248,7 @@ export class PluginHost {
   }
 
   private validate(m: PluginManifest): { ok: true } | { ok: false; error: string } {
-    if (!m.id || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(m.id))
+    if (!isValidPluginId(m.id))
       return { ok: false, error: 'Invalid plugin id (must be lowercase letters, digits, hyphens; 2-64 chars)' };
     if (!m.name) return { ok: false, error: 'Missing plugin name' };
     if (!m.version) return { ok: false, error: 'Missing version' };
@@ -306,6 +313,14 @@ export class PluginHost {
       // Bundled example not found — skip silently. Non-fatal.
     }
   }
+}
+
+/** A plugin id becomes a directory name under <userData>/plugins, so it must be
+ *  a single safe path segment. The charset (lowercase alnum + hyphen, no dots or
+ *  separators, 2-64 chars) makes traversal impossible. Shared by manifest
+ *  validation and every install path. */
+export function isValidPluginId(id: unknown): id is string {
+  return typeof id === 'string' && /^[a-z0-9][a-z0-9-]{1,63}$/.test(id);
 }
 
 function isPluginCommandDef(v: unknown): v is PluginCommandDef {

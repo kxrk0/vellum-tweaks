@@ -3,8 +3,9 @@ productName: Vellum Code
 copyright: Copyright (c) 2026 Vellum
 asar: true
 compression: maximum
-# node-pty ships Electron prebuilds; skip @electron/rebuild (no local VS
-# build toolchain) — the terminal also has a child_process.spawn fallback.
+# Native modules (better-sqlite3, node-pty) are prebuilt against Electron's ABI
+# by the postinstall (scripts/rebuild-native.mjs). npmRebuild stays false so
+# packaging bundles those binaries as-is instead of recompiling mid-build.
 npmRebuild: false
 
 directories:
@@ -27,6 +28,9 @@ extraResources:
 
 asarUnpack:
   - resources/**
+  # node-pty loads native .node bindings plus winpty.dll / winpty-agent.exe at
+  # runtime — they can't be read from inside the asar, so keep the module unpacked.
+  - '**/node_modules/node-pty/**'
 
 # Windows
 win:

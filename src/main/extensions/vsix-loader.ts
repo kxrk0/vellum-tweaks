@@ -48,6 +48,19 @@ function extensionId(manifest: VsixManifest): string {
 }
 
 /**
+ * `name`/`publisher` from a VSIX manifest become the install directory name
+ * (`<publisher>.<name>`), so they must be a single safe path segment. Without
+ * this a malicious .vsix with `name: "../../../../something"` traverses out of
+ * the extensions dir — `_installFromZipSource` does `fs.rm(destDir, {recursive,
+ * force})` then `fs.rename` into it, i.e. arbitrary directory DELETION + write.
+ * Allowing only `[A-Za-z0-9._-]` excludes `/` `\` (so the id can't form a `../`
+ * segment); the explicit `..` guard blocks a literal dot-dot id.
+ */
+export function isSafeNameComponent(s: string): boolean {
+  return /^[A-Za-z0-9._-]+$/.test(s) && !s.includes('..');
+}
+
+/**
  * Decide which contribution kinds a manifest actually contributes.
  * Grammars are recorded but not actively registered (monaco-textmate
  * not present — see REPORT below). Themes and snippets are fully
@@ -72,7 +85,7 @@ function extractKinds(manifest: VsixManifest): VsixContributionKind[] {
  * Validate that a manifest does NOT contain any host-requiring fields.
  * Returns `{ ok: true }` on pass, `{ ok: false, error }` on fail.
  */
-function validateManifest(raw: unknown): { ok: true; manifest: VsixManifest } | { ok: false; error: string } {
+export function validateManifest(raw: unknown): { ok: true; manifest: VsixManifest } | { ok: false; error: string } {
   if (typeof raw !== 'object' || raw === null) {
     return { ok: false, error: 'package.json is not a JSON object.' };
   }
@@ -87,6 +100,14 @@ function validateManifest(raw: unknown): { ok: true; manifest: VsixManifest } | 
   }
   if (typeof m['version'] !== 'string' || !m['version']) {
     return { ok: false, error: 'package.json missing required field: version.' };
+  }
+  // name + publisher form the install directory — reject path-unsafe values
+  // before they can traverse out of the extensions dir (rm/rename target).
+  if (!isSafeNameComponent(m['name'])) {
+    return { ok: false, error: 'package.json name contains unsafe path characters.' };
+  }
+  if (!isSafeNameComponent(m['publisher'])) {
+    return { ok: false, error: 'package.json publisher contains unsafe path characters.' };
   }
 
   // All extensions are accepted. Data-only contributions (themes/grammars/

@@ -1,98 +1,12 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { DiffEditor, Editor } from '@monaco-editor/react';
-import type * as Monaco from 'monaco-editor';
 import { X, FileDiff, Pencil, Check, GitFork, ShieldCheck, Loader2, AlertTriangle, AlertCircle, Info, FileCode, RefreshCw, Layers } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useDiff } from '@/stores/diff';
+import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { usePermissions } from '@/stores/permissions';
-import { useEditor } from '@/stores/editor';
-import type { EditorOpenedFile, VerifyConfig, VerifyResult, VerifyStage, VerifyStatus, ArchRuleViolation, ArchRuleKind } from '@shared/types';
+import { UnifiedDiffView } from './UnifiedDiffView';
+import type { VerifyConfig, VerifyResult, VerifyStage, VerifyStatus, ArchRuleViolation, ArchRuleKind } from '@shared/types';
 import type { DiffRequestPayload, DependencyGraph } from '@shared/types';
-
-/* ------------------------------------------------------------------ */
-/* Vellum-dark Monaco theme — registered once globally                 */
-/* ------------------------------------------------------------------ */
-
-let themeRegistered = false;
-
-function ensureVellumTheme(monaco: typeof Monaco): void {
-  if (themeRegistered) return;
-  themeRegistered = true;
-  monaco.editor.defineTheme('vellum-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
-      { token: '',           foreground: 'e4e4e4' },
-      { token: 'comment',   foreground: '525252', fontStyle: 'italic' },
-      { token: 'keyword',   foreground: 'a3a3a3', fontStyle: 'bold' },
-      { token: 'string',    foreground: 'c4c4c4' },
-      { token: 'number',    foreground: 'a8a8a8' },
-      { token: 'type',      foreground: 'd4d4d4' },
-      { token: 'class',     foreground: 'e4e4e4', fontStyle: 'bold' },
-      { token: 'function',  foreground: 'cccccc' },
-      { token: 'variable',  foreground: 'e4e4e4' },
-      { token: 'operator',  foreground: '737373' },
-      { token: 'delimiter', foreground: '525252' }
-    ],
-    colors: {
-      'editor.background':                     '#0e0e0e',
-      'editor.foreground':                     '#e4e4e4',
-      'editor.lineHighlightBackground':        '#1d1d1d',
-      'editor.lineHighlightBorder':            '#00000000',
-      'editor.selectionBackground':            '#2c2c2c',
-      'editor.inactiveSelectionBackground':    '#1f1f1f',
-      'editorLineNumber.foreground':           '#404040',
-      'editorLineNumber.activeForeground':     '#737373',
-      'editorCursor.foreground':               '#ffffff',
-      'editorWhitespace.foreground':           '#2c2c2c',
-      'editorIndentGuide.background1':         '#1f1f1f',
-      'editorIndentGuide.activeBackground1':   '#2c2c2c',
-      'editorBracketMatch.background':         '#2c2c2c',
-      'editorBracketMatch.border':             '#404040',
-      'editorWidget.background':               '#161616',
-      'editorWidget.border':                   '#2c2c2c',
-      'editorSuggestWidget.background':        '#161616',
-      'editorSuggestWidget.border':            '#2c2c2c',
-      'editorSuggestWidget.selectedBackground':'#1d1d1d',
-      'input.background':                      '#1d1d1d',
-      'input.border':                          '#2c2c2c',
-      'editorWidget.foreground':               '#e4e4e4',
-      'scrollbarSlider.background':            '#2c2c2c80',
-      'scrollbarSlider.hoverBackground':       '#40404080',
-      'scrollbarSlider.activeBackground':      '#404040',
-      'diffEditor.insertedTextBackground':     '#50e3c21a',
-      'diffEditor.removedTextBackground':      '#ee00001a',
-      'diffEditor.insertedLineBackground':     '#50e3c212',
-      'diffEditor.removedLineBackground':      '#ee000012',
-      'diffEditorGutter.insertedLineBackground': '#50e3c20d',
-      'diffEditorGutter.removedLineBackground':  '#ee00000d',
-    }
-  });
-}
-
-/* ------------------------------------------------------------------ */
-/* Language inference                                                   */
-/* ------------------------------------------------------------------ */
-
-function langFromPath(p: string): string {
-  const ext = p.split('.').pop()?.toLowerCase() ?? '';
-  const map: Record<string, string> = {
-    ts: 'typescript', tsx: 'typescript',
-    js: 'javascript', jsx: 'javascript',
-    json: 'json', jsonc: 'json',
-    css: 'css', scss: 'scss', less: 'less',
-    html: 'html', htm: 'html',
-    md: 'markdown', mdx: 'markdown',
-    py: 'python', rb: 'ruby', go: 'go',
-    rs: 'rust', java: 'java', c: 'c', cpp: 'cpp',
-    sh: 'shell', bash: 'shell', zsh: 'shell',
-    yaml: 'yaml', yml: 'yaml', toml: 'toml',
-    xml: 'xml', svg: 'xml',
-    sql: 'sql', graphql: 'graphql',
-    dockerfile: 'dockerfile'
-  };
-  return map[ext] ?? 'plaintext';
-}
 
 /* ------------------------------------------------------------------ */
 /* Path segment renderer — folder parts dim, basename bright           */
@@ -127,38 +41,6 @@ const KIND_CONFIG = {
   overwrite: { label: 'OVERWRITE', cls: 'vlm-diff-kind-chip is-overwrite' },
   patch:     { label: 'PATCH',     cls: 'vlm-diff-kind-chip is-patch'     }
 } satisfies Record<DiffRequestPayload['kind'], { label: string; cls: string }>;
-
-/* ------------------------------------------------------------------ */
-/* Monaco options                                                       */
-/* ------------------------------------------------------------------ */
-
-const DIFF_OPTIONS: Monaco.editor.IDiffEditorConstructionOptions = {
-  readOnly: true,
-  renderSideBySide: true,
-  fontSize: 12,
-  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
-  lineNumbers: 'on',
-  scrollBeyondLastLine: false,
-  minimap: { enabled: false },
-  folding: false,
-  renderLineHighlight: 'none',
-  scrollbar: { verticalScrollbarSize: 5, horizontalScrollbarSize: 5 },
-  padding: { top: 14, bottom: 14 },
-  renderIndicators: true,
-  originalEditable: false,
-};
-
-const EDIT_OPTIONS: Monaco.editor.IStandaloneEditorConstructionOptions = {
-  readOnly: false,
-  fontSize: 12,
-  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
-  lineNumbers: 'on',
-  scrollBeyondLastLine: false,
-  minimap: { enabled: false },
-  folding: true,
-  scrollbar: { verticalScrollbarSize: 5, horizontalScrollbarSize: 5 },
-  padding: { top: 14, bottom: 14 },
-};
 
 /* ------------------------------------------------------------------ */
 /* Change Impact helpers                                                */
@@ -197,7 +79,6 @@ interface ChangeImpactPanelProps {
 
 function ChangeImpactPanel({ changedPath }: ChangeImpactPanelProps) {
   const [graph, setGraph] = useState<DependencyGraph | null>(null);
-  const openTab = useEditor((s) => s.openTab);
 
   useEffect(() => {
     window.api.graph.get().then(setGraph).catch(() => null);
@@ -214,12 +95,6 @@ function ChangeImpactPanel({ changedPath }: ChangeImpactPanelProps) {
   const visible = dependents.slice(0, IMPACT_LIMIT);
   const overflow = dependents.length - visible.length;
 
-  function handleOpenDependent(dep: string): void {
-    window.api.editor.openFile(dep)
-      .then((file: EditorOpenedFile) => { openTab(file); })
-      .catch(() => { /* file might not be readable */ });
-  }
-
   return (
     <div className="vlm-diff-impact-panel flex shrink-0 flex-col border-l border-[var(--border-faint)]" style={{ width: 264 }}>
       <div className="flex shrink-0 items-center gap-1.5 border-b border-[var(--border-faint)] px-3 py-2.5">
@@ -234,16 +109,13 @@ function ChangeImpactPanel({ changedPath }: ChangeImpactPanelProps) {
         {visible.map((dep) => {
           const display = dep.length > 32 ? `…${dep.slice(-32)}` : dep;
           return (
-            <button
+            <div
               key={dep}
-              type="button"
               title={dep}
-              aria-label={`Open affected file: ${dep}`}
-              onClick={() => handleOpenDependent(dep)}
-              className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-1"
+              className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left"
             >
               <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--text-secondary)]">{display}</span>
-            </button>
+            </div>
           );
         })}
         {overflow > 0 && (
@@ -549,6 +421,10 @@ export function DiffPreviewOverlay() {
   const [entering, setEntering] = useState(false);
   const [reloadInProgress, setReloadInProgress] = useState(false);
 
+  // While the approval is up the agent stays busy; tell App's global Escape
+  // handler to stand down so Escape rejects this diff without aborting the run.
+  useRegisterOverlay('diff-approval', active !== null);
+
   // Track whether force-apply was triggered so the tool result carries the override note.
   const forceAppliedRef = useRef(false);
 
@@ -645,12 +521,6 @@ export function DiffPreviewOverlay() {
   }, [active, editMode, editText, clear]);
 
   const anyBlockingIssue = anyFail || anyArchError;
-
-  const handleApply = useCallback(() => {
-    if (!active) return;
-    if (applyBlocked && anyBlockingIssue) return;
-    doApply();
-  }, [active, applyBlocked, anyBlockingIssue, doApply]);
 
   const handleApplyShift = useCallback((e: React.MouseEvent) => {
     if (!active) return;
@@ -755,7 +625,6 @@ export function DiffPreviewOverlay() {
   // existing file content or proposed bytes to diff against.
   if (active.proposed.length === 0 && active.current.length === 0) return null;
 
-  const lang      = langFromPath(active.path);
   const kind      = KIND_CONFIG[active.kind];
   const noChanges = !editMode && active.current === active.proposed && active.current.length > 0;
   const loading   = !editMode && active.proposed.length === 0;
@@ -846,25 +715,17 @@ export function DiffPreviewOverlay() {
             ) : noChanges ? (
               <NoChangesState />
             ) : editMode ? (
-              <Editor
-                height="100%"
-                language={lang}
+              <textarea
+                className="vlm-diff-edit-textarea"
                 value={editText}
-                onChange={(val) => setEditText(val ?? '')}
-                theme="vellum-dark"
-                beforeMount={ensureVellumTheme}
-                options={EDIT_OPTIONS}
+                onChange={(e) => setEditText(e.target.value)}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                aria-label="Edit proposed file content"
               />
             ) : (
-              <DiffEditor
-                height="100%"
-                language={lang}
-                original={active.current}
-                modified={active.proposed}
-                theme="vellum-dark"
-                beforeMount={ensureVellumTheme}
-                options={DIFF_OPTIONS}
-              />
+              <UnifiedDiffView original={active.current} modified={active.proposed} />
             )}
           </div>
 

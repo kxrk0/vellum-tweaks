@@ -1,6 +1,7 @@
 import type { GitService } from './service';
 import type { WorkspaceService } from '../workspace/service';
 import type { Provider } from '../providers/types';
+import { streamWithRetry } from '../providers/retry';
 
 export interface CommitMessageDeps {
   gitService: GitService;
@@ -51,7 +52,7 @@ export async function generateCommitMessage(deps: CommitMessageDeps): Promise<st
 
   const diff = capDiff(rawDiff);
 
-  const stream = fast.provider.stream(
+  const stream = streamWithRetry(() => fast.provider.stream(
     {
       model: fast.model,
       system: SYSTEM_PROMPT,
@@ -65,7 +66,7 @@ export async function generateCommitMessage(deps: CommitMessageDeps): Promise<st
       toolChoice: { type: 'none' }
     },
     fast.apiKey
-  );
+  ));
 
   const parts: string[] = [];
   for await (const chunk of stream) {

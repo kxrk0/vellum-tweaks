@@ -14,36 +14,24 @@ import { cn } from '@/lib/cn';
 import { host } from '@/lib/host';
 import { useChat } from '@/stores/chat';
 import { useWorkspaceSettings } from '@/stores/workspaceSettings';
-import { useEditorSettings } from '@/stores/editor-settings';
 import { PROVIDERS, type ProviderEntry } from '@/lib/providers';
-import { MODES } from '@/lib/types';
-import type { ProviderId, ModeId } from '@/lib/types';
+import type { ProviderId } from '@/lib/types';
 import { BrandMark } from './BrandMark';
 import { MemoryTab } from './settings/MemoryTab';
 import { RulesTab } from './settings/RulesTab';
 import { HooksTab } from './settings/HooksTab';
-import { SnippetsTab } from './settings/SnippetsTab';
-import { TerminalTab } from './settings/TerminalTab';
-import { IndexTab } from './settings/IndexTab';
 import { WebTab } from './settings/WebTab';
 import { MCPTab } from './settings/MCPTab';
-import { DNATab } from './settings/DNATab';
 import { SkillsTab } from './settings/SkillsTab';
-import { TabTab } from './settings/TabTab';
-import { AuditTab } from './settings/AuditTab';
-import { ArchitectureTab } from './settings/ArchitectureTab';
 import { RecipesTab } from './settings/RecipesTab';
 import { SettingsLayout, type SettingsGroup } from './settings/SettingsLayout';
 import { GeneralSection } from './settings/GeneralSection';
 import { AppearanceSection } from './settings/AppearanceSection';
 import { AccountSection } from './settings/AccountSection';
-import { CrashLogSection } from './settings/CrashLogSection';
 import { PermissionRulesSection } from './settings/PermissionRulesSection';
 import { PrivacySection } from './settings/PrivacySection';
-import { LLMAuditSection } from './settings/LLMAuditSection';
 import { MarketplaceBrowser } from './marketplace/MarketplaceBrowser';
 import { PluginManagerSection } from './settings/PluginManagerSection';
-import { OrgPolicySection } from './settings/OrgPolicySection';
 import { SpendLimitsSection } from './settings/SpendLimitsSection';
 import { AgentsTab } from './settings/AgentsTab';
 import { confirm as confirmDialog } from './ConfirmDialog';
@@ -60,25 +48,14 @@ export type SettingsTab =
   | 'agents'
   | 'skills'
   | 'recipes'
-  | 'editor'
-  | 'tab'
-  | 'snippets'
   | 'mcp'
   | 'web'
   | 'hooks'
-  | 'terminal'
-  | 'architecture'
-  | 'audit'
-  | 'dna'
-  | 'index'
-  | 'crashes'
   | 'permission-rules'
   | 'privacy'
-  | 'llm-audit'
   | 'marketplace'
   | 'plugins'
   | 'extensions'
-  | 'org-policy'
   | 'spend-limits';
 
 const GROUPS: SettingsGroup[] = [
@@ -89,6 +66,7 @@ const GROUPS: SettingsGroup[] = [
       { id: 'general',      label: 'General' },
       { id: 'appearance',   label: 'Appearance' },
       { id: 'privacy',      label: 'Privacy' },
+      { id: 'permission-rules', label: 'Permissions' },
       { id: 'spend-limits', label: 'Spend Limits' },
     ]
   },
@@ -105,34 +83,12 @@ const GROUPS: SettingsGroup[] = [
     ]
   },
   {
-    heading: 'EDITOR',
-    sections: [
-      { id: 'editor',   label: 'Editor' },
-      { id: 'tab',      label: 'Tab AC' },
-      { id: 'snippets', label: 'Snippets' },
-    ]
-  },
-  {
     heading: 'INTEGRATIONS',
     sections: [
       { id: 'plugins',     label: 'Plugins' },
       { id: 'mcp',         label: 'MCP' },
       { id: 'web',         label: 'Web' },
       { id: 'hooks',       label: 'Hooks' },
-      { id: 'terminal',    label: 'Terminal' },
-    ]
-  },
-  {
-    heading: 'QUALITY',
-    sections: [
-      { id: 'architecture',    label: 'Architecture' },
-      { id: 'audit',           label: 'Audit' },
-      { id: 'llm-audit',       label: 'LLM Audit' },
-      { id: 'crashes',         label: 'Crash Log' },
-      { id: 'dna',             label: 'DNA' },
-      { id: 'index',           label: 'Index' },
-      { id: 'permission-rules', label: 'Permission Rules' },
-      { id: 'org-policy',      label: 'Org Policy' },
     ]
   }
 ];
@@ -149,7 +105,7 @@ interface SettingsContentProps {
  * Renders as a flex column that fills its parent (100%/100%).
  * Used both inside the editor virtual tab and inside the modal wrapper below.
  */
-export function SettingsContent({ onClose, initialTab }: SettingsContentProps) {
+export function SettingsContent({ initialTab }: SettingsContentProps) {
   const [activeId, setActiveId] = useState<SettingsTab>(() => {
     const hash = window.location.hash.replace('#', '') as SettingsTab;
     const allIds = GROUPS.flatMap((g) => g.sections.map((s) => s.id)) as SettingsTab[];
@@ -169,24 +125,6 @@ export function SettingsContent({ onClose, initialTab }: SettingsContentProps) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg-base">
-      {/* Compact settings header */}
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-border-faint px-3">
-        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-text-tertiary">
-          Vellum Settings
-        </span>
-        <div className="flex-1" />
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-6 items-center rounded px-2 text-[11px] text-text-tertiary transition-colors hover:bg-bg-elevated hover:text-text-primary"
-            aria-label="Close settings tab"
-          >
-            Done
-          </button>
-        )}
-      </header>
-
       <SettingsLayout
         groups={GROUPS}
         activeId={activeId}
@@ -202,30 +140,19 @@ export function SettingsContent({ onClose, initialTab }: SettingsContentProps) {
         {activeId === 'memory'     && <MemoryTab />}
         {activeId === 'rules'      && <RulesTab />}
         {activeId === 'hooks'      && <HooksTab />}
-        {activeId === 'editor'     && <EditorTab />}
-        {activeId === 'snippets'   && <SnippetsTab />}
-        {activeId === 'terminal'   && <TerminalTab />}
-        {activeId === 'index'      && <IndexTab />}
         {activeId === 'web'        && <WebTab />}
         {activeId === 'mcp'        && <MCPTab />}
-        {activeId === 'dna'        && <DNATab />}
         {activeId === 'skills'     && <SkillsTab />}
         {activeId === 'agents'     && <AgentsTab />}
-        {activeId === 'tab'        && <TabTab />}
-        {activeId === 'audit'        && <AuditTab />}
-        {activeId === 'crashes'      && <CrashLogSection />}
-        {activeId === 'architecture'    && <ArchitectureTab />}
         {activeId === 'recipes'         && <RecipesTab />}
         {activeId === 'permission-rules' && <PermissionRulesSection />}
         {activeId === 'privacy'          && <PrivacySection />}
-        {activeId === 'llm-audit'        && <LLMAuditSection />}
         {(activeId === 'plugins' || activeId === 'marketplace' || activeId === 'extensions') && (
           <div className="flex flex-col gap-6">
             <PluginManagerSection />
             <MarketplaceBrowser />
           </div>
         )}
-        {activeId === 'org-policy'       && <OrgPolicySection />}
         {activeId === 'spend-limits'     && <SpendLimitsSection />}
       </SettingsLayout>
     </div>
@@ -304,10 +231,10 @@ export function Settings({ onClose, initialTab }: Props) {
       {/* Centered card */}
       <div
         ref={rootRef}
-        className="vlm-settings-modal relative flex w-full max-w-[1080px] h-[82vh] max-h-[840px] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border-default bg-bg-base"
+        className="vlm-settings-modal relative flex w-full max-w-[1120px] h-[82vh] max-h-[840px] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border-default bg-bg-base"
       >
         {/* Header with close button */}
-        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border-faint px-3">
+        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border-faint px-5">
           <BrandMark size={22} />
           <div className="font-display text-[13px] font-semibold tracking-[-0.01em] text-text-primary">
             Settings
@@ -342,7 +269,7 @@ function ProvidersTab() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="w-full max-w-[640px]">
+      <div className="mx-auto w-full max-w-[800px]">
         {wsDefaultModel && (
           <div className="mb-4 flex items-center gap-2 rounded-md border border-border-faint bg-bg-surface px-3 py-2">
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-tertiary">
@@ -418,16 +345,31 @@ function ProviderRow({
 }) {
   const [draft, setDraft] = useState('');
   const [revealed, setRevealed] = useState(false);
-  const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved' | 'invalid'>('idle');
   // Workspace-scoped key toggle state
   const [wsScope, setWsScope] = useState(false);
   const [wsDraft, setWsDraft] = useState('');
   const [wsRevealed, setWsRevealed] = useState(false);
   const [wsSavingState, setWsSavingState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [wsHasKey, setWsHasKey] = useState(false);
+  // Anthropic 1M-context opt-in (global app setting). Only surfaced for the
+  // Anthropic row once a key is configured.
+  const [oneM, setOneM] = useState(false);
   const wsSettings = useWorkspaceSettings((s) => s.settings);
   const setModel = useChat((s) => s.setModel);
   const clearProviderModels = useChat((s) => s.clearProviderModels);
+
+  // Load the persisted 1M flag for the Anthropic row.
+  useEffect(() => {
+    if (entry.id !== 'anthropic') return;
+    void window.api?.appSettings?.get().then((s) => setOneM(s.anthropic1MContext === true));
+  }, [entry.id]);
+
+  const toggleOneM = (): void => {
+    const next = !oneM;
+    setOneM(next);
+    void window.api?.appSettings?.set({ anthropic1MContext: next });
+  };
 
   // Check if this provider has a workspace-scoped key on mount / workspace change.
   useEffect(() => {
@@ -448,16 +390,30 @@ function ProviderRow({
     }
   }, [configured, savingState]);
 
-  const onSave = (): void => {
-    if (!draft.trim()) return;
+  const onSave = async (): Promise<void> => {
+    const key = draft.trim();
+    if (!key) return;
     setSavingState('saving');
+    // Probe the key before committing — a bad key would otherwise flip the row
+    // straight to "Connected" and only surface as a 401 on the first message.
+    let valid = true;
+    try {
+      const r = await window.api?.models?.validateKey(entry.id, key);
+      if (r && r.valid === false) valid = false;
+    } catch {
+      // Probe itself failed (offline, etc.) — don't block a possibly-good key.
+    }
+    if (!valid) {
+      setSavingState('invalid');
+      return;
+    }
     // Local store update so ModelPicker / agent context flips immediately.
     setModel(entry.id, entry.defaultModel);
     // Invalidate any previously-cached model list for this provider —
     // the new key may grant access to a different catalogue, and we
     // don't want the picker to keep showing stale models.
     clearProviderModels(entry.id);
-    host.send({ type: 'set-api-key', provider: entry.id, key: draft.trim() });
+    host.send({ type: 'set-api-key', provider: entry.id, key });
     host.send({
       type: 'change-model',
       provider: entry.id,
@@ -596,7 +552,7 @@ function ProviderRow({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') onSave();
+              if (e.key === 'Enter') void onSave();
             }}
             placeholder={
               configured ? 'Replace existing key…' : `Paste ${entry.label} key`
@@ -617,7 +573,7 @@ function ProviderRow({
 
         <button
           type="button"
-          onClick={onSave}
+          onClick={() => void onSave()}
           disabled={!draft.trim() || savingState === 'saving'}
           className="vlm-cta h-8 px-3 text-[12px]"
         >
@@ -627,7 +583,9 @@ function ProviderRow({
               Saved
             </>
           ) : savingState === 'saving' ? (
-            'Saving…'
+            'Checking…'
+          ) : savingState === 'invalid' ? (
+            'Invalid key'
           ) : (
             'Save'
           )}
@@ -658,6 +616,42 @@ function ProviderRow({
           >
             <Trash2 className="h-3 w-3" />
             Remove key
+          </button>
+        </div>
+      )}
+
+      {/* Anthropic 1M context opt-in — only for the Anthropic row with a key */}
+      {entry.id === 'anthropic' && configured && (
+        <div className="mt-3 flex items-start justify-between gap-3 border-t border-border-faint pt-3">
+          <div className="min-w-0">
+            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-tertiary">
+              1M context window
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-text-tertiary">
+              Use Claude 4 Sonnet/Opus with a 1M-token window. Requires an
+              eligible usage tier — if your account lacks 1M access, leave this
+              off or requests will overflow the 200k limit.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={oneM}
+            aria-label="Toggle 1M context window"
+            onClick={toggleOneM}
+            className={cn(
+              'relative mt-0.5 h-[18px] w-8 shrink-0 rounded-full border transition-colors',
+              oneM
+                ? 'border-text-primary/40 bg-text-primary/20'
+                : 'border-border bg-bg-elevated'
+            )}
+          >
+            <span
+              className={cn(
+                'absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full transition-all',
+                oneM ? 'left-[15px] bg-text-primary' : 'left-[2px] bg-text-muted'
+              )}
+            />
           </button>
         </div>
       )}
@@ -745,78 +739,6 @@ function ProviderRow({
 
 /* ── Editor tab ───────────────────────────────────────────────────── */
 
-function ToggleRow({
-  label,
-  description,
-  checked,
-  onChange
-}: {
-  label: string;
-  description?: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <div className="vlm-settings-row">
-      <div className="min-w-0 flex-1 pr-6">
-        <div className="vlm-settings-row-label">{label}</div>
-        {description && (
-          <div className="vlm-settings-row-desc">{description}</div>
-        )}
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onChange(!checked)}
-        className="vlm-toggle"
-        data-checked={checked ? 'true' : 'false'}
-      >
-        <span className="vlm-toggle-thumb" data-checked={checked ? 'true' : 'false'} />
-      </button>
-    </div>
-  );
-}
-
-function NumberRow({
-  label,
-  description,
-  value,
-  min,
-  max,
-  onChange
-}: {
-  label: string;
-  description?: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 py-2.5">
-      <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-medium text-text-primary">{label}</div>
-        {description && (
-          <div className="mt-0.5 text-[11.5px] text-text-tertiary">{description}</div>
-        )}
-      </div>
-      <input
-        type="number"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(e) => {
-          const n = parseInt(e.target.value, 10);
-          if (!isNaN(n)) onChange(n);
-        }}
-        className="h-7 w-16 rounded-md border border-border bg-bg-elevated px-2 text-center text-[12.5px] text-text-primary outline-none focus:border-border-strong"
-      />
-    </div>
-  );
-}
-
 /* ── Workspace tab ────────────────────────────────────────────────── */
 
 function WorkspaceTab() {
@@ -829,9 +751,6 @@ function WorkspaceTab() {
     wsSettings.defaultProvider ?? ''
   );
   const [draftModel, setDraftModel] = useState(wsSettings.defaultModel ?? '');
-  const [draftMode, setDraftMode] = useState<ModeId | ''>(
-    wsSettings.defaultMode ?? ''
-  );
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -839,15 +758,13 @@ function WorkspaceTab() {
   useEffect(() => {
     setDraftProvider(wsSettings.defaultProvider ?? '');
     setDraftModel(wsSettings.defaultModel ?? '');
-    setDraftMode(wsSettings.defaultMode ?? '');
     setDirty(false);
-  }, [wsSettings.defaultProvider, wsSettings.defaultModel, wsSettings.defaultMode]);
+  }, [wsSettings.defaultProvider, wsSettings.defaultModel]);
 
   const onSave = async (): Promise<void> => {
     await saveSettings({
       defaultProvider: draftProvider !== '' ? draftProvider : undefined,
       defaultModel: draftModel !== '' ? draftModel : undefined,
-      defaultMode: draftMode !== '' ? draftMode : undefined,
     });
     setDirty(false);
     setSaved(true);
@@ -862,7 +779,6 @@ function WorkspaceTab() {
     });
     setDraftProvider('');
     setDraftModel('');
-    setDraftMode('');
     setDirty(false);
   };
 
@@ -880,7 +796,7 @@ function WorkspaceTab() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="w-full max-w-[560px]">
+      <div className="mx-auto w-full max-w-[800px]">
         <SectionHeading>Workspace Defaults</SectionHeading>
         <p className="mb-5 text-[12px] leading-relaxed text-text-tertiary">
           Override the global provider, model, and mode for{' '}
@@ -930,25 +846,6 @@ function WorkspaceTab() {
             />
           </div>
 
-          {/* Default mode */}
-          <div className="vlm-settings-row">
-            <div className="min-w-0 flex-1 pr-6">
-              <div className="vlm-settings-row-label">Default mode</div>
-              <div className="vlm-settings-row-desc">
-                Agent mode applied when this workspace opens.
-              </div>
-            </div>
-            <select
-              value={draftMode}
-              onChange={(e) => { setDraftMode(e.target.value as ModeId | ''); mark(); }}
-              className="h-8 rounded-md border border-border bg-bg-elevated px-2 text-[12.5px] text-text-primary outline-none focus:border-border-strong"
-            >
-              <option value="">Use global</option>
-              {MODES.map((m) => (
-                <option key={m.id} value={m.id}>{m.label}</option>
-              ))}
-            </select>
-          </div>
         </div>
 
         {/* Action row */}
@@ -977,119 +874,3 @@ function WorkspaceTab() {
   );
 }
 
-function EditorTab() {
-  const {
-    stickyScroll,             setStickyScroll,
-    inlineBlame,              setInlineBlame,
-    minimap,                  setMinimap,
-    wordWrap,                 setWordWrap,
-    bracketPairColorization,  setBracketPairColorization,
-    fontSize,                 setFontSize,
-    tabSize,                  setTabSize,
-    showCoverageHeatmap,      setShowCoverageHeatmap
-  } = useEditorSettings();
-
-  return (
-    <div className="w-full max-w-[640px]">
-      <SectionHeading>Display</SectionHeading>
-      <div className="vlm-settings-card">
-        <ToggleRow
-          label="Sticky Scroll"
-          description="Pin scope headers (functions, classes) at the top of the viewport while scrolling."
-          checked={stickyScroll}
-          onChange={setStickyScroll}
-        />
-        <ToggleRow
-          label="Minimap"
-          description="Show a code overview minimap on the right edge of the editor. Toggle quickly with the map chip (bottom-right) or Ctrl+K M."
-          checked={minimap}
-          onChange={setMinimap}
-        />
-        <ToggleRow
-          label="Word Wrap"
-          description="Wrap long lines at the viewport edge instead of scrolling horizontally. Toggle with Ctrl+K Z or the wrap chip (bottom-right)."
-          checked={wordWrap}
-          onChange={setWordWrap}
-        />
-        <ToggleRow
-          label="Bracket Pair Colorization"
-          description="Colour-match nested brackets, braces, and parentheses at up to 5 nesting levels."
-          checked={bracketPairColorization}
-          onChange={setBracketPairColorization}
-        />
-      </div>
-
-      <div className="mt-6">
-        <SectionHeading>Git</SectionHeading>
-        <div className="vlm-settings-card">
-          <ToggleRow
-            label="Inline Blame"
-            description="Show the last commit author and summary on the active cursor line. Toggle with Ctrl+K B."
-            checked={inlineBlame}
-            onChange={setInlineBlame}
-          />
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <SectionHeading>Coverage</SectionHeading>
-        <div className="vlm-settings-card">
-          <ToggleRow
-            label="Coverage Heatmap"
-            description="Colour-code each line with a gutter strip — green (covered), red (uncovered), yellow (partial). Requires a coverage report under coverage/ (run jest --coverage or equivalent)."
-            checked={showCoverageHeatmap}
-            onChange={setShowCoverageHeatmap}
-          />
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <SectionHeading>Keyboard</SectionHeading>
-        <div className="vlm-settings-card">
-          <div className="vlm-editor-kb-grid">
-            <span className="vlm-editor-kb-label">Find in file</span>
-            <kbd className="vlm-editor-kbd">Ctrl+F</kbd>
-            <span className="vlm-editor-kb-label">Find &amp; Replace</span>
-            <kbd className="vlm-editor-kbd">Ctrl+H</kbd>
-            <span className="vlm-editor-kb-label">Toggle minimap</span>
-            <kbd className="vlm-editor-kbd">Ctrl+K M</kbd>
-            <span className="vlm-editor-kb-label">Toggle word wrap</span>
-            <kbd className="vlm-editor-kbd">Ctrl+K Z</kbd>
-            <span className="vlm-editor-kb-label">Toggle inline blame</span>
-            <kbd className="vlm-editor-kbd">Ctrl+K B</kbd>
-            <span className="vlm-editor-kb-label">Multi-cursor — column down</span>
-            <kbd className="vlm-editor-kbd">Ctrl+Alt+↓</kbd>
-            <span className="vlm-editor-kb-label">Multi-cursor — column up</span>
-            <kbd className="vlm-editor-kbd">Ctrl+Alt+↑</kbd>
-            <span className="vlm-editor-kb-label">Multi-cursor — click</span>
-            <kbd className="vlm-editor-kbd">Alt+Click</kbd>
-            <span className="vlm-editor-kb-label">Inline AI edit</span>
-            <kbd className="vlm-editor-kbd">Ctrl+K</kbd>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <SectionHeading>Typography &amp; Formatting</SectionHeading>
-        <div className="vlm-settings-card">
-          <NumberRow
-            label="Font Size"
-            description="Editor font size in pixels (10–20)."
-            value={fontSize}
-            min={10}
-            max={20}
-            onChange={setFontSize}
-          />
-          <NumberRow
-            label="Tab Size"
-            description="Number of spaces per indentation level (1–8)."
-            value={tabSize}
-            min={1}
-            max={8}
-            onChange={setTabSize}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}

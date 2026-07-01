@@ -113,7 +113,10 @@ export const listRecentChatsTool: Tool = {
       return { content: 'list_recent_chats: chat persistence is unavailable.', isError: true };
     }
 
-    const limit = Math.min(Number(input['limit'] ?? 20) || 20, 100);
+    // Clamp to [1, 100]: a bare `Number(x) || 20` lets a negative through
+    // (it's truthy), and `.slice(0, -n)` then silently drops the n oldest chats
+    // instead of returning a sane page.
+    const limit = Math.min(Math.max(1, Math.floor(Number(input['limit'] ?? 20) || 20)), 100);
     const includeArchived = input['include_archived'] === true;
 
     // Resolve workspace id from the active session, fall back to all chats.

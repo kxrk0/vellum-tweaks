@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { runTscTool, runEslintTool } from './run-tools';
+import { runTscTool, runEslintTool, extractEslintJson } from './run-tools';
 import type { ToolContext } from './types';
 
 function makeCtx(output: string, opts: { timedOut?: boolean } = {}): ToolContext {
@@ -112,5 +112,40 @@ describe('runEslintTool', () => {
     const result = await runEslintTool.execute({}, ctx);
     expect(result.isError).toBeFalsy();
     expect(result.content).toBe('No lint findings.');
+  });
+
+  it('parses ESLint JSON even behind a node deprecation prefix (the [DEP] regression)', async () => {
+    const eslintJson = JSON.stringify([
+      { filePath: '/repo/a.ts', messages: [{ line: 1, column: 1, severity: 2, message: 'x', ruleId: 'no-x' }] }
+    ]);
+    const ctx = makeCtx(`(node:9) [DEP0040] DeprecationWarning: punycode\n${eslintJson}\n`);
+    const result = await runEslintTool.execute({}, ctx);
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toContain('/repo/a.ts:1:1');
+    expect(result.content).toContain('no-x');
+  });
+});
+
+const lintArr = JSON.stringify([
+  { filePath: '/x/a.ts', messages: [{ line: 1, column: 1, severity: 2, message: 'oops', ruleId: 'no-x' }] }
+]);
+
+describe('extractEslintJson', () => {
+  it('parses a plain JSON array', () => {
+    expect(extractEslintJson(`${lintArr}\n`)?.[0]?.filePath).toBe('/x/a.ts');
+  });
+
+  it('skips a prefix bracket that is not the JSON', () => {
+    expect(extractEslintJson(`(node:1) [DEP0040] warn\n${lintArr}\n`)?.[0]?.messages[0]?.ruleId).toBe('no-x');
+  });
+
+  it('handles a bare empty array after a prefix bracket', () => {
+    expect(extractEslintJson('[DEP0040] warn\n[]\n')).toEqual([]);
+  });
+
+  it('returns null when there is no JSON array', () => {
+    expect(extractEslintJson('eslint: command not found')).toBeNull();
+    expect(extractEslintJson('')).toBeNull();
+    expect(extractEslintJson('[DEP0040] only a non-json bracket')).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { BrowserWindow } from 'electron';
 import { Agent } from './agent';
 import type { AgentDeps } from './agent';
+import type { Message } from '../providers/types';
 import { MODES, type ModeConfig, type ModeId } from './modes';
 import { toolsForMode } from '../tools/registry';
 import { loadAgentDefs, resolveAgent } from './agent-defs';
@@ -26,6 +27,30 @@ export interface SubagentSession {
   startedAt: number;
   endedAt?: number;
   agent?: Agent;
+}
+
+/**
+ * Last assistant text in a history, scanning back. Fallback for a subagent that
+ * answered in prose and ended on `end_turn` WITHOUT calling attempt_completion —
+ * otherwise its real answer is lost and the parent gets "no explicit result".
+ */
+export function lastAssistantText(history: readonly Message[]): string | undefined {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i];
+    if (!m || m.role !== 'assistant') continue;
+    if (typeof m.content === 'string') {
+      const t = m.content.trim();
+      if (t) return t;
+      continue;
+    }
+    const text = m.content
+      .filter((b) => b.type === 'text')
+      .map((b) => (b as { text?: string }).text ?? '')
+      .join('')
+      .trim();
+    if (text) return text;
+  }
+  return undefined;
 }
 
 /**
@@ -174,11 +199,15 @@ export class SubagentManager {
         return `Subagent "${def.name}" was aborted.`;
       }
 
+      // Prefer the explicit attempt_completion result; fall back to the final
+      // assistant prose so a subagent that just answered (no attempt_completion)
+      // doesn't silently lose its work.
+      const result = completionResult ?? lastAssistantText(agent.getHistory());
       session.status = 'completed';
-      session.result = completionResult;
+      session.result = result;
       session.endedAt = Date.now();
       this.broadcast();
-      return completionResult ?? `Subagent "${def.name}" finished with no explicit result.`;
+      return result ?? `Subagent "${def.name}" finished with no explicit result.`;
     } catch (err) {
       session.status = 'error';
       session.error = err instanceof Error ? err.message : String(err);

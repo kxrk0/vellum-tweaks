@@ -6,7 +6,6 @@ import type {
   ModelMetadata,
   Message,
   ContentBlock,
-  ToolDefinition,
   ToolChoice
 } from './types';
 
@@ -20,6 +19,27 @@ import type {
  * minimum we always cache the system prompt + tools combo since that's
  * static across the entire session.
  */
+
+// NOTE on context window: held at 200k for all models on purpose. Claude's 1M
+// window is gated behind the `anthropic-beta: context-1m-2025-08-07` header AND
+// usage-tier eligibility. Claiming 1M here without both would make the compactor
+// fire ~5x too late and let the prompt overflow the real 200k cap (a hard
+// provider error). Surfacing 1M safely needs a per-workspace opt-in that sends
+// the beta header — tracked as a follow-up; do NOT bump these to 1M unbacked.
+/** Beta header that unlocks the 1M-token context window. */
+export const CONTEXT_1M_BETA = 'context-1m-2025-08-07';
+
+/** The 1M context window when opted in (vs. the default 200k). */
+export const CONTEXT_1M_WINDOW = 1_000_000;
+
+/**
+ * Whether a model can use the 1M context beta. Available on the larger Claude 4
+ * models (Sonnet / Opus 4.x); Haiku and pre-4 models cap at 200k. Sending the
+ * beta header for an unsupported model is a hard 400, so this gate is strict.
+ */
+export function supports1MContext(modelId: string): boolean {
+  return /claude-(sonnet|opus)-4/i.test(modelId);
+}
 
 const MODELS: ModelMetadata[] = [
   {
@@ -37,6 +57,18 @@ const MODELS: ModelMetadata[] = [
   {
     id: 'claude-opus-4-7',
     displayName: 'Claude Opus 4.7',
+    contextWindow: 200_000,
+    inputCostPerMTok: 15.0,
+    outputCostPerMTok: 75.0,
+    cacheHitDiscount: 0.1,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    supportsExtendedThinking: true
+  },
+  {
+    id: 'claude-opus-4-8',
+    displayName: 'Claude Opus 4.8',
     contextWindow: 200_000,
     inputCostPerMTok: 15.0,
     outputCostPerMTok: 75.0,
@@ -100,6 +132,15 @@ export class AnthropicProvider implements Provider {
     const thinkingBudget = 4000;
     const maxTokens = Math.max(req.maxTokens ?? 8192, thinkingBudget + 2048);
 
+    // 1M context is gated behind a beta header AND usage-tier eligibility, and
+    // only on the larger Claude 4 models (not Haiku). Only attach the header
+    // when the caller opted in and the model can use it — sending it for an
+    // unsupported model is a hard 400.
+    const betaHeaders =
+      req.beta1M && supports1MContext(req.model)
+        ? { 'anthropic-beta': CONTEXT_1M_BETA }
+        : undefined;
+
     const stream = client.messages.stream(
       {
         model: req.model,
@@ -122,7 +163,7 @@ export class AnthropicProvider implements Provider {
           : {}),
         messages
       },
-      { signal: req.signal }
+      { signal: req.signal, ...(betaHeaders ? { headers: betaHeaders } : {}) }
     );
 
     // Track partial tool inputs so we can emit a final input on stop.
@@ -245,6 +286,52 @@ export class AnthropicProvider implements Provider {
           // Ignore other event types (ping, etc.).
           break;
       }
+    }
+  }
+
+  async validateKey(apiKey: string): Promise<{ valid: boolean; error?: string }> {
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/models', {
+        headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      });
+      if (res.ok) return { valid: true };
+      if (res.status === 401 || res.status === 403) return { valid: false, error: 'Invalid API key' };
+      return { valid: false, error: `Anthropic returned HTTP ${res.status}` };
+    } catch (e) {
+      return { valid: false, error: e instanceof Error ? e.message : 'Network error' };
+    }
+  }
+
+  async fetchAvailableModels(apiKey: string): Promise<ModelMetadata[]> {
+    try {
+      const client = new Anthropic({ apiKey });
+      const res = await client.models.list({ limit: 100 });
+      const known = new Map(MODELS.map((m) => [m.id, m]));
+      const live: ModelMetadata[] = [];
+      for (const m of res.data) {
+        const meta = known.get(m.id);
+        if (meta) {
+          live.push(meta);
+        } else {
+          // A release we haven't hand-tuned yet — surface it so the picker
+          // shows new models, with conservative defaults (cost unknown → 0).
+          live.push({
+            id: m.id,
+            displayName: m.display_name ?? m.id,
+            contextWindow: 200_000,
+            inputCostPerMTok: 0,
+            outputCostPerMTok: 0,
+            cacheHitDiscount: 0.1,
+            supportsFunctionCalling: true,
+            supportsParallelToolUse: true,
+            supportsStreaming: true,
+            supportsExtendedThinking: /opus|sonnet/i.test(m.id),
+          });
+        }
+      }
+      return live.length > 0 ? live : MODELS;
+    } catch {
+      return MODELS;
     }
   }
 }

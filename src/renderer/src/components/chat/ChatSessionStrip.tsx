@@ -221,7 +221,6 @@ function SessionDropdown({
   const updateSession = useChatSessions((s) => s.updateSession);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
   const addSession = useChatSessions((s) => s.addSession);
-  const workspaceRoot = useChat((s) => s.workspaceRoot);
   const resetChat = useChat((s) => s.resetChat);
   const loadTurns = useChat((s) => s.loadTurns);
 
@@ -248,14 +247,16 @@ function SessionDropdown({
   );
 
   const handleNew = useCallback(async () => {
-    if (!window.api?.chatSessions || !workspaceRoot) return;
-    const sess = await window.api.chatSessions.create(workspaceRoot);
+    if (!window.api?.chatSessions) return;
+    // Main derives the workspace id from the bound root (project or
+    // project-less), so this works with no project bound too.
+    const sess = await window.api.chatSessions.create();
     if (!sess) return;
     addSession(sess);
     // Brand-new session: empty turns + the openSession draft swap.
     await openSession(sess.id, loadTurns, setActiveChatId);
     onOpenChange(false);
-  }, [workspaceRoot, addSession, setActiveChatId, loadTurns, onOpenChange]);
+  }, [addSession, setActiveChatId, loadTurns, onOpenChange]);
 
   const handleDelete = useCallback(
     async (id: string) => {
@@ -407,14 +408,16 @@ export function ChatSessionStrip() {
   const activeSession = sessions.find((s) => s.id === activeChatId);
 
   const handleNew = useCallback(async () => {
-    if (!window.api?.chatSessions || !workspaceRoot) return;
-    const sess = await window.api.chatSessions.create(workspaceRoot);
+    if (!window.api?.chatSessions) return;
+    // Main derives the workspace id from the bound root (project or
+    // project-less), so this works with no project bound too.
+    const sess = await window.api.chatSessions.create();
     if (!sess) return;
     addSession(sess);
     // Use openSession so the chat surface clears down to the new
     // session's (empty) turns + handles the per-session draft swap.
     await openSession(sess.id, loadTurns, setActiveChatId);
-  }, [workspaceRoot, addSession, setActiveChatId, loadTurns]);
+  }, [addSession, setActiveChatId, loadTurns]);
 
   return (
     <div className="vlm-session-strip">

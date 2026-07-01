@@ -30,6 +30,7 @@ import { app, BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { logger } from '../core/logger';
 import { resetAgentShellCache } from '../terminal/manager';
+import { pumpToFile, type ReaderLike, type WritableLike } from './pump-to-file';
 import type { PortableGitStatus } from '@shared/types';
 
 /**
@@ -187,23 +188,17 @@ async function doInstall(): Promise<string | null> {
     emit();
 
     const out = createWriteStream(downloadPath);
-    const reader = res.body.getReader();
-    let received = 0;
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      out.write(value);
-      received += value.byteLength;
-      // Throttle status emissions to ~10 Hz to keep IPC chatter sane.
-      if (received - status.downloadedBytes > 64 * 1024) {
-        status = { ...status, downloadedBytes: received };
-        emit();
+    const received = await pumpToFile(
+      res.body.getReader() as unknown as ReaderLike,
+      out as unknown as WritableLike,
+      (r) => {
+        // Throttle status emissions to ~10 Hz to keep IPC chatter sane.
+        if (r - status.downloadedBytes > 64 * 1024) {
+          status = { ...status, downloadedBytes: r };
+          emit();
+        }
       }
-    }
-    await new Promise<void>((resolve, reject) => {
-      out.end((err?: Error | null) => (err ? reject(err) : resolve()));
-    });
+    );
     status = { ...status, downloadedBytes: received, totalBytes: received || total };
     emit();
 

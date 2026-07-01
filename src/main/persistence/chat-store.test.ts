@@ -241,6 +241,55 @@ describeIfSqlite('ChatPersistence', () => {
       expect(ids).toContain(src.id);
       expect(ids).toContain(forked.id);
     });
+
+    it('pulls in the trailing tool_result when the cut lands on an assistant tool_use', () => {
+      // q1 → assistant(tool_use) → user(tool_result) → q2. Cutting AT the
+      // assistant tool_use must not orphan it — the matching tool_result has to
+      // come along or the forked branch is unsendable (provider 400).
+      const src = store.createChat('ws-1', 'orig');
+      store.appendMessage(src.id, 'user', [{ type: 'text', text: 'q1' }]);
+      store.appendMessage(src.id, 'assistant', [
+        { type: 'tool_use', id: 't1', name: 'read_file', input: { path: 'a.ts' } },
+      ]);
+      store.appendMessage(src.id, 'user', [
+        { type: 'tool_result', tool_use_id: 't1', content: 'file body' },
+      ]);
+      store.appendMessage(src.id, 'user', [{ type: 'text', text: 'q2' }]);
+
+      const rows = db
+        .prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id')
+        .all(src.id) as Array<{ id: number }>;
+      const toolUseId = rows[1]!.id;
+
+      const forked = store.forkChat(src.id, toolUseId, 'branch');
+      const forkHistory = store.loadHistory(forked.id);
+
+      // [q1, assistant(tool_use), user(tool_result)] — the tool_result was
+      // pulled in past the cut; q2 (a fresh user turn) was NOT.
+      expect(forkHistory).toHaveLength(3);
+      const lastBlocks = forkHistory[2]!.content as Array<{ type: string }>;
+      expect(lastBlocks[0]!.type).toBe('tool_result');
+    });
+  });
+
+  describe('messageIdAtTurn', () => {
+    it('maps a 1-based turn position to its message rowid; out-of-range → null', () => {
+      const src = store.createChat('ws-1', 'orig');
+      store.appendMessage(src.id, 'user', [{ type: 'text', text: 'm1' }]);
+      store.appendMessage(src.id, 'assistant', [{ type: 'text', text: 'm2' }]);
+      store.appendMessage(src.id, 'user', [{ type: 'text', text: 'm3' }]);
+
+      const rows = db
+        .prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id')
+        .all(src.id) as Array<{ id: number }>;
+
+      expect(store.messageIdAtTurn(src.id, 1)).toBe(rows[0]!.id);
+      expect(store.messageIdAtTurn(src.id, 2)).toBe(rows[1]!.id);
+      expect(store.messageIdAtTurn(src.id, 3)).toBe(rows[2]!.id);
+      // Out of range / non-positive → null (caller forks the whole chat).
+      expect(store.messageIdAtTurn(src.id, 4)).toBeNull();
+      expect(store.messageIdAtTurn(src.id, 0)).toBeNull();
+    });
   });
 
   describe('getAIAuthorshipForFile', () => {
