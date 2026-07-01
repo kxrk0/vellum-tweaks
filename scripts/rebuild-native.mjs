@@ -8,8 +8,23 @@
 // lets the build script find the .bat. It's a build-time need with no runtime or
 // security effect; on macOS/Linux the variable doesn't exist and the delete is a
 // no-op.
+// Best-effort: rebuilding the native modules needs a full node-gyp toolchain
+// (Python + a C/C++ compiler). CI runners that only bundle + test the JS don't
+// have one for every OS (node-pty fails to compile on the macOS/Windows CI
+// images), and the app has a child_process fallback when the PTY binary is
+// absent. So a rebuild failure must NOT fail `npm ci` for the whole pipeline —
+// the actual release packaging (electron-builder --publish) rebuilds native
+// deps itself with the proper toolchain. Log it and move on.
 import { execSync } from 'node:child_process';
 
 delete process.env.NoDefaultCurrentDirectoryInExePath;
 
-execSync('electron-builder install-app-deps', { stdio: 'inherit' });
+try {
+  execSync('electron-builder install-app-deps', { stdio: 'inherit' });
+} catch (err) {
+  console.warn(
+    '[rebuild-native] native module rebuild failed (non-fatal — packaging ' +
+      'rebuilds them, and the terminal falls back to child_process):',
+    err instanceof Error ? err.message : err
+  );
+}
