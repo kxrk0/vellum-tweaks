@@ -49,6 +49,7 @@ import { validateToolInput } from '../tools/validate-input';
 import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError } from '../providers/retry';
 import { LLMAuditLog } from '../privacy/llm-audit-log';
+import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { SpendManager } from '../spend/spend-manager';
 import { SpendLimitError } from '../spend/spend-manager';
 
@@ -170,6 +171,8 @@ export interface AgentDeps {
   auditLog?: LLMAuditLog;
   /** Spend manager — enforces daily/monthly token budget caps. */
   spendManager?: SpendManager;
+  /** Privacy manager — redacts secrets/PII/paths from outbound requests. */
+  privacy?: PrivacyManager;
 }
 
 /**
@@ -523,6 +526,7 @@ export class Agent {
     const auditTs = Date.now();
     let auditInputTokens: number | undefined;
     let auditOutputTokens: number | undefined;
+    let redactionCount = 0;
 
     // Spend limit check — hard-block if daily/monthly cap exceeded.
     if (this.deps.spendManager) {
@@ -560,12 +564,30 @@ export class Agent {
       // once output has started it can't re-attempt without duplicating, so a
       // mid-stream failure surfaces as a MidStreamError (unwrapped below). The
       // shared abort signal cancels both the in-flight request and the backoff.
+      // Privacy redaction — when the user has enabled any redaction category
+      // (redactSecrets is on by default), scrub secrets/PII/paths from the
+      // OUTBOUND request. Redaction runs on a deep copy so stored history and
+      // the on-screen transcript keep the original text; only what leaves for
+      // the provider is scrubbed.
+      let outboundSystem = system;
+      let outboundMessages = this.history;
+      if (this.deps.privacy) {
+        const p = this.deps.privacy.get();
+        if (p.redactSecrets || p.redactPii || p.redactFilePaths) {
+          const rSys = this.deps.privacy.redactPrompt(system);
+          const rMsgs = this.deps.privacy.redactInputObject(this.history);
+          outboundSystem = rSys.text;
+          outboundMessages = rMsgs.value;
+          redactionCount = rSys.matches.length + rMsgs.matches.length;
+        }
+      }
+
       const stream = streamWithRetry(
         () => this.deps.provider.stream(
           {
             model: this.deps.model,
-            system,
-            messages: this.history,
+            system: outboundSystem,
+            messages: outboundMessages,
             tools: toolDefs,
             toolChoice: { type: 'auto' },
             beta1M: this.deps.anthropic1M?.() ?? false,
@@ -665,7 +687,7 @@ export class Agent {
           chatId: this.deps.currentChatId,
           inputTokens: auditInputTokens,
           outputTokens: auditOutputTokens,
-          redactionCount: 0, // populated by the privacy layer when integrated
+          redactionCount,
           promptSha256: LLMAuditLog.hashPrompt(promptText),
           durationMs: Date.now() - auditTs,
           status: 'success',
@@ -784,7 +806,7 @@ export class Agent {
           provider: this.deps.provider.id,
           model: this.deps.model,
           chatId: this.deps.currentChatId,
-          redactionCount: 0,
+          redactionCount,
           promptSha256: LLMAuditLog.hashPrompt(promptText),
           durationMs: Date.now() - auditTs,
           status: 'error',

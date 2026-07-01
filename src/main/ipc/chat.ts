@@ -49,6 +49,7 @@ import type { AgentBrowser } from '../browser/agent-browser';
 import type { PermissionEngine } from '../permissions/permission-engine';
 import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
 import type { LLMAuditLog } from '../privacy/llm-audit-log';
+import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { SpendManager } from '../spend/spend-manager';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import { FileStateWatcher } from '../agent/file-watcher';
@@ -258,7 +259,8 @@ export function registerChatHandlers(
   permissionEngine?: PermissionEngine,
   auditLog?: LLMAuditLog,
   spendManager?: SpendManager,
-  toolApprovalQueue?: ToolApprovalQueue
+  toolApprovalQueue?: ToolApprovalQueue,
+  privacy?: PrivacyManager
 ): {
   subagentManager: SubagentManager;
   backgroundManager: BackgroundManager;
@@ -362,7 +364,8 @@ export function registerChatHandlers(
         lsp,
         indexEmbedder: indexPipeline?.getEmbedder(),
         vectorStore,
-        secrets: store
+        secrets: store,
+        privacy
       };
     },
     mainWindow
@@ -396,7 +399,8 @@ export function registerChatHandlers(
         lsp,
         indexEmbedder: indexPipeline?.getEmbedder(),
         vectorStore,
-        secrets: store
+        secrets: store,
+        privacy
       };
     }
   );
@@ -565,6 +569,7 @@ export function registerChatHandlers(
       toolApprovalQueue,
       auditLog,
       spendManager,
+      privacy,
       fileStateTracker,
     });
 

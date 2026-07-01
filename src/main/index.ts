@@ -695,7 +695,7 @@ if (!gotLock) {
 
     let chatResult: ReturnType<typeof registerChatHandlers>;
     try {
-      chatResult = registerChatHandlers(getWindow(), store, workspace, diffQueue, terminalManager, claudeMdLoader, rulesLoader, memoryStore, hookManager, gitService, lsp, chatPersistence, indexPipeline, vecStore, mcpManager, dnaScanner, snapshotStore, depGraphStore, archValidator, ghService, agentBrowser, permissionEngine, llmAuditLog, spendManager, toolApprovalQueue);
+      chatResult = registerChatHandlers(getWindow(), store, workspace, diffQueue, terminalManager, claudeMdLoader, rulesLoader, memoryStore, hookManager, gitService, lsp, chatPersistence, indexPipeline, vecStore, mcpManager, dnaScanner, snapshotStore, depGraphStore, archValidator, ghService, agentBrowser, permissionEngine, llmAuditLog, spendManager, toolApprovalQueue, privacyManager);
     } catch (err) {
       // Boot-time failure here cascades: every handler registered AFTER this
       // line (PR / Recipe / Voice / Subagent / Background / Spend / Pulse /
