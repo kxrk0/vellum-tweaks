@@ -619,6 +619,18 @@ export function registerChatHandlers(
     broadcastSessionChanged(session);
   }
 
+  // Re-resolve the current provider's key and drop the cached agent if it
+  // vanished or changed. ensureAgent() bakes the key in at construction and
+  // returns the same instance forever, so without this a key removed/changed
+  // in Settings would keep working until a model switch or restart.
+  async function invalidateStaleAgent(): Promise<void> {
+    const freshKey = await store.getApiKey(currentProvider, workspace.getRoot() ?? undefined);
+    if (agent && freshKey !== currentApiKey) {
+      agent = null;
+      compactor = null;
+    }
+  }
+
   // Shared send pipeline. Both the IPC SendMessage handler and the
   // module-level dispatcher (used by the HTTP API server) route through
   // this single function so the agent loop, hooks, codebase retrieval,
@@ -644,10 +656,14 @@ export function registerChatHandlers(
       return;
     }
 
+    await invalidateStaleAgent();
     const a = await ensureAgent();
     if (!a) {
       // No key configured — surface to renderer via a synthetic error event.
-      broadcast({ type: 'error', message: 'No API key configured. Open Settings to add one.' });
+      broadcast({
+        type: 'error',
+        message: `No API key configured for ${currentProvider}. Open Settings to add one.`,
+      });
       return;
     }
     try {
@@ -712,9 +728,13 @@ export function registerChatHandlers(
       return;
     }
 
+    await invalidateStaleAgent();
     const a = await ensureAgent();
     if (!a) {
-      broadcast({ type: 'error', message: 'No API key configured. Open Settings to add one.' });
+      broadcast({
+        type: 'error',
+        message: `No API key configured for ${currentProvider}. Open Settings to add one.`,
+      });
       return;
     }
 
