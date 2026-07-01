@@ -77,9 +77,10 @@ export function HubCenter() {
             )}
           </div>
         )}
-        {/* Terminal lives with the working conversation, not the calm welcome
-            screen — a first-run user sees only the headline + composer. */}
-        {hasMessages && <TerminalPanel />}
+        {/* Terminal is always reachable — a collapsed bar docks at the bottom on
+            the welcome screen too, and Ctrl+` opens it. The shell is lazy, so no
+            PTY spawns until the panel is first opened. */}
+        <TerminalPanel />
       </div>
     </main>
   );
