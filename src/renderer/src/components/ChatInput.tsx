@@ -216,6 +216,8 @@ export function ChatInput() {
   const busy = useChat((s) => s.busy);
   const appendUserTurn = useChat((s) => s.appendUserTurn);
   const model = useChat((s) => s.model);
+  const provider = useChat((s) => s.provider);
+  const configuredProviders = useChat((s) => s.configuredProviders);
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const ref = useRef<HTMLTextAreaElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -1238,6 +1240,15 @@ export function ChatInput() {
     const text = draft.trim();
     const hasContent = !!text || attachments.length > 0;
     if (!hasContent || busy) return;
+
+    // API-key guard. Provider setup lives in Settings, not onboarding, so a
+    // user can reach the composer with no key. Nudge them to Settings instead
+    // of firing a request that would just fail.
+    if (!configuredProviders.includes(provider)) {
+      flashError(`Add a ${provider} API key in Settings to start chatting.`);
+      window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'providers' } }));
+      return;
+    }
 
     // Vision guard.
     const hasImages = attachments.some((a) => a.kind === 'image');
