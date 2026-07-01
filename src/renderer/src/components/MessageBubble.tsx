@@ -586,9 +586,13 @@ function AssistantMessageInner({
         type="button"
         onClick={handleStarClick}
         className={cn(
-          'absolute right-1 top-0 z-10 grid h-6 w-6 place-items-center rounded',
+          'absolute right-1 top-0 z-10 grid h-6 w-6 place-items-center rounded-md',
           'transition-all duration-200 ease-out',
-          starred ? 'opacity-100 scale-100' : 'opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100',
+          // Solid backing whenever visible so the control never merges into the
+          // first line of a short message.
+          starred
+            ? 'opacity-100 scale-100 bg-[var(--bg-elevated)]'
+            : 'opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 group-hover:bg-[var(--bg-elevated)]',
           'hover:bg-[var(--bg-elevated)] active:scale-95'
         )}
         style={{ color: starred ? 'var(--text-primary)' : 'var(--text-muted)' }}
@@ -1114,8 +1118,8 @@ function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => voi
       <div className="min-w-0 flex-1 px-3 py-2.5">
         {/* Header row */}
         <div className="flex items-center gap-2 mb-1.5">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#f97171]" />
-          <span className="vlm-mono-caps text-[9.5px] text-[#f97171]">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--danger)]" />
+          <span className="vlm-mono-caps text-[9.5px] text-[var(--danger)]">
             Request failed
           </span>
           {provider && (

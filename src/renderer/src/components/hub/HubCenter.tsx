@@ -77,7 +77,9 @@ export function HubCenter() {
             )}
           </div>
         )}
-        <TerminalPanel />
+        {/* Terminal lives with the working conversation, not the calm welcome
+            screen — a first-run user sees only the headline + composer. */}
+        {hasMessages && <TerminalPanel />}
       </div>
     </main>
   );

@@ -7,7 +7,7 @@ import { ConversationStatusBar } from './chat/ConversationStatusBar';
 import { PinnedSummary } from './chat/PinnedSummary';
 import { useScope } from '@/stores/scope';
 import { useChatSessions } from '@/stores/chat-sessions';
-import { X as XIcon, Archive, Loader2 } from 'lucide-react';
+import { X as XIcon, Archive, Loader2, ArrowDown } from 'lucide-react';
 import { ErrorBoundary } from './error/ErrorBoundary';
 import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
@@ -313,7 +313,7 @@ export function ChatTimeline() {
             className="pointer-events-none absolute left-[18px] top-6 bottom-12 w-px"
             style={{
               background:
-                'linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.04) 80%, transparent 100%)'
+                'linear-gradient(180deg, var(--border-strong) 0%, var(--border-faint) 80%, transparent 100%)'
             }}
           />
 
@@ -389,7 +389,8 @@ export function ChatTimeline() {
           className="vlm-jump-pill"
           aria-label={streaming ? 'Jump to latest message (streaming)' : 'Scroll to bottom'}
         >
-          ↓ {streaming ? 'Jump to latest' : 'Bottom'}
+          <ArrowDown size={13} strokeWidth={2} aria-hidden />
+          {streaming ? 'Jump to latest' : 'Bottom'}
           {streaming && (
             <span
               aria-hidden
@@ -412,8 +413,8 @@ function MessageCrashFallback({ error, reset }: { error: Error; reset: () => voi
     <div
       className="rounded border px-3 py-2 text-[11px]"
       style={{
-        background: 'rgba(238, 0, 0, 0.05)',
-        borderColor: 'rgba(238, 0, 0, 0.3)',
+        background: 'color-mix(in srgb, var(--danger) 7%, transparent)',
+        borderColor: 'color-mix(in srgb, var(--danger) 32%, transparent)',
         color: 'var(--text-secondary)',
       }}
     >

@@ -152,10 +152,10 @@ export function OnboardingFlow() {
               className="h-9 rounded-md border border-border bg-bg-elevated px-3 text-[13px] text-text-primary outline-none focus:border-border-strong"
             />
             {error ? (
-              <div className="text-[11px] text-red-400">{error}</div>
+              <div className="text-[11px] text-[var(--danger)]">{error}</div>
             ) : (
               <div className="text-[11px] text-text-muted">
-                Stored locally in VSCode SecretStorage. Never leaves your machine until a request is made.
+                Stored encrypted in your OS keychain. Never leaves your machine until a request is made.
               </div>
             )}
 

@@ -2806,8 +2806,18 @@ select.vlm-settings-input {
   box-shadow: 0 0 8px rgba(192, 160, 98, 0.45);
   z-index: 2;
 }
+/* Exited shell — the eyebrow reads "· exited" and the host dims so the dead
+   session reads as inert until the header Restart button brings it back. */
+.vlm-terminal-panel.is-dead .vlm-terminal-eyebrow {
+  color: var(--danger);
+}
+.vlm-terminal-panel.is-dead .vlm-terminal-host {
+  opacity: 0.55;
+  transition: opacity 200ms var(--ease-out-soft);
+}
 @media (prefers-reduced-motion: reduce) {
   .vlm-terminal-panel { transition: none; }
+  .vlm-terminal-panel.is-dead .vlm-terminal-host { transition: none; }
 }
 
 .vlm-terminal-resize-handle {
@@ -2819,8 +2829,27 @@ select.vlm-settings-input {
   cursor: row-resize;
   z-index: 3;
 }
+/* Faint persistent grip so the drag target is discoverable, not invisible
+   until hover. A short centred hairline reads as "grab here". */
+.vlm-terminal-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 34px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: 0.5;
+  transition: opacity 160ms var(--ease-out-soft), background 160ms var(--ease-out-soft);
+}
+.vlm-terminal-resize-handle:hover::after {
+  opacity: 1;
+  background: var(--accent);
+}
 .vlm-terminal-resize-handle:hover {
-  background: linear-gradient(180deg, rgba(192, 160, 98, 0.35), transparent);
+  background: linear-gradient(180deg, rgba(192, 160, 98, 0.18), transparent);
 }
 
 .vlm-terminal-header {
@@ -7403,6 +7432,23 @@ select.vlm-settings-input {
   margin: 0;
 }
 
+/* First-run entrance — the welcome is the one calm moment before work starts,
+   so its pieces rise in sequence (headline → composer → open-folder nudge)
+   rather than snapping in all at once. Small, once, on mount only. */
+@keyframes vlm-welcome-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.vlm-hub-welcome > * {
+  animation: vlm-welcome-rise 520ms var(--ease-out-soft) both;
+}
+.vlm-hub-welcome > :nth-child(1) { animation-delay: 40ms; }
+.vlm-hub-welcome > :nth-child(2) { animation-delay: 130ms; }
+.vlm-hub-welcome > :nth-child(3) { animation-delay: 220ms; }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-hub-welcome > * { animation: none; }
+}
+
 /* First-run nudge under the composer when no repo is bound yet. */
 .vlm-hub-open-cta {
   display: inline-flex;
@@ -7416,16 +7462,55 @@ select.vlm-settings-input {
   font-size: 12.5px;
   cursor: pointer;
   transition: border-color 140ms var(--ease-out-soft),
-    background 140ms var(--ease-out-soft), color 140ms var(--ease-out-soft);
+    background 140ms var(--ease-out-soft), color 140ms var(--ease-out-soft),
+    transform 140ms var(--ease-out-soft), box-shadow 140ms var(--ease-out-soft);
 }
 .vlm-hub-open-cta:hover {
-  border-color: var(--vlm-soft-border-hover);
-  background: var(--vlm-soft-bg-hover);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
   color: var(--text-primary);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -10px rgb(var(--accent-rgb) / 0.5);
+}
+.vlm-hub-open-cta:active {
+  transform: translateY(0);
+}
+.vlm-hub-open-cta:focus-visible {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.22);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-hub-open-cta { transition: none; }
+  .vlm-hub-open-cta:hover { transform: none; }
 }
 
 .vlm-hub-headline-project {
   color: var(--text-secondary);
+}
+
+/* Projects skeleton — shown while the first project list loads so a returning
+   user never sees a false "No projects yet" flash before data arrives. */
+.vlm-hub-project-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0;
+}
+.vlm-hub-project-skeleton span {
+  height: 22px;
+  border-radius: 7px;
+  background: var(--vlm-soft-bg);
+  animation: vlm-skeleton-pulse 1.4s ease-in-out infinite;
+}
+.vlm-hub-project-skeleton span:nth-child(2) { animation-delay: 0.15s; opacity: 0.8; }
+.vlm-hub-project-skeleton span:nth-child(3) { animation-delay: 0.3s; opacity: 0.6; }
+@keyframes vlm-skeleton-pulse {
+  0%, 100% { opacity: 0.5; }
+  50%      { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-hub-project-skeleton span { animation: none; }
 }
 
 .vlm-hub-input-wrap {

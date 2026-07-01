@@ -250,6 +250,7 @@ export function ProjectsSection({ onNewProject }: Props) {
   const projects = useProjects((s) => s.projects);
   const activeProjectId = useProjects((s) => s.activeProjectId);
   const setActiveProjectId = useProjects((s) => s.setActiveProjectId);
+  const loading = useProjects((s) => s.loading);
   const localPinned = usePinnedProjects((s) => s.pinned);
   const [collapsed, setCollapsed] = useState(false);
 
@@ -294,7 +295,11 @@ export function ProjectsSection({ onNewProject }: Props) {
         </button>
       </div>
       {!collapsed && (
-        ordered.length === 0 ? (
+        loading && ordered.length === 0 ? (
+          <div className="vlm-hub-project-skeleton" aria-hidden>
+            <span /><span /><span />
+          </div>
+        ) : ordered.length === 0 ? (
           <p className="vlm-hub-empty-hint">
             No projects yet.{' '}
             <button type="button" className="vlm-hub-inline-btn" onClick={onNewProject}>

@@ -202,7 +202,12 @@ export function TerminalPanel() {
 
   return (
     <div
-      className={cn('vlm-terminal-panel', open ? 'is-open' : 'is-collapsed', focused && 'is-focused')}
+      className={cn(
+        'vlm-terminal-panel',
+        open ? 'is-open' : 'is-collapsed',
+        focused && 'is-focused',
+        dead && 'is-dead'
+      )}
       style={{ height: open ? height : COLLAPSED_BAR_HEIGHT }}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
@@ -217,7 +222,9 @@ export function TerminalPanel() {
             title="Drag to resize"
           />
           <div className="vlm-terminal-header">
-            <span className="vlm-mono-caps vlm-terminal-eyebrow">Terminal</span>
+            <span className="vlm-mono-caps vlm-terminal-eyebrow">
+              {dead ? 'Terminal · exited' : 'Terminal'}
+            </span>
             <div className="vlm-terminal-header-actions">
               {dead && (
                 <button

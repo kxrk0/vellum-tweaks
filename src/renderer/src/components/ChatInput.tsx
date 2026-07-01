@@ -1,5 +1,5 @@
 import { memo, useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
-import { ArrowUp, Mic, MicOff, Loader2, Plus, FileText, X, ListChecks } from 'lucide-react';
+import { ArrowUp, Mic, MicOff, Loader2, Plus, FileText, X, ListChecks, Download } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { detectSecret } from '@/lib/secret-detect';
 import { planFirstPrompt } from '@/lib/plan-prompt';
@@ -1638,7 +1638,7 @@ export function ChatInput() {
                   backdropFilter: 'blur(4px)',
                 }}
               >
-                <span className="text-[18px]">⤓</span>
+                <Download size={20} strokeWidth={1.75} className="text-text-secondary" aria-hidden />
                 <span className="text-[13px] font-medium tracking-tight text-text-primary">
                   Drop files to attach
                 </span>
