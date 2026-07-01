@@ -180,6 +180,10 @@ export class SecretStore {
   private async writeBlob(blob: Record<string, string>): Promise<void> {
     const dir = path.dirname(this.storePath);
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(this.storePath, JSON.stringify(blob), 'utf-8');
+    // 0600 so that if safeStorage is unavailable and a value lands as
+    // plaintext, it is still owner-only (mode is a no-op on Windows, where
+    // NTFS ACLs under the per-user profile already restrict access).
+    await fs.writeFile(this.storePath, JSON.stringify(blob), { encoding: 'utf-8', mode: 0o600 });
+    try { await fs.chmod(this.storePath, 0o600); } catch { /* Windows / unsupported fs */ }
   }
 }

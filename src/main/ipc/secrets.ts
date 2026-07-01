@@ -4,10 +4,23 @@ import { SecretStore } from '../secrets';
 import { logger } from '../core/logger';
 import type { ProviderId } from '@shared/types';
 
+/**
+ * Never hand a decrypted key to the renderer — a renderer XSS (malicious
+ * markdown, a compromised extension/webview) could otherwise read every
+ * provider key via this channel. Return only a masked hint the UI can show
+ * ("configured, ends in 1234"); the agent/stream code reads the real key
+ * from SecretStore directly in the main process.
+ */
+function maskKey(key: string | null): string | null {
+  if (!key) return null;
+  const tail = key.slice(-4);
+  return `${'•'.repeat(Math.min(20, Math.max(4, key.length - 4)))}${tail}`;
+}
+
 export function registerSecretsHandlers(store: SecretStore): void {
   ipcMain.handle(IPC.Secrets.GetKey, async (_e, provider: ProviderId) => {
     try {
-      return await store.getApiKey(provider);
+      return maskKey(await store.getApiKey(provider));
     } catch (err) {
       logger.error(`GetKey failed for ${provider}:`, err);
       return null;
@@ -78,7 +91,7 @@ export function registerSecretsHandlers(store: SecretStore): void {
     IPC.Secrets.GetWorkspaceKey,
     async (_e, provider: ProviderId, workspacePath: string) => {
       try {
-        return await store.getApiKey(provider, workspacePath);
+        return maskKey(await store.getApiKey(provider, workspacePath));
       } catch (err) {
         logger.error(`GetWorkspaceKey failed for ${provider}:`, err);
         return null;

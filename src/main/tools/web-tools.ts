@@ -1,5 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { Readability } from '@mozilla/readability';
+import { guardedFetch } from '../core/net-guard';
 import type { Tool, ToolContext, ToolResult } from './types';
 
 const ONE_MB = 1_048_576;
@@ -22,7 +23,10 @@ async function fetchWithTimeout(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...fetchOpts, signal: controller.signal });
+    // guardedFetch enforces the SSRF policy (public http/https only, no
+    // loopback/private/link-local/metadata hosts) on the URL and every
+    // redirect hop before any request leaves the machine.
+    return await guardedFetch(url, { ...fetchOpts, signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }

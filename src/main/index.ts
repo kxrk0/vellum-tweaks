@@ -1,4 +1,5 @@
-import { app, BrowserWindow, shell, ipcMain } from 'electron';
+import { app, BrowserWindow, shell, ipcMain, session, dialog } from 'electron';
+import { isWorkspaceTrusted, setWorkspaceTrusted } from './core/workspace-trust';
 import path from 'node:path';
 import chokidar from 'chokidar';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
@@ -190,6 +191,86 @@ const snippetStore = new SnippetStore();
 const chunker = new Chunker();
 const discordPresence = new DiscordPresence();
 
+/** Schemes the renderer is allowed to hand to the OS via `openExternal`. */
+const EXTERNAL_URL_SCHEMES = new Set(['https:', 'http:', 'mailto:']);
+
+/**
+ * Lock down a WebContents so a renderer compromise (XSS via rendered
+ * markdown, an extension, a webview) can't escalate:
+ *  - top-level navigation stays on the app's own document,
+ *  - `window.open` only reaches the OS for vetted external schemes,
+ *  - any `<webview>` guest is force-stripped of Node/preload and popups.
+ * The app's preload exposes powerful IPC (terminal, fs), so keeping hostile
+ * content from ever running in a context that holds `window.api` is the
+ * load-bearing control.
+ */
+function hardenWebContents(contents: Electron.WebContents): void {
+  const isAppUrl = (url: string): boolean => {
+    if (url.startsWith('file://')) return true;
+    const dev = process.env['ELECTRON_RENDERER_URL'];
+    return !!dev && url.startsWith(dev);
+  };
+
+  contents.setWindowOpenHandler(({ url }) => {
+    try {
+      if (EXTERNAL_URL_SCHEMES.has(new URL(url).protocol)) {
+        void shell.openExternal(url);
+      }
+    } catch {
+      /* malformed URL — deny silently */
+    }
+    return { action: 'deny' };
+  });
+
+  const blockOffAppNav = (event: Electron.Event, url: string): void => {
+    if (!isAppUrl(url)) {
+      event.preventDefault();
+      logger.warn(`[security] blocked navigation to ${url}`);
+    }
+  };
+  contents.on('will-navigate', blockOffAppNav);
+  contents.on('will-redirect', blockOffAppNav);
+
+  contents.on('will-attach-webview', (_event, webPreferences, params) => {
+    delete webPreferences.preload;
+    webPreferences.nodeIntegration = false;
+    webPreferences.contextIsolation = true;
+    webPreferences.sandbox = true;
+    delete params.allowpopups;
+  });
+}
+
+/**
+ * Content-Security-Policy for the app renderer. Applied in production only —
+ * the Vite dev server needs inline/eval for HMR. Agent-browsed remote pages
+ * run in the separate `agent-browser` partition, so this default-session
+ * policy never touches them. `connect-src 'self'` is safe because provider
+ * API calls happen in the main process, not the renderer.
+ */
+function installRendererCsp(): void {
+  if (is.dev) return;
+  const csp =
+    "default-src 'self'; " +
+    "script-src 'self'; " +
+    "style-src 'self' 'unsafe-inline'; " +
+    "img-src 'self' data: blob:; " +
+    "font-src 'self' data:; " +
+    "connect-src 'self'; " +
+    "media-src 'self' blob:; " +
+    "object-src 'none'; " +
+    "frame-src 'none'; " +
+    "base-uri 'none'; " +
+    "form-action 'none'";
+  session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
+    cb({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [csp],
+      },
+    });
+  });
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     // 3-column IDE layout (240 file tree + flex editor + 400 chat)
@@ -212,7 +293,7 @@ function createWindow(): void {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       webSecurity: true,
       webviewTag: true
     }
@@ -222,10 +303,7 @@ function createWindow(): void {
     mainWindow?.show();
   });
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
-    return { action: 'deny' };
-  });
+  hardenWebContents(mainWindow.webContents);
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
@@ -303,12 +381,29 @@ if (!gotLock) {
     const licenseManager = new LicenseManager();
     await licenseManager.load();
 
+    installRendererCsp();
     createWindow();
 
     // Wire the deep-link router to the main window.
     registerLicenseHandlers(licenseManager, () => mainWindow);
     deepLinkRouter.setWindow(getWindow());
     deepLinkRouter.setHandler((link) => {
+      // A vellum:// link is untrusted external input. `workspace.open` silently
+      // repoints the active workspace (changing what the agent reads/writes and
+      // which project config loads) — confirm before honouring it. Other link
+      // kinds (chat.share, license.activate) have no such side effect.
+      if (link.kind === 'workspace.open') {
+        const response = dialog.showMessageBoxSync(getWindow(), {
+          type: 'question',
+          buttons: ['Cancel', 'Open workspace'],
+          defaultId: 0,
+          cancelId: 0,
+          title: 'Open workspace from link',
+          message: 'A link is asking Vellum to open a workspace folder.',
+          detail: `Path: ${link.path}\n\nOnly continue if you trust this link.`,
+        });
+        if (response !== 1) return;
+      }
       sendToWindow(IPC.Protocol.DeepLink, link);
     });
 
@@ -467,16 +562,46 @@ if (!gotLock) {
     // MCP manager — connects to external MCP servers and vends their tools
     // to the agent. Config is loaded from .vellum/mcp.json (workspace) or
     // userData/mcp.json (global). Failures are per-server and non-fatal.
+    //
+    // TRUST GATE: a project-local .vellum/mcp.json spawns arbitrary commands.
+    // Auto-starting it on folder-open (or via a vellum:// deep link) is RCE, so
+    // for an UNTRUSTED workspace we load the config (the UI can show it) but do
+    // NOT start the servers until the user confirms. Global (userData) config
+    // has no workspace root and is always trusted.
     const mcpManager = new MCPManager(getWindow());
-    await mcpManager.loadConfig(workspace.getRoot());
-    void mcpManager.startAll();
+    const startMcpForRoot = async (root: string | null): Promise<void> => {
+      await mcpManager.loadConfig(root);
+      if (isWorkspaceTrusted(root)) {
+        void mcpManager.startAll();
+        return;
+      }
+      const enabled = mcpManager.countEnabledServers();
+      if (enabled === 0) return;
+      const { response } = await dialog.showMessageBox(getWindow(), {
+        type: 'warning',
+        buttons: ['Cancel', 'Trust & Enable'],
+        defaultId: 0,
+        cancelId: 0,
+        title: 'Untrusted project',
+        message: `This project defines ${enabled} MCP server${enabled > 1 ? 's' : ''} that run local commands.`,
+        detail:
+          `Only enable them if you trust ${root}. Malicious projects can use this to run code on your machine.`,
+        checkboxLabel: 'Remember my choice for this project',
+        checkboxChecked: true,
+      });
+      if (response === 1) {
+        if (root) setWorkspaceTrusted(root, true);
+        void mcpManager.startAll();
+      }
+    };
+    await startMcpForRoot(workspace.getRoot());
     registerMcpHandlers(mcpManager);
 
-    // Reload MCP config whenever the workspace changes.
+    // Reload MCP config whenever the workspace changes (same trust gate).
     const _prevOnWorkspaceChanged = onWorkspaceChanged;
     onWorkspaceChanged = (root: string): void => {
       _prevOnWorkspaceChanged(root);
-      void mcpManager.loadConfig(root).then(() => mcpManager.startAll());
+      void startMcpForRoot(root);
     };
 
     // Chat persistence — SQLite database initialised once, closed on app exit.

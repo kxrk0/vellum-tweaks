@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { app, BrowserWindow } from 'electron';
+import { assertPublicHttpUrl } from '../core/net-guard';
 
 /**
  * AgentBrowser — a single hidden BrowserWindow the agent controls
@@ -95,9 +96,15 @@ export class AgentBrowser {
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
-        // Allow cross-origin pages (common for agent use-cases like scraping
-        // or interacting with third-party sites).
-        webSecurity: false
+        sandbox: true,
+        // Isolated, non-persistent session — agent browsing keeps no cookies
+        // across runs and is walled off from the app's own default session.
+        partition: 'agent-browser',
+        // webSecurity stays ON: this window loads arbitrary agent-chosen URLs,
+        // and a page that can defeat the same-origin policy could read
+        // cross-origin/internal resources and exfiltrate them back through
+        // executeJavaScript into the conversation.
+        webSecurity: true
       }
     });
 
@@ -109,6 +116,9 @@ export class AgentBrowser {
 
   /** Navigate to a URL and wait for the page to finish loading. */
   async navigate(url: string): Promise<void> {
+    // Reject file:// and internal/loopback/metadata targets before load — the
+    // URL is agent-chosen and could otherwise read local files or LAN hosts.
+    await assertPublicHttpUrl(url);
     const win = await this.getOrCreate();
     await awaitNavigation(
       win.webContents as unknown as NavigationEvents,

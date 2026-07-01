@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { app, BrowserWindow, shell } from 'electron';
+import { assertPublicHttpUrl } from '../core/net-guard';
 import type { Tool } from './types';
 import type { AgentBrowser } from '../browser/agent-browser';
 
@@ -31,6 +32,8 @@ export const takeScreenshotTool: Tool = {
   },
   async execute(input) {
     const url = String(input['url']).trim();
+    // Reject file:// and internal/loopback/metadata targets before load.
+    await assertPublicHttpUrl(url);
     const viewportWidth = Math.max(100, Number(input['viewportWidth'] ?? 1280));
     const viewportHeight = Math.max(100, Number(input['viewportHeight'] ?? 800));
 
@@ -49,8 +52,10 @@ export const takeScreenshotTool: Tool = {
         // read-only renderer for remote URLs.
         nodeIntegration: false,
         contextIsolation: true,
-        // Allow mixed-content pages to load.
-        webSecurity: false
+        sandbox: true,
+        partition: 'agent-browser',
+        // webSecurity stays ON — this window loads an agent-chosen remote URL.
+        webSecurity: true
       }
     });
 

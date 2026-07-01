@@ -116,6 +116,14 @@ export class MCPManager {
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
+  /** Count of configured servers marked enabled — used by the trust gate to
+   *  decide whether an untrusted workspace needs a "run project servers?" prompt. */
+  countEnabledServers(): number {
+    let n = 0;
+    for (const [, entry] of this.servers) if (entry.config.enabled) n++;
+    return n;
+  }
+
   async startAll(): Promise<void> {
     const promises: Promise<void>[] = [];
     for (const [name, entry] of this.servers) {

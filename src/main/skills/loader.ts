@@ -18,6 +18,7 @@ import { app, BrowserWindow } from 'electron';
 import * as yaml from 'js-yaml';
 import chokidar, { type FSWatcher } from 'chokidar';
 import { IPC } from '@shared/ipc-channels';
+import { isWorkspaceTrusted } from '../core/workspace-trust';
 import type { SkillEntry, SkillFrontmatter, SkillArgumentDef } from '@shared/types';
 
 // Re-export so callers that imported from this module still work.
@@ -366,16 +367,21 @@ export class SkillLoader {
       effort: skill.frontmatter.effort ?? 'medium'
     });
 
+    // TRUST GATE: a workspace-sourced skill's `!`-blocks are attacker-authored
+    // (they ship in the opened repo's .vellum/skills). Executing them just
+    // because the user ran an innocuous-looking slash command is RCE. For an
+    // untrusted workspace, leave the blocks inert instead of running them.
+    const execAllowed =
+      skill.source !== 'workspace' || isWorkspaceTrusted(this.workspaceRoot);
+    const runDynamic = (code: string): string =>
+      execAllowed ? execSync(code.trim(), this.workspaceRoot ?? undefined).trimEnd() : '';
+
     // Dynamic command injection — multiline first (```!\n...\n```)
     // Matches: ```!\n<shell-script>\n``` (any content between)
-    body = body.replace(/```!\r?\n([\s\S]*?)```/g, (_m, script: string) => {
-      return execSync(script.trim(), this.workspaceRoot ?? undefined).trimEnd();
-    });
+    body = body.replace(/```!\r?\n([\s\S]*?)```/g, (_m, script: string) => runDynamic(script));
 
     // Single-line: !`<command>`
-    body = body.replace(/!`([^`]+)`/g, (_m, cmd: string) => {
-      return execSync(cmd.trim(), this.workspaceRoot ?? undefined).trimEnd();
-    });
+    body = body.replace(/!`([^`]+)`/g, (_m, cmd: string) => runDynamic(cmd));
 
     return body;
   }

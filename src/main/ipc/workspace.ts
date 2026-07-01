@@ -105,12 +105,31 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     }
   });
 
+  // Only ever read/write .vellum/settings.json inside the currently-open
+  // workspace root. The renderer supplies `workspacePath`, so without this a
+  // compromised renderer (XSS) could point it at any directory on disk and
+  // read or write an arbitrary settings.json. Returns null when the path is
+  // not the open root.
+  const clampToRoot = (workspacePath: string): string | null => {
+    const root = workspace.getRoot();
+    if (!root) return null;
+    const wantCanon = path.resolve(workspacePath);
+    const rootCanon = path.resolve(root);
+    const eq =
+      process.platform === 'win32'
+        ? wantCanon.toLowerCase() === rootCanon.toLowerCase()
+        : wantCanon === rootCanon;
+    return eq ? rootCanon : null;
+  };
+
   ipcMain.handle(IPC.Workspace.GetSettings, async (_e, workspacePath: string) => {
     try {
+      const root = clampToRoot(workspacePath);
+      if (!root) return {};
       // Invalidate cache on every direct call so callers can force a refresh
       // by calling getSettings() again after editing .vellum/settings.json.
-      workspaceSettingsLoader.invalidate(workspacePath);
-      return await workspaceSettingsLoader.load(workspacePath);
+      workspaceSettingsLoader.invalidate(root);
+      return await workspaceSettingsLoader.load(root);
     } catch (err) {
       logger.error('GetSettings failed:', err);
       return {};
@@ -121,7 +140,9 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     IPC.Workspace.SaveSettings,
     async (_e, workspacePath: string, patch: import('@shared/types').WorkspaceSettings) => {
       try {
-        const settingsDir = path.join(workspacePath, '.vellum');
+        const root = clampToRoot(workspacePath);
+        if (!root) throw new Error('settings path outside the open workspace root');
+        const settingsDir = path.join(root, '.vellum');
         const settingsFile = path.join(settingsDir, 'settings.json');
         await fs.mkdir(settingsDir, { recursive: true });
         // Load current on-disk state, merge patch, then write back.
@@ -133,7 +154,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
         const merged = { ...current, ...patch };
         await fs.writeFile(settingsFile, JSON.stringify(merged, null, 2), 'utf-8');
         // Invalidate loader cache so next getSettings() reflects the write.
-        workspaceSettingsLoader.invalidate(workspacePath);
+        workspaceSettingsLoader.invalidate(root);
         return merged;
       } catch (err) {
         logger.error('SaveSettings failed:', err);
