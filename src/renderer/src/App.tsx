@@ -14,7 +14,6 @@ import { bootstrapBackground } from '@/stores/background';
 import { bootstrapSubagents } from '@/stores/subagents';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useProjects } from '@/stores/projects';
-import { OnboardingFlow } from './components/OnboardingFlow';
 import { Settings } from './components/Settings';
 import { DiffPreviewOverlay } from './components/diff/DiffPreviewOverlay';
 import { useDiff } from '@/stores/diff';
@@ -68,7 +67,6 @@ export function App() {
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
   const setModels = useChat((s) => s.setModels);
   const applyAgentEvent = useChat((s) => s.applyAgentEvent);
-  const configured = useChat((s) => s.configuredProviders);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const ensureProjectForRoot = useProjects((s) => s.ensureProjectForRoot);
   const refreshWorkspaceSettings = useWorkspaceSettings((s) => s.refresh);
@@ -484,8 +482,6 @@ export function App() {
     );
   }
 
-  const hasKey = configured.length > 0;
-
   // Overlays mounted above the Hub shell — agent events fire regardless of
   // which surface is focused. QuickFile / Symbol / Goto-line overlays were
   // removed with the IDE retirement; they targeted the editor pane.
@@ -519,7 +515,6 @@ export function App() {
           }
         }} />
       )}
-      {!hasKey && !showSettings && onboardingDone && <OnboardingFlow />}
       <FeatureTour open={tourOpen} onClose={() => setTourOpen(false)} />
       {showSettings && (
         <Settings

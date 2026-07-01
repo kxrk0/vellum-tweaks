@@ -26,7 +26,6 @@ export function ProvidersStep({ onNext, onBack }: Props) {
   const hasAny = Object.values(keys).some((v) => v && v.trim().length > 0);
 
   function handleNext() {
-    if (!hasAny) return;
     onNext(keys);
   }
 
@@ -35,7 +34,8 @@ export function ProvidersStep({ onNext, onBack }: Props) {
       <div className="animate-rise" style={{ animationDelay: '0ms' }}>
         <h2 className="vlm-onboarding-step-title">Choose your provider</h2>
         <p className="vlm-onboarding-step-subtitle">
-          Add API keys for the AI providers you want to use. At least one is required.
+          Add API keys for the providers you want to use. You can skip this and add a
+          key later in Settings.
         </p>
       </div>
 
@@ -129,10 +129,9 @@ export function ProvidersStep({ onNext, onBack }: Props) {
         <button
           type="button"
           onClick={handleNext}
-          disabled={!hasAny}
           className="vlm-cta h-[36px] px-5 text-[13px]"
         >
-          Continue
+          {hasAny ? 'Continue' : 'Skip for now'}
         </button>
       </div>
     </div>
