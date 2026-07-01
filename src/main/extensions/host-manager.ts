@@ -17,6 +17,7 @@ import type {
   ExtHostActivation,
 } from '../../shared/types';
 import type { SecretStore } from '../secrets';
+import { isExtensionTrusted } from '../core/extension-trust';
 
 interface HostDeps {
   /** Push the latest aggregate state to the renderer. */
@@ -65,8 +66,21 @@ export class ExtensionHostManager {
 
     const toActivate = extensions
       .filter((e) => e.enabled && e.manifest.main)
-      .map((e) => {
+      .flatMap((e) => {
         const id = `${e.manifest.publisher}.${e.manifest.name}`.toLowerCase();
+        const displayName = e.manifest.displayName || e.manifest.name;
+        // A `main` entry runs code with full Node access. Only activate it if
+        // the user has explicitly trusted this extension; otherwise mark it
+        // blocked and skip — the code never runs until trust is granted.
+        if (!isExtensionTrusted(id)) {
+          this.activations.set(id, {
+            id,
+            displayName,
+            status: 'blocked',
+            error: 'This extension runs code. Grant trust in Extensions to activate it.',
+          });
+          return [];
+        }
         for (const cmd of e.manifest.contributes?.commands ?? []) {
           this.commandMeta.set(cmd.command, { title: cmd.title, category: cmd.category, extensionId: id });
         }
@@ -74,16 +88,24 @@ export class ExtensionHostManager {
         const storagePath = path.join(app.getPath('userData'), 'ext-storage', 'workspace', id);
         fs.mkdirSync(globalStoragePath, { recursive: true });
         fs.mkdirSync(storagePath, { recursive: true });
-        this.activations.set(id, { id, displayName: e.manifest.displayName || e.manifest.name, status: 'activating' });
-        return {
+        this.activations.set(id, { id, displayName, status: 'activating' });
+        return [{
           id,
-          displayName: e.manifest.displayName || e.manifest.name,
+          displayName,
           rootDir: e.rootDir,
           main: e.manifest.main!,
           globalStoragePath,
           storagePath,
-        };
+        }];
       });
+
+    // Nothing trusted to run — surface any blocked activations to the renderer
+    // but don't fork an idle host.
+    if (toActivate.length === 0) {
+      this.starting = false;
+      this.broadcast();
+      return;
+    }
 
     const entry = path.join(__dirname, 'extensionHost.js');
     if (!fs.existsSync(entry)) {

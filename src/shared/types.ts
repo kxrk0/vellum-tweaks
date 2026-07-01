@@ -2057,7 +2057,7 @@ export interface ExtHostCommand {
 export interface ExtHostActivation {
   id: string;
   displayName: string;
-  status: 'activating' | 'active' | 'failed';
+  status: 'activating' | 'active' | 'failed' | 'blocked';
   error?: string;
   activationMs?: number;
 }

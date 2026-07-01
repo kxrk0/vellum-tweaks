@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Package2, Search, Trash2, X, FolderInput, Blocks } from 'lucide-react';
+import { Download, Package2, Search, Trash2, X, FolderInput, Blocks, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { InstalledExtension, OpenVsxResult, VsixContributionKind } from '@shared/types';
+import { useExtHost } from '@/stores/exthost';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -76,12 +77,16 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean
 
 function ExtensionCard({
   ext,
+  blocked,
   onToggle,
   onUninstall,
+  onTrust,
 }: {
   ext: InstalledExtension;
+  blocked: boolean;
   onToggle: (id: string, enabled: boolean) => void;
   onUninstall: (id: string) => void;
+  onTrust: (id: string) => void;
 }) {
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const { manifest, enabled, loadError, kinds } = ext;
@@ -135,6 +140,26 @@ function ExtensionCard({
         <p className="mt-2 text-[11px] leading-snug text-danger/80" style={{ marginLeft: '44px' }}>
           Error: {loadError}
         </p>
+      )}
+
+      {/* Trust gate — this extension runs code and hasn't been granted trust. */}
+      {blocked && (
+        <div
+          className="mt-2.5 flex items-center gap-3 rounded-md border border-accent/25 bg-accent/[0.06] px-3 py-2.5"
+          style={{ marginLeft: '44px' }}
+        >
+          <ShieldCheck className="h-4 w-4 shrink-0 text-accent" />
+          <p className="flex-1 text-[11px] leading-snug text-text-secondary">
+            This extension runs code with full access to your system. It stays inert until you trust it.
+          </p>
+          <button
+            type="button"
+            onClick={() => onTrust(id)}
+            className="shrink-0 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-[11px] font-medium text-accent transition-colors duration-300 hover:bg-accent/20"
+          >
+            Trust &amp; run
+          </button>
+        </div>
       )}
 
       {/* Footer: kind badges + uninstall */}
@@ -298,6 +323,11 @@ export function ExtensionsTab() {
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const searchRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const activations = useExtHost((s) => s.state.activations);
+  const blockedIds = new Set(
+    activations.filter((a) => a.status === 'blocked').map((a) => a.id)
+  );
+
   // Load initial list and subscribe to changes.
   useEffect(() => {
     const api = window.api;
@@ -324,6 +354,10 @@ export function ExtensionsTab() {
 
   const handleToggle = (id: string, enabled: boolean): void => {
     void window.api.extensions.setEnabled(id, enabled);
+  };
+
+  const handleTrust = (id: string): void => {
+    void window.api.extHost.setTrust(id, true);
   };
 
   const handleUninstall = (id: string): void => {
@@ -494,12 +528,15 @@ export function ExtensionsTab() {
           <div className="flex flex-col gap-2.5">
             {extensions.map((ext) => {
               const id = `${ext.manifest.publisher}.${ext.manifest.name}`.toLowerCase();
+              const blocked = blockedIds.has(id);
               return (
                 <ExtensionCard
                   key={id}
                   ext={ext}
+                  blocked={blocked}
                   onToggle={handleToggle}
                   onUninstall={handleUninstall}
+                  onTrust={handleTrust}
                 />
               );
             })}

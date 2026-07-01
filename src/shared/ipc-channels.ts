@@ -964,6 +964,8 @@ export const IPC = {
     GetState: 'exthost:get-state',
     /** invoke(): void — (re)start the host with the enabled extension set. */
     Restart: 'exthost:restart',
+    /** invoke(id: string, trusted: boolean): void — grant/revoke code-execution trust, then restart. */
+    SetTrust: 'exthost:set-trust',
     /** invoke(command: string, args?: unknown[]): unknown — run a contributed command. */
     InvokeCommand: 'exthost:invoke-command',
     /** Main → renderer broadcast: ExtHostState after any change. */

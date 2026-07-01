@@ -622,6 +622,7 @@ interface VellumCodeApi {
   extHost: {
     getState(): Promise<ExtHostState>;
     restart(): Promise<void>;
+    setTrust(id: string, trusted: boolean): Promise<void>;
     invokeCommand(command: string, args?: unknown[]): Promise<unknown>;
     onStateChanged(cb: (state: ExtHostState) => void): () => void;
     onNotify(

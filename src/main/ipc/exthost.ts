@@ -3,6 +3,7 @@ import { IPC } from '@shared/ipc-channels';
 import type { ExtensionHostManager } from '../extensions/host-manager';
 import type { VsixLoader } from '../extensions/vsix-loader';
 import type { ExtHostState } from '../../shared/types';
+import { setExtensionTrusted } from '../core/extension-trust';
 
 /**
  * Register IPC handlers for the extension host. The host manager is wired to
@@ -31,6 +32,11 @@ export function registerExtHostHandlers(
   ipcMain.handle(IPC.ExtHost.GetState, (): ExtHostState => host.getState());
 
   ipcMain.handle(IPC.ExtHost.Restart, () => {
+    host.restart(loader.list());
+  });
+
+  ipcMain.handle(IPC.ExtHost.SetTrust, (_e, id: string, trusted: boolean) => {
+    setExtensionTrusted(id, trusted);
     host.restart(loader.list());
   });
 

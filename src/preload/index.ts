@@ -1500,6 +1500,9 @@ export const api = {
     getState: (): Promise<ExtHostState> => ipcRenderer.invoke(IPC.ExtHost.GetState),
     /** invoke(): void — (re)start the host with the enabled extension set. */
     restart: (): Promise<void> => ipcRenderer.invoke(IPC.ExtHost.Restart),
+    /** invoke(id, trusted): void — grant/revoke code-execution trust for an extension. */
+    setTrust: (id: string, trusted: boolean): Promise<void> =>
+      ipcRenderer.invoke(IPC.ExtHost.SetTrust, id, trusted),
     /** invoke(command, args?): unknown — run a contributed command. */
     invokeCommand: (command: string, args?: unknown[]): Promise<unknown> =>
       ipcRenderer.invoke(IPC.ExtHost.InvokeCommand, command, args),
