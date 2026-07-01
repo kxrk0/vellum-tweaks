@@ -30,6 +30,8 @@ export interface ShellRunner {
 }
 
 const MAX_OUTPUT_BYTES = 256 * 1024; // 256 KB cap to protect token budget
+const POSIX_KILL_ESCALATE_MS = 1500; // SIGTERM grace before SIGKILL
+const FORCE_RESOLVE_MS = 1500; // after a kill, settle even if 'close' never lands
 
 export function createShellRunner(defaultCwd: string): ShellRunner {
   return {
@@ -38,20 +40,28 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
       const timeoutMs = opts?.timeoutMs ?? 60_000;
 
       return new Promise<ShellRunResult>((resolve) => {
-        const shell =
-          process.platform === 'win32'
-            ? { cmd: 'cmd.exe', args: ['/d', '/s', '/c', command] }
-            : { cmd: '/bin/sh', args: ['-c', command] };
+        const isWin = process.platform === 'win32';
+        const shell = isWin
+          ? { cmd: 'cmd.exe', args: ['/d', '/s', '/c', command] }
+          : { cmd: '/bin/sh', args: ['-c', command] };
 
         const child = spawn(shell.cmd, shell.args, {
           cwd: runCwd,
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true,
+          // POSIX: own process group so a tree-kill can signal the whole group
+          // (`process.kill(-pid)`). Without this, killing /bin/sh can orphan the
+          // real grandchild (`sleep`, a dev server), which keeps the stdout pipe
+          // open so 'close' never fires and the run hangs past its timeout.
+          detached: !isWin,
         });
 
         let output = '';
         let truncated = false;
         let timedOut = false;
+        let settled = false;
+        let killEscalateTimer: NodeJS.Timeout | null = null;
+        let forceResolveTimer: NodeJS.Timeout | null = null;
 
         function append(chunk: Buffer): void {
           if (truncated) return;
@@ -68,13 +78,23 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
         child.stdout?.on('data', append);
         child.stderr?.on('data', append);
 
-        // Tree-kill: on Windows `child.kill()` only terminates cmd.exe, leaving
-        // the real grandchild (powershell, ping, a dev server) orphaned AND
-        // holding the stdout pipe open — so 'close' never fires and the run
-        // hangs past its timeout. `taskkill /T /F` kills the whole process
-        // tree. On POSIX, SIGTERM → SIGKILL escalation. Mirrors TerminalManager.
+        const settle = (result: ShellRunResult): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(killTimer);
+          if (killEscalateTimer) clearTimeout(killEscalateTimer);
+          if (forceResolveTimer) clearTimeout(forceResolveTimer);
+          opts?.signal?.removeEventListener('abort', onAbort);
+          resolve(result);
+        };
+
+        // Tree-kill: on Windows `child.kill()` only ends cmd.exe, leaving the
+        // real grandchild (powershell, ping, a dev server) orphaned AND holding
+        // the stdout pipe open — so 'close' never fires. `taskkill /T /F` kills
+        // the whole tree. On POSIX the child leads its own process group, so a
+        // negative-pid signal (SIGTERM → SIGKILL) hits every descendant.
         const killTree = (): void => {
-          if (process.platform === 'win32' && child.pid) {
+          if (isWin && child.pid) {
             try {
               const killer = spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], {
                 windowsHide: true,
@@ -82,11 +102,22 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
               });
               killer.on('error', () => { /* taskkill missing — best effort */ });
             } catch { /* spawn failed — best effort */ }
-          } else {
-            child.kill('SIGTERM');
-            setTimeout(() => {
-              if (!child.killed) child.kill('SIGKILL');
-            }, 1500);
+          } else if (child.pid) {
+            try { process.kill(-child.pid, 'SIGTERM'); } catch { /* group already gone */ }
+            killEscalateTimer = setTimeout(() => {
+              if (child.pid) {
+                try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already dead */ }
+              }
+            }, POSIX_KILL_ESCALATE_MS);
+            killEscalateTimer.unref?.();
+          }
+          // A tree-killed process can still fail to emit 'close' (a detached
+          // grandchild that ignores signals). Guarantee the promise settles.
+          if (!forceResolveTimer) {
+            forceResolveTimer = setTimeout(() => {
+              settle({ id: 'cli-exec', code: 1, output, timedOut });
+            }, POSIX_KILL_ESCALATE_MS + FORCE_RESOLVE_MS);
+            forceResolveTimer.unref?.();
           }
         };
 
@@ -100,31 +131,18 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
         };
         if (opts?.signal) {
           if (opts.signal.aborted) {
-            child.kill('SIGTERM');
+            killTree();
           } else {
             opts.signal.addEventListener('abort', onAbort, { once: true });
           }
         }
 
         child.on('error', (err) => {
-          clearTimeout(killTimer);
-          opts?.signal?.removeEventListener('abort', onAbort);
-          resolve({
-            id: 'cli-exec',
-            code: 1,
-            output: `${output}\n${err.message}`,
-          });
+          settle({ id: 'cli-exec', code: 1, output: `${output}\n${err.message}` });
         });
 
         child.on('close', (code, signal) => {
-          clearTimeout(killTimer);
-          opts?.signal?.removeEventListener('abort', onAbort);
-          resolve({
-            id: 'cli-exec',
-            code: code ?? (signal ? 1 : 0),
-            output,
-            timedOut,
-          });
+          settle({ id: 'cli-exec', code: code ?? (signal ? 1 : 0), output, timedOut });
         });
       });
     },

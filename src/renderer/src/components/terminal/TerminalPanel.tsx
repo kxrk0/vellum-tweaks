@@ -141,6 +141,7 @@ export function TerminalPanel() {
         });
       })
       .catch(() => {
+        if (disposed) return;
         term.write('\r\n\x1b[2m[could not start a shell — check your default shell]\x1b[0m\r\n');
         setDead(true);
       });
