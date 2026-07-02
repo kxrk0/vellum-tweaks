@@ -133,7 +133,10 @@ export class TsServerHost {
     this.proc = spawn(process.execPath, [tsserverPath, '--useInferredProjectPerProjectRoot'], {
       cwd: workspaceRoot,
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, TSS_LOG: '' }
+      // process.execPath is Electron here, not node — without
+      // ELECTRON_RUN_AS_NODE it boots as a GUI app (single-instance lock
+      // kicks in) and exits immediately instead of running tsserver.
+      env: { ...process.env, TSS_LOG: '', ELECTRON_RUN_AS_NODE: '1' }
     });
 
     this.proc.stdout?.setEncoding('utf-8');
