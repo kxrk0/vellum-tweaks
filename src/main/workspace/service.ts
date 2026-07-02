@@ -1,7 +1,34 @@
 import { dialog } from 'electron';
 import * as fs from 'node:fs/promises';
+import * as fsSync from 'node:fs';
 import * as path from 'node:path';
 import type { SearchOpts, SearchMatch } from '@shared/types';
+
+function safeRealpath(p: string): string | null {
+  try {
+    return fsSync.realpathSync.native(p);
+  } catch {
+    return null;
+  }
+}
+
+/** Resolve symlinks through the deepest EXISTING ancestor of `p` (the leaf may
+ *  not exist yet for create/rename targets), then re-append the non-existent
+ *  remainder. Falls back to the lexical path when nothing exists. */
+function canonicalize(p: string): string {
+  let existing = p;
+  let remainder = '';
+  while (!fsSync.existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) return p;
+    remainder = remainder
+      ? path.join(path.basename(existing), remainder)
+      : path.basename(existing);
+    existing = parent;
+  }
+  const real = safeRealpath(existing) ?? existing;
+  return remainder ? path.join(real, remainder) : real;
+}
 
 export type { SearchOpts, SearchMatch };
 
@@ -63,6 +90,18 @@ export class WorkspaceService {
     if (resolved !== rootCanon && !resolved.startsWith(rootCanon + sep)) {
       throw new Error(
         `Path "${relOrAbs}" escapes the workspace root.`
+      );
+    }
+    // The lexical check above can't see symlinks: a link INSIDE the workspace
+    // that points OUTSIDE passes it, and every file tool would then follow the
+    // link out of the sandbox. Canonicalise both sides and re-check the
+    // prefix. Canonicalising the root too keeps a symlinked workspace root
+    // (macOS /tmp, junctioned project dirs) working.
+    const rootReal = canonicalize(rootCanon);
+    const canonical = canonicalize(resolved);
+    if (canonical !== rootReal && !canonical.startsWith(rootReal + sep)) {
+      throw new Error(
+        `Path "${relOrAbs}" escapes the workspace root through a symlink.`
       );
     }
     return resolved;

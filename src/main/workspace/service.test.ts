@@ -52,6 +52,35 @@ describe('WorkspaceService.resolvePath', () => {
     // /tmp/work-extra starts with /tmp/work but is NOT a child; must be rejected.
     expect(() => s.resolvePath('/tmp/work-extra/file.ts')).toThrow(/escapes the workspace/i);
   });
+
+  it('rejects a path that escapes through a symlink inside the workspace', async () => {
+    const base = path.join(os.tmpdir(), `vellum-symlink-${Date.now()}-${process.pid}`);
+    const wsRoot = path.join(base, 'workspace');
+    const outside = path.join(base, 'outside');
+    await fs.mkdir(wsRoot, { recursive: true });
+    await fs.mkdir(outside, { recursive: true });
+    await fs.writeFile(path.join(outside, 'secret.txt'), 'top secret', 'utf-8');
+    const linkPath = path.join(wsRoot, 'link');
+    try {
+      // 'junction' works unprivileged on Windows for directories; plain
+      // symlink elsewhere.
+      await fs.symlink(outside, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+    } catch {
+      // Symlink creation not permitted in this environment — nothing to test.
+      await fs.rm(base, { recursive: true, force: true });
+      return;
+    }
+    try {
+      const s = new WorkspaceService();
+      s.setRoot(wsRoot);
+      expect(() => s.resolvePath('link/secret.txt')).toThrow(/escapes the workspace/i);
+      expect(() => s.resolvePath('link')).toThrow(/escapes the workspace/i);
+      // A benign path in the same workspace still resolves.
+      expect(s.resolvePath('ok.txt')).toBe(path.join(wsRoot, 'ok.txt'));
+    } finally {
+      await fs.rm(base, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('WorkspaceService.writeFile cache invalidation', () => {
