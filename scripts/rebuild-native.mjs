@@ -1,30 +1,41 @@
-// Rebuild native modules (better-sqlite3, node-pty) against Electron's ABI.
+// Rebuild native modules against Electron's ABI.
 //
-// On Windows, NoDefaultCurrentDirectoryInExePath=1 (a common security default)
-// makes cmd.exe refuse to run a script from its own working directory. winpty's
-// build (a node-pty dependency) shells out to `cd shared && GetCommitHash.bat`,
-// so with that flag set the .bat resolves to "not recognized" and node-pty fails
-// to compile. Clearing the flag for THIS build process only (never system-wide)
-// lets the build script find the .bat. It's a build-time need with no runtime or
-// security effect; on macOS/Linux the variable doesn't exist and the delete is a
-// no-op.
-// Best-effort: rebuilding the native modules needs a full node-gyp toolchain
-// (Python + a C/C++ compiler). CI runners that only bundle + test the JS don't
-// have one for every OS (node-pty fails to compile on the macOS/Windows CI
-// images), and the app has a child_process fallback when the PTY binary is
-// absent. So a rebuild failure must NOT fail `npm ci` for the whole pipeline —
-// the actual release packaging (electron-builder --publish) rebuilds native
-// deps itself with the proper toolchain. Log it and move on.
+// Only better-sqlite3 needs a real rebuild: node-pty 1.1+ ships Node-API
+// prebuilds (ABI-stable, loaded straight from prebuilds/), and forcing it
+// through node-gyp fails anyway on Windows (winpty's GetCommitHash.bat) —
+// worse, the failed attempt deletes its build/ dir. So the rebuild targets
+// better-sqlite3 explicitly via @electron/rebuild.
+//
+// Best-effort: rebuilding needs a node-gyp toolchain (Python + C/C++
+// compiler) which not every CI runner has, and better-sqlite3 usually
+// downloads a matching prebuilt anyway. A failure must NOT fail `npm ci` —
+// release packaging (electron-builder --publish) rebuilds native deps itself.
 import { execSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 
+// NoDefaultCurrentDirectoryInExePath=1 (a common Windows security default)
+// breaks .bat resolution in child build scripts; clear it for this process.
 delete process.env.NoDefaultCurrentDirectoryInExePath;
 
+const require = createRequire(import.meta.url);
+
 try {
-  execSync('electron-builder install-app-deps', { stdio: 'inherit' });
+  // Resolve the local CLI so this script also works when run directly
+  // (plain `node scripts/rebuild-native.mjs` has no node_modules/.bin in
+  // PATH). The package's exports map hides package.json, so resolve the main
+  // entry and walk to the CLI from there.
+  const cli = path.join(path.dirname(require.resolve('@electron/rebuild')), 'cli.js');
+  const electronPkg = path.join(path.dirname(require.resolve('electron')), 'package.json');
+  const electronVersion = require(electronPkg).version;
+  execSync(
+    `node "${cli}" --version ${electronVersion} --only better-sqlite3 --force`,
+    { stdio: 'inherit' }
+  );
 } catch (err) {
   console.warn(
     '[rebuild-native] native module rebuild failed (non-fatal — packaging ' +
-      'rebuilds them, and the terminal falls back to child_process):',
+      'rebuilds them, and prebuilds cover the rest):',
     err instanceof Error ? err.message : err
   );
 }

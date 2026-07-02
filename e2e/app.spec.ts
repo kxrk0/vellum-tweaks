@@ -22,6 +22,17 @@ test('app launches and shows welcome screen', async () => {
   // Welcome screen should be visible when no workspace is open
   // Use a permissive selector — exact text may vary
   await expect(page.locator('body')).toBeVisible();
+
+  // Boot-completeness probe: projects handlers register near the END of the
+  // main-process whenReady chain. If a subsystem threw mid-boot (e.g. a
+  // native module ABI mismatch), the window still opens and the earlier
+  // assertions pass — this invoke is what actually fails. Guards against
+  // shipping a half-booted app.
+  const projects = await page.evaluate(() =>
+    (window as unknown as { api: { projects: { list(): Promise<unknown[]> } } }).api.projects.list()
+  );
+  expect(Array.isArray(projects)).toBe(true);
+
   await app.close();
 });
 
@@ -36,6 +47,16 @@ test('terminal xterm columns fit inside the visible host', async () => {
   await page.evaluate(() => localStorage.setItem('vellum.onboarding.complete', '1'));
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
+
+  // A first-boot changelog dialog can sit over the shell — it appears async
+  // (after the changelog loads), so wait for it briefly and dismiss it; if it
+  // never shows, fall through after the timeout.
+  await page
+    .locator('.vlm-changelog-close')
+    .click({ timeout: 7000 })
+    .catch(() => {
+      /* no changelog modal this boot */
+    });
 
   // Open the bottom terminal panel via its collapsed bar.
   const bar = page.locator('.vlm-terminal-bar');

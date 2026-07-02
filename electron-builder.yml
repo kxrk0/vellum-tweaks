@@ -95,11 +95,13 @@ linux:
   category: Development
   artifactName: ${productName}-${version}-${arch}.${ext}
   icon: build/icons
+  # electron-builder 26 wraps desktop-file keys in `entry`.
   desktop:
-    Name: Vellum Code
-    Comment: AI engineering IDE
-    Categories: Development;IDE
-    StartupWMClass: Vellum Code
+    entry:
+      Name: Vellum Code
+      Comment: AI engineering IDE
+      Categories: Development;IDE
+      StartupWMClass: Vellum Code
 
 publish:
   - provider: github
