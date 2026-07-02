@@ -2,6 +2,8 @@ node_modules/
 dist/
 out/
 release/
+playwright-report/
+test-results/
 *.vsix
 .DS_Store
 webview-ui/dist/
