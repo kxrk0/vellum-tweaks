@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import { createRequire } from 'node:module';
 
 // ── Protocol types ───────────────────────────────────────────────────────────
 
@@ -110,11 +111,19 @@ export class TsServerHost {
   async start(workspaceRoot: string): Promise<void> {
     this.workspaceRoot = workspaceRoot;
 
-    // Resolve tsserver path — prefer workspace-local, fall back to app-local.
+    // Resolve tsserver path — prefer the workspace's own TypeScript (matches
+    // the project's language version), fall back to the copy the app ships.
+    // require.resolve walks node_modules up from the BUNDLED main file, so it
+    // stays correct wherever electron-vite puts __dirname (the old relative
+    // ../../.. walk broke after bundling and silently killed the fallback).
     const tsserverPaths = [
       path.join(workspaceRoot, 'node_modules', 'typescript', 'lib', 'tsserver.js'),
-      path.join(__dirname, '..', '..', '..', 'node_modules', 'typescript', 'lib', 'tsserver.js')
     ];
+    try {
+      tsserverPaths.push(createRequire(__filename).resolve('typescript/lib/tsserver.js'));
+    } catch {
+      /* app bundle without typescript — workspace copy is the only option */
+    }
 
     const tsserverPath = tsserverPaths.find((p) => fs.existsSync(p));
     if (!tsserverPath) {
