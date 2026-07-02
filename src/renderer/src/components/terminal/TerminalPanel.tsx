@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
+import { WebglAddon } from '@xterm/addon-webgl';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import { Eraser, ChevronDown, ChevronUp, RotateCw, SquareTerminal } from 'lucide-react';
 import { useChat } from '@/stores/chat';
@@ -63,6 +66,11 @@ export function TerminalPanel() {
   const [generation, setGeneration] = useState(0);
   const [focused, setFocused] = useState(false);
   const [dead, setDead] = useState(false);
+  /** True while the resize handle is being dragged. Refits are suppressed for
+   *  the duration: resizing the pty on every pointer move makes a running TUI
+   *  reflow dozens of times, littering scrollback with stale frames. One refit
+   *  fires on release. */
+  const draggingRef = useRef(false);
 
   // Lazy: only spin up the shell once the panel is first opened.
   useEffect(() => {
@@ -89,127 +97,179 @@ export function TerminalPanel() {
   useEffect(() => {
     if (!started || !hostRef.current) return;
     let disposed = false;
+    let cleanup: (() => void) | null = null;
     setDead(false);
 
-    const term = new Terminal({
-      fontFamily: '"Geist Mono Variable", ui-monospace, monospace',
-      fontSize: 12.5,
-      lineHeight: 1.35,
-      cursorStyle: 'block',
-      cursorBlink: true,
-      // The child_process shim has no PTY, so it never maps \n → \r\n (ONLCR).
-      // Without convertEol xterm treats a bare \n as line-feed only (down, same
-      // column) → each line starts where the last ended (a staircase). This maps
-      // \n → \r\n so lines return to column 0; harmless under a real PTY too.
-      convertEol: true,
-      theme: { ...INK_GILT_THEME },
-      scrollback: 5000,
-      allowProposedApi: true,
-    });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(hostRef.current);
-    termRef.current = term;
-    fitRef.current = fit;
+    void (async () => {
+      // Load the mono webfont BEFORE constructing the terminal. xterm measures
+      // its cell size at open(); a fallback-font measurement makes fit()
+      // compute a column count that disagrees with what Geist Mono actually
+      // paints, so a full-screen TUI (Claude Code, vim) draws past the visible
+      // right edge. load() resolves instantly when the font is already cached.
+      try {
+        await document.fonts.load('12.5px "Geist Mono Variable"');
+      } catch {
+        /* Font Loading API unavailable — measure with whatever is loaded. */
+      }
+      if (disposed || !hostRef.current) return;
 
-    // Fit once BEFORE spawning the pty so the shell is born at the real terminal
-    // width. A full-screen TUI (Claude Code, vim) reads its column count at
-    // launch; spawning at the 80-col default and resizing afterwards races that
-    // read, leaving the TUI convinced it has more columns than are visible — its
-    // output then overflows the panel and clips on the right. cols is stable from
-    // the first fit even while the panel is still animating open.
-    try { fit.fit(); } catch { /* host not laid out yet */ }
+      const term = new Terminal({
+        fontFamily: '"Geist Mono Variable", ui-monospace, monospace',
+        fontSize: 12.5,
+        // Tight-ish: every 0.05 here costs a row of TUI real estate. Box
+        // seams at low line heights are handled by the WebGL customGlyphs
+        // renderer, not by padding the line.
+        lineHeight: 1.25,
+        cursorStyle: 'block',
+        cursorBlink: true,
+        // The child_process shim has no PTY, so it never maps \n → \r\n (ONLCR).
+        // Without convertEol xterm treats a bare \n as line-feed only (down, same
+        // column) → each line starts where the last ended (a staircase). This maps
+        // \n → \r\n so lines return to column 0; harmless under a real PTY too.
+        convertEol: true,
+        theme: { ...INK_GILT_THEME },
+        scrollback: 5000,
+        allowProposedApi: true,
+        // Only honoured by the GPU renderer: box-drawing and block-element
+        // glyphs get drawn as exact cell-sized rectangles instead of font
+        // glyphs, so TUI borders and logos tile seamlessly.
+        customGlyphs: true,
+      });
+      const fit = new FitAddon();
+      term.loadAddon(fit);
+      // Modern TUIs (Claude Code and other ink apps) size emoji and
+      // ambiguous-width glyphs with Unicode ≥11 tables; xterm defaults to
+      // version 6. The width disagreement makes their aligned rows wrap or
+      // clip mid-box, so switch xterm to the same tables.
+      term.loadAddon(new Unicode11Addon());
+      term.unicode.activeVersion = '11';
+      // Clickable URLs. window.open is intercepted by main's hardened
+      // setWindowOpenHandler, which routes vetted schemes to shell.openExternal
+      // and denies the popup — no in-app navigation can result.
+      term.loadAddon(new WebLinksAddon((_event, uri) => window.open(uri)));
+      term.open(hostRef.current);
+      // The DOM renderer paints box/block characters straight from the font:
+      // with lineHeight > 1 every row leaves a horizontal seam, and any glyph
+      // the webfont lacks falls back to a different-metric font — TUI borders
+      // look dashed and block-art logos look shredded. The WebGL renderer +
+      // customGlyphs draws these as full-cell primitives. Fall back to the DOM
+      // renderer silently when a WebGL context isn't available.
+      try {
+        const webgl = new WebglAddon();
+        webgl.onContextLoss(() => webgl.dispose());
+        term.loadAddon(webgl);
+      } catch {
+        /* WebGL unavailable — DOM renderer stays. */
+      }
+      termRef.current = term;
+      fitRef.current = fit;
 
-    const offOutput = window.api.terminal.onOutput((chunk) => {
-      if (chunk.id === sessionIdRef.current) term.write(chunk.data);
-    });
-    const offExit = window.api.terminal.onExit((event) => {
-      if (event.id !== sessionIdRef.current) return;
-      term.write(
-        `\r\n\x1b[2m[process exited${event.code != null ? ` — code ${event.code}` : ''}]\x1b[0m\r\n`
-      );
-      sessionIdRef.current = null;
-      setDead(true);
-    });
-    const dataSub = term.onData((data) => {
-      if (sessionIdRef.current) void window.api.terminal.write(sessionIdRef.current, data);
-    });
+      // Fit once BEFORE spawning the pty so the shell is born at the real terminal
+      // width. A full-screen TUI (Claude Code, vim) reads its column count at
+      // launch; spawning at the 80-col default and resizing afterwards races that
+      // read, leaving the TUI convinced it has more columns than are visible — its
+      // output then overflows the panel and clips on the right. cols is stable from
+      // the first fit even while the panel is still animating open.
+      try { fit.fit(); } catch { /* host not laid out yet */ }
 
-    // Select-to-copy + right-click paste (classic terminal ergonomics).
-    const host = hostRef.current;
-    const copySelection = (): boolean => {
-      const sel = term.getSelection();
-      if (sel.length === 0) return false;
-      void window.api.clipboard.writeText(sel).then(() => toast.info('Copied to clipboard'));
-      return true;
-    };
-    const onMouseUp = (): void => {
-      if (term.hasSelection()) copySelection();
-    };
-    const onContextMenu = (e: MouseEvent): void => {
-      e.preventDefault();
-      // A selection under the cursor → copy it; otherwise paste the clipboard.
-      if (copySelection()) return;
-      void window.api.clipboard
-        .readText()
-        .then((text) => {
-          if (text && sessionIdRef.current) {
-            void window.api.terminal.write(sessionIdRef.current, text);
+      const offOutput = window.api.terminal.onOutput((chunk) => {
+        if (chunk.id === sessionIdRef.current) term.write(chunk.data);
+      });
+      const offExit = window.api.terminal.onExit((event) => {
+        if (event.id !== sessionIdRef.current) return;
+        term.write(
+          `\r\n\x1b[2m[process exited${event.code != null ? ` — code ${event.code}` : ''}]\x1b[0m\r\n`
+        );
+        sessionIdRef.current = null;
+        setDead(true);
+      });
+      const dataSub = term.onData((data) => {
+        if (sessionIdRef.current) void window.api.terminal.write(sessionIdRef.current, data);
+      });
+
+      // Select-to-copy + right-click paste (classic terminal ergonomics).
+      const host = hostRef.current;
+      const copySelection = (): boolean => {
+        const sel = term.getSelection();
+        if (sel.length === 0) return false;
+        void window.api.clipboard.writeText(sel).then(() => toast.info('Copied to clipboard'));
+        return true;
+      };
+      const onMouseUp = (): void => {
+        if (term.hasSelection()) copySelection();
+      };
+      const onContextMenu = (e: MouseEvent): void => {
+        e.preventDefault();
+        // A selection under the cursor → copy it; otherwise paste the clipboard.
+        if (copySelection()) return;
+        void window.api.clipboard
+          .readText()
+          .then((text) => {
+            if (text && sessionIdRef.current) {
+              void window.api.terminal.write(sessionIdRef.current, text);
+            }
+          })
+          .catch(() => {
+            /* clipboard unavailable — no-op */
+          });
+      };
+      host?.addEventListener('mouseup', onMouseUp);
+      host?.addEventListener('contextmenu', onContextMenu);
+
+      void window.api.terminal
+        .create({ cwd: workspaceRoot ?? undefined, cols: term.cols, rows: term.rows, reuse: true })
+        .then((meta) => {
+          if (disposed) {
+            void window.api.terminal.dispose(meta.id);
+            return;
+          }
+          sessionIdRef.current = meta.id;
+          // Reattached to a live session (renderer reload) — replay its output
+          // tail so the scrollback isn't blank.
+          if (meta.replay) term.write(meta.replay);
+          requestAnimationFrame(() => {
+            if (disposed) return;
+            refit();
+            term.focus();
+          });
+          // Backstop for the pre-open font load: if load() resolved without a
+          // match (family name drift, Font Loading API quirk), the ready
+          // promise still lands after every face settles — re-fit so the
+          // pty's cols match what's actually on screen.
+          if (document.fonts?.ready) {
+            void document.fonts.ready.then(() => { if (!disposed) refit(); });
           }
         })
         .catch(() => {
-          /* clipboard unavailable — no-op */
-        });
-    };
-    host?.addEventListener('mouseup', onMouseUp);
-    host?.addEventListener('contextmenu', onContextMenu);
-
-    void window.api.terminal
-      .create({ cwd: workspaceRoot ?? undefined, cols: term.cols, rows: term.rows })
-      .then((meta) => {
-        if (disposed) {
-          void window.api.terminal.dispose(meta.id);
-          return;
-        }
-        sessionIdRef.current = meta.id;
-        requestAnimationFrame(() => {
           if (disposed) return;
-          refit();
-          term.focus();
+          term.write('\r\n\x1b[2m[could not start a shell — check your default shell]\x1b[0m\r\n');
+          setDead(true);
         });
-        // The Geist Mono webfont may still be loading when the first fit runs,
-        // so xterm measures the cell with a fallback metric and picks the wrong
-        // column count — a full-screen TUI (Claude Code, vim…) then overflows the
-        // panel once the real, differently-sized font swaps in. Re-fit once
-        // fonts settle so the pty's cols match what's actually on screen.
-        if (document.fonts?.ready) {
-          void document.fonts.ready.then(() => { if (!disposed) refit(); });
-        }
-      })
-      .catch(() => {
-        if (disposed) return;
-        term.write('\r\n\x1b[2m[could not start a shell — check your default shell]\x1b[0m\r\n');
-        setDead(true);
-      });
+
+      cleanup = () => {
+        offOutput();
+        offExit();
+        dataSub.dispose();
+        host?.removeEventListener('mouseup', onMouseUp);
+        host?.removeEventListener('contextmenu', onContextMenu);
+        if (sessionIdRef.current) void window.api.terminal.dispose(sessionIdRef.current);
+        sessionIdRef.current = null;
+        term.dispose();
+        termRef.current = null;
+        fitRef.current = null;
+      };
+    })();
 
     return () => {
       disposed = true;
-      offOutput();
-      offExit();
-      dataSub.dispose();
-      host?.removeEventListener('mouseup', onMouseUp);
-      host?.removeEventListener('contextmenu', onContextMenu);
-      if (sessionIdRef.current) void window.api.terminal.dispose(sessionIdRef.current);
-      sessionIdRef.current = null;
-      term.dispose();
-      termRef.current = null;
-      fitRef.current = null;
+      cleanup?.();
+      cleanup = null;
     };
   }, [started, generation, workspaceRoot, refit]);
 
   // Re-fit + focus when the panel opens or its height changes.
   useEffect(() => {
-    if (!open) return;
+    if (!open || draggingRef.current) return;
     const raf = requestAnimationFrame(() => {
       refit();
       termRef.current?.focus();
@@ -222,7 +282,7 @@ export function TerminalPanel() {
     const el = hostRef.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
-      if (open) refit();
+      if (open && !draggingRef.current) refit();
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -231,6 +291,7 @@ export function TerminalPanel() {
   const onHandlePointerDown = useCallback(
     (e: React.PointerEvent): void => {
       e.preventDefault();
+      draggingRef.current = true;
       const startY = e.clientY;
       const startH = useTerminal.getState().height;
       const maxH = Math.round(window.innerHeight * MAX_HEIGHT_RATIO);
@@ -240,6 +301,7 @@ export function TerminalPanel() {
       const onUp = (): void => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
+        draggingRef.current = false;
         refit();
       };
       window.addEventListener('pointermove', onMove);
@@ -247,6 +309,17 @@ export function TerminalPanel() {
     },
     [setHeight, refit]
   );
+
+  /** Double-click on the handle cycles compact → half → tall so a TUI can be
+   *  given a full-height view in one gesture instead of a drag. */
+  const onHandleDoubleClick = useCallback((): void => {
+    const presets = [0.32, 0.55, MAX_HEIGHT_RATIO].map((r) =>
+      Math.round(window.innerHeight * r)
+    );
+    const current = useTerminal.getState().height;
+    const next = presets.find((p) => p > current + 8) ?? presets[0]!;
+    setHeight(next);
+  }, [setHeight]);
 
   return (
     <div
@@ -265,9 +338,10 @@ export function TerminalPanel() {
           <div
             className="vlm-terminal-resize-handle"
             onPointerDown={onHandlePointerDown}
+            onDoubleClick={onHandleDoubleClick}
             role="separator"
             aria-orientation="horizontal"
-            title="Drag to resize"
+            title="Drag to resize · double-click to cycle size"
           />
           <div className="vlm-terminal-header">
             <span className="vlm-mono-caps vlm-terminal-eyebrow">
@@ -315,11 +389,16 @@ export function TerminalPanel() {
           <ChevronUp size={13} strokeWidth={1.75} className="vlm-terminal-bar-chev" />
         </button>
       )}
+      {/* The padding lives on the frame, NOT on the host: FitAddon measures the
+          host's computed width, which under border-box includes padding — padding
+          on the host itself makes fit() overestimate by ~2 columns and the right
+          edge clips behind overflow:hidden. */}
       <div
-        ref={hostRef}
-        className="vlm-terminal-host"
+        className="vlm-terminal-host-frame"
         style={{ display: open ? 'block' : 'none' }}
-      />
+      >
+        <div ref={hostRef} className="vlm-terminal-host" />
+      </div>
     </div>
   );
 }

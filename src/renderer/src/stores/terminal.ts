@@ -15,12 +15,45 @@ interface TerminalUiState {
 }
 
 export const TERMINAL_MIN_HEIGHT = 120;
-export const TERMINAL_DEFAULT_HEIGHT = 300;
+/** Fallback when the viewport can't be read at init. */
+export const TERMINAL_DEFAULT_HEIGHT = 500;
+
+const HEIGHT_STORAGE_KEY = 'vlm.terminal.height';
+
+/** Default tall enough for a full-screen TUI: Claude Code's welcome screen is
+ *  ~20 rows and anything smaller scrolls its header off into scrollback, which
+ *  reads as "broken". 55% of the viewport ≈ 22–23 rows at the current font
+ *  metrics, capped so very tall windows don't get an absurd terminal. */
+function defaultHeight(): number {
+  try {
+    return Math.min(Math.max(Math.round(window.innerHeight * 0.55), 360), 560);
+  } catch {
+    return TERMINAL_DEFAULT_HEIGHT;
+  }
+}
+
+function initialHeight(): number {
+  try {
+    const n = Number(window.localStorage.getItem(HEIGHT_STORAGE_KEY));
+    if (Number.isFinite(n) && n >= TERMINAL_MIN_HEIGHT) return Math.round(n);
+  } catch {
+    /* storage unavailable */
+  }
+  return defaultHeight();
+}
 
 export const useTerminal = create<TerminalUiState>((set) => ({
   open: false,
-  height: TERMINAL_DEFAULT_HEIGHT,
+  height: initialHeight(),
   toggle: () => set((s) => ({ open: !s.open })),
   setOpen: (open) => set({ open }),
-  setHeight: (height) => set({ height: Math.max(TERMINAL_MIN_HEIGHT, Math.round(height)) }),
+  setHeight: (height) => {
+    const clamped = Math.max(TERMINAL_MIN_HEIGHT, Math.round(height));
+    try {
+      window.localStorage.setItem(HEIGHT_STORAGE_KEY, String(clamped));
+    } catch {
+      /* storage unavailable */
+    }
+    set({ height: clamped });
+  },
 }));

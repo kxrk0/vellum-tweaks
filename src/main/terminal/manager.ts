@@ -506,11 +506,13 @@ export class TerminalManager {
         cols: session.meta.cols,
         rows: session.meta.rows,
         cwd: session.meta.cwd,
-        // Export COLUMNS/LINES so tools that read the env for width (many Node
-        // CLIs, incl. full-screen TUIs) match the pty size instead of guessing.
-        // On Windows/ConPTY the child's own size query can disagree with the
-        // real winsize; the env override keeps them aligned.
-        env: { ...env, COLUMNS: String(session.meta.cols), LINES: String(session.meta.rows) }
+        // Deliberately NO COLUMNS/LINES here: env vars freeze at spawn time,
+        // but the panel resizes after — and tools that prefer the env over the
+        // live winsize (Python's shutil, some CLIs) would keep painting at the
+        // stale width. The pty's own winsize (ConPTY/ioctl) is authoritative
+        // and tracks resize() live; verified end-to-end incl. the Git Bash
+        // layer and raw-mode TUI children.
+        env
       });
     } catch (err) {
       logger.warn(
@@ -588,6 +590,23 @@ export class TerminalManager {
     const resolved = await this.resolveShell(opts);
     const id = randomUUID();
     const cwd = this.resolveCwd(resolved.cwd ?? opts.cwd);
+
+    // Reattach path: a renderer reload never runs the panel's unmount cleanup,
+    // so the shell (and anything running in it) is still alive here. Hand the
+    // newest same-cwd user session back with its output tail instead of
+    // spawning a second shell — and garbage-collect every other user session,
+    // since the single-panel UI has no way to reach them anymore.
+    if (opts.reuse) {
+      const userSessions = Array.from(this.sessions.values()).filter((s) => !s.meta.agent);
+      const match = userSessions.filter((s) => s.meta.cwd === cwd).pop();
+      for (const s of userSessions) {
+        if (s !== match) this.dispose(s.id);
+      }
+      if (match) {
+        if (opts.cols && opts.rows) this.resize(match.id, opts.cols, opts.rows);
+        return { ...match.meta, replay: match.buffer };
+      }
+    }
 
     const meta: TerminalSessionMeta = {
       id,
@@ -829,7 +848,10 @@ export class TerminalManager {
       {
         const proc = cp.spawn(agentShell.shell, [...agentShell.args, command], {
           cwd: resolvedCwd,
-          env: process.env,
+          // No TTY on this path, so width-aware CLIs would fall back to 80
+          // cols and hard-wrap their output. Here (unlike the pty path) the
+          // env hint is safe: the session is one-shot, nothing resizes it.
+          env: { ...process.env, COLUMNS: String(meta.cols), LINES: String(meta.rows) },
           stdio: ['pipe', 'pipe', 'pipe'],
           // POSIX: own process group so killSession can SIGTERM the tree.
           detached: process.platform !== 'win32',

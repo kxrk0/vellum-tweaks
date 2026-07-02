@@ -2888,10 +2888,17 @@ select.vlm-settings-input {
   color: var(--text-secondary);
 }
 
-.vlm-terminal-host {
+/* Padding sits on the frame so FitAddon (which reads the host's computed
+   width — padding included under border-box) sees exactly the area xterm can
+   actually paint. */
+.vlm-terminal-host-frame {
   flex: 1;
   min-height: 0;
   padding: 6px 4px 4px 10px;
+  overflow: hidden;
+}
+.vlm-terminal-host {
+  height: 100%;
   overflow: hidden;
 }
 .vlm-terminal-host .xterm {
