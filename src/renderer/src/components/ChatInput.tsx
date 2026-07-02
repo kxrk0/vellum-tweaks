@@ -231,6 +231,9 @@ export function ChatInput() {
   // writes a plan to approve before executing ([PLAN_READY] → PlanReviewCard).
   const planFirst = useChat((s) => s.planFirst);
   const setPlanFirst = useChat((s) => s.setPlanFirst);
+  const queuedSteering = useChat((s) => s.queuedSteering);
+  const incrementQueuedSteering = useChat((s) => s.incrementQueuedSteering);
+  const clearQueuedSteering = useChat((s) => s.clearQueuedSteering);
   const dragCounterRef = useRef(0);
 
   // ── Draft persistence (localStorage, debounced 500ms) ─────────────
@@ -1245,21 +1248,44 @@ export function ChatInput() {
     // main injects it at the next iteration boundary and the timeline gets the
     // bubble via the 'user-injected' event (so no local appendUserTurn here).
     if (busy) {
-      if (!text) return;
-      if (attachments.length > 0) {
-        flashError("Attachments can't be queued while the agent is working — send them after this turn.");
-        return;
+      // Steering text goes straight into the model's context, so it needs the
+      // same sticky-scope note a normal send gets. The injected timeline
+      // bubble echoes the scoped text — acceptable transparency.
+      const scoped = applyScope(activeChatId, text);
+      let payload: string | RichContentBlock[];
+      if (attachments.length === 0) {
+        payload = scoped;
+      } else {
+        const blocks: RichContentBlock[] = [];
+        const messageText = buildMessageText(scoped, attachments);
+        if (messageText) blocks.push({ type: 'text', text: messageText });
+        for (const att of attachments) {
+          if (att.kind === 'image') {
+            blocks.push({
+              type: 'image',
+              source: { type: 'base64', media_type: att.mediaType, data: att.base64 }
+            });
+          }
+        }
+        payload = blocks;
       }
-      void window.api.chat.queueUserMessage(text).then(({ queued }) => {
-        if (!queued) {
-          // The turn ended between the busy check and the queue call — fall
-          // back to a normal send so the message isn't dropped.
-          appendUserTurn(text);
-          host.send({ type: 'send-message', text: applyScope(activeChatId, text) });
+      void window.api.chat.queueUserMessage(payload).then(({ queued }) => {
+        if (queued) {
+          incrementQueuedSteering();
+          return;
+        }
+        // The turn ended between the busy check and the queue call — fall
+        // back to a normal send so the message isn't dropped.
+        appendUserTurn(text || '[attachment]');
+        if (typeof payload === 'string') {
+          host.send({ type: 'send-message', text: payload });
+        } else {
+          host.send({ type: 'send-rich-message', blocks: payload });
         }
       });
       lsRemove(draftStorageKey(activeChatId));
       setDraft('');
+      setAttachments([]);
       return;
     }
 
@@ -1438,12 +1464,31 @@ export function ChatInput() {
     }
   };
 
-  const canQueue = busy && !!draft.trim() && attachments.length === 0;
+  const canQueue = busy && (!!draft.trim() || attachments.length > 0);
   const canSend = busy ? canQueue : !!draft.trim() || attachments.length > 0;
+
+  const cancelQueuedSteering = (): void => {
+    void window.api.chat.cancelQueuedMessages().then(() => clearQueuedSteering());
+  };
 
   return (
     <div ref={panelRef} className="bg-transparent">
       <div className="mx-auto w-full max-w-[760px] px-3 pb-3 pt-2">
+        {queuedSteering > 0 && (
+          <div className="mb-1.5 flex items-center justify-end gap-2 pr-1">
+            <span className="vlm-mono-caps text-text-tertiary">
+              {queuedSteering} queued for the running agent
+            </span>
+            <button
+              type="button"
+              onClick={cancelQueuedSteering}
+              className="vlm-focus-ring vlm-mono-caps rounded-full border border-[var(--vlm-soft-border)] px-2 py-0.5 text-text-secondary [transition:color_160ms_var(--ease-out-soft),border-color_160ms_var(--ease-out-soft)] hover:border-[var(--vlm-soft-border-hover)] hover:text-text-primary"
+              title="Drop queued messages"
+            >
+              cancel
+            </button>
+          </div>
+        )}
         {/*
          * Anchor wrapper — SlashDropdown renders via portal but needs an
          * anchorEl to place itself above. We wrap the whole composer card

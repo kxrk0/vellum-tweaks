@@ -18,7 +18,7 @@ import type { MemoryStore } from '../memory/store';
 import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
 import type { ProviderId } from '@shared/types';
 import { buildSystemPrompt } from './prompts/system';
-import { appendSteeringInput } from './steering';
+import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
 import { supports1MContext, CONTEXT_1M_WINDOW } from '../providers/anthropic';
 import type { HookManager } from '../hooks/manager';
 import type { GitService } from '../git/service';
@@ -220,7 +220,7 @@ export class Agent {
   /** Mid-run steering — user messages typed while the loop is running. runLoop
    *  drains this between iterations (and before exiting on end_turn, which
    *  extends the loop so a message queued during the final stream isn't lost). */
-  private pendingUserInputs: string[] = [];
+  private pendingUserInputs: SteeringInput[] = [];
   /** True while sendMessage/sendRichMessage is awaiting runLoop. Gates
    *  enqueueUserInput so a message queued after the loop already returned
    *  isn't silently swallowed until some future turn. */
@@ -277,10 +277,18 @@ export class Agent {
    * the model is already finishing). Returns false when no turn is running —
    * the caller should send normally instead.
    */
-  enqueueUserInput(text: string): boolean {
+  enqueueUserInput(input: SteeringInput): boolean {
     if (!this.turnInFlight) return false;
-    this.pendingUserInputs.push(text);
+    this.pendingUserInputs.push(input);
     return true;
+  }
+
+  /** Drop all queued (not yet injected) steering messages. Returns how many
+   *  were dropped so the caller can reconcile its queue indicator. */
+  clearPendingInputs(): number {
+    const n = this.pendingUserInputs.length;
+    this.pendingUserInputs = [];
+    return n;
   }
 
   getHistory(): readonly Message[] {
@@ -373,12 +381,12 @@ export class Agent {
    *  timeline shows the message where it actually entered the conversation. */
   private drainPendingInputs(): void {
     while (this.pendingUserInputs.length > 0) {
-      const text = this.pendingUserInputs.shift()!;
-      appendSteeringInput(this.history, text);
+      const input = this.pendingUserInputs.shift()!;
+      appendSteeringInput(this.history, input);
       if (this.deps.chatPersistence && this.deps.currentChatId) {
-        this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', text);
+        this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', input);
       }
-      this.emit({ type: 'user-injected', text });
+      this.emit({ type: 'user-injected', text: steeringDisplayText(input) });
     }
   }
 
@@ -437,6 +445,14 @@ export class Agent {
       // failed three times in a row with identical input. Exit cleanly
       // instead of waiting for the 25-iter cap.
       if (this.stuck) {
+        // A steering message queued during the stuck turn IS the "your input"
+        // this error would ask for — feed it as a fresh turn instead of
+        // stranding it invisibly in the queue. New input also invalidates the
+        // identical-input premise, so the stuck flag resets.
+        if (this.pendingUserInputs.length > 0) {
+          this.stuck = false;
+          continue;
+        }
         this.emit({
           type: 'error',
           message:
@@ -501,6 +517,9 @@ export class Agent {
         !this.lastTurnVisibleOutput &&
         this.emptyTurnRetries >= MAX_EMPTY_RETRIES
       ) {
+        // Queued steering input gives the model fresh context — try it as a
+        // new turn before declaring the conversation dead.
+        if (this.pendingUserInputs.length > 0) continue;
         this.emit({
           type: 'error',
           message:
@@ -514,7 +533,14 @@ export class Agent {
         // A steering message that arrived during the final stream would be
         // lost if we exited here — extend the loop so it becomes the next
         // turn instead (the iteration top drains it as a fresh user message).
-        if (stopReason === 'end_turn' && this.pendingUserInputs.length > 0) {
+        // Any natural provider stop qualifies, not just end_turn: a
+        // max_tokens/stop_sequence cutoff still leaves a live conversation.
+        if (
+          this.pendingUserInputs.length > 0 &&
+          (stopReason === 'end_turn' ||
+            stopReason === 'max_tokens' ||
+            stopReason === 'stop_sequence')
+        ) {
           continue;
         }
         return stopReason;

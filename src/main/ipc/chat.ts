@@ -450,11 +450,30 @@ export function registerChatHandlers(
         !mainWindow.isFocused()
       ) {
         const failed = event.type === 'error';
+        // Lead the notification with the agent's actual closing words so the
+        // user can judge from the toast whether it needs attention now.
+        const lastAssistantText = (): string | null => {
+          const history = agent?.getHistory() ?? [];
+          for (let i = history.length - 1; i >= 0; i--) {
+            const m = history[i];
+            if (!m || m.role !== 'assistant') continue;
+            const blocks = typeof m.content === 'string'
+              ? [{ type: 'text', text: m.content }]
+              : m.content;
+            const text = (blocks as Array<{ type: string; text?: string }>)
+              .filter((b) => b.type === 'text' && b.text)
+              .map((b) => b.text)
+              .join(' ')
+              .trim();
+            if (text) return text;
+          }
+          return null;
+        };
         const notification = new Notification({
           title: failed ? 'Vellum Code — task failed' : 'Vellum Code — task finished',
           body: failed
             ? (event.message || 'The agent stopped with an error.').slice(0, 160)
-            : 'The agent finished and is waiting for you.',
+            : (lastAssistantText() ?? 'The agent finished and is waiting for you.').slice(0, 160),
           silent: false,
         });
         notification.on('click', () => {
@@ -717,12 +736,23 @@ export function registerChatHandlers(
 
   // Mid-run steering — queue a message while the agent loop is running. The
   // agent injects it at the next iteration boundary (emitting 'user-injected'
-  // for the timeline). Returns { queued: false } when no turn is in flight —
+  // for the timeline). Accepts a plain string or RichContentBlock[] (text +
+  // image attachments — the shape maps 1:1 to provider ContentBlocks, same as
+  // SendRichMessage). Returns { queued: false } when no turn is in flight —
   // covers the race where the turn ended between the renderer's busy check
   // and this call — so the renderer falls back to a normal send.
-  ipcMain.handle(IPC.Chat.QueueUserMessage, (_e, text: string) => {
-    const queued = agent?.enqueueUserInput(text) ?? false;
+  ipcMain.handle(IPC.Chat.QueueUserMessage, (_e, input: string | RichContentBlock[]) => {
+    const steering = typeof input === 'string'
+      ? input
+      : (input as import('../providers/types').ContentBlock[]);
+    const queued = agent?.enqueueUserInput(steering) ?? false;
     return { queued };
+  });
+
+  // Drop everything still waiting in the steering queue (the composer's
+  // "queued" chip cancel action).
+  ipcMain.handle(IPC.Chat.CancelQueuedMessages, () => {
+    return { cancelled: agent?.clearPendingInputs() ?? 0 };
   });
 
   ipcMain.handle(IPC.Chat.SendRichMessage, async (_e, blocks: RichContentBlock[]) => {

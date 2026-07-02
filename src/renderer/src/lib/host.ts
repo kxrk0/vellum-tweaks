@@ -158,8 +158,11 @@ interface VellumCodeApi {
   chat: {
     sendMessage(text: string): Promise<void>;
     sendRichMessage(blocks: RichContentBlock[]): Promise<void>;
-    /** Queue a steering message while a turn runs; { queued: false } → send normally. */
-    queueUserMessage(text: string): Promise<{ queued: boolean }>;
+    /** Queue a steering message while a turn runs; { queued: false } → send
+     *  normally. Accepts plain text or RichContentBlock[] for attachments. */
+    queueUserMessage(input: string | RichContentBlock[]): Promise<{ queued: boolean }>;
+    /** Drop all queued (not yet injected) steering messages. */
+    cancelQueuedMessages(): Promise<{ cancelled: number }>;
     abort(): Promise<void>;
     reset(): Promise<void>;
     changeMode(mode: ModeId): Promise<void>;

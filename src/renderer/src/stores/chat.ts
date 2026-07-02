@@ -178,8 +178,14 @@ interface ChatState {
   /** Rolling tokens/sec estimate during active streaming. 0 when not streaming.
    *  Computed from a 3-second sliding window of char deltas; chars / 4 ≈ tokens. */
   streamingTokenRate: number;
+  /** Steering messages accepted by main but not yet injected into the run.
+   *  Drives the composer's "queued" chip; decremented on 'user-injected',
+   *  cleared when the turn ends/aborts (main drops its queue then too). */
+  queuedSteering: number;
 
   // Mutators
+  incrementQueuedSteering(): void;
+  clearQueuedSteering(): void;
   setDraft(s: string): void;
   setPlanFirst(v: boolean): void;
   setMode(m: ModeId): void;
@@ -248,6 +254,10 @@ export const useChat = create<ChatState>((set) => ({
   tokenUsage: null,
   contextInspectorOpen: false,
   streamingTokenRate: 0,
+  queuedSteering: 0,
+
+  incrementQueuedSteering: () => set((s) => ({ queuedSteering: s.queuedSteering + 1 })),
+  clearQueuedSteering: () => set({ queuedSteering: 0 }),
 
   setDraft: (s) => set({ draft: s }),
   setPlanFirst: (v) => set({ planFirst: v }),
@@ -339,10 +349,23 @@ export const useChat = create<ChatState>((set) => ({
     }
     set((state) => {
       const next = reduceChatEvent(state, event);
+      // Steering-queue chip bookkeeping: one down per injection; zeroed when
+      // the run ends (main's queue is drained or dropped by then).
+      let queuedUpdate: number | undefined;
+      if (event.type === 'user-injected') {
+        queuedUpdate = Math.max(0, state.queuedSteering - 1);
+      } else if (
+        event.type === 'aborted' ||
+        event.type === 'error' ||
+        (event.type === 'turn-end' && event.final !== false)
+      ) {
+        queuedUpdate = 0;
+      }
       return {
         ...next,
         ...(rate !== undefined ? { streamingTokenRate: rate } : {}),
         ...(busyUpdate !== undefined ? { busy: busyUpdate } : {}),
+        ...(queuedUpdate !== undefined ? { queuedSteering: queuedUpdate } : {}),
       };
     });
   },
