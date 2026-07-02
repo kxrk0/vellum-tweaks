@@ -12,12 +12,14 @@ import type {
 /**
  * Anthropic provider — native function calling + prompt caching + streaming.
  *
- * Cache strategy: the system prompt and tool definitions are cached at the
- * boundary right after they're sent. On a multi-turn conversation that's
- * the bulk of the tokens; cache hits get ~10% of full input cost. We
- * cache the LAST cache_control breakpoint requested by the caller, but at
- * minimum we always cache the system prompt + tools combo since that's
- * static across the entire session.
+ * Cache strategy — three ephemeral breakpoints (limit is four):
+ *  1. system prompt (static per session)
+ *  2. last tool definition (groups the whole tools array with the system)
+ *  3. last block of the last message — the MOVING breakpoint. Each agent
+ *     iteration appends tool results and resends the entire history; the
+ *     previous iteration's breakpoint makes that whole prefix a cache read
+ *     (~10% of input cost) instead of a full-price resend, and the new
+ *     breakpoint extends the entry for the next iteration.
  */
 
 // NOTE on context window: held at 200k for all models on purpose. Claude's 1M
@@ -120,6 +122,7 @@ export class AnthropicProvider implements Provider {
     }));
 
     const messages = req.messages.map(toAnthropic) as Anthropic.MessageParam[];
+    markConversationCacheBreakpoint(messages);
 
     // Decide if extended thinking is available for this model. We enable
     // it by default for thinking-capable models so users see the reasoning
@@ -333,6 +336,32 @@ export class AnthropicProvider implements Provider {
     } catch {
       return MODELS;
     }
+  }
+}
+
+/**
+ * Put the moving cache breakpoint on the last cacheable block of the last
+ * message. toAnthropic() built these objects fresh, so mutating is safe.
+ * Thinking blocks can't carry cache_control — walk back to the nearest
+ * text / tool_result / tool_use / image block (in a valid request the last
+ * message is a user frame, so one always exists).
+ */
+export function markConversationCacheBreakpoint(messages: Anthropic.MessageParam[]): void {
+  const last = messages[messages.length - 1];
+  if (!last) return;
+  if (typeof last.content === 'string') {
+    if (!last.content) return;
+    last.content = [
+      { type: 'text', text: last.content, cache_control: { type: 'ephemeral' } }
+    ];
+    return;
+  }
+  for (let i = last.content.length - 1; i >= 0; i--) {
+    const b = last.content[i] as { type: string; text?: string; cache_control?: unknown };
+    if (b.type === 'thinking' || b.type === 'redacted_thinking') continue;
+    if (b.type === 'text' && !b.text) continue;
+    b.cache_control = { type: 'ephemeral' };
+    return;
   }
 }
 
