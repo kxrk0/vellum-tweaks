@@ -12,6 +12,10 @@ export function registerTerminalHandlers(manager: TerminalManager): void {
     return manager.create(opts ?? {});
   });
 
+  ipcMain.handle(IPC.Terminal.Attach, (_e, id: string, cols?: number, rows?: number) => {
+    return manager.attach(id, cols, rows);
+  });
+
   ipcMain.handle(IPC.Terminal.List, () => {
     return manager.list();
   });

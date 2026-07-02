@@ -586,27 +586,23 @@ export class TerminalManager {
   /* Public API                                                        */
   /* ---------------------------------------------------------------- */
 
+  /**
+   * Reattach to a live session — a renderer reload never runs the panel's
+   * unmount cleanup, so the shell (and anything running in it) is still alive
+   * here. Returns the meta with the buffered output tail for replay, or null
+   * when the session is gone (renderer should create a fresh one).
+   */
+  attach(id: string, cols?: number, rows?: number): TerminalSessionMeta | null {
+    const session = this.sessions.get(id);
+    if (!session || session.meta.agent) return null;
+    if (cols && rows) this.resize(id, cols, rows);
+    return { ...session.meta, replay: session.buffer };
+  }
+
   async create(opts: TerminalCreateOpts): Promise<TerminalSessionMeta> {
     const resolved = await this.resolveShell(opts);
     const id = randomUUID();
     const cwd = this.resolveCwd(resolved.cwd ?? opts.cwd);
-
-    // Reattach path: a renderer reload never runs the panel's unmount cleanup,
-    // so the shell (and anything running in it) is still alive here. Hand the
-    // newest same-cwd user session back with its output tail instead of
-    // spawning a second shell — and garbage-collect every other user session,
-    // since the single-panel UI has no way to reach them anymore.
-    if (opts.reuse) {
-      const userSessions = Array.from(this.sessions.values()).filter((s) => !s.meta.agent);
-      const match = userSessions.filter((s) => s.meta.cwd === cwd).pop();
-      for (const s of userSessions) {
-        if (s !== match) this.dispose(s.id);
-      }
-      if (match) {
-        if (opts.cols && opts.rows) this.resize(match.id, opts.cols, opts.rows);
-        return { ...match.meta, replay: match.buffer };
-      }
-    }
 
     const meta: TerminalSessionMeta = {
       id,

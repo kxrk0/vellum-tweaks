@@ -2871,6 +2871,61 @@ select.vlm-settings-input {
   align-items: center;
   gap: 2px;
 }
+.vlm-terminal-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.vlm-terminal-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  user-select: none;
+  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+}
+.vlm-terminal-tab:hover {
+  background: var(--vlm-soft-bg-hover);
+  color: var(--text-secondary);
+}
+.vlm-terminal-tab.is-active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+.vlm-terminal-tab.is-dead {
+  color: var(--danger);
+}
+.vlm-terminal-tab-close {
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.45;
+  cursor: pointer;
+  transition: opacity 160ms var(--ease-out-soft), background 160ms var(--ease-out-soft);
+}
+.vlm-terminal-tab:hover .vlm-terminal-tab-close,
+.vlm-terminal-tab.is-active .vlm-terminal-tab-close {
+  opacity: 0.8;
+}
+.vlm-terminal-tab-close:hover {
+  background: var(--vlm-soft-bg-hover);
+  opacity: 1;
+}
 .vlm-terminal-icon-btn {
   display: grid;
   place-items: center;

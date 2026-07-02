@@ -550,11 +550,6 @@ export interface TerminalCreateOpts {
   /** Profile id to launch. If provided, shell/args/env are taken from
    *  the profile; `cwd` in the profile is used when no cwd is given here. */
   profileId?: string;
-  /** Reattach to a live user session with the same cwd instead of spawning a
-   *  new shell (used after a renderer reload so the shell, cwd and running
-   *  processes survive). Also garbage-collects orphaned user sessions the
-   *  single-panel UI can no longer reach. */
-  reuse?: boolean;
 }
 
 export interface TerminalSessionMeta {
@@ -564,8 +559,8 @@ export interface TerminalSessionMeta {
   cols: number;
   rows: number;
   agent: boolean;
-  /** Only set on the meta returned by `create` when an existing session was
-   *  reattached: the rolling output tail to replay into the fresh xterm. */
+  /** Only set on the meta returned by `attach`: the rolling output tail to
+   *  replay into the fresh xterm after a renderer reload. */
   replay?: string;
 }
 

@@ -117,6 +117,9 @@ export const IPC = {
   Terminal: {
     /** invoke: create a new pty session → returns { id }. */
     Create: 'terminal:create',
+    /** invoke(id): reattach to a live session after a renderer reload —
+     *  returns its meta with the buffered output tail, or null if gone. */
+    Attach: 'terminal:attach',
     /** invoke (fire-and-forget OK): write user keystrokes to pty stdin. */
     Write: 'terminal:write',
     /** invoke: pty resize when xterm dimensions change. */

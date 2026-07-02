@@ -208,6 +208,8 @@ interface VellumCodeApi {
   };
   terminal: {
     create(opts?: TerminalCreateOpts): Promise<TerminalSessionMeta>;
+    /** Reattach to a live session (renderer reload). Null when it's gone. */
+    attach(id: string, cols?: number, rows?: number): Promise<TerminalSessionMeta | null>;
     list(): Promise<TerminalSessionMeta[]>;
     write(id: string, data: string): Promise<void>;
     resize(id: string, cols: number, rows: number): Promise<void>;

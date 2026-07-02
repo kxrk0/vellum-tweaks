@@ -324,6 +324,8 @@ export const api = {
   terminal: {
     create: (opts?: TerminalCreateOpts): Promise<TerminalSessionMeta> =>
       ipcRenderer.invoke(IPC.Terminal.Create, opts ?? {}),
+    attach: (id: string, cols?: number, rows?: number): Promise<TerminalSessionMeta | null> =>
+      ipcRenderer.invoke(IPC.Terminal.Attach, id, cols, rows),
     list: (): Promise<TerminalSessionMeta[]> =>
       ipcRenderer.invoke(IPC.Terminal.List),
     write: (id: string, data: string): Promise<void> =>

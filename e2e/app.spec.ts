@@ -83,14 +83,28 @@ test('terminal xterm columns fit inside the visible host', async () => {
   expect(m!.screenH).toBeLessThanOrEqual(m!.hostH + 0.5);
 
   // And the pty must agree with xterm about the geometry.
-  const sessions = await page.evaluate(() =>
-    (window as unknown as { api: { terminal: { list(): Promise<Array<{ cols: number; rows: number; agent: boolean }>> } } })
-      .api.terminal.list()
-  );
-  const user = sessions.filter((s) => !s.agent);
+  const listSessions = () =>
+    page.evaluate(() =>
+      (window as unknown as { api: { terminal: { list(): Promise<Array<{ cols: number; rows: number; agent: boolean }>> } } })
+        .api.terminal.list()
+    );
+  const user = (await listSessions()).filter((s) => !s.agent);
   expect(user.length).toBe(1);
   expect(user[0]!.cols).toBeGreaterThanOrEqual(20);
   expect(user[0]!.rows).toBeGreaterThanOrEqual(10);
+
+  // Tabs: "+" opens a second shell, closing one disposes its pty.
+  await page.locator('button[title="New terminal"]').click();
+  await expect(page.locator('.vlm-terminal-tab')).toHaveCount(2, { timeout: 10000 });
+  await expect
+    .poll(async () => (await listSessions()).filter((s) => !s.agent).length, { timeout: 10000 })
+    .toBe(2);
+  await page.locator('.vlm-terminal-tab').first().hover();
+  await page.locator('.vlm-terminal-tab').first().locator('.vlm-terminal-tab-close').click();
+  await expect(page.locator('.vlm-terminal-tab')).toHaveCount(1);
+  await expect
+    .poll(async () => (await listSessions()).filter((s) => !s.agent).length, { timeout: 10000 })
+    .toBe(1);
 
   await app.close();
 });

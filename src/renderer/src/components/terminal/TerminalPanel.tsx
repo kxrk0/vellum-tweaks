@@ -5,19 +5,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { Eraser, ChevronDown, ChevronUp, RotateCw, SquareTerminal } from 'lucide-react';
+import { Eraser, ChevronDown, ChevronUp, Plus, RotateCw, SquareTerminal, X } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 
 /**
- * TerminalPanel — bottom-docked, toggleable xterm.js terminal wired to the
- * main-process PTY (TerminalManager via window.api.terminal.*). The backend was
- * always present (it also backs the agent's execute_command); this is the user-
- * facing surface. The PTY session is created on first open and kept ALIVE across
- * toggles (only torn down on unmount / workspace change / shell exit), so hiding
- * the panel doesn't lose your shell, cwd, or a running process.
+ * TerminalPanel — bottom-docked, toggleable, TABBED xterm.js terminal wired to
+ * the main-process PTY (TerminalManager via window.api.terminal.*).
+ *
+ * Sessions live in main and OUTLIVE this component: closing a tab disposes its
+ * pty explicitly, but a renderer reload (or crash reboot) leaves every shell
+ * running — on mount the panel lists the surviving user sessions and reattaches
+ * one tab per session, replaying each buffered output tail. Only a workspace
+ * change disposes sessions wholesale.
  */
 
 // Ink & Gilt xterm theme — warm graphite surface, gilt caret (the signature),
@@ -50,6 +52,18 @@ const MAX_HEIGHT_RATIO = 0.7;
 /** Height of the persistent collapsed toggle bar (matches the open header). */
 const COLLAPSED_BAR_HEIGHT = 28;
 
+interface Tab {
+  /** Stable React key — survives the placeholder → real-session transition. */
+  key: string;
+  /** Null until the view has created the pty (fresh tabs are created at the
+   *  fitted size INSIDE the view, so the shell is born at real dimensions). */
+  sessionId: string | null;
+  dead: boolean;
+}
+
+let nextTabKey = 1;
+const freshTab = (): Tab => ({ key: `t${nextTabKey++}`, sessionId: null, dead: false });
+
 export function TerminalPanel() {
   const open = useTerminal((s) => s.open);
   const height = useTerminal((s) => s.height);
@@ -57,30 +71,320 @@ export function TerminalPanel() {
   const setHeight = useTerminal((s) => s.setHeight);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
 
-  const hostRef = useRef<HTMLDivElement>(null);
-  const termRef = useRef<Terminal | null>(null);
-  const fitRef = useRef<FitAddon | null>(null);
-  const sessionIdRef = useRef<string | null>(null);
-
   const [started, setStarted] = useState(false);
-  const [generation, setGeneration] = useState(0);
   const [focused, setFocused] = useState(false);
-  const [dead, setDead] = useState(false);
+  const [tabs, setTabs] = useState<Tab[]>([]);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   /** True while the resize handle is being dragged. Refits are suppressed for
    *  the duration: resizing the pty on every pointer move makes a running TUI
    *  reflow dozens of times, littering scrollback with stale frames. One refit
    *  fires on release. */
   const draggingRef = useRef(false);
+  /** The active view registers its focus/refit hooks here. */
+  const activeViewRef = useRef<{ refit(): void; focus(): void } | null>(null);
 
-  // Lazy: only spin up the shell once the panel is first opened.
+  // Lazy: only spin up shells once the panel is first opened.
   useEffect(() => {
     if (open) setStarted(true);
   }, [open]);
 
+  // Populate tabs on first start / workspace change: reattach every surviving
+  // user session (renderer reload path), else open one fresh tab.
+  useEffect(() => {
+    if (!started) return;
+    let cancelled = false;
+    void window.api.terminal.list().then((sessions) => {
+      if (cancelled) return;
+      const user = sessions.filter((s) => !s.agent);
+      const initial: Tab[] =
+        user.length > 0
+          ? user.map((s) => ({ key: `t${nextTabKey++}`, sessionId: s.id, dead: false }))
+          : [freshTab()];
+      setTabs(initial);
+      setActiveKey(initial[initial.length - 1]!.key);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [started, workspaceRoot]);
+
+  // Workspace change teardown: dispose every session (they belong to the old
+  // cwd). A plain unmount-by-reload never runs this effect's cleanup, which is
+  // exactly what keeps shells alive across reloads.
+  const tabsRef = useRef<Tab[]>(tabs);
+  tabsRef.current = tabs;
+  useEffect(() => {
+    return () => {
+      for (const t of tabsRef.current) {
+        if (t.sessionId) void window.api.terminal.dispose(t.sessionId);
+      }
+    };
+  }, [workspaceRoot]);
+
+  const activeTab = tabs.find((t) => t.key === activeKey) ?? null;
+
+  const addTab = useCallback((): void => {
+    const t = freshTab();
+    setTabs((prev) => [...prev, t]);
+    setActiveKey(t.key);
+  }, []);
+
+  const closeTab = useCallback(
+    (key: string): void => {
+      setTabs((prev) => {
+        const tab = prev.find((t) => t.key === key);
+        if (tab?.sessionId) void window.api.terminal.dispose(tab.sessionId);
+        const next = prev.filter((t) => t.key !== key);
+        setActiveKey((cur) => {
+          if (cur !== key) return cur;
+          const idx = prev.findIndex((t) => t.key === key);
+          const neighbour = next[Math.max(0, idx - 1)];
+          return neighbour ? neighbour.key : null;
+        });
+        if (next.length === 0) setOpen(false);
+        return next;
+      });
+    },
+    [setOpen]
+  );
+
+  // Reopening the panel after the last tab was closed needs a fresh tab.
+  useEffect(() => {
+    if (open && started && tabs.length === 0) {
+      const t = freshTab();
+      setTabs([t]);
+      setActiveKey(t.key);
+    }
+  }, [open, started, tabs.length]);
+
+  // Restart = replace the tab with a fresh KEY: React remounts the view, so
+  // the whole xterm + session lifecycle restarts cleanly (no partial-state
+  // reuse, no effect-dependency dance).
+  const restartTab = useCallback((key: string): void => {
+    setTabs((prev) =>
+      prev.map((t) => {
+        if (t.key !== key) return t;
+        if (t.sessionId) void window.api.terminal.dispose(t.sessionId);
+        const fresh = freshTab();
+        setActiveKey(fresh.key);
+        return fresh;
+      })
+    );
+  }, []);
+
+  // Re-fit + focus the active view when the panel opens, resizes or switches tab.
+  useEffect(() => {
+    if (!open || draggingRef.current) return;
+    const raf = requestAnimationFrame(() => {
+      activeViewRef.current?.refit();
+      activeViewRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open, height, activeKey]);
+
+  const onHandlePointerDown = useCallback(
+    (e: React.PointerEvent): void => {
+      e.preventDefault();
+      draggingRef.current = true;
+      const startY = e.clientY;
+      const startH = useTerminal.getState().height;
+      const maxH = Math.round(window.innerHeight * MAX_HEIGHT_RATIO);
+      const onMove = (ev: PointerEvent): void => {
+        setHeight(Math.min(maxH, startH + (startY - ev.clientY)));
+      };
+      const onUp = (): void => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        draggingRef.current = false;
+        activeViewRef.current?.refit();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [setHeight]
+  );
+
+  /** Double-click on the handle cycles compact → half → tall so a TUI can be
+   *  given a full-height view in one gesture instead of a drag. */
+  const onHandleDoubleClick = useCallback((): void => {
+    const presets = [0.32, 0.55, MAX_HEIGHT_RATIO].map((r) =>
+      Math.round(window.innerHeight * r)
+    );
+    const current = useTerminal.getState().height;
+    const next = presets.find((p) => p > current + 8) ?? presets[0]!;
+    setHeight(next);
+  }, [setHeight]);
+
+  return (
+    <div
+      className={cn(
+        'vlm-terminal-panel',
+        open ? 'is-open' : 'is-collapsed',
+        focused && 'is-focused',
+        activeTab?.dead && 'is-dead'
+      )}
+      style={{ height: open ? height : COLLAPSED_BAR_HEIGHT }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
+      {open ? (
+        <>
+          <div
+            className="vlm-terminal-resize-handle"
+            onPointerDown={onHandlePointerDown}
+            onDoubleClick={onHandleDoubleClick}
+            role="separator"
+            aria-orientation="horizontal"
+            title="Drag to resize · double-click to cycle size"
+          />
+          <div className="vlm-terminal-header">
+            <span className="vlm-mono-caps vlm-terminal-eyebrow">
+              {activeTab?.dead ? 'Terminal · exited' : 'Terminal'}
+            </span>
+            <div className="vlm-terminal-tabs" role="tablist">
+              {tabs.map((t, i) => (
+                <div
+                  key={t.key}
+                  role="tab"
+                  aria-selected={t.key === activeKey}
+                  className={cn(
+                    'vlm-terminal-tab',
+                    t.key === activeKey && 'is-active',
+                    t.dead && 'is-dead'
+                  )}
+                  onClick={() => setActiveKey(t.key)}
+                >
+                  <span className="vlm-terminal-tab-label">{i + 1}</span>
+                  {tabs.length > 1 && (
+                    <button
+                      type="button"
+                      className="vlm-terminal-tab-close"
+                      title="Close this terminal"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeTab(t.key);
+                      }}
+                    >
+                      <X size={10} strokeWidth={2} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                className="vlm-terminal-icon-btn"
+                title="New terminal"
+                onClick={addTab}
+              >
+                <Plus size={13} strokeWidth={1.75} />
+              </button>
+            </div>
+            <div className="vlm-terminal-header-actions">
+              {activeTab?.dead && (
+                <button
+                  type="button"
+                  className="vlm-terminal-icon-btn"
+                  title="Restart shell"
+                  onClick={() => activeTab && restartTab(activeTab.key)}
+                >
+                  <RotateCw size={13} strokeWidth={1.75} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="vlm-terminal-icon-btn"
+                title="Clear"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent('vlm-terminal-clear', { detail: activeTab?.key })
+                  )
+                }
+              >
+                <Eraser size={13} strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                className="vlm-terminal-icon-btn"
+                title="Hide terminal (Ctrl+`)"
+                onClick={() => setOpen(false)}
+              >
+                <ChevronDown size={14} strokeWidth={1.75} />
+              </button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="vlm-terminal-bar"
+          onClick={() => setOpen(true)}
+          title="Open terminal (Ctrl+`)"
+        >
+          <SquareTerminal size={13} strokeWidth={1.75} />
+          <span className="vlm-terminal-bar-label">Terminal</span>
+          <ChevronUp size={13} strokeWidth={1.75} className="vlm-terminal-bar-chev" />
+        </button>
+      )}
+      {/* The padding lives on the frame, NOT on the host: FitAddon measures the
+          host's computed width, which under border-box includes padding — padding
+          on the host itself makes fit() overestimate by ~2 columns and the right
+          edge clips behind overflow:hidden. */}
+      <div
+        className="vlm-terminal-host-frame"
+        style={{ display: open ? 'block' : 'none' }}
+      >
+        {started &&
+          tabs.map((t) => (
+            <TerminalView
+              key={t.key}
+              tabKey={t.key}
+              sessionId={t.sessionId}
+              active={t.key === activeKey && open}
+              cwd={workspaceRoot ?? undefined}
+              controlsRef={t.key === activeKey ? activeViewRef : null}
+              onSession={(id) =>
+                setTabs((prev) =>
+                  prev.map((x) => (x.key === t.key ? { ...x, sessionId: id } : x))
+                )
+              }
+              onDead={() =>
+                setTabs((prev) =>
+                  prev.map((x) => (x.key === t.key ? { ...x, dead: true } : x))
+                )
+              }
+            />
+          ))}
+      </div>
+    </div>
+  );
+}
+
+interface TerminalViewProps {
+  tabKey: string;
+  /** Existing session to reattach, or null to create a fresh shell at the
+   *  fitted size once xterm has measured itself. */
+  sessionId: string | null;
+  active: boolean;
+  cwd?: string;
+  controlsRef: React.MutableRefObject<{ refit(): void; focus(): void } | null> | null;
+  onSession: (id: string) => void;
+  onDead: () => void;
+}
+
+function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSession, onDead }: TerminalViewProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const fitRef = useRef<FitAddon | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
+  // The mount-once effect must not re-run when the parent back-fills
+  // sessionId after onSession — capture the initial value only. A restart
+  // remounts the whole component (fresh tab key), so this never goes stale.
+  const initialSessionIdRef = useRef(sessionId);
+
   const refit = useCallback((): void => {
     const term = termRef.current;
     const fit = fitRef.current;
-    if (!term || !fit) return;
+    if (!term || !fit || !hostRef.current || hostRef.current.clientWidth === 0) return;
     try {
       fit.fit();
     } catch {
@@ -91,14 +395,22 @@ export function TerminalPanel() {
     }
   }, []);
 
-  // Create + wire the terminal. Runs on first open and on a generation bump
-  // (manual restart) / workspace change; cleanup (which disposes the session)
-  // runs only on unmount / those dep changes — NOT on an open→close toggle.
+  // Expose refit/focus to the panel while this view is the active tab.
   useEffect(() => {
-    if (!started || !hostRef.current) return;
+    if (!controlsRef) return;
+    controlsRef.current = {
+      refit,
+      focus: () => termRef.current?.focus(),
+    };
+    return () => {
+      if (controlsRef.current?.refit === refit) controlsRef.current = null;
+    };
+  }, [controlsRef, refit]);
+
+  useEffect(() => {
+    if (!hostRef.current) return;
     let disposed = false;
     let cleanup: (() => void) | null = null;
-    setDead(false);
 
     void (async () => {
       // Pull in xterm (heavy, terminal-only) and wait for the mono webfont in
@@ -173,12 +485,9 @@ export function TerminalPanel() {
       termRef.current = term;
       fitRef.current = fit;
 
-      // Fit once BEFORE spawning the pty so the shell is born at the real terminal
-      // width. A full-screen TUI (Claude Code, vim) reads its column count at
-      // launch; spawning at the 80-col default and resizing afterwards races that
-      // read, leaving the TUI convinced it has more columns than are visible — its
-      // output then overflows the panel and clips on the right. cols is stable from
-      // the first fit even while the panel is still animating open.
+      // Fit BEFORE spawning/attaching so the shell sees the real terminal
+      // width. A full-screen TUI reads its column count at launch; spawning at
+      // the 80-col default and resizing afterwards races that read.
       try { fit.fit(); } catch { /* host not laid out yet */ }
 
       const offOutput = window.api.terminal.onOutput((chunk) => {
@@ -190,11 +499,18 @@ export function TerminalPanel() {
           `\r\n\x1b[2m[process exited${event.code != null ? ` — code ${event.code}` : ''}]\x1b[0m\r\n`
         );
         sessionIdRef.current = null;
-        setDead(true);
+        onDead();
       });
       const dataSub = term.onData((data) => {
         if (sessionIdRef.current) void window.api.terminal.write(sessionIdRef.current, data);
       });
+
+      // Header "Clear" button routes through a window event so the panel
+      // doesn't need a ref into every view.
+      const onClear = (e: Event): void => {
+        if ((e as CustomEvent).detail === tabKey) term.clear();
+      };
+      window.addEventListener('vlm-terminal-clear', onClear);
 
       // Select-to-copy + right-click paste (classic terminal ergonomics).
       const host = hostRef.current;
@@ -225,21 +541,36 @@ export function TerminalPanel() {
       host?.addEventListener('mouseup', onMouseUp);
       host?.addEventListener('contextmenu', onContextMenu);
 
-      void window.api.terminal
-        .create({ cwd: workspaceRoot ?? undefined, cols: term.cols, rows: term.rows, reuse: true })
-        .then((meta) => {
-          if (disposed) {
-            void window.api.terminal.dispose(meta.id);
+      // Attach to the existing session (reload path) or create a fresh shell
+      // at the just-fitted dimensions.
+      const initial = initialSessionIdRef.current;
+      const attachOrCreate = async (): Promise<void> => {
+        if (initial) {
+          const meta = await window.api.terminal.attach(initial, term.cols, term.rows);
+          if (meta) {
+            if (disposed) return;
+            sessionIdRef.current = meta.id;
+            if (meta.replay) term.write(meta.replay);
             return;
           }
-          sessionIdRef.current = meta.id;
-          // Reattached to a live session (renderer reload) — replay its output
-          // tail so the scrollback isn't blank.
-          if (meta.replay) term.write(meta.replay);
+          // Session died while we were away — fall through to a fresh shell.
+        }
+        const meta = await window.api.terminal.create({ cwd, cols: term.cols, rows: term.rows });
+        if (disposed) {
+          void window.api.terminal.dispose(meta.id);
+          return;
+        }
+        sessionIdRef.current = meta.id;
+        onSession(meta.id);
+      };
+
+      void attachOrCreate()
+        .then(() => {
+          if (disposed) return;
           requestAnimationFrame(() => {
             if (disposed) return;
             refit();
-            term.focus();
+            termRef.current?.focus();
           });
           // Backstop for the pre-open font load: if load() resolved without a
           // match (family name drift, Font Loading API quirk), the ready
@@ -252,20 +583,30 @@ export function TerminalPanel() {
         .catch(() => {
           if (disposed) return;
           term.write('\r\n\x1b[2m[could not start a shell — check your default shell]\x1b[0m\r\n');
-          setDead(true);
+          onDead();
         });
+
+      // Keep the pty in sync with the host box (window resize, sidebar toggle,
+      // tab activation flipping display:none → block).
+      const ro = new ResizeObserver(() => {
+        if (host && host.clientWidth > 0) refit();
+      });
+      if (host) ro.observe(host);
 
       cleanup = () => {
         offOutput();
         offExit();
         dataSub.dispose();
+        window.removeEventListener('vlm-terminal-clear', onClear);
         host?.removeEventListener('mouseup', onMouseUp);
         host?.removeEventListener('contextmenu', onContextMenu);
-        if (sessionIdRef.current) void window.api.terminal.dispose(sessionIdRef.current);
-        sessionIdRef.current = null;
+        ro.disconnect();
+        // The SESSION is not disposed here — tab close and workspace change
+        // dispose it explicitly; a reload must leave the shell running.
         term.dispose();
         termRef.current = null;
         fitRef.current = null;
+        sessionIdRef.current = null;
       };
     })();
 
@@ -274,140 +615,16 @@ export function TerminalPanel() {
       cleanup?.();
       cleanup = null;
     };
-  }, [started, generation, workspaceRoot, refit]);
-
-  // Re-fit + focus when the panel opens or its height changes.
-  useEffect(() => {
-    if (!open || draggingRef.current) return;
-    const raf = requestAnimationFrame(() => {
-      refit();
-      termRef.current?.focus();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [open, height, refit]);
-
-  // Keep the pty dimensions in sync with the host box (window resize, sidebar toggle…).
-  useEffect(() => {
-    const el = hostRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      if (open && !draggingRef.current) refit();
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [open, refit]);
-
-  const onHandlePointerDown = useCallback(
-    (e: React.PointerEvent): void => {
-      e.preventDefault();
-      draggingRef.current = true;
-      const startY = e.clientY;
-      const startH = useTerminal.getState().height;
-      const maxH = Math.round(window.innerHeight * MAX_HEIGHT_RATIO);
-      const onMove = (ev: PointerEvent): void => {
-        setHeight(Math.min(maxH, startH + (startY - ev.clientY)));
-      };
-      const onUp = (): void => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        draggingRef.current = false;
-        refit();
-      };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-    },
-    [setHeight, refit]
-  );
-
-  /** Double-click on the handle cycles compact → half → tall so a TUI can be
-   *  given a full-height view in one gesture instead of a drag. */
-  const onHandleDoubleClick = useCallback((): void => {
-    const presets = [0.32, 0.55, MAX_HEIGHT_RATIO].map((r) =>
-      Math.round(window.innerHeight * r)
-    );
-    const current = useTerminal.getState().height;
-    const next = presets.find((p) => p > current + 8) ?? presets[0]!;
-    setHeight(next);
-  }, [setHeight]);
+    // Mount-once by design: the parent remounts the component (new key) for
+    // restarts, and sessionId back-fill must not tear the terminal down.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabKey, refit]);
 
   return (
     <div
-      className={cn(
-        'vlm-terminal-panel',
-        open ? 'is-open' : 'is-collapsed',
-        focused && 'is-focused',
-        dead && 'is-dead'
-      )}
-      style={{ height: open ? height : COLLAPSED_BAR_HEIGHT }}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-    >
-      {open ? (
-        <>
-          <div
-            className="vlm-terminal-resize-handle"
-            onPointerDown={onHandlePointerDown}
-            onDoubleClick={onHandleDoubleClick}
-            role="separator"
-            aria-orientation="horizontal"
-            title="Drag to resize · double-click to cycle size"
-          />
-          <div className="vlm-terminal-header">
-            <span className="vlm-mono-caps vlm-terminal-eyebrow">
-              {dead ? 'Terminal · exited' : 'Terminal'}
-            </span>
-            <div className="vlm-terminal-header-actions">
-              {dead && (
-                <button
-                  type="button"
-                  className="vlm-terminal-icon-btn"
-                  title="Restart shell"
-                  onClick={() => setGeneration((g) => g + 1)}
-                >
-                  <RotateCw size={13} strokeWidth={1.75} />
-                </button>
-              )}
-              <button
-                type="button"
-                className="vlm-terminal-icon-btn"
-                title="Clear"
-                onClick={() => termRef.current?.clear()}
-              >
-                <Eraser size={13} strokeWidth={1.75} />
-              </button>
-              <button
-                type="button"
-                className="vlm-terminal-icon-btn"
-                title="Hide terminal (Ctrl+`)"
-                onClick={() => setOpen(false)}
-              >
-                <ChevronDown size={14} strokeWidth={1.75} />
-              </button>
-            </div>
-          </div>
-        </>
-      ) : (
-        <button
-          type="button"
-          className="vlm-terminal-bar"
-          onClick={() => setOpen(true)}
-          title="Open terminal (Ctrl+`)"
-        >
-          <SquareTerminal size={13} strokeWidth={1.75} />
-          <span className="vlm-terminal-bar-label">Terminal</span>
-          <ChevronUp size={13} strokeWidth={1.75} className="vlm-terminal-bar-chev" />
-        </button>
-      )}
-      {/* The padding lives on the frame, NOT on the host: FitAddon measures the
-          host's computed width, which under border-box includes padding — padding
-          on the host itself makes fit() overestimate by ~2 columns and the right
-          edge clips behind overflow:hidden. */}
-      <div
-        className="vlm-terminal-host-frame"
-        style={{ display: open ? 'block' : 'none' }}
-      >
-        <div ref={hostRef} className="vlm-terminal-host" />
-      </div>
-    </div>
+      ref={hostRef}
+      className="vlm-terminal-host"
+      style={{ display: active ? 'block' : 'none' }}
+    />
   );
 }
