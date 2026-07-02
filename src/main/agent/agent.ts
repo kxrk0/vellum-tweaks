@@ -19,6 +19,7 @@ import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
 import type { ProviderId } from '@shared/types';
 import { buildSystemPrompt } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
+import { partitionToolBatches } from './tool-batching';
 import { supports1MContext, CONTEXT_1M_WINDOW } from '../providers/anthropic';
 import type { HookManager } from '../hooks/manager';
 import type { GitService } from '../git/service';
@@ -806,39 +807,39 @@ export class Agent {
         // its wall-clock awaiting its own LLM calls, so they genuinely overlap.
         // Mixed turns and single calls stay strictly sequential: file writes
         // and shell commands can race each other.
-        // Concurrency: a turn whose calls are ALL subagent dispatches (the
-        // multitask case) OR ALL parallel-safe read-class tools (independent
-        // reads / searches with no side effects) runs via Promise.all — array
-        // order is preserved so each tool_result still maps to its tool_use.
-        // A single write / shell / interactive / unknown tool in the turn
-        // forces the whole batch sequential (they can race the filesystem or
-        // each other).
-        const allSubagentDispatch =
-          toolUses.length > 1 && toolUses.every((tu) => tu.name === 'new_task');
-        const allParallelSafe =
-          toolUses.length > 1 && toolUses.every((tu) => this.isCallParallelSafe(tu));
-        if (allSubagentDispatch || allParallelSafe) {
-          const blocks = await Promise.all(
-            toolUses.map(async (tu): Promise<ContentBlock> => {
+        // Concurrency: consecutive parallel-safe calls (independent reads /
+        // searches with no side effects, plus multitask new_task dispatches)
+        // run via Promise.all; a write / shell / interactive / unknown call
+        // forms a sequential barrier IN PLACE, so batch order preserves the
+        // model's call order and a read after a write still sees the write.
+        // Each tool_result maps to its tool_use because batches never reorder.
+        const isSafe = (tu: { name: string }): boolean =>
+          tu.name === 'new_task' || this.isCallParallelSafe(tu);
+        const batches = partitionToolBatches(toolUses, isSafe);
+        for (const batch of batches) {
+          if (batch.parallel) {
+            const blocks = await Promise.all(
+              batch.calls.map(async (tu): Promise<ContentBlock> => {
+                const result = await this.executeTool(tu);
+                return {
+                  type: 'tool_result',
+                  tool_use_id: tu.id,
+                  content: result.content,
+                  is_error: result.isError
+                };
+              })
+            );
+            resultBlocks.push(...blocks);
+          } else {
+            for (const tu of batch.calls) {
               const result = await this.executeTool(tu);
-              return {
+              resultBlocks.push({
                 type: 'tool_result',
                 tool_use_id: tu.id,
                 content: result.content,
                 is_error: result.isError
-              };
-            })
-          );
-          resultBlocks.push(...blocks);
-        } else {
-          for (const tu of toolUses) {
-            const result = await this.executeTool(tu);
-            resultBlocks.push({
-              type: 'tool_result',
-              tool_use_id: tu.id,
-              content: result.content,
-              is_error: result.isError
-            });
+              });
+            }
           }
         }
         this.history.push({ role: 'user', content: resultBlocks });

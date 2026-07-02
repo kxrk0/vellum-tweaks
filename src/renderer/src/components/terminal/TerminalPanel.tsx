@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { Eraser, ChevronDown, ChevronUp, Plus, RotateCw, SquareTerminal, X } from 'lucide-react';
+import { Eraser, ChevronDown, ChevronUp, MessageSquareShare, Plus, RotateCw, SquareTerminal, X } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
 import { cn } from '@/lib/cn';
@@ -61,6 +61,13 @@ interface Tab {
   dead: boolean;
 }
 
+interface ViewControls {
+  refit(): void;
+  focus(): void;
+  /** Last ~lines of visible terminal output (trailing blanks trimmed). */
+  tail(lines?: number): string;
+}
+
 let nextTabKey = 1;
 const freshTab = (): Tab => ({ key: `t${nextTabKey++}`, sessionId: null, dead: false });
 
@@ -80,8 +87,9 @@ export function TerminalPanel() {
    *  reflow dozens of times, littering scrollback with stale frames. One refit
    *  fires on release. */
   const draggingRef = useRef(false);
-  /** The active view registers its focus/refit hooks here. */
-  const activeViewRef = useRef<{ refit(): void; focus(): void } | null>(null);
+  /** The active view registers its focus/refit/tail hooks here. */
+  const activeViewRef = useRef<ViewControls | null>(null);
+  const setDraft = useChat((s) => s.setDraft);
 
   // Lazy: only spin up shells once the panel is first opened.
   useEffect(() => {
@@ -280,6 +288,28 @@ export function TerminalPanel() {
               </button>
             </div>
             <div className="vlm-terminal-header-actions">
+              <button
+                type="button"
+                className="vlm-terminal-icon-btn"
+                title="Send recent output to chat"
+                onClick={() => {
+                  const text = activeViewRef.current?.tail(60) ?? '';
+                  if (!text.trim()) {
+                    toast.info('Terminal is empty');
+                    return;
+                  }
+                  // Prefill (not auto-send) so the user frames the question.
+                  const capped = text.length > 6000 ? text.slice(-6000) : text;
+                  setDraft(
+                    'Explain what happened in this terminal output and how to fix it:\n\n```\n' +
+                      capped +
+                      '\n```\n'
+                  );
+                  toast.info('Terminal output added to the chat draft');
+                }}
+              >
+                <MessageSquareShare size={13} strokeWidth={1.75} />
+              </button>
               {activeTab?.dead && (
                 <button
                   type="button"
@@ -366,7 +396,7 @@ interface TerminalViewProps {
   sessionId: string | null;
   active: boolean;
   cwd?: string;
-  controlsRef: React.MutableRefObject<{ refit(): void; focus(): void } | null> | null;
+  controlsRef: React.MutableRefObject<ViewControls | null> | null;
   onSession: (id: string) => void;
   onDead: () => void;
 }
@@ -395,12 +425,24 @@ function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSession, 
     }
   }, []);
 
-  // Expose refit/focus to the panel while this view is the active tab.
+  // Expose refit/focus/tail to the panel while this view is the active tab.
   useEffect(() => {
     if (!controlsRef) return;
     controlsRef.current = {
       refit,
       focus: () => termRef.current?.focus(),
+      tail: (lines = 60) => {
+        const term = termRef.current;
+        if (!term) return '';
+        const buf = term.buffer.active;
+        const total = buf.length;
+        const out: string[] = [];
+        for (let i = Math.max(0, total - lines); i < total; i++) {
+          const line = buf.getLine(i);
+          if (line) out.push(line.translateToString(true));
+        }
+        return out.join('\n').replace(/\n+$/, '');
+      },
     };
     return () => {
       if (controlsRef.current?.refit === refit) controlsRef.current = null;

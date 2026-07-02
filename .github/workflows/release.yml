@@ -15,12 +15,29 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       - run: npm ci
       - name: Build & publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Windows code signing — REQUIRED for SmartScreen reputation. Two
+          # supported paths; set ONE of them as repo secrets and electron-builder
+          # picks it up automatically (empty values are ignored → unsigned build):
+          #
+          #  a) Azure Trusted Signing (recommended, ~cheap subscription):
+          #     set AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET and
+          #     add `win.azureSignOptions` to electron-builder.yml per
+          #     https://www.electron.build/code-signing-win#using-azure-trusted-signing-beta
+          #
+          #  b) Classic PFX certificate (OV/EV):
+          #     WIN_CSC_LINK  = base64 of the .pfx
+          #     WIN_CSC_KEY_PASSWORD = its password
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           # Add APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD secrets when notarization is enabled
         run: |
           npm run build
