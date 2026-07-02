@@ -1,0 +1,20 @@
+version: 2
+updates:
+  # Weekly npm bumps, grouped so the PR noise stays low. Majors come as
+  # their own PRs (they need a human look — native-module ABI, breaking
+  # config schemas); everything else lands as one grouped PR.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday

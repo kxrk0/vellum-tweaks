@@ -20,6 +20,8 @@
     "lint": "eslint . --ext .ts,.tsx",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "check:bundle": "node scripts/check-bundle-size.mjs",
+    "changelog": "node scripts/generate-changelog.mjs",
     "postinstall": "node scripts/rebuild-native.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -43,8 +43,13 @@ test('terminal xterm columns fit inside the visible host', async () => {
   await page.waitForLoadState('domcontentloaded');
 
   // The onboarding overlay covers the whole shell on a fresh file:// origin —
-  // mark it complete and reload so the terminal bar is interactable.
-  await page.evaluate(() => localStorage.setItem('vellum.onboarding.complete', '1'));
+  // mark it complete and reload so the terminal bar is interactable. Pin the
+  // locale too: the suite asserts against English titles and the app follows
+  // the OS language by default.
+  await page.evaluate(() => {
+    localStorage.setItem('vellum.onboarding.complete', '1');
+    localStorage.setItem('vellum.locale', 'en');
+  });
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
 

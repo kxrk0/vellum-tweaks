@@ -39,6 +39,8 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           # Add APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD secrets when notarization is enabled
+        shell: bash
         run: |
+          node scripts/generate-changelog.mjs "${GITHUB_REF_NAME#v}"
           npm run build
           npx electron-builder --publish=always

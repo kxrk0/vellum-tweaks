@@ -199,6 +199,19 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push(memoryDigest);
   }
 
+  // Active learning: corrections should outlive the session. Only when the
+  // memory tools are actually available in this mode.
+  if (toolNames.includes('save_to_memory')) {
+    parts.push('');
+    parts.push(
+      'When the user corrects your approach or states a lasting preference ' +
+        '("don\'t use X", "we always do Y here", "wrong — it works like Z"), call ' +
+        "save_to_memory with type 'feedback' capturing the rule and why, so the " +
+        'correction persists beyond this session. Save durable rules, not one-off ' +
+        'task details, and never save secrets.'
+    );
+  }
+
   // Inject project DNA conventions when available.
   if (dna) {
     const deployHints: string[] = [];

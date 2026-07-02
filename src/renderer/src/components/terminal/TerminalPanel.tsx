@@ -10,6 +10,7 @@ import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
+import { t, useT } from '@/i18n';
 
 /**
  * TerminalPanel — bottom-docked, toggleable, TABBED xterm.js terminal wired to
@@ -90,6 +91,7 @@ export function TerminalPanel() {
   /** The active view registers its focus/refit/tail hooks here. */
   const activeViewRef = useRef<ViewControls | null>(null);
   const setDraft = useChat((s) => s.setDraft);
+  const tt = useT();
 
   // Lazy: only spin up shells once the panel is first opened.
   useEffect(() => {
@@ -243,34 +245,34 @@ export function TerminalPanel() {
             onDoubleClick={onHandleDoubleClick}
             role="separator"
             aria-orientation="horizontal"
-            title="Drag to resize · double-click to cycle size"
+            title={tt('terminal.resizeHandle')}
           />
           <div className="vlm-terminal-header">
             <span className="vlm-mono-caps vlm-terminal-eyebrow">
-              {activeTab?.dead ? 'Terminal · exited' : 'Terminal'}
+              {activeTab?.dead ? tt('terminal.exited') : tt('terminal.title')}
             </span>
             <div className="vlm-terminal-tabs" role="tablist">
-              {tabs.map((t, i) => (
+              {tabs.map((tab, i) => (
                 <div
-                  key={t.key}
+                  key={tab.key}
                   role="tab"
-                  aria-selected={t.key === activeKey}
+                  aria-selected={tab.key === activeKey}
                   className={cn(
                     'vlm-terminal-tab',
-                    t.key === activeKey && 'is-active',
-                    t.dead && 'is-dead'
+                    tab.key === activeKey && 'is-active',
+                    tab.dead && 'is-dead'
                   )}
-                  onClick={() => setActiveKey(t.key)}
+                  onClick={() => setActiveKey(tab.key)}
                 >
                   <span className="vlm-terminal-tab-label">{i + 1}</span>
                   {tabs.length > 1 && (
                     <button
                       type="button"
                       className="vlm-terminal-tab-close"
-                      title="Close this terminal"
+                      title={tt('terminal.closeTab')}
                       onClick={(e) => {
                         e.stopPropagation();
-                        closeTab(t.key);
+                        closeTab(tab.key);
                       }}
                     >
                       <X size={10} strokeWidth={2} />
@@ -281,7 +283,7 @@ export function TerminalPanel() {
               <button
                 type="button"
                 className="vlm-terminal-icon-btn"
-                title="New terminal"
+                title={tt('terminal.newTab')}
                 onClick={addTab}
               >
                 <Plus size={13} strokeWidth={1.75} />
@@ -291,21 +293,17 @@ export function TerminalPanel() {
               <button
                 type="button"
                 className="vlm-terminal-icon-btn"
-                title="Send recent output to chat"
+                title={tt('terminal.sendToChat')}
                 onClick={() => {
                   const text = activeViewRef.current?.tail(60) ?? '';
                   if (!text.trim()) {
-                    toast.info('Terminal is empty');
+                    toast.info(t('terminal.empty'));
                     return;
                   }
                   // Prefill (not auto-send) so the user frames the question.
                   const capped = text.length > 6000 ? text.slice(-6000) : text;
-                  setDraft(
-                    'Explain what happened in this terminal output and how to fix it:\n\n```\n' +
-                      capped +
-                      '\n```\n'
-                  );
-                  toast.info('Terminal output added to the chat draft');
+                  setDraft(`${t('terminal.explainPrompt')}\n\n\`\`\`\n${capped}\n\`\`\`\n`);
+                  toast.info(t('terminal.sentToChat'));
                 }}
               >
                 <MessageSquareShare size={13} strokeWidth={1.75} />
@@ -314,7 +312,7 @@ export function TerminalPanel() {
                 <button
                   type="button"
                   className="vlm-terminal-icon-btn"
-                  title="Restart shell"
+                  title={tt('terminal.restart')}
                   onClick={() => activeTab && restartTab(activeTab.key)}
                 >
                   <RotateCw size={13} strokeWidth={1.75} />
@@ -323,7 +321,7 @@ export function TerminalPanel() {
               <button
                 type="button"
                 className="vlm-terminal-icon-btn"
-                title="Clear"
+                title={tt('terminal.clear')}
                 onClick={() =>
                   window.dispatchEvent(
                     new CustomEvent('vlm-terminal-clear', { detail: activeTab?.key })
@@ -335,7 +333,7 @@ export function TerminalPanel() {
               <button
                 type="button"
                 className="vlm-terminal-icon-btn"
-                title="Hide terminal (Ctrl+`)"
+                title={tt('terminal.hide')}
                 onClick={() => setOpen(false)}
               >
                 <ChevronDown size={14} strokeWidth={1.75} />
@@ -348,10 +346,10 @@ export function TerminalPanel() {
           type="button"
           className="vlm-terminal-bar"
           onClick={() => setOpen(true)}
-          title="Open terminal (Ctrl+`)"
+          title={tt('terminal.open')}
         >
           <SquareTerminal size={13} strokeWidth={1.75} />
-          <span className="vlm-terminal-bar-label">Terminal</span>
+          <span className="vlm-terminal-bar-label">{tt('terminal.title')}</span>
           <ChevronUp size={13} strokeWidth={1.75} className="vlm-terminal-bar-chev" />
         </button>
       )}
@@ -559,7 +557,7 @@ function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSession, 
       const copySelection = (): boolean => {
         const sel = term.getSelection();
         if (sel.length === 0) return false;
-        void window.api.clipboard.writeText(sel).then(() => toast.info('Copied to clipboard'));
+        void window.api.clipboard.writeText(sel).then(() => toast.info(t('terminal.copied')));
         return true;
       };
       const onMouseUp = (): void => {

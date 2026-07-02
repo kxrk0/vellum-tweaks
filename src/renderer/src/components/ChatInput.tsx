@@ -9,6 +9,7 @@ import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { useChat, draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { applyScope, useScope } from '@/stores/scope';
+import { useT } from '@/i18n';
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
@@ -234,6 +235,7 @@ export function ChatInput() {
   const queuedSteering = useChat((s) => s.queuedSteering);
   const incrementQueuedSteering = useChat((s) => s.incrementQueuedSteering);
   const clearQueuedSteering = useChat((s) => s.clearQueuedSteering);
+  const tt = useT();
   const dragCounterRef = useRef(0);
 
   // ── Draft persistence (localStorage, debounced 500ms) ─────────────
@@ -1477,15 +1479,15 @@ export function ChatInput() {
         {queuedSteering > 0 && (
           <div className="mb-1.5 flex items-center justify-end gap-2 pr-1">
             <span className="vlm-mono-caps text-text-tertiary">
-              {queuedSteering} queued for the running agent
+              {tt('chat.queuedCount', { count: queuedSteering })}
             </span>
             <button
               type="button"
               onClick={cancelQueuedSteering}
               className="vlm-focus-ring vlm-mono-caps rounded-full border border-[var(--vlm-soft-border)] px-2 py-0.5 text-text-secondary [transition:color_160ms_var(--ease-out-soft),border-color_160ms_var(--ease-out-soft)] hover:border-[var(--vlm-soft-border-hover)] hover:text-text-primary"
-              title="Drop queued messages"
+              title={tt('chat.queuedCancelTitle')}
             >
-              cancel
+              {tt('chat.queuedCancel')}
             </button>
           </div>
         )}
@@ -1767,11 +1769,7 @@ export function ChatInput() {
               onKeyDown={onKey}
               onPaste={onPaste}
               rows={3}
-              placeholder={
-                busy
-                  ? 'Agent is working — Enter queues your message'
-                  : 'Ask Vellum anything. @ to mention files, / for workflows'
-              }
+              placeholder={busy ? tt('chat.placeholderBusy') : tt('chat.placeholder')}
               className="block w-full resize-none bg-transparent px-[18px] pt-[14px] pb-2 text-[13.5px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
               style={{ maxHeight: '280px' }}
             />

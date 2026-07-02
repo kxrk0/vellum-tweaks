@@ -4,6 +4,7 @@ import { SettingsRow } from './SettingsRow';
 import { useUpdater } from '@/stores/updater';
 import { toast } from '@/lib/toast';
 import { resetTour, FeatureTour } from '../onboarding/FeatureTour';
+import { LOCALES, useLocaleStore, useT } from '@/i18n';
 
 const LOCALSTORAGE_EXPORT_PREFIXES = ['vellum:', 'vellum.'];
 const SETTINGS_EXPORT_VERSION = 1 as const;
@@ -42,6 +43,9 @@ function downloadJson(filename: string, body: string): void {
 }
 
 export function GeneralSection() {
+  const locale = useLocaleStore((s) => s.locale);
+  const setLocale = useLocaleStore((s) => s.setLocale);
+  const tt = useT();
   // Auto-update and hardware acceleration are process-wide and read by main,
   // so they persist via the AppSettings IPC bridge — not localStorage (which
   // the main process can't read). Both initialise to their defaults and are
@@ -149,6 +153,14 @@ export function GeneralSection() {
       onRestoreDefaults={restoreDefaults}
     >
       <div className="vlm-settings-card">
+        <SettingsRow
+          variant="select"
+          label={tt('settings.language')}
+          description={tt('settings.languageHint')}
+          value={locale}
+          onChange={setLocale}
+          options={LOCALES.map((l) => ({ value: l.id, label: l.nativeName }))}
+        />
         <SettingsRow
           variant="toggle"
           label="Auto-update"
