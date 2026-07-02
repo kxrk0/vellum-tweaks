@@ -1,10 +1,9 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { host, type HostMessage } from '@/lib/host';
 import type { AgentEvent } from '@/lib/types';
 import { pushRecentWorkspace } from '@/lib/recent-workspaces';
 import { useWorkspaceSettings } from '@/stores/workspaceSettings';
-import { OnboardingWizard } from './components/onboarding/OnboardingWizard';
 import { FeatureTour, isTourCompleted } from './components/onboarding/FeatureTour';
 import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
@@ -14,7 +13,6 @@ import { bootstrapBackground } from '@/stores/background';
 import { bootstrapSubagents } from '@/stores/subagents';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useProjects } from '@/stores/projects';
-import { Settings } from './components/Settings';
 import { DiffPreviewOverlay } from './components/diff/DiffPreviewOverlay';
 import { useDiff } from '@/stores/diff';
 import { anyOverlayOpen } from '@/stores/overlay-stack';
@@ -22,8 +20,6 @@ import { ComposerOverlay } from './components/composer/ComposerOverlay';
 import { ToolApprovalOverlay } from './components/permissions/ToolApprovalOverlay';
 import { ContextInspectorOverlay } from './components/context/ContextInspectorOverlay';
 import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
-import { DebateOverlay } from './components/debate/DebateOverlay';
-import { ConversationGraph } from './components/timetravel/ConversationGraph';
 import { PRDetailOverlay } from './components/pr/PRDetailOverlay';
 import { PreCommitChecklist } from './components/precommit/PreCommitChecklist';
 import { WatcherToast } from './components/watcher/WatcherToast';
@@ -48,6 +44,22 @@ import { ToastOverlay } from './components/ToastOverlay';
 import { ConfirmHost } from './components/ConfirmDialog';
 import { ShareOverlay } from './components/share/ShareOverlay';
 import { serializeTurnsToMarkdown } from './lib/slash-commands';
+
+// Rarely-open, heavy surfaces load on first use instead of padding the boot
+// bundle: Settings drags in 20+ tab components, onboarding only ever shows
+// once, and the graph/debate overlays are power-user features.
+const Settings = lazy(() =>
+  import('./components/Settings').then((m) => ({ default: m.Settings }))
+);
+const OnboardingWizard = lazy(() =>
+  import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard }))
+);
+const ConversationGraph = lazy(() =>
+  import('./components/timetravel/ConversationGraph').then((m) => ({ default: m.ConversationGraph }))
+);
+const DebateOverlay = lazy(() =>
+  import('./components/debate/DebateOverlay').then((m) => ({ default: m.DebateOverlay }))
+);
 
 /**
  * Top-level app shell — Hub-only (GUI-first agent surface).
@@ -495,8 +507,16 @@ export function App() {
       <WatcherToast />
       <UpdateBanner />
       <ChangelogModal />
-      <DebateOverlay open={debateOpen} onClose={() => setDebateOpen(false)} />
-      <ConversationGraph open={conversationGraphOpen} onClose={() => setConversationGraphOpen(false)} />
+      {debateOpen && (
+        <Suspense fallback={null}>
+          <DebateOverlay open={debateOpen} onClose={() => setDebateOpen(false)} />
+        </Suspense>
+      )}
+      {conversationGraphOpen && (
+        <Suspense fallback={null}>
+          <ConversationGraph open={conversationGraphOpen} onClose={() => setConversationGraphOpen(false)} />
+        </Suspense>
+      )}
       <PRDetailOverlay />
       <CommandPaletteOverlay open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <RecipePalette open={recipePaletteOpen} onClose={() => setRecipePaletteOpen(false)} />
@@ -508,19 +528,23 @@ export function App() {
         </div>
       )}
       {!onboardingDone && (
-        <OnboardingWizard onComplete={() => {
-          setOnboardingDone(true);
-          if (!isTourCompleted()) {
-            setTimeout(() => setTourOpen(true), 350);
-          }
-        }} />
+        <Suspense fallback={null}>
+          <OnboardingWizard onComplete={() => {
+            setOnboardingDone(true);
+            if (!isTourCompleted()) {
+              setTimeout(() => setTourOpen(true), 350);
+            }
+          }} />
+        </Suspense>
       )}
       <FeatureTour open={tourOpen} onClose={() => setTourOpen(false)} />
       {showSettings && (
-        <Settings
-          onClose={() => { setShowSettings(false); setSettingsInitialTab(undefined); }}
-          initialTab={settingsInitialTab}
-        />
+        <Suspense fallback={null}>
+          <Settings
+            onClose={() => { setShowSettings(false); setSettingsInitialTab(undefined); }}
+            initialTab={settingsInitialTab}
+          />
+        </Suspense>
       )}
       {/* Each overlay gets its own ErrorBoundary so a single overlay
           crashing doesn't take down the rest of the renderer. */}

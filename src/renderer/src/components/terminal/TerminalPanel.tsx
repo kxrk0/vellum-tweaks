@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Terminal } from '@xterm/xterm';
-import { FitAddon } from '@xterm/addon-fit';
-import { Unicode11Addon } from '@xterm/addon-unicode11';
-import { WebglAddon } from '@xterm/addon-webgl';
-import { WebLinksAddon } from '@xterm/addon-web-links';
+// xterm + addons are ~450 kB of the renderer bundle and only matter once the
+// panel is first opened — they're dynamic-imported inside the create effect.
+// Types are free; the CSS is tiny and must be present before first paint.
+import type { Terminal } from '@xterm/xterm';
+import type { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { Eraser, ChevronDown, ChevronUp, RotateCw, SquareTerminal } from 'lucide-react';
 import { useChat } from '@/stores/chat';
@@ -101,16 +101,25 @@ export function TerminalPanel() {
     setDead(false);
 
     void (async () => {
-      // Load the mono webfont BEFORE constructing the terminal. xterm measures
-      // its cell size at open(); a fallback-font measurement makes fit()
-      // compute a column count that disagrees with what Geist Mono actually
-      // paints, so a full-screen TUI (Claude Code, vim) draws past the visible
-      // right edge. load() resolves instantly when the font is already cached.
-      try {
-        await document.fonts.load('12.5px "Geist Mono Variable"');
-      } catch {
-        /* Font Loading API unavailable — measure with whatever is loaded. */
-      }
+      // Pull in xterm (heavy, terminal-only) and wait for the mono webfont in
+      // parallel. The font must be loaded BEFORE constructing the terminal:
+      // xterm measures its cell size at open(), and a fallback-font
+      // measurement makes fit() compute a column count that disagrees with
+      // what Geist Mono actually paints — a full-screen TUI (Claude Code,
+      // vim) then draws past the visible right edge.
+      const [xtermMod, fitMod, unicodeMod, webglMod, webLinksMod] = await Promise.all([
+        import('@xterm/xterm'),
+        import('@xterm/addon-fit'),
+        import('@xterm/addon-unicode11'),
+        import('@xterm/addon-webgl'),
+        import('@xterm/addon-web-links'),
+        document.fonts.load('12.5px "Geist Mono Variable"').catch(() => []),
+      ]);
+      const { Terminal } = xtermMod;
+      const { FitAddon } = fitMod;
+      const { Unicode11Addon } = unicodeMod;
+      const { WebglAddon } = webglMod;
+      const { WebLinksAddon } = webLinksMod;
       if (disposed || !hostRef.current) return;
 
       const term = new Terminal({

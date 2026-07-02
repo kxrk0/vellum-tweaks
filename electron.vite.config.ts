@@ -1,6 +1,11 @@
 import { resolve } from 'node:path';
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
+import { visualizer } from 'rollup-plugin-visualizer';
+
+/** `ANALYZE=1 npm run build` writes out/renderer-stats.html with a treemap of
+ *  the renderer bundle — use it before hunting bundle-size regressions. */
+const analyze = process.env['ANALYZE'] === '1';
 
 export default defineConfig({
   main: {
@@ -44,7 +49,12 @@ export default defineConfig({
         '@': resolve(__dirname, 'src/renderer/src')
       }
     },
-    plugins: [react()],
+    plugins: [
+      react(),
+      ...(analyze
+        ? [visualizer({ filename: resolve(__dirname, 'out', 'renderer-stats.html'), gzipSize: true, json: true })]
+        : [])
+    ],
     build: {
       sourcemap: true,
       rollupOptions: {
