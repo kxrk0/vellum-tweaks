@@ -1,8 +1,52 @@
 import Database from 'better-sqlite3';
 import { app } from 'electron';
 import * as path from 'node:path';
+import * as fs from 'node:fs';
 
 let dbInstance: Database.Database | null = null;
+
+const BACKUP_KEEP = 5;
+const BACKUP_MIN_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Every chat the user ever had lives in this one file with no other copy.
+ * Cheap insurance: at most once a day, snapshot it into userData/backups/
+ * (SQLite online backup API — safe against a live WAL database) and keep the
+ * newest five. Failures are swallowed: a backup must never block boot.
+ */
+function backupIfDue(db: Database.Database, dbPath: string): void {
+  try {
+    const dir = path.join(path.dirname(dbPath), 'backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const existing = fs
+      .readdirSync(dir)
+      .filter((f) => f.startsWith('vellum-') && f.endsWith('.db'))
+      .sort();
+    const newest = existing[existing.length - 1];
+    if (newest) {
+      const age = Date.now() - fs.statSync(path.join(dir, newest)).mtimeMs;
+      if (age < BACKUP_MIN_AGE_MS) return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    const target = path.join(dir, `vellum-${stamp}.db`);
+    void db
+      .backup(target)
+      .then(() => {
+        const all = fs
+          .readdirSync(dir)
+          .filter((f) => f.startsWith('vellum-') && f.endsWith('.db'))
+          .sort();
+        for (const f of all.slice(0, Math.max(0, all.length - BACKUP_KEEP))) {
+          fs.rmSync(path.join(dir, f), { force: true });
+        }
+      })
+      .catch(() => {
+        /* backup failed — retried next boot */
+      });
+  } catch {
+    /* backups directory unavailable — skip */
+  }
+}
 
 export function getDb(): Database.Database {
   if (dbInstance) return dbInstance;
@@ -11,6 +55,7 @@ export function getDb(): Database.Database {
   dbInstance.pragma('journal_mode = WAL');
   dbInstance.pragma('foreign_keys = ON');
   migrate(dbInstance);
+  backupIfDue(dbInstance, dbPath);
   return dbInstance;
 }
 
