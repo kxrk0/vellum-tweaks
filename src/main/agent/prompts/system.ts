@@ -36,6 +36,9 @@ export interface BuildPromptArgs {
   /** Auto-detected project conventions from .vellum/dna.json. Optional —
    *  omitted when no scan has been run yet. */
   dna?: ProjectDNA;
+  /** Compact one-line-per-directory workspace map (prompts/file-map.ts).
+   *  Grounds file paths without a list_files round-trip on fresh tasks. */
+  fileMap?: string;
   /** Active provider id — used to apply provider-specific behavioural
    *  nudges (e.g. tool-naming discipline for OpenRouter free tiers). */
   provider?: string;
@@ -62,7 +65,7 @@ function needsToolNamingNudge(provider?: string, model?: string): boolean {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, provider, model } = args;
+  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, fileMap, provider, model } = args;
   const platform = `${os.platform()} ${os.release()}`;
 
   const parts: string[] = [
@@ -217,6 +220,19 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     }
     parts.push('');
     parts.push('Stay consistent with these. Match before introducing variation.');
+  }
+
+  // Compact workspace map — grounds file paths so the model doesn't guess or
+  // burn a discovery call on every fresh task.
+  if (fileMap) {
+    parts.push('');
+    parts.push('## Workspace map');
+    parts.push('');
+    parts.push(fileMap);
+    parts.push('');
+    parts.push(
+      'Ground file paths in this map instead of guessing. It lists directories, not every file — use list_files/search_files when you need precision.'
+    );
   }
 
   // Tool-naming discipline — appended for providers/models that empirically

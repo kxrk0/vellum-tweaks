@@ -7,6 +7,7 @@ import type {
   PreCommitChecklistResponse,
   PreCommitGate
 } from '@shared/types';
+import { scanStagedDiffForSecrets } from './diff-scan';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -414,6 +415,16 @@ export const gitCommitTool: Tool = {
     const addAll = Boolean(input['addAll']);
 
     if (addAll) await git.add('-A');
+
+    // ── secret gate ────────────────────────────────────────────────────────
+    // Hard-stop when the staged diff ADDS a high-confidence credential (API
+    // key, cloud key, token, private key). Deliberately no override input:
+    // the agent must not be able to talk itself past the gate — a human can
+    // always commit manually for a false positive.
+    const secretScan = scanStagedDiffForSecrets(await git.diff(['--staged']));
+    if (secretScan.hits.length > 0) {
+      return { content: secretScan.message, isError: true };
+    }
 
     // ── pre-commit ritual ──────────────────────────────────────────────────
     let finalMessage = message;

@@ -50,6 +50,7 @@ import type { PermissionEngine } from '../permissions/permission-engine';
 import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
 import type { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
+import type { VerificationRunner } from '../verify/runner';
 import type { SpendManager } from '../spend/spend-manager';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import { FileStateWatcher } from '../agent/file-watcher';
@@ -260,7 +261,8 @@ export function registerChatHandlers(
   auditLog?: LLMAuditLog,
   spendManager?: SpendManager,
   toolApprovalQueue?: ToolApprovalQueue,
-  privacy?: PrivacyManager
+  privacy?: PrivacyManager,
+  verify?: VerificationRunner
 ): {
   subagentManager: SubagentManager;
   backgroundManager: BackgroundManager;
@@ -619,6 +621,7 @@ export function registerChatHandlers(
       spendManager,
       privacy,
       fileStateTracker,
+      verify,
     });
 
     // Wire up the compactor. The summariser is a lazy closure — it picks

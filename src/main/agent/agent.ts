@@ -16,10 +16,11 @@ import type { ClaudeMdLoader } from './claudemd-loader';
 import type { RulesLoader } from '../rules/loader';
 import type { MemoryStore } from '../memory/store';
 import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
-import type { ProviderId } from '@shared/types';
+import type { ProviderId, VerifyResult, VerifyStage } from '@shared/types';
 import { buildSystemPrompt } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
 import { partitionToolBatches } from './tool-batching';
+import { buildFileMap } from './prompts/file-map';
 import { supports1MContext, CONTEXT_1M_WINDOW } from '../providers/anthropic';
 import type { HookManager } from '../hooks/manager';
 import type { GitService } from '../git/service';
@@ -176,7 +177,17 @@ export interface AgentDeps {
   spendManager?: SpendManager;
   /** Privacy manager — redacts secrets/PII/paths from outbound requests. */
   privacy?: PrivacyManager;
+  /** End-of-turn auto-verify — narrowed VerificationRunner surface. When the
+   *  model finishes a turn that wrote files, the agent runs the typecheck
+   *  stage and feeds failures back as a fix-it message. */
+  verify?: {
+    run(files?: string[], opts?: { stages?: VerifyStage[] }): Promise<VerifyResult[]>;
+  };
 }
+
+/** Auto-verify fix-it rounds per user message — enough to fix honest slips,
+ *  low enough that a stubborn failure can't ping-pong the loop. */
+const MAX_AUTO_VERIFY_ATTEMPTS = 2;
 
 /**
  * Cross-vendor tool-name aliases. Some hosted models (GPT-OSS, Llama
@@ -226,6 +237,13 @@ export class Agent {
    *  enqueueUserInput so a message queued after the loop already returned
    *  isn't silently swallowed until some future turn. */
   private turnInFlight = false;
+
+  /** End-of-turn auto-verify state — armed by a successful edit-class tool,
+   *  consumed when the model ends its turn: a failing typecheck is fed back
+   *  as a fix-it message and the loop extends (bounded by the attempt cap
+   *  so a stubborn failure can't ping-pong forever). */
+  private wroteFilesThisRun = false;
+  private autoVerifyAttempts = 0;
 
   /** Per-turn signals read by runLoop to detect a reasoning-model dead-end:
    *  the turn streamed a thinking block but produced no visible text and no
@@ -411,6 +429,8 @@ export class Agent {
     this.stuck = false;
     this.abortRequested = false;
     this.emptyTurnRetries = 0;
+    this.wroteFilesThisRun = false;
+    this.autoVerifyAttempts = 0;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
     // can't spin the loop forever.
     const MAX_EMPTY_RETRIES = 2;
@@ -544,6 +564,32 @@ export class Agent {
         ) {
           continue;
         }
+
+        // End-of-turn auto-verify: the model wrote files and now claims to be
+        // done — run the (fast) typecheck stage before letting that stand. A
+        // failure goes back as a fix-it message and the loop extends; the
+        // attempt cap stops a stubborn failure from ping-ponging. Runs only
+        // when the Verify feature is enabled (runner returns [] otherwise).
+        if (
+          stopReason === 'end_turn' &&
+          this.wroteFilesThisRun &&
+          this.deps.verify &&
+          this.autoVerifyAttempts < MAX_AUTO_VERIFY_ATTEMPTS &&
+          !this.abortRequested
+        ) {
+          this.wroteFilesThisRun = false;
+          const failure = await this.runAutoVerify();
+          if (failure) {
+            this.autoVerifyAttempts++;
+            appendSteeringInput(this.history, failure);
+            if (this.deps.chatPersistence && this.deps.currentChatId) {
+              this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', failure);
+            }
+            this.emit({ type: 'user-injected', text: failure });
+            continue;
+          }
+        }
+
         return stopReason;
       }
     }
@@ -554,6 +600,28 @@ export class Agent {
         'send "continue" to keep going, or break the task into smaller steps.'
     });
     return 'max_iter';
+  }
+
+  /** Run the fast typecheck verify stage. Returns a fix-it message on a
+   *  genuine failure; null on pass, skip, disabled runner, or infrastructure
+   *  error (verification breaking must never break the agent loop). */
+  private async runAutoVerify(): Promise<string | null> {
+    try {
+      const results = await this.deps.verify!.run(undefined, { stages: ['typecheck'] });
+      const failed = results.find((r) => r.status === 'fail');
+      if (!failed) return null;
+      const count =
+        failed.errorCount != null
+          ? `${failed.errorCount} error${failed.errorCount === 1 ? '' : 's'}`
+          : 'errors';
+      const output = (failed.output ?? '').slice(0, 4000);
+      return (
+        `[auto-verify] The typecheck failed after your edits (${count}). ` +
+        `Fix these before finishing:\n\n${output}`
+      );
+    } catch {
+      return null;
+    }
   }
 
   private async singleTurn(): Promise<string> {
@@ -586,6 +654,15 @@ export class Agent {
       ? await this.deps.dnaScanner.load(workspaceRoot).catch(() => null)
       : undefined;
 
+    // Workspace map — getAllFiles is cached (24h + watcher invalidation), so
+    // this is a pure-CPU summarise on all but the first turn.
+    const fileMap = workspaceRoot
+      ? await this.deps.workspace
+          .getAllFiles()
+          .then((files) => buildFileMap(files.map((f) => f.path)) || undefined)
+          .catch(() => undefined)
+      : undefined;
+
     let system = buildSystemPrompt({
       mode: this.deps.mode,
       workspaceRoot: workspaceRoot ?? undefined,
@@ -594,6 +671,7 @@ export class Agent {
       rules: this.deps.rules?.active(),
       memoryDigest: this.memoryDigest || undefined,
       dna: dna ?? undefined,
+      fileMap,
       provider: this.deps.provider.id,
       model: this.deps.model,
     });
@@ -1338,6 +1416,11 @@ export class Agent {
       // Track result for the Tier-1/Tier-2 self-correction guard.
       this.recentResults.push({ fp: fingerprint, isError: !!r.isError });
       if (this.recentResults.length > 5) this.recentResults.shift();
+
+      // A successful write-class tool arms the end-of-turn auto-verify.
+      if (!r.isError && tool && tool.capability === 'write') {
+        this.wroteFilesThisRun = true;
+      }
 
       return { content: finalContent, isError: !!r.isError };
     } catch (err) {

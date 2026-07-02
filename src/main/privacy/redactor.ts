@@ -85,6 +85,32 @@ const SECRET_KINDS: ReadonlySet<RedactionMatch['kind']> = new Set([
 ]);
 const PII_KINDS: ReadonlySet<RedactionMatch['kind']> = new Set(['email', 'phone']);
 
+/** Credential-class kinds only — `env`/`email`/`phone` are far too
+ *  false-positive-prone to hard-block a commit on. */
+const COMMIT_BLOCKING_KINDS: ReadonlySet<RedactionMatch['kind']> = new Set([
+  'api-key', 'aws', 'token', 'private-key'
+]);
+
+export interface SecretHit {
+  kind: RedactionMatch['kind'];
+  /** First few characters only — never echo the full credential anywhere. */
+  sample: string;
+}
+
+/** Scan text for high-confidence credentials (used by the commit gate). */
+export function findSecrets(text: string): SecretHit[] {
+  const hits: SecretHit[] = [];
+  for (const def of PATTERNS) {
+    if (!COMMIT_BLOCKING_KINDS.has(def.kind)) continue;
+    def.re.lastIndex = 0;
+    for (const m of text.matchAll(def.re)) {
+      hits.push({ kind: def.kind, sample: `${m[0].slice(0, 8)}…` });
+    }
+    def.re.lastIndex = 0;
+  }
+  return hits;
+}
+
 export interface RedactorOptions {
   enableSecrets?: boolean;
   enablePii?: boolean;

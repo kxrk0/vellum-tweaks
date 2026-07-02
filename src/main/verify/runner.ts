@@ -120,8 +120,15 @@ export class VerificationRunner {
    * Run all enabled stages sequentially.
    * Broadcasts IPC.Verify.StageUpdate after each stage starts and completes.
    * Returns the full results array when done (or if cancelled).
+   *
+   * `opts.stages` narrows the run to a subset (still gated by per-stage
+   * enablement) — the agent's end-of-turn auto-verify runs typecheck only,
+   * because a full test suite on every turn would eat the loop's wall clock.
    */
-  async run(filePathContext?: string[]): Promise<VerifyResult[]> {
+  async run(
+    filePathContext?: string[],
+    opts?: { stages?: VerifyStage[] }
+  ): Promise<VerifyResult[]> {
     if (!this.config.enabled) {
       return [];
     }
@@ -134,7 +141,11 @@ export class VerificationRunner {
     const cwd = this.workspace.getRoot() ?? undefined;
     const results: VerifyResult[] = [];
 
-    for (const stageCfg of this.config.stages) {
+    const stages = opts?.stages
+      ? this.config.stages.filter((s) => opts.stages!.includes(s.stage))
+      : this.config.stages;
+
+    for (const stageCfg of stages) {
       if (signal.aborted) break;
 
       if (!stageCfg.enabled) {
