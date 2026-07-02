@@ -27,6 +27,9 @@ export const IPC = {
     SendMessage: 'chat:send-message',
     /** invoke: send a rich user message with ContentBlock[]. */
     SendRichMessage: 'chat:send-rich-message',
+    /** invoke: queue a steering message while a turn runs. Returns
+     *  { queued: boolean } — false means no turn in flight, send normally. */
+    QueueUserMessage: 'chat:queue-user-message',
     Abort: 'chat:abort',
     Reset: 'chat:reset',
     ChangeMode: 'chat:change-mode',

@@ -1239,7 +1239,29 @@ export function ChatInput() {
   const send = (): void => {
     const text = draft.trim();
     const hasContent = !!text || attachments.length > 0;
-    if (!hasContent || busy) return;
+    if (!hasContent) return;
+
+    // Mid-run steering: while the agent is working, Enter queues the message —
+    // main injects it at the next iteration boundary and the timeline gets the
+    // bubble via the 'user-injected' event (so no local appendUserTurn here).
+    if (busy) {
+      if (!text) return;
+      if (attachments.length > 0) {
+        flashError("Attachments can't be queued while the agent is working — send them after this turn.");
+        return;
+      }
+      void window.api.chat.queueUserMessage(text).then(({ queued }) => {
+        if (!queued) {
+          // The turn ended between the busy check and the queue call — fall
+          // back to a normal send so the message isn't dropped.
+          appendUserTurn(text);
+          host.send({ type: 'send-message', text: applyScope(activeChatId, text) });
+        }
+      });
+      lsRemove(draftStorageKey(activeChatId));
+      setDraft('');
+      return;
+    }
 
     // API-key guard. Provider setup lives in Settings, not onboarding, so a
     // user can reach the composer with no key. Nudge them to Settings instead
@@ -1416,7 +1438,8 @@ export function ChatInput() {
     }
   };
 
-  const canSend = (!!draft.trim() || attachments.length > 0) && !busy;
+  const canQueue = busy && !!draft.trim() && attachments.length === 0;
+  const canSend = busy ? canQueue : !!draft.trim() || attachments.length > 0;
 
   return (
     <div ref={panelRef} className="bg-transparent">
@@ -1699,7 +1722,11 @@ export function ChatInput() {
               onKeyDown={onKey}
               onPaste={onPaste}
               rows={3}
-              placeholder="Ask Vellum anything. @ to mention files, / for workflows"
+              placeholder={
+                busy
+                  ? 'Agent is working — Enter queues your message'
+                  : 'Ask Vellum anything. @ to mention files, / for workflows'
+              }
               className="block w-full resize-none bg-transparent px-[18px] pt-[14px] pb-2 text-[13.5px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
               style={{ maxHeight: '280px' }}
             />
@@ -1756,18 +1783,31 @@ export function ChatInput() {
               )}
 
               {busy ? (
-                <button
-                  type="button"
-                  onClick={() => host.send({ type: 'abort' })}
-                  className="vlm-focus-ring vlm-press group ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg)] text-text-secondary [transition:background_160ms_var(--ease-out-soft),border-color_160ms_var(--ease-out-soft),color_160ms_var(--ease-out-soft)] hover:border-[var(--vlm-soft-border-hover)] hover:bg-[var(--vlm-soft-bg-hover)] hover:text-text-primary"
-                  aria-label="Stop generation"
-                  title="Stop (Esc)"
-                >
-                  <span
-                    aria-hidden
-                    className="block h-2.5 w-2.5 rounded-[1.5px] bg-current"
-                  />
-                </button>
+                <>
+                  {canQueue && (
+                    <button
+                      type="button"
+                      onClick={send}
+                      className="vlm-focus-ring vlm-press ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--vlm-soft-border)] bg-transparent text-text-secondary [transition:background_160ms_var(--ease-out-soft),border-color_160ms_var(--ease-out-soft),color_160ms_var(--ease-out-soft)] hover:border-[var(--vlm-soft-border-hover)] hover:bg-[var(--vlm-soft-bg)] hover:text-text-primary"
+                      aria-label="Queue message for the running agent"
+                      title="Queue message (Enter)"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => host.send({ type: 'abort' })}
+                    className="vlm-focus-ring vlm-press group ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg)] text-text-secondary [transition:background_160ms_var(--ease-out-soft),border-color_160ms_var(--ease-out-soft),color_160ms_var(--ease-out-soft)] hover:border-[var(--vlm-soft-border-hover)] hover:bg-[var(--vlm-soft-bg-hover)] hover:text-text-primary"
+                    aria-label="Stop generation"
+                    title="Stop (Esc)"
+                  >
+                    <span
+                      aria-hidden
+                      className="block h-2.5 w-2.5 rounded-[1.5px] bg-current"
+                    />
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"

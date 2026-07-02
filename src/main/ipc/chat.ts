@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow, dialog } from 'electron';
+import { ipcMain, BrowserWindow, dialog, Notification } from 'electron';
 import fs from 'node:fs/promises';
 import { IPC } from '@shared/ipc-channels';
 import { Agent } from '../agent/agent';
@@ -437,6 +437,35 @@ export function registerChatHandlers(
         }
       }
     }
+    // OS notification when a task finishes (or fails) while the window is in
+    // the background — the whole point of an agent is walking away from it.
+    // Focused window → the user is already watching; stay quiet.
+    if (
+      (event.type === 'turn-end' && event.final !== false) ||
+      event.type === 'error'
+    ) {
+      if (
+        Notification.isSupported() &&
+        !mainWindow.isDestroyed() &&
+        !mainWindow.isFocused()
+      ) {
+        const failed = event.type === 'error';
+        const notification = new Notification({
+          title: failed ? 'Vellum Code — task failed' : 'Vellum Code — task finished',
+          body: failed
+            ? (event.message || 'The agent stopped with an error.').slice(0, 160)
+            : 'The agent finished and is waiting for you.',
+          silent: false,
+        });
+        notification.on('click', () => {
+          if (mainWindow.isDestroyed()) return;
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+          mainWindow.focus();
+        });
+        notification.show();
+      }
+    }
   }
 
   async function autoTitleSession(chatId: string): Promise<void> {
@@ -685,6 +714,16 @@ export function registerChatHandlers(
   _chatDispatcher = dispatchUserText;
 
   ipcMain.handle(IPC.Chat.SendMessage, (_e, text: string) => dispatchUserText(text));
+
+  // Mid-run steering — queue a message while the agent loop is running. The
+  // agent injects it at the next iteration boundary (emitting 'user-injected'
+  // for the timeline). Returns { queued: false } when no turn is in flight —
+  // covers the race where the turn ended between the renderer's busy check
+  // and this call — so the renderer falls back to a normal send.
+  ipcMain.handle(IPC.Chat.QueueUserMessage, (_e, text: string) => {
+    const queued = agent?.enqueueUserInput(text) ?? false;
+    return { queued };
+  });
 
   ipcMain.handle(IPC.Chat.SendRichMessage, async (_e, blocks: RichContentBlock[]) => {
     ensureChatSession();

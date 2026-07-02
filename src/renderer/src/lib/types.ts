@@ -52,7 +52,8 @@ export type AgentEvent =
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
-  | { type: 'aborted' };
+  | { type: 'aborted' }
+  | { type: 'user-injected'; text: string };
 
 // Agent mode is locked to 'agent' (GUI-first — full autonomy). The former
 // mode catalogue (MODES/ModeMeta/ModeGroup) and its picker were removed; the

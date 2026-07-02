@@ -216,6 +216,29 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
       }));
 
+    // Mid-run steering injected between agent iterations: close the streaming
+    // assistant turn where it stands, drop the user bubble in at its true
+    // position, and open a fresh assistant turn so the continuing stream flows
+    // BELOW the injected message instead of mutating text above it.
+    case 'user-injected': {
+      const closed = mutateLastAssistant(state, (a) => ({
+        ...a,
+        streaming: false,
+        thinkingEndedAt:
+          a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
+      }));
+      const turns = (closed.turns ?? state.turns).slice();
+      turns.push({
+        kind: 'user',
+        turn: {
+          id: `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          text: event.text,
+          ts: Date.now(),
+        },
+      });
+      return openAssistantTurn({ ...state, turns });
+    }
+
     default:
       return {};
   }

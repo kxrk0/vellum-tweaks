@@ -18,6 +18,7 @@ import type { MemoryStore } from '../memory/store';
 import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
 import type { ProviderId } from '@shared/types';
 import { buildSystemPrompt } from './prompts/system';
+import { appendSteeringInput } from './steering';
 import { supports1MContext, CONTEXT_1M_WINDOW } from '../providers/anthropic';
 import type { HookManager } from '../hooks/manager';
 import type { GitService } from '../git/service';
@@ -94,7 +95,8 @@ export type AgentEvent =
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
-  | { type: 'aborted' };
+  | { type: 'aborted' }
+  | { type: 'user-injected'; text: string };
 
 export interface AgentDeps {
   provider: Provider;
@@ -215,6 +217,15 @@ export class Agent {
    *  this after each turn and exits with stopReason 'tool-stuck'. */
   private stuck = false;
 
+  /** Mid-run steering — user messages typed while the loop is running. runLoop
+   *  drains this between iterations (and before exiting on end_turn, which
+   *  extends the loop so a message queued during the final stream isn't lost). */
+  private pendingUserInputs: string[] = [];
+  /** True while sendMessage/sendRichMessage is awaiting runLoop. Gates
+   *  enqueueUserInput so a message queued after the loop already returned
+   *  isn't silently swallowed until some future turn. */
+  private turnInFlight = false;
+
   /** Per-turn signals read by runLoop to detect a reasoning-model dead-end:
    *  the turn streamed a thinking block but produced no visible text and no
    *  tool call (gpt-oss / OSS reasoning models sometimes dump the whole
@@ -251,10 +262,25 @@ export class Agent {
     // right now (e.g. abort lands between the stream completing and the next
     // iteration starting), runLoop's between-iteration check must still see it.
     this.abortRequested = true;
+    // A user who hits Stop expects everything to stop — silently firing their
+    // queued steering messages as a fresh turn would be surprising.
+    this.pendingUserInputs = [];
     if (this.currentAbort) {
       this.currentAbort.abort();
     }
     this.emit({ type: 'aborted' });
+  }
+
+  /**
+   * Queue a user message while a turn is in flight. Injected into the
+   * conversation at the next iteration boundary (or as a follow-up turn when
+   * the model is already finishing). Returns false when no turn is running —
+   * the caller should send normally instead.
+   */
+  enqueueUserInput(text: string): boolean {
+    if (!this.turnInFlight) return false;
+    this.pendingUserInputs.push(text);
+    return true;
   }
 
   getHistory(): readonly Message[] {
@@ -267,6 +293,7 @@ export class Agent {
     this.deps.fileStateTracker?.clear();
     this.recentResults = [];
     this.stuck = false;
+    this.pendingUserInputs = [];
     this.abort();
   }
 
@@ -309,8 +336,13 @@ export class Agent {
       this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', userText);
     }
     this.emit({ type: 'turn-started' });
-    const stopReason = await this.runLoop();
-    void this.deps.hooks?.fire('Stop', { stopReason });
+    this.turnInFlight = true;
+    try {
+      const stopReason = await this.runLoop();
+      void this.deps.hooks?.fire('Stop', { stopReason });
+    } finally {
+      this.turnInFlight = false;
+    }
   }
 
   /**
@@ -327,8 +359,27 @@ export class Agent {
       this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', blocks);
     }
     this.emit({ type: 'turn-started' });
-    const stopReason = await this.runLoop();
-    void this.deps.hooks?.fire('Stop', { stopReason });
+    this.turnInFlight = true;
+    try {
+      const stopReason = await this.runLoop();
+      void this.deps.hooks?.fire('Stop', { stopReason });
+    } finally {
+      this.turnInFlight = false;
+    }
+  }
+
+  /** Inject queued steering messages into history (merging into the trailing
+   *  user frame when needed), persist them, and tell the renderer so the
+   *  timeline shows the message where it actually entered the conversation. */
+  private drainPendingInputs(): void {
+    while (this.pendingUserInputs.length > 0) {
+      const text = this.pendingUserInputs.shift()!;
+      appendSteeringInput(this.history, text);
+      if (this.deps.chatPersistence && this.deps.currentChatId) {
+        this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', text);
+      }
+      this.emit({ type: 'user-injected', text });
+    }
   }
 
   private async runLoop(): Promise<string> {
@@ -364,6 +415,9 @@ export class Agent {
       if (this.abortRequested) {
         return 'aborted';
       }
+      // Mid-run steering: inject anything the user typed during the previous
+      // iteration so the model sees it alongside the tool results.
+      this.drainPendingInputs();
       if (Date.now() - loopStart > MAX_WALLCLOCK_MS) {
         this.abort();
         this.emit({
@@ -456,7 +510,15 @@ export class Agent {
         return 'empty-response';
       }
 
-      if (stopReason !== 'tool_use') return stopReason;
+      if (stopReason !== 'tool_use') {
+        // A steering message that arrived during the final stream would be
+        // lost if we exited here — extend the loop so it becomes the next
+        // turn instead (the iteration top drains it as a fresh user message).
+        if (stopReason === 'end_turn' && this.pendingUserInputs.length > 0) {
+          continue;
+        }
+        return stopReason;
+      }
     }
     this.emit({
       type: 'error',
