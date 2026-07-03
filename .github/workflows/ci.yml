@@ -18,6 +18,8 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit -p tsconfig.node.json
       - run: npx tsc --noEmit -p tsconfig.web.json
+      - name: preload ↔ host API contract
+        run: npm run check:contract
 
   lint:
     runs-on: ubuntu-latest

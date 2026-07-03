@@ -119,7 +119,9 @@ import type {
 
 // Shape of the contextBridge API exposed by src/preload/index.ts.
 // Declared here as an interface to avoid importing Node-context code.
-interface VellumCodeApi {
+// Exported so the drift guard (src/api-contract.ts) can assert it stays a
+// structural subset of the real preload bridge.
+export interface VellumCodeApi {
   settingsImport: {
     detect(): Promise<ImportCandidate[]>;
     apply(ids: string[]): Promise<{ applied: number }>;

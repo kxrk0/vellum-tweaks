@@ -23,6 +23,7 @@
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "check:i18n": "node scripts/check-i18n-coverage.mjs",
     "check:changelog": "node scripts/check-changelog-i18n.mjs",
+    "check:contract": "tsc --noEmit -p tsconfig.contract.json",
     "changelog": "node scripts/generate-changelog.mjs",
     "postinstall": "node scripts/rebuild-native.mjs",
     "test": "vitest run",
