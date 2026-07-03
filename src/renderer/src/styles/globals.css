@@ -5174,16 +5174,19 @@ select.vlm-settings-input {
 .vlm-onboarding-overlay {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  /* Above every app surface (changelog/spend sit at 1600) — nothing from the
+     shell may peek around the first-run flow. */
+  z-index: 1700;
   background: var(--bg-base, #0a0a0b);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
 }
 
+/* Flat register: the wizard is a centred CONTENT COLUMN on the plain
+   app background — no card chrome. The old bordered/rounded shell read as
+   a giant panel floating behind the step content ("panel inside a panel"). */
 .vlm-onboarding-shell {
   width: 100%;
   max-width: 720px;
@@ -5193,12 +5196,6 @@ select.vlm-settings-input {
   display: flex;
   flex-direction: column;
   padding: 30px 36px;
-  background: var(--bg-elev);
-  border: 1px solid var(--border-faint);
-  border-radius: 20px;
-  box-shadow:
-    0 32px 80px -24px rgba(0, 0, 0, 0.75),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
   overflow: hidden;
 }
 
