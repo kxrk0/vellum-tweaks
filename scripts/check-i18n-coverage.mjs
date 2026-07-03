@@ -51,31 +51,29 @@ function findings(source) {
 const allowlist = new Set(
   JSON.parse(fs.readFileSync(ALLOWLIST_PATH, 'utf8').replace(/^﻿/, '')).files
 );
-const offenders = [];
 
+// Scan EVERY component first (allowlist-independent), so --update always
+// regenerates from ground truth — filtering before scanning made a second
+// --update run empty the list, silently disarming the guard.
+const withFindings = [];
 for (const file of walk(COMPONENTS_DIR)) {
   const rel = path.relative(ROOT, file).split(path.sep).join('/');
-  if (allowlist.has(rel)) continue;
   const source = fs.readFileSync(file, 'utf8');
-  const usesI18n = source.includes("from '@/i18n'");
+  if (source.includes("from '@/i18n'")) continue; // wired — converted file
   const hits = findings(source);
-  if (hits.length === 0) continue;
-  if (usesI18n) {
-    // Wired file that still carries literals — report the worst few so the
-    // regression is visible, but only fail on files with no i18n at all.
-    continue;
-  }
-  offenders.push({ rel, hits: hits.slice(0, 4) });
+  if (hits.length > 0) withFindings.push({ rel, hits: hits.slice(0, 4) });
 }
 
-// --update rewrites the allowlist to the current offender set — used once to
-// freeze the backlog, and by a PR that consciously defers a file's conversion.
+// --update rewrites the allowlist to the current backlog — used once to
+// freeze it, and by a PR that consciously defers a file's conversion.
 if (process.argv.includes('--update')) {
-  const files = offenders.map((o) => o.rel).sort();
+  const files = withFindings.map((o) => o.rel).sort();
   fs.writeFileSync(ALLOWLIST_PATH, JSON.stringify({ files }, null, 2) + '\n', 'utf8');
   console.log(`[i18n-guard] Allowlist rewritten with ${files.length} files.`);
   process.exit(0);
 }
+
+const offenders = withFindings.filter((o) => !allowlist.has(o.rel));
 
 if (offenders.length > 0) {
   console.error('[i18n-guard] Hardcoded UI strings in components with no dictionary import:');
