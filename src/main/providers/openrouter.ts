@@ -101,4 +101,25 @@ export class OpenRouterProvider extends OpenAICompatibleProvider {
       }
     });
   }
+
+  // The base probe hits `/models`, but OpenRouter serves that endpoint
+  // unauthenticated — so a bogus key sailed through as "valid". `/auth/key`
+  // requires the key and 401s on a bad one, which is what we actually want.
+  override async validateKey(apiKey: string): Promise<{ valid: boolean; error?: string }> {
+    if (!apiKey.trim()) return { valid: false, error: 'Empty API key' };
+    try {
+      const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'HTTP-Referer': 'https://vellumtweaks.com',
+          'X-Title': 'Vellum Code'
+        }
+      });
+      if (res.ok) return { valid: true };
+      if (res.status === 401 || res.status === 403) return { valid: false, error: 'Invalid API key' };
+      return { valid: false, error: `Provider returned HTTP ${res.status}` };
+    } catch (e) {
+      return { valid: false, error: e instanceof Error ? e.message : 'Network error' };
+    }
+  }
 }

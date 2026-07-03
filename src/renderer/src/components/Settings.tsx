@@ -568,7 +568,10 @@ function ProviderRow({
           <input
             type={revealed ? 'text' : 'password'}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (savingState === 'invalid') setSavingState('idle');
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void onSave();
             }}
