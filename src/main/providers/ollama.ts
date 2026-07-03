@@ -125,6 +125,31 @@ export class OllamaProvider extends OpenAICompatibleProvider {
       },
     });
   }
+
+  // ollama.com/v1/models answers unauthenticated, so the base `/models` probe
+  // treats any string as valid. A chat-completions call is the cheapest
+  // request that actually enforces the key — a bad one 401s before any
+  // inference runs. Anything that isn't an auth rejection means the key was
+  // accepted (a 400/404 just means the throwaway body was off, not the key).
+  override async validateKey(apiKey: string): Promise<{ valid: boolean; error?: string }> {
+    if (!apiKey.trim()) return { valid: false, error: 'Empty API key' };
+    try {
+      const res = await fetch('https://ollama.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: STATIC_MODELS[0]?.id ?? 'gpt-oss:120b-cloud',
+          messages: [{ role: 'user', content: 'hi' }],
+          max_tokens: 1,
+          stream: false
+        })
+      });
+      if (res.status === 401 || res.status === 403) return { valid: false, error: 'Invalid API key' };
+      return { valid: true };
+    } catch (e) {
+      return { valid: false, error: e instanceof Error ? e.message : 'Network error' };
+    }
+  }
 }
 
 /**
