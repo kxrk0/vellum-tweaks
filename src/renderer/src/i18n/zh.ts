@@ -461,6 +461,8 @@ export const zh: Record<TranslationKey, string> = {
   'picker.searchAll': '搜索模型…',
   'picker.addProvider': '添加提供商',
   'picker.addKey': '添加 {provider} API 密钥',
+  'provtab.keyRejected': '{provider} API 密钥被拒绝',
+  'provtab.openSettings': '打开设置',
   'provtab.models': '{count} 个模型',
   'provtab.validated': '{time} 已验证',
   'picker.recent': '最近',

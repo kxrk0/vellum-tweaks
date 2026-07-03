@@ -467,6 +467,8 @@ export const ru: Record<TranslationKey, string> = {
   'picker.searchAll': 'Поиск моделей…',
   'picker.addProvider': 'Добавить провайдера',
   'picker.addKey': 'Добавить API-ключ {provider}',
+  'provtab.keyRejected': 'API-ключ {provider} отклонён',
+  'provtab.openSettings': 'Открыть настройки',
   'provtab.models': 'моделей: {count}',
   'provtab.validated': 'проверено {time}',
   'picker.recent': 'Недавние',

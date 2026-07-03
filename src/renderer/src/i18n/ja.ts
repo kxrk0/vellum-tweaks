@@ -465,6 +465,8 @@ export const ja: Record<TranslationKey, string> = {
   'picker.searchAll': 'モデルを検索…',
   'picker.addProvider': 'プロバイダーを追加',
   'picker.addKey': '{provider} の API キーを追加',
+  'provtab.keyRejected': '{provider} の API キーが拒否されました',
+  'provtab.openSettings': '設定を開く',
   'provtab.models': '{count} モデル',
   'provtab.validated': '{time} に検証',
   'picker.recent': '最近',

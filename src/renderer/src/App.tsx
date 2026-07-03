@@ -40,6 +40,7 @@ import { ReviewChangesOverlay } from './components/overlays/ReviewChangesOverlay
 import { WorkspaceSwitcherOverlay } from './components/overlays/WorkspaceSwitcherOverlay';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { HooksFiredListener } from './components/listeners/HooksFiredListener';
+import { KeyHealthListener } from './components/listeners/KeyHealthListener';
 import { SettingsImportModal } from './components/SettingsImportModal';
 import { SpendBlockedModal } from './components/SpendBlockedModal';
 import { SlashHelpOverlay } from './components/SlashHelpOverlay';
@@ -559,6 +560,7 @@ export function App() {
       <ErrorBoundary fallback={() => null}><ReviewChangesOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><WorkspaceSwitcherOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><HooksFiredListener /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><KeyHealthListener /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><SettingsImportModal workspaceRoot={workspaceRoot} /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><SpendBlockedModal /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><SlashHelpOverlay /></ErrorBoundary>

@@ -474,6 +474,8 @@ export const en = {
   'picker.searchAll': 'Search models…',
   'picker.addProvider': 'Add a provider',
   'picker.addKey': 'Add {provider} API key',
+  'provtab.keyRejected': '{provider} API key was rejected',
+  'provtab.openSettings': 'Open settings',
   'provtab.models': '{count} models',
   'provtab.validated': 'validated {time}',
   'picker.recent': 'Recent',

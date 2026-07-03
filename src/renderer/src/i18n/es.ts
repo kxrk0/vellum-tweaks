@@ -467,6 +467,8 @@ export const es: Record<TranslationKey, string> = {
   'picker.searchAll': 'Buscar modelos…',
   'picker.addProvider': 'Añadir proveedor',
   'picker.addKey': 'Añadir clave API de {provider}',
+  'provtab.keyRejected': 'La clave API de {provider} fue rechazada',
+  'provtab.openSettings': 'Abrir ajustes',
   'provtab.models': '{count} modelos',
   'provtab.validated': 'validado {time}',
   'picker.recent': 'Recientes',
