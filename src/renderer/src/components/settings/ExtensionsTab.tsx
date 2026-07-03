@@ -3,6 +3,7 @@ import { Download, Package2, Search, Trash2, X, FolderInput, Blocks, ShieldCheck
 import { cn } from '@/lib/cn';
 import type { InstalledExtension, OpenVsxResult, VsixContributionKind } from '@shared/types';
 import { useExtHost } from '@/stores/exthost';
+import { t } from '@/i18n';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -150,14 +151,14 @@ function ExtensionCard({
         >
           <ShieldCheck className="h-4 w-4 shrink-0 text-accent" />
           <p className="flex-1 text-[11px] leading-snug text-text-secondary">
-            This extension runs code with full access to your system. It stays inert until you trust it.
+            {t('exttab.trustGate')}
           </p>
           <button
             type="button"
             onClick={() => onTrust(id)}
             className="shrink-0 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-[11px] font-medium text-accent transition-colors duration-300 hover:bg-accent/20"
           >
-            Trust &amp; run
+            {t('exttab.trustRun')}
           </button>
         </div>
       )}
@@ -170,20 +171,20 @@ function ExtensionCard({
         <div className="flex-1" />
         {confirmUninstall ? (
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-text-tertiary">Remove extension?</span>
+            <span className="text-[11px] text-text-tertiary">{t('exttab.removeConfirm')}</span>
             <button
               type="button"
               onClick={() => { onUninstall(id); setConfirmUninstall(false); }}
               className="text-[11px] text-danger hover:text-danger/80"
             >
-              Remove
+              {t('common.remove')}
             </button>
             <button
               type="button"
               onClick={() => setConfirmUninstall(false)}
               className="text-[11px] text-text-muted hover:text-text-secondary"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         ) : (
@@ -191,10 +192,10 @@ function ExtensionCard({
             type="button"
             onClick={() => setConfirmUninstall(true)}
             className="flex items-center gap-1 text-[11px] text-text-muted transition-colors hover:text-danger"
-            aria-label={`Uninstall ${displayName}`}
+            aria-label={t('exttab.uninstall')}
           >
             <Trash2 className="h-3 w-3" />
-            Uninstall
+            {t('exttab.uninstall')}
           </button>
         )}
       </div>
@@ -262,7 +263,7 @@ function MarketplaceRow({
         className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-[var(--accent-line)] hover:text-[var(--accent-strong)] disabled:opacity-40"
       >
         <Download className="h-3.5 w-3.5" />
-        {installing ? 'Installing…' : 'Install'}
+        {installing ? t('exttab.installing') : t('exttab.install')}
       </button>
     </div>
   );
@@ -303,9 +304,9 @@ function DropZone({ onFile }: { onFile: (file: File) => void }) {
     >
       <Package2 className="mb-2 h-8 w-8 text-text-muted opacity-40" />
       <p className="text-[12px] text-text-muted">
-        Drop a <span className="font-mono text-text-secondary">.vsix</span> file here to install
+        {t('exttab.dropHint')}
       </p>
-      <p className="mt-1 text-[11px] text-text-tertiary">Themes, grammars, and snippets only</p>
+      <p className="mt-1 text-[11px] text-text-tertiary">{t('exttab.dropSub')}</p>
     </div>
   );
 }
@@ -426,14 +427,10 @@ export function ExtensionsTab() {
         {/* Header */}
         <div className="mb-5">
           <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
-            Extensions
+            {t('exttab.title')}
           </h2>
           <p className="mt-1 text-[12px] leading-relaxed text-text-tertiary">
-            Install VSCode-compatible themes, TextMate grammars, and snippet libraries
-            from <span className="font-mono text-text-secondary">.vsix</span> files, the
-            Open VSX Registry, or your existing VS Code install. Extensions that run code —
-            linters, formatters, language servers, debuggers — need an extension host and
-            are not supported; data-only contributions only.
+            {t('exttab.desc')}
           </p>
         </div>
 
@@ -447,17 +444,17 @@ export function ExtensionsTab() {
               className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary"
             >
               <Package2 className="h-3.5 w-3.5" />
-              Browse .vsix file…
+              {t('exttab.browseVsix')}
             </button>
             <button
               type="button"
               onClick={() => void handleImportFromVSCode()}
               disabled={importing}
-              title="Pull themes, grammars, and snippets from your installed VS Code extensions"
+              title={t('exttab.importTitle')}
               className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40"
             >
               <FolderInput className="h-3.5 w-3.5" />
-              {importing ? 'Importing…' : 'Import from VS Code'}
+              {importing ? t('exttab.importing') : t('exttab.importVscode')}
             </button>
           </div>
           {importMsg && (
@@ -473,7 +470,7 @@ export function ExtensionsTab() {
               type="button"
               onClick={() => setInstallError(null)}
               className="shrink-0 opacity-60 hover:opacity-100"
-              aria-label="Dismiss"
+              aria-label={t('common.dismiss')}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -482,19 +479,19 @@ export function ExtensionsTab() {
 
         {/* Open VSX search */}
         <div className="mb-5">
-          <SectionHeading>Open VSX Registry</SectionHeading>
+          <SectionHeading>{t('exttab.openVsx')}</SectionHeading>
           <div className="relative mb-3">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Search themes, grammars, snippets…"
+              placeholder={t('exttab.searchPlaceholder')}
               className="h-8 w-full rounded-md border border-border-faint bg-bg-elevated pl-8 pr-3 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
             />
           </div>
           {searching && (
-            <p className="text-[11px] text-text-muted">Searching Open VSX…</p>
+            <p className="text-[11px] text-text-muted">{t('exttab.searching')}</p>
           )}
           {!searching && searchResults.length > 0 && (
             <div className="flex flex-col gap-2">
@@ -510,18 +507,18 @@ export function ExtensionsTab() {
           )}
           {!searching && searchQuery && searchResults.length === 0 && (
             <p className="text-[11px] text-text-muted">
-              No results found. Try a different search term.
+              {t('exttab.noResults')}
             </p>
           )}
         </div>
 
         {/* Installed */}
-        <SectionHeading>Installed</SectionHeading>
+        <SectionHeading>{t('exttab.installed')}</SectionHeading>
         {extensions.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-10 text-center">
             <Package2 className="h-8 w-8 text-text-muted opacity-30" />
             <p className="text-[12px] text-text-muted">
-              No extensions installed. Install from a .vsix file or the Open VSX Registry above.
+              {t('exttab.noneInstalled')}
             </p>
           </div>
         ) : (

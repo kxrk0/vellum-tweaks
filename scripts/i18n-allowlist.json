@@ -14,9 +14,6 @@
     "src/renderer/src/components/preview/PreviewPane.tsx",
     "src/renderer/src/components/recipes/RecipePalette.tsx",
     "src/renderer/src/components/security/SecurityReviewPanel.tsx",
-    "src/renderer/src/components/settings/AgentsTab.tsx",
-    "src/renderer/src/components/settings/ExtensionsTab.tsx",
-    "src/renderer/src/components/settings/MCPTab.tsx",
     "src/renderer/src/components/settings/PermissionRulesSection.tsx",
     "src/renderer/src/components/settings/PluginManagerSection.tsx",
     "src/renderer/src/components/timetravel/ConversationGraph.tsx"

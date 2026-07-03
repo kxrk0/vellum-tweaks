@@ -3,6 +3,7 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 import type { AgentDef, AgentSavePayload } from '@shared/types';
+import { t } from '@/i18n';
 
 /* ── Source badge ────────────────────────────────────────────────── */
 
@@ -130,7 +131,7 @@ function InlineEditor({ initial, onSave, onCancel }: InlineEditorProps) {
         {/* Header */}
         <div className="flex items-center justify-between">
           <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
-            {initial ? 'Edit agent' : 'New agent'}
+            {initial ? t('agentstab.editAgent') : t('agentstab.newAgent')}
           </h2>
           <button
             type="button"
@@ -144,30 +145,30 @@ function InlineEditor({ initial, onSave, onCancel }: InlineEditorProps) {
         {/* Fields */}
         <div className="flex flex-col gap-3">
           {/* Name */}
-          <Field label="Name">
+          <Field label={t('agentstab.name')}>
             <input
               type="text"
               value={draft.name}
               onChange={(e) => set('name', e.target.value)}
-              placeholder="my-reviewer"
+              placeholder={t('agentstab.namePlaceholder')}
               className="vlm-settings-input"
             />
           </Field>
 
           {/* Description */}
-          <Field label="Description">
+          <Field label={t('common.description')}>
             <input
               type="text"
               value={draft.description}
               onChange={(e) => set('description', e.target.value)}
-              placeholder="When to delegate to this agent"
+              placeholder={t('agentstab.descPlaceholder')}
               className="vlm-settings-input"
             />
           </Field>
 
           {/* Mode + Model row */}
           <div className="flex gap-3">
-            <Field label="Mode" className="flex-1">
+            <Field label={t('agentstab.mode')} className="flex-1">
               <select
                 value={draft.mode}
                 onChange={(e) => set('mode', e.target.value)}
@@ -179,47 +180,47 @@ function InlineEditor({ initial, onSave, onCancel }: InlineEditorProps) {
               </select>
             </Field>
 
-            <Field label="Model" className="flex-1">
+            <Field label={t('agentstab.model')} className="flex-1">
               <input
                 type="text"
                 value={draft.model}
                 onChange={(e) => set('model', e.target.value)}
-                placeholder="inherit"
+                placeholder={t('agentstab.inherit')}
                 className="vlm-settings-input"
               />
             </Field>
           </div>
 
           {/* Tools */}
-          <Field label="Tools (comma-separated — empty = all the mode permits)">
+          <Field label={t('agentstab.tools')}>
             <input
               type="text"
               value={draft.tools}
               onChange={(e) => set('tools', e.target.value)}
-              placeholder="read_file, search_files"
+              placeholder={t('agentstab.toolsPlaceholder')}
               className="vlm-settings-input font-mono text-[11.5px]"
             />
           </Field>
 
           {/* Scope */}
-          <Field label="Scope">
+          <Field label={t('agentstab.scope')}>
             <select
               value={draft.scope}
               onChange={(e) => set('scope', e.target.value as 'project' | 'user')}
               className="vlm-settings-input"
             >
-              <option value="project">Project (.vellum/agents/)</option>
-              <option value="user">User (~/.vellum/agents/)</option>
+              <option value="project">{t('agentstab.scopeProject')}</option>
+              <option value="user">{t('agentstab.scopeUser')}</option>
             </select>
           </Field>
 
           {/* Instructions */}
-          <Field label="Instructions (system-prompt addon, markdown)">
+          <Field label={t('agentstab.instructions')}>
             <textarea
               value={draft.instructions}
               onChange={(e) => set('instructions', e.target.value)}
               rows={10}
-              placeholder="Extra system-prompt content appended after the mode's own addon…"
+              placeholder={t('agentstab.instructionsPlaceholder')}
               className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
             />
           </Field>
@@ -232,7 +233,7 @@ function InlineEditor({ initial, onSave, onCancel }: InlineEditorProps) {
             onClick={onCancel}
             className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -240,7 +241,7 @@ function InlineEditor({ initial, onSave, onCancel }: InlineEditorProps) {
             disabled={!draft.name.trim() || saving}
             className="vlm-cta h-8 px-3 text-[12px]"
           >
-            {saving ? 'Saving…' : <><Check className="h-3.5 w-3.5" />Save</>}
+            {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
           </button>
         </div>
       </div>
@@ -293,8 +294,8 @@ function AgentCard({ def, onEdit, onDelete }: AgentCardProps) {
             <button
               type="button"
               onClick={onEdit}
-              title="Edit"
-              aria-label={`Edit agent: ${def.name}`}
+              title={t('common.edit')}
+              aria-label={t('common.edit')}
               className="grid h-6 w-6 place-items-center rounded text-text-muted hover:bg-bg-overlay hover:text-text-primary"
             >
               <Pencil className="h-3 w-3" />
@@ -310,8 +311,8 @@ function AgentCard({ def, onEdit, onDelete }: AgentCardProps) {
                   ? 'bg-danger/10 text-danger'
                   : 'hover:bg-bg-overlay hover:text-danger'
               )}
-              title={confirmDelete ? 'Click again to delete' : 'Delete'}
-              aria-label={confirmDelete ? `Confirm delete: ${def.name}` : `Delete agent: ${def.name}`}
+              title={confirmDelete ? t('agentstab.confirmDeleteHint') : t('common.delete')}
+              aria-label={confirmDelete ? t('agentstab.confirmDeleteHint') : t('common.delete')}
             >
               <Trash2 className="h-3 w-3" />
             </button>
@@ -324,7 +325,7 @@ function AgentCard({ def, onEdit, onDelete }: AgentCardProps) {
         <ModeBadge mode={def.mode} />
         {def.tools.length > 0 && (
           <span className="vlm-skill-frontmatter-chip font-mono">
-            {def.tools.length} tool{def.tools.length === 1 ? '' : 's'}
+            {t('agentstab.toolCount', { count: def.tools.length })}
           </span>
         )}
         {def.model && def.model !== 'inherit' && (
@@ -377,10 +378,10 @@ export function AgentsTab() {
   const handleSave = async (payload: AgentSavePayload): Promise<void> => {
     const res = await window.api.agents.save(payload);
     if (res.ok) {
-      toast.success(`Agent "${payload.name}" saved.`);
+      toast.success(t('agentstab.savedToast', { name: payload.name }));
       setEditing(null);
     } else {
-      toast.error(res.error ?? 'Save failed.');
+      toast.error(res.error ?? t('agentstab.saveFailed'));
     }
   };
 
@@ -389,11 +390,11 @@ export function AgentsTab() {
     setDefs((prev) => prev?.filter((d) => d.name !== name) ?? prev);
     const res = await window.api.agents.delete(name);
     if (!res.ok) {
-      toast.error(res.error ?? 'Delete failed.');
+      toast.error(res.error ?? t('agentstab.deleteFailed'));
       // Re-fetch on error
       void window.api.agents.list().then(setDefs);
     } else {
-      toast.info(`Agent "${name}" deleted.`);
+      toast.info(t('agentstab.deletedToast', { name }));
     }
   };
 
@@ -407,10 +408,10 @@ export function AgentsTab() {
       {/* Header */}
       <div className="shrink-0 border-b border-border-faint px-5 py-4">
         <div className="flex items-baseline gap-3">
-          <h2 className="vlm-mono-caps !text-text-secondary">Agents</h2>
+          <h2 className="vlm-mono-caps !text-text-secondary">{t('agentstab.title')}</h2>
           {defs !== null && (
             <span className="font-mono text-[10.5px] text-text-muted">
-              {total} {total === 1 ? 'agent' : 'agents'}
+              {t('agentstab.agentCount', { count: total })}
             </span>
           )}
           <div className="h-px flex-1 bg-border-faint" />
@@ -420,7 +421,7 @@ export function AgentsTab() {
             className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
           >
             <Plus className="h-3 w-3" />
-            New agent
+            {t('agentstab.newAgent')}
           </button>
         </div>
       </div>
@@ -429,13 +430,13 @@ export function AgentsTab() {
       <div className="flex-1 overflow-y-auto px-5 py-4">
         {defs === null ? (
           <div className="flex h-full items-center justify-center">
-            <span className="font-mono text-[11px] text-text-muted">Loading…</span>
+            <span className="font-mono text-[11px] text-text-muted">{t('common.loading')}</span>
           </div>
         ) : (
           <div className="flex flex-col gap-6">
-            <SourceGroup label="PROJECT" defs={project} onEdit={setEditing} onDelete={handleDelete} />
-            <SourceGroup label="USER" defs={user} onEdit={setEditing} onDelete={handleDelete} />
-            <SourceGroup label="BUILT-IN" defs={builtin} onEdit={() => {}} onDelete={() => {}} />
+            <SourceGroup label={t('agentstab.srcProject')} defs={project} onEdit={setEditing} onDelete={handleDelete} />
+            <SourceGroup label={t('agentstab.srcUser')} defs={user} onEdit={setEditing} onDelete={handleDelete} />
+            <SourceGroup label={t('agentstab.srcBuiltin')} defs={builtin} onEdit={() => {}} onDelete={() => {}} />
           </div>
         )}
       </div>
