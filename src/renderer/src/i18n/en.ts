@@ -70,6 +70,11 @@ export const en = {
   'review.loadError': 'Couldn\'t read the diff: {message}',
   'review.refreshAria': 'Refresh diff',
   'review.closeAria': 'Close review',
+  'review.commit': 'Commit',
+  'review.committing': 'Committing…',
+  'review.commitPlaceholder': 'Commit message — stages everything and commits (Ctrl+Enter)',
+  'review.commitTitle': 'Stage all changes and commit locally (never pushes)',
+  'review.committed': 'Committed {hash} on {branch}',
 
   'htmlPreview.badge': 'static preview · scripts off',
   'htmlPreview.ariaLabel': 'Preview of {title}',

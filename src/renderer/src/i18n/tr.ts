@@ -63,6 +63,11 @@ export const tr: Record<TranslationKey, string> = {
   'review.loadError': 'Diff okunamadı: {message}',
   'review.refreshAria': "Diff'i yenile",
   'review.closeAria': 'İncelemeyi kapat',
+  'review.commit': 'Commit',
+  'review.committing': 'Commit ediliyor…',
+  'review.commitPlaceholder': 'Commit mesajı — her şeyi stage edip commit eder (Ctrl+Enter)',
+  'review.commitTitle': 'Tüm değişiklikleri stage edip yerel commit yapar (asla pushlamaz)',
+  'review.committed': '{branch} dalında {hash} commitlendi',
 
   'htmlPreview.badge': 'statik önizleme · script kapalı',
   'htmlPreview.ariaLabel': '{title} önizlemesi',

@@ -63,6 +63,11 @@ export const es: Record<TranslationKey, string> = {
   'review.loadError': 'No se pudo leer el diff: {message}',
   'review.refreshAria': 'Actualizar diff',
   'review.closeAria': 'Cerrar revisión',
+  'review.commit': 'Commit',
+  'review.committing': 'Haciendo commit…',
+  'review.commitPlaceholder': 'Mensaje de commit — prepara todo y hace commit (Ctrl+Enter)',
+  'review.commitTitle': 'Preparar todos los cambios y hacer commit local (nunca hace push)',
+  'review.committed': 'Commit {hash} en {branch}',
 
   'htmlPreview.badge': 'vista estática · sin scripts',
   'htmlPreview.ariaLabel': 'Vista previa de {title}',

@@ -7,6 +7,7 @@ import type { WorkspaceService } from '../workspace/service';
 import type { BlameLineResult } from '@shared/types';
 import { logger } from '../core/logger';
 import { generateCommitMessage } from '../git/commit-message-generator';
+import { scanStagedDiffForSecrets } from '../tools/diff-scan';
 import type { Provider } from '../providers/types';
 
 /**
@@ -130,6 +131,12 @@ export function registerGitHandlers(
       if (status.staged.length === 0 && status.created.length === 0 && status.renamed.length === 0 && status.deleted.length === 0) {
         throw new Error('Nothing to commit — staging area is empty.');
       }
+      // Same secret gate as the agent's git_commit tool — the Review Changes
+      // overlay commits through this handler, and a credential must not slip
+      // into history just because the click came from the GUI.
+      const staged = await git.diff(['--cached']);
+      const scan = scanStagedDiffForSecrets(staged);
+      if (scan.hits.length > 0) throw new Error(scan.message);
       const result = await git.commit(message);
       return { hash: result.commit, branch: result.branch };
     }

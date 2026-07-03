@@ -63,6 +63,11 @@ export const de: Record<TranslationKey, string> = {
   'review.loadError': 'Diff konnte nicht gelesen werden: {message}',
   'review.refreshAria': 'Diff aktualisieren',
   'review.closeAria': 'Prüfung schließen',
+  'review.commit': 'Committen',
+  'review.committing': 'Wird committet…',
+  'review.commitPlaceholder': 'Commit-Nachricht — staged alles und committet (Strg+Enter)',
+  'review.commitTitle': 'Alle Änderungen stagen und lokal committen (pusht nie)',
+  'review.committed': '{hash} auf {branch} committet',
 
   'htmlPreview.badge': 'statische Vorschau · Skripte aus',
   'htmlPreview.ariaLabel': 'Vorschau von {title}',

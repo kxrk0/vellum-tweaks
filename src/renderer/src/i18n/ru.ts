@@ -63,6 +63,11 @@ export const ru: Record<TranslationKey, string> = {
   'review.loadError': 'Не удалось прочитать diff: {message}',
   'review.refreshAria': 'Обновить diff',
   'review.closeAria': 'Закрыть просмотр',
+  'review.commit': 'Коммит',
+  'review.committing': 'Коммит…',
+  'review.commitPlaceholder': 'Сообщение коммита — индексирует всё и коммитит (Ctrl+Enter)',
+  'review.commitTitle': 'Проиндексировать все изменения и закоммитить локально (никогда не пушит)',
+  'review.committed': 'Коммит {hash} в {branch}',
 
   'htmlPreview.badge': 'статический предпросмотр · скрипты выключены',
   'htmlPreview.ariaLabel': 'Предпросмотр {title}',

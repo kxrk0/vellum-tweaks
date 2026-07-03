@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { X, GitCompareArrows, RefreshCw } from 'lucide-react';
+import { X, GitCompareArrows, RefreshCw, GitCommitHorizontal } from 'lucide-react';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { GitDiffText } from '../chat/GitDiffText';
 import { toast } from '@/lib/toast';
@@ -21,11 +21,14 @@ export function ReviewChangesOverlay() {
   const [open, setOpen] = useState(false);
   const [diff, setDiff] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [commitMsg, setCommitMsg] = useState('');
+  const [committing, setCommitting] = useState(false);
   useRegisterOverlay('review-changes', open);
 
   const close = useCallback(() => {
     setOpen(false);
     setDiff(null);
+    setCommitMsg('');
   }, []);
 
   const load = useCallback(() => {
@@ -48,6 +51,25 @@ export function ReviewChangesOverlay() {
     window.addEventListener(REVIEW_CHANGES_EVENT, onOpen);
     return () => window.removeEventListener(REVIEW_CHANGES_EVENT, onOpen);
   }, [load]);
+
+  // Stage everything and commit — the IPC handler runs the same secret gate
+  // as the agent's git_commit tool, so a credential in the diff blocks here
+  // too (surfaced as the thrown error's message).
+  const commit = useCallback(async () => {
+    const message = commitMsg.trim();
+    if (!message || committing) return;
+    setCommitting(true);
+    try {
+      const r = await window.api.git.commit({ message, addAll: true });
+      toast.success(t('review.committed', { hash: r.hash.slice(0, 8), branch: r.branch }));
+      setCommitMsg('');
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCommitting(false);
+    }
+  }, [commitMsg, committing, load]);
 
   useEffect(() => {
     if (!open) return;
@@ -105,6 +127,36 @@ export function ReviewChangesOverlay() {
             <div className="vlm-review-empty">{tt('review.clean')}</div>
           )}
         </div>
+        {diff !== null && diff.trim() !== '' && (
+          <div className="flex items-center gap-2 border-t border-border-faint px-3 py-2">
+            <input
+              type="text"
+              value={commitMsg}
+              onChange={(e) => setCommitMsg(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  void commit();
+                }
+              }}
+              placeholder={tt('review.commitPlaceholder')}
+              spellCheck={false}
+              disabled={committing}
+              className="h-8 min-w-0 flex-1 rounded-md border border-border-faint bg-transparent px-2.5 font-mono text-[11.5px] text-text-secondary outline-none transition-colors focus:border-border-strong disabled:opacity-50"
+              aria-label={tt('review.commitPlaceholder')}
+            />
+            <button
+              type="button"
+              onClick={() => void commit()}
+              disabled={committing || !commitMsg.trim()}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40 disabled:cursor-not-allowed"
+              title={tt('review.commitTitle')}
+            >
+              <GitCommitHorizontal size={13} strokeWidth={1.75} className={committing ? 'animate-pulse' : undefined} />
+              {committing ? tt('review.committing') : tt('review.commit')}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
