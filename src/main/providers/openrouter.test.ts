@@ -199,3 +199,33 @@ describe('OpenRouterProvider — mapModel (via fetchAvailableModels)', () => {
     expect(headers['X-Title']).toBe('Vellum Code');
   });
 });
+
+describe('OpenRouterProvider — validateKey', () => {
+  it('rejects an empty key without a network call', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const p = new OpenRouterProvider();
+    const r = await p.validateKey('   ');
+    expect(r.valid).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('probes the authed /auth/key endpoint, not the public /models', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
+    vi.stubGlobal('fetch', fetchSpy);
+    const p = new OpenRouterProvider();
+    const r = await p.validateKey('sk-or-good');
+    expect(r.valid).toBe(true);
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://openrouter.ai/api/v1/auth/key');
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer sk-or-good');
+  });
+
+  it('treats 401 as an invalid key', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401, json: () => Promise.resolve({}) }));
+    const p = new OpenRouterProvider();
+    const r = await p.validateKey('sk-or-bad');
+    expect(r.valid).toBe(false);
+    expect(r.error).toBe('Invalid API key');
+  });
+});
