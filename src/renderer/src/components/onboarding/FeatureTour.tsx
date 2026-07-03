@@ -28,35 +28,38 @@ interface Step {
   placement?: 'top' | 'bottom' | 'left' | 'right';
 }
 
+// Each step targets a stable `data-tour` anchor rather than a class or ARIA
+// selector — those broke silently when the markup shifted. The anchors are
+// declared on the elements themselves (ChatInput, ModelPicker, HubSidebar,
+// HubWorkspacePill, HubTopBar), so a step drops out of the tour only if its
+// anchor is genuinely absent from the layout.
 const STEPS: Step[] = [
   {
-    // Stable composer hook — the old placeholder-prefix selector broke when
-    // the copy changed; `data-composer-input` is redesign-proof.
-    target: 'textarea[data-composer-input]',
+    target: '[data-tour="chat"]',
     title: 'tour.chatTitle',
     body: 'tour.chatBody',
     placement: 'top'
   },
   {
-    target: '[aria-haspopup="listbox"][aria-expanded]',
+    target: '[data-tour="model"]',
     title: 'tour.modelTitle',
     body: 'tour.modelBody',
     placement: 'top'
   },
   {
-    target: '.vlm-hub-project-pill',
+    target: '[data-tour="project"]',
     title: 'tour.projectTitle',
     body: 'tour.projectBody',
     placement: 'top'
   },
   {
-    target: '.vlm-hub-sidebar',
+    target: '[data-tour="sidebar"]',
     title: 'tour.sidebarTitle',
     body: 'tour.sidebarBody',
     placement: 'right'
   },
   {
-    target: 'header',
+    target: '[data-tour="commands"]',
     title: 'tour.paletteTitle',
     body: 'tour.paletteBody',
     placement: 'bottom'

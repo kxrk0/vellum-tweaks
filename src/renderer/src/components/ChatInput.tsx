@@ -1780,6 +1780,7 @@ export function ChatInput() {
               // ask_followup "edit" path, the feature tour). Querying by
               // placeholder text broke once already when the copy changed.
               data-composer-input=""
+              data-tour="chat"
               value={draft}
               onChange={(e) => {
                 const value = e.target.value;

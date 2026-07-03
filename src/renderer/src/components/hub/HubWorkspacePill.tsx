@@ -160,6 +160,7 @@ function HubWorkspacePillInner() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="vlm-hub-project-pill"
+        data-tour="project"
         title={workspaceRoot || tt('hub.chooseProject')}
         aria-haspopup="menu"
         aria-expanded={open}

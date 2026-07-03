@@ -186,6 +186,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
+        data-tour="model"
         title={`${PROVIDER_LABEL[provider]} · ${triggerLabel}`}
         className={cn(
           'vlm-ctx-pill min-w-0',

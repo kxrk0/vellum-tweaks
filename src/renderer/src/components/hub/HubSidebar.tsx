@@ -184,7 +184,7 @@ export function HubSidebar() {
   }, [bootstrapSessions]);
 
   return (
-    <aside className="vlm-hub-sidebar">
+    <aside className="vlm-hub-sidebar" data-tour="sidebar">
       <div className="vlm-hub-sidebar-top">
         <div className="vlm-hub-sidebar-actions">
           <button type="button" className="vlm-hub-side-action" onClick={handleNewChat}>

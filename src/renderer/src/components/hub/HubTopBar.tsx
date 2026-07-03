@@ -13,7 +13,7 @@ import { BrandMark } from '../BrandMark';
 
 export function HubTopBar() {
   return (
-    <header className="vlm-hub-topbar app-region-drag">
+    <header className="vlm-hub-topbar app-region-drag" data-tour="commands">
       <div className="flex select-none items-center gap-2 pl-2.5">
         <BrandMark size={17} />
         <span className="flex items-baseline gap-1 leading-none">
