@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { t } from '@/i18n';
 import type { SlashCommand } from '@/lib/slash-commands';
 
 export function SlashHelpOverlay() {
@@ -129,7 +130,7 @@ export function SlashHelpOverlay() {
               id="slash-help-title"
               className="text-[13px] font-semibold text-text-primary"
             >
-              Slash commands
+              {t('shortcuts.slashSection')}
             </span>
             <span className="vlm-mono-caps text-[9.5px] text-text-muted">
               {filtered.length} / {commands.length}
@@ -139,7 +140,7 @@ export function SlashHelpOverlay() {
             type="button"
             onClick={close}
             className="vlm-focus-ring rounded p-1 text-text-tertiary transition-colors hover:bg-bg-elevated hover:text-text-primary"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <X size={13} />
           </button>
@@ -154,7 +155,7 @@ export function SlashHelpOverlay() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter by id, label, alias, or description…"
+              placeholder={t('slashHelp.filterPlaceholder')}
               className="vlm-focus-ring h-7 w-full rounded border border-border-faint bg-bg-base pl-8 pr-3 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-default"
             />
           </div>
@@ -164,7 +165,7 @@ export function SlashHelpOverlay() {
         <div ref={listRef} className="flex-1 overflow-y-auto py-1">
           {filtered.length === 0 ? (
             <div className="px-4 py-6 text-center text-[11.5px] text-text-muted">
-              No commands match <span className="font-mono text-text-tertiary">&quot;{query}&quot;</span>.
+              {t('palette.noMatch', { query })}
             </div>
           ) : (
             filtered.map((cmd, i) => (
@@ -213,13 +214,13 @@ export function SlashHelpOverlay() {
         {/* Footer */}
         <div className="flex items-center gap-3 border-t border-border-faint px-4 py-1.5 text-[10.5px] text-text-muted">
           <span>
-            <kbd className="rounded border border-border-faint bg-bg-elevated px-1 py-px font-mono text-[10px]">↑↓</kbd> navigate
+            <kbd className="rounded border border-border-faint bg-bg-elevated px-1 py-px font-mono text-[10px]">↑↓</kbd> {t('quickfile.navigate')}
           </span>
           <span>
-            <kbd className="rounded border border-border-faint bg-bg-elevated px-1 py-px font-mono text-[10px]">↩</kbd> run
+            <kbd className="rounded border border-border-faint bg-bg-elevated px-1 py-px font-mono text-[10px]">↩</kbd> {t('palette.run')}
           </span>
           <span>
-            <kbd className="rounded border border-border-faint bg-bg-elevated px-1 py-px font-mono text-[10px]">Esc</kbd> close
+            <kbd className="rounded border border-border-faint bg-bg-elevated px-1 py-px font-mono text-[10px]">Esc</kbd> {t('quickfile.close')}
           </span>
         </div>
       </div>

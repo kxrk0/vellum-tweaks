@@ -644,6 +644,24 @@ export const it: Record<TranslationKey, string> = {
   'time.hoursAgo': '{count} h fa',
   'time.daysAgo': '{count} giorni fa',
 
+  'hubc.headline': 'Cosa facciamo oggi?',
+  'hubc.headlineIn': 'Cosa facciamo in ',
+  'hubc.headlineTail': '?',
+  'hubc.openFolderCta': 'Apri una cartella per iniziare',
+
+  'settings.restoreDefaults': 'Ripristina i valori predefiniti della sezione',
+  'slashHelp.filterPlaceholder': 'Filtra per id, etichetta, alias o descrizione…',
+
+  'onbf.keyRejected': 'Chiave API rifiutata. Controllala e riprova.',
+  'onbf.keySaveFailed': 'Impossibile salvare la chiave. Riprova.',
+  'onbf.keyUnverified': 'Impossibile verificare la chiave. Controllala e riprova.',
+  'onbf.chooseProvider': 'Scegli un provider per iniziare.',
+  'onbf.addKey': 'Aggiungi la tua chiave {provider}.',
+  'onbf.getKey': 'Ottieni una chiave da {provider}',
+  'onbf.keyStorage': 'Salvata cifrata nel portachiavi del sistema. Non lascia la macchina finché non parte una richiesta.',
+  'onbf.saving': 'Salvataggio…',
+  'onbf.saveKey': 'Salva la chiave',
+
   'pulse.activeMode': 'Modalità chat attiva',
   'pulse.noActivity': 'Nessuna attività',
   'pulse.sixtyMinAgo': '60 min fa',

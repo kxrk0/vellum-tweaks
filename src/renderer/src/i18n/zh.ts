@@ -637,6 +637,24 @@ export const zh: Record<TranslationKey, string> = {
   'time.hoursAgo': '{count} 小时前',
   'time.daysAgo': '{count} 天前',
 
+  'hubc.headline': '今天做点什么？',
+  'hubc.headlineIn': '在 ',
+  'hubc.headlineTail': ' 里做点什么？',
+  'hubc.openFolderCta': '打开文件夹开始',
+
+  'settings.restoreDefaults': '恢复本节默认值',
+  'slashHelp.filterPlaceholder': '按 id、标签、别名或描述过滤…',
+
+  'onbf.keyRejected': '该 API 密钥被拒绝。请检查后重试。',
+  'onbf.keySaveFailed': '无法保存密钥。请重试。',
+  'onbf.keyUnverified': '无法验证该密钥。请检查后重试。',
+  'onbf.chooseProvider': '选择一个提供商开始。',
+  'onbf.addKey': '添加你的 {provider} 密钥。',
+  'onbf.getKey': '从 {provider} 获取密钥',
+  'onbf.keyStorage': '加密保存在系统钥匙串中。发出请求前不会离开你的机器。',
+  'onbf.saving': '保存中…',
+  'onbf.saveKey': '保存密钥',
+
   'pulse.activeMode': '当前聊天模式',
   'pulse.noActivity': '无活动',
   'pulse.sixtyMinAgo': '60 分钟前',

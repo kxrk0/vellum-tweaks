@@ -651,6 +651,24 @@ export const en = {
   'time.hoursAgo': '{count}h ago',
   'time.daysAgo': '{count}d ago',
 
+  'hubc.headline': 'What should we get done?',
+  'hubc.headlineIn': 'What should we get done in ',
+  'hubc.headlineTail': '?',
+  'hubc.openFolderCta': 'Open a folder to start',
+
+  'settings.restoreDefaults': 'Restore section defaults',
+  'slashHelp.filterPlaceholder': 'Filter by id, label, alias, or description…',
+
+  'onbf.keyRejected': 'That API key was rejected. Double-check it and try again.',
+  'onbf.keySaveFailed': 'Could not save the key. Please try again.',
+  'onbf.keyUnverified': 'That key could not be verified. Double-check it and try again.',
+  'onbf.chooseProvider': 'Choose a provider to start.',
+  'onbf.addKey': 'Add your {provider} key.',
+  'onbf.getKey': 'Get a key from {provider}',
+  'onbf.keyStorage': 'Stored encrypted in your OS keychain. Never leaves your machine until a request is made.',
+  'onbf.saving': 'Saving…',
+  'onbf.saveKey': 'Save key',
+
   'pulse.activeMode': 'Active chat mode',
   'pulse.noActivity': 'No activity',
   'pulse.sixtyMinAgo': '60 min ago',

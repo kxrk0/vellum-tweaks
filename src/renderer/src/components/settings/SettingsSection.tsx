@@ -1,3 +1,5 @@
+import { t } from '@/i18n';
+
 interface Props {
   title: string;
   description?: string;
@@ -24,7 +26,7 @@ export function SettingsSection({ title, description, onRestoreDefaults, childre
             onClick={onRestoreDefaults}
             className="vlm-settings-restore-btn"
           >
-            Restore section defaults
+            {t('settings.restoreDefaults')}
           </button>
         </div>
       )}

@@ -644,6 +644,24 @@ export const tr: Record<TranslationKey, string> = {
   'time.hoursAgo': '{count} sa önce',
   'time.daysAgo': '{count} gün önce',
 
+  'hubc.headline': 'Ne halledelim?',
+  'hubc.headlineIn': '',
+  'hubc.headlineTail': ' içinde ne halledelim?',
+  'hubc.openFolderCta': 'Başlamak için bir klasör aç',
+
+  'settings.restoreDefaults': 'Bölüm varsayılanlarını geri yükle',
+  'slashHelp.filterPlaceholder': 'Kimlik, etiket, takma ad veya açıklamaya göre filtrele…',
+
+  'onbf.keyRejected': 'API anahtarı reddedildi. Kontrol edip tekrar dene.',
+  'onbf.keySaveFailed': 'Anahtar kaydedilemedi. Lütfen tekrar dene.',
+  'onbf.keyUnverified': 'Anahtar doğrulanamadı. Kontrol edip tekrar dene.',
+  'onbf.chooseProvider': 'Başlamak için bir sağlayıcı seç.',
+  'onbf.addKey': '{provider} anahtarını ekle.',
+  'onbf.getKey': "{provider}'dan anahtar al",
+  'onbf.keyStorage': 'İşletim sistemi anahtar zincirinde şifreli saklanır. İstek yapılana dek makinenden çıkmaz.',
+  'onbf.saving': 'Kaydediliyor…',
+  'onbf.saveKey': 'Anahtarı kaydet',
+
   'pulse.activeMode': 'Aktif sohbet modu',
   'pulse.noActivity': 'Etkinlik yok',
   'pulse.sixtyMinAgo': '60 dk önce',

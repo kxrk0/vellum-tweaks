@@ -644,6 +644,24 @@ export const fr: Record<TranslationKey, string> = {
   'time.hoursAgo': 'il y a {count} h',
   'time.daysAgo': 'il y a {count} j',
 
+  'hubc.headline': 'Que fait-on aujourd\'hui ?',
+  'hubc.headlineIn': 'Que fait-on dans ',
+  'hubc.headlineTail': ' ?',
+  'hubc.openFolderCta': 'Ouvrez un dossier pour commencer',
+
+  'settings.restoreDefaults': 'Restaurer les valeurs par défaut de la section',
+  'slashHelp.filterPlaceholder': 'Filtrer par id, libellé, alias ou description…',
+
+  'onbf.keyRejected': 'Cette clé API a été rejetée. Vérifiez-la et réessayez.',
+  'onbf.keySaveFailed': 'Impossible d\'enregistrer la clé. Réessayez.',
+  'onbf.keyUnverified': 'Impossible de vérifier la clé. Vérifiez-la et réessayez.',
+  'onbf.chooseProvider': 'Choisissez un fournisseur pour commencer.',
+  'onbf.addKey': 'Ajoutez votre clé {provider}.',
+  'onbf.getKey': 'Obtenir une clé chez {provider}',
+  'onbf.keyStorage': 'Stockée chiffrée dans le trousseau de l\'OS. Ne quitte votre machine qu\'au moment d\'une requête.',
+  'onbf.saving': 'Enregistrement…',
+  'onbf.saveKey': 'Enregistrer la clé',
+
   'pulse.activeMode': 'Mode de chat actif',
   'pulse.noActivity': 'Aucune activité',
   'pulse.sixtyMinAgo': 'il y a 60 min',

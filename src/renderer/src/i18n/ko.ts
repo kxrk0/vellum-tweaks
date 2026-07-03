@@ -642,6 +642,24 @@ export const ko: Record<TranslationKey, string> = {
   'time.hoursAgo': '{count}시간 전',
   'time.daysAgo': '{count}일 전',
 
+  'hubc.headline': '오늘 뭐를 해볼까요?',
+  'hubc.headlineIn': '',
+  'hubc.headlineTail': '에서 뭐를 해볼까요?',
+  'hubc.openFolderCta': '폴더를 열어 시작',
+
+  'settings.restoreDefaults': '섹션 기본값 복원',
+  'slashHelp.filterPlaceholder': 'ID, 레이블, 별칭 또는 설명으로 필터…',
+
+  'onbf.keyRejected': 'API 키가 거부되었습니다. 확인 후 다시 시도하세요.',
+  'onbf.keySaveFailed': '키를 저장하지 못했습니다. 다시 시도하세요.',
+  'onbf.keyUnverified': '키를 확인할 수 없습니다. 확인 후 다시 시도하세요.',
+  'onbf.chooseProvider': '시작할 프로바이더를 선택하세요.',
+  'onbf.addKey': '{provider} 키를 추가하세요.',
+  'onbf.getKey': '{provider}에서 키 받기',
+  'onbf.keyStorage': 'OS 키체인에 암호화되어 저장됩니다. 요청 전까지 컴퓨터를 떠나지 않습니다.',
+  'onbf.saving': '저장 중…',
+  'onbf.saveKey': '키 저장',
+
   'pulse.activeMode': '활성 채팅 모드',
   'pulse.noActivity': '활동 없음',
   'pulse.sixtyMinAgo': '60분 전',

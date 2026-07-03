@@ -642,6 +642,24 @@ export const ja: Record<TranslationKey, string> = {
   'time.hoursAgo': '{count} 時間前',
   'time.daysAgo': '{count} 日前',
 
+  'hubc.headline': '今日は何をしましょう？',
+  'hubc.headlineIn': '',
+  'hubc.headlineTail': ' で何をしましょう？',
+  'hubc.openFolderCta': 'フォルダを開いて開始',
+
+  'settings.restoreDefaults': 'セクションの既定値を復元',
+  'slashHelp.filterPlaceholder': 'ID・ラベル・エイリアス・説明で絞り込み…',
+
+  'onbf.keyRejected': 'API キーが拒否されました。確認して再試行してください。',
+  'onbf.keySaveFailed': 'キーを保存できませんでした。再試行してください。',
+  'onbf.keyUnverified': 'キーを検証できませんでした。確認して再試行してください。',
+  'onbf.chooseProvider': 'プロバイダーを選んで開始。',
+  'onbf.addKey': '{provider} のキーを追加。',
+  'onbf.getKey': '{provider} でキーを取得',
+  'onbf.keyStorage': 'OS のキーチェーンに暗号化保存。リクエスト時までマシンから出ません。',
+  'onbf.saving': '保存中…',
+  'onbf.saveKey': 'キーを保存',
+
   'pulse.activeMode': 'アクティブなチャットモード',
   'pulse.noActivity': 'アクティビティなし',
   'pulse.sixtyMinAgo': '60 分前',

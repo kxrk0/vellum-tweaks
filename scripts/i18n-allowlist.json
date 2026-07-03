@@ -1,15 +1,12 @@
 {
   "files": [
-    "src/renderer/src/components/OnboardingFlow.tsx",
     "src/renderer/src/components/SettingsImportModal.tsx",
-    "src/renderer/src/components/SlashHelpOverlay.tsx",
     "src/renderer/src/components/background/AgentCommandCenter.tsx",
     "src/renderer/src/components/codemod/CodemodWizard.tsx",
     "src/renderer/src/components/composer/ComposerOverlay.tsx",
     "src/renderer/src/components/context/ContextInspectorOverlay.tsx",
     "src/renderer/src/components/debate/DebateOverlay.tsx",
     "src/renderer/src/components/diff/UnifiedDiffView.tsx",
-    "src/renderer/src/components/hub/HubCenter.tsx",
     "src/renderer/src/components/license/UpgradeModal.tsx",
     "src/renderer/src/components/marketplace/MarketplaceBrowser.tsx",
     "src/renderer/src/components/pr/PRDetailOverlay.tsx",
@@ -30,7 +27,6 @@
     "src/renderer/src/components/settings/RecipesTab.tsx",
     "src/renderer/src/components/settings/RulesTab.tsx",
     "src/renderer/src/components/settings/SettingsLayout.tsx",
-    "src/renderer/src/components/settings/SettingsSection.tsx",
     "src/renderer/src/components/settings/SkillsTab.tsx",
     "src/renderer/src/components/settings/SpendLimitsSection.tsx",
     "src/renderer/src/components/settings/WebTab.tsx",

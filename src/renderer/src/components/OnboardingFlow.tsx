@@ -4,6 +4,7 @@ import { cn } from '@/lib/cn';
 import { host } from '@/lib/host';
 import { useChat } from '@/stores/chat';
 import { BrandMark } from './BrandMark';
+import { t } from '@/i18n';
 import { PROVIDERS, type ProviderEntry } from '@/lib/providers';
 
 /**
@@ -40,7 +41,7 @@ export function OnboardingFlow() {
     }
     if (!valid) {
       setSubmitting(false);
-      setError('That API key was rejected. Double-check it and try again.');
+      setError(t('onbf.keyRejected'));
       return;
     }
     const defaultModel = picked.defaultModel;
@@ -57,7 +58,7 @@ export function OnboardingFlow() {
       });
     } catch {
       setSubmitting(false);
-      setError('Could not save the key. Please try again.');
+      setError(t('onbf.keySaveFailed'));
     }
   };
 
@@ -71,11 +72,11 @@ export function OnboardingFlow() {
   // and surface a retry so the user is never trapped on the setup screen.
   useEffect(() => {
     if (!submitting) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       setSubmitting(false);
-      setError('That key could not be verified. Double-check it and try again.');
+      setError(t('onbf.keyUnverified'));
     }, 12_000);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [submitting]);
 
   if (dismissed) return null;
@@ -86,9 +87,9 @@ export function OnboardingFlow() {
         <div className="mb-5 flex items-center gap-3">
           <BrandMark size={40} />
           <div>
-            <div className="vlm-h2">Welcome to Vellum Code</div>
+            <div className="vlm-h2">{t('onb.welcomeTitle')}</div>
             <div className="text-[12px] text-text-tertiary">
-              {step === 1 ? 'Choose a provider to start.' : `Add your ${picked?.label} key.`}
+              {step === 1 ? t('onbf.chooseProvider') : t('onbf.addKey', { provider: picked?.label ?? '' })}
             </div>
           </div>
         </div>
@@ -119,7 +120,7 @@ export function OnboardingFlow() {
                         boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.55)'
                       }}
                     >
-                      Free
+                      {t('picker.free')}
                     </span>
                   )}
                 </div>
@@ -136,7 +137,7 @@ export function OnboardingFlow() {
               onClick={() => host.send({ type: 'open-external', url: picked.keyUrl })}
               className="inline-flex items-center gap-1.5 self-start text-[12px] text-text-secondary hover:text-text-primary transition-colors"
             >
-              Get a key from {picked.label}
+              {t('onbf.getKey', { provider: picked.label })}
               <ArrowUpRight className="h-3 w-3" />
             </button>
 
@@ -148,14 +149,14 @@ export function OnboardingFlow() {
                 if (error) setError(null);
               }}
               autoFocus
-              placeholder={`${picked.label} API key`}
+              placeholder={t('onb.provKeyPlaceholder', { provider: picked.label })}
               className="h-9 rounded-md border border-border bg-bg-elevated px-3 text-[13px] text-text-primary outline-none focus:border-border-strong"
             />
             {error ? (
               <div className="text-[11px] text-[var(--danger)]">{error}</div>
             ) : (
               <div className="text-[11px] text-text-muted">
-                Stored encrypted in your OS keychain. Never leaves your machine until a request is made.
+                {t('onbf.keyStorage')}
               </div>
             )}
 
@@ -170,7 +171,7 @@ export function OnboardingFlow() {
                 }}
                 className="rounded px-2 py-1 text-[12px] text-text-tertiary hover:text-text-primary"
               >
-                Back
+                {t('onb.back')}
               </button>
               <button
                 type="button"
@@ -178,7 +179,7 @@ export function OnboardingFlow() {
                 disabled={!key.trim() || submitting}
                 className="vlm-cta"
               >
-                {submitting ? 'Saving…' : 'Save key'}
+                {submitting ? t('onbf.saving') : t('onbf.saveKey')}
                 {submitting ? <Check className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
               </button>
             </div>

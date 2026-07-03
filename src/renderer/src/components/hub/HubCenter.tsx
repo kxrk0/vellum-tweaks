@@ -18,6 +18,7 @@ import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
 import { TerminalPanel } from '../terminal/TerminalPanel';
+import { t } from '@/i18n';
 
 export function HubCenter() {
   const turns = useChat((s) => s.turns);
@@ -51,14 +52,15 @@ export function HubCenter() {
         ) : (
           <div className="vlm-hub-welcome">
             <h1 className="vlm-hub-headline">
-              What should we get done
               {activeProject ? (
                 <>
-                  {' in '}
+                  {t('hubc.headlineIn')}
                   <span className="vlm-hub-headline-project">{activeProject.name}</span>
+                  {t('hubc.headlineTail')}
                 </>
-              ) : null}
-              ?
+              ) : (
+                t('hubc.headline')
+              )}
             </h1>
 
             <div className="vlm-hub-input-wrap">
@@ -72,7 +74,7 @@ export function HubCenter() {
                 onClick={() => void handleOpenFolder()}
               >
                 <FolderOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                Open a folder to start
+                {t('hubc.openFolderCta')}
               </button>
             )}
           </div>

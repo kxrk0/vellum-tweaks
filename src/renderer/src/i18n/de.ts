@@ -644,6 +644,24 @@ export const de: Record<TranslationKey, string> = {
   'time.hoursAgo': 'vor {count} Std.',
   'time.daysAgo': 'vor {count} Tagen',
 
+  'hubc.headline': 'Was erledigen wir?',
+  'hubc.headlineIn': 'Was erledigen wir in ',
+  'hubc.headlineTail': '?',
+  'hubc.openFolderCta': 'Ordner öffnen und loslegen',
+
+  'settings.restoreDefaults': 'Abschnitts-Standardwerte wiederherstellen',
+  'slashHelp.filterPlaceholder': 'Nach ID, Label, Alias oder Beschreibung filtern…',
+
+  'onbf.keyRejected': 'Dieser API-Schlüssel wurde abgelehnt. Prüfe ihn und versuche es erneut.',
+  'onbf.keySaveFailed': 'Schlüssel konnte nicht gespeichert werden. Bitte erneut versuchen.',
+  'onbf.keyUnverified': 'Schlüssel konnte nicht verifiziert werden. Prüfe ihn und versuche es erneut.',
+  'onbf.chooseProvider': 'Wähle einen Anbieter zum Start.',
+  'onbf.addKey': 'Füge deinen {provider}-Schlüssel hinzu.',
+  'onbf.getKey': 'Schlüssel von {provider} holen',
+  'onbf.keyStorage': 'Verschlüsselt im OS-Schlüsselbund gespeichert. Verlässt deine Maschine erst bei einer Anfrage.',
+  'onbf.saving': 'Speichert…',
+  'onbf.saveKey': 'Schlüssel speichern',
+
   'pulse.activeMode': 'Aktiver Chat-Modus',
   'pulse.noActivity': 'Keine Aktivität',
   'pulse.sixtyMinAgo': 'vor 60 Min',

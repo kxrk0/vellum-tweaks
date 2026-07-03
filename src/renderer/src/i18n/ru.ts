@@ -644,6 +644,24 @@ export const ru: Record<TranslationKey, string> = {
   'time.hoursAgo': '{count} ч назад',
   'time.daysAgo': '{count} дн назад',
 
+  'hubc.headline': 'Что сделаем?',
+  'hubc.headlineIn': 'Что сделаем в ',
+  'hubc.headlineTail': '?',
+  'hubc.openFolderCta': 'Откройте папку, чтобы начать',
+
+  'settings.restoreDefaults': 'Восстановить значения раздела',
+  'slashHelp.filterPlaceholder': 'Фильтр по id, названию, алиасу или описанию…',
+
+  'onbf.keyRejected': 'API-ключ отклонён. Проверьте его и попробуйте снова.',
+  'onbf.keySaveFailed': 'Не удалось сохранить ключ. Попробуйте снова.',
+  'onbf.keyUnverified': 'Не удалось проверить ключ. Проверьте его и попробуйте снова.',
+  'onbf.chooseProvider': 'Выберите провайдера, чтобы начать.',
+  'onbf.addKey': 'Добавьте ключ {provider}.',
+  'onbf.getKey': 'Получить ключ у {provider}',
+  'onbf.keyStorage': 'Хранится зашифрованным в связке ключей ОС. Не покидает машину до запроса.',
+  'onbf.saving': 'Сохранение…',
+  'onbf.saveKey': 'Сохранить ключ',
+
   'pulse.activeMode': 'Активный режим чата',
   'pulse.noActivity': 'Нет активности',
   'pulse.sixtyMinAgo': '60 мин назад',
