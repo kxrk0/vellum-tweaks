@@ -257,4 +257,26 @@ export const zh: Record<TranslationKey, string> = {
   'settings.imported.one': '已导入 1 项设置。重启后全部生效。',
   'settings.imported.many': '已导入 {count} 项设置。重启后全部生效。',
   'settings.importFailed': '导入失败：{message}',
+
+  'settings.apiServer': 'API 服务器',
+  'settings.apiServerDesc':
+    '仅限 localhost (127.0.0.1) 的 HTTP API，用于脚本、面板和编辑器集成。每个请求都需要 bearer 令牌。',
+  'settings.apiServerState': '服务器',
+  'settings.apiServerRunning': '正在 http://127.0.0.1:{port} 运行',
+  'settings.apiServerStoppedDesc': '已停止。选择端口（默认 3839）并启动。',
+  'settings.apiServerStart': '启动',
+  'settings.apiServerStop': '停止',
+  'settings.apiServerPort': '端口',
+  'settings.apiServerStarted': 'API 服务器正在监听 http://127.0.0.1:{port}',
+  'settings.apiServerStopped': 'API 服务器已停止。',
+  'settings.apiFullToken': '完整令牌',
+  'settings.apiFullTokenDesc':
+    '授权所有路由，包括 POST /v1/chat/send 和工具运行。请像密码一样保管。',
+  'settings.apiReadToken': '只读令牌',
+  'settings.apiReadTokenDesc':
+    '仅 GET 路由 — 状态、聊天、支出。可交给面板和监控使用；它永远无法驱动智能体。',
+  'settings.apiTokenNone': '服务器已停止',
+  'settings.apiTokenShow': '显示令牌',
+  'settings.apiTokenHide': '隐藏令牌',
+  'settings.apiTokenCopy': '复制令牌',
 };

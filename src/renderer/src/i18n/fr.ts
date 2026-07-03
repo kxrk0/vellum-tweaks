@@ -260,4 +260,26 @@ export const fr: Record<TranslationKey, string> = {
   'settings.imported.one': '1 paramètre importé. Redémarrez pour que tout prenne effet.',
   'settings.imported.many': '{count} paramètres importés. Redémarrez pour que tout prenne effet.',
   'settings.importFailed': 'Échec de l\'import : {message}',
+
+  'settings.apiServer': 'Serveur API',
+  'settings.apiServerDesc':
+    'API HTTP locale uniquement (127.0.0.1) pour scripts, tableaux de bord et intégrations d\'éditeur. Chaque requête exige un jeton bearer.',
+  'settings.apiServerState': 'Serveur',
+  'settings.apiServerRunning': 'En cours sur http://127.0.0.1:{port}',
+  'settings.apiServerStoppedDesc': 'Arrêté. Choisissez un port (3839 par défaut) et démarrez.',
+  'settings.apiServerStart': 'Démarrer',
+  'settings.apiServerStop': 'Arrêter',
+  'settings.apiServerPort': 'Port',
+  'settings.apiServerStarted': 'Serveur API à l\'écoute sur http://127.0.0.1:{port}',
+  'settings.apiServerStopped': 'Serveur API arrêté.',
+  'settings.apiFullToken': 'Jeton complet',
+  'settings.apiFullTokenDesc':
+    'Autorise toutes les routes, y compris POST /v1/chat/send et l\'exécution d\'outils. À traiter comme un mot de passe.',
+  'settings.apiReadToken': 'Jeton lecture seule',
+  'settings.apiReadTokenDesc':
+    'Routes GET uniquement — statut, discussions, dépenses. À donner aux tableaux de bord et moniteurs ; il ne peut jamais piloter l\'agent.',
+  'settings.apiTokenNone': 'serveur arrêté',
+  'settings.apiTokenShow': 'Afficher le jeton',
+  'settings.apiTokenHide': 'Masquer le jeton',
+  'settings.apiTokenCopy': 'Copier le jeton',
 };

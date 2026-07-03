@@ -260,4 +260,26 @@ export const es: Record<TranslationKey, string> = {
   'settings.imported.one': 'Se importó 1 ajuste. Reinicia para que todo surta efecto.',
   'settings.imported.many': 'Se importaron {count} ajustes. Reinicia para que todo surta efecto.',
   'settings.importFailed': 'La importación falló: {message}',
+
+  'settings.apiServer': 'Servidor API',
+  'settings.apiServerDesc':
+    'API HTTP solo en localhost (127.0.0.1) para scripts, paneles e integraciones de editor. Cada solicitud necesita un token bearer.',
+  'settings.apiServerState': 'Servidor',
+  'settings.apiServerRunning': 'En ejecución en http://127.0.0.1:{port}',
+  'settings.apiServerStoppedDesc': 'Detenido. Elige un puerto (por defecto 3839) e inícialo.',
+  'settings.apiServerStart': 'Iniciar',
+  'settings.apiServerStop': 'Detener',
+  'settings.apiServerPort': 'Puerto',
+  'settings.apiServerStarted': 'Servidor API escuchando en http://127.0.0.1:{port}',
+  'settings.apiServerStopped': 'Servidor API detenido.',
+  'settings.apiFullToken': 'Token completo',
+  'settings.apiFullTokenDesc':
+    'Autoriza todas las rutas, incluidos POST /v1/chat/send y la ejecución de herramientas. Trátalo como una contraseña.',
+  'settings.apiReadToken': 'Token de solo lectura',
+  'settings.apiReadTokenDesc':
+    'Solo rutas GET — estado, chats, gasto. Dáselo a paneles y monitores; nunca puede dirigir al agente.',
+  'settings.apiTokenNone': 'servidor detenido',
+  'settings.apiTokenShow': 'Mostrar token',
+  'settings.apiTokenHide': 'Ocultar token',
+  'settings.apiTokenCopy': 'Copiar token',
 };

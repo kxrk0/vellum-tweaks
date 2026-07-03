@@ -34,6 +34,7 @@ import { MarketplaceBrowser } from './marketplace/MarketplaceBrowser';
 import { PluginManagerSection } from './settings/PluginManagerSection';
 import { SpendLimitsSection } from './settings/SpendLimitsSection';
 import { AgentsTab } from './settings/AgentsTab';
+import { ApiServerSection } from './settings/ApiServerSection';
 import { confirm as confirmDialog } from './ConfirmDialog';
 
 // The complete set of navigable section ids
@@ -56,7 +57,8 @@ export type SettingsTab =
   | 'marketplace'
   | 'plugins'
   | 'extensions'
-  | 'spend-limits';
+  | 'spend-limits'
+  | 'api-server';
 
 const GROUPS: SettingsGroup[] = [
   {
@@ -89,6 +91,7 @@ const GROUPS: SettingsGroup[] = [
       { id: 'mcp',         label: 'MCP' },
       { id: 'web',         label: 'Web' },
       { id: 'hooks',       label: 'Hooks' },
+      { id: 'api-server',  label: 'API Server' },
     ]
   }
 ];
@@ -154,6 +157,7 @@ export function SettingsContent({ initialTab }: SettingsContentProps) {
           </div>
         )}
         {activeId === 'spend-limits'     && <SpendLimitsSection />}
+        {activeId === 'api-server'       && <ApiServerSection />}
       </SettingsLayout>
     </div>
   );

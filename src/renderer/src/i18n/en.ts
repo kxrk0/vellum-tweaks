@@ -267,6 +267,28 @@ export const en = {
   'settings.imported.one': 'Imported 1 setting. Restart for everything to take effect.',
   'settings.imported.many': 'Imported {count} settings. Restart for everything to take effect.',
   'settings.importFailed': 'Import failed: {message}',
+
+  'settings.apiServer': 'API Server',
+  'settings.apiServerDesc':
+    'Localhost-only HTTP API (127.0.0.1) for scripts, dashboards, and editor integrations. Every request needs a bearer token.',
+  'settings.apiServerState': 'Server',
+  'settings.apiServerRunning': 'Running on http://127.0.0.1:{port}',
+  'settings.apiServerStoppedDesc': 'Stopped. Pick a port (default 3839) and start.',
+  'settings.apiServerStart': 'Start',
+  'settings.apiServerStop': 'Stop',
+  'settings.apiServerPort': 'Port',
+  'settings.apiServerStarted': 'API server listening on http://127.0.0.1:{port}',
+  'settings.apiServerStopped': 'API server stopped.',
+  'settings.apiFullToken': 'Full token',
+  'settings.apiFullTokenDesc':
+    'Authorizes every route, including POST /v1/chat/send and tool runs. Treat like a password.',
+  'settings.apiReadToken': 'Read-only token',
+  'settings.apiReadTokenDesc':
+    'GET routes only — status, chats, spend. Hand this to dashboards and monitors; it can never drive the agent.',
+  'settings.apiTokenNone': 'server stopped',
+  'settings.apiTokenShow': 'Reveal token',
+  'settings.apiTokenHide': 'Hide token',
+  'settings.apiTokenCopy': 'Copy token',
 } as const;
 
 export type TranslationKey = keyof typeof en;

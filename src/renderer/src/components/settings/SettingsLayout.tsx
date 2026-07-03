@@ -10,10 +10,13 @@ import { SECTION_ICONS } from './section-icons';
  * Each entry maps a search term to one or more section ids.
  */
 const SECTION_ALIASES: Record<string, string[]> = {
-  'api':         ['providers'],
+  'api':         ['providers', 'api-server'],
   'key':         ['providers'],
   'apikey':      ['providers'],
-  'token':       ['providers'],
+  'token':       ['providers', 'api-server'],
+  'server':      ['api-server', 'mcp'],
+  'http':        ['api-server'],
+  'bearer':      ['api-server'],
   'model':       ['providers', 'workspace'],
   'cost':        ['spend-limits'],
   'budget':      ['spend-limits'],

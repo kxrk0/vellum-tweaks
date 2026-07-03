@@ -53,6 +53,7 @@ export const SECTION_ICONS: Record<string, LucideIcon> = {
   extensions:       Package2,
   mcp:              Plug,
   web:              Globe,
+  'api-server':     Activity,
   hooks:            Anchor,
   terminal:         TerminalSquare,
   architecture:     Building2,

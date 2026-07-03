@@ -260,4 +260,26 @@ export const ru: Record<TranslationKey, string> = {
   'settings.imported.one': 'Импортирована 1 настройка. Перезапустите, чтобы всё вступило в силу.',
   'settings.imported.many': 'Импортировано настроек: {count}. Перезапустите, чтобы всё вступило в силу.',
   'settings.importFailed': 'Импорт не удался: {message}',
+
+  'settings.apiServer': 'API-сервер',
+  'settings.apiServerDesc':
+    'HTTP API только на localhost (127.0.0.1) для скриптов, панелей и интеграций редактора. Каждый запрос требует bearer-токен.',
+  'settings.apiServerState': 'Сервер',
+  'settings.apiServerRunning': 'Работает на http://127.0.0.1:{port}',
+  'settings.apiServerStoppedDesc': 'Остановлен. Выберите порт (по умолчанию 3839) и запустите.',
+  'settings.apiServerStart': 'Запустить',
+  'settings.apiServerStop': 'Остановить',
+  'settings.apiServerPort': 'Порт',
+  'settings.apiServerStarted': 'API-сервер слушает http://127.0.0.1:{port}',
+  'settings.apiServerStopped': 'API-сервер остановлен.',
+  'settings.apiFullToken': 'Полный токен',
+  'settings.apiFullTokenDesc':
+    'Разрешает все маршруты, включая POST /v1/chat/send и запуск инструментов. Обращайтесь как с паролем.',
+  'settings.apiReadToken': 'Токен только для чтения',
+  'settings.apiReadTokenDesc':
+    'Только GET-маршруты — статус, чаты, расходы. Отдавайте его панелям и мониторам; он никогда не сможет управлять агентом.',
+  'settings.apiTokenNone': 'сервер остановлен',
+  'settings.apiTokenShow': 'Показать токен',
+  'settings.apiTokenHide': 'Скрыть токен',
+  'settings.apiTokenCopy': 'Копировать токен',
 };

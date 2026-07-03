@@ -260,4 +260,26 @@ export const tr: Record<TranslationKey, string> = {
   'settings.imported.one': '1 ayar içe aktarıldı. Her şeyin etkin olması için yeniden başlat.',
   'settings.imported.many': '{count} ayar içe aktarıldı. Her şeyin etkin olması için yeniden başlat.',
   'settings.importFailed': 'İçe aktarma başarısız: {message}',
+
+  'settings.apiServer': 'API Sunucusu',
+  'settings.apiServerDesc':
+    'Script, panel ve editör entegrasyonları için yalnızca localhost (127.0.0.1) HTTP API. Her istek bearer token ister.',
+  'settings.apiServerState': 'Sunucu',
+  'settings.apiServerRunning': 'http://127.0.0.1:{port} üzerinde çalışıyor',
+  'settings.apiServerStoppedDesc': 'Durdu. Bir port seç (varsayılan 3839) ve başlat.',
+  'settings.apiServerStart': 'Başlat',
+  'settings.apiServerStop': 'Durdur',
+  'settings.apiServerPort': 'Port',
+  'settings.apiServerStarted': 'API sunucusu http://127.0.0.1:{port} dinliyor',
+  'settings.apiServerStopped': 'API sunucusu durduruldu.',
+  'settings.apiFullToken': 'Tam token',
+  'settings.apiFullTokenDesc':
+    'POST /v1/chat/send ve araç çalıştırma dahil tüm rotaları yetkilendirir. Parola gibi sakla.',
+  'settings.apiReadToken': 'Salt okunur token',
+  'settings.apiReadTokenDesc':
+    'Yalnızca GET rotaları — durum, sohbetler, harcama. Panellere ve monitörlere bunu ver; ajanı asla süremez.',
+  'settings.apiTokenNone': 'sunucu kapalı',
+  'settings.apiTokenShow': 'Tokenı göster',
+  'settings.apiTokenHide': 'Tokenı gizle',
+  'settings.apiTokenCopy': 'Tokenı kopyala',
 };
