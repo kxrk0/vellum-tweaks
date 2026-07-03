@@ -639,9 +639,19 @@ export const ru: Record<TranslationKey, string> = {
     'Что изменить в этом плане? напр. «добавь шаг для миграционных скриптов» или «пропусти старый путь авторизации».',
 
   'time.justNow': 'только что',
+  'time.secondsAgo': '{count} с назад',
   'time.minutesAgo': '{count} мин назад',
   'time.hoursAgo': '{count} ч назад',
   'time.daysAgo': '{count} дн назад',
+
+  'pulse.activeMode': 'Активный режим чата',
+  'pulse.noActivity': 'Нет активности',
+  'pulse.sixtyMinAgo': '60 мин назад',
+  'pulse.now': 'сейчас',
+  'pulse.noAgents': 'Нет фоновых агентов',
+  'pulse.notRepo': 'Не git-репозиторий',
+  'pulse.dirtyNew': '{dirty} изменено + {untracked} новых',
+  'pulse.noChanges': 'Нет недавних изменений файлов',
 
   'hub.projects': 'Проекты',
   'hub.chats': 'Чаты',

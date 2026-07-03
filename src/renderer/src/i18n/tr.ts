@@ -639,9 +639,19 @@ export const tr: Record<TranslationKey, string> = {
     "Bu planda ne değişmeli? örn. 'migrasyon scriptleri için adım ekle' ya da 'eski auth yolunu atla'.",
 
   'time.justNow': 'az önce',
+  'time.secondsAgo': '{count} sn önce',
   'time.minutesAgo': '{count} dk önce',
   'time.hoursAgo': '{count} sa önce',
   'time.daysAgo': '{count} gün önce',
+
+  'pulse.activeMode': 'Aktif sohbet modu',
+  'pulse.noActivity': 'Etkinlik yok',
+  'pulse.sixtyMinAgo': '60 dk önce',
+  'pulse.now': 'şimdi',
+  'pulse.noAgents': 'Arka plan ajanı yok',
+  'pulse.notRepo': 'Git deposu değil',
+  'pulse.dirtyNew': '{dirty} kirli + {untracked} yeni',
+  'pulse.noChanges': 'Yakın zamanda dosya değişikliği yok',
 
   'hub.projects': 'Projeler',
   'hub.chats': 'Sohbetler',

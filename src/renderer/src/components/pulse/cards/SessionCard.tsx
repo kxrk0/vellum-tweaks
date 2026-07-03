@@ -1,5 +1,6 @@
 import { MessageSquare } from 'lucide-react';
 import { usePulse } from '@/stores/pulse';
+import { t } from '@/i18n';
 
 export function SessionCard() {
   const session = usePulse((s) => s.snapshot?.session);
@@ -25,7 +26,7 @@ export function SessionCard() {
               <span
                 className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-text-secondary"
                 style={{ background: 'rgba(255,255,255,0.06)' }}
-                title="Active chat mode"
+                title={t('pulse.activeMode')}
               >
                 {session.mode}
               </span>
@@ -43,7 +44,7 @@ export function SessionCard() {
         </div>
       ) : (
         <div className="flex flex-col gap-1">
-          <span className="text-[13px] text-text-secondary">Idle</span>
+          <span className="text-[13px] text-text-secondary">{t('status.idle')}</span>
           <div className="mt-1 flex flex-col gap-0.5">
             <span className="tabular-nums text-[18px] font-medium text-text-primary">—</span>
             <span className="vlm-mono-caps text-[10px] text-text-tertiary">TOKENS</span>

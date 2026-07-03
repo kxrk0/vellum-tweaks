@@ -632,9 +632,19 @@ export const zh: Record<TranslationKey, string> = {
     '这个计划需要改什么？例如"为迁移脚本增加一步"或"跳过旧的认证路径"。',
 
   'time.justNow': '刚刚',
+  'time.secondsAgo': '{count} 秒前',
   'time.minutesAgo': '{count} 分钟前',
   'time.hoursAgo': '{count} 小时前',
   'time.daysAgo': '{count} 天前',
+
+  'pulse.activeMode': '当前聊天模式',
+  'pulse.noActivity': '无活动',
+  'pulse.sixtyMinAgo': '60 分钟前',
+  'pulse.now': '现在',
+  'pulse.noAgents': '无后台智能体',
+  'pulse.notRepo': '不是 git 仓库',
+  'pulse.dirtyNew': '{dirty} 已修改 + {untracked} 新增',
+  'pulse.noChanges': '最近没有文件更改',
 
   'hub.projects': '项目',
   'hub.chats': '聊天',

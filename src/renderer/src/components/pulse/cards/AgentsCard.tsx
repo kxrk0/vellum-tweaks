@@ -1,6 +1,7 @@
 import { Bot } from 'lucide-react';
 import { usePulse } from '@/stores/pulse';
 import type { PulseAgentEntry } from '@shared/types';
+import { t } from '@/i18n';
 
 const STATUS_LABEL: Record<PulseAgentEntry['status'], string> = {
   queued: 'QUEUED',
@@ -53,7 +54,7 @@ export function AgentsCard() {
 
       {/* Body */}
       {entries.length === 0 ? (
-        <span className="text-[12px] text-text-tertiary">No background agents</span>
+        <span className="text-[12px] text-text-tertiary">{t('pulse.noAgents')}</span>
       ) : (
         <div className="flex flex-col gap-1.5">
           {entries.map((a) => (

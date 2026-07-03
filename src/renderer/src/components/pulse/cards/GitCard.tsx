@@ -1,5 +1,6 @@
 import { GitBranch } from 'lucide-react';
 import { usePulse } from '@/stores/pulse';
+import { t } from '@/i18n';
 
 export function GitCard() {
   const git = usePulse((s) => s.snapshot?.git);
@@ -16,7 +17,7 @@ export function GitCard() {
 
       {/* Body */}
       {!git?.isRepo ? (
-        <span className="text-[12px] text-text-tertiary">Not a git repository</span>
+        <span className="text-[12px] text-text-tertiary">{t('pulse.notRepo')}</span>
       ) : (
         <div className="flex flex-col gap-1.5">
           <span className="text-[14px] font-medium text-text-primary truncate">
@@ -34,7 +35,7 @@ export function GitCard() {
             </span>
             <span className="text-text-tertiary">·</span>
             <span className={git.dirtyCount > 0 || git.untrackedCount > 0 ? 'text-text-secondary' : 'text-text-tertiary'}>
-              {git.dirtyCount} dirty + {git.untrackedCount} new
+              {t('pulse.dirtyNew', { dirty: git.dirtyCount, untracked: git.untrackedCount })}
             </span>
           </div>
         </div>

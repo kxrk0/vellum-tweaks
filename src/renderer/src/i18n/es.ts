@@ -639,9 +639,19 @@ export const es: Record<TranslationKey, string> = {
     "¿Qué debería cambiar en este plan? p. ej. 'añade un paso para los scripts de migración' o 'omite la ruta de auth heredada'.",
 
   'time.justNow': 'ahora mismo',
+  'time.secondsAgo': 'hace {count} s',
   'time.minutesAgo': 'hace {count} min',
   'time.hoursAgo': 'hace {count} h',
   'time.daysAgo': 'hace {count} días',
+
+  'pulse.activeMode': 'Modo de chat activo',
+  'pulse.noActivity': 'Sin actividad',
+  'pulse.sixtyMinAgo': 'hace 60 min',
+  'pulse.now': 'ahora',
+  'pulse.noAgents': 'Sin agentes en segundo plano',
+  'pulse.notRepo': 'No es un repositorio git',
+  'pulse.dirtyNew': '{dirty} modificados + {untracked} nuevos',
+  'pulse.noChanges': 'Sin cambios de archivos recientes',
 
   'hub.projects': 'Proyectos',
   'hub.chats': 'Chats',

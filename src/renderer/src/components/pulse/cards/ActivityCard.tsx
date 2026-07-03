@@ -1,5 +1,6 @@
 import { BarChart3 } from 'lucide-react';
 import { usePulse } from '@/stores/pulse';
+import { t } from '@/i18n';
 
 const BAR_WIDTH = 6;
 const BAR_GAP = 2;
@@ -32,7 +33,7 @@ export function ActivityCard() {
       {/* Body */}
       {allZero ? (
         <div className="flex flex-col gap-1.5">
-          <span className="text-[12px] text-text-tertiary">No activity</span>
+          <span className="text-[12px] text-text-tertiary">{t('pulse.noActivity')}</span>
           {/* Hairline */}
           <div className="h-px w-full bg-white/10" />
         </div>
@@ -62,8 +63,8 @@ export function ActivityCard() {
             })}
           </div>
           <div className="mt-1.5 flex justify-between">
-            <span className="vlm-mono-caps text-[9px] text-text-tertiary">60 min ago</span>
-            <span className="vlm-mono-caps text-[9px] text-text-tertiary">now</span>
+            <span className="vlm-mono-caps text-[9px] text-text-tertiary">{t('pulse.sixtyMinAgo')}</span>
+            <span className="vlm-mono-caps text-[9px] text-text-tertiary">{t('pulse.now')}</span>
           </div>
         </>
       )}

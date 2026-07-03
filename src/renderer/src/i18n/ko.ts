@@ -637,9 +637,19 @@ export const ko: Record<TranslationKey, string> = {
     '이 플랜에서 무엇을 바꿔야 하나요? 예: "마이그레이션 스크립트 단계 추가" 또는 "레거시 인증 경로 건너뛰기"',
 
   'time.justNow': '방금 전',
+  'time.secondsAgo': '{count}초 전',
   'time.minutesAgo': '{count}분 전',
   'time.hoursAgo': '{count}시간 전',
   'time.daysAgo': '{count}일 전',
+
+  'pulse.activeMode': '활성 채팅 모드',
+  'pulse.noActivity': '활동 없음',
+  'pulse.sixtyMinAgo': '60분 전',
+  'pulse.now': '지금',
+  'pulse.noAgents': '백그라운드 에이전트 없음',
+  'pulse.notRepo': 'git 저장소가 아님',
+  'pulse.dirtyNew': '수정 {dirty} + 신규 {untracked}',
+  'pulse.noChanges': '최근 파일 변경 없음',
 
   'hub.projects': '프로젝트',
   'hub.chats': '채팅',

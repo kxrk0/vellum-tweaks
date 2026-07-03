@@ -637,9 +637,19 @@ export const ja: Record<TranslationKey, string> = {
     'このプランの何を変えるべき？例：「マイグレーションスクリプトのステップを追加」「旧認証パスをスキップ」',
 
   'time.justNow': 'たった今',
+  'time.secondsAgo': '{count} 秒前',
   'time.minutesAgo': '{count} 分前',
   'time.hoursAgo': '{count} 時間前',
   'time.daysAgo': '{count} 日前',
+
+  'pulse.activeMode': 'アクティブなチャットモード',
+  'pulse.noActivity': 'アクティビティなし',
+  'pulse.sixtyMinAgo': '60 分前',
+  'pulse.now': '今',
+  'pulse.noAgents': 'バックグラウンドエージェントなし',
+  'pulse.notRepo': 'git リポジトリではありません',
+  'pulse.dirtyNew': '変更 {dirty} + 新規 {untracked}',
+  'pulse.noChanges': '最近のファイル変更なし',
 
   'hub.projects': 'プロジェクト',
   'hub.chats': 'チャット',

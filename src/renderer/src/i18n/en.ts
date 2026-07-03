@@ -646,9 +646,19 @@ export const en = {
     'What should change about this plan? e.g. \'add a step for migration scripts\' or \'skip the legacy auth path\'.',
 
   'time.justNow': 'just now',
+  'time.secondsAgo': '{count}s ago',
   'time.minutesAgo': '{count}m ago',
   'time.hoursAgo': '{count}h ago',
   'time.daysAgo': '{count}d ago',
+
+  'pulse.activeMode': 'Active chat mode',
+  'pulse.noActivity': 'No activity',
+  'pulse.sixtyMinAgo': '60 min ago',
+  'pulse.now': 'now',
+  'pulse.noAgents': 'No background agents',
+  'pulse.notRepo': 'Not a git repository',
+  'pulse.dirtyNew': '{dirty} dirty + {untracked} new',
+  'pulse.noChanges': 'No recent file changes',
 
   'hub.projects': 'Projects',
   'hub.chats': 'Chats',

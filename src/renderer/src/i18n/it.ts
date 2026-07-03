@@ -639,9 +639,19 @@ export const it: Record<TranslationKey, string> = {
     'Cosa dovrebbe cambiare in questo piano? es. "aggiungi un passaggio per gli script di migrazione" o "salta il percorso auth legacy".',
 
   'time.justNow': 'proprio ora',
+  'time.secondsAgo': '{count} s fa',
   'time.minutesAgo': '{count} min fa',
   'time.hoursAgo': '{count} h fa',
   'time.daysAgo': '{count} giorni fa',
+
+  'pulse.activeMode': 'Modalità chat attiva',
+  'pulse.noActivity': 'Nessuna attività',
+  'pulse.sixtyMinAgo': '60 min fa',
+  'pulse.now': 'adesso',
+  'pulse.noAgents': 'Nessun agente in background',
+  'pulse.notRepo': 'Non è un repository git',
+  'pulse.dirtyNew': '{dirty} modificati + {untracked} nuovi',
+  'pulse.noChanges': 'Nessuna modifica recente ai file',
 
   'hub.projects': 'Progetti',
   'hub.chats': 'Chat',
