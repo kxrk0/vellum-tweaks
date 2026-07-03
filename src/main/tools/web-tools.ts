@@ -315,7 +315,10 @@ export const webSearchTool: Tool = {
     const formatted = hits
       .map((h, i) => `${i + 1}. ${h.title}\n   ${h.url}\n   ${h.snippet}`)
       .join('\n\n');
-    return { content: `Search results for "${query}" (via ${engine}):\n\n${formatted}` };
+    return {
+      content: `Search results for "${query}" (via ${engine}):\n\n${formatted}`,
+      display: { kind: 'web-search', hits, engine }
+    };
   }
 };
 

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { AgentEvent, ModeId, ProviderId } from '../lib/types';
-import type { ContextBreakdown } from '@shared/types';
+import type { ContextBreakdown, ToolDisplay } from '@shared/types';
 import type { ModelMetadataMsg } from '../lib/host';
 import { reduceChatEvent } from '../lib/chat-reducer';
 import { useChatSessions } from './chat-sessions';
@@ -94,6 +94,9 @@ export interface ToolCallView {
    *  hold its "Creating/Editing …" state briefly even when the whole tool
    *  lifecycle lands in one render. Absent on history-replayed cards. */
   createdAt?: number;
+  /** Structured render payload from the tool (live sessions only — not
+   *  persisted, so history-replayed cards render from result text instead). */
+  display?: ToolDisplay;
 }
 
 /** Ordered render block — a text run or a coalesced group of consecutive tool

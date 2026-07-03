@@ -93,6 +93,8 @@ export type AgentEvent =
       name: string;
       result: string;
       isError: boolean;
+      /** Structured render payload — UI-only side-channel, never provider-bound. */
+      display?: import('@shared/types').ToolDisplay;
     }
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
@@ -628,9 +630,15 @@ export class Agent {
     this.currentAbort = new AbortController();
     // Merge mode-filtered static tools with live MCP tools each turn so
     // newly-connected servers are available without an agent restart.
+    // MCP annotations drive classification: readOnlyHint → read-class +
+    // parallel/eager-safe + idempotent (retryable); destructiveHint → flagged
+    // for the approval overlay. Servers that declare nothing keep the
+    // conservative defaults (sequential, non-destructive, non-retryable).
     const mcpTools = this.deps.mcp ? this.deps.mcp.listTools().map((meta) => ({
-      capability: 'mcp-all' as const,
-      destructive: false,
+      capability: (meta.readOnlyHint ? 'mcp-read' : 'mcp-all') as ToolCapability,
+      destructive: !meta.readOnlyHint && meta.destructiveHint === true,
+      parallelSafe: meta.readOnlyHint === true,
+      idempotent: meta.readOnlyHint === true || meta.idempotentHint === true,
       definition: {
         name: `mcp.${meta.serverName}.${meta.toolName}`,
         description: meta.description ?? `MCP tool ${meta.toolName} from ${meta.serverName}`,
@@ -688,6 +696,19 @@ export class Agent {
     const thinkingParts: string[] = [];
     const thinkingSignature = { value: '' };
     const toolUses: { id: string; name: string; input: Record<string, unknown> }[] = [];
+
+    // Eager execution — a tool call whose input JSON finished streaming can
+    // start running while the model is still streaming the REST of the turn
+    // (subsequent tool calls, trailing text). Only side-effect-free calls
+    // qualify, and only while every call streamed so far this turn is safe —
+    // that keeps the ordering semantics identical to the post-stream batch
+    // executor (a read that follows a write still observes the write, because
+    // a write disables eager start for everything after it). executeTool never
+    // rejects, so a turn that errors mid-stream can't leak an unhandled
+    // rejection from an already-started read.
+    const eagerStarted = new Map<string, Promise<{ content: string; isError: boolean }>>();
+    const isEagerSafe = (tu: { name: string }): boolean =>
+      tu.name === 'new_task' || this.isCallParallelSafe(tu);
 
     // Audit log — capture turn start time before the stream starts.
     const auditTs = Date.now();
@@ -790,6 +811,18 @@ export class Agent {
           toolUses
         });
         if (handled.stopReason) lastStopReason = handled.stopReason;
+        // Eager start — the call's input is final at tool-use-stop. The
+        // every() guard covers calls that have STARTED streaming too (name is
+        // known at tool-use-start), so a pending write anywhere in the turn
+        // disables eager start even before its input completes.
+        if (
+          chunk.type === 'tool-use-stop' &&
+          !this.abortRequested &&
+          toolUses.every(isEagerSafe)
+        ) {
+          const tu = toolUses.find((t) => t.id === chunk.id);
+          if (tu) eagerStarted.set(tu.id, this.executeTool(tu));
+        }
       }
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
 
@@ -891,14 +924,16 @@ export class Agent {
         // forms a sequential barrier IN PLACE, so batch order preserves the
         // model's call order and a read after a write still sees the write.
         // Each tool_result maps to its tool_use because batches never reorder.
-        const isSafe = (tu: { name: string }): boolean =>
-          tu.name === 'new_task' || this.isCallParallelSafe(tu);
-        const batches = partitionToolBatches(toolUses, isSafe);
+        // A call the stream loop already eager-started resolves through its
+        // stored promise; everything else executes here in batch order.
+        const runOrReuse = (tu: { id: string; name: string; input: Record<string, unknown> }) =>
+          eagerStarted.get(tu.id) ?? this.executeTool(tu);
+        const batches = partitionToolBatches(toolUses, isEagerSafe);
         for (const batch of batches) {
           if (batch.parallel) {
             const blocks = await Promise.all(
               batch.calls.map(async (tu): Promise<ContentBlock> => {
-                const result = await this.executeTool(tu);
+                const result = await runOrReuse(tu);
                 return {
                   type: 'tool_result',
                   tool_use_id: tu.id,
@@ -910,7 +945,7 @@ export class Agent {
             resultBlocks.push(...blocks);
           } else {
             for (const tu of batch.calls) {
-              const result = await this.executeTool(tu);
+              const result = await runOrReuse(tu);
               resultBlocks.push({
                 type: 'tool_result',
                 tool_use_id: tu.id,
@@ -1048,14 +1083,26 @@ export class Agent {
   /**
    * Whether a queued tool call is safe to run concurrently with its siblings
    * this turn. Resolves the call to its Tool the same way executeTool does
-   * (alias-aware) and reads the derived parallel-safe trait. Unknown / MCP /
-   * mode-filtered calls resolve to undefined here → treated as NOT safe, so a
-   * turn containing one falls back to sequential execution.
+   * (alias-aware) and reads the derived parallel-safe trait. MCP calls resolve
+   * through the manager's tool metas — a readOnlyHint from the server marks
+   * them safe. Unknown / mode-filtered calls stay NOT safe, so a turn
+   * containing one falls back to sequential execution.
    */
   private isCallParallelSafe(tu: { name: string }): boolean {
     const resolvedName = TOOL_ALIASES[tu.name] ?? tu.name;
     const tool = this.deps.tools.find((t) => t.definition.name === resolvedName);
-    return tool ? isToolParallelSafe(tool) : false;
+    if (tool) return isToolParallelSafe(tool);
+    if (resolvedName.startsWith('mcp.') && this.deps.mcp) {
+      const parts = resolvedName.split('.');
+      const serverName = parts[1];
+      const toolName = parts.slice(2).join('.');
+      if (!serverName || !toolName) return false;
+      const meta = this.deps.mcp
+        .listTools()
+        .find((m) => m.serverName === serverName && m.toolName === toolName);
+      return meta?.readOnlyHint === true;
+    }
+    return false;
   }
 
   /**
@@ -1186,9 +1233,17 @@ export class Agent {
             const toolName = parts.slice(2).join('.');
             if (!serverName || !toolName) return undefined;
             const mgr = this.deps.mcp!;
+            // Classification mirrors the singleTurn MCP wrap — annotations
+            // (readOnlyHint / destructiveHint / idempotentHint) when the
+            // server declares them, conservative defaults otherwise.
+            const meta = mgr
+              .listTools()
+              .find((m) => m.serverName === serverName && m.toolName === toolName);
             return {
-              capability: 'mcp-all' as const,
-              destructive: false,
+              capability: (meta?.readOnlyHint ? 'mcp-read' : 'mcp-all') as ToolCapability,
+              destructive: !meta?.readOnlyHint && meta?.destructiveHint === true,
+              parallelSafe: meta?.readOnlyHint === true,
+              idempotent: meta?.readOnlyHint === true || meta?.idempotentHint === true,
               definition: { name: resolvedName, description: '', input_schema: { type: 'object' as const, properties: {} } },
               execute: async (input: Record<string, unknown>) => mgr.callTool(serverName, toolName, input)
             };
@@ -1403,6 +1458,7 @@ export class Agent {
         name: tu.name,
         result: finalContent,
         isError: !!r.isError,
+        ...(r.display ? { display: r.display } : {}),
       });
 
       // PostToolUse — fire after successful execution.

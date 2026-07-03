@@ -38,6 +38,7 @@ import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
 import { host } from '@/lib/host';
 import { toast } from '@/lib/toast';
 import { approvedPlanPrompt } from '@/lib/plan-prompt';
+import { splitMarkdownStable } from '@/lib/markdown-stream';
 import { computePlanView } from '@/lib/plan-turn';
 import { parsePlan, type ParsedPlan } from '@/lib/parse-plan';
 
@@ -1568,6 +1569,21 @@ const COLLAPSE_TRIGGER_STYLE: React.CSSProperties = {
   letterSpacing: '0.03em',
 };
 
+/**
+ * Memoized markdown block — renders the STABLE prefix of a streaming turn.
+ * The prefix string only changes when a new block completes (every few
+ * seconds), so memo() skips the ReactMarkdown re-parse on the ~25Hz emit
+ * ticks entirely; only the small streaming tail re-parses per emit. Turns
+ * the per-turn parse cost from O(n²) to O(n).
+ */
+const StableMarkdown = memo(function StableMarkdown({ src }: { src: string }) {
+  return (
+    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_MARKDOWN}>
+      {src}
+    </ReactMarkdown>
+  );
+});
+
 function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
   const [copied, setCopied] = useState(false);
   const revealed = useSmoothReveal(text, streaming);
@@ -1579,6 +1595,13 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
   const display = useMemo(
     () => stripRawToolXml(unescapeOutsideCode(revealed)),
     [revealed]
+  );
+
+  // Stable-prefix/tail split for the streaming view. `stable` only changes
+  // when a block completes, so StableMarkdown's memo holds between emits.
+  const streamSplit = useMemo(
+    () => (streaming ? splitMarkdownStable(display) : { stable: '', tail: display }),
+    [display, streaming]
   );
 
   // Stable ref to latest text so the callback doesn't re-create on every chunk.
@@ -1685,8 +1708,16 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
           {renderMarkdown(tailText)}
         </>
       ) : streaming ? (
-        // ── Streaming view — live markdown (parse settles each marker) ───
-        renderMarkdown(display, true)
+        // ── Streaming view — completed blocks render through the memoized
+        // StableMarkdown (no re-parse per emit); only the tail block
+        // re-parses live so its markers still settle as they arrive.
+        <div className="prose-vellum vlm-md-root text-[13.5px] leading-[1.6] text-text-primary">
+          {streamSplit.stable && <StableMarkdown src={streamSplit.stable} />}
+          <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_MARKDOWN}>
+            {streamSplit.tail}
+          </ReactMarkdown>
+          <span className="vlm-caret" />
+        </div>
       ) : (
         // ── Settled full view — parse markdown once ─────────────────────
         <>

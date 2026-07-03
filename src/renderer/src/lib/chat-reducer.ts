@@ -180,6 +180,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
             status: event.isError ? 'error' : 'success',
             result: event.result,
             isError: event.isError,
+            ...(event.display ? { display: event.display } : {}),
           },
         },
       };

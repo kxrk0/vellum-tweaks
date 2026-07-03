@@ -1,4 +1,7 @@
 import type { Tool } from './types';
+import type { ToolDisplay } from '@shared/types';
+
+type DiagnosticsDisplay = Extract<ToolDisplay, { kind: 'diagnostics' }>;
 
 /**
  * run_tsc — run TypeScript compiler in noEmit mode and return parsed errors.
@@ -52,6 +55,7 @@ export const runTscTool: Tool = {
     // Lines matching: src/foo.ts(10,5): error TS2304: Cannot find name 'x'.
     const errorRe = /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.+)$/;
     const errors: string[] = [];
+    const rows: DiagnosticsDisplay['rows'] = [];
 
     for (const line of output.split(/\r?\n/)) {
       const m = errorRe.exec(line.trim());
@@ -59,6 +63,14 @@ export const runTscTool: Tool = {
       const [, file = '', lineNo = '0', col = '0', severity = 'error', code = '', message = ''] = m;
       if (pathFilter && !file.includes(pathFilter)) continue;
       errors.push(`**${file}** (${lineNo}:${col}) \`${code}\` ${severity}: ${message}`);
+      rows.push({
+        file,
+        line: Number(lineNo),
+        col: Number(col),
+        severity: severity === 'warning' ? 'warning' : 'error',
+        message,
+        code
+      });
       if (errors.length >= 50) break;
     }
 
@@ -67,8 +79,12 @@ export const runTscTool: Tool = {
       return { content: msg + '\n\nNext: types are clean — proceed.' };
     }
 
-    const header = errors.length === 50 ? '### TypeScript Errors (first 50)\n\n' : `### TypeScript Errors (${errors.length})\n\n`;
-    return { content: header + errors.join('\n') + '\n\nNext: read_file each reported location and fix the type. Re-run run_tsc after the fix.' };
+    const truncated = errors.length === 50;
+    const header = truncated ? '### TypeScript Errors (first 50)\n\n' : `### TypeScript Errors (${errors.length})\n\n`;
+    return {
+      content: header + errors.join('\n') + '\n\nNext: read_file each reported location and fix the type. Re-run run_tsc after the fix.',
+      display: { kind: 'diagnostics', source: 'tsc', rows, ...(truncated ? { truncated } : {}) }
+    };
   }
 };
 
@@ -135,19 +151,32 @@ export const runEslintTool: Tool = {
     }
 
     const findings: string[] = [];
+    const rows: DiagnosticsDisplay['rows'] = [];
     outer: for (const fileResult of parsed) {
       for (const msg of fileResult.messages) {
         const severity = msg.severity === 2 ? 'error' : 'warn';
         const rule = msg.ruleId ?? 'unknown';
         findings.push(`${fileResult.filePath}:${msg.line}:${msg.column}  ${severity}  ${msg.message}  (${rule})`);
+        rows.push({
+          file: fileResult.filePath,
+          line: msg.line,
+          col: msg.column,
+          severity: msg.severity === 2 ? 'error' : 'warning',
+          message: msg.message,
+          ...(msg.ruleId ? { code: msg.ruleId } : {})
+        });
         if (findings.length >= 50) break outer;
       }
     }
 
     if (findings.length === 0) return { content: 'No lint findings.' };
 
-    const header = findings.length === 50 ? '### ESLint Findings (first 50)\n\n' : `### ESLint Findings (${findings.length})\n\n`;
-    return { content: header + '```\n' + findings.join('\n') + '\n```' };
+    const truncated = findings.length === 50;
+    const header = truncated ? '### ESLint Findings (first 50)\n\n' : `### ESLint Findings (${findings.length})\n\n`;
+    return {
+      content: header + '```\n' + findings.join('\n') + '\n```',
+      display: { kind: 'diagnostics', source: 'eslint', rows, ...(truncated ? { truncated } : {}) }
+    };
   }
 };
 

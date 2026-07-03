@@ -190,7 +190,18 @@ export class SubagentManager {
         session.status = 'aborted';
         session.error = 'Timed out after 5 minutes.';
         session.endedAt = Date.now();
+        // Salvage what the child produced before the cut-off — a research
+        // subagent's near-complete answer is far more useful to the parent
+        // than a bare timeout notice.
+        const partial = completionResult ?? lastAssistantText(agent.getHistory());
         this.broadcast();
+        if (partial) {
+          session.result = partial;
+          return (
+            `Subagent "${def.name}" timed out after 5 minutes. ` +
+            `Partial result before the cut-off:\n\n${partial}`
+          );
+        }
         return `Subagent "${def.name}" timed out after 5 minutes.`;
       }
       if ((session.status as string) === 'aborted') {

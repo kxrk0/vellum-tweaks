@@ -1,4 +1,4 @@
-import { memo, useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { memo, useState, useCallback, useMemo, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from 'react';
 import {
   ChevronRight,
   Loader2,
@@ -22,12 +22,14 @@ import {
 import { cn } from '@/lib/cn';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { host } from '@/lib/host';
+import { peekFile } from '@/lib/file-peek';
+import { hasAnsi, parseAnsi } from '@/lib/ansi';
 import { StreamingFilePreview } from './StreamingFilePreview';
 import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview';
 import { AskFollowupCard } from './AskFollowupCard';
 import { AttemptCompletionCard } from './AttemptCompletionCard';
 import { PlanCard } from './chat/PlanCard';
-import type { VerifyStage } from '@shared/types';
+import type { VerifyStage, ToolDisplay } from '@shared/types';
 
 // ── CountUp — animated integer that ticks 0 → value on first paint ────────────
 // Used for the diff +/- stat so a change "lands" visibly. Respects reduced motion.
@@ -218,10 +220,42 @@ function LiveOutputTail({ text }: LiveOutputTailProps) {
   return (
     <div className="vlm-tool-live">
       <pre ref={ref} className="vlm-tool-live-output" aria-label="Live command output">
-        {text}
+        {renderTerminalText(text)}
       </pre>
     </div>
   );
+}
+
+// ── AnsiText ──────────────────────────────────────────────────────────────────
+//
+// Renders terminal output with its ANSI SGR colours as styled spans (vitest
+// green/red, tsc errors, npm warnings) instead of raw escape-code soup.
+// Callers pre-check with hasAnsi() so plain output skips the parse entirely.
+
+function AnsiText({ text }: { text: string }) {
+  const spans = useMemo(() => parseAnsi(text), [text]);
+  return (
+    <>
+      {spans.map((s, i) => {
+        const style: CSSProperties = {};
+        if (s.color) style.color = s.color;
+        if (s.bold) style.fontWeight = 600;
+        if (s.dim) style.opacity = 0.65;
+        if (s.italic) style.fontStyle = 'italic';
+        if (s.underline) style.textDecoration = 'underline';
+        return Object.keys(style).length > 0 ? (
+          <span key={i} style={style}>{s.text}</span>
+        ) : (
+          <span key={i}>{s.text}</span>
+        );
+      })}
+    </>
+  );
+}
+
+/** Terminal-ish text for a <pre> body — ANSI-styled when escapes are present. */
+function renderTerminalText(text: string) {
+  return hasAnsi(text) ? <AnsiText text={text} /> : text;
 }
 
 const TOOL_ICONS: Record<string, typeof FileText> = {
@@ -340,6 +374,15 @@ function ToolCallCardInner({ toolId }: Props) {
   const Icon = TOOL_ICONS[tool.name] ?? FileText;
   const label = describeToolEvent(tool, live, fileDiff?.filePath);
   const diffStat = fileDiff ? countDiff(fileDiff.lines) : null;
+  // Error/warning counts for the header when the tool reported diagnostics
+  // (run_tsc / run_eslint / get_diagnostics) — visible without disclosure.
+  const diagStat =
+    tool.display?.kind === 'diagnostics' && tool.display.rows.length > 0
+      ? {
+          errors: tool.display.rows.filter((r) => r.severity === 'error').length,
+          warnings: tool.display.rows.filter((r) => r.severity === 'warning').length,
+        }
+      : null;
   // Only show the disclosure chevron when there's a body worth opening.
   const hasBody =
     tool.result !== undefined ||
@@ -374,6 +417,15 @@ function ToolCallCardInner({ toolId }: Props) {
           >
             {diffStat.added > 0 && <span className="vlm-diff-stat-add">+<CountUp value={diffStat.added} /></span>}
             {diffStat.removed > 0 && <span className="vlm-diff-stat-del">-<CountUp value={diffStat.removed} /></span>}
+          </span>
+        )}
+        {diagStat && (
+          <span
+            className="vlm-tool-event-diffstat"
+            aria-label={`${diagStat.errors} errors, ${diagStat.warnings} warnings`}
+          >
+            {diagStat.errors > 0 && <span className="vlm-diff-stat-del">{diagStat.errors} err</span>}
+            {diagStat.warnings > 0 && <span className="vlm-diag-stat-warn">{diagStat.warnings} warn</span>}
           </span>
         )}
         {hasBody && (
@@ -425,6 +477,7 @@ function ToolCallCardInner({ toolId }: Props) {
               result={tool.result}
               isError={tool.isError}
               finalInput={tool.finalInput as Record<string, unknown> | undefined}
+              display={tool.display}
             />
           )}
           {(tool.name === 'execute_command' || tool.name === 'open_terminal') &&
@@ -608,11 +661,7 @@ function parseWebSearch(text: string): WebHit[] | null {
   return hits.length ? hits : null;
 }
 
-function WebSearchResults({ text }: { text: string }) {
-  const hits = useMemo(() => parseWebSearch(text), [text]);
-  if (!hits) {
-    return <pre className={cn('vlm-tool-event-output')}>{text}</pre>;
-  }
+function WebSearchHitList({ hits }: { hits: WebHit[] }) {
   return (
     <div className="vlm-websearch-list">
       {hits.map((h, i) => (
@@ -630,6 +679,14 @@ function WebSearchResults({ text }: { text: string }) {
       ))}
     </div>
   );
+}
+
+function WebSearchResults({ text }: { text: string }) {
+  const hits = useMemo(() => parseWebSearch(text), [text]);
+  if (!hits) {
+    return <pre className={cn('vlm-tool-event-output')}>{text}</pre>;
+  }
+  return <WebSearchHitList hits={hits} />;
 }
 
 // ── DiagnosticsView ───────────────────────────────────────────────────────────
@@ -651,6 +708,14 @@ function parseDiagnostics(text: string): DiagRow[] | null {
   return rows.length ? rows : null;
 }
 
+/** Split "path:line:col" into a peekFile target. Windows drive letters keep
+ *  their colon, so parse from the RIGHT: the last two segments are line/col. */
+function peekLoc(loc: string): void {
+  const m = /^(.+):(\d+):(\d+)$/.exec(loc);
+  if (m) peekFile(m[1]!, Number(m[2]));
+  else peekFile(loc);
+}
+
 function DiagnosticsView({ text }: { text: string }) {
   const rows = useMemo(() => parseDiagnostics(text), [text]);
   if (!rows) return <pre className="vlm-tool-event-output">{text}</pre>;
@@ -663,10 +728,89 @@ function DiagnosticsView({ text }: { text: string }) {
           </span>
           <div className="vlm-diag-body">
             <span className="vlm-diag-msg">{r.message}</span>
-            <span className="vlm-diag-loc">{r.loc}</span>
+            <span
+              className="vlm-diag-loc vlm-loc-link"
+              role="button"
+              tabIndex={0}
+              title="Preview file at this line"
+              onClick={() => peekLoc(r.loc)}
+              onKeyDown={(e) => { if (e.key === 'Enter') peekLoc(r.loc); }}
+            >
+              {r.loc}
+            </span>
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+// ── DiagnosticsList — structured variant ─────────────────────────────────────
+//
+// Renders a ToolDisplay 'diagnostics' payload (run_tsc / run_eslint /
+// get_diagnostics). Same visual language as DiagnosticsView but sourced from
+// structure: a summary strip with per-severity counts, the rule/TS code as a
+// dim chip, and a fold past DIAG_MAX_ROWS. No text parsing involved.
+
+const DIAG_MAX_ROWS = 60;
+
+type DiagnosticsDisplay = Extract<ToolDisplay, { kind: 'diagnostics' }>;
+
+function DiagnosticsList({ display }: { display: DiagnosticsDisplay }) {
+  const [expanded, setExpanded] = useState(false);
+  const { rows, source, truncated } = display;
+  const errors = rows.filter((r) => r.severity === 'error').length;
+  const warnings = rows.filter((r) => r.severity === 'warning').length;
+  const other = rows.length - errors - warnings;
+  const folded = rows.length > DIAG_MAX_ROWS && !expanded;
+  const shown = folded ? rows.slice(0, DIAG_MAX_ROWS) : rows;
+  const hidden = rows.length - DIAG_MAX_ROWS;
+
+  const parts: string[] = [];
+  if (errors > 0) parts.push(`${errors} error${errors !== 1 ? 's' : ''}`);
+  if (warnings > 0) parts.push(`${warnings} warning${warnings !== 1 ? 's' : ''}`);
+  if (other > 0) parts.push(`${other} other`);
+
+  return (
+    <div className="vlm-diag-structured" aria-label="Diagnostics">
+      <div className="vlm-search-summary">
+        {source} · {parts.join(' · ') || 'no findings'}
+        {truncated ? ' · list capped' : ''}
+      </div>
+      <div className="vlm-diag-list">
+        {shown.map((r, i) => (
+          <div key={i} className="vlm-diag-row">
+            <span className={`vlm-diag-sev vlm-diag-sev--${r.severity}`}>
+              {r.severity.toUpperCase()}
+            </span>
+            <div className="vlm-diag-body">
+              <span className="vlm-diag-msg">
+                {r.message}
+                {r.code && <span className="vlm-diag-code"> {r.code}</span>}
+              </span>
+              <span
+                className="vlm-diag-loc vlm-loc-link"
+                role="button"
+                tabIndex={0}
+                title="Preview file at this line"
+                onClick={() => peekFile(r.file, r.line)}
+                onKeyDown={(e) => { if (e.key === 'Enter') peekFile(r.file, r.line); }}
+              >
+                {`${r.file}:${r.line}:${r.col}`}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+      {folded && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="vlm-search-more"
+        >
+          show {hidden} more finding{hidden !== 1 ? 's' : ''}
+        </button>
+      )}
     </div>
   );
 }
@@ -821,12 +965,8 @@ function parseSearchResults(text: string): SearchGroup[] | null {
   return groups.length ? groups : null;
 }
 
-function SearchResultsView({ text }: { text: string }) {
+function SearchResultsList({ groups, total }: { groups: SearchGroup[]; total: number }) {
   const [expanded, setExpanded] = useState(false);
-  const groups = useMemo(() => parseSearchResults(text), [text]);
-  if (!groups) return <pre className="vlm-tool-event-output">{text}</pre>;
-
-  const total = groups.reduce((s, g) => s + g.matches.length, 0);
   let shownRows = 0;
   const visible: SearchGroup[] = [];
   for (const g of groups) {
@@ -846,9 +986,26 @@ function SearchResultsView({ text }: { text: string }) {
       </div>
       {visible.map((g, gi) => (
         <div key={gi} className="vlm-search-group">
-          <div className="vlm-search-file">{g.file}</div>
+          <div
+            className="vlm-search-file vlm-loc-link"
+            role="button"
+            tabIndex={0}
+            title="Preview file"
+            onClick={() => peekFile(g.file)}
+            onKeyDown={(e) => { if (e.key === 'Enter') peekFile(g.file); }}
+          >
+            {g.file}
+          </div>
           {g.matches.map((mt, mi) => (
-            <div key={mi} className="vlm-search-row">
+            <div
+              key={mi}
+              className="vlm-search-row vlm-loc-link"
+              role="button"
+              tabIndex={0}
+              title={`Preview ${g.file}:${mt.line}`}
+              onClick={() => peekFile(g.file, mt.line)}
+              onKeyDown={(e) => { if (e.key === 'Enter') peekFile(g.file, mt.line); }}
+            >
               <span className="vlm-search-ln">{mt.line}</span>
               <span className="vlm-search-text">{mt.preview || ' '}</span>
             </div>
@@ -866,6 +1023,13 @@ function SearchResultsView({ text }: { text: string }) {
       )}
     </div>
   );
+}
+
+function SearchResultsView({ text }: { text: string }) {
+  const groups = useMemo(() => parseSearchResults(text), [text]);
+  if (!groups) return <pre className="vlm-tool-event-output">{text}</pre>;
+  const total = groups.reduce((s, g) => s + g.matches.length, 0);
+  return <SearchResultsList groups={groups} total={total} />;
 }
 
 // ── FileTreeView ──────────────────────────────────────────────────────────────
@@ -887,12 +1051,12 @@ interface TreeNode {
   isDir: boolean;
   children: Map<string, TreeNode>;
 }
-interface FlatTreeRow { name: string; depth: number; isDir: boolean }
+interface FlatTreeRow { name: string; path: string; depth: number; isDir: boolean }
 
-function parseFileTree(text: string): FlatTreeRow[] | null {
+function buildTreeRows(rawLines: readonly string[]): FlatTreeRow[] | null {
   const root: TreeNode = { name: '', path: '', isDir: true, children: new Map() };
   let count = 0;
-  for (const raw of text.split('\n')) {
+  for (const raw of rawLines) {
     const line = raw.trim();
     // Skip the tool's sentinels: "(no files found)", "(truncated at 200)".
     if (!line || line.startsWith('(')) continue;
@@ -924,7 +1088,7 @@ function parseFileTree(text: string): FlatTreeRow[] | null {
       a.isDir !== b.isDir ? (a.isDir ? -1 : 1) : a.name.localeCompare(b.name),
     );
     for (const k of kids) {
-      rows.push({ name: k.name, depth, isDir: k.isDir });
+      rows.push({ name: k.name, path: k.path, depth, isDir: k.isDir });
       if (k.children.size) walk(k, depth + 1);
     }
   };
@@ -932,11 +1096,12 @@ function parseFileTree(text: string): FlatTreeRow[] | null {
   return rows.length ? rows : null;
 }
 
-function FileTreeView({ text }: { text: string }) {
-  const [expanded, setExpanded] = useState(false);
-  const rows = useMemo(() => parseFileTree(text), [text]);
-  if (!rows) return <pre className="vlm-tool-event-output">{text}</pre>;
+function parseFileTree(text: string): FlatTreeRow[] | null {
+  return buildTreeRows(text.split('\n'));
+}
 
+function FileTreeList({ rows }: { rows: FlatTreeRow[] }) {
+  const [expanded, setExpanded] = useState(false);
   const dirCount = rows.filter((r) => r.isDir).length;
   const fileCount = rows.length - dirCount;
   const truncated = rows.length > TREE_MAX_ROWS && !expanded;
@@ -953,8 +1118,17 @@ function FileTreeView({ text }: { text: string }) {
         {shown.map((r, i) => (
           <div
             key={i}
-            className="vlm-tree-row"
+            className={cn('vlm-tree-row', !r.isDir && 'vlm-loc-link')}
             style={{ paddingLeft: r.depth * TREE_INDENT_PX + 8 }}
+            {...(!r.isDir
+              ? {
+                  role: 'button',
+                  tabIndex: 0,
+                  title: `Preview ${r.path}`,
+                  onClick: () => peekFile(r.path),
+                  onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Enter') peekFile(r.path); },
+                }
+              : {})}
           >
             {r.isDir ? (
               <Folder size={12} strokeWidth={1.75} className="vlm-tree-icon vlm-tree-icon--dir" />
@@ -976,6 +1150,12 @@ function FileTreeView({ text }: { text: string }) {
       )}
     </div>
   );
+}
+
+function FileTreeView({ text }: { text: string }) {
+  const rows = useMemo(() => parseFileTree(text), [text]);
+  if (!rows) return <pre className="vlm-tool-event-output">{text}</pre>;
+  return <FileTreeList rows={rows} />;
 }
 
 // ── ToolResultPreview ─────────────────────────────────────────────────────────
@@ -1076,7 +1256,7 @@ function ToolResultBody({ text, isError }: ToolResultBodyProps) {
     return (
       <>
         <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
-          {text}
+          {renderTerminalText(text)}
         </pre>
         {shouldFold && expanded && (
           <button
@@ -1098,7 +1278,7 @@ function ToolResultBody({ text, isError }: ToolResultBodyProps) {
   return (
     <>
       <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
-        {head}
+        {renderTerminalText(head)}
       </pre>
       <button
         type="button"
@@ -1110,7 +1290,7 @@ function ToolResultBody({ text, isError }: ToolResultBodyProps) {
         <span className="vlm-tool-result-fold__action">Show full output</span>
       </button>
       <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
-        {tail}
+        {renderTerminalText(tail)}
       </pre>
     </>
   );
@@ -1122,12 +1302,14 @@ interface ToolResultPreviewProps {
   isError: boolean | undefined;
   /** finalInput from the ToolCallView — used to source write_to_file file content for copy. */
   finalInput?: Record<string, unknown>;
+  /** Structured render payload from the tool — preferred over text parsing. */
+  display?: ToolDisplay;
 }
 
-function ToolResultPreview({ toolName, result, isError, finalInput }: ToolResultPreviewProps) {
+function ToolResultPreview({ toolName, result, isError, finalInput, display }: ToolResultPreviewProps) {
   const [fixSent, setFixSent] = useState(false);
   const [retrySent, setRetrySent] = useState(false);
-  const { display, fix } = useMemo(() => parseVerifyFixMarker(result), [result]);
+  const { display: displayText, fix } = useMemo(() => parseVerifyFixMarker(result), [result]);
 
   const handleFix = useCallback(() => {
     if (!fix || fixSent) return;
@@ -1149,29 +1331,52 @@ function ToolResultPreview({ toolName, result, isError, finalInput }: ToolResult
   const handleRetry = useCallback(() => {
     if (retrySent) return;
     setRetrySent(true);
-    const truncatedErr = display.split(/\r?\n/).slice(0, 4).join('\n').slice(0, 280);
+    const truncatedErr = displayText.split(/\r?\n/).slice(0, 4).join('\n').slice(0, 280);
     host.send({
       type: 'send-message',
       text:
         `The previous \`${toolName}\` call failed:\n\n\`\`\`\n${truncatedErr}\n\`\`\`\n\n` +
         `Diagnose the cause and retry (or call \`ask_followup_question\` if you need information you don't have).`,
     });
-  }, [retrySent, toolName, display]);
+  }, [retrySent, toolName, displayText]);
 
   const useCollapse = COLLAPSIBLE_TOOLS.has(toolName);
+
+  // Structured render — when the tool attached a ToolDisplay payload, build
+  // the rich view from it directly and skip text parsing entirely. Falls
+  // through to the text-parsing chain when absent (history replay, old tools).
+  const treeRows = useMemo(
+    () => (display?.kind === 'file-tree' ? buildTreeRows(display.entries) : null),
+    [display]
+  );
+  const structured = useMemo(() => {
+    if (!display || isError) return null;
+    switch (display.kind) {
+      case 'diagnostics':
+        return <DiagnosticsList display={display} />;
+      case 'search-results':
+        return <SearchResultsList groups={display.groups} total={display.total} />;
+      case 'file-tree':
+        return treeRows ? <FileTreeList rows={treeRows} /> : null;
+      case 'web-search':
+        return <WebSearchHitList hits={display.hits} />;
+      default:
+        return null;
+    }
+  }, [display, isError, treeRows]);
 
   // Determine copy text:
   // - write_to_file: prefer the final file content from finalInput.content
   // - all others: use the display text (verify-fix marker already stripped)
   // - suppress copy entirely when result is empty or non-string (edge guard)
   const copyText = useMemo((): string | null => {
-    if (!display.trim()) return null;
+    if (!displayText.trim()) return null;
     if (toolName === 'write_to_file' && typeof finalInput?.['content'] === 'string') {
       const content = finalInput['content'] as string;
-      return content.trim() ? content : display;
+      return content.trim() ? content : displayText;
     }
-    return display;
-  }, [toolName, display, finalInput]);
+    return displayText;
+  }, [toolName, displayText, finalInput]);
 
   // Show copy button for COPYABLE_TOOLS, or any unknown tool that produced a
   // non-empty result (generic MCP tools, run_tsc, etc.)
@@ -1182,25 +1387,27 @@ function ToolResultPreview({ toolName, result, isError, finalInput }: ToolResult
       <div className="vlm-tool-event-result-actions">
         {showCopy && <CopyResultButton text={copyText!} />}
       </div>
-      {DIFF_RESULT_TOOLS.has(toolName) && !isError && display.trim() ? (
-        <UnifiedDiffView text={display} />
-      ) : toolName === 'web_search' && !isError && display.trim() ? (
-        <WebSearchResults text={display} />
-      ) : toolName === 'get_diagnostics' && !isError && display.trim() ? (
-        <DiagnosticsView text={display} />
-      ) : toolName === 'git_log' && !isError && display.trim() ? (
-        <GitLogView text={display} />
-      ) : toolName === 'read_file' && !isError && display.trim() ? (
-        <FileListingView text={display} />
-      ) : toolName === 'search_files' && !isError && display.trim() ? (
-        <SearchResultsView text={display} />
-      ) : toolName === 'list_files' && !isError && display.trim() ? (
-        <FileTreeView text={display} />
+      {structured ? (
+        structured
+      ) : DIFF_RESULT_TOOLS.has(toolName) && !isError && displayText.trim() ? (
+        <UnifiedDiffView text={displayText} />
+      ) : toolName === 'web_search' && !isError && displayText.trim() ? (
+        <WebSearchResults text={displayText} />
+      ) : toolName === 'get_diagnostics' && !isError && displayText.trim() ? (
+        <DiagnosticsView text={displayText} />
+      ) : toolName === 'git_log' && !isError && displayText.trim() ? (
+        <GitLogView text={displayText} />
+      ) : toolName === 'read_file' && !isError && displayText.trim() ? (
+        <FileListingView text={displayText} />
+      ) : toolName === 'search_files' && !isError && displayText.trim() ? (
+        <SearchResultsView text={displayText} />
+      ) : toolName === 'list_files' && !isError && displayText.trim() ? (
+        <FileTreeView text={displayText} />
       ) : useCollapse ? (
-        <ToolResultBody text={display} isError={isError} />
+        <ToolResultBody text={displayText} isError={isError} />
       ) : (
         <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
-          {display}
+          {renderTerminalText(displayText)}
         </pre>
       )}
       {fix && !fixSent && (
@@ -1305,7 +1512,7 @@ function ExecuteCommandRerunBlock({ command }: ExecuteCommandRerunBlockProps) {
           <div className="vlm-tool-rerun-output-header">
             Re-run output (exit {r.code ?? '?'})
           </div>
-          <pre className="vlm-tool-rerun-output-body">{r.output || '(no output)'}</pre>
+          <pre className="vlm-tool-rerun-output-body">{r.output ? renderTerminalText(r.output) : '(no output)'}</pre>
         </div>
       ))}
     </div>

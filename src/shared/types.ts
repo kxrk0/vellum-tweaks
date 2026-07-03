@@ -315,6 +315,49 @@ export type ProviderId =
   | 'deepseek'
   | 'ollama';
 
+/**
+ * Structured render payload a tool can attach to its result. Rides the
+ * tool-execute-end event to the renderer as a side-channel — it is NEVER
+ * sent to the provider (the tool_result block carries only text) and is not
+ * persisted, so history-replayed cards fall back to text parsing. Lets the
+ * UI render rich views from structure instead of regex-parsing tool text
+ * (which silently breaks whenever the output format drifts).
+ */
+export type ToolDisplaySeverity = 'error' | 'warning' | 'info' | 'hint';
+
+export type ToolDisplay =
+  | {
+      kind: 'diagnostics';
+      /** Short source label for the header badge, e.g. "tsc" / "eslint". */
+      source: string;
+      rows: Array<{
+        file: string;
+        line: number;
+        col: number;
+        severity: ToolDisplaySeverity;
+        message: string;
+        code?: string;
+      }>;
+      /** True when the tool capped the list (e.g. first 50 of many). */
+      truncated?: boolean;
+    }
+  | {
+      kind: 'search-results';
+      groups: Array<{ file: string; matches: Array<{ line: number; preview: string }> }>;
+      total: number;
+    }
+  | {
+      kind: 'file-tree';
+      /** Workspace-relative paths; directories carry a trailing '/'. */
+      entries: string[];
+      truncated?: boolean;
+    }
+  | {
+      kind: 'web-search';
+      hits: Array<{ title: string; url: string; snippet: string }>;
+      engine?: string;
+    };
+
 export type AgentEvent =
   | { type: 'turn-started' }
   | { type: 'message-start' }
@@ -324,7 +367,7 @@ export type AgentEvent =
   | { type: 'tool-input-delta'; id: string; partialJson: string }
   | { type: 'tool-use-stop'; id: string; finalInput: Record<string, unknown> }
   | { type: 'tool-execute-start'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool-execute-end'; id: string; name: string; result: string; isError: boolean }
+  | { type: 'tool-execute-end'; id: string; name: string; result: string; isError: boolean; display?: ToolDisplay }
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }

@@ -4,6 +4,7 @@ import { IPC } from '@shared/ipc-channels';
 import { Agent } from '../agent/agent';
 import { MODES } from '../agent/modes';
 import { getProvider } from '../providers/registry';
+import { resolveFastModel as resolveCheapModel } from '../providers/fast-model';
 import type { Provider } from '../providers/types';
 import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
@@ -553,15 +554,19 @@ export function registerChatHandlers(
   }
 
   /**
-   * Pick the cheapest/fastest summarisation model available.
-   * Priority: Anthropic Haiku 4.5 → OpenAI GPT-4o-mini → current provider.
-   */
-  /**
-   * Resolve the model for one-off summarisation tasks. Uses the user's
-   * currently-selected provider + model + key — same as the active agent,
-   * so any provider with a configured key works.
+   * Resolve the model for one-off summarisation tasks (titles, compaction).
+   * Prefers the cheap tier from providers/fast-model (Haiku → 4o-mini →
+   * cheapest of current provider) — burning the main model on a 300-word
+   * summary is pure cost. Falls back to the user's current provider + model
+   * when no cheap handle resolves, and ALWAYS uses the current provider when
+   * privacy localOnly is on (the cheap tier may live at a different vendor,
+   * which would leak conversation text to a host the user opted out of).
    */
   async function resolveFastModel(): Promise<{ fastProvider: Provider; fastModel: string; fastApiKey: string } | null> {
+    if (!privacy?.get().localOnly) {
+      const cheap = await resolveCheapModel(store, currentProvider).catch(() => null);
+      if (cheap) return cheap;
+    }
     const p = getProvider(currentProvider);
     if (!p) return null;
     const workspaceRoot = workspace.getRoot() ?? undefined;
@@ -624,17 +629,15 @@ export function registerChatHandlers(
       verify,
     });
 
-    // Wire up the compactor. The summariser is a lazy closure — it picks
-    // up whatever provider + model the user is currently on every time
-    // compact() runs, so a mid-session model switch is honoured.
+    // Wire up the compactor. The summariser is a lazy closure resolved fresh
+    // per compact() call — cheap tier first (summarising with the main model
+    // is pure cost), current provider + model as the fallback.
     compactor = new Compactor({
       agent,
       summariser: async () => {
-        const p = getProvider(currentProvider);
-        if (!p) return null;
-        const apiKey = await store.getApiKey(currentProvider, workspace.getRoot() ?? undefined);
-        if (!apiKey) return null;
-        return { provider: p, model: currentModel, apiKey };
+        const fast = await resolveFastModel();
+        if (!fast) return null;
+        return { provider: fast.fastProvider, model: fast.fastModel, apiKey: fast.fastApiKey };
       },
       mainWindow,
       mode: () => MODES[currentMode],

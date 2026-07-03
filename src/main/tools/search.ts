@@ -27,8 +27,11 @@ export const listFilesTool: Tool = {
       if (entries.length === 0) return { content: '(no files found)' };
       const lines = entries.map((e) => (e.isDirectory ? `${e.path}/` : e.path));
       const truncated = lines.length === 200;
-      const display = truncated ? lines.concat(['(truncated at 200)']) : lines;
-      return { content: display.join('\n') };
+      const shown = truncated ? lines.concat(['(truncated at 200)']) : lines;
+      return {
+        content: shown.join('\n'),
+        display: { kind: 'file-tree', entries: lines, ...(truncated ? { truncated } : {}) }
+      };
     } catch (err) {
       return {
         content: `list_files failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -61,8 +64,16 @@ export const searchFilesTool: Tool = {
         include: input['glob'] ? [input['glob'] as string] : undefined
       });
       if (results.length === 0) return { content: '(no matches)' };
+      const groups: Array<{ file: string; matches: Array<{ line: number; preview: string }> }> = [];
+      for (const r of results) {
+        const last = groups[groups.length - 1];
+        const match = { line: r.line, preview: r.preview };
+        if (last && last.file === r.path) last.matches.push(match);
+        else groups.push({ file: r.path, matches: [match] });
+      }
       return {
-        content: results.map((r) => `${r.path}:${r.line}: ${r.preview}`).join('\n')
+        content: results.map((r) => `${r.path}:${r.line}: ${r.preview}`).join('\n'),
+        display: { kind: 'search-results', groups, total: results.length }
       };
     } catch (err) {
       return {

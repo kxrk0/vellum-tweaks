@@ -1,4 +1,12 @@
 import type { Tool, ToolContext, ToolResult } from './types';
+import type { ToolDisplaySeverity } from '@shared/types';
+
+const KNOWN_SEVERITIES: ReadonlySet<string> = new Set(['error', 'warning', 'info', 'hint']);
+
+function toDisplaySeverity(raw: string): ToolDisplaySeverity {
+  const s = raw.toLowerCase();
+  return (KNOWN_SEVERITIES.has(s) ? s : 'info') as ToolDisplaySeverity;
+}
 
 export const getDiagnosticsTool: Tool = {
   capability: 'read',
@@ -40,6 +48,20 @@ export const getDiagnosticsTool: Tool = {
       return `${loc}  ${severity}: ${m.message}${code}`;
     });
 
-    return { content: lines.join('\n') };
+    return {
+      content: lines.join('\n'),
+      display: {
+        kind: 'diagnostics',
+        source: 'editor',
+        rows: markers.map((m) => ({
+          file: m.path,
+          line: m.line,
+          col: m.col,
+          severity: toDisplaySeverity(m.severity),
+          message: m.message,
+          ...(m.code ? { code: String(m.code) } : {})
+        }))
+      }
+    };
   }
 };

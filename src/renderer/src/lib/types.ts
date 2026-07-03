@@ -5,6 +5,8 @@
  * no node_modules access to extension-host code.
  */
 
+import type { ToolDisplay } from '@shared/types';
+
 export type ModeId =
   | 'ask'
   | 'plan'
@@ -48,6 +50,8 @@ export type AgentEvent =
       name: string;
       result: string;
       isError: boolean;
+      /** Structured render payload — see ToolDisplay in @shared/types. */
+      display?: ToolDisplay;
     }
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }

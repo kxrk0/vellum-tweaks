@@ -31,6 +31,13 @@ import type {
 /** Beta header that unlocks the 1M-token context window. */
 export const CONTEXT_1M_BETA = 'context-1m-2025-08-07';
 
+/** Beta header for interleaved thinking — lets Claude 4 models reason BETWEEN
+ *  tool calls (think → call → read result → think → call), instead of only
+ *  once at the start of the assistant turn. Materially better multi-step
+ *  agentic decisions; only sent when extended thinking is on and the request
+ *  carries tools (it does nothing without both). */
+export const INTERLEAVED_THINKING_BETA = 'interleaved-thinking-2025-05-14';
+
 /** The 1M context window when opted in (vs. the default 200k). */
 export const CONTEXT_1M_WINDOW = 1_000_000;
 
@@ -138,11 +145,12 @@ export class AnthropicProvider implements Provider {
     // 1M context is gated behind a beta header AND usage-tier eligibility, and
     // only on the larger Claude 4 models (not Haiku). Only attach the header
     // when the caller opted in and the model can use it — sending it for an
-    // unsupported model is a hard 400.
-    const betaHeaders =
-      req.beta1M && supports1MContext(req.model)
-        ? { 'anthropic-beta': CONTEXT_1M_BETA }
-        : undefined;
+    // unsupported model is a hard 400. Interleaved thinking rides the same
+    // header (comma-separated) whenever thinking + tools are both active.
+    const betas: string[] = [];
+    if (req.beta1M && supports1MContext(req.model)) betas.push(CONTEXT_1M_BETA);
+    if (useThinking && tools.length > 0) betas.push(INTERLEAVED_THINKING_BETA);
+    const betaHeaders = betas.length > 0 ? { 'anthropic-beta': betas.join(',') } : undefined;
 
     const stream = client.messages.stream(
       {

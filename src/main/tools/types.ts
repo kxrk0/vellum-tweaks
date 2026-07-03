@@ -2,7 +2,7 @@ import type { ToolDefinition } from '../providers/types';
 import type { ToolCapability } from '../agent/modes';
 import type { WorkspaceService } from '../workspace/service';
 import type { BrowserWindow } from 'electron';
-import type { DiffRequestPayload, DiffResponsePayload, Diagnostic } from '@shared/types';
+import type { DiffRequestPayload, DiffResponsePayload, Diagnostic, ToolDisplay } from '@shared/types';
 import type { Compactor } from '../agent/compactor';
 import type { MemoryStore } from '../memory/store';
 import type { GitService } from '../git/service';
@@ -229,4 +229,10 @@ export interface ToolResult {
   content: string;
   /** True if the tool encountered an error — model can attempt recovery. */
   isError?: boolean;
+  /**
+   * Optional structured render payload for the UI. Travels only on the
+   * tool-execute-end event — never into the provider-bound tool_result and
+   * never into persistence. See ToolDisplay in @shared/types.
+   */
+  display?: ToolDisplay;
 }

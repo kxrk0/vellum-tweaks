@@ -39,6 +39,13 @@ export interface McpToolMeta {
   originalToolName: string;
   description?: string;
   inputSchema: object;
+  /** MCP tool annotations (advisory hints from the server). readOnlyHint
+   *  unlocks parallel/eager execution + read-class permission treatment;
+   *  destructiveHint marks the call for the approval overlay. Absent when
+   *  the server doesn't declare annotations — treated conservatively. */
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
 }
 
 interface ServerEntry {
@@ -180,13 +187,21 @@ export class MCPManager {
       };
 
       const result = await client.listTools();
-      const tools: McpToolMeta[] = result.tools.map((t) => ({
-        serverName: sanitizeName(name),
-        toolName: sanitizeName(t.name),
-        originalToolName: t.name,
-        description: t.description,
-        inputSchema: t.inputSchema as object
-      }));
+      const tools: McpToolMeta[] = result.tools.map((t) => {
+        const ann = (t as {
+          annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
+        }).annotations;
+        return {
+          serverName: sanitizeName(name),
+          toolName: sanitizeName(t.name),
+          originalToolName: t.name,
+          description: t.description,
+          inputSchema: t.inputSchema as object,
+          ...(ann?.readOnlyHint !== undefined ? { readOnlyHint: ann.readOnlyHint } : {}),
+          ...(ann?.destructiveHint !== undefined ? { destructiveHint: ann.destructiveHint } : {}),
+          ...(ann?.idempotentHint !== undefined ? { idempotentHint: ann.idempotentHint } : {})
+        };
+      });
       entry.tools = tools;
       this.setStatus(name, { state: 'connected', toolCount: tools.length });
     } catch (err) {
