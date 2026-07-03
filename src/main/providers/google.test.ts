@@ -192,3 +192,26 @@ describe('GoogleProvider — fetchAvailableModels', () => {
     expect(models.find((m) => m.id === 'gemini-ultra')?.freeTier).toBe(false);
   });
 });
+
+describe('GoogleProvider — validateKey', () => {
+  it('rejects an empty key without a network call', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const r = await new GoogleProvider().validateKey('  ');
+    expect(r.valid).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('accepts a key the models endpoint answers 200 for', async () => {
+    mockFetchOk({ models: [] });
+    const r = await new GoogleProvider().validateKey('good-key');
+    expect(r.valid).toBe(true);
+  });
+
+  it('rejects a key the endpoint 400s (API_KEY_INVALID)', async () => {
+    mockFetchFail(400);
+    const r = await new GoogleProvider().validateKey('bad-key');
+    expect(r.valid).toBe(false);
+    expect(r.error).toBe('Invalid API key');
+  });
+});

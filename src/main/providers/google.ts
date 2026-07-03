@@ -50,6 +50,25 @@ export class GoogleProvider extends OpenAICompatibleProvider {
     });
   }
 
+  // The base probe is disabled (modelsEndpoint: null) because Gemini keys the
+  // request via a query param, not a Bearer header — so without this override
+  // any string sailed through as "valid". Probe the native models endpoint;
+  // a bad key returns 400 (API_KEY_INVALID) / 403.
+  override async validateKey(apiKey: string): Promise<{ valid: boolean; error?: string }> {
+    if (!apiKey.trim()) return { valid: false, error: 'Empty API key' };
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url);
+      if (res.ok) return { valid: true };
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        return { valid: false, error: 'Invalid API key' };
+      }
+      return { valid: false, error: `Google returned HTTP ${res.status}` };
+    } catch (e) {
+      return { valid: false, error: e instanceof Error ? e.message : 'Network error' };
+    }
+  }
+
   override async fetchAvailableModels(apiKey: string): Promise<ModelMetadata[]> {
     if (!apiKey) return [];
     try {
