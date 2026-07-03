@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUpdater } from '@/stores/updater';
 import { toast } from '@/lib/toast';
+import { t } from '@/i18n';
 
 /**
  * Sticky top-of-window update banner.
@@ -49,7 +50,7 @@ export function UpdateBanner() {
     const firstLine = state.message.split('\n')[0]!.slice(0, 90);
     if (toastedRef.current === firstLine) return;
     toastedRef.current = firstLine;
-    toast.error(`Update check failed — ${firstLine}`);
+    toast.error(t('update.checkFailed', { message: firstLine }));
   }, [state]);
 
   const isVisible =
@@ -68,20 +69,20 @@ export function UpdateBanner() {
       {state.status === 'downloaded' && (
         <>
           <span className="vlm-update-banner__message">
-            Update v{state.info.version} ready — restart to install
+            {t('update.ready', { version: state.info.version })}
           </span>
           <div className="vlm-update-banner__actions">
             <button
               className="vlm-update-banner__btn vlm-update-banner__btn--primary"
               onClick={() => void window.api.updater.installNow()}
             >
-              Install now
+              {t('update.installNow')}
             </button>
             <button
               className="vlm-update-banner__btn vlm-update-banner__btn--ghost"
               onClick={() => setDismissed(true)}
             >
-              Dismiss
+              {t('chat.resumeDismiss')}
             </button>
           </div>
         </>
@@ -92,8 +93,8 @@ export function UpdateBanner() {
         <>
           <span className="vlm-update-banner__message">
             {lastVersionRef.current
-              ? `Downloading v${lastVersionRef.current}…`
-              : 'Downloading update…'}
+              ? t('update.downloadingV', { version: lastVersionRef.current })
+              : t('update.downloading')}
           </span>
           <div className="vlm-update-banner__progress" aria-hidden="true">
             <div

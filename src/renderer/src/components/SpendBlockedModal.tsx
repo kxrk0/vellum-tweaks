@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useSpend } from '@/stores/spend';
 import { useChat } from '@/stores/chat';
 import { host } from '@/lib/host';
+import { t } from '@/i18n';
 
 function fmt(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -81,21 +82,21 @@ export function SpendBlockedModal(): React.ReactElement | null {
         </div>
 
         <h2 className="vlm-spend-blocked-title" id="vlm-spend-blocked-title">
-          Spend limit reached
+          {t('spend.blockedTitle')}
         </h2>
 
         <p className="vlm-spend-blocked-body">
           {blockedReason === 'daily'
-            ? 'Your daily token budget is exhausted. New requests are paused until midnight.'
+            ? t('spend.blockedDaily')
             : blockedReason === 'monthly'
-            ? 'Your monthly token budget is exhausted. New requests are paused until next month.'
-            : 'A token budget has been exhausted. Increase your limits to continue.'}
+            ? t('spend.blockedMonthly')
+            : t('spend.blockedGeneric')}
         </p>
 
         <dl className="vlm-spend-blocked-stats">
           {/* Daily row */}
           <div className="vlm-spend-blocked-stat">
-            <dt>Today</dt>
+            <dt>{t('spend.today')}</dt>
             <dd>
               <span className="vlm-spend-blocked-stat-used">{fmt(usage.today.total)}</span>
               {limits.dailyTokens !== null && (
@@ -107,7 +108,7 @@ export function SpendBlockedModal(): React.ReactElement | null {
 
           {/* Monthly row */}
           <div className="vlm-spend-blocked-stat">
-            <dt>This month</dt>
+            <dt>{t('spend.thisMonth')}</dt>
             <dd>
               <span className="vlm-spend-blocked-stat-used">{fmt(usage.month.total)}</span>
               {limits.monthlyTokens !== null && (
@@ -124,16 +125,16 @@ export function SpendBlockedModal(): React.ReactElement | null {
             className="vlm-spend-blocked-btn vlm-spend-blocked-btn--primary"
             onClick={openSpendSettings}
           >
-            Increase limit
+            {t('spend.increase')}
           </button>
           {showOllamaHint && (
             <button
               type="button"
               className="vlm-spend-blocked-btn vlm-spend-blocked-btn--ghost"
               onClick={switchToOllama}
-              title="Local-only model — no usage cost, ignores the spend budget"
+              title={t('spend.ollamaTitle')}
             >
-              Switch to Ollama
+              {t('spend.switchOllama')}
             </button>
           )}
           <button
@@ -141,7 +142,7 @@ export function SpendBlockedModal(): React.ReactElement | null {
             className="vlm-spend-blocked-btn vlm-spend-blocked-btn--ghost"
             onClick={dismiss}
           >
-            Continue
+            {t('spend.continue')}
           </button>
         </div>
       </div>

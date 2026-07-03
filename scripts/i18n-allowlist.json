@@ -5,7 +5,6 @@
     "src/renderer/src/components/OnboardingFlow.tsx",
     "src/renderer/src/components/SettingsImportModal.tsx",
     "src/renderer/src/components/SlashHelpOverlay.tsx",
-    "src/renderer/src/components/SpendBlockedModal.tsx",
     "src/renderer/src/components/background/AgentCommandCenter.tsx",
     "src/renderer/src/components/chat/PinnedSummary.tsx",
     "src/renderer/src/components/codemod/CodemodWizard.tsx",
@@ -53,9 +52,7 @@
     "src/renderer/src/components/settings/SpendLimitsSection.tsx",
     "src/renderer/src/components/settings/WebTab.tsx",
     "src/renderer/src/components/share/ShareOverlay.tsx",
-    "src/renderer/src/components/spend/SpendBanner.tsx",
     "src/renderer/src/components/timetravel/ConversationGraph.tsx",
-    "src/renderer/src/components/updater/ChangelogModal.tsx",
-    "src/renderer/src/components/updater/UpdateBanner.tsx"
+    "src/renderer/src/components/updater/ChangelogModal.tsx"
   ]
 }

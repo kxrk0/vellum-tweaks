@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AlertTriangle, XOctagon } from 'lucide-react';
 import { useSpend } from '@/stores/spend';
+import { t } from '@/i18n';
 
 interface Props {
   onOpenSpendSettings: () => void;
@@ -48,14 +49,16 @@ export function SpendBanner({ onOpenSpendSettings }: Props) {
       >
         <XOctagon className="h-3.5 w-3.5 shrink-0 text-[#e05555]" />
         <span className="min-w-0 flex-1 text-[11.5px] text-[#e05555]">
-          {blockedReason === 'daily' ? 'Daily' : 'Monthly'} spend limit reached. New requests blocked until {nextReset(blockedReason)}.
+          {t(blockedReason === 'daily' ? 'spend.bannerBlockedDaily' : 'spend.bannerBlockedMonthly', {
+            reset: nextReset(blockedReason),
+          })}
         </span>
         <button
           type="button"
           onClick={onOpenSpendSettings}
           className="shrink-0 rounded px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#e05555] transition-colors hover:bg-[rgba(224,85,85,0.12)]"
         >
-          Adjust limits
+          {t('spend.adjustLimits')}
         </button>
       </div>
     );
@@ -70,14 +73,16 @@ export function SpendBanner({ onOpenSpendSettings }: Props) {
       >
         <AlertTriangle className="h-3 w-3 shrink-0 text-text-muted" />
         <span className="text-[11px] text-text-muted">
-          {w.period === 'daily' ? 'Daily' : 'Monthly'} usage at {Math.round(w.pct * 100)}%.
+          {t(w.period === 'daily' ? 'spend.warnDaily' : 'spend.warnMonthly', {
+            pct: Math.round(w.pct * 100),
+          })}
         </span>
         <button
           type="button"
           onClick={onOpenSpendSettings}
           className="ml-auto shrink-0 text-[11px] text-text-tertiary underline underline-offset-2 hover:text-text-secondary"
         >
-          Limits
+          {t('spend.limits')}
         </button>
       </div>
     );
