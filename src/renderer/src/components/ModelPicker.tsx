@@ -226,7 +226,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
         {/* Provider rail — every provider is browsable; configured ones carry
             a dot and lead the row. */}
         <div
-          className="flex items-center gap-1 overflow-x-auto px-2 py-1.5"
+          className="flex shrink-0 items-center gap-1 overflow-x-auto px-2 py-1.5"
           style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
         >
           {railProviders.map((p) => {
@@ -261,7 +261,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
 
         {/* Search header — minimal hairline */}
         <div
-          className="flex items-center gap-2 px-3 py-2"
+          className="flex shrink-0 items-center gap-2 px-3 py-2"
           style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
         >
           <Search className="h-3 w-3 shrink-0 text-text-muted" />
@@ -278,7 +278,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
         </div>
 
         {/* Scrollable list */}
-        <div className="flex-1 overflow-y-auto py-1">
+        <div className="min-h-0 flex-1 overflow-y-auto py-1">
           {loading && (
             <div className="px-3 py-6 text-center text-[11.5px] text-text-muted">
               {tt('picker.loading')}
@@ -314,11 +314,11 @@ function ModelPickerInner({ className, compact = false }: Props) {
                     >
                       {tt('picker.free')}
                     </span>
-                  ) : (
+                  ) : Number.isFinite(m.inputCostPerMTok) ? (
                     <span className="font-mono text-[9.5px] text-text-muted tabular-nums">
                       ${m.inputCostPerMTok.toFixed(2)}/M
                     </span>
-                  )}
+                  ) : null}
                   <div className="flex items-center gap-1">
                     {m.supportsFunctionCalling && (
                       <Wrench
@@ -351,7 +351,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
           <button
             type="button"
             onClick={openProviderSettings}
-            className="flex w-full items-center gap-2 px-3 py-2 text-[11.5px] text-text-tertiary transition-colors hover:text-text-secondary"
+            className="flex w-full shrink-0 items-center gap-2 px-3 py-2 text-[11.5px] text-text-tertiary transition-colors hover:text-text-secondary"
             style={{ borderTop: '1px solid var(--vlm-soft-border)' }}
           >
             <KeyRound className="h-3 w-3 shrink-0" />
