@@ -21,6 +21,7 @@ import { host } from '@/lib/host';
 import { BrandMark } from '@/components/BrandMark';
 import { ProjectsSection, openSession } from './ProjectsSection';
 import { ChatRowList } from './ChatRowList';
+import { useT } from '@/i18n';
 
 function pathTail(p: string | null | undefined): string {
   if (!p) return '';
@@ -31,6 +32,7 @@ function pathTail(p: string | null | undefined): string {
 // ── Standalone chats section ──────────────────────────────────────────────────
 
 function ChatsSection() {
+  const tt = useT();
   // Select the raw sessions array — derived (filtered/sorted) selectors
   // allocate a new array on every store update, which Zustand sees as a
   // changed value and triggers an infinite useSyncExternalStore loop.
@@ -60,7 +62,7 @@ function ChatsSection() {
     return (
       <section className="vlm-hub-section vlm-hub-chats-section">
         <div className="vlm-hub-section-header">
-          <span className="vlm-hub-section-label">Chats</span>
+          <span className="vlm-hub-section-label">{tt('hub.chats')}</span>
         </div>
         <ul className="vlm-hub-chat-list" role="list" aria-busy="true">
           {[0, 1, 2].map((i) => (
@@ -88,7 +90,7 @@ function ChatsSection() {
           className={`vlm-hub-section-caret h-3 w-3 ${collapsed ? '-rotate-90' : ''}`}
           strokeWidth={2}
         />
-        <span className="vlm-hub-section-label">Chats</span>
+        <span className="vlm-hub-section-label">{tt('hub.chats')}</span>
         <span className="vlm-hub-section-count">{sessions.length}</span>
       </button>
       {!collapsed && (
@@ -101,6 +103,7 @@ function ChatsSection() {
 // ── Archived chats section ────────────────────────────────────────────────────
 
 function ArchivedSection() {
+  const tt = useT();
   const allSessions = useChatSessions((s) => s.sessions);
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
@@ -124,7 +127,7 @@ function ArchivedSection() {
   return (
     <section className="vlm-hub-section vlm-hub-chats-section">
       <div className="vlm-hub-section-header">
-        <span className="vlm-hub-section-label">Archived</span>
+        <span className="vlm-hub-section-label">{tt('hub.archived')}</span>
       </div>
       <ChatRowList sessions={sessions} activeChatId={activeChatId} onSelect={handleOpen} />
     </section>
@@ -134,6 +137,7 @@ function ArchivedSection() {
 // ── Main export ───────────────────────────────────────────────────────────────
 
 export function HubSidebar() {
+  const tt = useT();
   const resetChat = useChat((s) => s.resetChat);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
@@ -185,11 +189,11 @@ export function HubSidebar() {
         <div className="vlm-hub-sidebar-actions">
           <button type="button" className="vlm-hub-side-action" onClick={handleNewChat}>
             <SquarePen className="h-[15px] w-[15px] shrink-0" strokeWidth={1.75} />
-            <span className="vlm-hub-side-action-label">New chat</span>
+            <span className="vlm-hub-side-action-label">{tt('hub.newChat')}</span>
           </button>
           <button type="button" className="vlm-hub-side-action" onClick={openConversationSearch}>
             <Search className="h-[15px] w-[15px] shrink-0" strokeWidth={1.75} />
-            <span className="vlm-hub-side-action-label">Search</span>
+            <span className="vlm-hub-side-action-label">{tt('hub.search')}</span>
           </button>
         </div>
       </div>
@@ -206,15 +210,15 @@ export function HubSidebar() {
           <span className="vlm-hub-account-meta">
             <span className="vlm-hub-account-name">Vellum Code</span>
             <span className="vlm-hub-account-sub" title={workspaceRoot ?? undefined}>
-              {pathTail(workspaceRoot) || 'No folder'}
+              {pathTail(workspaceRoot) || tt('hub.noFolder')}
             </span>
           </span>
           <button
             type="button"
             className="vlm-hub-account-gear"
             onClick={openSettings}
-            aria-label="Settings"
-            title="Settings  ·  Ctrl+,"
+            aria-label={tt('common.settings')}
+            title={tt('hub.settingsTitle')}
           >
             <SettingsIcon className="h-[15px] w-[15px]" strokeWidth={1.75} />
           </button>

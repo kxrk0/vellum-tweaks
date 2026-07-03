@@ -8,16 +8,17 @@ import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
 import { RenameInput } from '@/components/chat/ChatSessionStrip';
 import { deleteChatSession } from '@/components/chat/session-actions';
 import { confirm } from '@/components/ConfirmDialog';
+import { t, useT } from '@/i18n';
 
 function timeAgo(ts: number): string {
   const diff = Date.now() - ts;
   const minutes = Math.floor(diff / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return t('time.justNow');
+  if (minutes < 60) return t('time.minutesAgo', { count: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t('time.hoursAgo', { count: hours });
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
+  if (days < 7) return t('time.daysAgo', { count: days });
   return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
@@ -47,6 +48,7 @@ interface Props {
  * Delete — and the inline rename input.
  */
 export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLabel }: Props) {
+  const tt = useT();
   const removeSession = useChatSessions((s) => s.removeSession);
   const updateSession = useChatSessions((s) => s.updateSession);
   const resetChat = useChat((s) => s.resetChat);
@@ -72,11 +74,11 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
   const handleDelete = useCallback(async (id: string) => {
     if (!window.api?.chatSessions) return;
     const sess = sessions.find((s) => s.id === id);
-    const title = sess?.title || 'this chat';
+    const title = sess?.title || t('hub.thisChat');
     const ok = await confirm({
-      title: `Delete "${title}"?`,
-      body: 'The conversation history will be removed from local storage. This cannot be undone.',
-      confirmLabel: 'Delete',
+      title: t('hub.deleteConfirmTitle', { title }),
+      body: t('hub.deleteConfirmBody'),
+      confirmLabel: t('hub.delete'),
       danger: true,
     });
     if (!ok) return;
@@ -110,18 +112,18 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
       const isPinned = pinned.has(sess.id);
       return [
         isPinned
-          ? { icon: PinOff, label: 'Unpin chat', onClick: () => togglePin(sess.id) }
-          : { icon: Pin, label: 'Pin chat', onClick: () => togglePin(sess.id) },
-        { icon: Pencil, label: 'Rename chat', onClick: () => setRenamingId(sess.id) },
+          ? { icon: PinOff, label: tt('hub.unpinChat'), onClick: () => togglePin(sess.id) }
+          : { icon: Pin, label: tt('hub.pinChat'), onClick: () => togglePin(sess.id) },
+        { icon: Pencil, label: tt('hub.renameChat'), onClick: () => setRenamingId(sess.id) },
         sess.archived
-          ? { icon: ArchiveRestore, label: 'Unarchive chat', onClick: () => void handleSetArchived(sess.id, false) }
-          : { icon: Archive, label: 'Archive chat', onClick: () => void handleSetArchived(sess.id, true) },
-        { icon: Copy, label: 'Copy session ID', onClick: () => void navigator.clipboard.writeText(sess.id) },
+          ? { icon: ArchiveRestore, label: tt('hub.unarchiveChat'), onClick: () => void handleSetArchived(sess.id, false) }
+          : { icon: Archive, label: tt('hub.archiveChat'), onClick: () => void handleSetArchived(sess.id, true) },
+        { icon: Copy, label: tt('hub.copySessionId'), onClick: () => void navigator.clipboard.writeText(sess.id) },
         'separator',
-        { icon: Trash2, label: 'Delete chat', onClick: () => void handleDelete(sess.id), danger: true },
+        { icon: Trash2, label: tt('hub.deleteChat'), onClick: () => void handleDelete(sess.id), danger: true },
       ];
     },
-    [handleSetArchived, handleDelete, pinned, togglePin]
+    [handleSetArchived, handleDelete, pinned, togglePin, tt]
   );
 
   if (orderedSessions.length === 0 && !emptyLabel && !footer) return null;
@@ -141,7 +143,7 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                 <MessageSquare className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
                 <div className="min-w-0 flex-1">
                   <RenameInput
-                    initialValue={sess.title || 'Untitled chat'}
+                    initialValue={sess.title || tt('hub.untitledChat')}
                     onCommit={(title) => void handleRenameCommit(sess.id, title)}
                     onCancel={() => setRenamingId(null)}
                   />
@@ -157,14 +159,14 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                     e.preventDefault();
                     setMenu({ id: sess.id, x: e.clientX, y: e.clientY });
                   }}
-                  title={sess.title || 'Untitled chat'}
+                  title={sess.title || tt('hub.untitledChat')}
                 >
                   {pinned.has(sess.id) ? (
                     <Pin className="h-3 w-3 shrink-0 text-[var(--text-secondary)]" />
                   ) : (
                     <MessageSquare className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
                   )}
-                  <span className="vlm-hub-chat-title">{sess.title || 'Untitled chat'}</span>
+                  <span className="vlm-hub-chat-title">{sess.title || tt('hub.untitledChat')}</span>
                   <span className="vlm-hub-chat-time transition-opacity group-hover:opacity-0">
                     {timeAgo(sess.updated)}
                   </span>
@@ -184,8 +186,8 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                       ? 'opacity-70 text-[var(--text-tertiary)] group-hover:opacity-100'
                       : 'opacity-0 text-[var(--text-muted)] group-hover:opacity-100 focus:opacity-100'
                   }`}
-                  aria-label={pinned.has(sess.id) ? 'Unpin chat' : 'Pin chat'}
-                  title={pinned.has(sess.id) ? 'Unpin chat' : 'Pin chat'}
+                  aria-label={pinned.has(sess.id) ? tt('hub.unpinChat') : tt('hub.pinChat')}
+                  title={pinned.has(sess.id) ? tt('hub.unpinChat') : tt('hub.pinChat')}
                   tabIndex={-1}
                 >
                   {pinned.has(sess.id) ? (

@@ -3,6 +3,7 @@ import { X, GitCompareArrows, RefreshCw } from 'lucide-react';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { GitDiffText } from '../chat/GitDiffText';
 import { toast } from '@/lib/toast';
+import { t, useT } from '@/i18n';
 
 /**
  * ReviewChangesOverlay — one place to read EVERYTHING the agent changed:
@@ -16,6 +17,7 @@ import { toast } from '@/lib/toast';
 export const REVIEW_CHANGES_EVENT = 'vlm:review-changes';
 
 export function ReviewChangesOverlay() {
+  const tt = useT();
   const [open, setOpen] = useState(false);
   const [diff, setDiff] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -32,7 +34,7 @@ export function ReviewChangesOverlay() {
       .getDiff()
       .then((d) => setDiff(d))
       .catch((err: unknown) => {
-        toast.error(`Couldn't read the diff: ${err instanceof Error ? err.message : String(err)}`);
+        toast.error(t('review.loadError', { message: err instanceof Error ? err.message : String(err) }));
         setDiff('');
       })
       .finally(() => setLoading(false));
@@ -67,19 +69,19 @@ export function ReviewChangesOverlay() {
       <div
         className="vlm-filepeek-panel vlm-review-panel"
         role="dialog"
-        aria-label="Review workspace changes"
+        aria-label={tt('review.ariaLabel')}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="vlm-filepeek-header">
           <GitCompareArrows size={13} strokeWidth={1.75} className="vlm-filepeek-icon" />
-          <span className="vlm-filepeek-path">Review changes</span>
-          <span className="vlm-filepeek-window">git diff HEAD</span>
+          <span className="vlm-filepeek-path">{tt('review.title')}</span>
+          <span className="vlm-filepeek-window">{tt('review.badge')}</span>
           <button
             type="button"
             className="vlm-filepeek-action"
             onClick={load}
-            title="Refresh"
-            aria-label="Refresh diff"
+            title={tt('common.refresh')}
+            aria-label={tt('review.refreshAria')}
             disabled={loading}
           >
             <RefreshCw size={12} strokeWidth={2} className={loading ? 'animate-spin' : undefined} />
@@ -88,19 +90,19 @@ export function ReviewChangesOverlay() {
             type="button"
             className="vlm-filepeek-action"
             onClick={close}
-            title="Close"
-            aria-label="Close review"
+            title={tt('common.close')}
+            aria-label={tt('review.closeAria')}
           >
             <X size={13} strokeWidth={2} />
           </button>
         </div>
         <div className="vlm-review-body">
           {loading && diff === null ? (
-            <div className="vlm-review-empty">Reading the working tree…</div>
+            <div className="vlm-review-empty">{tt('review.reading')}</div>
           ) : diff && diff.trim() ? (
             <GitDiffText text={diff} />
           ) : (
-            <div className="vlm-review-empty">Working tree is clean — nothing to review.</div>
+            <div className="vlm-review-empty">{tt('review.clean')}</div>
           )}
         </div>
       </div>

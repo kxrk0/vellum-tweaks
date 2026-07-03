@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { X, Globe } from 'lucide-react';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { HTML_PREVIEW_EVENT, type HtmlPreviewRequest } from '@/lib/html-preview';
+import { useT } from '@/i18n';
 
 /**
  * HtmlPreviewOverlay — renders agent-produced HTML/SVG in a fully sandboxed
@@ -12,6 +13,7 @@ import { HTML_PREVIEW_EVENT, type HtmlPreviewRequest } from '@/lib/html-preview'
  * Opens on the vlm:preview-html event; Esc or backdrop click closes.
  */
 export function HtmlPreviewOverlay() {
+  const tt = useT();
   const [req, setReq] = useState<HtmlPreviewRequest | null>(null);
   const open = req !== null;
   useRegisterOverlay('html-preview', open);
@@ -46,26 +48,26 @@ export function HtmlPreviewOverlay() {
       <div
         className="vlm-filepeek-panel vlm-htmlpreview-panel"
         role="dialog"
-        aria-label={`Preview of ${req.title}`}
+        aria-label={tt('htmlPreview.ariaLabel', { title: req.title })}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="vlm-filepeek-header">
           <Globe size={13} strokeWidth={1.75} className="vlm-filepeek-icon" />
           <span className="vlm-filepeek-path" title={req.title}>{req.title}</span>
-          <span className="vlm-filepeek-window">static preview · scripts off</span>
+          <span className="vlm-filepeek-window">{tt('htmlPreview.badge')}</span>
           <button
             type="button"
             className="vlm-filepeek-action"
             onClick={close}
-            title="Close"
-            aria-label="Close preview"
+            title={tt('common.close')}
+            aria-label={tt('peek.close')}
           >
             <X size={13} strokeWidth={2} />
           </button>
         </div>
         <iframe
           className="vlm-htmlpreview-frame"
-          title={`Rendered preview of ${req.title}`}
+          title={tt('htmlPreview.frameTitle', { title: req.title })}
           sandbox=""
           srcDoc={req.html}
         />

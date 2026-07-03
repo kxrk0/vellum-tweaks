@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { peekFile } from '@/lib/file-peek';
 import { exploreBucket } from '@/lib/explore-tools';
 import { describeToolEvent } from '../ToolCallCard';
+import { pluralKey, useT, type TranslationKey } from '@/i18n';
 
 /**
  * ExploreGroup — a consecutive run of explore-class tool calls rendered as
@@ -25,14 +26,17 @@ interface Props {
 
 const BUCKET_ORDER = ['read', 'search', 'list', 'lookup'] as const;
 
-function summaryCounts(tools: ToolCallView[]): string {
+function summaryCounts(
+  tools: ToolCallView[],
+  tt: (key: TranslationKey, vars?: Record<string, string | number>) => string
+): string {
   const counts: Record<string, number> = {};
   for (const t of tools) {
     const bucket = exploreBucket(t.name);
     counts[bucket] = (counts[bucket] ?? 0) + 1;
   }
   return BUCKET_ORDER.filter((b) => counts[b])
-    .map((b) => `${counts[b]} ${b}`)
+    .map((b) => `${counts[b]} ${tt(`explore.bucket.${b}` as TranslationKey)}`)
     .join(' · ');
 }
 
@@ -54,11 +58,16 @@ function argChips(tool: ToolCallView): string[] {
 
 /** Result-derived suffix: "12 matches", "34 files" — from the structured
  *  display payload when the tool attached one. */
-function resultMeta(tool: ToolCallView): string | null {
+function resultMeta(
+  tool: ToolCallView,
+  tt: (key: TranslationKey, vars?: Record<string, string | number>) => string
+): string | null {
   const d = tool.display;
   if (!d) return null;
-  if (d.kind === 'search-results') return `${d.total} match${d.total !== 1 ? 'es' : ''}`;
-  if (d.kind === 'file-tree') return `${d.entries.length}${d.truncated ? '+' : ''} entries`;
+  if (d.kind === 'search-results') return tt(pluralKey('explore.matches', d.total), { count: d.total });
+  if (d.kind === 'file-tree') {
+    return tt(d.truncated ? 'explore.entriesMore' : 'explore.entries', { count: d.entries.length });
+  }
   return null;
 }
 
@@ -73,6 +82,7 @@ function errorExcerpt(tool: ToolCallView): string | null {
 }
 
 function ExploreGroupInner({ toolCallIds }: Props) {
+  const tt = useT();
   const toolCalls = useChat((s) => s.toolCalls);
   const [expanded, setExpanded] = useState(false);
 
@@ -83,7 +93,7 @@ function ExploreGroupInner({ toolCallIds }: Props) {
 
   const running = tools.some((t) => t.status === 'pending' || t.status === 'running');
   const errorCount = tools.filter((t) => t.isError || t.status === 'error').length;
-  const title = running ? 'Exploring' : 'Explored';
+  const title = tt(running ? 'explore.exploring' : 'explore.explored');
 
   return (
     <div className="vlm-explore-group">
@@ -92,7 +102,7 @@ function ExploreGroupInner({ toolCallIds }: Props) {
         className="vlm-tool-event-header"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        aria-label={`${title} — ${tools.length} context steps`}
+        aria-label={tt('explore.ariaSteps', { title, count: tools.length })}
       >
         {running ? (
           <Loader2 className="vlm-tool-event-icon animate-spin" strokeWidth={1.7} />
@@ -102,11 +112,11 @@ function ExploreGroupInner({ toolCallIds }: Props) {
         <span className={cn('vlm-tool-event-label', running && 'vlm-thinking-shimmer')}>
           {title}
         </span>
-        <span className="vlm-explore-counts">{summaryCounts(tools)}</span>
+        <span className="vlm-explore-counts">{summaryCounts(tools, tt)}</span>
         {errorCount > 0 && (
           <span
             className="vlm-explore-error"
-            title={`${errorCount} call${errorCount === 1 ? '' : 's'} failed — expand to inspect.`}
+            title={tt(pluralKey('explore.failed', errorCount), { count: errorCount })}
           >
             <AlertCircle className="h-3 w-3" strokeWidth={2} />
             {errorCount}
@@ -122,7 +132,7 @@ function ExploreGroupInner({ toolCallIds }: Props) {
               const isRunning = tool.status === 'pending' || tool.status === 'running';
               const path = rowPath(tool);
               const chips = argChips(tool);
-              const meta = resultMeta(tool);
+              const meta = resultMeta(tool, tt);
               const error = errorExcerpt(tool);
               const clickable = !!path && !isRunning;
               return (
@@ -133,7 +143,7 @@ function ExploreGroupInner({ toolCallIds }: Props) {
                       ? {
                           role: 'button',
                           tabIndex: 0,
-                          title: `Preview ${path}`,
+                          title: tt('explore.preview', { path }),
                           onClick: () => peekFile(path),
                           onKeyDown: (e: ReactKeyboardEvent) => {
                             if (e.key === 'Enter') peekFile(path);

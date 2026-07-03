@@ -13,6 +13,11 @@
 import { create } from 'zustand';
 import { en, type TranslationKey } from './en';
 import { tr } from './tr';
+import { de } from './de';
+import { es } from './es';
+import { fr } from './fr';
+import { ru } from './ru';
+import { zh } from './zh';
 
 export type { TranslationKey };
 
@@ -27,6 +32,11 @@ export interface LocaleMeta {
 export const LOCALES: readonly LocaleMeta[] = [
   { id: 'en', nativeName: 'English', dict: en },
   { id: 'tr', nativeName: 'Türkçe', dict: tr },
+  { id: 'de', nativeName: 'Deutsch', dict: de },
+  { id: 'es', nativeName: 'Español', dict: es },
+  { id: 'fr', nativeName: 'Français', dict: fr },
+  { id: 'ru', nativeName: 'Русский', dict: ru },
+  { id: 'zh', nativeName: '简体中文', dict: zh },
 ];
 
 const STORAGE_KEY = 'vellum.locale';
@@ -84,4 +94,20 @@ export function t(key: TranslationKey, vars?: Record<string, string | number>): 
 export function useT(): (key: TranslationKey, vars?: Record<string, string | number>) => string {
   const locale = useLocaleStore((s) => s.locale);
   return (key, vars) => interpolate(resolve(locale, key), vars);
+}
+
+/** Bases that have both a `.one` and a `.many` variant in the dictionary. */
+export type PluralBase = {
+  [K in TranslationKey]: K extends `${infer B}.one`
+    ? `${B}.many` extends TranslationKey
+      ? B
+      : never
+    : never;
+}[TranslationKey];
+
+/** Pick the `.one` / `.many` key for a count — pass the result to t()/useT().
+ *  Kept as a key-picker (not a translator) so both the reactive and
+ *  non-reactive paths reuse it. */
+export function pluralKey(base: PluralBase, count: number): TranslationKey {
+  return `${base}.${count === 1 ? 'one' : 'many'}` as TranslationKey;
 }

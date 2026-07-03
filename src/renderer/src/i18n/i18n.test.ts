@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { LOCALES, t, useLocaleStore } from './index';
+import { LOCALES, pluralKey, t, useLocaleStore } from './index';
 import { en } from './en';
 
 describe('i18n', () => {
@@ -39,5 +39,28 @@ describe('i18n', () => {
   it('persists the chosen locale', () => {
     useLocaleStore.getState().setLocale('tr');
     expect(window.localStorage.getItem('vellum.locale')).toBe('tr');
+  });
+
+  it('ships the full locale set', () => {
+    expect(LOCALES.map((l) => l.id)).toEqual(['en', 'tr', 'de', 'es', 'fr', 'ru', 'zh']);
+  });
+
+  it('pluralKey picks .one for 1 and .many otherwise', () => {
+    expect(pluralKey('turn.tools', 1)).toBe('turn.tools.one');
+    expect(pluralKey('turn.tools', 0)).toBe('turn.tools.many');
+    expect(pluralKey('turn.tools', 7)).toBe('turn.tools.many');
+    expect(t(pluralKey('turn.tools', 7), { count: 7 })).toBe('7 tools');
+  });
+
+  it('every .one plural key has a .many sibling and vice versa', () => {
+    const keys = Object.keys(en);
+    for (const key of keys) {
+      if (key.endsWith('.one')) {
+        expect(keys, `${key} lacks .many`).toContain(key.replace(/\.one$/, '.many'));
+      }
+      if (key.endsWith('.many')) {
+        expect(keys, `${key} lacks .one`).toContain(key.replace(/\.many$/, '.one'));
+      }
+    }
   });
 });

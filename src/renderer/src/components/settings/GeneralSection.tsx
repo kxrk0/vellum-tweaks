@@ -4,7 +4,7 @@ import { SettingsRow } from './SettingsRow';
 import { useUpdater } from '@/stores/updater';
 import { toast } from '@/lib/toast';
 import { resetTour, FeatureTour } from '../onboarding/FeatureTour';
-import { LOCALES, useLocaleStore, useT } from '@/i18n';
+import { LOCALES, pluralKey, t, useLocaleStore, useT } from '@/i18n';
 import {
   autoExpandShell,
   setAutoExpandShell,
@@ -97,12 +97,12 @@ export function GeneralSection() {
   };
 
   const updateStatusLabel =
-    updaterState.status === 'checking' ? 'Checking…'
-    : updaterState.status === 'available' ? `v${updaterState.info.version} available`
-    : updaterState.status === 'downloading' ? `Downloading ${Math.round(updaterState.progress.percent)}%`
-    : updaterState.status === 'downloaded' ? 'Ready to install'
-    : updaterState.status === 'error' ? 'Check failed'
-    : 'Check now';
+    updaterState.status === 'checking' ? tt('settings.updateChecking')
+    : updaterState.status === 'available' ? tt('settings.updateAvailable', { version: updaterState.info.version })
+    : updaterState.status === 'downloading' ? tt('settings.updateDownloading', { percent: Math.round(updaterState.progress.percent) })
+    : updaterState.status === 'downloaded' ? tt('settings.updateReady')
+    : updaterState.status === 'error' ? tt('settings.updateFailed')
+    : tt('settings.updateCheckNow');
 
   const handleAutoUpdate = (v: boolean) => {
     setAutoUpdate(v);
@@ -133,9 +133,10 @@ export function GeneralSection() {
       const bundle = collectLocalStorageBundle();
       const filename = `vellum-settings-${new Date().toISOString().slice(0, 10)}.json`;
       downloadJson(filename, JSON.stringify(bundle, null, 2));
-      toast.success(`Exported ${Object.keys(bundle.localStorage).length} setting${Object.keys(bundle.localStorage).length === 1 ? '' : 's'}.`);
+      const count = Object.keys(bundle.localStorage).length;
+      toast.success(t(pluralKey('settings.exported', count), { count }));
     } catch (err) {
-      toast.error(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
+      toast.error(t('settings.exportFailed', { message: err instanceof Error ? err.message : String(err) }));
     }
   };
 
@@ -146,11 +147,11 @@ export function GeneralSection() {
       const text = await file.text();
       const parsed: SettingsBundle = JSON.parse(text);
       if (parsed.version !== SETTINGS_EXPORT_VERSION) {
-        toast.error(`Unsupported export version ${parsed.version}; expected ${SETTINGS_EXPORT_VERSION}.`);
+        toast.error(t('settings.importBadVersion', { found: parsed.version, expected: SETTINGS_EXPORT_VERSION }));
         return;
       }
       if (!parsed.localStorage || typeof parsed.localStorage !== 'object') {
-        toast.error('Bundle is missing the localStorage section.');
+        toast.error(t('settings.importMissingSection'));
         return;
       }
       let applied = 0;
@@ -160,16 +161,16 @@ export function GeneralSection() {
         localStorage.setItem(k, v);
         applied++;
       }
-      toast.success(`Imported ${applied} setting${applied === 1 ? '' : 's'}. Restart for everything to take effect.`);
+      toast.success(t(pluralKey('settings.imported', applied), { count: applied }));
     } catch (err) {
-      toast.error(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
+      toast.error(t('settings.importFailed', { message: err instanceof Error ? err.message : String(err) }));
     }
   };
 
   return (
     <SettingsSection
-      title="General"
-      description="Application-wide defaults. Changes take effect immediately unless noted."
+      title={tt('settings.general')}
+      description={tt('settings.generalDesc')}
       onRestoreDefaults={restoreDefaults}
     >
       <div className="vlm-settings-card">
@@ -183,40 +184,36 @@ export function GeneralSection() {
         />
         <SettingsRow
           variant="toggle"
-          label="Auto-update"
-          description="Automatically download updates in the background and install them on the next quit. When off, you check and download manually below."
+          label={tt('settings.autoUpdate')}
+          description={tt('settings.autoUpdateDesc')}
           checked={autoUpdate}
           onChange={handleAutoUpdate}
         />
         <SettingsRow
           variant="toggle"
-          label="Hardware Acceleration"
-          description={
-            hwAccelDirty
-              ? 'Restart the app to apply this change. Disable if you see graphical artifacts or stutter on this GPU / driver.'
-              : 'Use GPU acceleration for rendering. Default on. Disable if you see graphical artifacts or stutter; requires app restart.'
-          }
+          label={tt('settings.hwAccel')}
+          description={hwAccelDirty ? tt('settings.hwAccelDescDirty') : tt('settings.hwAccelDesc')}
           checked={hwAccel}
           onChange={handleHwAccel}
         />
         <SettingsRow
           variant="toggle"
-          label="Auto-expand terminal output"
-          description="Open the output body of shell commands (execute_command) as soon as the card appears, instead of behind a click. Applies to new tool cards."
+          label={tt('settings.autoExpandShell')}
+          description={tt('settings.autoExpandShellDesc')}
           checked={expandShell}
           onChange={handleExpandShell}
         />
         <SettingsRow
           variant="toggle"
-          label="Auto-expand file diffs"
-          description="Open the inline before/after diff on file edits as soon as the card appears. Applies to new tool cards."
+          label={tt('settings.autoExpandDiffs')}
+          description={tt('settings.autoExpandDiffsDesc')}
           checked={expandDiffs}
           onChange={handleExpandDiffs}
         />
         <SettingsRow
           variant="custom"
-          label="Software Update"
-          description="Check for and install the latest Vellum release."
+          label={tt('settings.softwareUpdate')}
+          description={tt('settings.softwareUpdateDesc')}
           control={
             <button
               type="button"
@@ -233,22 +230,22 @@ export function GeneralSection() {
         />
         <SettingsRow
           variant="custom"
-          label="Feature tour"
-          description="Replay the post-onboarding walkthrough that points at the chat input, sidebar tabs, and command palette."
+          label={tt('settings.featureTour')}
+          description={tt('settings.featureTourDesc')}
           control={
             <button
               type="button"
               onClick={() => { resetTour(); setTourOpen(true); }}
               className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary"
             >
-              Replay tour
+              {tt('settings.replayTour')}
             </button>
           }
         />
         <SettingsRow
           variant="custom"
-          label="Settings backup"
-          description="Export every Vellum preference, pinned chat, star, and draft into a JSON file you can re-import on another machine. API keys (DPAPI-encrypted in main process) stay on the machine they were entered on."
+          label={tt('settings.backup')}
+          description={tt('settings.backupDesc')}
           control={
             <div className="flex items-center gap-2">
               <button
@@ -256,14 +253,14 @@ export function GeneralSection() {
                 onClick={handleExport}
                 className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary"
               >
-                Export…
+                {tt('settings.export')}
               </button>
               <button
                 type="button"
                 onClick={handleImport}
                 className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary"
               >
-                Import…
+                {tt('settings.import')}
               </button>
               <input
                 ref={fileInputRef}

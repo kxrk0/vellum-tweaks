@@ -44,6 +44,7 @@ import { peekFile } from '@/lib/file-peek';
 import { openReviewChanges } from './overlays/ReviewChangesOverlay';
 import { computePlanView } from '@/lib/plan-turn';
 import { parsePlan, type ParsedPlan } from '@/lib/parse-plan';
+import { t, useT, pluralKey } from '@/i18n';
 
 /**
  * Stable remark plugins array — hoisted to module scope so it never
@@ -200,6 +201,7 @@ const THINKING_MARKDOWN = {
 /* === User bubble — right-aligned, hover reveals edit + fork actions = */
 
 function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: number }) {
+  const tt = useT();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(turn.text);
   const [copied, setCopied] = useState(false);
@@ -268,13 +270,13 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
     try {
       const newChatId = await window.api.chat.fork(turnIndex);
       if (!newChatId) {
-        toast.error('Fork failed — no session returned.');
+        toast.error(t('msg.forkNoSession'));
         return;
       }
       await openSession(newChatId, loadTurns, setActiveChatId);
-      toast.success('Forked. Now in new session.');
+      toast.success(t('msg.forked'));
     } catch {
-      toast.error('Fork failed.');
+      toast.error(t('msg.forkFailed'));
     } finally {
       setForking(false);
       setForkConfirm(false);
@@ -312,11 +314,14 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
       const result = await window.api.snapshots?.restore(exactSnapshot.id);
       toast.success(
         result
-          ? `Restored ${result.restored} file${result.restored !== 1 ? 's' : ''} (${result.deleted} deleted)`
-          : 'Workspace restored.'
+          ? t(pluralKey('msg.restored', result.restored), {
+              count: result.restored,
+              deleted: result.deleted,
+            })
+          : t('msg.workspaceRestored')
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Restore failed.');
+      toast.error(err instanceof Error ? err.message : t('msg.restoreFailed'));
     } finally {
       setRestoring(false);
       setSnapshotConfirm(false);
@@ -331,8 +336,8 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
           <button
             type="button"
             className="vlm-user-action-btn"
-            title={copied ? 'Copied' : 'Copy message'}
-            aria-label="Copy message"
+            title={copied ? tt('common.copied') : tt('msg.copy')}
+            aria-label={tt('msg.copy')}
             onClick={() => {
               void navigator.clipboard.writeText(turn.text).then(() => {
                 setCopied(true);
@@ -345,8 +350,8 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
           <button
             type="button"
             className="vlm-user-action-btn"
-            title="Edit message"
-            aria-label="Edit message"
+            title={tt('msg.edit')}
+            aria-label={tt('msg.edit')}
             onClick={() => { setDraft(turn.text); setEditing(true); }}
           >
             <Pencil className="h-3 w-3" />
@@ -354,8 +359,8 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
           <button
             type="button"
             className="vlm-user-action-btn"
-            title="Fork conversation from here"
-            aria-label="Fork conversation from here"
+            title={tt('msg.fork')}
+            aria-label={tt('msg.fork')}
             onClick={() => setForkConfirm(true)}
           >
             <GitFork className="h-3 w-3" />
@@ -364,8 +369,8 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
             <button
               type="button"
               className="vlm-snapshot-marker-btn vlm-user-action-btn"
-              title="Restore workspace to this point"
-              aria-label="Restore workspace snapshot"
+              title={tt('msg.snapshotTitle')}
+              aria-label={tt('msg.snapshotAria')}
               onClick={() => setSnapshotConfirm(true)}
             >
               <History className="h-3 w-3" />
@@ -374,8 +379,8 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
           <button
             type="button"
             className="vlm-rewind-btn vlm-user-action-btn"
-            title="Rewind to this point"
-            aria-label="Rewind to this point"
+            title={tt('msg.rewindTitle')}
+            aria-label={tt('msg.rewindTitle')}
             onClick={() => setRewindConfirm(true)}
           >
             <RotateCcw className="h-3 w-3" />
@@ -384,9 +389,9 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
 
         {/* Inline rewind confirm overlay */}
         {rewindConfirm && (
-          <div className="vlm-rewind-confirm" role="alertdialog" aria-label="Confirm rewind">
+          <div className="vlm-rewind-confirm" role="alertdialog" aria-label={tt('msg.rewindConfirmAria')}>
             <p className="vlm-rewind-confirm-text">
-              Rewind to this point? Files will revert.
+              {tt('msg.rewindConfirm')}
             </p>
             <div className="vlm-rewind-confirm-actions">
               <button
@@ -395,7 +400,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
                 onClick={() => setRewindConfirm(false)}
                 disabled={rewinding}
               >
-                Cancel
+                {tt('common.cancel')}
               </button>
               <button
                 type="button"
@@ -403,7 +408,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
                 onClick={() => { void handleRewindConfirm(); }}
                 disabled={rewinding}
               >
-                {rewinding ? 'Rewinding…' : 'Rewind'}
+                {rewinding ? tt('msg.rewinding') : tt('msg.rewind')}
               </button>
             </div>
           </div>
@@ -411,9 +416,9 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
 
         {/* Inline fork confirm overlay */}
         {forkConfirm && (
-          <div className="vlm-fork-confirm" role="alertdialog" aria-label="Confirm fork">
+          <div className="vlm-fork-confirm" role="alertdialog" aria-label={tt('msg.forkConfirmAria')}>
             <p className="vlm-fork-confirm-text">
-              Fork conversation from this message?
+              {tt('msg.forkConfirm')}
             </p>
             <div className="vlm-fork-confirm-actions">
               <button
@@ -422,7 +427,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
                 onClick={() => setForkConfirm(false)}
                 disabled={forking}
               >
-                Cancel
+                {tt('common.cancel')}
               </button>
               <button
                 type="button"
@@ -430,7 +435,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
                 onClick={() => { void handleForkConfirm(); }}
                 disabled={forking}
               >
-                {forking ? 'Forking…' : 'Fork'}
+                {forking ? tt('msg.forking') : tt('msg.forkAction')}
               </button>
             </div>
           </div>
@@ -438,9 +443,9 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
 
         {/* Inline snapshot restore confirm overlay */}
         {snapshotConfirm && exactSnapshot && (
-          <div className="vlm-snapshot-confirm" role="alertdialog" aria-label="Confirm snapshot restore">
+          <div className="vlm-snapshot-confirm" role="alertdialog" aria-label={tt('msg.snapshotConfirmAria')}>
             <p className="vlm-snapshot-confirm-text">
-              Restore workspace to this point? ({exactSnapshot.fileCount} file{exactSnapshot.fileCount !== 1 ? 's' : ''})
+              {tt(pluralKey('msg.snapshotConfirm', exactSnapshot.fileCount), { count: exactSnapshot.fileCount })}
             </p>
             <div className="vlm-snapshot-confirm-actions">
               <button
@@ -449,7 +454,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
                 onClick={() => setSnapshotConfirm(false)}
                 disabled={restoring}
               >
-                Cancel
+                {tt('common.cancel')}
               </button>
               <button
                 type="button"
@@ -457,7 +462,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
                 onClick={() => { void handleSnapshotRestore(); }}
                 disabled={restoring}
               >
-                {restoring ? 'Restoring…' : 'Restore'}
+                {restoring ? tt('msg.restoring') : tt('msg.restore')}
               </button>
             </div>
           </div>
@@ -475,14 +480,14 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
             />
             <div className="vlm-user-edit-footer">
               <button type="button" className="vlm-user-edit-cancel" onClick={cancelEdit}>
-                Cancel
+                {tt('common.cancel')}
               </button>
               <button
                 type="button"
                 className="vlm-user-edit-submit"
                 onClick={() => { void submitEdit(); }}
               >
-                Send
+                {tt('common.send')}
               </button>
             </div>
           </div>
@@ -544,6 +549,7 @@ const WRITE_TOOLS = new Set([
 ]);
 
 function TurnFooter({ turn }: { turn: AssistantTurn }) {
+  const tt = useT();
   const toolCalls = useChat((s) => s.toolCalls);
   if (turn.streaming || !turn.startedAt || !turn.endedAt) return null;
   const toolCount = turn.toolCallIds.length;
@@ -570,11 +576,11 @@ function TurnFooter({ turn }: { turn: AssistantTurn }) {
 
   return (
     <div className="vlm-turn-footer-wrap">
-      <div className="vlm-turn-footer" aria-label={`Turn took ${duration}`}>
-        Worked {duration}
-        {toolCount > 0 && ` · ${toolCount} tool${toolCount !== 1 ? 's' : ''}`}
+      <div className="vlm-turn-footer" aria-label={tt('turn.ariaTook', { duration })}>
+        {tt('turn.worked', { duration })}
+        {toolCount > 0 && ` · ${tt(pluralKey('turn.tools', toolCount), { count: toolCount })}`}
         {changedFiles.length > 0 &&
-          ` · ${changedFiles.length} file${changedFiles.length !== 1 ? 's' : ''}`}
+          ` · ${tt(pluralKey('turn.files', changedFiles.length), { count: changedFiles.length })}`}
       </div>
       {changedFiles.length > 0 && (
         <div className="vlm-turn-files">
@@ -583,7 +589,7 @@ function TurnFooter({ turn }: { turn: AssistantTurn }) {
               key={path}
               type="button"
               className="vlm-turn-file-chip"
-              title={`Preview ${path}`}
+              title={tt('turn.previewFile', { path })}
               onClick={() => peekFile(path)}
             >
               {path.split('/').pop() ?? path}
@@ -592,10 +598,10 @@ function TurnFooter({ turn }: { turn: AssistantTurn }) {
           <button
             type="button"
             className="vlm-turn-file-chip vlm-turn-file-chip--review"
-            title="Full git diff of the working tree"
+            title={tt('turn.reviewChipTitle')}
             onClick={openReviewChanges}
           >
-            Review changes
+            {tt('turn.reviewChip')}
           </button>
         </div>
       )}
@@ -617,6 +623,7 @@ function AssistantMessageInner({
    *  re-render. Now the bubble only depends on its own props. */
   lastUserText: string | null;
 }) {
+  const tt = useT();
   // Whether thinking is still actively streaming — we use this to drive
   // the live shimmer + auto-expand. It's "in progress" if thinking has
   // started but no closing event has fired yet.
@@ -697,8 +704,8 @@ function AssistantMessageInner({
           'hover:bg-[var(--bg-elevated)] active:scale-95'
         )}
         style={{ color: starred ? 'var(--text-primary)' : 'var(--text-muted)' }}
-        aria-label={starred ? 'Unstar message' : 'Star message'}
-        title={starred ? 'Unstar' : 'Star this response'}
+        aria-label={starred ? tt('msg.unstarAria') : tt('msg.starAria')}
+        title={starred ? tt('msg.unstar') : tt('msg.star')}
       >
         <Star
           key={bounceKey}
@@ -777,6 +784,7 @@ export const AssistantMessage = memo(
    ============================================================ */
 
 function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean }) {
+  const tt = useT();
   const [editedRaw, setEditedRaw] = useState(text);
   const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set());
   const [editMode, setEditMode]   = useState(false);
@@ -928,7 +936,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
     return (
       <div className="flex items-center gap-2 rounded-md border border-[var(--border-faint)] bg-[var(--bg-surface)] px-3 py-1.5 mt-2">
         <Check className="h-3 w-3 text-[var(--success)]" />
-        <span className="vlm-mono-caps text-[9.5px]">Plan submitted</span>
+        <span className="vlm-mono-caps text-[9.5px]">{tt('plan.submitted')}</span>
       </div>
     );
   }
@@ -937,7 +945,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
     return (
       <div className="flex items-center gap-2 rounded-md border border-[var(--border-faint)] bg-[var(--bg-surface)] px-3 py-1.5 mt-2">
         <RefreshCw className="h-3 w-3 text-[var(--text-muted)] animate-spin" />
-        <span className="vlm-mono-caps text-[9.5px]">Regenerating with feedback&hellip;</span>
+        <span className="vlm-mono-caps text-[9.5px]">{tt('plan.regenerating')}</span>
       </div>
     );
   }
@@ -949,14 +957,14 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
       {/* ── Header ── */}
       <header className="vlm-plan-card-header">
         {streaming && <span className="vlm-plan-writing-dot" aria-hidden="true" />}
-        <span className="vlm-mono-caps text-[9px]">{streaming ? 'Writing plan' : 'Plan ready'}</span>
+        <span className="vlm-mono-caps text-[9px]">{tt(streaming ? 'plan.writing' : 'plan.ready')}</span>
         {steps.length > 0 && (
           <span className="vlm-plan-card-meta-chip">
-            {steps.length} step{steps.length !== 1 ? 's' : ''}
+            {tt(pluralKey('plan.steps', steps.length), { count: steps.length })}
             {files.length > 0 && (
               <>
                 <span className="vlm-plan-card-sep" />
-                {files.length} file{files.length !== 1 ? 's' : ''}
+                {tt(pluralKey('plan.files', files.length), { count: files.length })}
               </>
             )}
           </span>
@@ -984,10 +992,10 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
                 aria-expanded={open}
               >
                 <span className="vlm-plan-step-sigil">{step.number}</span>
-                <span className="vlm-plan-step-title">{step.title || `Step ${step.number}`}</span>
+                <span className="vlm-plan-step-title">{step.title || tt('plan.step', { n: step.number })}</span>
                 {step.actionCount > 0 && (
                   <span className="vlm-plan-action-chip">
-                    {step.actionCount} action{step.actionCount !== 1 ? 's' : ''}
+                    {tt(pluralKey('plan.actions', step.actionCount), { count: step.actionCount })}
                   </span>
                 )}
                 <ChevronDown
@@ -1019,7 +1027,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
         <div className="vlm-plan-files-panel">
           <div className="vlm-plan-files-header">
             <FileText size={10} className="text-[var(--text-muted)]" />
-            <span className="vlm-mono-caps text-[9px]">Files affected</span>
+            <span className="vlm-mono-caps text-[9px]">{tt('plan.filesAffected')}</span>
           </div>
           <ul className="vlm-plan-files-list">
             {files.map((f) => (
@@ -1028,7 +1036,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
                   type="button"
                   className="vlm-plan-file-row"
                   onClick={() => handleOpenFile(f.path)}
-                  title={`Open ${f.path}`}
+                  title={tt('plan.openFile', { path: f.path })}
                 >
                   <span className={cn('vlm-plan-file-status', `is-${f.status}`)} />
                   <span className="vlm-plan-file-path">{f.path}</span>
@@ -1056,14 +1064,14 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
               className="vlm-plan-edit-cancel"
               onClick={() => { setEditedRaw(editedRaw); setEditMode(false); }}
             >
-              Cancel
+              {tt('common.cancel')}
             </button>
             <button
               type="button"
               className="vlm-plan-edit-save"
               onClick={handleSaveEdit}
             >
-              Save
+              {tt('common.save')}
             </button>
           </div>
         </div>
@@ -1077,7 +1085,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
             value={regenFeedback}
             onChange={(e) => setRegenFeedback(e.target.value)}
             className="vlm-plan-regen-textarea"
-            placeholder="What should change about this plan? e.g. 'add a step for migration scripts' or 'skip the legacy auth path'."
+            placeholder={tt('plan.regenPlaceholder')}
             spellCheck={false}
             rows={3}
             onKeyDown={(e) => {
@@ -1097,7 +1105,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
               className="vlm-plan-edit-cancel"
               onClick={() => setRegenMode(false)}
             >
-              Cancel
+              {tt('common.cancel')}
             </button>
             <button
               type="button"
@@ -1105,7 +1113,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
               onClick={handleRegenSubmit}
               disabled={!regenFeedback.trim()}
             >
-              Regenerate plan
+              {tt('plan.regeneratePlan')}
             </button>
           </div>
         </div>
@@ -1118,7 +1126,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
       {streaming ? (
         <div className="vlm-plan-drafting">
           <span className="vlm-plan-writing-dot" aria-hidden="true" />
-          Drafting the plan&hellip;
+          {tt('plan.drafting')}
         </div>
       ) : (
         <footer className="vlm-plan-card-footer">
@@ -1126,10 +1134,10 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
             type="button"
             className="vlm-plan-btn vlm-plan-btn--reject"
             onClick={handleReject}
-            title="Reject — keep plan in chat as a record"
+            title={tt('plan.rejectTitle')}
           >
             <XIcon size={11} />
-            Reject
+            {tt('plan.reject')}
             <span className="vlm-plan-btn-key" aria-hidden="true">r</span>
           </button>
           <button
@@ -1139,7 +1147,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
             aria-pressed={editMode}
           >
             <Edit2 size={11} />
-            Edit
+            {tt('plan.edit')}
             <span className="vlm-plan-btn-key" aria-hidden="true">e</span>
           </button>
           <button
@@ -1147,10 +1155,10 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
             className="vlm-plan-btn"
             onClick={() => setRegenMode((v) => !v)}
             aria-pressed={regenMode}
-            title="Regenerate plan with feedback"
+            title={tt('plan.regenerateTitle')}
           >
             <RefreshCw size={11} />
-            Regenerate
+            {tt('plan.regenerate')}
             <span className="vlm-plan-btn-key" aria-hidden="true">g</span>
           </button>
           <button
@@ -1160,7 +1168,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
             autoFocus
           >
             <Play size={11} />
-            Approve &amp; run
+            {tt('plan.approveRun')}
             <span className="vlm-plan-btn-key" aria-hidden="true">a</span>
           </button>
         </footer>
@@ -1174,6 +1182,7 @@ function PlanReviewCard({ text, streaming }: { text: string; streaming: boolean 
 const PlanEditor = PlanReviewCard;
 
 function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const tt = useT();
   // Long stack traces collapse behind a "Show details" toggle so the
   // common case (one-liner like "401 Unauthorized") stays compact.
   const isLong = message.length > 220 || message.includes('\n');
@@ -1213,7 +1222,7 @@ function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => voi
         <div className="flex items-center gap-2 mb-1.5">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--danger)]" />
           <span className="vlm-mono-caps text-[9.5px] text-[var(--danger)]">
-            Request failed
+            {tt('msg.requestFailed')}
           </span>
           {provider && (
             <span className="ml-auto rounded bg-bg-elevated border border-border-faint px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary">
@@ -1234,7 +1243,7 @@ function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => voi
             onClick={() => setOpen((o) => !o)}
             className="mt-1 text-[11px] text-text-tertiary underline decoration-text-muted underline-offset-2 hover:text-text-primary"
           >
-            {open ? 'Hide details' : 'Show details'}
+            {open ? tt('msg.hideDetails') : tt('msg.showDetails')}
           </button>
         )}
 
@@ -1245,19 +1254,19 @@ function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => voi
               type="button"
               onClick={onRetry}
               className="vlm-chat-error-btn-retry"
-              title="Retry last message"
+              title={tt('msg.retryTitle')}
             >
               <RotateCcw className="h-2.5 w-2.5" />
-              Retry
+              {tt('common.retry')}
             </button>
             {isCheaperAvailable && (
               <button
                 type="button"
                 onClick={handleCheaper}
                 className="vlm-chat-error-btn-cheaper"
-                title={`Retry with ${cheaperModel}`}
+                title={tt('msg.retryWith', { model: cheaperModel })}
               >
-                Try cheaper model
+                {tt('msg.tryCheaper')}
               </button>
             )}
           </div>
@@ -1268,11 +1277,12 @@ function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => voi
 }
 
 function AbortedBlock() {
+  const tt = useT();
   return (
     <div className="flex items-center gap-2 rounded-md border border-border-faint bg-bg-surface/40 px-3 py-1.5">
       <CircleSlash className="h-3 w-3 text-text-tertiary" />
       <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-tertiary">
-        Stopped by user
+        {tt('msg.stopped')}
       </span>
     </div>
   );
@@ -1289,6 +1299,7 @@ function ThinkingBlock({
   startedAt?: number;
   endedAt?: number;
 }) {
+  const tt = useT();
   // Auto-open while streaming; manual click sticks.
   const [openOverride, setOpenOverride] = useState<boolean | null>(null);
   // Global Cmd+E / Ctrl+E toggle dispatches vlm:toggle-thinking with an
@@ -1328,7 +1339,7 @@ function ThinkingBlock({
       <button
         type="button"
         onClick={() => setOpenOverride(!open)}
-        aria-label={open ? 'Collapse thinking section' : 'Expand thinking section'}
+        aria-label={open ? tt('msg.collapseThinking') : tt('msg.expandThinking')}
         aria-expanded={open}
         className="vlm-tool-event-header"
       >
@@ -1341,7 +1352,7 @@ function ThinkingBlock({
         >
           {streaming
             ? <ThinkingTicker startedAt={startedAt ?? Date.now()} />
-            : (staticDurationLabel ? `Thought for ${staticDurationLabel}` : 'Thought')}
+            : (staticDurationLabel ? tt('msg.thoughtFor', { duration: staticDurationLabel }) : tt('msg.thought'))}
         </span>
         <ChevronRight className={cn('vlm-tool-event-chev', open && 'is-open')} />
       </button>
@@ -1513,13 +1524,14 @@ function formatDuration(ms: number): string {
  * re-render four times per second purely to update a label.
  */
 function ThinkingTicker({ startedAt }: { startedAt: number }) {
+  const tt = useT();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(id);
   }, []);
   const label = formatDuration(now - startedAt);
-  return <>{label ? `Thinking ${label}…` : 'Thinking…'}</>;
+  return <>{label ? tt('msg.thinkingFor', { duration: label }) : tt('msg.thinking')}</>;
 }
 
 /**
@@ -1677,6 +1689,7 @@ const StableMarkdown = memo(function StableMarkdown({ src }: { src: string }) {
 });
 
 function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
+  const tt = useT();
   const [copied, setCopied] = useState(false);
   const revealed = useSmoothReveal(text, streaming);
   // Transform (unescape + strip raw tool-xml) on every revealed slice, streaming
@@ -1780,12 +1793,12 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
             style={FOLD_ROW_STYLE}
             role="button"
             tabIndex={0}
-            aria-label={`Show ${middleLineCount} hidden lines`}
+            aria-label={tt('msg.showLinesAria', { count: middleLineCount })}
             onClick={() => setExpanded(true)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(true); } }}
           >
             <span className="vlm-assistant-collapse-fold__count" style={FOLD_COUNT_STYLE}>
-              &hellip;&nbsp;{middleLineCount} line{middleLineCount !== 1 ? 's' : ''} hidden
+              &hellip;&nbsp;{tt(pluralKey('msg.linesHidden', middleLineCount), { count: middleLineCount })}
             </span>
             <button
               type="button"
@@ -1794,7 +1807,7 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
               onClick={(e) => { e.stopPropagation(); setExpanded(true); }}
               tabIndex={-1}
             >
-              Show full response
+              {tt('msg.showFull')}
             </button>
           </div>
           {renderMarkdown(tailText)}
@@ -1822,7 +1835,7 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
               style={COLLAPSE_TRIGGER_STYLE}
               onClick={() => setExpanded(false)}
             >
-              Collapse
+              {tt('common.collapse')}
             </button>
           )}
         </>
@@ -1831,7 +1844,7 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
         type="button"
         onClick={handleCopy}
         className="absolute right-1 top-1 rounded p-1 text-text-muted opacity-0 transition-opacity hover:text-text-primary group-hover:opacity-100"
-        aria-label={copied ? 'Copied' : 'Copy message'}
+        aria-label={copied ? tt('common.copied') : tt('msg.copy')}
       >
         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
       </button>

@@ -7,6 +7,7 @@ import { getHighlighter, resolveLang, type SupportedLang } from '@/lib/shiki-hig
 import { FILE_PEEK_EVENT, toWorkspaceRelative, type FilePeekRequest } from '@/lib/file-peek';
 import { isPreviewablePath, previewHtml } from '@/lib/html-preview';
 import { toast } from '@/lib/toast';
+import { t, useT } from '@/i18n';
 
 /**
  * FilePeekOverlay — read-only file preview reachable from any file:line in
@@ -39,6 +40,7 @@ interface TokenLine {
 }
 
 export function FilePeekOverlay() {
+  const tt = useT();
   const [peek, setPeek] = useState<LoadedPeek | null>(null);
   const [tokens, setTokens] = useState<TokenLine[] | null>(null);
   const [copied, setCopied] = useState(false);
@@ -59,7 +61,7 @@ export function FilePeekOverlay() {
       const { path, line } = (e as CustomEvent<FilePeekRequest>).detail;
       const rel = toWorkspaceRelative(path, workspaceRoot);
       if (!rel) {
-        toast.error(`File is outside the workspace: ${path}`);
+        toast.error(t('peek.outsideWorkspace', { path }));
         return;
       }
       void window.api.editor
@@ -88,7 +90,7 @@ export function FilePeekOverlay() {
           });
         })
         .catch(() => {
-          toast.error(`Couldn't open ${rel}`);
+          toast.error(t('peek.openFailed', { path: rel }));
         });
     }
     window.addEventListener(FILE_PEEK_EVENT, onPeek);
@@ -170,7 +172,7 @@ export function FilePeekOverlay() {
       <div
         className="vlm-filepeek-panel"
         role="dialog"
-        aria-label={`Preview of ${peek.path}`}
+        aria-label={tt('peek.ariaLabel', { path: peek.path })}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="vlm-filepeek-header">
@@ -181,7 +183,11 @@ export function FilePeekOverlay() {
           </span>
           {windowed && (
             <span className="vlm-filepeek-window">
-              lines {peek.startLine}–{peek.startLine + peek.lines.length - 1} of {peek.totalLines}
+              {tt('peek.window', {
+                start: peek.startLine,
+                end: peek.startLine + peek.lines.length - 1,
+                total: peek.totalLines,
+              })}
             </span>
           )}
           {peek.raw !== undefined && (
@@ -189,8 +195,8 @@ export function FilePeekOverlay() {
               type="button"
               className="vlm-filepeek-action"
               onClick={() => previewHtml(peek.raw!, peek.path)}
-              title="Rendered preview (scripts off)"
-              aria-label="Open rendered preview"
+              title={tt('peek.renderedPreview')}
+              aria-label={tt('peek.openRendered')}
             >
               <Globe size={12} strokeWidth={2} />
             </button>
@@ -199,8 +205,8 @@ export function FilePeekOverlay() {
             type="button"
             className="vlm-filepeek-action"
             onClick={handleMention}
-            title="Mention in chat"
-            aria-label="Mention this file in chat"
+            title={tt('peek.mention')}
+            aria-label={tt('peek.mentionAria')}
           >
             <AtSign size={12} strokeWidth={2} />
           </button>
@@ -208,8 +214,8 @@ export function FilePeekOverlay() {
             type="button"
             className="vlm-filepeek-action"
             onClick={handleCopyPath}
-            title={copied ? 'Copied' : 'Copy path'}
-            aria-label="Copy file path"
+            title={copied ? tt('common.copied') : tt('peek.copyPath')}
+            aria-label={tt('peek.copyPathAria')}
           >
             {copied ? <Check size={12} strokeWidth={2} className="vlm-check-in" /> : <Copy size={12} strokeWidth={2} />}
           </button>
@@ -217,8 +223,8 @@ export function FilePeekOverlay() {
             type="button"
             className="vlm-filepeek-action"
             onClick={close}
-            title="Close"
-            aria-label="Close preview"
+            title={tt('common.close')}
+            aria-label={tt('peek.close')}
           >
             <X size={13} strokeWidth={2} />
           </button>

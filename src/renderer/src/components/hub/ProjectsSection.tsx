@@ -18,6 +18,7 @@ import { ChatRowList } from './ChatRowList';
 import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
 import { RenameInput } from '@/components/chat/ChatSessionStrip';
 import type { Project } from '@shared/types';
+import { useT } from '@/i18n';
 
 export async function openSession(
   chatId: string,
@@ -159,16 +160,17 @@ function ProjectRow({ project, isActive, onSelect }: {
   const localPin = usePinnedProjects((s) => s.pinned.has(project.id));
   const togglePin = usePinnedProjects((s) => s.toggle);
   const isPinned = project.pinned || localPin;
+  const tt = useT();
   const menuItems: Array<ChatRowMenuItem | 'separator'> = [
     isPinned
-      ? { icon: PinOff, label: 'Unpin project', onClick: () => togglePin(project.id) }
-      : { icon: Pin, label: 'Pin project', onClick: () => togglePin(project.id) },
-    { icon: Pencil, label: 'Rename project', onClick: () => setRenaming(true) },
+      ? { icon: PinOff, label: tt('hub.unpinProject'), onClick: () => togglePin(project.id) }
+      : { icon: Pin, label: tt('hub.pinProject'), onClick: () => togglePin(project.id) },
+    { icon: Pencil, label: tt('hub.renameProject'), onClick: () => setRenaming(true) },
     ...(wsRoot
-      ? [{ icon: Copy, label: 'Copy folder path', onClick: () => void navigator.clipboard.writeText(wsRoot) }]
+      ? [{ icon: Copy, label: tt('hub.copyFolderPath'), onClick: () => void navigator.clipboard.writeText(wsRoot) }]
       : []),
     'separator',
-    { icon: Trash2, label: 'Delete project', onClick: () => void deleteProject(project.id), danger: true }
+    { icon: Trash2, label: tt('hub.deleteProject'), onClick: () => void deleteProject(project.id), danger: true }
   ];
 
   return (
@@ -187,7 +189,7 @@ function ProjectRow({ project, isActive, onSelect }: {
           type="button"
           className="vlm-hub-project-expand-btn"
           onClick={handleToggleExpand}
-          aria-label={expanded ? 'Collapse' : 'Expand'}
+          aria-label={expanded ? tt('common.collapse') : tt('common.expand')}
           tabIndex={-1}
         >
           {expanded
@@ -211,7 +213,7 @@ function ProjectRow({ project, isActive, onSelect }: {
           <span className="vlm-hub-project-name">{project.name}</span>
         )}
         {!renaming && isPinned && (
-          <span className="vlm-hub-project-pin-dot" aria-label="Pinned" />
+          <span className="vlm-hub-project-pin-dot" aria-label={tt('hub.pinned')} />
         )}
       </div>
 
@@ -229,7 +231,7 @@ function ProjectRow({ project, isActive, onSelect }: {
           sessions={visible}
           activeChatId={activeChatId}
           onSelect={handleSelectChat}
-          emptyLabel="No chats yet"
+          emptyLabel={tt('hub.noChatsYet')}
           footer={
             hasMore ? (
               <li>
@@ -238,7 +240,7 @@ function ProjectRow({ project, isActive, onSelect }: {
                   className="vlm-hub-show-more"
                   onClick={(e) => { e.stopPropagation(); setShowAll(true); }}
                 >
-                  Show {sessions.length - RECENT_LIMIT} more
+                  {tt('hub.showMore', { count: sessions.length - RECENT_LIMIT })}
                 </button>
               </li>
             ) : undefined
@@ -250,6 +252,7 @@ function ProjectRow({ project, isActive, onSelect }: {
 }
 
 export function ProjectsSection({ onNewProject }: Props) {
+  const tt = useT();
   const projects = useProjects((s) => s.projects);
   const activeProjectId = useProjects((s) => s.activeProjectId);
   const setActiveProjectId = useProjects((s) => s.setActiveProjectId);
@@ -284,14 +287,14 @@ export function ProjectsSection({ onNewProject }: Props) {
             className={`vlm-hub-section-caret h-3 w-3 ${collapsed ? '-rotate-90' : ''}`}
             strokeWidth={2}
           />
-          <span className="vlm-hub-section-label">Projects</span>
+          <span className="vlm-hub-section-label">{tt('hub.projects')}</span>
           {ordered.length > 0 && <span className="vlm-hub-section-count">{ordered.length}</span>}
         </button>
         <button
           type="button"
           className="vlm-hub-section-action"
-          title="New project"
-          aria-label="New project"
+          title={tt('hub.newProject')}
+          aria-label={tt('hub.newProject')}
           onClick={onNewProject}
         >
           <Plus className="h-3 w-3" />
@@ -304,9 +307,9 @@ export function ProjectsSection({ onNewProject }: Props) {
           </div>
         ) : ordered.length === 0 ? (
           <p className="vlm-hub-empty-hint">
-            No projects yet.{' '}
+            {tt('hub.noProjectsYet')}{' '}
             <button type="button" className="vlm-hub-inline-btn" onClick={onNewProject}>
-              Create one
+              {tt('hub.createOne')}
             </button>
           </p>
         ) : (

@@ -21,6 +21,7 @@ import { useChat } from '@/stores/chat';
 import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { host } from '@/lib/host';
+import { useT } from '@/i18n';
 
 function pathTail(p: string | null | undefined): string {
   if (!p) return '';
@@ -34,6 +35,7 @@ const TRIGGER_GAP = 8;
 const VIEWPORT_PADDING = 8;
 
 function HubWorkspacePillInner() {
+  const tt = useT();
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
   const resetChat = useChat((s) => s.resetChat);
@@ -158,7 +160,7 @@ function HubWorkspacePillInner() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="vlm-hub-project-pill"
-        title={workspaceRoot || 'Choose a project'}
+        title={workspaceRoot || tt('hub.chooseProject')}
         aria-haspopup="menu"
         aria-expanded={open}
       >
@@ -168,7 +170,7 @@ function HubWorkspacePillInner() {
           <FolderOpen className="h-[14px] w-[14px] shrink-0" strokeWidth={1.75} />
         )}
         <span className="vlm-hub-project-pill__label">
-          {projectLess ? 'No project' : label || 'Choose project'}
+          {projectLess ? tt('hub.noProject') : label || tt('hub.chooseProjectShort')}
         </span>
         <ChevronDown className="h-3 w-3 shrink-0 opacity-50" strokeWidth={2} />
       </button>
@@ -194,7 +196,7 @@ function HubWorkspacePillInner() {
                 ref={searchRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search projects"
+                placeholder={tt('hub.searchProjects')}
                 className="vlm-project-switcher__input"
               />
             </div>
@@ -217,7 +219,7 @@ function HubWorkspacePillInner() {
               ))}
               {filtered.length === 0 && (
                 <div className="vlm-project-switcher__empty">
-                  {projects.length === 0 ? 'No projects yet.' : 'No projects match.'}
+                  {projects.length === 0 ? tt('hub.noProjectsYet') : tt('hub.noProjectsMatch')}
                 </div>
               )}
             </div>
@@ -226,11 +228,11 @@ function HubWorkspacePillInner() {
             <div className="vlm-project-switcher__footer">
               <button type="button" className="vlm-popover-item" onClick={() => void newProject()} role="menuitem">
                 <Plus className="h-3.5 w-3.5 shrink-0 text-text-tertiary" strokeWidth={2} />
-                <span className="vlm-popover-item-label">New project</span>
+                <span className="vlm-popover-item-label">{tt('hub.newProject')}</span>
               </button>
               <button type="button" className="vlm-popover-item" onClick={() => void dontWork()} role="menuitem">
                 <X className="h-3.5 w-3.5 shrink-0 text-text-tertiary" strokeWidth={2} />
-                <span className="vlm-popover-item-label">{"Don't work in a project"}</span>
+                <span className="vlm-popover-item-label">{tt('hub.noProjectMode')}</span>
                 {projectLess && <Check className="h-3.5 w-3.5 shrink-0 text-text-primary" strokeWidth={2.5} />}
               </button>
             </div>
