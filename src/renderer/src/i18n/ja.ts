@@ -465,6 +465,7 @@ export const ja: Record<TranslationKey, string> = {
   'picker.searchAll': 'モデルを検索…',
   'picker.addProvider': 'プロバイダーを追加',
   'picker.addKey': '{provider} の API キーを追加',
+  'picker.recent': '最近',
   'picker.search': '{provider} を検索…',
   'picker.loading': 'モデルを読み込み中…',
   'picker.noMatches': '一致なし。',

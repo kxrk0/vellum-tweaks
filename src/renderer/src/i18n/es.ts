@@ -467,6 +467,7 @@ export const es: Record<TranslationKey, string> = {
   'picker.searchAll': 'Buscar modelos…',
   'picker.addProvider': 'Añadir proveedor',
   'picker.addKey': 'Añadir clave API de {provider}',
+  'picker.recent': 'Recientes',
   'picker.search': 'Buscar en {provider}…',
   'picker.loading': 'Cargando modelos…',
   'picker.noMatches': 'Sin coincidencias.',

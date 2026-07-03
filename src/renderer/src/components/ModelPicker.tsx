@@ -42,6 +42,37 @@ const ALL_PROVIDERS: ProviderId[] = [
   'ollama'
 ];
 
+const RECENTS_KEY = 'vellum.model.recents';
+const RECENTS_MAX = 5;
+
+interface RecentModel {
+  provider: ProviderId;
+  id: string;
+  name: string;
+}
+
+function loadRecents(): RecentModel[] {
+  try {
+    const raw = localStorage.getItem(RECENTS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as RecentModel[];
+    return Array.isArray(arr) ? arr.filter((r) => r && r.provider && r.id).slice(0, RECENTS_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordRecent(entry: RecentModel): RecentModel[] {
+  const prev = loadRecents().filter((r) => !(r.provider === entry.provider && r.id === entry.id));
+  const next = [entry, ...prev].slice(0, RECENTS_MAX);
+  try {
+    localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+  } catch {
+    /* storage unavailable — recents are best-effort */
+  }
+  return next;
+}
+
 interface Props {
   className?: string;
   /** When true, the trigger collapses to a sigil + short id. Used by
@@ -79,6 +110,9 @@ function ModelPickerInner({ className, compact = false }: Props) {
   // list in the same space, so it scales to any number of providers.
   const [providerMenuOpen, setProviderMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
+  // Keyboard-navigation cursor over the visible model list.
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [recents, setRecents] = useState<RecentModel[]>(() => loadRecents());
   const [hasWorkspaceKey, setHasWorkspaceKey] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -159,8 +193,30 @@ function ModelPickerInner({ className, compact = false }: Props) {
     setShowAll(false);
   }, [open, query, viewProvider]);
 
+  // Keyboard cursor resets to the top whenever the visible set changes.
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [open, query, viewProvider, providerMenuOpen]);
+
+  // Keep the highlighted row in view as the cursor moves.
+  const activeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [activeIdx]);
+
+  const recentsForView = recents.filter((r) => configuredProviders.includes(r.provider));
+
   const activeModel = modelsByProvider[provider]?.find((m) => m.id === model);
   const triggerLabel = activeModel?.displayName ?? model;
+
+  const commit = (p: ProviderId, id: string, name: string): void => {
+    setRecents(recordRecent({ provider: p, id, name }));
+    // setModel switches both provider and model in the store; change-model
+    // carries the provider so the session re-resolves the right key.
+    setModel(p, id);
+    host.send({ type: 'change-model', provider: p, model: id });
+    setOpen(false);
+  };
 
   const pick = (m: ModelMetadataMsg): void => {
     if (!isViewConfigured) {
@@ -168,11 +224,17 @@ function ModelPickerInner({ className, compact = false }: Props) {
       openProviderSettings();
       return;
     }
-    // setModel switches both provider and model in the store; change-model
-    // carries the provider so the session re-resolves the right key.
-    setModel(viewProvider, m.id);
-    host.send({ type: 'change-model', provider: viewProvider, model: m.id });
-    setOpen(false);
+    commit(viewProvider, m.id, m.displayName);
+  };
+
+  const pickRecent = (r: RecentModel): void => {
+    // A recent can point at any provider; if its key was since removed, just
+    // switch the view there so the user sees the add-key prompt.
+    if (!configuredProviders.includes(r.provider)) {
+      setViewProvider(r.provider);
+      return;
+    }
+    commit(r.provider, r.id, r.name);
   };
 
   const openProviderSettings = (): void => {
@@ -296,6 +358,19 @@ function ModelPickerInner({ className, compact = false }: Props) {
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setActiveIdx((i) => Math.min(visible.length - 1, i + 1));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActiveIdx((i) => Math.max(0, i - 1));
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                const m = visible[activeIdx];
+                if (m) pick(m);
+              }
+            }}
             placeholder={tt('picker.search', { provider: PROVIDER_LABEL[viewProvider] ?? viewProvider })}
             className="flex-1 bg-transparent text-[12px] text-text-primary outline-none placeholder:text-text-muted"
           />
@@ -303,6 +378,29 @@ function ModelPickerInner({ className, compact = false }: Props) {
             {filtered.length}
           </span>
         </div>
+
+        {/* Recents — cross-provider quick jump, only with an empty query. */}
+        {!query && recentsForView.length > 0 && (
+          <div className="shrink-0 border-b border-[var(--vlm-soft-border)] py-1">
+            <div className="px-3 pb-0.5 pt-1 font-mono text-[9px] uppercase tracking-[0.16em] text-text-muted">
+              {tt('picker.recent')}
+            </div>
+            {recentsForView.map((r) => (
+              <button
+                key={`${r.provider}:${r.id}`}
+                type="button"
+                onClick={() => pickRecent(r)}
+                className="vlm-popover-item w-full items-center"
+              >
+                <span aria-hidden className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[r.provider]}</span>
+                <span className="min-w-0 flex-1 truncate text-[12.5px] text-text-primary">{r.name}</span>
+                <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.14em] text-text-muted">
+                  {PROVIDER_LABEL[r.provider] ?? r.provider}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Scrollable list */}
         <div className="min-h-0 flex-1 overflow-y-auto py-1">
@@ -316,14 +414,21 @@ function ModelPickerInner({ className, compact = false }: Props) {
               {tt('picker.noMatches')}
             </div>
           )}
-          {visible.map((m) => {
+          {visible.map((m, idx) => {
             const isActive = m.id === model && viewProvider === provider;
+            const isCursor = idx === activeIdx;
             return (
               <button
                 key={m.id}
+                ref={isCursor ? activeRef : undefined}
                 type="button"
                 onClick={() => pick(m)}
-                className={cn('vlm-popover-item w-full items-center', isActive && 'is-active')}
+                onMouseEnter={() => setActiveIdx(idx)}
+                className={cn(
+                  'vlm-popover-item w-full items-center',
+                  isActive && 'is-active',
+                  isCursor && 'bg-[var(--vlm-soft-bg-hover)]'
+                )}
               >
                 {isActive && <span aria-hidden className="vlm-popover-item-accent" />}
                 <div className="min-w-0 flex-1">

@@ -474,6 +474,7 @@ export const en = {
   'picker.searchAll': 'Search models…',
   'picker.addProvider': 'Add a provider',
   'picker.addKey': 'Add {provider} API key',
+  'picker.recent': 'Recent',
   'picker.search': 'Search {provider}…',
   'picker.loading': 'Loading models…',
   'picker.noMatches': 'No matches.',

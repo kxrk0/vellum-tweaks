@@ -461,6 +461,7 @@ export const zh: Record<TranslationKey, string> = {
   'picker.searchAll': '搜索模型…',
   'picker.addProvider': '添加提供商',
   'picker.addKey': '添加 {provider} API 密钥',
+  'picker.recent': '最近',
   'picker.search': '搜索 {provider}…',
   'picker.loading': '正在加载模型…',
   'picker.noMatches': '无匹配项。',

@@ -467,6 +467,7 @@ export const tr: Record<TranslationKey, string> = {
   'picker.searchAll': 'Model ara…',
   'picker.addProvider': 'Sağlayıcı ekle',
   'picker.addKey': '{provider} API anahtarı ekle',
+  'picker.recent': 'Son kullanılan',
   'picker.search': '{provider} ara…',
   'picker.loading': 'Modeller yükleniyor…',
   'picker.noMatches': 'Eşleşme yok.',
