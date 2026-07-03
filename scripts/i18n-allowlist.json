@@ -1,6 +1,5 @@
 {
   "files": [
-    "src/renderer/src/components/SettingsImportModal.tsx",
     "src/renderer/src/components/background/AgentCommandCenter.tsx",
     "src/renderer/src/components/codemod/CodemodWizard.tsx",
     "src/renderer/src/components/composer/ComposerOverlay.tsx",
@@ -14,8 +13,6 @@
     "src/renderer/src/components/preview/PreviewPane.tsx",
     "src/renderer/src/components/recipes/RecipePalette.tsx",
     "src/renderer/src/components/security/SecurityReviewPanel.tsx",
-    "src/renderer/src/components/settings/PermissionRulesSection.tsx",
-    "src/renderer/src/components/settings/PluginManagerSection.tsx",
     "src/renderer/src/components/timetravel/ConversationGraph.tsx"
   ]
 }

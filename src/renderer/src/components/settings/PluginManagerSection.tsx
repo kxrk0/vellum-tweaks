@@ -3,6 +3,7 @@ import { FolderOpen, Puzzle, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { confirm } from '@/components/ConfirmDialog';
 import type { InstalledPlugin, PluginPermission } from '@shared/types';
+import { t } from '@/i18n';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -74,9 +75,9 @@ function PluginCard({ plugin, onToggle, onUninstall }: {
 
   const handleUninstallClick = async (): Promise<void> => {
     const ok = await confirm({
-      title: `Uninstall ${manifest.name}?`,
-      body: `The plugin folder will be removed from disk. ${manifest.permissions?.length ? `It currently holds ${manifest.permissions.length} permission(s); these stop applying immediately.` : ''}`,
-      confirmLabel: 'Uninstall',
+      title: t('plugtab.uninstallConfirmTitle', { name: manifest.name }),
+      body: manifest.permissions?.length ? t('plugtab.uninstallConfirmBodyPerms', { count: manifest.permissions.length }) : t('plugtab.uninstallConfirmBody'),
+      confirmLabel: t('exttab.uninstall'),
       danger: true,
     });
     if (ok) onUninstall(manifest.id);
@@ -162,10 +163,10 @@ function PluginCard({ plugin, onToggle, onUninstall }: {
           type="button"
           onClick={() => void handleUninstallClick()}
           className="flex items-center gap-1 text-[11px] text-text-muted transition-colors hover:text-danger"
-          aria-label={`Uninstall ${manifest.name}`}
+          aria-label={t('exttab.uninstall')}
         >
           <Trash2 className="h-3 w-3" />
-          Uninstall
+          {t('exttab.uninstall')}
         </button>
       </div>
     </div>
@@ -252,7 +253,7 @@ export function PluginManagerSection() {
     const url = urlInput.trim();
     if (!url) return;
     if (!/^https:\/\//i.test(url)) {
-      setInstallError('URL must use HTTPS.');
+      setInstallError(t('plugtab.httpsOnly'));
       return;
     }
     setInstallError(null);
@@ -285,11 +286,10 @@ export function PluginManagerSection() {
         {/* Header */}
         <div className="mb-5">
           <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
-            Plugins
+            {t('plugtab.title')}
           </h2>
           <p className="mt-1 text-[12px] leading-relaxed text-text-tertiary">
-            Extend Vellum with skills, tools, themes, and slash commands. Each
-            plugin lives in its own folder inside your user data directory.
+            {t('plugtab.desc')}
           </p>
         </div>
 
@@ -299,10 +299,10 @@ export function PluginManagerSection() {
             type="button"
             onClick={handleOpenFolder}
             className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary"
-            title={pluginsDir || 'Open plugins folder'}
+            title={pluginsDir || t('plugtab.openFolder')}
           >
             <FolderOpen className="h-3.5 w-3.5" />
-            Open plugins folder
+            {t('plugtab.openFolder')}
           </button>
           <button
             type="button"
@@ -310,7 +310,7 @@ export function PluginManagerSection() {
             disabled={installing}
             className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40"
           >
-            {installing ? 'Installing…' : 'Install from folder…'}
+            {installing ? t('exttab.installing') : t('plugtab.installFolder')}
           </button>
         </div>
 
@@ -321,7 +321,7 @@ export function PluginManagerSection() {
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') void handleInstallFromUrl(); }}
-            placeholder="https://example.com/my-plugin.zip"
+            placeholder={t('plugtab.urlPlaceholder')}
             disabled={installing}
             className="vlm-focus-ring h-7 flex-1 rounded-md border border-border-faint bg-bg-elevated px-3 font-mono text-[11.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-default disabled:opacity-40"
           />
@@ -331,7 +331,7 @@ export function PluginManagerSection() {
             disabled={installing || !urlInput.trim()}
             className="vlm-focus-ring vlm-press inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40"
           >
-            {installing ? 'Installing…' : 'Install from URL'}
+            {installing ? t('exttab.installing') : t('plugtab.installUrl')}
           </button>
         </div>
 
@@ -343,13 +343,13 @@ export function PluginManagerSection() {
         )}
 
         {/* Plugin list */}
-        <SectionHeading>Installed</SectionHeading>
+        <SectionHeading>{t('exttab.installed')}</SectionHeading>
 
         {plugins.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-10 text-center">
             <Puzzle className="h-8 w-8 text-text-muted opacity-30" />
             <p className="text-[12px] text-text-muted">
-              No plugins installed. Install from a local folder to get started.
+              {t('plugtab.none')}
             </p>
           </div>
         ) : (

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { X, FileText, Check } from 'lucide-react';
 import type { ImportCandidate } from '@shared/types';
 import { toast } from '@/lib/toast';
+import { t } from '@/i18n';
 
 // Per-workspace dismissal — once the user has answered (import or skip) for a
 // given root, we don't nag again on subsequent opens of the same project.
@@ -72,10 +73,10 @@ export function SettingsImportModal({ workspaceRoot }: { workspaceRoot: string |
     try {
       const { applied } = await window.api.settingsImport.apply([...checked]);
       if (applied > 0) {
-        toast.success(`Imported ${applied} setting${applied === 1 ? '' : 's'}.`);
+        toast.success(t('impmodal.importedCount', { count: applied }));
       }
     } catch {
-      toast.error('Import failed.');
+      toast.error(t('impmodal.importFailed'));
     } finally {
       setBusy(false);
       dismiss();
@@ -87,22 +88,22 @@ export function SettingsImportModal({ workspaceRoot }: { workspaceRoot: string |
       className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 px-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Select settings to import"
+      aria-label={t('impmodal.title')}
     >
       <div className="animate-rise w-full max-w-[520px] overflow-hidden rounded-2xl border border-[var(--vlm-soft-border)] bg-bg-elevated shadow-[0_24px_64px_-16px_rgba(0,0,0,0.7)]">
         <div className="flex items-start gap-3 px-5 pt-5">
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-text-primary">
-              Select settings to import
+              {t('impmodal.title')}
             </h2>
             <p className="mt-1 text-[12.5px] text-text-tertiary">
-              Vellum found useful settings from another agent app.
+              {t('impmodal.desc')}
             </p>
           </div>
           <button
             type="button"
             onClick={dismiss}
-            aria-label="Dismiss"
+            aria-label={t('common.dismiss')}
             className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-text-tertiary transition-colors hover:bg-bg-overlay hover:text-text-primary"
           >
             <X className="h-3.5 w-3.5" />
@@ -151,7 +152,7 @@ export function SettingsImportModal({ workspaceRoot }: { workspaceRoot: string |
             disabled={busy}
             className="h-8 rounded-full px-4 text-[12px] text-text-tertiary transition-colors hover:text-text-primary disabled:opacity-50"
           >
-            Not now
+            {t('impmodal.notNow')}
           </button>
           <button
             type="button"
@@ -159,7 +160,7 @@ export function SettingsImportModal({ workspaceRoot }: { workspaceRoot: string |
             disabled={busy || checked.size === 0}
             className="h-8 rounded-full bg-text-primary px-4 text-[12px] font-medium text-bg-base transition-transform hover:scale-[1.03] disabled:opacity-40 disabled:hover:scale-100"
           >
-            {busy ? 'Importing…' : 'Continue'}
+            {busy ? t('exttab.importing') : t('impmodal.continue')}
           </button>
         </div>
       </div>

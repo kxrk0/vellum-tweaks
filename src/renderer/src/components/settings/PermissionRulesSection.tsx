@@ -4,6 +4,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 import { confirm } from '@/components/ConfirmDialog';
 import type { PermissionRule, PermissionRuleSet } from '@shared/types';
+import { t, type TranslationKey } from '@/i18n';
 
 /**
  * Curated safety presets — one-click "deny the obviously dangerous" rules.
@@ -13,14 +14,14 @@ import type { PermissionRule, PermissionRuleSet } from '@shared/types';
  */
 const SAFETY_PRESETS: ReadonlyArray<{
   id: string;
-  label: string;
-  description: string;
+  labelKey: TranslationKey;
+  descKey: TranslationKey;
   patterns: string[];
 }> = [
   {
     id: 'destructive-shell',
-    label: 'Block destructive shell commands',
-    description: 'Deny rm -rf, dd, mkfs, format, shutdown — anything that nukes data or the host.',
+    labelKey: 'permtab.presetShellLabel',
+    descKey: 'permtab.presetShellDesc',
     patterns: [
       'Bash(rm:-rf*)',
       'Bash(rm:--recursive --force*)',
@@ -33,8 +34,8 @@ const SAFETY_PRESETS: ReadonlyArray<{
   },
   {
     id: 'force-push',
-    label: 'Block force-push to remote',
-    description: 'Deny git push --force and git push -f. Recover-from is harder than ask-first.',
+    labelKey: 'permtab.presetForceLabel',
+    descKey: 'permtab.presetForceDesc',
     patterns: [
       'Bash(git:push --force*)',
       'Bash(git:push -f*)',
@@ -42,8 +43,8 @@ const SAFETY_PRESETS: ReadonlyArray<{
   },
   {
     id: 'env-secrets',
-    label: 'Block reads/writes of .env files',
-    description: 'Deny Edit and Read for .env, .env.local, .env.production — keep secrets out of the model context.',
+    labelKey: 'permtab.presetEnvLabel',
+    descKey: 'permtab.presetEnvDesc',
     patterns: [
       'Edit(.env)',
       'Edit(.env.*)',
@@ -98,7 +99,7 @@ function RuleRow({ rule, onEdit, onDelete }: RuleRowProps) {
           type="button"
           onClick={() => onEdit(rule)}
           className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-surface hover:text-text-primary"
-          aria-label="Edit rule"
+          aria-label={t('permtab.editRule')}
         >
           <Pencil className="h-3 w-3" />
         </button>
@@ -106,7 +107,7 @@ function RuleRow({ rule, onEdit, onDelete }: RuleRowProps) {
           type="button"
           onClick={() => onDelete(rule)}
           className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-surface hover:text-text-primary"
-          aria-label="Delete rule"
+          aria-label={t('permtab.deleteRule')}
         >
           <Trash2 className="h-3 w-3" />
         </button>
@@ -147,7 +148,7 @@ function RuleForm({ initial, onSave, onCancel }: RuleFormProps) {
         type="text"
         value={pattern}
         onChange={(e) => setPattern(e.target.value)}
-        placeholder="Bash(git:*)  /  Read(./src/**)  /  WebFetch(api.openai.com/*)"
+        placeholder={t('permtab.patternPlaceholder')}
         className="min-w-0 flex-1 bg-transparent font-mono text-[11.5px] text-text-primary outline-none placeholder:text-text-muted"
       />
       <select
@@ -164,7 +165,7 @@ function RuleForm({ initial, onSave, onCancel }: RuleFormProps) {
       <button
         type="submit"
         className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-surface hover:text-text-primary"
-        aria-label="Save rule"
+        aria-label={t('permtab.saveRule')}
       >
         <Check className="h-3.5 w-3.5" />
       </button>
@@ -172,7 +173,7 @@ function RuleForm({ initial, onSave, onCancel }: RuleFormProps) {
         type="button"
         onClick={onCancel}
         className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-surface hover:text-text-primary"
-        aria-label="Cancel"
+        aria-label={t('common.cancel')}
       >
         <X className="h-3.5 w-3.5" />
       </button>
@@ -198,7 +199,7 @@ function TabPanel({ scope, rules, hasWorkspace, onSave }: TabPanelProps) {
   if (scope === 'workspace' && !hasWorkspace) {
     return (
       <p className="py-4 text-center text-[12px] text-text-tertiary">
-        Open a workspace to define workspace-scoped rules.
+        {t('permtab.openWorkspace')}
       </p>
     );
   }
@@ -225,7 +226,7 @@ function TabPanel({ scope, rules, hasWorkspace, onSave }: TabPanelProps) {
   return (
     <div className="flex flex-col gap-1.5">
       {rules.length === 0 && !adding && (
-        <p className="py-3 text-center text-[12px] text-text-muted">No rules. Add one below.</p>
+        <p className="py-3 text-center text-[12px] text-text-muted">{t('permtab.noRules')}</p>
       )}
 
       {rules.map((rule, i) =>
@@ -259,7 +260,7 @@ function TabPanel({ scope, rules, hasWorkspace, onSave }: TabPanelProps) {
           className="mt-1 flex items-center gap-1.5 self-start rounded px-2 py-1 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-secondary"
         >
           <Plus className="h-3 w-3" />
-          Add rule
+          {t('permtab.addRule')}
         </button>
       )}
     </div>
@@ -275,9 +276,9 @@ function ClearAllButton({ count, scope, onClear }: {
 }) {
   const handle = async (): Promise<void> => {
     const ok = await confirm({
-      title: `Remove all ${count} ${scope} permission rule${count === 1 ? '' : 's'}?`,
-      body: `The ${scope} ruleset will be wiped. Tools fall back to the active permission mode's default behaviour until you add new rules.`,
-      confirmLabel: 'Remove all',
+      title: t('permtab.clearConfirmTitle', { count, scope }),
+      body: t('permtab.clearConfirmBody', { scope }),
+      confirmLabel: t('permtab.removeAll'),
       danger: true,
     });
     if (ok) onClear();
@@ -290,7 +291,7 @@ function ClearAllButton({ count, scope, onClear }: {
         className="vlm-focus-ring vlm-press inline-flex items-center gap-1.5 rounded-md border border-border-faint px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-tertiary transition-colors hover:border-[rgba(238,0,0,0.35)] hover:text-danger"
       >
         <Trash2 className="h-3 w-3" />
-        Clear all
+        {t('permtab.clearAll')}
       </button>
     </div>
   );
@@ -335,9 +336,9 @@ export function PermissionRulesSection() {
     []
   );
 
-  const tabs: { id: TabId; label: string }[] = [
-    { id: 'global', label: 'Global' },
-    { id: 'workspace', label: 'Workspace' },
+  const tabs: { id: TabId; labelKey: TranslationKey }[] = [
+    { id: 'global', labelKey: 'permtab.global' },
+    { id: 'workspace', labelKey: 'permtab.workspace' },
   ];
 
   return (
@@ -345,17 +346,16 @@ export function PermissionRulesSection() {
       <div className="mx-auto w-full max-w-[800px]">
         <div className="mb-6">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">Permission Rules</h2>
+            <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">{t('permtab.title')}</h2>
             {saving && (
-              <span className="text-[11px] text-text-muted">Saving…</span>
+              <span className="text-[11px] text-text-muted">{t('onbf.saving')}</span>
             )}
           </div>
           <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">
-            Override the active permission mode on a per-tool basis. Workspace rules take
-            precedence over global rules; deny beats allow within the same scope.
+            {t('permtab.desc')}
           </p>
           <p className="mt-3 font-mono text-[11px] text-text-muted">
-            Examples: <span className="text-text-secondary">Bash(git:*)</span>
+            {t('permtab.examples')} <span className="text-text-secondary">Bash(git:*)</span>
             {'  '}
             <span className="text-text-secondary">Read(./src/**)</span>
             {'  '}
@@ -367,19 +367,19 @@ export function PermissionRulesSection() {
 
         {/* Scope tabs */}
         <div className="mb-4 flex gap-0.5 rounded-md border border-border-faint bg-bg-elevated p-0.5">
-          {tabs.map((t) => (
+          {tabs.map((tab) => (
             <button
-              key={t.id}
+              key={tab.id}
               type="button"
-              onClick={() => setActiveTab(t.id)}
+              onClick={() => setActiveTab(tab.id)}
               className={cn(
                 'flex-1 rounded px-3 py-1 text-[12px] transition-colors',
-                activeTab === t.id
+                activeTab === tab.id
                   ? 'bg-bg-surface text-text-primary shadow-sm'
                   : 'text-text-tertiary hover:text-text-secondary'
               )}
             >
-              {t.label}
+              {t(tab.labelKey)}
             </button>
           ))}
         </div>
@@ -422,12 +422,11 @@ export function PermissionRulesSection() {
         {/* Safety presets — one-click bundles for common deny lists. */}
         <div className="mt-8">
           <div className="mb-3 flex items-baseline gap-3">
-            <h3 className="vlm-mono-caps !text-text-tertiary">Safety Presets</h3>
+            <h3 className="vlm-mono-caps !text-text-tertiary">{t('permtab.safetyPresets')}</h3>
             <div className="h-px flex-1 bg-border-faint" />
           </div>
           <p className="mb-3 text-[12px] leading-relaxed text-text-tertiary">
-            Apply curated deny lists to the {activeTab} scope. Existing matching rules
-            are kept — only new patterns are appended.
+            {t('permtab.presetsDesc', { scope: activeTab })}
           </p>
           <div className="flex flex-col gap-2">
             {SAFETY_PRESETS.map((preset) => {
@@ -437,7 +436,7 @@ export function PermissionRulesSection() {
               const allApplied = newCount === 0;
               const applyPreset = async (): Promise<void> => {
                 if (activeTab === 'workspace' && !workspaceRoot) {
-                  toast.error('Open a workspace first.');
+                  toast.error(t('permtab.openWorkspaceFirst'));
                   return;
                 }
                 const base = current.map(({ pattern, effect }) => ({ pattern, effect }));
@@ -447,7 +446,7 @@ export function PermissionRulesSection() {
                 const next = [...base, ...additions];
                 if (activeTab === 'global') await saveGlobal(next);
                 else await saveWorkspace(next);
-                toast.success(`Added ${additions.length} deny rule${additions.length === 1 ? '' : 's'}.`);
+                toast.success(t('permtab.addedDeny', { count: additions.length }));
               };
               return (
                 <div
@@ -457,10 +456,10 @@ export function PermissionRulesSection() {
                   <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-text-tertiary" />
                   <div className="min-w-0 flex-1">
                     <div className="font-display text-[12.5px] font-medium text-text-primary">
-                      {preset.label}
+                      {t(preset.labelKey)}
                     </div>
                     <p className="mt-0.5 text-[11.5px] leading-relaxed text-text-tertiary">
-                      {preset.description}
+                      {t(preset.descKey)}
                     </p>
                     <code className="mt-1 block truncate font-mono text-[10.5px] text-text-muted">
                       {preset.patterns.join('  ')}
@@ -477,7 +476,7 @@ export function PermissionRulesSection() {
                         : 'border-border-faint text-text-tertiary hover:border-border hover:text-text-primary'
                     )}
                   >
-                    {allApplied ? 'Applied' : `Apply +${newCount}`}
+                    {allApplied ? t('permtab.applied') : t('permtab.applyN', { count: newCount })}
                   </button>
                 </div>
               );
