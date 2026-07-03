@@ -22,7 +22,6 @@
     "src/renderer/src/components/settings/PluginManagerSection.tsx",
     "src/renderer/src/components/settings/PrivacySection.tsx",
     "src/renderer/src/components/settings/RecipesTab.tsx",
-    "src/renderer/src/components/settings/SkillsTab.tsx",
     "src/renderer/src/components/settings/SpendLimitsSection.tsx",
     "src/renderer/src/components/settings/WebTab.tsx",
     "src/renderer/src/components/timetravel/ConversationGraph.tsx"

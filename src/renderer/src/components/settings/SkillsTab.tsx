@@ -12,16 +12,17 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { SkillSummary, SkillEntry, SkillFrontmatter, SkillArgumentDef } from '@shared/types';
+import { t, type TranslationKey } from '@/i18n';
 
 /* ── Source filter chips ─────────────────────────────────────────── */
 
 type SourceFilter = 'all' | 'built-in' | 'user' | 'workspace';
 
-const SOURCE_FILTERS: { id: SourceFilter; label: string }[] = [
-  { id: 'all',       label: 'All' },
-  { id: 'built-in',  label: 'Built-in' },
-  { id: 'user',      label: 'User' },
-  { id: 'workspace', label: 'Workspace' },
+const SOURCE_FILTERS: { id: SourceFilter; label: TranslationKey }[] = [
+  { id: 'all',       label: 'skillstab.filterAll' },
+  { id: 'built-in',  label: 'skillstab.filterBuiltIn' },
+  { id: 'user',      label: 'skillstab.filterUser' },
+  { id: 'workspace', label: 'skillstab.filterWorkspace' },
 ];
 
 /* ── Field wrapper ───────────────────────────────────────────────── */
@@ -116,7 +117,7 @@ function FrontmatterPanel({
         ) : (
           <ChevronRight className="h-3 w-3 shrink-0 text-text-muted" />
         )}
-        <span className="vlm-mono-caps">Frontmatter</span>
+        <span className="vlm-mono-caps">{t('skillstab.frontmatter')}</span>
         {/* Quick-summary chips when collapsed */}
         {!open && (
           <div className="ml-2 flex flex-wrap gap-1">
@@ -145,7 +146,7 @@ function FrontmatterPanel({
       {open && (
         <div className="flex flex-col gap-3 border-t border-border-faint px-3 py-3">
           {/* Paths */}
-          <ModalField label="Paths (one glob per line — empty = everywhere)">
+          <ModalField label={t('rulestab.paths')}>
             <textarea
               value={draft.pathsRaw}
               onChange={(e) => setField('pathsRaw', e.target.value)}
@@ -157,7 +158,7 @@ function FrontmatterPanel({
 
           {/* Row: disable-model-invocation + context */}
           <div className="flex gap-3">
-            <ModalField label="Context" className="flex-1">
+            <ModalField label={t('skillstab.context')} className="flex-1">
               <select
                 value={draft.context}
                 onChange={(e) => setField('context', e.target.value as '' | 'fork')}
@@ -168,7 +169,7 @@ function FrontmatterPanel({
               </select>
             </ModalField>
 
-            <ModalField label="Effort" className="flex-1">
+            <ModalField label={t('skillstab.effort')} className="flex-1">
               <select
                 value={draft.effort}
                 onChange={(e) => setField('effort', e.target.value as FrontmatterDraft['effort'])}
@@ -183,7 +184,7 @@ function FrontmatterPanel({
           </div>
 
           {/* Model */}
-          <ModalField label="Model override (leave empty to use active model)">
+          <ModalField label={t('skillstab.modelOverride')}>
             <input
               type="text"
               value={draft.model}
@@ -194,7 +195,7 @@ function FrontmatterPanel({
           </ModalField>
 
           {/* Allowed tools */}
-          <ModalField label="Allowed tools (comma-separated)">
+          <ModalField label={t('skillstab.allowedTools')}>
             <input
               type="text"
               value={draft.allowedToolsRaw}
@@ -207,9 +208,9 @@ function FrontmatterPanel({
           {/* Disable model invocation toggle */}
           <div className="flex items-center justify-between py-0.5">
             <div className="flex flex-col gap-0.5">
-              <span className="text-[12.5px] text-text-secondary">Disable model invocation</span>
+              <span className="text-[12.5px] text-text-secondary">{t('skillstab.disableModel')}</span>
               <span className="text-[11px] text-text-muted">
-                Skill runs as a direct command without a model turn.
+                {t('skillstab.disableModelDesc')}
               </span>
             </div>
             <button
@@ -236,18 +237,18 @@ function FrontmatterPanel({
           {/* Arguments */}
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <span className="vlm-mono-caps">Arguments</span>
+              <span className="vlm-mono-caps">{t('skillstab.arguments')}</span>
               <button
                 type="button"
                 onClick={addArg}
                 className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
               >
                 <Plus className="h-2.5 w-2.5" />
-                Add
+                {t('common.add')}
               </button>
             </div>
             {draft.args.length === 0 ? (
-              <p className="text-[11.5px] italic text-text-muted">No arguments defined.</p>
+              <p className="text-[11.5px] italic text-text-muted">{t('skillstab.noArgs')}</p>
             ) : (
               <div className="flex flex-col gap-2">
                 {draft.args.map((arg, i) => (
@@ -388,11 +389,11 @@ function EditModal({ skill, viewOnly, onSave, onCancel }: EditModalProps) {
         {/* Header */}
         <div className="flex items-center justify-between">
           <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
-            {viewOnly ? 'View skill' : isNew ? 'New skill' : 'Edit skill'}
+            {viewOnly ? t('skillstab.view') : isNew ? t('skillstab.new') : t('skillstab.edit')}
           </h2>
           {viewOnly && (
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
-              Built-in · read-only
+              {t('skillstab.readOnly')}
             </span>
           )}
           <button
@@ -406,24 +407,24 @@ function EditModal({ skill, viewOnly, onSave, onCancel }: EditModalProps) {
 
         {/* Fields */}
         <div className="flex flex-col gap-3">
-          <ModalField label="Name">
+          <ModalField label={t('common.name')}>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={viewOnly}
-              placeholder="Skill name"
+              placeholder={t('skillstab.namePlaceholder')}
               className="vlm-settings-input"
             />
           </ModalField>
 
-          <ModalField label="Description">
+          <ModalField label={t('common.description')}>
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               disabled={viewOnly}
-              placeholder="One-liner summary"
+              placeholder={t('memtab.descPlaceholder')}
               className="vlm-settings-input"
             />
           </ModalField>
@@ -433,13 +434,13 @@ function EditModal({ skill, viewOnly, onSave, onCancel }: EditModalProps) {
             onChange={viewOnly ? () => {} : setFmDraft}
           />
 
-          <ModalField label="Body (markdown shown to the model)">
+          <ModalField label={t('rulestab.body')}>
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
               readOnly={viewOnly}
               rows={12}
-              placeholder="Skill instructions in markdown…"
+              placeholder={t('skillstab.bodyPlaceholder')}
               className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
             />
           </ModalField>
@@ -448,7 +449,7 @@ function EditModal({ skill, viewOnly, onSave, onCancel }: EditModalProps) {
         {/* Test result */}
         {testResult !== null && (
           <div className="rounded-md border border-border-faint bg-bg-elevated p-3">
-            <span className="vlm-mono-caps mb-1 block">Dry-run output</span>
+            <span className="vlm-mono-caps mb-1 block">{t('skillstab.dryRun')}</span>
             <pre className="whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-text-secondary">
               {testResult}
             </pre>
@@ -463,10 +464,10 @@ function EditModal({ skill, viewOnly, onSave, onCancel }: EditModalProps) {
               type="button"
               onClick={handleShare}
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
-              title="Copy share link to clipboard"
+              title={t('skillstab.shareTitle')}
             >
               <Copy className="h-3 w-3" />
-              Share link
+              {t('skillstab.share')}
             </button>
           )}
 
@@ -479,7 +480,7 @@ function EditModal({ skill, viewOnly, onSave, onCancel }: EditModalProps) {
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
             >
               <Zap className="h-3 w-3" />
-              {testing ? 'Testing…' : 'Test'}
+              {testing ? t('skillstab.testing') : t('skillstab.test')}
             </button>
           )}
 
@@ -490,7 +491,7 @@ function EditModal({ skill, viewOnly, onSave, onCancel }: EditModalProps) {
             onClick={onCancel}
             className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           {!viewOnly && (
             <button
@@ -499,7 +500,7 @@ function EditModal({ skill, viewOnly, onSave, onCancel }: EditModalProps) {
               disabled={!name.trim() || saving}
               className="vlm-cta h-8 px-3 text-[12px]"
             >
-              {saving ? 'Saving…' : <><Check className="h-3.5 w-3.5" />Save</>}
+              {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
             </button>
           )}
         </div>
@@ -559,8 +560,8 @@ function SkillCard({ skill, onEdit, onDelete }: SkillCardProps) {
           <button
             type="button"
             onClick={onEdit}
-            title={isBuiltIn ? 'View (read-only)' : 'Edit'}
-            aria-label={isBuiltIn ? `View skill: ${skill.name}` : `Edit skill: ${skill.name}`}
+            title={isBuiltIn ? t('skillstab.viewReadOnly') : t('common.edit')}
+            aria-label={isBuiltIn ? t('skillstab.viewReadOnly') : t('common.edit')}
             className="grid h-6 w-6 place-items-center rounded text-text-muted hover:bg-bg-overlay hover:text-text-primary"
           >
             <Pencil className={cn('h-3 w-3', isBuiltIn && 'opacity-40')} />
@@ -575,8 +576,8 @@ function SkillCard({ skill, onEdit, onDelete }: SkillCardProps) {
                   ? 'bg-danger/10 text-danger'
                   : 'hover:bg-bg-overlay hover:text-danger'
               )}
-              title={confirmDelete ? 'Click again to delete' : 'Delete'}
-              aria-label={confirmDelete ? `Confirm delete skill: ${skill.name}` : `Delete skill: ${skill.name}`}
+              title={confirmDelete ? t('memtab.confirmDelete') : t('common.delete')}
+              aria-label={confirmDelete ? t('memtab.confirmDelete') : t('common.delete')}
             >
               <Trash2 className="h-3 w-3" />
             </button>
@@ -669,12 +670,12 @@ export function SkillsTab() {
       {/* Header */}
       <div className="shrink-0 border-b border-border-faint px-5 py-4">
         <div className="flex items-baseline gap-3">
-          <h2 className="vlm-mono-caps !text-text-secondary">Skills</h2>
+          <h2 className="vlm-mono-caps !text-text-secondary">{t('skillstab.title')}</h2>
           {skills !== null && (
             <span className="font-mono text-[10.5px] text-text-muted">
               {filteredCount === totalCount
-                ? `${totalCount} ${totalCount === 1 ? 'skill' : 'skills'}`
-                : `${filteredCount} of ${totalCount}`}
+                ? t('skillstab.count', { count: totalCount })
+                : `${filteredCount} / ${totalCount}`}
             </span>
           )}
           <div className="h-px flex-1 bg-border-faint" />
@@ -684,7 +685,7 @@ export function SkillsTab() {
             className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
           >
             <Plus className="h-3 w-3" />
-            New skill
+            {t('skillstab.new')}
           </button>
         </div>
 
@@ -694,7 +695,7 @@ export function SkillsTab() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by id, name, or description…"
+            placeholder={t('skillstab.searchPlaceholder')}
             className="vlm-focus-ring h-7 w-full rounded-md border border-border-faint bg-bg-elevated px-3 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-default"
           />
         </div>
@@ -711,7 +712,7 @@ export function SkillsTab() {
                 filter === id ? 'is-active' : 'is-inactive'
               )}
             >
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
@@ -721,28 +722,27 @@ export function SkillsTab() {
       <div className="flex-1 overflow-y-auto px-5 py-4">
         {skills === null ? (
           <div className="flex h-full items-center justify-center">
-            <span className="font-mono text-[11px] text-text-muted">Loading…</span>
+            <span className="font-mono text-[11px] text-text-muted">{t('common.loading')}</span>
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <p className="max-w-[300px] text-center text-[12px] leading-relaxed text-text-muted">
               {totalCount === 0 ? (
                 <>
-                  No skills yet.{' '}
+                  {t('skillstab.empty')}{' '}
                   <button
                     type="button"
                     onClick={handleNewSkill}
                     className="font-mono text-text-secondary underline-offset-2 hover:underline"
                   >
-                    + New skill
+                    {t('skillstab.new')}
                   </button>{' '}
-                  or drop SKILL.md files in{' '}
                   <span className="font-mono text-[11px] text-text-secondary">
                     ~/.vellum/skills/
                   </span>
                 </>
               ) : (
-                'No skills match the active filter.'
+                t('skillstab.emptyFiltered')
               )}
             </p>
           </div>
