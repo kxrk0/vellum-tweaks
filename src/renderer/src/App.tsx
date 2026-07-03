@@ -36,6 +36,7 @@ import { ConversationSearchOverlay } from './components/overlays/ConversationSea
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { FilePeekOverlay } from './components/overlays/FilePeekOverlay';
 import { HtmlPreviewOverlay } from './components/overlays/HtmlPreviewOverlay';
+import { ReviewChangesOverlay } from './components/overlays/ReviewChangesOverlay';
 import { WorkspaceSwitcherOverlay } from './components/overlays/WorkspaceSwitcherOverlay';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { HooksFiredListener } from './components/listeners/HooksFiredListener';
@@ -555,6 +556,7 @@ export function App() {
       <ErrorBoundary fallback={() => null}><QuickFileOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><FilePeekOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><HtmlPreviewOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><ReviewChangesOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><WorkspaceSwitcherOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><HooksFiredListener /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><SettingsImportModal workspaceRoot={workspaceRoot} /></ErrorBoundary>

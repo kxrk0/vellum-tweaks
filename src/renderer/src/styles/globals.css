@@ -11754,6 +11754,27 @@ select.vlm-settings-input {
   color: var(--text-primary);
   border-color: var(--border);
 }
+.vlm-turn-file-chip--review {
+  color: var(--text-secondary);
+  border-color: var(--border);
+}
+
+/* Review-changes overlay — filepeek shell around the full git diff HEAD. */
+.vlm-review-panel {
+  width: min(980px, 100%);
+  height: 100%;
+}
+.vlm-review-body {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 10px 12px;
+}
+.vlm-review-empty {
+  padding: 24px 12px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
 
 /* HTML/SVG preview overlay — reuses the filepeek shell; the frame gets a
    white canvas because agent-written markup almost always assumes one. */

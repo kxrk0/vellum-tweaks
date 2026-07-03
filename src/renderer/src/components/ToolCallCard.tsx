@@ -30,6 +30,7 @@ import { isPreviewablePath, previewHtml } from '@/lib/html-preview';
 import { StreamingFilePreview } from './StreamingFilePreview';
 import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview';
 import { AskFollowupCard } from './AskFollowupCard';
+import { GitDiffText } from './chat/GitDiffText';
 import { AttemptCompletionCard } from './AttemptCompletionCard';
 import { PlanCard } from './chat/PlanCard';
 import type { VerifyStage, ToolDisplay } from '@shared/types';
@@ -680,53 +681,9 @@ function InlineDiffBlock({ toolName: _toolName, lines, filePath, open, onToggle,
   );
 }
 
-// ── UnifiedDiffView ───────────────────────────────────────────────────────────
-//
-// Colourises a raw unified-diff string (git_diff / git_show output) instead of
-// dumping it as flat text: +lines green, -lines red, @@ hunk headers accented,
-// file/index headers dimmed. Reuses the file-mutation diff CSS. Long diffs cap
-// at DIFF_RESULT_MAX_LINES behind a one-click expand.
-
+// Raw git diff text render lives in ./chat/GitDiffText — shared with the
+// turn-level Review Changes overlay.
 const DIFF_RESULT_TOOLS = new Set(['git_diff', 'git_show']);
-const DIFF_RESULT_MAX_LINES = 400;
-
-function diffLineClass(line: string): string {
-  if (line.startsWith('@@')) return 'vlm-tool-diff-line-hunk';
-  // Meta headers (file/index/mode) — dim, before the +++/--- check so those
-  // marker lines don't read as additions/deletions.
-  if (/^(diff --git |index |--- |\+\+\+ |new file|deleted file|similarity |rename |old mode|new mode|Binary )/.test(line)) {
-    return 'vlm-tool-diff-line-context';
-  }
-  if (line.startsWith('+')) return 'vlm-tool-diff-line-add';
-  if (line.startsWith('-')) return 'vlm-tool-diff-line-del';
-  return 'vlm-tool-diff-line-context';
-}
-
-function UnifiedDiffView({ text }: { text: string }) {
-  const [expanded, setExpanded] = useState(false);
-  const lines = useMemo(() => text.replace(/\n$/, '').split('\n'), [text]);
-  const truncated = lines.length > DIFF_RESULT_MAX_LINES && !expanded;
-  const shown = truncated ? lines.slice(0, DIFF_RESULT_MAX_LINES) : lines;
-  const hidden = lines.length - DIFF_RESULT_MAX_LINES;
-  return (
-    <div className="vlm-tool-diff-block" aria-label="Diff">
-      <pre>
-        {shown.map((line, i) => (
-          <div key={i} className={diffLineClass(line)}>{line || ' '}</div>
-        ))}
-        {truncated && (
-          <button
-            type="button"
-            onClick={() => setExpanded(true)}
-            className="vlm-tool-diff-line-context vlm-tool-diff-more"
-          >
-            {'  '}… show {hidden} more line{hidden !== 1 ? 's' : ''}
-          </button>
-        )}
-      </pre>
-    </div>
-  );
-}
 
 // ── WebSearchResults ──────────────────────────────────────────────────────────
 //
@@ -1477,7 +1434,7 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
       {structured ? (
         structured
       ) : DIFF_RESULT_TOOLS.has(toolName) && !isError && displayText.trim() ? (
-        <UnifiedDiffView text={displayText} />
+        <GitDiffText text={displayText} />
       ) : toolName === 'web_search' && !isError && displayText.trim() ? (
         <WebSearchResults text={displayText} />
       ) : toolName === 'get_diagnostics' && !isError && displayText.trim() ? (

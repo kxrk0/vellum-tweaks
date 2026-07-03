@@ -41,6 +41,7 @@ import { toast } from '@/lib/toast';
 import { approvedPlanPrompt } from '@/lib/plan-prompt';
 import { splitMarkdownStable } from '@/lib/markdown-stream';
 import { peekFile } from '@/lib/file-peek';
+import { openReviewChanges } from './overlays/ReviewChangesOverlay';
 import { computePlanView } from '@/lib/plan-turn';
 import { parsePlan, type ParsedPlan } from '@/lib/parse-plan';
 
@@ -588,6 +589,14 @@ function TurnFooter({ turn }: { turn: AssistantTurn }) {
               {path.split('/').pop() ?? path}
             </button>
           ))}
+          <button
+            type="button"
+            className="vlm-turn-file-chip vlm-turn-file-chip--review"
+            title="Full git diff of the working tree"
+            onClick={openReviewChanges}
+          >
+            Review changes
+          </button>
         </div>
       )}
     </div>
