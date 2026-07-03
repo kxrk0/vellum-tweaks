@@ -462,6 +462,8 @@ export const ja: Record<TranslationKey, string> = {
 
   'picker.wsKeyAria': 'ワークスペース専用キー',
   'picker.wsKeyTitle': 'ワークスペース専用 API キーを使用中',
+  'picker.searchAll': 'モデルを検索…',
+  'picker.addProvider': 'プロバイダーを追加',
   'picker.search': '{provider} を検索…',
   'picker.loading': 'モデルを読み込み中…',
   'picker.noMatches': '一致なし。',

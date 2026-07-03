@@ -464,6 +464,8 @@ export const de: Record<TranslationKey, string> = {
 
   'picker.wsKeyAria': 'arbeitsbereichsgebundener Schlüssel',
   'picker.wsKeyTitle': 'Arbeitsbereichsgebundener API-Schlüssel in Verwendung',
+  'picker.searchAll': 'Modelle suchen…',
+  'picker.addProvider': 'Anbieter hinzufügen',
   'picker.search': '{provider} durchsuchen…',
   'picker.loading': 'Modelle werden geladen…',
   'picker.noMatches': 'Keine Treffer.',

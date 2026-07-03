@@ -464,6 +464,8 @@ export const ru: Record<TranslationKey, string> = {
 
   'picker.wsKeyAria': 'ключ рабочей области',
   'picker.wsKeyTitle': 'Используется API-ключ рабочей области',
+  'picker.searchAll': 'Поиск моделей…',
+  'picker.addProvider': 'Добавить провайдера',
   'picker.search': 'Поиск в {provider}…',
   'picker.loading': 'Загрузка моделей…',
   'picker.noMatches': 'Нет совпадений.',

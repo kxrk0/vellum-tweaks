@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Search, Wrench } from 'lucide-react';
+import { ChevronDown, Plus, Search, Wrench } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { host, type ModelMetadataMsg } from '@/lib/host';
 import { useChat } from '@/stores/chat';
@@ -54,17 +54,30 @@ interface Props {
  * the user has many providers configured, naming the model alone can
  * be ambiguous (`gpt-4o` exists on OpenAI AND OpenRouter).
  */
+interface Entry {
+  provider: ProviderId;
+  m: ModelMetadataMsg;
+}
+
 function ModelPickerInner({ className, compact = false }: Props) {
   const tt = useT();
   const provider = useChat((s) => s.provider);
   const model = useChat((s) => s.model);
   const setModel = useChat((s) => s.setModel);
-  const cachedModels = useChat((s) => s.modelsByProvider[provider]);
+  const modelsByProvider = useChat((s) => s.modelsByProvider);
+  const configuredProviders = useChat((s) => s.configuredProviders);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+
+  // Every provider the user has a key for — that's the real reach of the
+  // picker. Fall back to the active provider so the list is never empty on a
+  // fresh session where the configured list hasn't synced yet.
+  const providers = useMemo<ProviderId[]>(
+    () => (configuredProviders.length ? configuredProviders : [provider]),
+    [configuredProviders, provider]
+  );
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(false);
   const [hasWorkspaceKey, setHasWorkspaceKey] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -78,30 +91,26 @@ function ModelPickerInner({ className, compact = false }: Props) {
     if (!api) { setHasWorkspaceKey(false); return; }
     let cancelled = false;
     void api(workspaceRoot)
-      .then((providers) => {
-        if (!cancelled) setHasWorkspaceKey(providers.includes(provider));
+      .then((keyed) => {
+        if (!cancelled) setHasWorkspaceKey(keyed.includes(provider));
       })
       .catch(() => { /* listing failed — assume no ws key */ });
     return () => { cancelled = true; };
   }, [workspaceRoot, provider]);
 
-  // Lazy-fetch the provider's catalogue on first open. Once cached we
-  // reuse it until the user invalidates by switching providers or
-  // refreshing keys.
+  // Lazy-fetch every configured provider's catalogue on first open — so the
+  // list spans all providers, not just the active one. Cached lists are
+  // reused until the user refreshes keys or switches.
   useEffect(() => {
     if (!open) return;
-    if (!cachedModels) {
-      setLoading(true);
-      host.send({ type: 'list-models', provider });
-    } else if (loading) {
-      setLoading(false);
+    for (const p of providers) {
+      if (!modelsByProvider[p]) host.send({ type: 'list-models', provider: p });
     }
     requestAnimationFrame(() => searchRef.current?.focus());
-  }, [open, provider, cachedModels, loading]);
+  }, [open, providers, modelsByProvider]);
 
-  useEffect(() => {
-    if (cachedModels && loading) setLoading(false);
-  }, [cachedModels, loading]);
+  const loading = open && providers.every((p) => !modelsByProvider[p]);
+  const multiProvider = providers.length > 1;
 
   // Reset the query whenever the popover closes so re-opening starts
   // with the full list visible.
@@ -109,21 +118,28 @@ function ModelPickerInner({ className, compact = false }: Props) {
     if (!open) setQuery('');
   }, [open]);
 
-  const filtered = useMemo(() => {
-    if (!cachedModels) return [];
+  const filtered = useMemo<Entry[]>(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return cachedModels;
-    return cachedModels.filter(
-      (m) =>
-        m.id.toLowerCase().includes(needle) ||
-        m.displayName.toLowerCase().includes(needle)
-    );
-  }, [cachedModels, query]);
+    const entries: Entry[] = [];
+    for (const p of providers) {
+      for (const m of modelsByProvider[p] ?? []) {
+        if (
+          !needle ||
+          m.id.toLowerCase().includes(needle) ||
+          m.displayName.toLowerCase().includes(needle) ||
+          (PROVIDER_LABEL[p] ?? p).toLowerCase().includes(needle)
+        ) {
+          entries.push({ provider: p, m });
+        }
+      }
+    }
+    return entries;
+  }, [providers, modelsByProvider, query]);
 
   // Cap rendered items. OpenRouter ships 300+ models — DOM-rendering all of
   // them spikes paint time and (worse) makes Popover's ResizeObserver thrash
   // because the list height keeps recomputing. Show 60 visible; user can
-  // search / type "Show more" to reveal the rest.
+  // search / "Show more" to reveal the rest.
   const MAX_RENDERED = 60;
   const [showAll, setShowAll] = useState(false);
   const visible = useMemo(
@@ -138,13 +154,20 @@ function ModelPickerInner({ className, compact = false }: Props) {
     setShowAll(false);
   }, [open, query]);
 
-  const activeModel = cachedModels?.find((m) => m.id === model);
+  const activeModel = modelsByProvider[provider]?.find((m) => m.id === model);
   const triggerLabel = activeModel?.displayName ?? model;
 
-  const pick = (m: ModelMetadataMsg): void => {
-    setModel(provider, m.id);
-    host.send({ type: 'change-model', provider, model: m.id });
+  const pick = (entry: Entry): void => {
+    // setModel switches both provider and model in the store; change-model
+    // carries the provider so the session re-resolves the right key.
+    setModel(entry.provider, entry.m.id);
+    host.send({ type: 'change-model', provider: entry.provider, model: entry.m.id });
     setOpen(false);
+  };
+
+  const openProviderSettings = (): void => {
+    setOpen(false);
+    window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'providers' } }));
   };
 
   return (
@@ -206,7 +229,11 @@ function ModelPickerInner({ className, compact = false }: Props) {
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={tt('picker.search', { provider: PROVIDER_LABEL[provider] ?? provider })}
+            placeholder={
+              multiProvider
+                ? tt('picker.searchAll')
+                : tt('picker.search', { provider: PROVIDER_LABEL[provider] ?? provider })
+            }
             className="flex-1 bg-transparent text-[12px] text-text-primary outline-none placeholder:text-text-muted"
           />
           <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-text-muted">
@@ -216,59 +243,71 @@ function ModelPickerInner({ className, compact = false }: Props) {
 
         {/* Scrollable list */}
         <div className="flex-1 overflow-y-auto py-1">
-          {loading && !cachedModels && (
+          {loading && (
             <div className="px-3 py-6 text-center text-[11.5px] text-text-muted">
               {tt('picker.loading')}
             </div>
           )}
-          {!loading && cachedModels && filtered.length === 0 && (
+          {!loading && filtered.length === 0 && (
             <div className="px-3 py-6 text-center text-[11.5px] text-text-muted">
               {tt('picker.noMatches')}
             </div>
           )}
-          {visible.map((m) => {
-            const isActive = m.id === model;
+          {visible.map((entry, idx) => {
+            const m = entry.m;
+            const isActive = m.id === model && entry.provider === provider;
+            // Provider header before the first row of each group — only when
+            // more than one provider is in play, so the single-provider case
+            // stays as clean as before.
+            const showHeader = multiProvider && visible[idx - 1]?.provider !== entry.provider;
             return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => pick(m)}
-                className={cn('vlm-popover-item items-center', isActive && 'is-active')}
-              >
-                {isActive && <span aria-hidden className="vlm-popover-item-accent" />}
-                <div className="min-w-0 flex-1">
-                  <div className="vlm-popover-item-label truncate">{m.displayName}</div>
-                  <div className="vlm-popover-item-tagline truncate font-mono">{m.id}</div>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-0.5">
-                  {m.freeTier ? (
-                    <span
-                      className="rounded-md px-1.5 py-[1px] font-mono text-[8.5px] font-semibold uppercase tracking-[0.14em] tabular-nums"
-                      style={{
-                        background: 'rgba(255, 255, 255, 0.10)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {tt('picker.free')}
-                    </span>
-                  ) : (
-                    <span className="font-mono text-[9.5px] text-text-muted tabular-nums">
-                      ${m.inputCostPerMTok.toFixed(2)}/M
-                    </span>
-                  )}
-                  <div className="flex items-center gap-1">
-                    {m.supportsFunctionCalling && (
-                      <Wrench
-                        className="h-2.5 w-2.5 text-text-muted"
-                        aria-label={tt('picker.toolUse')}
-                      />
-                    )}
-                    <span className="font-mono text-[9px] text-text-muted tabular-nums">
-                      {ctxLabel(m.contextWindow)}
-                    </span>
+              <div key={`${entry.provider}:${m.id}`}>
+                {showHeader && (
+                  <div className="flex items-center gap-1.5 px-3 pb-1 pt-2 font-mono text-[9px] uppercase tracking-[0.16em] text-text-muted">
+                    <span className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[entry.provider]}</span>
+                    {PROVIDER_LABEL[entry.provider] ?? entry.provider}
                   </div>
-                </div>
-              </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => pick(entry)}
+                  className={cn('vlm-popover-item w-full items-center', isActive && 'is-active')}
+                >
+                  {isActive && <span aria-hidden className="vlm-popover-item-accent" />}
+                  <div className="min-w-0 flex-1">
+                    <div className="vlm-popover-item-label truncate">{m.displayName}</div>
+                    <div className="vlm-popover-item-tagline truncate font-mono">{m.id}</div>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-0.5">
+                    {m.freeTier ? (
+                      <span
+                        className="rounded-md px-1.5 py-[1px] font-mono text-[8.5px] font-semibold uppercase tracking-[0.14em] tabular-nums"
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.10)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        {tt('picker.free')}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-[9.5px] text-text-muted tabular-nums">
+                        ${m.inputCostPerMTok.toFixed(2)}/M
+                      </span>
+                    )}
+                    <div className="flex items-center gap-1">
+                      {m.supportsFunctionCalling && (
+                        <Wrench
+                          className="h-2.5 w-2.5 text-text-muted"
+                          aria-label={tt('picker.toolUse')}
+                        />
+                      )}
+                      <span className="font-mono text-[9px] text-text-muted tabular-nums">
+                        {ctxLabel(m.contextWindow)}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              </div>
             );
           })}
           {hiddenCount > 0 && (
@@ -281,6 +320,18 @@ function ModelPickerInner({ className, compact = false }: Props) {
             </button>
           )}
         </div>
+
+        {/* Footer — always signals that more providers exist behind Settings,
+            so the picker never reads as "these are the only models". */}
+        <button
+          type="button"
+          onClick={openProviderSettings}
+          className="flex w-full items-center gap-2 px-3 py-2 text-[11.5px] text-text-tertiary transition-colors hover:text-text-secondary"
+          style={{ borderTop: '1px solid var(--vlm-soft-border)' }}
+        >
+          <Plus className="h-3 w-3 shrink-0" />
+          {tt('picker.addProvider')}
+        </button>
       </Popover>
     </>
   );

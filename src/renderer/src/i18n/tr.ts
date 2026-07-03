@@ -464,6 +464,8 @@ export const tr: Record<TranslationKey, string> = {
 
   'picker.wsKeyAria': 'çalışma alanına özel anahtar',
   'picker.wsKeyTitle': 'Çalışma alanına özel API anahtarı kullanılıyor',
+  'picker.searchAll': 'Model ara…',
+  'picker.addProvider': 'Sağlayıcı ekle',
   'picker.search': '{provider} ara…',
   'picker.loading': 'Modeller yükleniyor…',
   'picker.noMatches': 'Eşleşme yok.',

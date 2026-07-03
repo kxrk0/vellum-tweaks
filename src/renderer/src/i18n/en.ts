@@ -471,6 +471,8 @@ export const en = {
 
   'picker.wsKeyAria': 'workspace-scoped key',
   'picker.wsKeyTitle': 'Using workspace-scoped API key',
+  'picker.searchAll': 'Search models…',
+  'picker.addProvider': 'Add a provider',
   'picker.search': 'Search {provider}…',
   'picker.loading': 'Loading models…',
   'picker.noMatches': 'No matches.',

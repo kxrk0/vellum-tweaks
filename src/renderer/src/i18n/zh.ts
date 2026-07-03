@@ -458,6 +458,8 @@ export const zh: Record<TranslationKey, string> = {
 
   'picker.wsKeyAria': '工作区专用密钥',
   'picker.wsKeyTitle': '正在使用工作区专用 API 密钥',
+  'picker.searchAll': '搜索模型…',
+  'picker.addProvider': '添加提供商',
   'picker.search': '搜索 {provider}…',
   'picker.loading': '正在加载模型…',
   'picker.noMatches': '无匹配项。',
