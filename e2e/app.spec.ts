@@ -15,8 +15,15 @@ async function appWindow(app: ElectronApplication): Promise<Page> {
   throw new Error('main app window not found');
 }
 
+/** Launch env: VELLUM_E2E=1 bypasses the single-instance lock so the suite
+ *  runs even while a developer instance of the app is open. */
+const E2E_ENV = { ...process.env, VELLUM_E2E: '1' } as Record<string, string>;
+
 test('app launches and shows welcome screen', async () => {
-  const app = await electron.launch({ args: [path.join(__dirname, '..', 'out', 'main', 'index.js')] });
+  const app = await electron.launch({
+    args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
+    env: E2E_ENV,
+  });
   const page = await appWindow(app);
   await page.waitForLoadState('domcontentloaded');
   // Welcome screen should be visible when no workspace is open
@@ -38,7 +45,10 @@ test('app launches and shows welcome screen', async () => {
 
 test('terminal xterm columns fit inside the visible host', async () => {
   test.setTimeout(120000);
-  const app = await electron.launch({ args: [path.join(__dirname, '..', 'out', 'main', 'index.js')] });
+  const app = await electron.launch({
+    args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
+    env: E2E_ENV,
+  });
   const page = await appWindow(app);
   await page.waitForLoadState('domcontentloaded');
 

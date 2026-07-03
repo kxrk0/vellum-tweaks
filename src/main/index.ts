@@ -15,7 +15,13 @@ const _appSettingsAtBoot = loadAppSettingsSync();
 if (_appSettingsAtBoot.hardwareAcceleration === false) {
   app.disableHardwareAcceleration();
 }
-if (is.dev) app.commandLine.appendSwitch('remote-debugging-port', '9222');
+// Fixed CDP port for dev tooling — but NOT under e2e: Playwright launches
+// with --remote-debugging-port=0 and this appendSwitch would override it to
+// 9222, which the developer's own running instance already holds → bind
+// fails → the driver never connects and the whole suite times out.
+if (is.dev && process.env.VELLUM_E2E !== '1') {
+  app.commandLine.appendSwitch('remote-debugging-port', '9222');
+}
 // NOTE: do NOT add GPU command-line switches here (enable-gpu-rasterization /
 // enable-zero-copy / enable-accelerated-2d-canvas / ignore-gpu-blocklist).
 // On this NVIDIA + Chromium combo they made the GPU process fall back to
@@ -316,7 +322,11 @@ function createWindow(): void {
   }
 }
 
-const gotLock = app.requestSingleInstanceLock();
+// E2E runs launch their own throwaway instance while the developer's app may
+// be open — the single-instance lock would make the test instance defer to
+// the running app and exit, timing the suite out. The env flag is set only
+// by e2e/app.spec.ts launches; packaged/dev behaviour is unchanged.
+const gotLock = process.env.VELLUM_E2E === '1' || app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
