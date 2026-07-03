@@ -67,6 +67,10 @@ interface ViewControls {
   focus(): void;
   /** Last ~lines of visible terminal output (trailing blanks trimmed). */
   tail(lines?: number): string;
+  /** The last completed command's output (and, when the shell marks prompt
+   *  ends, the command line itself) — from OSC 133 shell-integration marks.
+   *  Null when no command has completed or the marks scrolled out. */
+  lastCommand(): string | null;
 }
 
 let nextTabKey = 1;
@@ -295,7 +299,12 @@ export function TerminalPanel() {
                 className="vlm-terminal-icon-btn"
                 title={tt('terminal.sendToChat')}
                 onClick={() => {
-                  const text = activeViewRef.current?.tail(60) ?? '';
+                  // OSC 133 boundary capture first — exact command + output;
+                  // blind tail only when the shell never emitted marks.
+                  const text =
+                    activeViewRef.current?.lastCommand() ??
+                    activeViewRef.current?.tail(60) ??
+                    '';
                   if (!text.trim()) {
                     toast.info(t('terminal.empty'));
                     return;
@@ -404,6 +413,9 @@ function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSession, 
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  /** Last completed command's OSC 133 boundary markers (start = C, or B when
+   *  the shell only marks prompt ends; end = D). Markers track scrollback. */
+  const lastCommandRef = useRef<{ start: { line: number; isDisposed: boolean }; end: { line: number; isDisposed: boolean } } | null>(null);
   // The mount-once effect must not re-run when the parent back-fills
   // sessionId after onSession — capture the initial value only. A restart
   // remounts the whole component (fresh tab key), so this never goes stale.
@@ -440,6 +452,22 @@ function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSession, 
           if (line) out.push(line.translateToString(true));
         }
         return out.join('\n').replace(/\n+$/, '');
+      },
+      lastCommand: () => {
+        const term = termRef.current;
+        const lc = lastCommandRef.current;
+        if (!term || !lc || lc.start.isDisposed || lc.end.isDisposed) return null;
+        const from = lc.start.line;
+        const to = lc.end.line; // D fires where the NEXT prompt prints — exclusive.
+        if (to <= from) return null;
+        const buf = term.buffer.active;
+        const out: string[] = [];
+        for (let i = from; i < to; i++) {
+          const line = buf.getLine(i);
+          if (line) out.push(line.translateToString(true));
+        }
+        const text = out.join('\n').replace(/\n+$/, '');
+        return text.trim() ? text : null;
       },
     };
     return () => {
@@ -508,6 +536,31 @@ function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSession, 
       // setWindowOpenHandler, which routes vetted schemes to shell.openExternal
       // and denies the popup — no in-app navigation can result.
       term.loadAddon(new WebLinksAddon((_event, uri) => window.open(uri)));
+      // OSC 133 shell-integration marks (injected by main for bash/PowerShell,
+      // or emitted natively by shells the user integrated themselves).
+      //   A = prompt start · B = prompt end (command line) · C = output start
+      //   D;<exit> = command finished
+      // Markers pin the boundaries to buffer rows that track scrollback, so
+      // "send to chat" can lift exactly the last command instead of a tail.
+      let pendingStart: { line: number; isDisposed: boolean } | null = null;
+      term.parser.registerOscHandler(133, (data) => {
+        const kind = data.split(';')[0];
+        if (kind === 'B' || kind === 'C') {
+          // C (output start) beats B (prompt end): bash emits both orders of
+          // magnitude apart; prefer the tighter boundary when it arrives.
+          const marker = term.registerMarker(0);
+          if (marker && (kind === 'C' || pendingStart === null || pendingStart.isDisposed)) {
+            pendingStart = marker;
+          }
+        } else if (kind === 'D') {
+          const end = term.registerMarker(0);
+          if (pendingStart && end && !pendingStart.isDisposed) {
+            lastCommandRef.current = { start: pendingStart, end };
+          }
+          pendingStart = null;
+        }
+        return true;
+      });
       term.open(hostRef.current);
       // The DOM renderer paints box/block characters straight from the font:
       // with lineHeight > 1 every row leaves a horizontal seam, and any glyph

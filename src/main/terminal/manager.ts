@@ -75,6 +75,48 @@ try {
 /* Internal types                                                       */
 /* ------------------------------------------------------------------ */
 
+/**
+ * OSC 133 shell-integration injection — marks prompt/command boundaries so
+ * the renderer can capture "the last command and its output" precisely
+ * instead of a blind scrollback tail. Best-effort by design:
+ *
+ *   - bash (incl. Git Bash): PROMPT_COMMAND emits D;<exit> + A before each
+ *     prompt, PS0 emits C when a command starts. Both ride the environment,
+ *     so a user rc file that overwrites them simply wins — degraded, not
+ *     broken (the renderer falls back to the tail).
+ *   - powershell/pwsh spawned with NO user args: the prompt function is
+ *     wrapped via -Command to emit D;<exit> + A before and B after the
+ *     prompt string. User-configured profiles keep their args untouched.
+ *
+ * Everything else passes through unchanged.
+ */
+export function withShellIntegration(
+  shell: string,
+  args: string[],
+  env: NodeJS.ProcessEnv
+): { args: string[]; env: NodeJS.ProcessEnv } {
+  const base = path.basename(shell).toLowerCase();
+  if (base.includes('bash')) {
+    if (env['VELLUM_SHELL_INTEGRATION']) return { args, env };
+    const next: NodeJS.ProcessEnv = { ...env, VELLUM_SHELL_INTEGRATION: '1' };
+    if (!next['PROMPT_COMMAND']) {
+      next['PROMPT_COMMAND'] = `printf '\\033]133;D;%s\\007\\033]133;A\\007' "$?"`;
+    }
+    if (!next['PS0']) next['PS0'] = '\\e]133;C\\a';
+    return { args, env: next };
+  }
+  const isPowerShell = base === 'powershell.exe' || base === 'pwsh.exe' || base === 'powershell' || base === 'pwsh';
+  if (isPowerShell && args.length === 0) {
+    const script =
+      '$global:__VlmPrompt = $function:prompt; ' +
+      'function prompt { ' +
+      '$q = if ($?) {0} else {1}; $e = [char]27; $a = [char]7; ' +
+      '"$e]133;D;$q$a$e]133;A$a" + (& $global:__VlmPrompt) + "$e]133;B$a" }';
+    return { args: ['-NoExit', '-Command', script], env };
+  }
+  return { args, env };
+}
+
 const OUTPUT_CAP = 256 * 1024; // 256 KB absolute cap per run()
 const BUFFER_TAIL = 64 * 1024; // rolling tail for session buffer
 const OUTPUT_FLUSH_MS = 8; // coalesce PTY output into one IPC message per ~8ms
@@ -487,7 +529,13 @@ export class TerminalManager {
   /* PTY spawn path                                                    */
   /* ---------------------------------------------------------------- */
 
-  private spawnPty(session: Session, shell: string, args: string[], env: NodeJS.ProcessEnv, opts: TerminalCreateOpts): void {
+  private spawnPty(session: Session, shell: string, rawArgs: string[], rawEnv: NodeJS.ProcessEnv, opts: TerminalCreateOpts): void {
+    // Interactive user shells get OSC 133 shell-integration marks so the
+    // renderer can find command boundaries. Agent run() shells skip it —
+    // their output is captured whole, and the extra escapes would litter it.
+    const { args, env } = opts.agent
+      ? { args: rawArgs, env: rawEnv }
+      : withShellIntegration(shell, rawArgs, rawEnv);
     if (!ptyMod) {
       this.spawnShim(session, shell, args, env);
       return;
