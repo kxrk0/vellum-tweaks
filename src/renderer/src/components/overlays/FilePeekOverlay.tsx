@@ -5,6 +5,7 @@ import { useChat } from '@/stores/chat';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { getHighlighter, resolveLang, type SupportedLang } from '@/lib/shiki-highlighter';
 import { FILE_PEEK_EVENT, toWorkspaceRelative, type FilePeekRequest } from '@/lib/file-peek';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { isPreviewablePath, previewHtml } from '@/lib/html-preview';
 import { toast } from '@/lib/toast';
 import { t, useT } from '@/i18n';
@@ -45,9 +46,11 @@ export function FilePeekOverlay() {
   const [tokens, setTokens] = useState<TokenLine[] | null>(null);
   const [copied, setCopied] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const open = peek !== null;
   useRegisterOverlay('file-peek', open);
+  useDialogFocus(open, panelRef);
 
   const close = useCallback(() => {
     setPeek(null);
@@ -170,9 +173,12 @@ export function FilePeekOverlay() {
   return (
     <div className="vlm-filepeek-backdrop" onMouseDown={close} role="presentation">
       <div
+        ref={panelRef}
         className="vlm-filepeek-panel"
         role="dialog"
+        aria-modal="true"
         aria-label={tt('peek.ariaLabel', { path: peek.path })}
+        tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="vlm-filepeek-header">

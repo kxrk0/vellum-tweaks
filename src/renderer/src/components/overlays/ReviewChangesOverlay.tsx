@@ -4,6 +4,8 @@ import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { GitDiffText } from '../chat/GitDiffText';
 import { toast } from '@/lib/toast';
 import { t, useT } from '@/i18n';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { useRef } from 'react';
 
 /**
  * ReviewChangesOverlay — one place to read EVERYTHING the agent changed:
@@ -23,7 +25,9 @@ export function ReviewChangesOverlay() {
   const [loading, setLoading] = useState(false);
   const [commitMsg, setCommitMsg] = useState('');
   const [committing, setCommitting] = useState(false);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   useRegisterOverlay('review-changes', open);
+  useDialogFocus(open, panelRef);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -89,9 +93,12 @@ export function ReviewChangesOverlay() {
   return (
     <div className="vlm-filepeek-backdrop" onMouseDown={close} role="presentation">
       <div
+        ref={panelRef}
         className="vlm-filepeek-panel vlm-review-panel"
         role="dialog"
+        aria-modal="true"
         aria-label={tt('review.ariaLabel')}
+        tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="vlm-filepeek-header">

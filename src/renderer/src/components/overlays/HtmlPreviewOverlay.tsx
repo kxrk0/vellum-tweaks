@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, Globe } from 'lucide-react';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { HTML_PREVIEW_EVENT, type HtmlPreviewRequest } from '@/lib/html-preview';
 import { useT } from '@/i18n';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 
 /**
  * HtmlPreviewOverlay — renders agent-produced HTML/SVG in a fully sandboxed
@@ -16,7 +17,9 @@ export function HtmlPreviewOverlay() {
   const tt = useT();
   const [req, setReq] = useState<HtmlPreviewRequest | null>(null);
   const open = req !== null;
+  const panelRef = useRef<HTMLDivElement | null>(null);
   useRegisterOverlay('html-preview', open);
+  useDialogFocus(open, panelRef);
 
   const close = useCallback(() => setReq(null), []);
 
@@ -46,9 +49,12 @@ export function HtmlPreviewOverlay() {
   return (
     <div className="vlm-filepeek-backdrop" onMouseDown={close} role="presentation">
       <div
+        ref={panelRef}
         className="vlm-filepeek-panel vlm-htmlpreview-panel"
         role="dialog"
+        aria-modal="true"
         aria-label={tt('htmlPreview.ariaLabel', { title: req.title })}
+        tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="vlm-filepeek-header">
