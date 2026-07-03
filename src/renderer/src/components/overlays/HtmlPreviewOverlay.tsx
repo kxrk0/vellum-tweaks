@@ -1,0 +1,75 @@
+import { useCallback, useEffect, useState } from 'react';
+import { X, Globe } from 'lucide-react';
+import { useRegisterOverlay } from '@/stores/overlay-stack';
+import { HTML_PREVIEW_EVENT, type HtmlPreviewRequest } from '@/lib/html-preview';
+
+/**
+ * HtmlPreviewOverlay — renders agent-produced HTML/SVG in a fully sandboxed
+ * iframe (sandbox="" : no scripts, no same-origin, no navigation, no forms).
+ * The point is seeing the MARKUP the model wrote as pixels instead of source;
+ * interactive apps need a real dev server, not this overlay.
+ *
+ * Opens on the vlm:preview-html event; Esc or backdrop click closes.
+ */
+export function HtmlPreviewOverlay() {
+  const [req, setReq] = useState<HtmlPreviewRequest | null>(null);
+  const open = req !== null;
+  useRegisterOverlay('html-preview', open);
+
+  const close = useCallback(() => setReq(null), []);
+
+  useEffect(() => {
+    function onPreview(e: Event): void {
+      setReq((e as CustomEvent<HtmlPreviewRequest>).detail);
+    }
+    window.addEventListener(HTML_PREVIEW_EVENT, onPreview);
+    return () => window.removeEventListener(HTML_PREVIEW_EVENT, onPreview);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent): void {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, close]);
+
+  if (!req) return null;
+
+  return (
+    <div className="vlm-filepeek-backdrop" onMouseDown={close} role="presentation">
+      <div
+        className="vlm-filepeek-panel vlm-htmlpreview-panel"
+        role="dialog"
+        aria-label={`Preview of ${req.title}`}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="vlm-filepeek-header">
+          <Globe size={13} strokeWidth={1.75} className="vlm-filepeek-icon" />
+          <span className="vlm-filepeek-path" title={req.title}>{req.title}</span>
+          <span className="vlm-filepeek-window">static preview · scripts off</span>
+          <button
+            type="button"
+            className="vlm-filepeek-action"
+            onClick={close}
+            title="Close"
+            aria-label="Close preview"
+          >
+            <X size={13} strokeWidth={2} />
+          </button>
+        </div>
+        <iframe
+          className="vlm-htmlpreview-frame"
+          title={`Rendered preview of ${req.title}`}
+          sandbox=""
+          srcDoc={req.html}
+        />
+      </div>
+    </div>
+  );
+}

@@ -26,6 +26,7 @@ import { peekFile } from '@/lib/file-peek';
 import { hasAnsi, parseAnsi } from '@/lib/ansi';
 import { isExploreTool } from '@/lib/explore-tools';
 import { autoExpandShell, autoExpandDiffs, SHELL_TOOLS, DIFF_TOOLS } from '@/lib/tool-view-prefs';
+import { isPreviewablePath, previewHtml } from '@/lib/html-preview';
 import { StreamingFilePreview } from './StreamingFilePreview';
 import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview';
 import { AskFollowupCard } from './AskFollowupCard';
@@ -450,8 +451,17 @@ function ToolCallCardInner({ toolId }: Props) {
       : null;
   // A body exists only when there's something worth disclosing — a result or
   // a file diff. Raw input JSON no longer counts: the label + arg chips carry
-  // the inputs, so an input-only card stays a plain line.
-  const hasBody = tool.result !== undefined || !!fileDiff;
+  // the inputs, so an input-only card stays a plain line. A clean edit
+  // success is boring too ("wrote N lines"): the diffstat + Show diff toggle
+  // already tell the story, so those cards drop the disclosure entirely and
+  // keep it only for errors and verify-fix follow-ups (opencode's
+  // single-toggle edit card).
+  const boringEditSuccess =
+    DIFF_TOOLS.has(tool.name) &&
+    !isError &&
+    tool.result !== undefined &&
+    !tool.result.includes('<!--vlm:verify-fix');
+  const hasBody = (tool.result !== undefined || !!fileDiff) && !boringEditSuccess;
   // Generic / MCP calls get key=value chips in the header instead of a JSON
   // body dump — same register as opencode's GenericTool.
   const inputChips = KNOWN_VERB_TOOLS.has(tool.name) ? [] : genericInputChips(tool.finalInput);
@@ -560,6 +570,13 @@ function ToolCallCardInner({ toolId }: Props) {
           filePath={fileDiff.filePath}
           open={diffOpen}
           onToggle={toggleDiff}
+          previewHtmlContent={
+            tool.name === 'write_to_file' &&
+            isPreviewablePath(fileDiff.filePath) &&
+            typeof tool.finalInput?.['content'] === 'string'
+              ? (tool.finalInput['content'] as string)
+              : undefined
+          }
         />
       )}
     </div>
@@ -596,9 +613,11 @@ interface InlineDiffBlockProps {
   filePath: string;
   open: boolean;
   onToggle: () => void;
+  /** Full written markup when the file is previewable (.html/.svg). */
+  previewHtmlContent?: string;
 }
 
-function InlineDiffBlock({ toolName: _toolName, lines, open, onToggle }: InlineDiffBlockProps) {
+function InlineDiffBlock({ toolName: _toolName, lines, filePath, open, onToggle, previewHtmlContent }: InlineDiffBlockProps) {
   const truncated = lines.length > WRITE_LINE_LIMIT;
   const visibleLines = truncated ? lines.slice(0, WRITE_LINE_LIMIT) : lines;
   const hiddenCount = lines.length - visibleLines.length;
@@ -614,6 +633,16 @@ function InlineDiffBlock({ toolName: _toolName, lines, open, onToggle }: InlineD
         >
           {open ? 'Hide diff' : 'Show diff'}
         </button>
+        {previewHtmlContent !== undefined && (
+          <button
+            type="button"
+            onClick={() => previewHtml(previewHtmlContent, filePath)}
+            className="vlm-tool-diff-toggle"
+            title="Rendered preview (scripts off)"
+          >
+            Preview
+          </button>
+        )}
       </div>
       {open && (
         <div className="vlm-tool-diff-block" aria-label="File diff">

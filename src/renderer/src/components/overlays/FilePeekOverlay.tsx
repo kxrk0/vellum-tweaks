@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Copy, Check, FileText, AtSign } from 'lucide-react';
+import { X, Copy, Check, FileText, AtSign, Globe } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat } from '@/stores/chat';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { getHighlighter, resolveLang, type SupportedLang } from '@/lib/shiki-highlighter';
 import { FILE_PEEK_EVENT, toWorkspaceRelative, type FilePeekRequest } from '@/lib/file-peek';
+import { isPreviewablePath, previewHtml } from '@/lib/html-preview';
 import { toast } from '@/lib/toast';
 
 /**
@@ -29,6 +30,8 @@ interface LoadedPeek {
   startLine: number;
   targetLine?: number;
   totalLines: number;
+  /** Full file content — kept only for previewable markup (.html/.svg). */
+  raw?: string;
 }
 
 interface TokenLine {
@@ -81,6 +84,7 @@ export function FilePeekOverlay() {
             startLine,
             ...(line != null ? { targetLine: line } : {}),
             totalLines: lines.length,
+            ...(isPreviewablePath(f.path) ? { raw: f.content } : {}),
           });
         })
         .catch(() => {
@@ -179,6 +183,17 @@ export function FilePeekOverlay() {
             <span className="vlm-filepeek-window">
               lines {peek.startLine}–{peek.startLine + peek.lines.length - 1} of {peek.totalLines}
             </span>
+          )}
+          {peek.raw !== undefined && (
+            <button
+              type="button"
+              className="vlm-filepeek-action"
+              onClick={() => previewHtml(peek.raw!, peek.path)}
+              title="Rendered preview (scripts off)"
+              aria-label="Open rendered preview"
+            >
+              <Globe size={12} strokeWidth={2} />
+            </button>
           )}
           <button
             type="button"

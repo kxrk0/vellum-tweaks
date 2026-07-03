@@ -40,6 +40,7 @@ import { host } from '@/lib/host';
 import { toast } from '@/lib/toast';
 import { approvedPlanPrompt } from '@/lib/plan-prompt';
 import { splitMarkdownStable } from '@/lib/markdown-stream';
+import { peekFile } from '@/lib/file-peek';
 import { computePlanView } from '@/lib/plan-turn';
 import { parsePlan, type ParsedPlan } from '@/lib/parse-plan';
 
@@ -529,20 +530,66 @@ function ToolActivity({ ids }: { ids: string[] }) {
 
 /**
  * TurnFooter — "Worked 34s · 6 tools" trailer once a turn finalises
- * (opencode's session-turn register). Quick prose-only answers stay clean:
- * the footer only appears when the turn ran tools or took real time.
+ * (opencode's session-turn register), plus clickable chips for every file
+ * the turn changed (→ FilePeek). Quick prose-only answers stay clean: the
+ * footer only appears when the turn ran tools or took real time.
  */
+const WRITE_TOOLS = new Set([
+  'write_to_file',
+  'replace_in_file',
+  'multi_edit_file',
+  'apply_unified_diff',
+  'delete_lines',
+]);
+
 function TurnFooter({ turn }: { turn: AssistantTurn }) {
+  const toolCalls = useChat((s) => s.toolCalls);
   if (turn.streaming || !turn.startedAt || !turn.endedAt) return null;
   const toolCount = turn.toolCallIds.length;
   const secs = Math.round((turn.endedAt - turn.startedAt) / 1000);
   if (toolCount === 0 && secs < 8) return null;
   const mins = Math.floor(secs / 60);
   const duration = mins > 0 ? `${mins}m ${secs % 60}s` : `${secs}s`;
+
+  const changedFiles = [
+    ...new Set(
+      turn.toolCallIds
+        .map((id) => toolCalls[id])
+        .filter(
+          (t) =>
+            t &&
+            WRITE_TOOLS.has(t.name) &&
+            !t.isError &&
+            t.status === 'success' &&
+            typeof t.finalInput?.['path'] === 'string'
+        )
+        .map((t) => t!.finalInput!['path'] as string)
+    ),
+  ];
+
   return (
-    <div className="vlm-turn-footer" aria-label={`Turn took ${duration}`}>
-      Worked {duration}
-      {toolCount > 0 && ` · ${toolCount} tool${toolCount !== 1 ? 's' : ''}`}
+    <div className="vlm-turn-footer-wrap">
+      <div className="vlm-turn-footer" aria-label={`Turn took ${duration}`}>
+        Worked {duration}
+        {toolCount > 0 && ` · ${toolCount} tool${toolCount !== 1 ? 's' : ''}`}
+        {changedFiles.length > 0 &&
+          ` · ${changedFiles.length} file${changedFiles.length !== 1 ? 's' : ''}`}
+      </div>
+      {changedFiles.length > 0 && (
+        <div className="vlm-turn-files">
+          {changedFiles.map((path) => (
+            <button
+              key={path}
+              type="button"
+              className="vlm-turn-file-chip"
+              title={`Preview ${path}`}
+              onClick={() => peekFile(path)}
+            >
+              {path.split('/').pop() ?? path}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

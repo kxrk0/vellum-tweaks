@@ -11722,13 +11722,50 @@ select.vlm-settings-input {
 }
 
 /* Turn footer — "Worked 34s · 6 tools" trailer under a finished turn. */
-.vlm-turn-footer {
+.vlm-turn-footer-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   margin-top: 6px;
+}
+.vlm-turn-footer {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 10px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
+}
+.vlm-turn-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.vlm-turn-file-chip {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: 7px;
+  padding: 1px 7px;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+.vlm-turn-file-chip:hover {
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+
+/* HTML/SVG preview overlay — reuses the filepeek shell; the frame gets a
+   white canvas because agent-written markup almost always assumes one. */
+.vlm-htmlpreview-panel {
+  width: min(1040px, 100%);
+  height: 100%;
+}
+.vlm-htmlpreview-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #ffffff;
 }
 
 /* Clickable file locations inside tool result views. */
