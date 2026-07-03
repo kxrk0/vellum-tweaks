@@ -293,6 +293,26 @@ export const de: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'zum Senden',
   'ask.kbdEditSuffix': '+ Zahl zum Bearbeiten',
 
+  'sub.abort': 'Abbrechen',
+  'sub.abortAria': 'Subagent abbrechen',
+  'sub.abortTitle': 'Diesen Subagenten abbrechen',
+  'sub.abortConfirmTitle': '{type} abbrechen?',
+  'sub.abortConfirmBody':
+    'Der Subagent stoppt mitten in der Aufgabe. Bereits erledigte Arbeit bleibt — nur der laufende Zug wird verworfen.',
+  'sub.aborted': 'Subagent {type} abgebrochen.',
+  'sub.abortFailed': 'Abbruch fehlgeschlagen.',
+  'sub.starting': 'Startet…',
+  'sub.noTranscript': 'Kein Transkript.',
+  'sub.copyResult': 'Subagent-Ergebnis kopieren',
+  'sub.resultCopied': 'Subagent-Ergebnis kopiert.',
+
+  'bg.abortTitle': 'Hintergrundaufgabe abbrechen',
+  'bg.merge': 'Mergen',
+  'bg.mergeTitle': 'Worktree-Branch zurückmergen',
+  'bg.openPr': 'Pull Request öffnen',
+  'bg.waitingOutput': 'Warte auf Ausgabe…',
+  'bg.noOutput': 'Keine Ausgabe aufgezeichnet.',
+
   'msg.copy': 'Nachricht kopieren',
   'msg.edit': 'Nachricht bearbeiten',
   'msg.fork': 'Unterhaltung ab hier abzweigen',

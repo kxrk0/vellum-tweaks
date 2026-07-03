@@ -1,5 +1,6 @@
 import { memo, useEffect, useState, type ReactElement } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { t } from '@/i18n';
 import {
   ChevronRight,
   Layers,
@@ -78,31 +79,36 @@ function elapsed(start: number, end?: number): string {
   return `${Math.floor(sec / 60)}m ${sec % 60}s`;
 }
 
-function toolLabel(t: ToolCallView): string {
-  const live = t.status === 'pending' || t.status === 'running';
-  const inp = (t.finalInput ?? {}) as Record<string, unknown>;
+function toolLabel(tc: ToolCallView): string {
+  // Same dictionary-backed verbs as the main timeline's describeToolEvent —
+  // subagent rows read identically to parent rows in every language.
+  const live = tc.status === 'pending' || tc.status === 'running';
+  const tense = live ? 'live' : 'done';
+  const verb = (base: string, vars?: Record<string, string | number>): string =>
+    t(`${base}.${tense}` as Parameters<typeof t>[0], vars);
+  const inp = (tc.finalInput ?? {}) as Record<string, unknown>;
   const path = typeof inp['path'] === 'string' ? inp['path'] : '';
   const cmd = typeof inp['command'] === 'string' ? inp['command'] : '';
   const pat = typeof inp['pattern'] === 'string' ? inp['pattern'] : '';
-  switch (t.name) {
+  switch (tc.name) {
     case 'read_file':
-      return `${live ? 'Reading' : 'Read'} ${path || 'file'}`.trim();
+      return verb('tool.read', { target: path || t('tool.target.file') });
     case 'write_to_file':
-      return `${live ? 'Creating' : 'Created'} ${path || 'file'}`.trim();
+      return verb('tool.create', { target: path || t('tool.target.file') });
     case 'replace_in_file':
-      return `${live ? 'Editing' : 'Edited'} ${path || 'file'}`.trim();
+      return verb('tool.edit', { target: path || t('tool.target.file') });
     case 'search_files':
-      return `${live ? 'Searching for' : 'Searched for'} ${pat || ''}`.trim();
+      return pat ? verb('tool.searchFor', { q: pat }) : verb('tool.searchFiles');
     case 'list_files':
-      return `${live ? 'Listing' : 'Listed'} ${path || 'files'}`.trim();
+      return verb('tool.list', { target: path || t('tool.target.files') });
     case 'execute_command':
     case 'open_terminal':
-      return `${live ? 'Running' : 'Ran'} ${cmd ? cmd.slice(0, 50) : 'command'}`.trim();
+      return verb('tool.run', { target: cmd ? cmd.slice(0, 50) : t('tool.target.command') });
     case 'attempt_completion':
-      return live ? 'Wrapping up' : 'Completed';
+      return live ? t('done.wrapping') : t('status.done');
     default: {
       const arg = path || cmd || pat;
-      return arg ? `${t.name} ${arg.slice(0, 40)}` : t.name;
+      return arg ? `${tc.name} ${arg.slice(0, 40)}` : tc.name;
     }
   }
 }
@@ -200,7 +206,9 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }): ReactEle
         className="vlm-tool-event-header"
         onClick={() => setOpenOverride((o) => !o)}
         aria-expanded={open}
-        aria-label={`${open ? 'Collapse' : 'Expand'} subagent ${subagent.agentType}`}
+        aria-label={t(open ? 'card.collapseDetails' : 'card.expandDetails', {
+          tool: `subagent ${subagent.agentType}`,
+        })}
       >
         <Layers className="vlm-tool-event-icon" strokeWidth={1.6} />
         <span className="vlm-subagent-event-type">{subagent.agentType}</span>
@@ -231,22 +239,22 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }): ReactEle
           <span
             role="button"
             tabIndex={0}
-            aria-label="Abort subagent"
-            title="Abort this subagent"
+            aria-label={t('sub.abortAria')}
+            title={t('sub.abortTitle')}
             onClick={async (e) => {
               e.stopPropagation();
               const ok = await confirm({
-                title: `Abort ${subagent.agentType}?`,
-                body: 'The subagent will stop mid-task. Any work it had completed stays — only the in-flight turn is discarded.',
-                confirmLabel: 'Abort',
+                title: t('sub.abortConfirmTitle', { type: subagent.agentType }),
+                body: t('sub.abortConfirmBody'),
+                confirmLabel: t('sub.abort'),
                 danger: true,
               });
               if (!ok) return;
               try {
                 await window.api.subagents.abort(subagent.id);
-                toast.info(`Aborted subagent ${subagent.agentType}.`);
+                toast.info(t('sub.aborted', { type: subagent.agentType }));
               } catch (err) {
-                toast.error(err instanceof Error ? err.message : 'Abort failed.');
+                toast.error(err instanceof Error ? err.message : t('sub.abortFailed'));
               }
             }}
             onKeyDown={(e) => {
@@ -293,7 +301,7 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }): ReactEle
             {hasTranscript ? (
               <Transcript transcript={transcript!} />
             ) : (
-              <div className="vlm-subagent-empty">{live ? 'Starting…' : 'No transcript.'}</div>
+              <div className="vlm-subagent-empty">{live ? t('sub.starting') : t('sub.noTranscript')}</div>
             )}
             {subagent.result && (
               <div className="vlm-subagent-result relative">
@@ -302,11 +310,11 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }): ReactEle
                   onClick={(e) => {
                     e.stopPropagation();
                     void navigator.clipboard.writeText(subagent.result ?? '')
-                      .then(() => toast.success('Copied subagent result.'))
-                      .catch(() => toast.error('Copy failed.'));
+                      .then(() => toast.success(t('sub.resultCopied')))
+                      .catch(() => toast.error(t('card.copyFailed')));
                   }}
-                  title="Copy subagent result to clipboard"
-                  aria-label="Copy subagent result"
+                  title={t('sub.copyResult')}
+                  aria-label={t('sub.copyResult')}
                   className="vlm-focus-ring vlm-press absolute right-1 top-1 inline-flex items-center gap-1 rounded border border-border-faint bg-bg-elevated/80 px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary opacity-0 transition-opacity hover:border-border hover:text-text-primary group-hover:opacity-100"
                 >
                   <Copy className="h-2.5 w-2.5" />

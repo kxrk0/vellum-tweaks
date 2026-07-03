@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react';
+import { t } from '@/i18n';
 import {
   ChevronRight,
   Globe,
@@ -83,7 +84,7 @@ export function BackgroundTaskRow({ task }: { task: BackgroundTaskSummary }): Re
         className="vlm-tool-event-header"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        aria-label={`${open ? 'Collapse' : 'Expand'} background task`}
+        aria-label={t(open ? 'card.collapseDetails' : 'card.expandDetails', { tool: 'background task' })}
       >
         <Globe className="vlm-tool-event-icon" strokeWidth={1.6} />
         <span className="vlm-subagent-event-type">background</span>
@@ -109,10 +110,10 @@ export function BackgroundTaskRow({ task }: { task: BackgroundTaskSummary }): Re
                   type="button"
                   onClick={handleAbort}
                   className="vlm-subagent-bg-action"
-                  title="Abort the background task"
+                  title={t('bg.abortTitle')}
                 >
                   <StopCircle size={11} strokeWidth={2} />
-                  <span>Abort</span>
+                  <span>{t('sub.abort')}</span>
                 </button>
               )}
               {!live && task.status === 'completed' && task.branch && (
@@ -120,10 +121,10 @@ export function BackgroundTaskRow({ task }: { task: BackgroundTaskSummary }): Re
                   type="button"
                   onClick={handleMerge}
                   className="vlm-subagent-bg-action"
-                  title="Merge the worktree branch back"
+                  title={t('bg.mergeTitle')}
                 >
                   <GitMerge size={11} strokeWidth={2} />
-                  <span>Merge</span>
+                  <span>{t('bg.merge')}</span>
                 </button>
               )}
               {task.prUrl && (
@@ -131,7 +132,7 @@ export function BackgroundTaskRow({ task }: { task: BackgroundTaskSummary }): Re
                   type="button"
                   onClick={openPr}
                   className="vlm-subagent-bg-action"
-                  title="Open the pull request"
+                  title={t('bg.openPr')}
                 >
                   <ExternalLink size={11} strokeWidth={2} />
                   <span>PR</span>
@@ -146,7 +147,7 @@ export function BackgroundTaskRow({ task }: { task: BackgroundTaskSummary }): Re
               </pre>
             ) : (
               <div className="vlm-subagent-empty">
-                {live ? 'Waiting for output…' : 'No output recorded.'}
+                {live ? t('bg.waitingOutput') : t('bg.noOutput')}
               </div>
             )}
 

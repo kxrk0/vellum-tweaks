@@ -293,6 +293,26 @@ export const tr: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'bas',
   'ask.kbdEditSuffix': '+ sayı ile düzenle',
 
+  'sub.abort': 'Durdur',
+  'sub.abortAria': 'Alt ajanı durdur',
+  'sub.abortTitle': 'Bu alt ajanı durdur',
+  'sub.abortConfirmTitle': '{type} durdurulsun mu?',
+  'sub.abortConfirmBody':
+    'Alt ajan görev ortasında durur. Tamamladığı iş kalır — yalnızca süren tur atılır.',
+  'sub.aborted': '{type} alt ajanı durduruldu.',
+  'sub.abortFailed': 'Durdurma başarısız.',
+  'sub.starting': 'Başlıyor…',
+  'sub.noTranscript': 'Transkript yok.',
+  'sub.copyResult': 'Alt ajan sonucunu kopyala',
+  'sub.resultCopied': 'Alt ajan sonucu kopyalandı.',
+
+  'bg.abortTitle': 'Arka plan görevini durdur',
+  'bg.merge': 'Birleştir',
+  'bg.mergeTitle': 'Worktree dalını geri birleştir',
+  'bg.openPr': "Pull request'i aç",
+  'bg.waitingOutput': 'Çıktı bekleniyor…',
+  'bg.noOutput': 'Kayıtlı çıktı yok.',
+
   'msg.copy': 'Mesajı kopyala',
   'msg.edit': 'Mesajı düzenle',
   'msg.fork': 'Sohbeti buradan çatalla',

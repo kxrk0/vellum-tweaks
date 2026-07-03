@@ -300,6 +300,26 @@ export const en = {
   'ask.kbdSendSuffix': 'to send',
   'ask.kbdEditSuffix': '+ number to edit',
 
+  'sub.abort': 'Abort',
+  'sub.abortAria': 'Abort subagent',
+  'sub.abortTitle': 'Abort this subagent',
+  'sub.abortConfirmTitle': 'Abort {type}?',
+  'sub.abortConfirmBody':
+    'The subagent will stop mid-task. Any work it had completed stays — only the in-flight turn is discarded.',
+  'sub.aborted': 'Aborted subagent {type}.',
+  'sub.abortFailed': 'Abort failed.',
+  'sub.starting': 'Starting…',
+  'sub.noTranscript': 'No transcript.',
+  'sub.copyResult': 'Copy subagent result',
+  'sub.resultCopied': 'Copied subagent result.',
+
+  'bg.abortTitle': 'Abort the background task',
+  'bg.merge': 'Merge',
+  'bg.mergeTitle': 'Merge the worktree branch back',
+  'bg.openPr': 'Open the pull request',
+  'bg.waitingOutput': 'Waiting for output…',
+  'bg.noOutput': 'No output recorded.',
+
   'msg.copy': 'Copy message',
   'msg.edit': 'Edit message',
   'msg.fork': 'Fork conversation from here',

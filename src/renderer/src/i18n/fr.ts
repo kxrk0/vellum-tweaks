@@ -293,6 +293,26 @@ export const fr: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'pour envoyer',
   'ask.kbdEditSuffix': '+ chiffre pour modifier',
 
+  'sub.abort': 'Interrompre',
+  'sub.abortAria': 'Interrompre le sous-agent',
+  'sub.abortTitle': 'Interrompre ce sous-agent',
+  'sub.abortConfirmTitle': 'Interrompre {type} ?',
+  'sub.abortConfirmBody':
+    'Le sous-agent s\'arrêtera en pleine tâche. Le travail déjà accompli reste — seul le tour en cours est abandonné.',
+  'sub.aborted': 'Sous-agent {type} interrompu.',
+  'sub.abortFailed': 'Échec de l\'interruption.',
+  'sub.starting': 'Démarrage…',
+  'sub.noTranscript': 'Pas de transcription.',
+  'sub.copyResult': 'Copier le résultat du sous-agent',
+  'sub.resultCopied': 'Résultat du sous-agent copié.',
+
+  'bg.abortTitle': 'Interrompre la tâche en arrière-plan',
+  'bg.merge': 'Fusionner',
+  'bg.mergeTitle': 'Refusionner la branche du worktree',
+  'bg.openPr': 'Ouvrir la pull request',
+  'bg.waitingOutput': 'En attente de sortie…',
+  'bg.noOutput': 'Aucune sortie enregistrée.',
+
   'msg.copy': 'Copier le message',
   'msg.edit': 'Modifier le message',
   'msg.fork': 'Bifurquer la conversation à partir d\'ici',

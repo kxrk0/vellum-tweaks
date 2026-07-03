@@ -292,6 +292,26 @@ export const ja: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'を押す',
   'ask.kbdEditSuffix': '+ 数字で編集',
 
+  'sub.abort': '中止',
+  'sub.abortAria': 'サブエージェントを中止',
+  'sub.abortTitle': 'このサブエージェントを中止',
+  'sub.abortConfirmTitle': '{type} を中止しますか？',
+  'sub.abortConfirmBody':
+    'サブエージェントはタスクの途中で停止します。完了済みの作業は残り、進行中のターンだけが破棄されます。',
+  'sub.aborted': 'サブエージェント {type} を中止しました。',
+  'sub.abortFailed': '中止に失敗しました。',
+  'sub.starting': '起動中…',
+  'sub.noTranscript': 'トランスクリプトなし。',
+  'sub.copyResult': 'サブエージェントの結果をコピー',
+  'sub.resultCopied': 'サブエージェントの結果をコピーしました。',
+
+  'bg.abortTitle': 'バックグラウンドタスクを中止',
+  'bg.merge': 'マージ',
+  'bg.mergeTitle': 'worktree ブランチをマージして戻す',
+  'bg.openPr': 'プルリクエストを開く',
+  'bg.waitingOutput': '出力を待機中…',
+  'bg.noOutput': '出力は記録されていません。',
+
   'msg.copy': 'メッセージをコピー',
   'msg.edit': 'メッセージを編集',
   'msg.fork': 'ここから会話をフォーク',

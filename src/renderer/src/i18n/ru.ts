@@ -293,6 +293,26 @@ export const ru: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'для отправки',
   'ask.kbdEditSuffix': '+ цифра для правки',
 
+  'sub.abort': 'Прервать',
+  'sub.abortAria': 'Прервать субагента',
+  'sub.abortTitle': 'Прервать этого субагента',
+  'sub.abortConfirmTitle': 'Прервать {type}?',
+  'sub.abortConfirmBody':
+    'Субагент остановится посреди задачи. Выполненная работа сохранится — отбрасывается только текущий ход.',
+  'sub.aborted': 'Субагент {type} прерван.',
+  'sub.abortFailed': 'Прерывание не удалось.',
+  'sub.starting': 'Запуск…',
+  'sub.noTranscript': 'Нет транскрипта.',
+  'sub.copyResult': 'Копировать результат субагента',
+  'sub.resultCopied': 'Результат субагента скопирован.',
+
+  'bg.abortTitle': 'Прервать фоновую задачу',
+  'bg.merge': 'Слить',
+  'bg.mergeTitle': 'Слить ветку worktree обратно',
+  'bg.openPr': 'Открыть pull request',
+  'bg.waitingOutput': 'Ожидание вывода…',
+  'bg.noOutput': 'Вывод не записан.',
+
   'msg.copy': 'Копировать сообщение',
   'msg.edit': 'Редактировать сообщение',
   'msg.fork': 'Ответвить разговор отсюда',

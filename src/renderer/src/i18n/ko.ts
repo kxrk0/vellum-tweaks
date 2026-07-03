@@ -292,6 +292,26 @@ export const ko: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': '누르기',
   'ask.kbdEditSuffix': '+ 숫자로 편집',
 
+  'sub.abort': '중단',
+  'sub.abortAria': '서브에이전트 중단',
+  'sub.abortTitle': '이 서브에이전트 중단',
+  'sub.abortConfirmTitle': '{type}을(를) 중단할까요?',
+  'sub.abortConfirmBody':
+    '서브에이전트가 작업 도중 멈춥니다. 완료한 작업은 남고 진행 중인 턴만 버려집니다.',
+  'sub.aborted': '서브에이전트 {type} 중단됨.',
+  'sub.abortFailed': '중단 실패.',
+  'sub.starting': '시작 중…',
+  'sub.noTranscript': '기록 없음.',
+  'sub.copyResult': '서브에이전트 결과 복사',
+  'sub.resultCopied': '서브에이전트 결과 복사됨.',
+
+  'bg.abortTitle': '백그라운드 작업 중단',
+  'bg.merge': '병합',
+  'bg.mergeTitle': 'worktree 브랜치를 다시 병합',
+  'bg.openPr': '풀 리퀘스트 열기',
+  'bg.waitingOutput': '출력 대기 중…',
+  'bg.noOutput': '기록된 출력이 없습니다.',
+
   'msg.copy': '메시지 복사',
   'msg.edit': '메시지 편집',
   'msg.fork': '여기서 대화 포크',
