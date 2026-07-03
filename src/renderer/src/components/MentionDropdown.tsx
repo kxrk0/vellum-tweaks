@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { cn } from '@/lib/cn';
+import { t } from '@/i18n';
 import { getMentionHistory, recordMentionInsertion } from '@/lib/mention-history';
 import { Popover } from './Popover';
 
@@ -163,17 +164,17 @@ export function MentionDropdown({
          closed, so build the file-row list only while open — otherwise every
          composer keystroke rebuilt the whole list JSX. */}
       {open && (
-      <div aria-label="File mentions">
+      <div aria-label={t('mention.aria')}>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border-faint px-3 py-1.5">
-          <span className="vlm-mono-caps text-[9.5px]">Mentions</span>
+          <span className="vlm-mono-caps text-[9.5px]">{t('mention.title')}</span>
           <span className="vlm-mono-caps text-[9.5px]">{totalRows}</span>
         </div>
 
         <div
           ref={listRef}
           role="listbox"
-          aria-label="Mention options"
+          aria-label={t('mention.optionsAria')}
           className="flex-1 overflow-y-auto py-1"
         >
           {/* @codebase special row — always first when visible */}
@@ -210,7 +211,7 @@ export function MentionDropdown({
                 @codebase
               </span>
               <span className="truncate text-[11px] leading-snug text-text-tertiary">
-                Search the entire codebase semantically
+                {t('mention.codebaseDesc')}
               </span>
             </button>
           )}
@@ -218,12 +219,12 @@ export function MentionDropdown({
           {/* File list */}
           {allFiles.length === 0 && open && !showCodebaseRow && (
             <div className="px-3 py-4 text-center text-[12px] text-text-tertiary">
-              Loading…
+              {t('mention.loading')}
             </div>
           )}
           {allFiles.length > 0 && fileMatches.length === 0 && !showCodebaseRow && (
             <div className="px-3 py-4 text-center text-[12px] text-text-tertiary">
-              No files match &ldquo;{query}&rdquo;
+              {t('quickfile.noMatch', { query })}
             </div>
           )}
           {fileMatches.map((file, i) => {
@@ -263,7 +264,7 @@ export function MentionDropdown({
                     {file.name}
                   </span>
                   {recentPaths.has(file.path) && (!query.trim() || query.trim().length <= 1) && (
-                    <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-muted">recent</span>
+                    <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-muted">{t('slash.recent')}</span>
                   )}
                 </span>
                 <span className="truncate text-[11px] leading-snug text-text-tertiary">

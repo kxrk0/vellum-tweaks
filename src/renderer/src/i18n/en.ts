@@ -300,6 +300,16 @@ export const en = {
   'ask.kbdSendSuffix': 'to send',
   'ask.kbdEditSuffix': '+ number to edit',
 
+  'slash.availableAria': 'Available slash commands',
+  'slash.noMatch': 'No commands match "/{query}"',
+  'slash.recent': 'recent',
+
+  'mention.aria': 'File mentions',
+  'mention.title': 'Mentions',
+  'mention.optionsAria': 'Mention options',
+  'mention.codebaseDesc': 'Search the entire codebase semantically',
+  'mention.loading': 'Loading…',
+
   'picker.wsKeyAria': 'workspace-scoped key',
   'picker.wsKeyTitle': 'Using workspace-scoped API key',
   'picker.search': 'Search {provider}…',

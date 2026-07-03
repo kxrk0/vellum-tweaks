@@ -292,6 +292,16 @@ export const ko: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': '누르기',
   'ask.kbdEditSuffix': '+ 숫자로 편집',
 
+  'slash.availableAria': '사용 가능한 슬래시 명령',
+  'slash.noMatch': '"/{query}"와 일치하는 명령 없음',
+  'slash.recent': '최근',
+
+  'mention.aria': '파일 멘션',
+  'mention.title': '멘션',
+  'mention.optionsAria': '멘션 옵션',
+  'mention.codebaseDesc': '전체 코드베이스를 의미 기반으로 검색',
+  'mention.loading': '불러오는 중…',
+
   'picker.wsKeyAria': '워크스페이스 전용 키',
   'picker.wsKeyTitle': '워크스페이스 전용 API 키 사용 중',
   'picker.search': '{provider} 검색…',

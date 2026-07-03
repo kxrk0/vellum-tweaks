@@ -293,6 +293,16 @@ export const pt: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'para enviar',
   'ask.kbdEditSuffix': '+ número para editar',
 
+  'slash.availableAria': 'Comandos slash disponíveis',
+  'slash.noMatch': 'Nenhum comando corresponde a "/{query}"',
+  'slash.recent': 'recente',
+
+  'mention.aria': 'Menções de arquivos',
+  'mention.title': 'Menções',
+  'mention.optionsAria': 'Opções de menção',
+  'mention.codebaseDesc': 'Buscar semanticamente em toda a base de código',
+  'mention.loading': 'Carregando…',
+
   'picker.wsKeyAria': 'chave do workspace',
   'picker.wsKeyTitle': 'Usando a chave de API do workspace',
   'picker.search': 'Buscar em {provider}…',

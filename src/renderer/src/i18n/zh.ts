@@ -292,6 +292,16 @@ export const zh: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': '发送',
   'ask.kbdEditSuffix': '+ 数字编辑',
 
+  'slash.availableAria': '可用的斜杠命令',
+  'slash.noMatch': '没有匹配"/{query}"的命令',
+  'slash.recent': '最近',
+
+  'mention.aria': '文件提及',
+  'mention.title': '提及',
+  'mention.optionsAria': '提及选项',
+  'mention.codebaseDesc': '对整个代码库进行语义搜索',
+  'mention.loading': '加载中…',
+
   'picker.wsKeyAria': '工作区专用密钥',
   'picker.wsKeyTitle': '正在使用工作区专用 API 密钥',
   'picker.search': '搜索 {provider}…',

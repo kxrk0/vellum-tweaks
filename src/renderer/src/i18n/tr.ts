@@ -293,6 +293,16 @@ export const tr: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'bas',
   'ask.kbdEditSuffix': '+ sayı ile düzenle',
 
+  'slash.availableAria': 'Kullanılabilir slash komutları',
+  'slash.noMatch': '"/{query}" ile eşleşen komut yok',
+  'slash.recent': 'son',
+
+  'mention.aria': 'Dosya bahisleri',
+  'mention.title': 'Bahisler',
+  'mention.optionsAria': 'Bahis seçenekleri',
+  'mention.codebaseDesc': 'Tüm kod tabanında anlamsal arama yap',
+  'mention.loading': 'Yükleniyor…',
+
   'picker.wsKeyAria': 'çalışma alanına özel anahtar',
   'picker.wsKeyTitle': 'Çalışma alanına özel API anahtarı kullanılıyor',
   'picker.search': '{provider} ara…',

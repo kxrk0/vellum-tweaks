@@ -292,6 +292,16 @@ export const ja: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'を押す',
   'ask.kbdEditSuffix': '+ 数字で編集',
 
+  'slash.availableAria': '利用可能なスラッシュコマンド',
+  'slash.noMatch': '「/{query}」に一致するコマンドはありません',
+  'slash.recent': '最近',
+
+  'mention.aria': 'ファイルメンション',
+  'mention.title': 'メンション',
+  'mention.optionsAria': 'メンションの選択肢',
+  'mention.codebaseDesc': 'コードベース全体をセマンティック検索',
+  'mention.loading': '読み込み中…',
+
   'picker.wsKeyAria': 'ワークスペース専用キー',
   'picker.wsKeyTitle': 'ワークスペース専用 API キーを使用中',
   'picker.search': '{provider} を検索…',

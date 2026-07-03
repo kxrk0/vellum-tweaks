@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { cn } from '@/lib/cn';
 import { Popover } from './Popover';
+import { t } from '@/i18n';
 import { fuzzyFilter, loadSkillCommands, loadPluginCommands, type SlashCommand } from '@/lib/slash-commands';
 import { slashCommands } from '@/lib/slash-commands';
 import { getSlashHistory, recordSlashInvocation } from '@/lib/slash-history';
@@ -156,10 +157,10 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
          keystroke in the composer) — measured at ~850ms of jsxDEV over a
          fast typing burst, the dominant composer-typing freeze. */}
       {open && (
-      <div aria-label="Slash commands" className="vlm-slash-drop">
+      <div aria-label={t('shortcuts.slashSection')} className="vlm-slash-drop">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border-faint px-3 py-1.5">
-          <span className="vlm-mono-caps text-[9.5px]">Slash Commands</span>
+          <span className="vlm-mono-caps text-[9.5px]">{t('shortcuts.slashSection')}</span>
           <span className="vlm-mono-caps text-[9.5px]">{matches.length}</span>
         </div>
 
@@ -167,12 +168,12 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
         <div
           ref={listRef}
           role="listbox"
-          aria-label="Available slash commands"
+          aria-label={t('slash.availableAria')}
           className="flex-1 overflow-y-auto py-1"
         >
           {matches.length === 0 && (
             <div className="px-3 py-4 text-center text-[12px] text-text-tertiary">
-              No commands match &ldquo;/{query}&rdquo;
+              {t('slash.noMatch', { query })}
             </div>
           )}
           {matches.map((cmd, i) => (
@@ -211,7 +212,7 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
                   {cmd.label}
                 </code>
                 {historyIds.has(cmd.id) && (!query.trim() || query.trim().length <= 1) && (
-                  <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-muted">recent</span>
+                  <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-muted">{t('slash.recent')}</span>
                 )}
                 {cmd.args && cmd.args.length > 0 && (
                   <span className="font-mono text-[11px] text-text-muted">

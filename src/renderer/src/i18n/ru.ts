@@ -293,6 +293,16 @@ export const ru: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'для отправки',
   'ask.kbdEditSuffix': '+ цифра для правки',
 
+  'slash.availableAria': 'Доступные slash-команды',
+  'slash.noMatch': 'Нет команд по запросу «/{query}»',
+  'slash.recent': 'недавнее',
+
+  'mention.aria': 'Упоминания файлов',
+  'mention.title': 'Упоминания',
+  'mention.optionsAria': 'Варианты упоминаний',
+  'mention.codebaseDesc': 'Семантический поиск по всей кодовой базе',
+  'mention.loading': 'Загрузка…',
+
   'picker.wsKeyAria': 'ключ рабочей области',
   'picker.wsKeyTitle': 'Используется API-ключ рабочей области',
   'picker.search': 'Поиск в {provider}…',

@@ -293,6 +293,16 @@ export const de: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'zum Senden',
   'ask.kbdEditSuffix': '+ Zahl zum Bearbeiten',
 
+  'slash.availableAria': 'Verfügbare Slash-Befehle',
+  'slash.noMatch': 'Keine Befehle passen zu „/{query}“',
+  'slash.recent': 'kürzlich',
+
+  'mention.aria': 'Datei-Erwähnungen',
+  'mention.title': 'Erwähnungen',
+  'mention.optionsAria': 'Erwähnungsoptionen',
+  'mention.codebaseDesc': 'Die gesamte Codebasis semantisch durchsuchen',
+  'mention.loading': 'Lädt…',
+
   'picker.wsKeyAria': 'arbeitsbereichsgebundener Schlüssel',
   'picker.wsKeyTitle': 'Arbeitsbereichsgebundener API-Schlüssel in Verwendung',
   'picker.search': '{provider} durchsuchen…',

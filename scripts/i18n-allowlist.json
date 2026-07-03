@@ -2,10 +2,8 @@
   "files": [
     "src/renderer/src/components/ChatTimeline.tsx",
     "src/renderer/src/components/CommandPaletteOverlay.tsx",
-    "src/renderer/src/components/MentionDropdown.tsx",
     "src/renderer/src/components/OnboardingFlow.tsx",
     "src/renderer/src/components/SettingsImportModal.tsx",
-    "src/renderer/src/components/SlashDropdown.tsx",
     "src/renderer/src/components/SlashHelpOverlay.tsx",
     "src/renderer/src/components/SpendBlockedModal.tsx",
     "src/renderer/src/components/background/AgentCommandCenter.tsx",
