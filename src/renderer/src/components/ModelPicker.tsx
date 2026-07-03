@@ -73,6 +73,11 @@ function ModelPickerInner({ className, compact = false }: Props) {
   // Which provider's catalogue is on screen. Independent of the session's
   // active provider — the user can browse OpenAI while still on Anthropic.
   const [viewProvider, setViewProvider] = useState<ProviderId>(provider);
+  // The provider chooser is a collapsible sheet inside the popover rather than
+  // a horizontal rail — a rail forced side-scrolling once every provider was
+  // shown. Closed by default; opening it swaps the model list for the provider
+  // list in the same space, so it scales to any number of providers.
+  const [providerMenuOpen, setProviderMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [hasWorkspaceKey, setHasWorkspaceKey] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -114,9 +119,10 @@ function ModelPickerInner({ className, compact = false }: Props) {
     if (!modelsByProvider[viewProvider]) host.send({ type: 'list-models', provider: viewProvider });
   }, [open, viewProvider, modelsByProvider]);
 
-  // Reset the query on close and when switching provider tabs.
+  // Reset the query + provider sheet on close, and the query when switching
+  // provider.
   useEffect(() => {
-    if (!open) setQuery('');
+    if (!open) { setQuery(''); setProviderMenuOpen(false); }
   }, [open]);
   useEffect(() => {
     setQuery('');
@@ -223,42 +229,62 @@ function ModelPickerInner({ className, compact = false }: Props) {
         width={320}
         maxHeight={440}
       >
-        {/* Provider rail — every provider is browsable; configured ones carry
-            a dot and lead the row. */}
-        <div
-          className="flex shrink-0 items-center gap-1 overflow-x-auto px-2 py-1.5"
+        {/* Provider selector — one row that expands into the full provider
+            list in place. No horizontal scroll. */}
+        <button
+          type="button"
+          onClick={() => setProviderMenuOpen((o) => !o)}
+          className="flex shrink-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-[var(--vlm-soft-bg-hover)]"
           style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
         >
-          {railProviders.map((p) => {
-            const isView = p === viewProvider;
-            const isConfigured = configuredProviders.includes(p);
-            return (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setViewProvider(p)}
-                title={PROVIDER_LABEL[p]}
-                className={cn(
-                  'flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-medium transition-colors',
-                  isView
-                    ? 'bg-[var(--text-primary)]/10 text-text-primary'
-                    : 'text-text-tertiary hover:bg-[var(--vlm-soft-bg-hover)] hover:text-text-secondary'
-                )}
-              >
-                <span aria-hidden className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[p]}</span>
-                {PROVIDER_LABEL[p]}
-                {isConfigured && (
-                  <span
-                    aria-hidden
-                    className="h-1 w-1 rounded-full"
-                    style={{ background: 'var(--success)' }}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+          <span aria-hidden className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[viewProvider]}</span>
+          <span className="text-[12.5px] font-medium text-text-primary">
+            {PROVIDER_LABEL[viewProvider] ?? viewProvider}
+          </span>
+          {isViewConfigured && (
+            <span
+              aria-hidden
+              className="h-1 w-1 rounded-full"
+              style={{ background: 'var(--success)' }}
+            />
+          )}
+          <ChevronDown
+            className={cn(
+              'ml-auto h-3.5 w-3.5 shrink-0 text-text-tertiary transition-transform duration-200',
+              providerMenuOpen && 'rotate-180'
+            )}
+          />
+        </button>
 
+        {providerMenuOpen ? (
+          /* Provider list — replaces the model list while choosing. */
+          <div className="min-h-0 flex-1 overflow-y-auto py-1">
+            {railProviders.map((p) => {
+              const isView = p === viewProvider;
+              const isConfigured = configuredProviders.includes(p);
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => { setViewProvider(p); setProviderMenuOpen(false); }}
+                  className={cn('vlm-popover-item w-full items-center', isView && 'is-active')}
+                >
+                  {isView && <span aria-hidden className="vlm-popover-item-accent" />}
+                  <span aria-hidden className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[p]}</span>
+                  <span className="flex-1 text-[12.5px] text-text-primary">{PROVIDER_LABEL[p]}</span>
+                  {isConfigured ? (
+                    <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-text-muted">
+                      {(modelsByProvider[p]?.length ?? 0) || ''}
+                    </span>
+                  ) : (
+                    <KeyRound className="h-3 w-3 text-text-muted" aria-label={tt('picker.addKey', { provider: PROVIDER_LABEL[p] ?? p })} />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+        <>
         {/* Search header — minimal hairline */}
         <div
           className="flex shrink-0 items-center gap-2 px-3 py-2"
@@ -357,6 +383,8 @@ function ModelPickerInner({ className, compact = false }: Props) {
             <KeyRound className="h-3 w-3 shrink-0" />
             {tt('picker.addKey', { provider: PROVIDER_LABEL[viewProvider] ?? viewProvider })}
           </button>
+        )}
+        </>
         )}
       </Popover>
     </>
