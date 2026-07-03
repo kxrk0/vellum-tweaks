@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Search } from 'lucide-react';
+import { t } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { useLicenseStore } from '@/stores/license';
 import { SECTION_ICONS } from './section-icons';
@@ -62,9 +63,9 @@ interface Props {
 }
 
 function tierLabel(tier: 'free' | 'pro' | 'team'): string {
-  if (tier === 'pro') return 'Pro Plan';
-  if (tier === 'team') return 'Team Plan';
-  return 'Free Plan';
+  if (tier === 'pro') return t('settings.planPro');
+  if (tier === 'team') return t('settings.planTeam');
+  return t('settings.planFree');
 }
 
 export function SettingsLayout({
@@ -134,7 +135,7 @@ export function SettingsLayout({
   return (
     <div className="vlm-settings-layout min-h-0 flex-1 overflow-hidden">
       {/* Rail */}
-      <nav className="vlm-settings-rail" aria-label="Settings sections">
+      <nav className="vlm-settings-rail" aria-label={t('settings.sectionsAria')}>
         {/* User card */}
         <div className="vlm-settings-user-card">
           <div className="vlm-settings-user-avatar" aria-hidden>
@@ -154,17 +155,16 @@ export function SettingsLayout({
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search settings  Ctrl+F"
+            placeholder={t('settings.searchPlaceholder')}
             className="h-8 w-full rounded-md border border-border-faint bg-bg-elevated pl-8 pr-3 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
           />
         </div>
 
         {noMatches && (
           <div className="mt-4 px-2 text-center text-[11px] leading-relaxed text-text-muted">
-            No settings match <span className="font-mono text-text-tertiary">&quot;{q}&quot;</span>.
+            {t('settings.noMatch', { query: q })}
             <br />
-            Try terms like <span className="font-mono">api</span>, <span className="font-mono">theme</span>,
-            <span className="font-mono"> permission</span>, or <span className="font-mono">cost</span>.
+            {t('settings.tryTerms')}
           </div>
         )}
 

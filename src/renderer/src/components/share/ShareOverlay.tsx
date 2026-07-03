@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { Copy, Check, Download, X } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { toast } from '@/lib/toast';
+import { t } from '@/i18n';
 
 /** Module-level dispatcher so the slash command and any other caller can
  *  open the overlay without owning the state. */
@@ -35,7 +36,7 @@ export function ShareOverlay({ serialize }: Props) {
     function onOpen(): void {
       const { turns } = useChat.getState();
       if (turns.length === 0) {
-        toast.info('Empty conversation — nothing to share.');
+        toast.info(t('share.empty'));
         return;
       }
       setBody(serialize(turns));
@@ -54,10 +55,10 @@ export function ShareOverlay({ serialize }: Props) {
     try {
       await navigator.clipboard.writeText(body);
       setCopied(true);
-      toast.success(`Copied ${body.length.toLocaleString()} chars to clipboard.`);
+      toast.success(t('share.copiedChars', { count: body.length.toLocaleString() }));
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Copy failed.');
+      toast.error(err instanceof Error ? err.message : t('share.copyFailed'));
     }
   };
 
@@ -65,7 +66,7 @@ export function ShareOverlay({ serialize }: Props) {
     const date = new Date().toISOString().slice(0, 10);
     const filename = `vellum-chat-${date}.md`;
     void window.api?.fs?.saveFileDialog(filename, body).catch((err) => {
-      toast.error(err instanceof Error ? err.message : 'Download failed.');
+      toast.error(err instanceof Error ? err.message : t('share.downloadFailed'));
     });
   };
 
@@ -84,7 +85,7 @@ export function ShareOverlay({ serialize }: Props) {
         <div className="flex items-center justify-between border-b border-border-faint px-4 py-3">
           <div>
             <h2 id="vlm-share-title" className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
-              Share conversation
+              {t('share.title')}
             </h2>
             <p className="mt-0.5 text-[11.5px] text-text-tertiary">
               Markdown · {body.length.toLocaleString()} chars · {(body.match(/\n/g)?.length ?? 0) + 1} lines
@@ -93,7 +94,7 @@ export function ShareOverlay({ serialize }: Props) {
           <button
             type="button"
             onClick={close}
-            aria-label="Close share overlay"
+            aria-label={t('share.closeAria')}
             className="vlm-focus-ring vlm-soft-icon-btn grid h-7 w-7 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
           >
             <X className="h-3.5 w-3.5" />
@@ -115,7 +116,7 @@ export function ShareOverlay({ serialize }: Props) {
             className="vlm-focus-ring vlm-press inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[12px] text-text-tertiary transition-colors hover:bg-bg-elevated hover:text-text-primary"
           >
             <Download className="h-3.5 w-3.5" />
-            Download…
+            {t('share.download')}
           </button>
           <button
             type="button"
@@ -125,12 +126,12 @@ export function ShareOverlay({ serialize }: Props) {
             {copied ? (
               <>
                 <Check className="h-3.5 w-3.5 vlm-check-in" />
-                Copied
+                {t('common.copied')}
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" />
-                Copy to clipboard
+                {t('share.copy')}
               </>
             )}
           </button>

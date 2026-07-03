@@ -7,7 +7,6 @@
     "src/renderer/src/components/context/ContextInspectorOverlay.tsx",
     "src/renderer/src/components/debate/DebateOverlay.tsx",
     "src/renderer/src/components/diff/UnifiedDiffView.tsx",
-    "src/renderer/src/components/license/UpgradeModal.tsx",
     "src/renderer/src/components/marketplace/MarketplaceBrowser.tsx",
     "src/renderer/src/components/pr/PRDetailOverlay.tsx",
     "src/renderer/src/components/pr/PRSidebar.tsx",
@@ -15,7 +14,6 @@
     "src/renderer/src/components/preview/PreviewPane.tsx",
     "src/renderer/src/components/recipes/RecipePalette.tsx",
     "src/renderer/src/components/security/SecurityReviewPanel.tsx",
-    "src/renderer/src/components/settings/AccountSection.tsx",
     "src/renderer/src/components/settings/AgentsTab.tsx",
     "src/renderer/src/components/settings/ExtensionsTab.tsx",
     "src/renderer/src/components/settings/HooksTab.tsx",
@@ -26,11 +24,9 @@
     "src/renderer/src/components/settings/PrivacySection.tsx",
     "src/renderer/src/components/settings/RecipesTab.tsx",
     "src/renderer/src/components/settings/RulesTab.tsx",
-    "src/renderer/src/components/settings/SettingsLayout.tsx",
     "src/renderer/src/components/settings/SkillsTab.tsx",
     "src/renderer/src/components/settings/SpendLimitsSection.tsx",
     "src/renderer/src/components/settings/WebTab.tsx",
-    "src/renderer/src/components/share/ShareOverlay.tsx",
     "src/renderer/src/components/timetravel/ConversationGraph.tsx"
   ]
 }
