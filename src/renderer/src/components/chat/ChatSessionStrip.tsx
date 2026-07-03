@@ -21,19 +21,20 @@ import { Popover } from '@/components/Popover';
 import { openSession } from '@/components/hub/ProjectsSection';
 import { deleteChatSession } from './session-actions';
 import type { ChatSession } from '@shared/types';
+import { t } from '@/i18n';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 function relativeTime(epochMs: number): string {
   const diff = Date.now() - epochMs;
   const s = Math.floor(diff / 1000);
-  if (s < 60) return 'just now';
+  if (s < 60) return t('time.justNow');
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return t('time.minutesAgo', { count: m });
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return t('time.hoursAgo', { count: h });
   const d = Math.floor(h / 24);
-  return `${d}d ago`;
+  return t('time.daysAgo', { count: d });
 }
 
 // ─── context menu ─────────────────────────────────────────────────────────────
@@ -84,11 +85,11 @@ function SessionContextMenu({
       role="menu"
     >
       {[
-        { icon: Edit3, label: 'Rename', action: () => onRename(state.sessionId) },
-        { icon: Wand2, label: 'Generate title', action: () => onGenerateTitle(state.sessionId) },
-        { icon: FileText, label: 'Export Markdown', action: () => onExport(state.sessionId) },
+        { icon: Edit3, label: t('strip.rename'), action: () => onRename(state.sessionId) },
+        { icon: Wand2, label: t('strip.generateTitle'), action: () => onGenerateTitle(state.sessionId) },
+        { icon: FileText, label: t('strip.exportMd'), action: () => onExport(state.sessionId) },
         null, // separator
-        { icon: Trash2, label: 'Delete', action: () => onDelete(state.sessionId), danger: true }
+        { icon: Trash2, label: t('hub.delete'), action: () => onDelete(state.sessionId), danger: true }
       ].map((item, i) =>
         item === null ? (
           <div key={`sep-${i}`} className="vlm-session-context-sep" role="separator" />
@@ -196,7 +197,7 @@ function SessionRow({
         className="vlm-session-row-delete"
         onClick={(e) => { e.stopPropagation(); onDelete(session.id); }}
         tabIndex={-1}
-        aria-label="Delete session"
+        aria-label={t('strip.deleteSession')}
       >
         <X className="h-3 w-3" />
       </button>
@@ -324,7 +325,7 @@ function SessionDropdown({
           onClick={handleNew}
         >
           <Plus className="h-3.5 w-3.5" />
-          New chat
+          {t('hub.newChat')}
         </button>
 
         {/* Search */}
@@ -332,7 +333,7 @@ function SessionDropdown({
           <Search className="vlm-session-search-icon" />
           <input
             className="vlm-session-search-input"
-            placeholder="Search sessions…"
+            placeholder={t('strip.searchSessions')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoFocus
@@ -342,7 +343,7 @@ function SessionDropdown({
         {/* Session list */}
         <div className="vlm-session-list" role="listbox">
           {filtered.length === 0 ? (
-            <div className="vlm-session-empty">No sessions found</div>
+            <div className="vlm-session-empty">{t('strip.noSessions')}</div>
           ) : (
             filtered.map((sess) => (
               <SessionRow
@@ -426,8 +427,8 @@ export function ChatSessionStrip() {
         type="button"
         className="vlm-session-strip-new"
         onClick={handleNew}
-        title="New chat session"
-        aria-label="New chat session"
+        title={t('strip.newSession')}
+        aria-label={t('strip.newSession')}
       >
         <Plus className="h-3.5 w-3.5" />
       </button>
@@ -440,12 +441,12 @@ export function ChatSessionStrip() {
         type="button"
         className="vlm-session-strip-label"
         onClick={() => setDropdownOpen((o) => !o)}
-        title="Switch session"
-        aria-label="Switch chat session"
+        title={t('strip.switchSession')}
+        aria-label={t('strip.switchSession')}
         aria-expanded={dropdownOpen}
       >
         <span className="vlm-session-strip-name">
-          {activeSession?.title ?? 'Chat'}
+          {activeSession?.title ?? t('hub.chats')}
         </span>
         <ChevronDown
           className={`vlm-session-strip-chevron${dropdownOpen ? ' is-open' : ''}`}
@@ -459,7 +460,7 @@ export function ChatSessionStrip() {
         <input
           ref={searchRef}
           className="vlm-session-strip-search"
-          placeholder="Search…"
+          placeholder={t('strip.searchShort')}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && setSearchOpen(false)}
@@ -470,8 +471,8 @@ export function ChatSessionStrip() {
         type="button"
         className={`vlm-session-strip-action${searchOpen ? ' is-active' : ''}`}
         onClick={() => setSearchOpen((o) => !o)}
-        title="Search in chat"
-        aria-label="Search in chat"
+        title={t('strip.searchInChat')}
+        aria-label={t('strip.searchInChat')}
       >
         <Search className="h-3.5 w-3.5" />
       </button>

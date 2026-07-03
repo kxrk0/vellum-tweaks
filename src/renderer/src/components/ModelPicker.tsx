@@ -5,6 +5,7 @@ import { host, type ModelMetadataMsg } from '@/lib/host';
 import { useChat } from '@/stores/chat';
 import type { ProviderId } from '@/lib/types';
 import { Popover } from './Popover';
+import { useT } from '@/i18n';
 
 const PROVIDER_LABEL: Record<ProviderId, string> = {
   anthropic: 'Anthropic',
@@ -54,6 +55,7 @@ interface Props {
  * be ambiguous (`gpt-4o` exists on OpenAI AND OpenRouter).
  */
 function ModelPickerInner({ className, compact = false }: Props) {
+  const tt = useT();
   const provider = useChat((s) => s.provider);
   const model = useChat((s) => s.model);
   const setModel = useChat((s) => s.setModel);
@@ -165,8 +167,8 @@ function ModelPickerInner({ className, compact = false }: Props) {
         </span>
         {hasWorkspaceKey && (
           <span
-            aria-label="workspace-scoped key"
-            title="Using workspace-scoped API key"
+            aria-label={tt('picker.wsKeyAria')}
+            title={tt('picker.wsKeyTitle')}
             className="font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-text-tertiary"
           >
             ws
@@ -204,7 +206,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${PROVIDER_LABEL[provider]}…`}
+            placeholder={tt('picker.search', { provider: PROVIDER_LABEL[provider] ?? provider })}
             className="flex-1 bg-transparent text-[12px] text-text-primary outline-none placeholder:text-text-muted"
           />
           <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-text-muted">
@@ -216,12 +218,12 @@ function ModelPickerInner({ className, compact = false }: Props) {
         <div className="flex-1 overflow-y-auto py-1">
           {loading && !cachedModels && (
             <div className="px-3 py-6 text-center text-[11.5px] text-text-muted">
-              Loading models…
+              {tt('picker.loading')}
             </div>
           )}
           {!loading && cachedModels && filtered.length === 0 && (
             <div className="px-3 py-6 text-center text-[11.5px] text-text-muted">
-              No matches.
+              {tt('picker.noMatches')}
             </div>
           )}
           {visible.map((m) => {
@@ -247,7 +249,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
                         color: 'var(--text-primary)',
                       }}
                     >
-                      Free
+                      {tt('picker.free')}
                     </span>
                   ) : (
                     <span className="font-mono text-[9.5px] text-text-muted tabular-nums">
@@ -258,7 +260,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
                     {m.supportsFunctionCalling && (
                       <Wrench
                         className="h-2.5 w-2.5 text-text-muted"
-                        aria-label="Supports tool use"
+                        aria-label={tt('picker.toolUse')}
                       />
                     )}
                     <span className="font-mono text-[9px] text-text-muted tabular-nums">
@@ -275,7 +277,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
               onClick={() => setShowAll(true)}
               className="mx-1 mt-1 flex w-[calc(100%-8px)] items-center justify-center gap-1 rounded-lg px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted transition-colors hover:bg-[var(--vlm-soft-bg-hover)] hover:text-text-secondary"
             >
-              Show {hiddenCount} more
+              {tt('hub.showMore', { count: hiddenCount })}
             </button>
           )}
         </div>
