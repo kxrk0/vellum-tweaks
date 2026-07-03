@@ -1,6 +1,22 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { LOCALES, pluralKey, t, useLocaleStore } from './index';
+import { LOCALES, pluralKey, t, useLocaleStore, loadLocale } from './index';
 import { en } from './en';
+import { tr } from './tr';
+import { de } from './de';
+import { es } from './es';
+import { fr } from './fr';
+import { it as itDict } from './it';
+import { pt } from './pt';
+import { ru } from './ru';
+import { ja } from './ja';
+import { ko } from './ko';
+import { zh } from './zh';
+
+// Static import of every dictionary — the app lazy-loads these, but the
+// completeness check must see all of them at once.
+const ALL_DICTS: Record<string, Record<string, string>> = {
+  en, tr, de, es, fr, it: itDict, pt, ru, ja, ko, zh,
+};
 
 describe('i18n', () => {
   beforeEach(() => {
@@ -11,23 +27,26 @@ describe('i18n', () => {
   it('every locale covers every English key (no runtime blanks)', () => {
     const keys = Object.keys(en);
     for (const locale of LOCALES) {
+      const dict = ALL_DICTS[locale.id];
+      expect(dict, `${locale.id} has no dictionary`).toBeTruthy();
       for (const key of keys) {
-        const value = locale.dict[key as keyof typeof en];
-        expect(value, `${locale.id} missing ${key}`).toBeTruthy();
+        expect(dict![key], `${locale.id} missing ${key}`).toBeTruthy();
       }
       // No extra keys either — dead translations rot.
-      expect(Object.keys(locale.dict).sort()).toEqual(keys.sort());
+      expect(Object.keys(dict!).sort()).toEqual(keys.sort());
     }
   });
 
-  it('translates via the active locale and falls back to English', () => {
+  it('translates via the active locale and falls back to English', async () => {
     expect(t('terminal.clear')).toBe('Clear');
     useLocaleStore.getState().setLocale('tr');
+    await loadLocale('tr');
     expect(t('terminal.clear')).toBe('Temizle');
   });
 
-  it('interpolates {vars}', () => {
+  it('interpolates {vars}', async () => {
     useLocaleStore.getState().setLocale('tr');
+    await loadLocale('tr');
     expect(t('chat.queuedCount', { count: 3 })).toBe('3 mesaj çalışan ajan için sırada');
   });
 
