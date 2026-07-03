@@ -2491,7 +2491,7 @@ select.vlm-settings-input {
 }
 .vlm-quickfile-row.is-active {
   background: var(--bg-elevated);
-  border-left-color: #ffffff;
+  border-left-color: var(--text-primary);
 }
 
 .vlm-quickfile-row-top {
@@ -7621,6 +7621,24 @@ select.vlm-settings-input {
   --perm-bypass:           #c99a5e;
 }
 
+/* Soft-surface tokens are WHITE-alpha washes — invisible (bg) or plain wrong
+   (borders) on paper. Light theme flips the family to ink-alpha; high
+   contrast strengthens the white washes. Every .vlm-soft-* consumer re-themes
+   through these four vars. */
+:root[data-theme='light'] {
+  --vlm-soft-bg:           rgba(26, 25, 22, 0.035);
+  --vlm-soft-bg-hover:     rgba(26, 25, 22, 0.06);
+  --vlm-soft-border:       rgba(26, 25, 22, 0.10);
+  --vlm-soft-border-hover: rgba(26, 25, 22, 0.18);
+  --perm-bypass:           #9a6a2e;
+}
+:root[data-theme='hc'] {
+  --vlm-soft-bg:           rgba(255, 255, 255, 0.06);
+  --vlm-soft-bg-hover:     rgba(255, 255, 255, 0.10);
+  --vlm-soft-border:       rgba(255, 255, 255, 0.16);
+  --vlm-soft-border-hover: rgba(255, 255, 255, 0.26);
+}
+
 .vlm-soft-card {
   background: var(--vlm-soft-bg);
   border: 1px solid var(--vlm-soft-border);
@@ -7776,8 +7794,10 @@ select.vlm-settings-input {
   position: relative;
   /* Near-opaque surface — bumped from 0.92 so we can drop the expensive
      backdrop blur. The dropdown sits open while the user types in the
-     composer; a blurred region re-rasterizes on every keystroke. */
-  background: rgba(16, 16, 18, 0.98);
+     composer; a blurred region re-rasterizes on every keystroke.
+     Token-backed (was rgba(16,16,18,.98)) so light/hc themes re-skin every
+     popover instead of floating a black card over paper. */
+  background: rgb(var(--bg-overlay-rgb) / 0.98);
   border: 1px solid var(--vlm-soft-border);
   border-radius: 18px;
   /* Shared elevation token (mirrors across light + high-contrast themes);
@@ -8037,6 +8057,11 @@ select.vlm-settings-input {
   border-radius: 8px;
   white-space: pre-wrap;
   word-break: break-word;
+}
+/* Paper needs a deeper rose — the dark theme's pastel pink washes out. */
+:root[data-theme='light'] .vlm-md-inline-code {
+  color: #96324e;
+  background: rgba(150, 50, 78, 0.08);
 }
 
 /* Fenced code block — language pill + copy button + Shiki body. */
@@ -9060,7 +9085,7 @@ select.vlm-settings-input {
   padding: 0 12px;
   border-radius: 18px;
   border: 1px solid var(--border-default);
-  background: rgba(22, 22, 22, 0.82);
+  background: rgb(var(--bg-elevated-rgb) / 0.82);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
@@ -9079,7 +9104,7 @@ select.vlm-settings-input {
 .vlm-jump-pill:hover {
   border-color: var(--border-strong);
   color: var(--text-primary);
-  background: rgba(30, 30, 30, 0.92);
+  background: rgb(var(--bg-overlay-rgb) / 0.92);
 }
 .vlm-jump-pill:active {
   transform: translateY(1px);
