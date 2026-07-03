@@ -403,6 +403,7 @@ export const tr: Record<TranslationKey, string> = {
   'crash.copyStack': 'Yığını kopyala',
   'crash.reload': 'Pencereyi yenile',
 
+  'changelog.body': 'Vellum Code\'un ilk herkese açık sürümü.\n\n### Yeni\n- **Yerel Discord Zengin Durumu** — düzenlediğin dosyayı, dili, satır konumunu ve sorun sayısını gösterir; eklenti gerekmez.\n- **Tam VS Code eklenti host\'u** — gerçek `.vsix` eklentilerini kur ve çalıştır; keyfi JavaScript çalıştıranlar dahil.\n- **Etkinlik çubuğu kenar paneli** — sohbetler, gezgin, arama, hata ayıklama, eklentiler, pull request\'ler, görevler ve pulse; her biri kendi panelinde.\n- **Otomatik güncellemeler** — yeni sürümler arka planda iner; tek tıkla kur ve bir sonraki açılışta neyin değiştiğini oku.\n\n### İyileştirildi\n- Marka işareti birleştirildi: aynı V uygulama simgesi, başlık çubuğu logosu ve Discord durum görseli olarak görünür.\n- Daha temiz başlık çubuğu — marka solda, durum çipleri sağda.\n- Görünüm ayarlarına Newsreader serif seçeneği eklendi.\n- Daha akıcı açılır kutular, paneller ve ayar geçişleri.',
   'changelog.noNotes': 'Sürüm notu yok.',
   'changelog.aria': '{version} sürümündeki yenilikler',
   'changelog.whatsNew': 'Yenilikler',

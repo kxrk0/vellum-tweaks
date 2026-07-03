@@ -401,6 +401,7 @@ export const ko: Record<TranslationKey, string> = {
   'crash.copyStack': '스택 복사',
   'crash.reload': '창 새로고침',
 
+  'changelog.body': 'Vellum Code의 첫 공개 빌드.\n\n### 신규\n- **네이티브 Discord Rich Presence** — 편집 중인 파일, 언어, 줄 위치, 문제 수를 확장 없이 표시합니다.\n- **완전한 VS Code 확장 호스트** — 임의의 JavaScript를 실행하는 것을 포함해 실제 `.vsix` 확장을 설치하고 실행합니다.\n- **활동 표시줄 사이드바** — 채팅, 탐색기, 찾기, 디버그, 확장, 풀 리퀘스트, 작업, 펄스가 각각 자체 패널에 있습니다.\n- **자동 업데이트** — 새 버전이 백그라운드에서 다운로드되며, 한 번의 클릭으로 설치하고 다음 실행 시 변경 사항을 읽을 수 있습니다.\n\n### 개선\n- 브랜드 마크 통일: 동일한 V가 앱 아이콘, 제목 표시줄 로고, Discord 프레즌스 이미지로 나타납니다.\n- 더 깔끔한 제목 표시줄 — 브랜드는 왼쪽, 상태 칩은 오른쪽.\n- 모양 설정에 Newsreader 세리프 옵션 추가.\n- 더 부드러운 팝오버, 패널, 설정 전환.',
   'changelog.noNotes': '릴리스 노트가 없습니다.',
   'changelog.aria': '버전 {version}의 새 기능',
   'changelog.whatsNew': '새로운 기능',

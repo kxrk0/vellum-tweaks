@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { X } from 'lucide-react';
-import { t } from '@/i18n';
+import { t, useT } from '@/i18n';
 import { BrandMark } from '../BrandMark';
 
 const REMARK_PLUGINS = [remarkGfm];
@@ -33,6 +33,12 @@ export function ChangelogModal() {
   // Tracks whether this open cycle was the automatic post-update one, so we
   // only mark-seen for that case (manual re-opens shouldn't change state).
   const [auto, setAuto] = useState(false);
+  const tt = useT();
+  // Release notes are localized in the dictionaries so they follow the UI
+  // language. `changelog.body` tracks the latest CHANGELOG.md section and is
+  // updated alongside it each release; the English notes from main are the
+  // fallback if a locale is somehow missing the key.
+  const body = tt('changelog.body') || notes;
 
   const close = useCallback(() => {
     if (auto) void window.api?.updater?.markChangelogSeen?.();
@@ -136,7 +142,7 @@ export function ChangelogModal() {
         </div>
 
         <div className="vlm-changelog-body">
-          <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{notes}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{body}</ReactMarkdown>
         </div>
 
         <div className="vlm-changelog-foot">

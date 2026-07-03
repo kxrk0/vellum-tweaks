@@ -403,6 +403,7 @@ export const fr: Record<TranslationKey, string> = {
   'crash.copyStack': 'Copier la pile',
   'crash.reload': 'Recharger la fenêtre',
 
+  'changelog.body': 'La première version publique de Vellum Code.\n\n### Nouveautés\n- **Discord Rich Presence natif** — affiche le fichier en cours d\'édition, le langage, la position de ligne et le nombre de problèmes, sans extension.\n- **Hôte complet d\'extensions VS Code** — installez et exécutez de vraies extensions `.vsix`, y compris celles qui exécutent du JavaScript arbitraire.\n- **Barre latérale d\'activité** — chats, explorateur, recherche, débogage, extensions, pull requests, tâches et pulse, chacun dans son panneau.\n- **Mises à jour automatiques** — les nouvelles versions se téléchargent en arrière-plan ; installez-les en un clic et lisez les changements au prochain lancement.\n\n### Améliorations\n- Marque unifiée : le même V apparaît comme icône de l\'app, logo de la barre de titre et image de présence Discord.\n- Barre de titre épurée — la marque à gauche, les puces d\'état à droite.\n- Ajout de l\'option serif Newsreader aux réglages d\'apparence.\n- Popovers, panneaux et transitions de réglages plus fluides.',
   'changelog.noNotes': 'Aucune note de version disponible.',
   'changelog.aria': 'Nouveautés de la version {version}',
   'changelog.whatsNew': 'Nouveautés',

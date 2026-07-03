@@ -397,6 +397,7 @@ export const zh: Record<TranslationKey, string> = {
   'crash.copyStack': '复制堆栈',
   'crash.reload': '重新加载窗口',
 
+  'changelog.body': 'Vellum Code 的首个公开版本。\n\n### 新增\n- **原生 Discord Rich Presence** — 显示你正在编辑的文件、语言、行位置和问题数量，无需扩展。\n- **完整的 VS Code 扩展宿主** — 安装并运行真实的 `.vsix` 扩展，包括执行任意 JavaScript 的扩展。\n- **活动栏侧边栏** — 聊天、资源管理器、查找、调试、扩展、拉取请求、任务和 pulse，各自独立面板。\n- **自动更新** — 新版本在后台下载；一键安装，并在下次启动时阅读更改内容。\n\n### 改进\n- 统一品牌标识：同一个 V 用作应用图标、标题栏徽标和 Discord 状态图像。\n- 更简洁的标题栏 — 品牌在左侧，状态芯片在右侧。\n- 在外观设置中新增 Newsreader 衬线字体选项。\n- 更流畅的弹出框、面板和设置过渡。',
   'changelog.noNotes': '暂无版本说明。',
   'changelog.aria': '版本 {version} 的新功能',
   'changelog.whatsNew': '新功能',
