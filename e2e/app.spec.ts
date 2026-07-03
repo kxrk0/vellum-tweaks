@@ -20,6 +20,10 @@ async function appWindow(app: ElectronApplication): Promise<Page> {
 const E2E_ENV = { ...process.env, VELLUM_E2E: '1' } as Record<string, string>;
 
 test('app launches and shows welcome screen', async () => {
+  // Same budget as the terminal test: the FIRST launch pays the cold-start
+  // cost (shader/GPU cache, AV scan of the fresh out/ build) and can blow
+  // the 30s default on a local machine while passing comfortably on CI.
+  test.setTimeout(120000);
   const app = await electron.launch({
     args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
     env: E2E_ENV,
