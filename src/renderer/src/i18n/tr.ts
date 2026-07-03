@@ -293,6 +293,23 @@ export const tr: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'bas',
   'ask.kbdEditSuffix': '+ sayı ile düzenle',
 
+  'empty.tagline': 'Ajanlı kodlama yoldaşı.',
+  'empty.getKey': 'Anthropic API anahtarı al',
+  'empty.suggestExplore': 'Kod tabanını keşfet — giriş noktalarını ve modülleri listele',
+  'empty.suggestTest': 'Başarısız bir testi bul ve kök nedenini açıkla',
+  'empty.suggestRefactor': 'Bir dosyayı okunabilirlik için yeniden düzenle',
+  'empty.suggestCallSites': 'Bir fonksiyonun tüm çağrı noktalarını bul',
+  'empty.hintPrefix': 'ya da',
+  'empty.hintSuffix': 'yazarak anlamsal ara',
+
+  'approve.title': 'Araç onayı',
+  'approve.destructive': 'yıkıcı',
+  'approve.details': 'ayrıntılar',
+  'approve.kbdHint': 'Esc reddet · ⌘↵ izin ver',
+  'approve.deny': 'Reddet',
+  'approve.allow': 'İzin ver',
+  'approve.allowRemember': 'İzin ver ve hatırla',
+
   'sub.abort': 'Durdur',
   'sub.abortAria': 'Alt ajanı durdur',
   'sub.abortTitle': 'Bu alt ajanı durdur',

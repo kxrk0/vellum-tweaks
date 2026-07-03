@@ -300,6 +300,23 @@ export const en = {
   'ask.kbdSendSuffix': 'to send',
   'ask.kbdEditSuffix': '+ number to edit',
 
+  'empty.tagline': 'Agentic coding companion.',
+  'empty.getKey': 'Get an Anthropic API key',
+  'empty.suggestExplore': 'Explore the codebase — list entry points and modules',
+  'empty.suggestTest': 'Hunt a failing test and explain the root cause',
+  'empty.suggestRefactor': 'Refactor a file for clarity',
+  'empty.suggestCallSites': 'Find every call site for a function',
+  'empty.hintPrefix': 'or type',
+  'empty.hintSuffix': 'to search semantically',
+
+  'approve.title': 'Tool approval',
+  'approve.destructive': 'destructive',
+  'approve.details': 'details',
+  'approve.kbdHint': 'Esc to deny · ⌘↵ to allow',
+  'approve.deny': 'Deny',
+  'approve.allow': 'Allow',
+  'approve.allowRemember': 'Allow & remember',
+
   'sub.abort': 'Abort',
   'sub.abortAria': 'Abort subagent',
   'sub.abortTitle': 'Abort this subagent',

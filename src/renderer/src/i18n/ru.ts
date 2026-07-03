@@ -293,6 +293,23 @@ export const ru: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'для отправки',
   'ask.kbdEditSuffix': '+ цифра для правки',
 
+  'empty.tagline': 'Агентный напарник для кода.',
+  'empty.getKey': 'Получить API-ключ Anthropic',
+  'empty.suggestExplore': 'Исследуй кодовую базу — перечисли точки входа и модули',
+  'empty.suggestTest': 'Найди падающий тест и объясни первопричину',
+  'empty.suggestRefactor': 'Отрефактори файл для ясности',
+  'empty.suggestCallSites': 'Найди все вызовы функции',
+  'empty.hintPrefix': 'или введите',
+  'empty.hintSuffix': 'для семантического поиска',
+
+  'approve.title': 'Одобрение инструмента',
+  'approve.destructive': 'деструктивно',
+  'approve.details': 'детали',
+  'approve.kbdHint': 'Esc — отклонить · ⌘↵ — разрешить',
+  'approve.deny': 'Отклонить',
+  'approve.allow': 'Разрешить',
+  'approve.allowRemember': 'Разрешить и запомнить',
+
   'sub.abort': 'Прервать',
   'sub.abortAria': 'Прервать субагента',
   'sub.abortTitle': 'Прервать этого субагента',

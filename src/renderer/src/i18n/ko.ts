@@ -292,6 +292,23 @@ export const ko: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': '누르기',
   'ask.kbdEditSuffix': '+ 숫자로 편집',
 
+  'empty.tagline': '에이전트형 코딩 동반자.',
+  'empty.getKey': 'Anthropic API 키 받기',
+  'empty.suggestExplore': '코드베이스 탐색 — 진입점과 모듈 나열',
+  'empty.suggestTest': '실패하는 테스트를 추적하고 근본 원인 설명',
+  'empty.suggestRefactor': '가독성을 위해 파일 리팩터링',
+  'empty.suggestCallSites': '함수의 모든 호출 지점 찾기',
+  'empty.hintPrefix': '또는',
+  'empty.hintSuffix': '을 입력해 의미 기반 검색',
+
+  'approve.title': '도구 승인',
+  'approve.destructive': '파괴적',
+  'approve.details': '상세',
+  'approve.kbdHint': 'Esc 거부 · ⌘↵ 허용',
+  'approve.deny': '거부',
+  'approve.allow': '허용',
+  'approve.allowRemember': '허용하고 기억',
+
   'sub.abort': '중단',
   'sub.abortAria': '서브에이전트 중단',
   'sub.abortTitle': '이 서브에이전트 중단',

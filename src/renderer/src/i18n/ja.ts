@@ -292,6 +292,23 @@ export const ja: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'を押す',
   'ask.kbdEditSuffix': '+ 数字で編集',
 
+  'empty.tagline': 'エージェント型コーディングの相棒。',
+  'empty.getKey': 'Anthropic API キーを取得',
+  'empty.suggestExplore': 'コードベースを探索 — エントリポイントとモジュールを一覧',
+  'empty.suggestTest': '失敗するテストを追跡して根本原因を説明',
+  'empty.suggestRefactor': 'ファイルを読みやすくリファクタリング',
+  'empty.suggestCallSites': '関数の呼び出し箇所をすべて見つける',
+  'empty.hintPrefix': 'または',
+  'empty.hintSuffix': 'と入力してセマンティック検索',
+
+  'approve.title': 'ツール承認',
+  'approve.destructive': '破壊的',
+  'approve.details': '詳細',
+  'approve.kbdHint': 'Esc で拒否 · ⌘↵ で許可',
+  'approve.deny': '拒否',
+  'approve.allow': '許可',
+  'approve.allowRemember': '許可して記憶',
+
   'sub.abort': '中止',
   'sub.abortAria': 'サブエージェントを中止',
   'sub.abortTitle': 'このサブエージェントを中止',

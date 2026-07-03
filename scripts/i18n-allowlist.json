@@ -2,7 +2,6 @@
   "files": [
     "src/renderer/src/components/ChatTimeline.tsx",
     "src/renderer/src/components/CommandPaletteOverlay.tsx",
-    "src/renderer/src/components/EmptyState.tsx",
     "src/renderer/src/components/MentionDropdown.tsx",
     "src/renderer/src/components/ModelPicker.tsx",
     "src/renderer/src/components/OnboardingFlow.tsx",
@@ -33,7 +32,6 @@
     "src/renderer/src/components/overlays/ConversationSearchOverlay.tsx",
     "src/renderer/src/components/overlays/ShortcutOverlay.tsx",
     "src/renderer/src/components/overlays/WorkspaceSwitcherOverlay.tsx",
-    "src/renderer/src/components/permissions/ToolApprovalOverlay.tsx",
     "src/renderer/src/components/pr/PRDetailOverlay.tsx",
     "src/renderer/src/components/pr/PRSidebar.tsx",
     "src/renderer/src/components/precommit/PreCommitChecklist.tsx",

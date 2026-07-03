@@ -3,6 +3,7 @@ import { Terminal, Globe, Cpu, ShieldAlert, ChevronDown, ChevronRight } from 'lu
 import { cn } from '@/lib/cn';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import type { ToolApprovalRequest } from '@shared/types';
+import { useT } from '@/i18n';
 
 /* ------------------------------------------------------------------ */
 /* Capability icon + label                                             */
@@ -25,6 +26,7 @@ const CAP_META: Record<Capability, { label: string; Icon: typeof Terminal }> = {
 /* ------------------------------------------------------------------ */
 
 export function ToolApprovalOverlay() {
+  const tt = useT();
   const [active, setActive] = useState<ToolApprovalRequest | null>(null);
   const [entering, setEntering] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -111,7 +113,7 @@ export function ToolApprovalOverlay() {
           {/* Wordmark + capability label */}
           <div className="flex flex-col gap-0.5 leading-none">
             <span className="vlm-mono-caps text-[9px] text-[var(--text-muted)]">
-              Tool approval
+              {tt('approve.title')}
             </span>
             <span className="font-mono text-[11px] text-[var(--text-secondary)]">
               {capMeta.label}
@@ -128,7 +130,7 @@ export function ToolApprovalOverlay() {
               'bg-[rgba(244,63,94,0.12)] text-rose-400 border border-[rgba(244,63,94,0.25)]'
             )}>
               <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
-              destructive
+              {tt('approve.destructive')}
             </span>
           )}
         </header>
@@ -168,7 +170,7 @@ export function ToolApprovalOverlay() {
                   ? <ChevronDown size={11} className="shrink-0" />
                   : <ChevronRight size={11} className="shrink-0" />
                 }
-                details
+                {tt('approve.details')}
               </button>
               {detailsOpen && (
                 <pre className={cn(
@@ -191,7 +193,7 @@ export function ToolApprovalOverlay() {
         )}>
           {/* Keyboard hint */}
           <span className="mr-auto font-mono text-[9.5px] text-[var(--text-muted)] select-none">
-            Esc to deny · ⌘↵ to allow
+            {tt('approve.kbdHint')}
           </span>
 
           {/* Deny */}
@@ -205,7 +207,7 @@ export function ToolApprovalOverlay() {
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-rose-400 focus-visible:outline-offset-2'
             )}
           >
-            Deny
+            {tt('approve.deny')}
           </button>
 
           {/* Allow & remember */}
@@ -219,7 +221,7 @@ export function ToolApprovalOverlay() {
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2'
             )}
           >
-            Allow & remember
+            {tt('approve.allowRemember')}
           </button>
 
           {/* Allow — primary CTA */}
@@ -229,7 +231,7 @@ export function ToolApprovalOverlay() {
             autoFocus
             className="vlm-cta focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2"
           >
-            Allow
+            {tt('approve.allow')}
           </button>
         </footer>
       </div>

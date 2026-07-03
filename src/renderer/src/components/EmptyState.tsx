@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { useChat } from '@/stores/chat';
 import { host } from '@/lib/host';
 import { BrandMark } from './BrandMark';
+import { useT, type TranslationKey } from '@/i18n';
 
 /**
  * EmptyState — tight landing surface with horizontal suggestion chips.
@@ -15,14 +16,15 @@ import { BrandMark } from './BrandMark';
  *   - Clicking a chip sends immediately (same as before)
  */
 
-const SUGGESTIONS = [
-  'Explore the codebase — list entry points and modules',
-  'Hunt a failing test and explain the root cause',
-  'Refactor a file for clarity',
-  'Find every call site for a function'
-] as const;
+const SUGGESTION_KEYS: readonly TranslationKey[] = [
+  'empty.suggestExplore',
+  'empty.suggestTest',
+  'empty.suggestRefactor',
+  'empty.suggestCallSites',
+];
 
 export function EmptyState() {
+  const tt = useT();
   const setDraft = useChat((s) => s.setDraft);
   const configured = useChat((s) => s.configuredProviders);
   const hasKey = configured.length > 0;
@@ -50,7 +52,7 @@ export function EmptyState() {
         <div>
           <h1 className="vlm-h1" style={{ fontSize: '28px' }}>Vellum Code</h1>
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-text-secondary">
-            Agentic coding companion.
+            {tt('empty.tagline')}
           </p>
         </div>
 
@@ -65,32 +67,35 @@ export function EmptyState() {
             }
             className="vlm-cta"
           >
-            Get an Anthropic API key
+            {tt('empty.getKey')}
             <ArrowUpRight className="h-3.5 w-3.5" />
           </button>
         )}
 
         {/* Horizontal chip strip */}
         <div className="flex flex-wrap justify-center gap-1.5 mt-1">
-          {SUGGESTIONS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => handleSuggestion(s)}
-              className="vlm-chat-empty-chip"
-            >
-              {s}
-            </button>
-          ))}
+          {SUGGESTION_KEYS.map((key) => {
+            const s = tt(key);
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleSuggestion(s)}
+                className="vlm-chat-empty-chip"
+              >
+                {s}
+              </button>
+            );
+          })}
         </div>
 
         {/* Semantic search hint */}
         <p className="text-[11px] text-text-muted">
-          or type{' '}
+          {tt('empty.hintPrefix')}{' '}
           <code className="rounded bg-bg-elevated px-1 py-0.5 font-mono text-[10.5px] text-text-tertiary">
             @codebase
           </code>{' '}
-          to search semantically
+          {tt('empty.hintSuffix')}
         </p>
       </div>
     </div>

@@ -293,6 +293,23 @@ export const pt: Record<TranslationKey, string> = {
   'ask.kbdSendSuffix': 'para enviar',
   'ask.kbdEditSuffix': '+ número para editar',
 
+  'empty.tagline': 'Companheiro de programação agêntico.',
+  'empty.getKey': 'Obter uma chave de API da Anthropic',
+  'empty.suggestExplore': 'Explore a base de código — liste pontos de entrada e módulos',
+  'empty.suggestTest': 'Cace um teste que falha e explique a causa raiz',
+  'empty.suggestRefactor': 'Refatore um arquivo para maior clareza',
+  'empty.suggestCallSites': 'Encontre todos os pontos de chamada de uma função',
+  'empty.hintPrefix': 'ou digite',
+  'empty.hintSuffix': 'para busca semântica',
+
+  'approve.title': 'Aprovação de ferramenta',
+  'approve.destructive': 'destrutivo',
+  'approve.details': 'detalhes',
+  'approve.kbdHint': 'Esc negar · ⌘↵ permitir',
+  'approve.deny': 'Negar',
+  'approve.allow': 'Permitir',
+  'approve.allowRemember': 'Permitir e lembrar',
+
   'sub.abort': 'Abortar',
   'sub.abortAria': 'Abortar subagente',
   'sub.abortTitle': 'Abortar este subagente',
