@@ -16,6 +16,10 @@ import { tr } from './tr';
 import { de } from './de';
 import { es } from './es';
 import { fr } from './fr';
+import { it } from './it';
+import { ja } from './ja';
+import { ko } from './ko';
+import { pt } from './pt';
 import { ru } from './ru';
 import { zh } from './zh';
 
@@ -35,7 +39,11 @@ export const LOCALES: readonly LocaleMeta[] = [
   { id: 'de', nativeName: 'Deutsch', dict: de },
   { id: 'es', nativeName: 'Español', dict: es },
   { id: 'fr', nativeName: 'Français', dict: fr },
+  { id: 'it', nativeName: 'Italiano', dict: it },
+  { id: 'pt', nativeName: 'Português', dict: pt },
   { id: 'ru', nativeName: 'Русский', dict: ru },
+  { id: 'ja', nativeName: '日本語', dict: ja },
+  { id: 'ko', nativeName: '한국어', dict: ko },
   { id: 'zh', nativeName: '简体中文', dict: zh },
 ];
 

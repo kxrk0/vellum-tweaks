@@ -42,7 +42,9 @@ describe('i18n', () => {
   });
 
   it('ships the full locale set', () => {
-    expect(LOCALES.map((l) => l.id)).toEqual(['en', 'tr', 'de', 'es', 'fr', 'ru', 'zh']);
+    expect(LOCALES.map((l) => l.id)).toEqual([
+      'en', 'tr', 'de', 'es', 'fr', 'it', 'pt', 'ru', 'ja', 'ko', 'zh',
+    ]);
   });
 
   it('pluralKey picks .one for 1 and .many otherwise', () => {
