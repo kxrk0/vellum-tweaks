@@ -3,15 +3,10 @@
     "src/renderer/src/components/background/AgentCommandCenter.tsx",
     "src/renderer/src/components/codemod/CodemodWizard.tsx",
     "src/renderer/src/components/composer/ComposerOverlay.tsx",
-    "src/renderer/src/components/context/ContextInspectorOverlay.tsx",
     "src/renderer/src/components/debate/DebateOverlay.tsx",
-    "src/renderer/src/components/diff/UnifiedDiffView.tsx",
     "src/renderer/src/components/marketplace/MarketplaceBrowser.tsx",
     "src/renderer/src/components/pr/PRDetailOverlay.tsx",
     "src/renderer/src/components/pr/PRSidebar.tsx",
-    "src/renderer/src/components/precommit/PreCommitChecklist.tsx",
-    "src/renderer/src/components/preview/PreviewPane.tsx",
-    "src/renderer/src/components/recipes/RecipePalette.tsx",
     "src/renderer/src/components/security/SecurityReviewPanel.tsx",
     "src/renderer/src/components/timetravel/ConversationGraph.tsx"
   ]

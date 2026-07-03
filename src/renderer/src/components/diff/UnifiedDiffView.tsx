@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { cn } from '@/lib/cn';
 import { computeLineDiff, type DiffRow } from '@/lib/line-diff';
+import { t } from '@/i18n';
 
 /**
  * Unified line-by-line diff render — the non-Monaco replacement for the old
@@ -11,7 +12,7 @@ import { computeLineDiff, type DiffRow } from '@/lib/line-diff';
 export function UnifiedDiffView({ original, modified }: { original: string; modified: string }) {
   const rows = useMemo(() => computeLineDiff(original, modified), [original, modified]);
   return (
-    <div className="vlm-diff-unified" role="table" aria-label="File diff">
+    <div className="vlm-diff-unified" role="table" aria-label={t('diffview.label')}>
       {rows.map((r, idx) => (
         <DiffRowLine key={idx} row={r} />
       ))}

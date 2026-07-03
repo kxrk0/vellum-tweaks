@@ -18,6 +18,7 @@ import { cn } from '@/lib/cn';
 import { useChat } from '@/stores/chat';
 import { useContextStore } from '@/stores/context';
 import type { ContextCategory, ContextSection } from '@shared/types';
+import { t, type TranslationKey } from '@/i18n';
 
 /* ─────────────────────────────────────────────────────────────────────────
    Category metadata
@@ -32,13 +33,13 @@ const CATEGORY_ORDER: ContextCategory[] = [
   'memory'
 ];
 
-const CATEGORY_LABEL: Record<ContextCategory, string> = {
-  system:   'System',
-  claudemd: 'Claude.md',
-  files:    'Files',
-  tools:    'Tool Results',
-  turns:    'Turns',
-  memory:   'Memory'
+const CATEGORY_LABEL: Record<ContextCategory, TranslationKey> = {
+  system:   'ctxins.catSystem',
+  claudemd: 'ctxins.catClaudemd',
+  files:    'ctxins.catFiles',
+  tools:    'ctxins.catTools',
+  turns:    'ctxins.catTurns',
+  memory:   'ctxins.catMemory'
 };
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -157,7 +158,7 @@ function SectionRow({ section }: { section: ContextSection }) {
             {/* Mute toggle */}
             <button
               type="button"
-              aria-label={section.muted ? 'Unmute section' : 'Mute section'}
+              aria-label={section.muted ? t('ctxins.unmute') : t('ctxins.mute')}
               onClick={handleMuteToggle}
               className={cn(
                 'grid h-5 w-5 place-items-center rounded',
@@ -174,7 +175,7 @@ function SectionRow({ section }: { section: ContextSection }) {
             {section.preview && (
               <button
                 type="button"
-                aria-label={previewExpanded ? 'Collapse preview' : 'Expand preview'}
+                aria-label={previewExpanded ? t('ctxins.collapsePreview') : t('ctxins.expandPreview')}
                 onClick={handlePreviewToggle}
                 className={cn(
                   'grid h-5 w-5 place-items-center rounded',
@@ -192,8 +193,8 @@ function SectionRow({ section }: { section: ContextSection }) {
             <button
               type="button"
               disabled
-              title="Coming Phase 5"
-              aria-label="Summarise (coming Phase 5)"
+              title={t('ctxins.comingPhase5')}
+              aria-label={t('ctxins.summarise')}
               className="grid h-5 w-5 place-items-center rounded text-[var(--text-muted)] opacity-40 cursor-not-allowed"
             >
               <Zap size={11} />
@@ -280,7 +281,7 @@ function CategoryGroup({
           <ChevronRight size={12} />
         </span>
         <span className="vlm-mono-caps flex-1 !text-[var(--text-tertiary)]">
-          {CATEGORY_LABEL[category]}
+          {t(CATEGORY_LABEL[category])}
         </span>
         <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
           {fmtTokens(totalTokens)}
@@ -299,8 +300,8 @@ function CategoryGroup({
             <p className="px-5 py-2 text-[11.5px] italic text-[var(--text-muted)]"
               style={{ fontFamily: "'Newsreader Variable', Georgia, serif" }}>
               {category === 'memory'
-                ? '(empty — Phase 5)'
-                : '(empty)'}
+                ? t('ctxins.emptyMemory')
+                : t('ctxins.empty')}
             </p>
           ) : (
             sections.map((s) => <SectionRow key={s.id} section={s} />)
@@ -425,7 +426,7 @@ export function ContextInspectorOverlay() {
       {/* Drawer */}
       <aside
         role="complementary"
-        aria-label="Context Inspector"
+        aria-label={t('ctxins.title')}
         className={cn(
           'vlm-ctx-drawer',
           'fixed right-0 top-0 bottom-0 z-50 w-[480px]',
@@ -442,10 +443,10 @@ export function ContextInspectorOverlay() {
         <header className="shrink-0 border-b border-[var(--border-faint)]">
           {/* Title row */}
           <div className="flex h-12 items-center gap-2 px-5">
-            <span className="vlm-mono-caps flex-1">Context Inspector</span>
+            <span className="vlm-mono-caps flex-1">{t('ctxins.title')}</span>
             <button
               type="button"
-              aria-label="Close context inspector"
+              aria-label={t('ctxins.close')}
               onClick={() => setContextInspectorOpen(false)}
               className={cn(
                 'grid h-7 w-7 place-items-center rounded',
@@ -461,8 +462,8 @@ export function ContextInspectorOverlay() {
           <div className="flex items-baseline justify-between px-5 pb-2">
             <span className="font-mono text-[11.5px] tabular-nums text-[var(--text-secondary)]">
               {tokenUsage
-                ? `${fmtTokensFull(tokenUsage.current)} / ${fmtTokensFull(tokenUsage.max)} tokens · ${Math.round(pct * 100)}%`
-                : '— / — tokens'}
+                ? t('ctxins.tokensLine', { cur: fmtTokensFull(tokenUsage.current), max: fmtTokensFull(tokenUsage.max), pct: Math.round(pct * 100) })
+                : t('ctxins.tokensEmpty')}
             </span>
             <span className="ml-4 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
               {provider} · {model}
@@ -485,11 +486,14 @@ export function ContextInspectorOverlay() {
           {lastCompactResult && (
             <div className="mx-5 mb-2.5 rounded border border-[var(--border-faint)] bg-[var(--bg-elevated)] px-3 py-1.5">
               <span className="font-mono text-[10.5px] text-[var(--text-tertiary)]">
-                Last compact: {fmtTokensFull(lastCompactResult.beforeTokens)} → {fmtTokensFull(lastCompactResult.afterTokens)} tokens
-                {' '}· {lastCompactResult.preservedTurns} turns preserved
-                {' '}· {lastCompactResult.durationMs < 1000
-                  ? `${lastCompactResult.durationMs}ms`
-                  : `${(lastCompactResult.durationMs / 1000).toFixed(1)}s`}
+                {t('ctxins.lastCompact', {
+                  before: fmtTokensFull(lastCompactResult.beforeTokens),
+                  after: fmtTokensFull(lastCompactResult.afterTokens),
+                  turns: lastCompactResult.preservedTurns,
+                  dur: lastCompactResult.durationMs < 1000
+                    ? `${lastCompactResult.durationMs}ms`
+                    : `${(lastCompactResult.durationMs / 1000).toFixed(1)}s`,
+                })}
               </span>
             </div>
           )}
@@ -545,7 +549,7 @@ export function ContextInspectorOverlay() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !isCompacting) handleCompact();
                 }}
-                placeholder="Focus directive (optional) — e.g. 'auth refactor'"
+                placeholder={t('ctxins.focusPlaceholder')}
                 className={cn(
                   'flex-1 bg-transparent px-3 text-[12.5px] text-[var(--text-primary)]',
                   'outline-none placeholder:text-[var(--text-muted)]',
@@ -563,16 +567,16 @@ export function ContextInspectorOverlay() {
             disabled={isCompacting}
             className="vlm-cta w-full justify-center"
           >
-            {isCompacting ? `${compactProgress?.label ?? 'Compacting…'}` : 'Compact now'}
+            {isCompacting ? (compactProgress?.label ?? t('ctxins.compacting')) : t('ctxins.compactNow')}
           </button>
 
           {/* Keyboard hint */}
           <p className="mt-2 text-center vlm-mono-caps !text-[var(--text-muted)] !text-[9.5px]">
-            or{' '}
+            {t('ctxins.orPrefix')}{' '}
             <code className="font-mono">
               /compact{focusInput.trim() ? ` ${focusInput.trim()}` : ''}
             </code>{' '}
-            in chat
+            {t('ctxins.inChat')}
           </p>
         </footer>
       </aside>

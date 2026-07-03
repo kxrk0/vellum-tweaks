@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { CheckCircle2, XCircle, Loader2, Circle, GitCommit } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { t } from '@/i18n';
 import type {
   PreCommitChecklistPayload,
   PreCommitGate,
@@ -86,7 +87,7 @@ function PreCommitChecklistInner({ payload, onRespond }: PreCommitChecklistProps
         <header className="flex shrink-0 items-center gap-2.5 border-b border-[var(--border-faint)] px-4 py-3">
           <GitCommit size={14} className="shrink-0 text-[var(--text-muted)]" />
           <span className="font-mono text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-            Pre-commit checklist
+            {t('precommit.title')}
           </span>
         </header>
 
@@ -132,7 +133,7 @@ function PreCommitChecklistInner({ payload, onRespond }: PreCommitChecklistProps
                 {gate.label}
               </span>
               {!gate.auto && (
-                <span className="font-mono text-[10px] text-[var(--text-muted)]">manual</span>
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">{t('precommit.manual')}</span>
               )}
               {gate.auto && gate.status === 'fail' && gate.detail && (
                 <span
@@ -158,7 +159,7 @@ function PreCommitChecklistInner({ payload, onRespond }: PreCommitChecklistProps
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--danger)] focus-visible:outline-offset-2'
             )}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
 
           <button
@@ -171,7 +172,7 @@ function PreCommitChecklistInner({ payload, onRespond }: PreCommitChecklistProps
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--warning)] focus-visible:outline-offset-2'
             )}
           >
-            Commit anyway
+            {t('precommit.commitAnyway')}
           </button>
 
           <button
@@ -184,7 +185,7 @@ function PreCommitChecklistInner({ payload, onRespond }: PreCommitChecklistProps
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2'
             )}
           >
-            Commit
+            {t('precommit.commit')}
           </button>
         </footer>
       </div>

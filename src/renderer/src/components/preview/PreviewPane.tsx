@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { RefreshCw, Camera } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { t } from '@/i18n';
 
 const STORAGE_KEY = 'vellum.preview.url';
 
@@ -92,7 +93,7 @@ export function PreviewPane(): ReactElement {
         <input
           type="text"
           className="vlm-preview-url-input min-w-0 flex-1"
-          placeholder="http://localhost:3000"
+          placeholder={t('preview.urlPlaceholder')}
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={(e) => {
@@ -100,14 +101,14 @@ export function PreviewPane(): ReactElement {
           }}
           onBlur={() => commit(inputValue)}
           spellCheck={false}
-          aria-label="Preview URL"
+          aria-label={t('preview.urlLabel')}
         />
         <button
           type="button"
           onClick={reload}
           disabled={!hasUrl}
-          title="Reload preview"
-          aria-label="Reload preview"
+          title={t('preview.reload')}
+          aria-label={t('preview.reload')}
           className={cn(
             'grid h-6 w-6 shrink-0 place-items-center rounded transition-colors',
             hasUrl
@@ -121,8 +122,8 @@ export function PreviewPane(): ReactElement {
           type="button"
           onClick={() => void capture()}
           disabled={!hasUrl}
-          title="Capture screenshot and attach to chat"
-          aria-label="Capture screenshot"
+          title={t('preview.captureTitle')}
+          aria-label={t('preview.capture')}
           className={cn(
             'grid h-6 w-6 shrink-0 place-items-center rounded transition-colors',
             hasUrl
@@ -139,14 +140,14 @@ export function PreviewPane(): ReactElement {
         {!hasUrl && (
           <div className="flex h-full items-center justify-center px-6 text-center">
             <span className="text-[12px] leading-relaxed text-text-muted">
-              Enter a URL above to start the preview.
+              {t('preview.enterUrl')}
             </span>
           </div>
         )}
         {hasUrl && loadError && (
           <div className="flex h-full items-center justify-center px-6 text-center">
             <span className="text-[12px] leading-relaxed text-text-muted">
-              Could not load {url}. Make sure your dev server is running.
+              {t('preview.loadError', { url })}
             </span>
           </div>
         )}

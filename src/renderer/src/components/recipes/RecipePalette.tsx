@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { fuzzyScore } from '@/lib/commands';
 import { host } from '@/lib/host';
 import type { Recipe } from '@shared/types';
+import { t } from '@/i18n';
 
 // ── Args modal ────────────────────────────────────────────────────────────────
 
@@ -42,7 +43,7 @@ function ArgsModal({ recipe, onSubmit, onCancel }: ArgsModalProps) {
       onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
       aria-modal="true"
       role="dialog"
-      aria-label={`Arguments for ${recipe.name}`}
+      aria-label={t('recipepal.argsFor', { name: recipe.name })}
     >
       <div className="vlm-surface-card w-full max-w-[480px] rounded-[12px] border border-border-default bg-bg-elevated p-5 shadow-2xl">
         <div className="mb-4">
@@ -78,13 +79,13 @@ function ArgsModal({ recipe, onSubmit, onCancel }: ArgsModalProps) {
               onClick={onCancel}
               className="h-7 rounded-[6px] border border-border-default px-3 text-[11px] text-text-tertiary hover:border-border-strong hover:text-text-secondary"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
               className="h-7 rounded-[6px] bg-text-primary px-3 text-[11px] font-medium text-bg-base hover:bg-text-secondary"
             >
-              Run Recipe
+              {t('recipepal.runRecipe')}
             </button>
           </div>
         </form>
@@ -115,7 +116,7 @@ function RecipePreview({ recipe }: { recipe: Recipe }) {
             <li key={i} className="truncate">{stepLabel(step)}</li>
           ))}
           {recipe.steps.length > 6 && (
-            <li className="text-text-muted">…{recipe.steps.length - 6} more</li>
+            <li className="text-text-muted">{t('recipepal.moreSteps', { count: recipe.steps.length - 6 })}</li>
           )}
         </ol>
       )}
@@ -251,7 +252,7 @@ export function RecipePalette({ open, onClose }: Props) {
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
       aria-modal="true"
       role="dialog"
-      aria-label="Recipe palette"
+      aria-label={t('recipepal.title')}
     >
       <div className="vlm-cmdk-card vlm-surface-card">
         {/* Input */}
@@ -271,7 +272,7 @@ export function RecipePalette({ open, onClose }: Props) {
             ref={inputRef}
             type="text"
             className="vlm-cmdk-input"
-            placeholder="Search recipes…"
+            placeholder={t('recipepal.searchPlaceholder')}
             value={query}
             onChange={(e) => setQuery(e.currentTarget.value)}
             onKeyDown={handleKeyDown}
@@ -283,17 +284,17 @@ export function RecipePalette({ open, onClose }: Props) {
               type="button"
               className="vlm-cmdk-clear-btn"
               onClick={() => { setQuery(''); inputRef.current?.focus(); }}
-              aria-label="Clear search"
+              aria-label={t('recipepal.clearSearch')}
             >×</button>
           )}
         </div>
 
         {/* List */}
-        <div ref={listRef} role="listbox" aria-label="Recipes" className="vlm-cmdk-list">
+        <div ref={listRef} role="listbox" aria-label={t('recipepal.recipes')} className="vlm-cmdk-list">
           {filtered.length === 0 && (
             <div className="vlm-cmdk-empty">
               <span className="vlm-mono-caps text-[10px]">
-                {recipes.length === 0 ? 'No recipes found. Create one in Settings → Recipes.' : `No recipes match "${query}"`}
+                {recipes.length === 0 ? t('recipepal.noneCreate') : t('recipepal.noMatch', { query })}
               </span>
             </div>
           )}
@@ -314,7 +315,7 @@ export function RecipePalette({ open, onClose }: Props) {
                   <div className="vlm-cmdk-row-main">
                     <span className="vlm-cmdk-row-label">{recipe.name}</span>
                     {recipe.steps.length > 0 && (
-                      <span className="vlm-cmdk-kb">{recipe.steps.length} step{recipe.steps.length !== 1 ? 's' : ''}</span>
+                      <span className="vlm-cmdk-kb">{t('recipepal.stepCount', { count: recipe.steps.length })}</span>
                     )}
                   </div>
                   {(recipe.description || recipe.tags.length > 0) && (
@@ -346,17 +347,17 @@ export function RecipePalette({ open, onClose }: Props) {
         <div className="vlm-cmdk-footer">
           <span className="vlm-cmdk-footer-hint">
             <span className="vlm-cmdk-kb">↑↓</span>
-            <span>navigate</span>
+            <span>{t('recipepal.navigate')}</span>
           </span>
           <span className="vlm-cmdk-footer-sep" aria-hidden>·</span>
           <span className="vlm-cmdk-footer-hint">
             <span className="vlm-cmdk-kb">↩</span>
-            <span>run</span>
+            <span>{t('recipepal.run')}</span>
           </span>
           <span className="vlm-cmdk-footer-sep" aria-hidden>·</span>
           <span className="vlm-cmdk-footer-hint">
             <span className="vlm-cmdk-kb">esc</span>
-            <span>close</span>
+            <span>{t('recipepal.close')}</span>
           </span>
         </div>
       </div>
