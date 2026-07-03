@@ -34,6 +34,7 @@ import { GitDiffText } from './chat/GitDiffText';
 import { AttemptCompletionCard } from './AttemptCompletionCard';
 import { PlanCard } from './chat/PlanCard';
 import type { VerifyStage, ToolDisplay } from '@shared/types';
+import { t, useT, pluralKey } from '@/i18n';
 
 // ── CountUp — animated integer that ticks 0 → value on first paint ────────────
 // Used for the diff +/- stat so a change "lands" visibly. Respects reduced motion.
@@ -121,6 +122,7 @@ interface CopyResultButtonProps {
 }
 
 function CopyResultButton({ text }: CopyResultButtonProps) {
+  const tt = useT();
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -131,11 +133,11 @@ function CopyResultButton({ text }: CopyResultButtonProps) {
       setCopied(true);
       timerRef.current = setTimeout(() => setCopied(false), 1500);
       window.dispatchEvent(
-        new CustomEvent('vlm:toast', { detail: { tone: 'success', message: 'Copied tool result' } })
+        new CustomEvent('vlm:toast', { detail: { tone: 'success', message: t('card.copiedToast') } })
       );
     } catch {
       window.dispatchEvent(
-        new CustomEvent('vlm:toast', { detail: { tone: 'error', message: 'Copy failed' } })
+        new CustomEvent('vlm:toast', { detail: { tone: 'error', message: t('card.copyFailed') } })
       );
     }
   }, [copied, text]);
@@ -152,15 +154,15 @@ function CopyResultButton({ text }: CopyResultButtonProps) {
       type="button"
       onClick={() => { void handleCopy(); }}
       className={cn('vlm-tool-copy-btn', copied && 'vlm-tool-copy-btn--copied')}
-      title="Copy result to clipboard"
-      aria-label="Copy tool result"
+      title={tt('card.copyTitle')}
+      aria-label={tt('card.copyAria')}
     >
       {copied ? (
         <Check size={12} strokeWidth={2} className="vlm-check-in" />
       ) : (
         <Copy size={12} strokeWidth={2} />
       )}
-      <span>{copied ? 'Copied' : 'Copy'}</span>
+      <span>{copied ? tt('common.copied') : tt('card.copy')}</span>
     </button>
   );
 }
@@ -223,7 +225,7 @@ function LiveOutputTail({ text }: LiveOutputTailProps) {
   }, [text]);
   return (
     <div className="vlm-tool-live">
-      <pre ref={ref} className="vlm-tool-live-output" aria-label="Live command output">
+      <pre ref={ref} className="vlm-tool-live-output" aria-label={t('card.liveOutputAria')}>
         {renderTerminalText(text)}
       </pre>
     </div>
@@ -295,6 +297,7 @@ interface Props {
  * Errors surface as an excerpt line below (there is no body to hide them in).
  */
 function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) {
+  const tt = useT();
   const Icon = TOOL_ICONS[tool.name] ?? FileText;
   const isError = tool.isError === true || tool.status === 'error';
   const label = describeToolEvent(tool, live);
@@ -302,9 +305,11 @@ function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) 
   const clickable = !!path && !live;
   const meta =
     tool.display?.kind === 'search-results'
-      ? `${tool.display.total} match${tool.display.total !== 1 ? 'es' : ''}`
+      ? tt(pluralKey('explore.matches', tool.display.total), { count: tool.display.total })
       : tool.display?.kind === 'file-tree'
-        ? `${tool.display.entries.length}${tool.display.truncated ? '+' : ''} entries`
+        ? tt(tool.display.truncated ? 'explore.entriesMore' : 'explore.entries', {
+            count: tool.display.entries.length,
+          })
         : null;
   const errorExcerpt =
     isError && tool.result ? tool.result.split('\n')[0]!.slice(0, 160) : null;
@@ -317,7 +322,7 @@ function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) 
           ? {
               role: 'button',
               tabIndex: 0,
-              title: `Preview ${path}`,
+              title: tt('turn.previewFile', { path }),
               onClick: () => peekFile(path),
               onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Enter') peekFile(path); },
             }
@@ -340,6 +345,7 @@ function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) 
 }
 
 function ToolCallCardInner({ toolId }: Props) {
+  const tt = useT();
   const tool = useChat((s) => s.toolCalls[toolId]);
   // Cards start collapsed — the header line ("Created x", "+154") is enough
   // at a glance; click the bar to disclose the diff / output. Two exceptions:
@@ -472,7 +478,7 @@ function ToolCallCardInner({ toolId }: Props) {
       <button
         type="button"
         onClick={() => { if (hasBody && !live) toggleOpen(); }}
-        aria-label={`${open ? 'Collapse' : 'Expand'} ${tool.name} details`}
+        aria-label={tt(open ? 'card.collapseDetails' : 'card.expandDetails', { tool: tool.name })}
         aria-expanded={open}
         disabled={!hasBody || live}
         className="vlm-tool-event-header"
@@ -491,7 +497,7 @@ function ToolCallCardInner({ toolId }: Props) {
         {diffStat && (diffStat.added > 0 || diffStat.removed > 0) && (
           <span
             className="vlm-tool-event-diffstat"
-            aria-label={`${diffStat.added} added, ${diffStat.removed} removed`}
+            aria-label={tt('card.diffstatAria', { added: diffStat.added, removed: diffStat.removed })}
           >
             {diffStat.added > 0 && <span className="vlm-diff-stat-add">+<CountUp value={diffStat.added} /></span>}
             {diffStat.removed > 0 && <span className="vlm-diff-stat-del">-<CountUp value={diffStat.removed} /></span>}
@@ -500,10 +506,10 @@ function ToolCallCardInner({ toolId }: Props) {
         {diagStat && (
           <span
             className="vlm-tool-event-diffstat"
-            aria-label={`${diagStat.errors} errors, ${diagStat.warnings} warnings`}
+            aria-label={tt('card.diagAria', { errors: diagStat.errors, warnings: diagStat.warnings })}
           >
-            {diagStat.errors > 0 && <span className="vlm-diff-stat-del">{diagStat.errors} err</span>}
-            {diagStat.warnings > 0 && <span className="vlm-diag-stat-warn">{diagStat.warnings} warn</span>}
+            {diagStat.errors > 0 && <span className="vlm-diff-stat-del">{tt('card.errShort', { count: diagStat.errors })}</span>}
+            {diagStat.warnings > 0 && <span className="vlm-diag-stat-warn">{tt('card.warnShort', { count: diagStat.warnings })}</span>}
           </span>
         )}
         {inputChips.map((chip, i) => (
@@ -619,6 +625,7 @@ interface InlineDiffBlockProps {
 }
 
 function InlineDiffBlock({ toolName: _toolName, lines, filePath, open, onToggle, previewHtmlContent }: InlineDiffBlockProps) {
+  const tt = useT();
   const truncated = lines.length > WRITE_LINE_LIMIT;
   const visibleLines = truncated ? lines.slice(0, WRITE_LINE_LIMIT) : lines;
   const hiddenCount = lines.length - visibleLines.length;
@@ -632,21 +639,21 @@ function InlineDiffBlock({ toolName: _toolName, lines, filePath, open, onToggle,
           className="vlm-tool-diff-toggle"
           aria-expanded={open}
         >
-          {open ? 'Hide diff' : 'Show diff'}
+          {open ? tt('card.hideDiff') : tt('card.showDiff')}
         </button>
         {previewHtmlContent !== undefined && (
           <button
             type="button"
             onClick={() => previewHtml(previewHtmlContent, filePath)}
             className="vlm-tool-diff-toggle"
-            title="Rendered preview (scripts off)"
+            title={tt('peek.renderedPreview')}
           >
-            Preview
+            {tt('card.preview')}
           </button>
         )}
       </div>
       {open && (
-        <div className="vlm-tool-diff-block" aria-label="File diff">
+        <div className="vlm-tool-diff-block" aria-label={tt('card.fileDiffAria')}>
           <pre>
             {visibleLines.map((line, idx) => {
               if (line.kind === 'sep') {
@@ -671,7 +678,7 @@ function InlineDiffBlock({ toolName: _toolName, lines, filePath, open, onToggle,
             })}
             {truncated && (
               <div className="vlm-tool-diff-line-context">
-                {'  '}... ({hiddenCount} more line{hiddenCount !== 1 ? 's' : ''})
+                {'  '}{tt(pluralKey('card.diffMore', hiddenCount), { count: hiddenCount })}
               </div>
             )}
           </pre>
@@ -761,6 +768,7 @@ function peekLoc(loc: string): void {
 }
 
 function DiagnosticsView({ text }: { text: string }) {
+  const tt = useT();
   const rows = useMemo(() => parseDiagnostics(text), [text]);
   if (!rows) return <pre className="vlm-tool-event-output">{text}</pre>;
   return (
@@ -776,7 +784,7 @@ function DiagnosticsView({ text }: { text: string }) {
               className="vlm-diag-loc vlm-loc-link"
               role="button"
               tabIndex={0}
-              title="Preview file at this line"
+              title={tt('card.previewFileLine')}
               onClick={() => peekLoc(r.loc)}
               onKeyDown={(e) => { if (e.key === 'Enter') peekLoc(r.loc); }}
             >
@@ -801,6 +809,7 @@ const DIAG_MAX_ROWS = 60;
 type DiagnosticsDisplay = Extract<ToolDisplay, { kind: 'diagnostics' }>;
 
 function DiagnosticsList({ display }: { display: DiagnosticsDisplay }) {
+  const tt = useT();
   const [expanded, setExpanded] = useState(false);
   const { rows, source, truncated } = display;
   const errors = rows.filter((r) => r.severity === 'error').length;
@@ -811,15 +820,15 @@ function DiagnosticsList({ display }: { display: DiagnosticsDisplay }) {
   const hidden = rows.length - DIAG_MAX_ROWS;
 
   const parts: string[] = [];
-  if (errors > 0) parts.push(`${errors} error${errors !== 1 ? 's' : ''}`);
-  if (warnings > 0) parts.push(`${warnings} warning${warnings !== 1 ? 's' : ''}`);
-  if (other > 0) parts.push(`${other} other`);
+  if (errors > 0) parts.push(tt(pluralKey('card.errors', errors), { count: errors }));
+  if (warnings > 0) parts.push(tt(pluralKey('card.warnings', warnings), { count: warnings }));
+  if (other > 0) parts.push(tt('card.other', { count: other }));
 
   return (
-    <div className="vlm-diag-structured" aria-label="Diagnostics">
+    <div className="vlm-diag-structured" aria-label={tt('card.diagnosticsAria')}>
       <div className="vlm-search-summary">
-        {source} · {parts.join(' · ') || 'no findings'}
-        {truncated ? ' · list capped' : ''}
+        {source} · {parts.join(' · ') || tt('card.noFindings')}
+        {truncated ? ` · ${tt('card.listCapped')}` : ''}
       </div>
       <div className="vlm-diag-list">
         {shown.map((r, i) => (
@@ -836,7 +845,7 @@ function DiagnosticsList({ display }: { display: DiagnosticsDisplay }) {
                 className="vlm-diag-loc vlm-loc-link"
                 role="button"
                 tabIndex={0}
-                title="Preview file at this line"
+                title={tt('card.previewFileLine')}
                 onClick={() => peekFile(r.file, r.line)}
                 onKeyDown={(e) => { if (e.key === 'Enter') peekFile(r.file, r.line); }}
               >
@@ -852,7 +861,7 @@ function DiagnosticsList({ display }: { display: DiagnosticsDisplay }) {
           onClick={() => setExpanded(true)}
           className="vlm-search-more"
         >
-          show {hidden} more finding{hidden !== 1 ? 's' : ''}
+          {tt(pluralKey('card.showMoreFindings', hidden), { count: hidden })}
         </button>
       )}
     </div>
@@ -947,6 +956,7 @@ function parseFileListing(text: string): FileListing | null {
 }
 
 function FileListingView({ text }: { text: string }) {
+  const tt = useT();
   const [expanded, setExpanded] = useState(false);
   const parsed = useMemo(() => parseFileListing(text), [text]);
   if (!parsed) return <ToolResultBody text={text} isError={false} />;
@@ -955,7 +965,7 @@ function FileListingView({ text }: { text: string }) {
   const shown = truncated ? rows.slice(0, FILE_LISTING_MAX_LINES) : rows;
   const hidden = rows.length - FILE_LISTING_MAX_LINES;
   return (
-    <div className="vlm-tool-codelist" aria-label="File contents">
+    <div className="vlm-tool-codelist" aria-label={tt('card.fileContentsAria')}>
       {note && <div className="vlm-tool-codelist-note">{note}</div>}
       <div className="vlm-tool-codelist-body">
         {shown.map((r) => (
@@ -971,7 +981,7 @@ function FileListingView({ text }: { text: string }) {
           onClick={() => setExpanded(true)}
           className="vlm-tool-codelist-more"
         >
-          show {hidden} more line{hidden !== 1 ? 's' : ''}
+          {tt(pluralKey('card.showMoreLines', hidden), { count: hidden })}
         </button>
       )}
       {trailer && <div className="vlm-tool-codelist-trailer">{trailer}</div>}
@@ -1010,6 +1020,7 @@ function parseSearchResults(text: string): SearchGroup[] | null {
 }
 
 function SearchResultsList({ groups, total }: { groups: SearchGroup[]; total: number }) {
+  const tt = useT();
   const [expanded, setExpanded] = useState(false);
   let shownRows = 0;
   const visible: SearchGroup[] = [];
@@ -1024,9 +1035,12 @@ function SearchResultsList({ groups, total }: { groups: SearchGroup[]; total: nu
   const hidden = total - shownRows;
 
   return (
-    <div className="vlm-search-list" aria-label="Search results">
+    <div className="vlm-search-list" aria-label={tt('card.searchResultsAria')}>
       <div className="vlm-search-summary">
-        {total} match{total !== 1 ? 'es' : ''} in {groups.length} file{groups.length !== 1 ? 's' : ''}
+        {tt('card.summaryJoin', {
+          matches: tt(pluralKey('explore.matches', total), { count: total }),
+          files: tt(pluralKey('turn.files', groups.length), { count: groups.length }),
+        })}
       </div>
       {visible.map((g, gi) => (
         <div key={gi} className="vlm-search-group">
@@ -1034,7 +1048,7 @@ function SearchResultsList({ groups, total }: { groups: SearchGroup[]; total: nu
             className="vlm-search-file vlm-loc-link"
             role="button"
             tabIndex={0}
-            title="Preview file"
+            title={tt('card.previewFile')}
             onClick={() => peekFile(g.file)}
             onKeyDown={(e) => { if (e.key === 'Enter') peekFile(g.file); }}
           >
@@ -1046,7 +1060,7 @@ function SearchResultsList({ groups, total }: { groups: SearchGroup[]; total: nu
               className="vlm-search-row vlm-loc-link"
               role="button"
               tabIndex={0}
-              title={`Preview ${g.file}:${mt.line}`}
+              title={tt('turn.previewFile', { path: `${g.file}:${mt.line}` })}
               onClick={() => peekFile(g.file, mt.line)}
               onKeyDown={(e) => { if (e.key === 'Enter') peekFile(g.file, mt.line); }}
             >
@@ -1062,7 +1076,7 @@ function SearchResultsList({ groups, total }: { groups: SearchGroup[]; total: nu
           onClick={() => setExpanded(true)}
           className="vlm-search-more"
         >
-          show {hidden} more match{hidden !== 1 ? 'es' : ''}
+          {tt(pluralKey('card.showMoreMatches', hidden), { count: hidden })}
         </button>
       )}
     </div>
@@ -1145,6 +1159,7 @@ function parseFileTree(text: string): FlatTreeRow[] | null {
 }
 
 function FileTreeList({ rows }: { rows: FlatTreeRow[] }) {
+  const tt = useT();
   const [expanded, setExpanded] = useState(false);
   const dirCount = rows.filter((r) => r.isDir).length;
   const fileCount = rows.length - dirCount;
@@ -1153,10 +1168,10 @@ function FileTreeList({ rows }: { rows: FlatTreeRow[] }) {
   const hidden = rows.length - TREE_MAX_ROWS;
 
   return (
-    <div className="vlm-tree-list" aria-label="File tree">
+    <div className="vlm-tree-list" aria-label={tt('card.fileTreeAria')}>
       <div className="vlm-tree-summary">
-        {fileCount} file{fileCount !== 1 ? 's' : ''}
-        {dirCount > 0 ? ` · ${dirCount} folder${dirCount !== 1 ? 's' : ''}` : ''}
+        {tt(pluralKey('turn.files', fileCount), { count: fileCount })}
+        {dirCount > 0 ? ` · ${tt(pluralKey('card.folders', dirCount), { count: dirCount })}` : ''}
       </div>
       <div className="vlm-tree-body">
         {shown.map((r, i) => (
@@ -1168,7 +1183,7 @@ function FileTreeList({ rows }: { rows: FlatTreeRow[] }) {
               ? {
                   role: 'button',
                   tabIndex: 0,
-                  title: `Preview ${r.path}`,
+                  title: tt('turn.previewFile', { path: r.path }),
                   onClick: () => peekFile(r.path),
                   onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Enter') peekFile(r.path); },
                 }
@@ -1189,7 +1204,7 @@ function FileTreeList({ rows }: { rows: FlatTreeRow[] }) {
           onClick={() => setExpanded(true)}
           className="vlm-tree-more"
         >
-          show {hidden} more entr{hidden !== 1 ? 'ies' : 'y'}
+          {tt(pluralKey('card.showMoreEntries', hidden), { count: hidden })}
         </button>
       )}
     </div>
@@ -1291,6 +1306,7 @@ interface ToolResultBodyProps {
 }
 
 function ToolResultBody({ text, isError }: ToolResultBodyProps) {
+  const tt = useT();
   const [expanded, setExpanded] = useState(false);
 
   const lines = useMemo(() => text.split('\n'), [text]);
@@ -1308,7 +1324,7 @@ function ToolResultBody({ text, isError }: ToolResultBodyProps) {
             onClick={() => setExpanded(false)}
             className="vlm-tool-result-trigger"
           >
-            Collapse
+            {tt('common.collapse')}
           </button>
         )}
       </>
@@ -1328,10 +1344,10 @@ function ToolResultBody({ text, isError }: ToolResultBodyProps) {
         type="button"
         onClick={() => setExpanded(true)}
         className="vlm-tool-result-fold"
-        aria-label={`Show ${hidden} hidden lines`}
+        aria-label={tt('msg.showLinesAria', { count: hidden })}
       >
-        <span className="vlm-tool-result-fold__count">{hidden} lines hidden</span>
-        <span className="vlm-tool-result-fold__action">Show full output</span>
+        <span className="vlm-tool-result-fold__count">{tt(pluralKey('msg.linesHidden', hidden), { count: hidden })}</span>
+        <span className="vlm-tool-result-fold__action">{tt('card.showFullOutput')}</span>
       </button>
       <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
         {renderTerminalText(tail)}
@@ -1351,6 +1367,7 @@ interface ToolResultPreviewProps {
 }
 
 function ToolResultPreview({ toolName, result, isError, finalInput, display }: ToolResultPreviewProps) {
+  const tt = useT();
   const [fixSent, setFixSent] = useState(false);
   const [retrySent, setRetrySent] = useState(false);
   const { display: displayText, fix } = useMemo(() => parseVerifyFixMarker(result), [result]);
@@ -1459,14 +1476,16 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
           type="button"
           onClick={handleFix}
           className="vlm-verify-fix-btn"
-          aria-label={`Fix verify failures in ${fix.path}`}
+          aria-label={tt('card.fixAria', { path: fix.path })}
         >
           <Wrench size={12} strokeWidth={2} />
           <span>
-            Fix {fix.failures.map((f) => {
-              const count = f.errorCount != null ? ` ${f.errorCount}` : '';
-              return `${f.stage}${count}`;
-            }).join(' · ')} errors
+            {tt('card.fixErrors', {
+              list: fix.failures.map((f) => {
+                const count = f.errorCount != null ? ` ${f.errorCount}` : '';
+                return `${f.stage}${count}`;
+              }).join(' · '),
+            })}
           </span>
           <span className="vlm-verify-fix-path">{fix.path}</span>
         </button>
@@ -1476,11 +1495,11 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
           type="button"
           onClick={handleRetry}
           className="mt-1.5 inline-flex items-center gap-1.5 self-start rounded-md border border-border-faint bg-bg-elevated px-2 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-tertiary transition-colors hover:border-border hover:text-text-primary"
-          aria-label={`Retry the failed ${toolName} call`}
-          title={`Ask the agent to diagnose and retry the failed ${toolName} call`}
+          aria-label={tt('card.retryToolAria', { tool: toolName })}
+          title={tt('card.retryToolTitle', { tool: toolName })}
         >
           <RefreshCw size={11} />
-          Retry tool
+          {tt('card.retryTool')}
         </button>
       )}
     </div>
@@ -1511,6 +1530,7 @@ interface ExecuteCommandRerunBlockProps {
 }
 
 function ExecuteCommandRerunBlock({ command }: ExecuteCommandRerunBlockProps) {
+  const tt = useT();
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<RerunResult[]>([]);
 
@@ -1520,14 +1540,14 @@ function ExecuteCommandRerunBlock({ command }: ExecuteCommandRerunBlockProps) {
     try {
       const res = await window.api.terminal.run(command);
       setResults((prev) => [...prev, { output: res.output, code: res.code }]);
-      const label = truncate(`Re-ran: ${command}`, 60);
+      const label = truncate(t('card.reranToast', { command }), 60);
       window.dispatchEvent(
         new CustomEvent('vlm:toast', { detail: { tone: 'info', message: label } })
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       window.dispatchEvent(
-        new CustomEvent('vlm:toast', { detail: { tone: 'error', message: `Re-run failed: ${msg}` } })
+        new CustomEvent('vlm:toast', { detail: { tone: 'error', message: t('card.rerunFailed', { message: msg }) } })
       );
     } finally {
       setRunning(false);
@@ -1541,22 +1561,22 @@ function ExecuteCommandRerunBlock({ command }: ExecuteCommandRerunBlockProps) {
         onClick={() => { void handleRerun(); }}
         disabled={running}
         className="vlm-tool-rerun-btn"
-        title={`Re-run: ${command}`}
-        aria-label="Run command again"
+        title={tt('card.rerunTitle', { command })}
+        aria-label={tt('card.runAgainAria')}
       >
         {running ? (
           <Loader2 size={12} strokeWidth={2} className="vlm-tool-rerun-btn-spinner" />
         ) : (
           <RefreshCw size={12} strokeWidth={2} />
         )}
-        <span>Run again</span>
+        <span>{tt('card.runAgain')}</span>
       </button>
       {results.map((r, idx) => (
         <div key={idx} className="vlm-tool-rerun-output">
           <div className="vlm-tool-rerun-output-header">
-            Re-run output (exit {r.code ?? '?'})
+            {tt('card.rerunHeader', { code: r.code ?? '?' })}
           </div>
-          <pre className="vlm-tool-rerun-output-body">{r.output ? renderTerminalText(r.output) : '(no output)'}</pre>
+          <pre className="vlm-tool-rerun-output-body">{r.output ? renderTerminalText(r.output) : tt('card.noOutput')}</pre>
         </div>
       ))}
     </div>
@@ -1617,85 +1637,75 @@ export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverrid
         ? input.name
         : '';
   // `live` true → present tense ("Creating x", "Editing x", "Running …") so
-  // the spinner reads as an in-progress action; false → past tense.
+  // the spinner reads as an in-progress action; false → past tense. Labels
+  // resolve through the i18n dictionary (non-reactive t() — every consumer
+  // component subscribes via useT(), so a locale switch re-renders them).
+  const tense = live ? 'live' : 'done';
+  const verb = (base: string, vars?: Record<string, string | number>): string =>
+    t(`${base}.${tense}` as Parameters<typeof t>[0], vars);
   switch (tool.name) {
-    case 'read_file': {
-      const v = live ? 'Reading' : 'Read';
-      return path ? `${v} ${shortenPath(path)}` : `${v} file`;
-    }
-    case 'write_to_file': {
-      const v = live ? 'Creating' : 'Created';
-      return path ? `${v} ${shortenPath(path)}` : `${v} file`;
-    }
-    case 'replace_in_file': {
-      const v = live ? 'Editing' : 'Edited';
-      return path ? `${v} ${shortenPath(path)}` : `${v} file`;
-    }
-    case 'search_files': {
-      const v = live ? 'Searching for' : 'Searched for';
-      return pattern ? `${v} "${truncate(pattern, 36)}"` : live ? 'Searching files' : 'Searched files';
-    }
-    case 'list_files': {
-      const v = live ? 'Listing' : 'Listed';
-      return path ? `${v} ${shortenPath(path)}` : `${v} files`;
-    }
+    case 'read_file':
+      return verb('tool.read', { target: path ? shortenPath(path) : t('tool.target.file') });
+    case 'write_to_file':
+      return verb('tool.create', { target: path ? shortenPath(path) : t('tool.target.file') });
+    case 'replace_in_file':
+    case 'multi_edit_file':
+      return verb('tool.edit', { target: path ? shortenPath(path) : t('tool.target.file') });
+    case 'search_files':
+      return pattern
+        ? verb('tool.searchFor', { q: truncate(pattern, 36) })
+        : verb('tool.searchFiles');
+    case 'list_files':
+      return verb('tool.list', { target: path ? shortenPath(path) : t('tool.target.files') });
     case 'execute_command':
-    case 'open_terminal': {
-      const v = live ? 'Running' : 'Ran';
-      return cmd ? `${v} ${truncate(cmd, 60)}` : `${v} command`;
-    }
-    case 'multi_edit_file': {
-      const v = live ? 'Editing' : 'Edited';
-      return path ? `${v} ${shortenPath(path)}` : `${v} file`;
-    }
+    case 'open_terminal':
+      return verb('tool.run', { target: cmd ? truncate(cmd, 60) : t('tool.target.command') });
     case 'apply_unified_diff':
-    case 'delete_lines': {
-      const v = live ? 'Patching' : 'Patched';
-      return path ? `${v} ${shortenPath(path)}` : `${v} file`;
-    }
+    case 'delete_lines':
+      return verb('tool.patch', { target: path ? shortenPath(path) : t('tool.target.file') });
     case 'git_status':
-      return live ? 'Checking git status' : 'Checked git status';
+      return verb('tool.gitStatus');
     case 'git_diff':
-      return live ? 'Reviewing changes' : 'Reviewed changes';
+      return verb('tool.gitDiff');
     case 'git_log':
-      return live ? 'Reading history' : 'Read history';
+      return verb('tool.gitLog');
     case 'git_commit':
-      return live ? 'Committing' : 'Committed';
+      return verb('tool.gitCommit');
     case 'git_blame':
-      return path ? `${live ? 'Blaming' : 'Blamed'} ${shortenPath(path)}` : (live ? 'Reading blame' : 'Read blame');
-    case 'web_search': {
-      const v = live ? 'Searching the web for' : 'Searched the web for';
-      return query ? `${v} "${truncate(query, 36)}"` : (live ? 'Searching the web' : 'Searched the web');
-    }
+      return path ? verb('tool.blame', { target: shortenPath(path) }) : verb('tool.blameNo');
+    case 'web_search':
+      return query
+        ? verb('tool.webSearchFor', { q: truncate(query, 36) })
+        : verb('tool.webSearch');
     case 'fetch_url':
     case 'web_fetch_markdown':
-    case 'check_url_status': {
-      const v = live ? 'Fetching' : 'Fetched';
-      return url ? `${v} ${truncate(prettyHost(url), 40)}` : `${v} a page`;
-    }
+    case 'check_url_status':
+      return verb('tool.fetch', {
+        target: url ? truncate(prettyHost(url), 40) : t('tool.target.page'),
+      });
     case 'find_symbol':
-      return symbol ? `${live ? 'Finding' : 'Found'} ${truncate(symbol, 36)}` : (live ? 'Finding symbol' : 'Found symbol');
+      return symbol ? verb('tool.findSymbol', { q: truncate(symbol, 36) }) : verb('tool.findSymbolNo');
     case 'go_to_definition':
-      return live ? 'Locating definition' : 'Located definition';
+      return verb('tool.goToDef');
     case 'find_references':
-      return live ? 'Finding references' : 'Found references';
+      return verb('tool.findRefs');
     case 'get_outline':
-      return path ? `${live ? 'Reading outline of' : 'Read outline of'} ${shortenPath(path)}` : (live ? 'Reading outline' : 'Read outline');
+      return path ? verb('tool.outline', { target: shortenPath(path) }) : verb('tool.outlineNo');
     case 'semantic_search':
-    case 'find_similar_code': {
-      const v = live ? 'Searching the codebase for' : 'Searched the codebase for';
-      return query ? `${v} "${truncate(query, 36)}"` : (live ? 'Searching the codebase' : 'Searched the codebase');
-    }
+    case 'find_similar_code':
+      return query
+        ? verb('tool.codeSearchFor', { q: truncate(query, 36) })
+        : verb('tool.codeSearch');
     case 'run_tsc':
-      return live ? 'Type-checking' : 'Type-checked';
+      return verb('tool.tsc');
     case 'run_eslint':
-      return live ? 'Linting' : 'Linted';
+      return verb('tool.lint');
     case 'get_diagnostics':
-      return live ? 'Reading diagnostics' : 'Read diagnostics';
+      return verb('tool.diag');
     case 'new_task':
-      return live ? 'Dispatching a subagent' : 'Dispatched a subagent';
+      return verb('tool.subagent');
     case 'save_to_memory':
-      return live ? 'Saving to memory' : 'Saved to memory';
+      return verb('tool.memorySave');
     default: {
       // Generic tool — show its name in mono so MCP / debug tools still
       // read clearly without inventing a verb we don't have data for.
