@@ -465,6 +465,8 @@ export const ko: Record<TranslationKey, string> = {
   'picker.searchAll': '모델 검색…',
   'picker.addProvider': '제공자 추가',
   'picker.addKey': '{provider} API 키 추가',
+  'provtab.models': '모델 {count}개',
+  'provtab.validated': '{time} 검증됨',
   'picker.recent': '최근',
   'picker.search': '{provider} 검색…',
   'picker.loading': '모델 불러오는 중…',

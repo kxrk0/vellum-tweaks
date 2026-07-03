@@ -467,6 +467,8 @@ export const fr: Record<TranslationKey, string> = {
   'picker.searchAll': 'Rechercher des modèles…',
   'picker.addProvider': 'Ajouter un fournisseur',
   'picker.addKey': 'Ajouter la clé API {provider}',
+  'provtab.models': '{count} modèles',
+  'provtab.validated': 'validé {time}',
   'picker.recent': 'Récents',
   'picker.search': 'Rechercher dans {provider}…',
   'picker.loading': 'Chargement des modèles…',

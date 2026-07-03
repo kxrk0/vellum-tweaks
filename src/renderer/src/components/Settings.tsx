@@ -350,6 +350,19 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
   );
 }
 
+const VALIDATED_KEY_PREFIX = 'vellum.provider.validated.';
+
+function relValidated(
+  ts: number,
+  tt: (k: TranslationKey, v?: Record<string, string | number>) => string
+): string {
+  const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (s < 45) return tt('time.justNow');
+  if (s < 3600) return tt('time.minutesAgo', { count: Math.floor(s / 60) });
+  if (s < 86400) return tt('time.hoursAgo', { count: Math.floor(s / 3600) });
+  return tt('time.daysAgo', { count: Math.floor(s / 86400) });
+}
+
 function ProviderRow({
   entry,
   configured,
@@ -376,6 +389,22 @@ function ProviderRow({
   const wsSettings = useWorkspaceSettings((s) => s.settings);
   const setModel = useChat((s) => s.setModel);
   const clearProviderModels = useChat((s) => s.clearProviderModels);
+  const tt = useT();
+  const models = useChat((s) => s.modelsByProvider[entry.id]);
+  const [lastValidated, setLastValidated] = useState<number | null>(() => {
+    try {
+      const v = localStorage.getItem(VALIDATED_KEY_PREFIX + entry.id);
+      return v ? Number(v) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  // Pull the model list once so the card can show a count — the picker
+  // normally fetches lazily on open, but the settings card wants it up front.
+  useEffect(() => {
+    if (configured && !models) host.send({ type: 'list-models', provider: entry.id });
+  }, [configured, models, entry.id]);
 
   // Load the persisted 1M flag for the Anthropic row.
   useEffect(() => {
@@ -425,6 +454,14 @@ function ProviderRow({
       setSavingState('invalid');
       return;
     }
+    // Record the successful validation so the card can show key health.
+    const ts = Date.now();
+    try {
+      localStorage.setItem(VALIDATED_KEY_PREFIX + entry.id, String(ts));
+    } catch {
+      /* storage unavailable — health timestamp is best-effort */
+    }
+    setLastValidated(ts);
     // Local store update so ModelPicker / agent context flips immediately.
     setModel(entry.id, entry.defaultModel);
     // Invalidate any previously-cached model list for this provider —
@@ -550,6 +587,19 @@ function ProviderRow({
           <p className="mt-0.5 text-[11.5px] leading-relaxed text-text-tertiary">
             {entry.tagline}
           </p>
+          {configured && (
+            <div className="mt-1 flex items-center gap-2 font-mono text-[9.5px] uppercase tracking-[0.12em] text-text-muted">
+              {typeof models?.length === 'number' && (
+                <span>{tt('provtab.models', { count: models.length })}</span>
+              )}
+              {lastValidated !== null && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>{tt('provtab.validated', { time: relValidated(lastValidated, tt) })}</span>
+                </>
+              )}
+            </div>
+          )}
         </div>
         <button
           type="button"
