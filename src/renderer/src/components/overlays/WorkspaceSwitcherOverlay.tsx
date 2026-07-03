@@ -15,6 +15,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useT } from '@/i18n';
 
 // ── Fuzzy filter ────────────────────────────────────────────────────────────
 
@@ -43,6 +44,7 @@ function fuzzyFilter(paths: string[], query: string): string[] {
 // ── Component ───────────────────────────────────────────────────────────────
 
 export function WorkspaceSwitcherOverlay() {
+  const tt = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [all, setAll] = useState<string[]>([]);
@@ -157,14 +159,14 @@ export function WorkspaceSwitcherOverlay() {
       }}
       aria-modal="true"
       role="dialog"
-      aria-label="Workspace switcher"
+      aria-label={tt('ws.aria')}
     >
       <div className="vlm-quickfile-panel" onKeyDown={onPanelKeyDown}>
         <input
           ref={inputRef}
           className="vlm-quickfile-input"
           type="text"
-          placeholder="Switch workspace…"
+          placeholder={tt('ws.placeholder')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           spellCheck={false}
@@ -172,21 +174,21 @@ export function WorkspaceSwitcherOverlay() {
         />
 
         {loading ? (
-          <div className="vlm-quickfile-empty">Loading recents…</div>
+          <div className="vlm-quickfile-empty">{tt('ws.loading')}</div>
         ) : showEmpty ? (
           <div className="vlm-quickfile-empty">
-            No recent workspaces match "{query.trim()}"
+            {tt('ws.noMatch', { query: query.trim() })}
           </div>
         ) : all.length === 0 ? (
           <div className="vlm-quickfile-empty">
-            No recent workspaces yet — open one from Hub or File menu.
+            {tt('ws.noneYet')}
           </div>
         ) : (
           <ul
             className="vlm-quickfile-results"
             ref={resultsRef}
             role="listbox"
-            aria-label="Recent workspaces"
+            aria-label={tt('ws.resultsAria')}
           >
             {results.map((path, idx) => {
               const lastSlash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
@@ -212,13 +214,13 @@ export function WorkspaceSwitcherOverlay() {
 
         <div className="vlm-quickfile-footer">
           <span className="vlm-quickfile-footer-keys">
-            <kbd>↑↓</kbd> navigate &nbsp;
-            <kbd>Enter</kbd> switch &nbsp;
-            <kbd>Esc</kbd> close
+            <kbd>↑↓</kbd> {tt('quickfile.navigate')} &nbsp;
+            <kbd>Enter</kbd> {tt('ws.switch')} &nbsp;
+            <kbd>Esc</kbd> {tt('quickfile.close')}
           </span>
           {!loading && all.length > 0 && (
             <span className="vlm-quickfile-footer-count">
-              {results.length} of {all.length}
+              {tt('ws.countOf', { shown: results.length, total: all.length })}
             </span>
           )}
         </div>

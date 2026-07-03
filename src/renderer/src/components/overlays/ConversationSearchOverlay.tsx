@@ -22,6 +22,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { t, useT, pluralKey } from '@/i18n';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { useProjects } from '@/stores/projects';
@@ -69,6 +70,7 @@ function buildSnippetParts(
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function ConversationSearchOverlay() {
+  const tt = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -248,7 +250,7 @@ export function ConversationSearchOverlay() {
         hits.push({
           key: `${session.id}-${i}`,
           chatId: session.id,
-          sessionTitle: session.title || 'Untitled',
+          sessionTitle: session.title || t('hub.untitledChat'),
           turnIndex: i,
           turnKind: turn.kind,
           text,
@@ -297,7 +299,7 @@ export function ConversationSearchOverlay() {
       }}
       aria-modal="true"
       role="dialog"
-      aria-label="Search all conversations"
+      aria-label={tt('convSearch.aria')}
     >
       <div
         className="vlm-conv-search-panel"
@@ -309,12 +311,12 @@ export function ConversationSearchOverlay() {
             ref={inputRef}
             className="vlm-conv-search-input"
             type="text"
-            placeholder="Search all conversations…"
+            placeholder={tt('convSearch.placeholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             spellCheck={false}
             autoComplete="off"
-            aria-label="Search conversations"
+            aria-label={tt('convSearch.inputAria')}
             aria-autocomplete="list"
             aria-controls="vlm-conv-search-results"
             aria-activedescendant={
@@ -325,7 +327,7 @@ export function ConversationSearchOverlay() {
             type="button"
             className="vlm-conv-search-close"
             onClick={close}
-            aria-label="Close search"
+            aria-label={tt('convSearch.closeAria')}
           >
             <X size={13} />
           </button>
@@ -334,7 +336,7 @@ export function ConversationSearchOverlay() {
         {/* ── Results ───────────────────────────────────────────────── */}
         {showEmpty ? (
           <div className="vlm-conv-search-empty">
-            No matches for <em>{trimmedQuery}</em>
+            {tt('convSearch.noMatches')} <em>{trimmedQuery}</em>
           </div>
         ) : (
           <ul
@@ -342,7 +344,7 @@ export function ConversationSearchOverlay() {
             className="vlm-conv-search-results"
             ref={resultsRef}
             role="listbox"
-            aria-label="Search results"
+            aria-label={tt('card.searchResultsAria')}
           >
             {results.map((hit, idx) => {
               const { before, match, after } = buildSnippetParts(
@@ -364,7 +366,7 @@ export function ConversationSearchOverlay() {
                   <div className="vlm-conv-search-session-title">
                     {hit.sessionTitle}
                     <span className="vlm-conv-search-turn-badge">
-                      {hit.turnKind === 'user' ? 'you' : 'ai'} · turn {hit.turnIndex + 1}
+                      {hit.turnKind === 'user' ? tt('convSearch.you') : tt('convSearch.ai')} · {tt('convSearch.turnN', { n: hit.turnIndex + 1 })}
                     </span>
                   </div>
                   <div className="vlm-conv-search-snippet">
@@ -381,15 +383,15 @@ export function ConversationSearchOverlay() {
         {/* ── Footer ────────────────────────────────────────────────── */}
         <div className="vlm-conv-search-footer">
           {searching && (
-            <span className="vlm-conv-search-searching">Searching…</span>
+            <span className="vlm-conv-search-searching">{tt('convSearch.searching')}</span>
           )}
           {!searching && results.length > 0 && (
-            <span>{results.length} result{results.length !== 1 ? 's' : ''}</span>
+            <span>{tt(pluralKey('convSearch.results', results.length), { count: results.length })}</span>
           )}
           <span className="vlm-conv-search-footer-keys">
-            <kbd>↑↓</kbd> navigate &nbsp;
-            <kbd>Enter</kbd> open &nbsp;
-            <kbd>Esc</kbd> close
+            <kbd>↑↓</kbd> {tt('quickfile.navigate')} &nbsp;
+            <kbd>Enter</kbd> {tt('convSearch.open')} &nbsp;
+            <kbd>Esc</kbd> {tt('quickfile.close')}
           </span>
         </div>
       </div>

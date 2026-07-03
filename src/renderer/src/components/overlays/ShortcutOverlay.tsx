@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { commandRegistry, formatKeybinding } from '@/lib/commands';
 import { slashCommands } from '@/lib/slash-commands';
+import { useT, type TranslationKey } from '@/i18n';
 
 // ── Keyboard shortcut catalogue ───────────────────────────────────────────────
 //
@@ -25,42 +26,43 @@ import { slashCommands } from '@/lib/slash-commands';
 // registered as Commands.
 
 interface StaticBinding {
-  /** Description shown on the left. */
-  description: string;
+  /** Dictionary key of the description shown on the left. */
+  description: TranslationKey;
   /** Each string is one key token (rendered as <kbd>). */
   keys: string[];
 }
 
 const STATIC_BINDINGS: StaticBinding[] = [
   // Chat input
-  { description: 'Send message', keys: ['Enter'] },
-  { description: 'New line in message', keys: ['Shift', 'Enter'] },
+  { description: 'kbd.sendMsg', keys: ['Enter'] },
+  { description: 'kbd.newLine', keys: ['Shift', 'Enter'] },
   // App-level global
-  { description: 'This overlay (shortcuts + commands)', keys: ['Ctrl', '/'] },
-  { description: 'Command palette', keys: ['Ctrl', 'Shift', 'P'] },
-  { description: 'Quick file picker', keys: ['Ctrl', 'P'] },
-  { description: 'Workspace switcher', keys: ['Ctrl', 'Shift', 'W'] },
-  { description: 'Star last assistant response', keys: ['Ctrl', 'Shift', 'S'] },
-  { description: 'Star a specific assistant message (hover, then click)', keys: ['Star icon'] },
-  { description: 'Settings', keys: ['Ctrl', ','] },
-  { description: 'Open Time Machine', keys: ['Ctrl', 'Shift', 'G'] },
-  { description: 'Debate overlay', keys: ['Ctrl', 'Shift', 'D'] },
-  { description: 'Recipe palette', keys: ['Ctrl', 'Shift', 'R'] },
+  { description: 'kbd.thisOverlay', keys: ['Ctrl', '/'] },
+  { description: 'kbd.palette', keys: ['Ctrl', 'Shift', 'P'] },
+  { description: 'quickfile.aria', keys: ['Ctrl', 'P'] },
+  { description: 'kbd.wsSwitcher', keys: ['Ctrl', 'Shift', 'W'] },
+  { description: 'kbd.starLast', keys: ['Ctrl', 'Shift', 'S'] },
+  { description: 'kbd.starHover', keys: ['Star icon'] },
+  { description: 'common.settings', keys: ['Ctrl', ','] },
+  { description: 'kbd.timeMachine', keys: ['Ctrl', 'Shift', 'G'] },
+  { description: 'kbd.debate', keys: ['Ctrl', 'Shift', 'D'] },
+  { description: 'kbd.recipes', keys: ['Ctrl', 'Shift', 'R'] },
   // Rollback
-  { description: 'Quick rollback (double-press outside input)', keys: ['Esc', 'Esc'] },
+  { description: 'kbd.rollback', keys: ['Esc', 'Esc'] },
   // Chat-input dropdowns
-  { description: 'Close slash / mention dropdown', keys: ['Esc'] },
-  { description: 'Navigate dropdown', keys: ['↑', '↓'] },
+  { description: 'kbd.closeDropdown', keys: ['Esc'] },
+  { description: 'kbd.navDropdown', keys: ['↑', '↓'] },
   // Timeline nav
-  { description: 'Navigate between turns', keys: ['j', 'k'] },
+  { description: 'kbd.navTurns', keys: ['j', 'k'] },
   // ask_followup_question shortcuts
-  { description: 'Send suggestion N (1-9) when the agent asks a question', keys: ['1', '–', '9'] },
-  { description: 'Edit suggestion N before sending', keys: ['Shift', '1', '–', '9'] },
+  { description: 'kbd.sendSuggestion', keys: ['1', '–', '9'] },
+  { description: 'kbd.editSuggestion', keys: ['Shift', '1', '–', '9'] },
 ];
 
 // ── Component ────────────────────────────────────────────────────────────────
 
 export function ShortcutOverlay() {
+  const tt = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -121,7 +123,9 @@ export function ShortcutOverlay() {
     (c) => c.visible !== false && (matches(c.id) || matches(c.description) || matches((c.aliases ?? []).join(' ')))
   );
 
-  const filteredStatic = STATIC_BINDINGS.filter((b) => matches(b.description) || matches(b.keys.join(' ')));
+  const filteredStatic = STATIC_BINDINGS.filter(
+    (b) => matches(tt(b.description)) || matches(b.keys.join(' '))
+  );
 
   return createPortal(
     <div
@@ -131,14 +135,14 @@ export function ShortcutOverlay() {
       }}
       aria-modal="true"
       role="dialog"
-      aria-label="Keyboard shortcuts and slash commands"
+      aria-label={tt('shortcuts.ariaLabel')}
     >
       <div className="vlm-shortcut-overlay-panel">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border-faint px-5 py-3">
           <div className="flex items-baseline gap-2.5">
             <span className="text-[13px] font-semibold text-text-primary">
-              Shortcuts &amp; Commands
+              {tt('shortcuts.title')}
             </span>
             <span className="vlm-mono-caps text-[9px] text-text-muted">
               Ctrl+/
@@ -148,7 +152,7 @@ export function ShortcutOverlay() {
             type="button"
             onClick={close}
             className="vlm-shortcut-overlay-close"
-            aria-label="Close shortcut reference"
+            aria-label={tt('shortcuts.closeAria')}
           >
             <X size={13} />
           </button>
@@ -163,7 +167,7 @@ export function ShortcutOverlay() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter shortcuts, slash commands, descriptions…"
+            placeholder={tt('shortcuts.filterPlaceholder')}
             className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--text-muted)]"
             style={{ color: 'var(--text-primary)' }}
             autoFocus
@@ -176,7 +180,7 @@ export function ShortcutOverlay() {
           {/* ── Section 1: Global app shortcuts (static list) ──────────── */}
           {filteredStatic.length > 0 && <div className="vlm-shortcut-overlay-section">
             <div className="vlm-shortcut-overlay-section-title">
-              App Shortcuts
+              {tt('shortcuts.appSection')}
             </div>
             {filteredStatic.map((binding) => (
               <div
@@ -184,7 +188,7 @@ export function ShortcutOverlay() {
                 className="vlm-shortcut-overlay-row"
               >
                 <span className="text-[12px] text-text-secondary leading-none">
-                  {binding.description}
+                  {tt(binding.description)}
                 </span>
                 <span className="vlm-shortcut-overlay-keys">
                   {binding.keys.map((k) => (
@@ -201,7 +205,7 @@ export function ShortcutOverlay() {
           {registryBindings.length > 0 && (
             <div className="vlm-shortcut-overlay-section">
               <div className="vlm-shortcut-overlay-section-title">
-                Command Keybindings
+                {tt('shortcuts.commandSection')}
               </div>
               {registryBindings.map((cmd) => (
                 <div key={cmd.id} className="vlm-shortcut-overlay-row">
@@ -227,7 +231,7 @@ export function ShortcutOverlay() {
           {/* ── Section 3: Slash commands ───────────────────────────────── */}
           <div className="vlm-shortcut-overlay-section">
             <div className="vlm-shortcut-overlay-section-title">
-              Slash Commands
+              {tt('shortcuts.slashSection')}
             </div>
             {visibleSlashCommands.map((cmd) => (
               <div key={cmd.id} className="vlm-shortcut-overlay-row">
@@ -264,13 +268,13 @@ export function ShortcutOverlay() {
         <div className="border-t border-border-faint px-5 py-2 flex items-center gap-3 text-[10.5px] text-text-muted">
           <span>
             <kbd className="vlm-shortcut-overlay-kbd">Esc</kbd>
-            &nbsp;close
+            &nbsp;{tt('quickfile.close')}
           </span>
           <span aria-hidden className="text-border-faint select-none">·</span>
           <span>
             <kbd className="vlm-shortcut-overlay-kbd">Ctrl</kbd>
             <kbd className="vlm-shortcut-overlay-kbd">/</kbd>
-            &nbsp;toggle
+            &nbsp;{tt('shortcuts.toggle')}
           </span>
         </div>
       </div>
