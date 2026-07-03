@@ -4,6 +4,21 @@ import { BrowserWindow, app } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
 import type { UpdateState } from '../../shared/types';
 import { loadAppSettingsSync } from '../settings/app-settings';
+import { logger } from '../core/logger';
+
+/**
+ * "The update feed doesn't exist / isn't reachable" — a private repo with no
+ * published releases 404s on releases.atom, and an offline machine can't
+ * resolve github.com at all. Neither is an app failure the user can act on,
+ * so both map to a quiet 'not-available' instead of a red error banner.
+ * Genuine updater failures (corrupt download, signature mismatch) keep
+ * surfacing as errors.
+ */
+function isNoFeedError(message: string): boolean {
+  return /404|releases\.atom|HttpError|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|net::ERR|ERR_INTERNET_DISCONNECTED/i.test(
+    message
+  );
+}
 
 export class AutoUpdaterService {
   private state: UpdateState = { status: 'idle' };
@@ -65,6 +80,11 @@ export class AutoUpdaterService {
     });
 
     autoUpdater.on('error', (err: Error) => {
+      if (isNoFeedError(err.message)) {
+        logger.info('[updater] feed unreachable (no releases / offline) — treating as not-available');
+        this.set({ status: 'not-available' });
+        return;
+      }
       this.set({ status: 'error', message: err.message });
     });
   }
@@ -89,10 +109,13 @@ export class AutoUpdaterService {
     try {
       await autoUpdater.checkForUpdates();
     } catch (err) {
-      this.set({
-        status: 'error',
-        message: err instanceof Error ? err.message : String(err)
-      });
+      const message = err instanceof Error ? err.message : String(err);
+      if (isNoFeedError(message)) {
+        logger.info('[updater] feed unreachable (no releases / offline) — treating as not-available');
+        this.set({ status: 'not-available' });
+      } else {
+        this.set({ status: 'error', message });
+      }
     }
     return this.state;
   }
