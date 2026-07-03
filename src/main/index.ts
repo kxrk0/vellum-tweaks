@@ -311,7 +311,8 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
-      webviewTag: true
+      webviewTag: true,
+      additionalArguments: [`--vlm-locale=${app.getLocale()}`]
     }
   });
 

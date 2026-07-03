@@ -49,13 +49,24 @@ export const LOCALES: readonly LocaleMeta[] = [
 
 const STORAGE_KEY = 'vellum.locale';
 
+function matchLocale(tag: string | undefined): string | null {
+  const id = tag?.slice(0, 2).toLowerCase();
+  return id && LOCALES.some((l) => l.id === id) ? id : null;
+}
+
 function initialLocale(): string {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored && LOCALES.some((l) => l.id === stored)) return stored;
-    // First run — match the OS language when we ship it.
-    const nav = navigator.language?.slice(0, 2).toLowerCase();
-    if (nav && LOCALES.some((l) => l.id === nav)) return nav;
+    // First run — match the real OS language. The main process forwards
+    // app.getLocale() through the preload bridge; fall back to the
+    // browser-reported locales if that's somehow absent.
+    const osLocale = (window as unknown as { __vlmSystemLocale?: string }).__vlmSystemLocale;
+    const candidates = [osLocale, ...(navigator.languages ?? []), navigator.language];
+    for (const c of candidates) {
+      const hit = matchLocale(c);
+      if (hit) return hit;
+    }
   } catch {
     /* storage/navigator unavailable */
   }

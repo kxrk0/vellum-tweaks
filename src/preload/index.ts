@@ -1572,4 +1572,11 @@ type _UnusedTypes = MemoryType | DebateRound;
 
 contextBridge.exposeInMainWorld('api', api);
 
+// OS locale, forwarded from the main process via additionalArguments. The
+// renderer's i18n bootstrap reads this to auto-pick the UI language on first
+// run — more reliable than navigator.language, which Electron doesn't always
+// derive from the real OS setting.
+const localeArg = process.argv.find((a) => a.startsWith('--vlm-locale='));
+contextBridge.exposeInMainWorld('__vlmSystemLocale', localeArg ? localeArg.slice('--vlm-locale='.length) : '');
+
 export type VellumCodeApi = typeof api;
