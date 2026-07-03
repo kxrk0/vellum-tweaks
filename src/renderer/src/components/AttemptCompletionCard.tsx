@@ -6,6 +6,7 @@ import type { PluggableList } from 'unified';
 import type { ToolCallView } from '@/stores/chat';
 import { toast } from '@/lib/toast';
 import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
+import { t, useT } from '@/i18n';
 
 /**
  * `attempt_completion` final-summary card. Replaces the generic
@@ -58,6 +59,7 @@ const TASK_MARKDOWN = {
 } as const;
 
 export function AttemptCompletionCard({ tool }: Props) {
+  const tt = useT();
   const params = (tool.finalInput ?? {}) as {
     result?: string;
     command_to_run?: string;
@@ -90,7 +92,7 @@ export function AttemptCompletionCard({ tool }: Props) {
     if (!cmd) return;
     void navigator.clipboard.writeText(cmd).then(() => {
       setCmdCopied(true);
-      toast.success('Command copied — paste in your shell to run.');
+      toast.success(t('done.cmdCopied'));
       setTimeout(() => setCmdCopied(false), 1600);
     });
   };
@@ -110,14 +112,14 @@ export function AttemptCompletionCard({ tool }: Props) {
           <Check className="h-2.5 w-2.5" strokeWidth={2.75} />
         </span>
         <span className="vlm-task-complete-title">
-          {streaming ? 'Wrapping up…' : 'Task complete'}
+          {streaming ? tt('done.wrapping') : tt('done.title')}
         </span>
         <button
           type="button"
           onClick={copyResult}
           className="vlm-task-complete-copy"
-          aria-label="Copy summary"
-          title="Copy summary"
+          aria-label={tt('done.copySummary')}
+          title={tt('done.copySummary')}
         >
           {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
         </button>
@@ -129,7 +131,7 @@ export function AttemptCompletionCard({ tool }: Props) {
             {result}
           </ReactMarkdown>
         ) : (
-          <p className="vlm-md-p">{streaming ? '…' : '(no summary)'}</p>
+          <p className="vlm-md-p">{streaming ? '…' : tt('done.noSummary')}</p>
         )}
 
         {cmd && (
@@ -141,32 +143,32 @@ export function AttemptCompletionCard({ tool }: Props) {
               onClick={() => void runCmd()}
               disabled={running}
               className="vlm-task-complete-cmd-run"
-              title="Run command"
-              aria-label="Run command"
+              title={tt('done.runCmd')}
+              aria-label={tt('done.runCmd')}
             >
               {running ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
               ) : (
                 <Play className="h-3 w-3" />
               )}
-              Run
+              {tt('done.run')}
             </button>
             <button
               type="button"
               onClick={copyCmd}
               className="vlm-task-complete-cmd-run vlm-task-complete-cmd-ghost"
-              title="Copy command to clipboard"
-              aria-label={cmdCopied ? 'Command copied' : 'Copy command'}
+              title={tt('done.copyCmd')}
+              aria-label={cmdCopied ? tt('common.copied') : tt('done.copyCmd')}
             >
               {cmdCopied ? (
                 <>
                   <Check className="h-3 w-3" />
-                  Copied
+                  {tt('common.copied')}
                 </>
               ) : (
                 <>
                   <Copy className="h-3 w-3" />
-                  Copy
+                  {tt('card.copy')}
                 </>
               )}
             </button>
@@ -176,9 +178,9 @@ export function AttemptCompletionCard({ tool }: Props) {
         {runOut && (
           <div className="vlm-tool-rerun-output mt-2">
             <div className="vlm-tool-rerun-output-header">
-              Output (exit {runOut.code ?? '?'})
+              {tt('done.outputExit', { code: runOut.code ?? '?' })}
             </div>
-            <pre className="vlm-tool-rerun-output-body">{runOut.output || '(no output)'}</pre>
+            <pre className="vlm-tool-rerun-output-body">{runOut.output || tt('card.noOutput')}</pre>
           </div>
         )}
       </div>
