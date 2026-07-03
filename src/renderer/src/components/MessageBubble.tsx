@@ -30,7 +30,8 @@ import { usePermissions } from '@/stores/permissions';
 import { openSession } from './hub/ProjectsSection';
 import { useSnapshots } from '@/stores/snapshots';
 import { ToolCallCard } from './ToolCallCard';
-import { ToolCallSummary } from './chat/ToolCallSummary';
+import { ExploreGroup } from './chat/ExploreGroup';
+import { segmentToolIds } from '@/lib/explore-tools';
 import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
@@ -503,6 +504,29 @@ export const UserMessage = memo(
 
 /* === Assistant bubble — full-width, contains thinking + text + tools */
 
+/**
+ * One tools-block of a turn, segmented: consecutive explore-class calls
+ * (reads/searches/lists) collapse into a counted ExploreGroup row; every
+ * other call renders as its own card. Subscribes to the toolCalls map here —
+ * one small component per block — so name lookups during segmentation don't
+ * force the whole bubble to re-render on unrelated tool updates.
+ */
+function ToolActivity({ ids }: { ids: string[] }) {
+  const toolCalls = useChat((s) => s.toolCalls);
+  const segments = segmentToolIds(ids, (id) => toolCalls[id]?.name);
+  return (
+    <>
+      {segments.map((seg) =>
+        seg.kind === 'group' ? (
+          <ExploreGroup key={`g-${seg.ids[0]}`} toolCallIds={seg.ids} />
+        ) : (
+          <ToolCallCard key={seg.id} toolId={seg.id} />
+        )
+      )}
+    </>
+  );
+}
+
 function AssistantMessageInner({
   turn,
   turnIndex,
@@ -615,23 +639,14 @@ function AssistantMessageInner({
           endedAt={turn.thinkingEndedAt}
         />
       )}
-      {/* Ordered body — text runs and grouped tool activity in the exact order
-          the model produced them, so the Explore block sits IN the flow (after
-          a plan preamble, before the answer) instead of hoisted above or below
-          all text. Consecutive tools coalesce into one Explore group. */}
+      {/* Ordered body — text runs and tool activity in the exact order the
+          model produced them, so activity sits IN the flow (after a plan
+          preamble, before the answer). Consecutive explore-class calls
+          coalesce into one counted ExploreGroup row (opencode's "Gathered
+          context" register); everything else renders as its own card. */}
       {turn.body.map((block, i) => {
         if (block.kind === 'tools') {
-          return (
-            <ToolCallSummary
-              key={`b${i}`}
-              toolCallIds={block.ids}
-              streaming={turn.streaming && i === turn.body.length - 1}
-            >
-              {block.ids.map((id) => (
-                <ToolCallCard key={id} toolId={id} />
-              ))}
-            </ToolCallSummary>
-          );
+          return <ToolActivity key={`b${i}`} ids={block.ids} />;
         }
         // In a plan turn the plan text is rendered by the live PlanReviewCard
         // below — suppress the raw markdown so the plan isn't shown twice.

@@ -24,6 +24,7 @@ import { useChat, type ToolCallView } from '@/stores/chat';
 import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
 import { hasAnsi, parseAnsi } from '@/lib/ansi';
+import { isExploreTool } from '@/lib/explore-tools';
 import { StreamingFilePreview } from './StreamingFilePreview';
 import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview';
 import { AskFollowupCard } from './AskFollowupCard';
@@ -284,6 +285,57 @@ interface Props {
  * which renders into a subtly indented column so the visual flow stays
  * top-to-bottom rather than nested-card-inside-bubble.
  */
+/**
+ * ExploreLineCard — the bodyless one-liner for a standalone explore-class
+ * call. Icon + verb label + result meta ("12 matches") + spinner while live;
+ * no chevron, no disclosure. A path-carrying call opens FilePeek on click.
+ * Errors surface as an excerpt line below (there is no body to hide them in).
+ */
+function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) {
+  const Icon = TOOL_ICONS[tool.name] ?? FileText;
+  const isError = tool.isError === true || tool.status === 'error';
+  const label = describeToolEvent(tool, live);
+  const path = typeof tool.finalInput?.['path'] === 'string' ? (tool.finalInput['path'] as string) : '';
+  const clickable = !!path && !live;
+  const meta =
+    tool.display?.kind === 'search-results'
+      ? `${tool.display.total} match${tool.display.total !== 1 ? 'es' : ''}`
+      : tool.display?.kind === 'file-tree'
+        ? `${tool.display.entries.length}${tool.display.truncated ? '+' : ''} entries`
+        : null;
+  const errorExcerpt =
+    isError && tool.result ? tool.result.split('\n')[0]!.slice(0, 160) : null;
+
+  return (
+    <div className="vlm-tool-event">
+      <div
+        className={cn('vlm-tool-event-header', clickable && 'vlm-loc-link')}
+        {...(clickable
+          ? {
+              role: 'button',
+              tabIndex: 0,
+              title: `Preview ${path}`,
+              onClick: () => peekFile(path),
+              onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Enter') peekFile(path); },
+            }
+          : {})}
+      >
+        <Icon className="vlm-tool-event-icon" strokeWidth={1.6} />
+        <span className={cn('vlm-tool-event-label', live && 'vlm-thinking-shimmer')}>{label}</span>
+        {meta && <span className="vlm-explore-row-meta">{meta}</span>}
+        {live && (
+          <>
+            <Loader2 className="vlm-tool-event-spinner" strokeWidth={2} />
+            <ToolElapsed startedAt={tool.createdAt} />
+          </>
+        )}
+        {isError && !live && <AlertCircle className="vlm-tool-event-error" strokeWidth={2} />}
+      </div>
+      {errorExcerpt && <div className="vlm-explore-row-error">{errorExcerpt}</div>}
+    </div>
+  );
+}
+
 function ToolCallCardInner({ toolId }: Props) {
   const tool = useChat((s) => s.toolCalls[toolId]);
   // All tool cards start collapsed — the header line ("Created x", "+154")
@@ -370,6 +422,13 @@ function ToolCallCardInner({ toolId }: Props) {
   if (tool.name === 'update_plan') {
     return <PlanCard tool={tool} />;
   }
+  // Explore-class calls render BODYLESS — a single line, no disclosure. The
+  // output is agent-facing (it already read it); a human who wants the file
+  // opens the peek overlay from the line instead. Consecutive runs of these
+  // are grouped upstream into ExploreGroup; this is the standalone case.
+  if (isExploreTool(tool.name)) {
+    return <ExploreLineCard tool={tool} live={live} />;
+  }
 
   const Icon = TOOL_ICONS[tool.name] ?? FileText;
   const label = describeToolEvent(tool, live, fileDiff?.filePath);
@@ -383,20 +442,22 @@ function ToolCallCardInner({ toolId }: Props) {
           warnings: tool.display.rows.filter((r) => r.severity === 'warning').length,
         }
       : null;
-  // Only show the disclosure chevron when there's a body worth opening.
-  const hasBody =
-    tool.result !== undefined ||
-    !!tool.finalInput ||
-    !!tool.partialJson;
+  // A body exists only when there's something worth disclosing — a result or
+  // a file diff. Raw input JSON no longer counts: the label + arg chips carry
+  // the inputs, so an input-only card stays a plain line.
+  const hasBody = tool.result !== undefined || !!fileDiff;
+  // Generic / MCP calls get key=value chips in the header instead of a JSON
+  // body dump — same register as opencode's GenericTool.
+  const inputChips = KNOWN_VERB_TOOLS.has(tool.name) ? [] : genericInputChips(tool.finalInput);
 
   return (
     <div className="vlm-tool-event">
       <button
         type="button"
-        onClick={() => { if (hasBody) toggleOpen(); }}
+        onClick={() => { if (hasBody && !live) toggleOpen(); }}
         aria-label={`${open ? 'Collapse' : 'Expand'} ${tool.name} details`}
         aria-expanded={open}
-        disabled={!hasBody}
+        disabled={!hasBody || live}
         className="vlm-tool-event-header"
       >
         <Icon className="vlm-tool-event-icon" strokeWidth={1.6} />
@@ -428,7 +489,10 @@ function ToolCallCardInner({ toolId }: Props) {
             {diagStat.warnings > 0 && <span className="vlm-diag-stat-warn">{diagStat.warnings} warn</span>}
           </span>
         )}
-        {hasBody && (
+        {inputChips.map((chip, i) => (
+          <span key={i} className="vlm-explore-row-arg">{chip}</span>
+        ))}
+        {hasBody && !live && (
           <ChevronRight
             className={cn('vlm-tool-event-chev', open && 'is-open')}
             strokeWidth={2}
@@ -451,25 +515,13 @@ function ToolCallCardInner({ toolId }: Props) {
           <div className="vlm-tool-event-collapse-inner">
             <div className="vlm-tool-event-body">
           {/* File-mutation tools render a Monaco-flavoured line-by-line diff
-             preview instead of the raw JSON dump. */}
-          {fileDiff ? (
+             preview. Raw input JSON is never dumped — the header label + arg
+             chips already carry the call's inputs. */}
+          {fileDiff && (
             <StreamingFilePreview
               diff={fileDiff}
               streaming={!!tool.partialJson && !tool.finalInput}
             />
-          ) : (
-            <>
-              {tool.finalInput && Object.keys(tool.finalInput).length > 0 && (
-                <pre className="vlm-tool-event-json">
-                  {JSON.stringify(tool.finalInput, null, 2)}
-                </pre>
-              )}
-              {tool.partialJson && !tool.finalInput && (
-                <pre className="vlm-tool-event-json is-partial">
-                  {tool.partialJson}
-                </pre>
-              )}
-            </>
           )}
           {tool.result !== undefined && (
             <ToolResultPreview
@@ -1517,6 +1569,36 @@ function ExecuteCommandRerunBlock({ command }: ExecuteCommandRerunBlockProps) {
       ))}
     </div>
   );
+}
+
+/**
+ * Tools describeToolEvent knows by name — these get a verb-led label that
+ * already carries the salient input, so no arg chips are added. Anything
+ * else (MCP, plugin, future tools) is "generic" and gets key=value chips.
+ */
+const KNOWN_VERB_TOOLS: ReadonlySet<string> = new Set([
+  'read_file', 'write_to_file', 'replace_in_file', 'multi_edit_file',
+  'apply_unified_diff', 'delete_lines', 'search_files', 'list_files',
+  'execute_command', 'open_terminal', 'git_status', 'git_diff', 'git_log',
+  'git_commit', 'git_blame', 'web_search', 'fetch_url', 'web_fetch_markdown',
+  'check_url_status', 'find_symbol', 'go_to_definition', 'find_references',
+  'get_outline', 'semantic_search', 'find_similar_code', 'run_tsc',
+  'run_eslint', 'get_diagnostics', 'new_task', 'save_to_memory',
+]);
+
+/** key=value chips for a generic tool's header — first 3 primitive inputs,
+ *  minus the keys the label heuristics already surface. */
+function genericInputChips(input: Record<string, unknown> | undefined): string[] {
+  if (!input) return [];
+  const skip = new Set(['path', 'command', 'pattern', 'query', 'url', 'symbol', 'name']);
+  return Object.entries(input)
+    .filter(([key]) => !skip.has(key))
+    .flatMap(([key, value]) => {
+      if (typeof value === 'string' && value.length > 0 && value.length <= 40) return [`${key}=${value}`];
+      if (typeof value === 'number' || typeof value === 'boolean') return [`${key}=${value}`];
+      return [];
+    })
+    .slice(0, 3);
 }
 
 /**
