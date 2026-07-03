@@ -17,6 +17,7 @@ import { useLayout } from '@/stores/layout';
 import { openSession } from '@/components/hub/ProjectsSection';
 import { cn } from '@/lib/cn';
 import type { ChatSession } from '@shared/types';
+import { t } from '@/i18n';
 
 interface ConversationGraphProps {
   open: boolean;
@@ -118,7 +119,7 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
       ref={overlayRef}
       className="vlm-tt-overlay"
       onClick={handleBackdrop}
-      aria-label="Time Machine — Conversation Graph"
+      aria-label={t('convgraph.label')}
       role="dialog"
       aria-modal="true"
     >
@@ -127,7 +128,7 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
         <div className="vlm-tt-header">
           <div className="vlm-tt-header-left">
             <GitBranch className="h-3.5 w-3.5 text-text-tertiary" />
-            <span className="vlm-tt-title">TIME MACHINE</span>
+            <span className="vlm-tt-title">{t('convgraph.title')}</span>
           </div>
           <div className="vlm-tt-header-right">
             <span className="vlm-tt-kbd">ESC</span>
@@ -135,7 +136,7 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
               type="button"
               className="vlm-tt-close-btn"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('common.close')}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -145,9 +146,9 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
         {/* Session count hint */}
         <div className="vlm-tt-meta">
           <span className="vlm-tt-count">
-            {sorted.length} session{sorted.length !== 1 ? 's' : ''}
+            {t('convgraph.sessionCount', { count: sorted.length })}
           </span>
-          <span className="vlm-tt-hint">Click to switch · Cmd+Shift+G to toggle</span>
+          <span className="vlm-tt-hint">{t('convgraph.hint')}</span>
         </div>
 
         {/* Timeline */}
@@ -155,7 +156,7 @@ export function ConversationGraph({ open, onClose }: ConversationGraphProps) {
           {sorted.length === 0 ? (
             <div className="vlm-tt-empty">
               <MessageSquare className="h-5 w-5 text-text-muted" />
-              <span>No sessions yet</span>
+              <span>{t('convgraph.noSessions')}</span>
             </div>
           ) : (
             sorted.map((session, index) => (
@@ -214,15 +215,15 @@ function SessionNode({
         type="button"
         className={cn('vlm-tt-graph-node', isActive && 'is-active')}
         onClick={() => onSwitch(session)}
-        title={isActive ? 'Current session' : `Switch to: ${session.title}`}
+        title={isActive ? t('convgraph.currentSession') : t('convgraph.switchTo', { title: session.title })}
       >
         <div className="vlm-tt-node-header">
           <span className="vlm-tt-node-title">
-            {session.title || 'Untitled session'}
+            {session.title || t('convgraph.untitled')}
           </span>
           {!isActive && <ArrowUpRight className="vlm-tt-node-arrow h-3 w-3" />}
           {isActive && (
-            <span className="vlm-tt-active-badge">ACTIVE</span>
+            <span className="vlm-tt-active-badge">{t('convgraph.active')}</span>
           )}
         </div>
         <div className="vlm-tt-node-meta">
@@ -250,15 +251,15 @@ function SessionNode({
 function formatRelativeTime(epochMs: number): string {
   const delta = Date.now() - epochMs;
   const s = Math.floor(delta / 1000);
-  if (s < 60) return 'just now';
+  if (s < 60) return t('time.justNow');
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return t('time.minutesAgo', { count: m });
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return t('time.hoursAgo', { count: h });
   const d = Math.floor(h / 24);
-  if (d < 30) return `${d}d ago`;
+  if (d < 30) return t('time.daysAgo', { count: d });
   const mo = Math.floor(d / 30);
-  return `${mo}mo ago`;
+  return t('time.monthsAgo', { count: mo });
 }
 
 /** Hook: read layout store flag for the overlay. */

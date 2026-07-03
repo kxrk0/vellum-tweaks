@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { UnifiedDiffView } from '../diff/UnifiedDiffView';
 import type { ComposerPlan, ComposerStep, ComposerFileChange, ComposerRequestPayload } from '@shared/types';
+import { t } from '@/i18n';
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                              */
@@ -89,7 +90,7 @@ function FileRow({
           <button
             type="button"
             onClick={() => setExpanded((s) => !s)}
-            aria-label={expanded ? `Collapse diff for ${file.path}` : `Expand diff for ${file.path}`}
+            aria-label={expanded ? t('composer.collapseDiff') : t('composer.expandDiff')}
             aria-expanded={expanded}
             className={cn(
               'vlm-composer-diff-toggle',
@@ -147,7 +148,7 @@ function StepSection({
       <button
         type="button"
         onClick={() => setCollapsed((s) => !s)}
-        aria-label={collapsed ? `Expand step: ${step.title}` : `Collapse step: ${step.title}`}
+        aria-label={collapsed ? t('composer.expandStep') : t('composer.collapseStep')}
         aria-expanded={!collapsed}
         className="vlm-composer-step-header"
       >
@@ -350,7 +351,7 @@ export function ComposerOverlay() {
           </span>
 
           {/* Wordmark */}
-          <span className="vlm-mono-caps text-[9px]">Composer</span>
+          <span className="vlm-mono-caps text-[9px]">{t('composer.title')}</span>
 
           <span className="h-3 w-px bg-[var(--border-strong)] shrink-0" />
 
@@ -361,16 +362,16 @@ export function ComposerOverlay() {
 
           {/* Step + file count chip */}
           <span className="vlm-composer-count-chip">
-            {plan.steps.length} step{plan.steps.length !== 1 ? 's' : ''}
+            {t('composer.stepCount', { count: plan.steps.length })}
             <span className="vlm-composer-count-sep" />
-            {totalCount} file{totalCount !== 1 ? 's' : ''}
+            {t('composer.fileCount', { count: totalCount })}
           </span>
 
           {/* Close */}
           <button
             type="button"
             onClick={handleReject}
-            aria-label="Reject and close"
+            aria-label={t('composer.rejectClose')}
             className="grid h-6 w-6 shrink-0 place-items-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] transition-colors duration-120 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2"
           >
             <X size={13} />
@@ -383,7 +384,7 @@ export function ComposerOverlay() {
           {/* Left: plan summary */}
           <aside className="vlm-composer-spec shrink-0 flex flex-col border-r border-[var(--border-faint)] w-[256px]">
             <div className="px-4 py-2.5 border-b border-[var(--border-faint)] flex items-center gap-1.5">
-              <span className="vlm-mono-caps text-[9px]">Plan</span>
+              <span className="vlm-mono-caps text-[9px]">{t('composer.plan')}</span>
             </div>
             <div className="flex-1 overflow-y-auto px-4 py-3">
               {plan.summary ? (
@@ -392,7 +393,7 @@ export function ComposerOverlay() {
                 </div>
               ) : (
                 <p className="font-mono text-[11px] text-[var(--text-muted)] italic">
-                  No summary provided.
+                  {t('composer.noSummary')}
                 </p>
               )}
             </div>
@@ -401,7 +402,7 @@ export function ComposerOverlay() {
           {/* Center: step index rail */}
           <nav className="shrink-0 flex flex-col border-r border-[var(--border-faint)] w-[172px]">
             <div className="px-3 py-2.5 border-b border-[var(--border-faint)] flex items-center gap-1.5">
-              <span className="vlm-mono-caps text-[9px]">Steps</span>
+              <span className="vlm-mono-caps text-[9px]">{t('composer.steps')}</span>
               <span className="ml-auto vlm-composer-step-count-badge">
                 {plan.steps.length}
               </span>
@@ -448,7 +449,7 @@ export function ComposerOverlay() {
                 />
               ))
             ) : (
-              <EmptyState message="This plan has no file changes." />
+              <EmptyState message={t('composer.noChanges')} />
             )}
           </div>
         </div>
@@ -457,7 +458,7 @@ export function ComposerOverlay() {
         <footer className="vlm-composer-footer">
           {/* Selection summary */}
           <span className="mr-auto font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums">
-            {checkedCount} / {totalCount} file{totalCount !== 1 ? 's' : ''} selected
+            {t('composer.selected', { checked: checkedCount, total: totalCount })}
           </span>
 
           {/* Reject */}
@@ -471,7 +472,7 @@ export function ComposerOverlay() {
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-rose-400 focus-visible:outline-offset-2'
             )}
           >
-            Reject
+            {t('composer.reject')}
           </button>
 
           {/* Apply Selected — only when partial selection */}
@@ -486,7 +487,7 @@ export function ComposerOverlay() {
                 'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2'
               )}
             >
-              Apply Selected
+              {t('composer.applySelected')}
               <span className="vlm-composer-btn-count">{checkedCount}</span>
             </button>
           )}
@@ -499,7 +500,7 @@ export function ComposerOverlay() {
             disabled={!hasFiles}
             className="vlm-cta focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2"
           >
-            Apply All
+            {t('composer.applyAll')}
           </button>
         </footer>
       </div>

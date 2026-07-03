@@ -3,6 +3,7 @@ import { X, Play, Copy, Check, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { DebateConfig, DebateResult, DebateRound, DebateParticipant } from '@shared/types';
 import type { ProviderId } from '@shared/types';
+import { t } from '@/i18n';
 
 // ── Provider/model catalogue for participant selector ─────────────────────────
 
@@ -78,7 +79,7 @@ function RoundBubble({ round, index }: { round: DebateRound; index: number }) {
     <div className="group relative flex flex-col gap-1.5 rounded-lg border border-border-faint bg-bg-surface p-3">
       <div className="flex items-center gap-2">
         <span className="text-[10px] font-mono tracking-[0.1em] uppercase text-text-muted">
-          Round {round.round}
+          {t('debate.round', { n: round.round })}
         </span>
         <ChevronRight className="h-2.5 w-2.5 text-text-muted" />
         <span className="text-[11px] font-mono text-text-tertiary truncate">{modelLabel}</span>
@@ -87,8 +88,8 @@ function RoundBubble({ round, index }: { round: DebateRound; index: number }) {
           type="button"
           onClick={copy}
           className="ml-1 opacity-0 group-hover:opacity-100 transition-opacity"
-          title="Copy"
-          aria-label={copied ? 'Copied' : 'Copy response'}
+          title={t('debate.copy')}
+          aria-label={copied ? t('debate.copied') : t('debate.copyResponse')}
         >
           {copied ? (
             <Check className="h-3 w-3 text-success" />
@@ -215,10 +216,10 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
         {/* Title bar */}
         <div className="flex shrink-0 items-center gap-3 border-b border-border-faint px-4 py-3">
           <span className="text-[13px] font-semibold tracking-[-0.01em] text-text-primary">
-            Debate Mode
+            {t('debate.title')}
           </span>
           <span className="text-[11px] text-text-muted">
-            Cmd+Enter to run · Esc to close
+            {t('debate.shortcuts')}
           </span>
           <div className="flex-1" />
           <button
@@ -233,7 +234,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
         {/* Config bar */}
         <div className="flex shrink-0 flex-wrap items-end gap-4 border-b border-border-faint bg-bg-surface px-4 py-3">
           <ParticipantSelector
-            label="Left participant"
+            label={t('debate.leftParticipant')}
             value={leftParticipant}
             onChange={(p) =>
               setParticipants((prev) => {
@@ -243,7 +244,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
             }
           />
           <ParticipantSelector
-            label="Right participant"
+            label={t('debate.rightParticipant')}
             value={rightParticipant}
             onChange={(p) =>
               setParticipants((prev) => {
@@ -254,7 +255,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
           />
           <div className="flex flex-col gap-1">
             <span className="text-[10px] font-mono tracking-[0.12em] uppercase text-text-muted">
-              Rounds
+              {t('debate.rounds')}
             </span>
             <input
               type="number"
@@ -277,7 +278,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
             )}
           >
             <Play className="h-3 w-3" />
-            {running ? 'Running…' : 'Run debate'}
+            {running ? t('debate.running') : t('debate.run')}
           </button>
         </div>
 
@@ -287,7 +288,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
             ref={promptRef}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Enter prompt to debate…"
+            placeholder={t('debate.promptPlaceholder')}
             rows={3}
             className="w-full resize-none rounded border border-border-default bg-bg-elevated px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted outline-none focus:border-border-strong"
           />
@@ -307,7 +308,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
                 <RoundBubble key={`${r.participantId}-${r.round}-${i}`} round={r} index={i} />
               ))}
               {running && roundsByParticipant(leftParticipant).length === 0 && (
-                <div className="text-[11px] text-text-muted italic px-1">Waiting for response…</div>
+                <div className="text-[11px] text-text-muted italic px-1">{t('debate.waiting')}</div>
               )}
             </div>
           </div>
@@ -324,7 +325,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
                 <RoundBubble key={`${r.participantId}-${r.round}-${i}`} round={r} index={i} />
               ))}
               {running && roundsByParticipant(rightParticipant).length === 0 && (
-                <div className="text-[11px] text-text-muted italic px-1">Waiting for response…</div>
+                <div className="text-[11px] text-text-muted italic px-1">{t('debate.waiting')}</div>
               )}
             </div>
           </div>
@@ -334,7 +335,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
         {result?.consensus && (
           <div className="shrink-0 border-t border-border-faint bg-bg-surface px-4 py-2">
             <p className="text-[10px] font-mono tracking-[0.1em] uppercase text-success mb-1">
-              Consensus detected
+              {t('debate.consensus')}
             </p>
             <p className="text-[12px] text-text-secondary leading-relaxed line-clamp-3">
               {result.consensus}
@@ -352,7 +353,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
         {/* Footer: pick winner */}
         {(leftFinal || rightFinal) && !running && (
           <div className="flex shrink-0 items-center gap-3 border-t border-border-faint bg-bg-surface px-4 py-3">
-            <span className="text-[11px] text-text-muted">Pick winner:</span>
+            <span className="text-[11px] text-text-muted">{t('debate.pickWinner')}</span>
             {leftFinal && (
               <button
                 type="button"
@@ -360,7 +361,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
                 className="flex h-7 items-center gap-1.5 rounded border border-border-default bg-bg-elevated px-3 text-[11px] text-text-secondary hover:border-border-strong hover:text-text-primary transition-colors"
               >
                 {copied === 'left' ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
-                Left
+                {t('debate.left')}
               </button>
             )}
             {rightFinal && (
@@ -370,7 +371,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
                 className="flex h-7 items-center gap-1.5 rounded border border-border-default bg-bg-elevated px-3 text-[11px] text-text-secondary hover:border-border-strong hover:text-text-primary transition-colors"
               >
                 {copied === 'right' ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
-                Right
+                {t('debate.right')}
               </button>
             )}
             {leftFinal && rightFinal && (
@@ -380,7 +381,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
                 className="flex h-7 items-center gap-1.5 rounded border border-border-default bg-bg-elevated px-3 text-[11px] text-text-secondary hover:border-border-strong hover:text-text-primary transition-colors"
               >
                 {copied === 'clipboard' ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
-                Merge both
+                {t('debate.mergeBoth')}
               </button>
             )}
           </div>
