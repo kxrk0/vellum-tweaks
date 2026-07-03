@@ -7,6 +7,7 @@ import {
 import { cn } from '@/lib/cn';
 import { usePR } from '@/stores/pr';
 import type { GhPR, GhPRFile, GhPRReviewComment, AiReviewComment, SubagentSummary } from '@shared/types';
+import { t, type TranslationKey } from '@/i18n';
 
 // Typed accessor for the contextBridge api — avoids importing the Electron
 // preload directly in renderer code.
@@ -21,7 +22,7 @@ type DetailTab = 'reviews' | 'commits' | 'changes';
 function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'just now';
+  if (mins < 1) return t('time.justNow');
   if (mins < 60) return `${mins}m`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h`;
@@ -243,7 +244,7 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
         {/* Header */}
         <div className="flex items-center gap-2 border-b border-border-faint px-4 py-3">
           <Bot className="h-4 w-4 text-text-secondary" />
-          <span className="text-[13px] font-medium text-text-primary">AI Reviewer — #{pr.number}</span>
+          <span className="text-[13px] font-medium text-text-primary">{t('prdetail.aiReviewerFor', { n: pr.number })}</span>
           <span className="flex-1" />
           <button
             type="button"
@@ -260,11 +261,10 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
             <div className="flex flex-col items-center gap-4 py-8 text-center">
               <Bot className="h-10 w-10 text-text-muted opacity-40" />
               <p className="max-w-xs text-[12.5px] leading-relaxed text-text-secondary">
-                The AI Reviewer will analyse the PR diff and suggest inline comments.
-                Review suggested comments before posting.
+                {t('prdetail.aiReviewerIntro')}
               </p>
               <button type="button" className="vlm-cta" onClick={() => void run()}>
-                Start Review
+                {t('prdetail.startReview')}
               </button>
             </div>
           )}
@@ -272,7 +272,7 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
           {phase === 'running' && (
             <div className="flex flex-col items-center gap-3 py-8">
               <span className="h-5 w-5 animate-spin rounded-full border border-text-muted border-t-transparent" />
-              <span className="text-[12px] text-text-muted">Analysing diff…</span>
+              <span className="text-[12px] text-text-muted">{t('prdetail.analysing')}</span>
             </div>
           )}
 
@@ -285,7 +285,7 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
                 className="vlm-cta"
                 onClick={() => void run()}
               >
-                <RotateCcw className="h-3.5 w-3.5" /> Retry
+                <RotateCcw className="h-3.5 w-3.5" /> {t('prside.retry')}
               </button>
             </div>
           )}
@@ -295,12 +295,12 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
               {comments.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 py-8 text-center">
                   <CheckCheck className="h-6 w-6 text-[#50e3c2]" />
-                  <p className="text-[12px] text-text-secondary">No issues found. Clean diff!</p>
+                  <p className="text-[12px] text-text-secondary">{t('prdetail.noIssues')}</p>
                 </div>
               ) : (
                 <>
                   <p className="mb-2 text-[11.5px] text-text-muted">
-                    {comments.length} suggested comment{comments.length !== 1 ? 's' : ''} — review before posting.
+                    {t('prdetail.suggestedCount', { count: comments.length })}
                   </p>
                   {comments.map((c, i) => (
                     <AiCommentRow key={i} comment={c} />
@@ -319,7 +319,7 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
               onClick={onClose}
               className="rounded px-3 py-1.5 text-[12.5px] text-text-secondary hover:text-text-primary"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -327,7 +327,7 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
               onClick={() => void postAll()}
             >
               <Send className="h-3.5 w-3.5" />
-              Post all ({comments.length})
+              {t('prdetail.postAll', { count: comments.length })}
             </button>
           </div>
         )}
@@ -448,17 +448,17 @@ export function PRDetailOverlay(): ReactElement | null {
               type="button"
               className="vlm-pr-action-btn"
               onClick={() => setAiReviewerOpen(true)}
-              title="AI Reviewer"
+              title={t('prdetail.aiReviewer')}
             >
               <Bot className="h-3.5 w-3.5" />
-              <span>AI Review</span>
+              <span>{t('prdetail.aiReview')}</span>
             </button>
             <a
               href={active.url}
               target="_blank"
               rel="noreferrer"
               className="vlm-pr-action-btn"
-              title="Open in browser"
+              title={t('prdetail.openBrowser')}
             >
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
@@ -466,7 +466,7 @@ export function PRDetailOverlay(): ReactElement | null {
               type="button"
               onClick={() => setActivePr(null)}
               className="grid h-7 w-7 place-items-center rounded text-text-muted hover:bg-bg-elevated hover:text-text-primary"
-              aria-label="Close"
+              aria-label={t('common.close')}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -475,17 +475,17 @@ export function PRDetailOverlay(): ReactElement | null {
 
         {/* Tab strip */}
         <div className="vlm-pr-tab-strip flex shrink-0 border-b border-border-faint bg-bg-surface px-4">
-          {(['reviews', 'commits', 'changes'] as DetailTab[]).map((t) => (
+          {(['reviews', 'commits', 'changes'] as DetailTab[]).map((tb) => (
             <button
-              key={t}
+              key={tb}
               type="button"
-              className={cn('vlm-pr-tab vlm-mono-caps', tab === t && 'is-active')}
-              onClick={() => setTab(t)}
+              className={cn('vlm-pr-tab vlm-mono-caps', tab === tb && 'is-active')}
+              onClick={() => setTab(tb)}
             >
-              {t === 'reviews' && <MessageSquare className="h-3 w-3" />}
-              {t === 'commits' && <GitCommit className="h-3 w-3" />}
-              {t === 'changes' && <FileCode2 className="h-3 w-3" />}
-              {t}
+              {tb === 'reviews' && <MessageSquare className="h-3 w-3" />}
+              {tb === 'commits' && <GitCommit className="h-3 w-3" />}
+              {tb === 'changes' && <FileCode2 className="h-3 w-3" />}
+              {t(`prdetail.tab_${tb}` as TranslationKey)}
             </button>
           ))}
         </div>
@@ -509,13 +509,13 @@ export function PRDetailOverlay(): ReactElement | null {
                     : 'border-[#f5a623]/30 bg-[#f5a623]/5 text-[#f5a623]'
                 )}>
                   {active.reviewState === 'approved'
-                    ? <><ThumbsUp className="h-3.5 w-3.5" /> Approved</>
-                    : <><AlertTriangle className="h-3.5 w-3.5" /> Changes Requested</>
+                    ? <><ThumbsUp className="h-3.5 w-3.5" /> {t('prdetail.approved')}</>
+                    : <><AlertTriangle className="h-3.5 w-3.5" /> {t('prdetail.changesRequested')}</>
                   }
                 </div>
               )}
               {(active.reviewComments ?? []).length === 0 ? (
-                <div className="py-8 text-center text-[12px] text-text-muted">No review comments yet.</div>
+                <div className="py-8 text-center text-[12px] text-text-muted">{t('prdetail.noComments')}</div>
               ) : (
                 (active.reviewComments ?? []).map((c) => (
                   <ReviewThread key={c.id} comment={c} />
@@ -527,7 +527,7 @@ export function PRDetailOverlay(): ReactElement | null {
           {!loadingDetail && tab === 'commits' && (
             <div className="mx-auto max-w-3xl space-y-1">
               {(active.commits ?? []).length === 0 ? (
-                <div className="py-8 text-center text-[12px] text-text-muted">No commits loaded.</div>
+                <div className="py-8 text-center text-[12px] text-text-muted">{t('prdetail.noCommits')}</div>
               ) : (
                 (active.commits ?? []).map((c) => (
                   <div
@@ -551,7 +551,7 @@ export function PRDetailOverlay(): ReactElement | null {
           {!loadingDetail && tab === 'changes' && (
             <div className="mx-auto max-w-3xl space-y-1">
               {(active.files ?? []).length === 0 ? (
-                <div className="py-8 text-center text-[12px] text-text-muted">No files loaded.</div>
+                <div className="py-8 text-center text-[12px] text-text-muted">{t('prdetail.noFiles')}</div>
               ) : (
                 (active.files ?? []).map((f) => (
                   <div key={f.path}>
@@ -582,7 +582,7 @@ export function PRDetailOverlay(): ReactElement | null {
                     {expandedFiles.has(f.path) && !diffs[f.path] && (
                       <div className="mx-3 mb-2 flex items-center gap-2 px-3 py-2 text-[11.5px] text-text-muted">
                         <span className="h-3 w-3 animate-spin rounded-full border border-text-muted border-t-transparent" />
-                        Loading diff…
+                        {t('prdetail.loadingDiff')}
                       </div>
                     )}
                   </div>
@@ -594,17 +594,17 @@ export function PRDetailOverlay(): ReactElement | null {
 
         {/* Footer review actions */}
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border-faint bg-bg-surface px-4 py-2">
-          <button type="button" className="vlm-pr-footer-btn" title="Comment">
+          <button type="button" className="vlm-pr-footer-btn" title={t('prdetail.comment')}>
             <MessageCircle className="h-3.5 w-3.5" />
-            Comment
+            {t('prdetail.comment')}
           </button>
-          <button type="button" className="vlm-pr-footer-btn is-changes" title="Request Changes">
+          <button type="button" className="vlm-pr-footer-btn is-changes" title={t('prdetail.requestChanges')}>
             <AlertTriangle className="h-3.5 w-3.5" />
-            Changes
+            {t('prdetail.requestChanges')}
           </button>
-          <button type="button" className="vlm-cta h-7 px-3 text-[12px]" title="Approve">
+          <button type="button" className="vlm-cta h-7 px-3 text-[12px]" title={t('prdetail.approve')}>
             <ThumbsUp className="h-3.5 w-3.5" />
-            Approve
+            {t('prdetail.approve')}
           </button>
         </div>
       </div>

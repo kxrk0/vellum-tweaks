@@ -19,6 +19,7 @@ import { cn } from '@/lib/cn';
 import { useBackground } from '@/stores/background';
 import type { BackgroundTaskSummary, BackgroundTaskStatus, ModeId } from '@shared/types';
 import { PremiumLock } from '@/components/license/PremiumLock';
+import { t } from '@/i18n';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -132,7 +133,7 @@ function TaskCard({ task }: TaskCardProps): ReactElement {
             type="button"
             className="vlm-acc-action-btn is-danger"
             onClick={handleAbort}
-            title="Abort task"
+            title={t('acc.abort')}
           >
             <StopCircle className="h-3 w-3" />
           </button>
@@ -142,7 +143,7 @@ function TaskCard({ task }: TaskCardProps): ReactElement {
             type="button"
             className="vlm-acc-action-btn"
             onClick={handleMerge}
-            title="Merge branch"
+            title={t('acc.merge')}
           >
             <GitMerge className="h-3 w-3" />
           </button>
@@ -152,7 +153,7 @@ function TaskCard({ task }: TaskCardProps): ReactElement {
             type="button"
             className="vlm-acc-action-btn"
             onClick={handleOpenPr}
-            title="Open PR"
+            title={t('acc.openPr')}
           >
             <ExternalLink className="h-3 w-3" />
           </button>
@@ -228,7 +229,7 @@ function DispatchModal({ onClose, onDispatched }: DispatchModalProps): ReactElem
 
   const handleDispatch = useCallback(async () => {
     if (!prompt.trim()) {
-      setError('Prompt is required.');
+      setError(t('acc.promptRequired'));
       return;
     }
     setBusy(true);
@@ -244,7 +245,7 @@ function DispatchModal({ onClose, onDispatched }: DispatchModalProps): ReactElem
       onDispatched(task);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Dispatch failed.');
+      setError(err instanceof Error ? err.message : t('acc.dispatchFailed'));
       setBusy(false);
     }
   }, [prompt, mode, isolate, autoPr, branch, onDispatched, onClose]);
@@ -261,27 +262,27 @@ function DispatchModal({ onClose, onDispatched }: DispatchModalProps): ReactElem
     <div className="vlm-acc-modal-backdrop" onKeyDown={handleKeyDown}>
       <div className="vlm-acc-modal" role="dialog" aria-modal>
         <div className="vlm-acc-modal-header">
-          <span className="vlm-acc-modal-title">New Agent Task</span>
+          <span className="vlm-acc-modal-title">{t('acc.newTask')}</span>
           <button type="button" className="vlm-acc-modal-close" onClick={onClose}>
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
         <div className="vlm-acc-modal-body">
-          <label className="vlm-acc-field-label">Prompt</label>
+          <label className="vlm-acc-field-label">{t('acc.prompt')}</label>
           <textarea
             ref={textareaRef}
             className="vlm-acc-textarea"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Describe the task for the agent…"
+            placeholder={t('acc.promptPlaceholder')}
             rows={5}
             spellCheck={false}
           />
 
           <div className="vlm-acc-modal-row">
             <div className="vlm-acc-field">
-              <label className="vlm-acc-field-label">Mode</label>
+              <label className="vlm-acc-field-label">{t('agentstab.mode')}</label>
               <select
                 className="vlm-acc-select"
                 value={mode}
@@ -294,13 +295,13 @@ function DispatchModal({ onClose, onDispatched }: DispatchModalProps): ReactElem
             </div>
 
             <div className="vlm-acc-field">
-              <label className="vlm-acc-field-label">Branch</label>
+              <label className="vlm-acc-field-label">{t('acc.branch')}</label>
               <input
                 type="text"
                 className="vlm-acc-input"
                 value={branch}
                 onChange={(e) => setBranch(e.target.value)}
-                placeholder="current branch"
+                placeholder={t('acc.currentBranch')}
                 spellCheck={false}
               />
             </div>
@@ -314,7 +315,7 @@ function DispatchModal({ onClose, onDispatched }: DispatchModalProps): ReactElem
                 checked={isolate}
                 onChange={(e) => setIsolate(e.target.checked)}
               />
-              Isolate in worktree
+              {t('acc.isolate')}
             </label>
             <label className="vlm-acc-checkbox-label">
               <input
@@ -323,7 +324,7 @@ function DispatchModal({ onClose, onDispatched }: DispatchModalProps): ReactElem
                 checked={autoPr}
                 onChange={(e) => setAutoPr(e.target.checked)}
               />
-              Auto-open PR
+              {t('acc.autoPr')}
             </label>
           </div>
 
@@ -331,10 +332,10 @@ function DispatchModal({ onClose, onDispatched }: DispatchModalProps): ReactElem
         </div>
 
         <div className="vlm-acc-modal-footer">
-          <span className="vlm-acc-modal-hint">⌘↵ dispatch</span>
+          <span className="vlm-acc-modal-hint">{t('acc.dispatchHint')}</span>
           <div className="flex gap-2">
             <button type="button" className="vlm-acc-btn-ghost" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -342,7 +343,7 @@ function DispatchModal({ onClose, onDispatched }: DispatchModalProps): ReactElem
               onClick={handleDispatch}
               disabled={busy || !prompt.trim()}
             >
-              {busy ? 'Dispatching…' : 'Dispatch'}
+              {busy ? t('acc.dispatching') : t('acc.dispatch')}
             </button>
           </div>
         </div>
@@ -386,31 +387,31 @@ export function AgentCommandCenter(): ReactElement {
       {/* Pane header */}
       <div className="flex shrink-0 items-center gap-2 border-b border-border-faint px-3 py-2">
         <span className="vlm-mono-caps flex-1 text-[10px] text-text-muted">
-          Agents
+          {t('acc.agents')}
           {runningCount > 0 && (
             <span className="ml-2 inline-flex h-4 min-w-4 items-center justify-center rounded bg-warning/20 px-1 text-[9px] text-warning">
               {runningCount}
             </span>
           )}
         </span>
-        <PremiumLock entitlement="background-agents" fallbackLabel="New (Pro)">
+        <PremiumLock entitlement="background-agents" fallbackLabel={t('acc.newPro')}>
           <button
             type="button"
             className="vlm-acc-new-btn"
             onClick={() => setShowModal(true)}
-            title="Dispatch new agent task"
+            title={t('acc.dispatchNew')}
           >
             <Plus className="h-3 w-3" />
-            New
+            {t('acc.new')}
           </button>
         </PremiumLock>
       </div>
 
       {/* Kanban board — horizontal 3-column scroll */}
       <div className="vlm-acc-board flex min-h-0 flex-1 gap-px overflow-x-auto overflow-y-hidden">
-        <KanbanColumn title="Pending" tasks={pending} emptyMessage="No pending tasks" />
-        <KanbanColumn title="Running" tasks={running} emptyMessage="No running tasks" />
-        <KanbanColumn title="Done"    tasks={done}    emptyMessage="No completed tasks" />
+        <KanbanColumn title={t('acc.pending')} tasks={pending} emptyMessage={t('acc.noPending')} />
+        <KanbanColumn title={t('acc.running')} tasks={running} emptyMessage={t('acc.noRunning')} />
+        <KanbanColumn title={t('acc.done')} tasks={done} emptyMessage={t('acc.noDone')} />
       </div>
 
       {/* Dispatch modal */}

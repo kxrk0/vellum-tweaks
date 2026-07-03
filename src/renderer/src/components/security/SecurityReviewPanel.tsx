@@ -3,6 +3,7 @@ import { KeyRound, Package, ShieldAlert, FileBadge, Play, Loader2 } from 'lucide
 import { cn } from '@/lib/cn';
 import { useSecurity } from '@/stores/security';
 import type { SecurityAgentDefinition } from '@shared/types';
+import { t } from '@/i18n';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   KeyRound,
@@ -18,10 +19,10 @@ function AgentIcon({ name, className }: { name: string; className?: string }) {
 
 function timeAgo(ms: number): string {
   const diff = Date.now() - ms;
-  if (diff < 60_000) return 'just now';
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-  return `${Math.floor(diff / 86_400_000)}d ago`;
+  if (diff < 60_000) return t('time.justNow');
+  if (diff < 3_600_000) return t('time.minutesAgo', { count: Math.floor(diff / 60_000) });
+  if (diff < 86_400_000) return t('time.hoursAgo', { count: Math.floor(diff / 3_600_000) });
+  return t('time.daysAgo', { count: Math.floor(diff / 86_400_000) });
 }
 
 interface AgentCardProps {
@@ -45,7 +46,7 @@ function AgentCard({ def, running, lastRun, onRun }: AgentCardProps) {
       {/* Status dot — top-right corner */}
       {lastRun && lastRun.state !== 'running' && (
         <span
-          aria-label={hasFindings ? 'Findings detected' : 'Clean'}
+          aria-label={hasFindings ? t('secreview.findingsDetected') : t('secreview.clean')}
           className={cn(
             'absolute right-3 top-3 h-2 w-2 rounded-full border',
             hasFindings
@@ -69,7 +70,7 @@ function AgentCard({ def, running, lastRun, onRun }: AgentCardProps) {
           </div>
           {lastRun && lastRun.state !== 'running' && (
             <div className="mt-1 text-[10.5px] text-text-muted">
-              Last run {timeAgo(lastRun.runAt)}
+              {t('secreview.lastRun', { time: timeAgo(lastRun.runAt) })}
             </div>
           )}
         </div>
@@ -78,7 +79,7 @@ function AgentCard({ def, running, lastRun, onRun }: AgentCardProps) {
           type="button"
           onClick={onRun}
           disabled={running}
-          aria-label={`Run ${def.name}`}
+          aria-label={t('secreview.runAgent', { name: def.name })}
           className={cn(
             'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors',
             running
@@ -117,7 +118,7 @@ export function SecurityReviewPanel() {
         <div className="flex items-center gap-2">
           <ShieldAlert className="h-3.5 w-3.5 text-text-tertiary" />
           <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-text-secondary">
-            Security Review
+            {t('secreview.title')}
           </span>
         </div>
         <button
@@ -132,7 +133,7 @@ export function SecurityReviewPanel() {
           )}
         >
           {anyRunning ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
-          Run all
+          {t('secreview.runAll')}
         </button>
       </div>
 
@@ -142,7 +143,7 @@ export function SecurityReviewPanel() {
           {agents.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <ShieldAlert className="mb-3 h-8 w-8 text-text-muted" />
-              <p className="text-[12px] text-text-muted">Loading agents…</p>
+              <p className="text-[12px] text-text-muted">{t('secreview.loading')}</p>
             </div>
           ) : (
             agents.map((def) => (

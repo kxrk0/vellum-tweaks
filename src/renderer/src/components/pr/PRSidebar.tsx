@@ -25,6 +25,7 @@ import { RefreshCw, GitPullRequest, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 import type { GhPR } from '@shared/types';
+import { t, type TranslationKey } from '@/i18n';
 
 // ── Local types ───────────────────────────────────────────────────────────────
 
@@ -67,10 +68,10 @@ function CheckDot({ prNumber }: { prNumber: number }): ReactElement {
   }, [prNumber]);
 
   const label =
-    state === 'ok'      ? 'Checks passed'
-    : state === 'fail'  ? 'Checks failed'
-    : state === 'pending' ? 'Checks pending'
-    : 'No checks';
+    state === 'ok'      ? t('prside.checksPassed')
+    : state === 'fail'  ? t('prside.checksFailed')
+    : state === 'pending' ? t('prside.checksPending')
+    : t('prside.noChecks');
 
   return (
     <span
@@ -135,7 +136,7 @@ function DetailPanel({ pr }: { pr: GhPR }): ReactElement {
   return (
     <div className="vlm-pr-sidebar__detail">
       {detailLoading && (
-        <div className="vlm-pr-sidebar__detail-spinner" aria-label="Loading">
+        <div className="vlm-pr-sidebar__detail-spinner" aria-label={t('common.loading')}>
           <span className="vlm-pr-sidebar__spinner" />
         </div>
       )}
@@ -144,22 +145,22 @@ function DetailPanel({ pr }: { pr: GhPR }): ReactElement {
         <>
           <dl className="vlm-pr-sidebar__detail-meta">
             <div className="vlm-pr-sidebar__detail-row">
-              <dt>Author</dt>
+              <dt>{t('prside.author')}</dt>
               <dd>{active.author}</dd>
             </div>
             <div className="vlm-pr-sidebar__detail-row">
-              <dt>Branch</dt>
+              <dt>{t('prside.branch')}</dt>
               <dd className="vlm-pr-sidebar__detail-mono">
                 {active.headRef} → {active.baseRef}
               </dd>
             </div>
             <div className="vlm-pr-sidebar__detail-row">
-              <dt>State</dt>
+              <dt>{t('prside.state')}</dt>
               <dd>{active.state}</dd>
             </div>
             {active.files !== undefined && active.files.length > 0 && (
               <div className="vlm-pr-sidebar__detail-row">
-                <dt>Changes</dt>
+                <dt>{t('prside.changes')}</dt>
                 <dd>
                   <span className="vlm-pr-sidebar__detail-add">
                     +{active.files.reduce((acc, f) => acc + f.additions, 0)}
@@ -168,13 +169,13 @@ function DetailPanel({ pr }: { pr: GhPR }): ReactElement {
                   <span className="vlm-pr-sidebar__detail-del">
                     -{active.files.reduce((acc, f) => acc + f.deletions, 0)}
                   </span>
-                  {` in ${active.files.length} file${active.files.length !== 1 ? 's' : ''}`}
+                  {t('prside.inFiles', { count: active.files.length })}
                 </dd>
               </div>
             )}
             {active.body && (
               <div className="vlm-pr-sidebar__detail-row vlm-pr-sidebar__detail-row--desc">
-                <dt>Description</dt>
+                <dt>{t('prside.description')}</dt>
                 <dd>
                   {active.body.length > 260
                     ? active.body.slice(0, 260) + '…'
@@ -191,20 +192,20 @@ function DetailPanel({ pr }: { pr: GhPR }): ReactElement {
             disabled={diffLoading}
           >
             {diffLoading ? (
-              <><span className="vlm-pr-sidebar__spinner" /> Loading…</>
+              <><span className="vlm-pr-sidebar__spinner" /> {t('prside.loading')}</>
             ) : diffText !== null && diffOpen ? (
-              'Hide diff'
+              t('prside.hideDiff')
             ) : (
-              'View diff'
+              t('prside.viewDiff')
             )}
           </button>
 
           {diffError && (
-            <p className="vlm-pr-sidebar__diff-error">Failed to load diff.</p>
+            <p className="vlm-pr-sidebar__diff-error">{t('prside.diffError')}</p>
           )}
 
           {diffText !== null && diffOpen && (
-            <pre className="vlm-pr-sidebar__diff-block" aria-label="Unified diff">
+            <pre className="vlm-pr-sidebar__diff-block" aria-label={t('prside.unifiedDiff')}>
               {diffText.split('\n').map((line, i) => (
                 <span
                   key={i}
@@ -231,7 +232,7 @@ function openPrOnGitHub(pr: GhPR): void {
   try {
     window.open(pr.url, '_blank', 'noreferrer');
   } catch {
-    toast.error(`Failed to open #${pr.number} on GitHub`);
+    toast.error(t('prside.openFailed', { n: pr.number }));
   }
 }
 
@@ -257,8 +258,8 @@ function PrRow({ pr }: { pr: GhPR }): ReactElement {
         <button
           type="button"
           className="vlm-pr-sidebar__row-external-btn"
-          title={`Open #${pr.number} on GitHub`}
-          aria-label={`Open #${pr.number} on GitHub`}
+          title={t('prside.openOnGithub', { n: pr.number })}
+          aria-label={t('prside.openOnGithub', { n: pr.number })}
           onClick={(e) => {
             e.stopPropagation();
             openPrOnGitHub(pr);
@@ -300,7 +301,7 @@ function EmptyView({
       <div className="vlm-pr-sidebar__empty">
         <GitPullRequest className="vlm-pr-sidebar__empty-icon" aria-hidden="true" />
         <p className="vlm-pr-sidebar__empty-text">
-          GitHub CLI not detected — install{' '}
+          {t('prside.ghNotDetected')}{' '}
           <a
             href="https://cli.github.com"
             target="_blank"
@@ -309,9 +310,9 @@ function EmptyView({
           >
             gh
           </a>{' '}
-          and run{' '}
+          {t('prside.andRun')}{' '}
           <code className="vlm-pr-sidebar__empty-code">gh auth login</code>{' '}
-          to use this pane.
+          {t('prside.toUse')}
         </p>
       </div>
     );
@@ -322,10 +323,10 @@ function EmptyView({
     return (
       <div className="vlm-pr-sidebar__empty">
         <p className="vlm-pr-sidebar__empty-text">
-          Failed to load PRs: {error}
+          {t('prside.loadFailed', { error })}
         </p>
         <button type="button" className="vlm-pr-sidebar__retry-btn" onClick={onRetry}>
-          Retry
+          {t('prside.retry')}
         </button>
       </div>
     );
@@ -334,7 +335,7 @@ function EmptyView({
   // Loaded, no open PRs.
   return (
     <div className="vlm-pr-sidebar__empty">
-      <p className="vlm-pr-sidebar__empty-text">No open PRs in this repository.</p>
+      <p className="vlm-pr-sidebar__empty-text">{t('prside.noOpen')}</p>
     </div>
   );
 }
@@ -441,7 +442,7 @@ export function PrSidebar(): ReactElement {
       {/* Header */}
       <div className="vlm-pr-sidebar__header">
         <span className="vlm-pr-sidebar__header-title">
-          Pull Requests
+          {t('prside.title')}
           {state.prs.length > 0 && (
             <span className="vlm-pr-sidebar__header-count">({state.prs.length})</span>
           )}
@@ -451,8 +452,8 @@ export function PrSidebar(): ReactElement {
           className="vlm-pr-sidebar__refresh-btn"
           onClick={handleRefresh}
           disabled={state.loading}
-          aria-label="Refresh pull requests"
-          title="Refresh"
+          aria-label={t('prside.refresh')}
+          title={t('prside.refresh')}
         >
           <RefreshCw
             className={cn(
@@ -481,7 +482,7 @@ export function PrSidebar(): ReactElement {
                     : 'text-text-muted hover:text-text-secondary',
                 )}
               >
-                {opt}
+                {t(`prside.filter_${opt}` as TranslationKey)}
               </button>
             );
           })}
@@ -492,7 +493,7 @@ export function PrSidebar(): ReactElement {
       )}
 
       {/* List body */}
-      <div className="vlm-pr-sidebar__list" role="list" aria-label="Open pull requests">
+      <div className="vlm-pr-sidebar__list" role="list" aria-label={t('prside.openList')}>
         {/* Loading spinner while first fetch runs */}
         {state.loading && state.prs.length === 0 && (
           <div className="vlm-pr-sidebar__empty" aria-live="polite">

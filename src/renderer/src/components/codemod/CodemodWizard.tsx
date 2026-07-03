@@ -16,6 +16,7 @@ import { X, Play, Check, ChevronRight, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { host } from '@/lib/host';
 import type { CodemodRule, CodemodFilePreview } from '@shared/types';
+import { t } from '@/i18n';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -163,20 +164,20 @@ export function CodemodWizard({ open, onClose }: Props) {
     <div className="vlm-codemod-wizard absolute inset-0 z-50 flex flex-col bg-bg-base">
       {/* Header */}
       <header className="flex h-11 shrink-0 items-center gap-3 border-b border-border-faint px-4">
-        <span className="text-[13px] font-semibold text-text-primary">Codemod Wizard</span>
-        <span className="text-[11px] text-text-tertiary">regex-based workspace transformation</span>
+        <span className="text-[13px] font-semibold text-text-primary">{t('codemod.title')}</span>
+        <span className="text-[11px] text-text-tertiary">{t('codemod.subtitle')}</span>
         <div className="flex-1" />
         {applied && (
           <span className="flex items-center gap-1 text-[11px] text-success">
             <Check className="h-3 w-3" />
-            Applied
+            {t('permtab.applied')}
           </span>
         )}
         <button
           type="button"
           onClick={onClose}
           className="grid h-7 w-7 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-          aria-label="Close codemod wizard"
+          aria-label={t('codemod.close')}
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -188,19 +189,19 @@ export function CodemodWizard({ open, onClose }: Props) {
         <div className="flex w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border-faint px-4 py-4">
           {/* Pattern */}
           <label className="flex flex-col gap-1.5">
-            <span className="vlm-mono-caps">Pattern</span>
+            <span className="vlm-mono-caps">{t('codemod.pattern')}</span>
             <div className="relative">
               <input
                 ref={patternRef}
                 type="text"
                 value={pattern}
                 onChange={(e) => setPattern(e.target.value)}
-                placeholder="e.g. console\.log\((.*?)\)"
+                placeholder={t('codemod.patternPlaceholder')}
                 className={cn(
                   'vlm-settings-input w-full font-mono text-[12px]',
                   patternError && 'border-danger/60 focus:border-danger'
                 )}
-                aria-label="Regex pattern"
+                aria-label={t('codemod.pattern')}
               />
             </div>
             {patternError && (
@@ -213,7 +214,7 @@ export function CodemodWizard({ open, onClose }: Props) {
 
           {/* Flags */}
           <label className="flex flex-col gap-1.5">
-            <span className="vlm-mono-caps">Flags</span>
+            <span className="vlm-mono-caps">{t('codemod.flags')}</span>
             <div className="flex gap-3">
               {(['g', 'i', 'm'] as const).map((flag) => (
                 <label key={flag} className="flex cursor-pointer items-center gap-1 text-[11px] text-text-secondary">
@@ -238,30 +239,30 @@ export function CodemodWizard({ open, onClose }: Props) {
 
           {/* Replacement */}
           <label className="flex flex-col gap-1.5">
-            <span className="vlm-mono-caps">Replacement</span>
+            <span className="vlm-mono-caps">{t('codemod.replacement')}</span>
             <input
               type="text"
               value={replacement}
               onChange={(e) => setReplacement(e.target.value)}
-              placeholder="e.g. logger.debug($1)"
+              placeholder={t('codemod.replacementPlaceholder')}
               className="vlm-settings-input font-mono text-[12px]"
-              aria-label="Replacement string"
+              aria-label={t('codemod.replacement')}
             />
             <span className="text-[10px] text-text-muted">
-              Use <code className="font-mono">$1</code>, <code className="font-mono">$2</code> for capture group back-references.
+              {t('codemod.captureHint')}
             </span>
           </label>
 
           {/* Scope */}
           <label className="flex flex-col gap-1.5">
-            <span className="vlm-mono-caps">Scope</span>
+            <span className="vlm-mono-caps">{t('codemod.scope')}</span>
             <input
               type="text"
               value={scope}
               onChange={(e) => setScope(e.target.value)}
-              placeholder="src/**/*.ts"
+              placeholder={t('codemod.scopePlaceholder')}
               className="vlm-settings-input font-mono text-[12px]"
-              aria-label="File glob scope"
+              aria-label={t('codemod.scope')}
             />
           </label>
 
@@ -278,7 +279,7 @@ export function CodemodWizard({ open, onClose }: Props) {
             )}
           >
             <Play className="h-3.5 w-3.5" />
-            {previewing ? 'Sending to agent…' : 'Preview'}
+            {previewing ? t('codemod.sending') : t('codemod.preview')}
           </button>
         </div>
 
@@ -286,7 +287,7 @@ export function CodemodWizard({ open, onClose }: Props) {
         <div className="flex min-h-0 flex-1 flex-col">
           {!previewDone && (
             <div className="flex flex-1 items-center justify-center text-[12px] text-text-muted">
-              Fill the form and click Preview to see affected files.
+              {t('codemod.fillForm')}
             </div>
           )}
 
@@ -296,8 +297,8 @@ export function CodemodWizard({ open, onClose }: Props) {
               <div className="flex w-[220px] shrink-0 flex-col border-r border-border-faint">
                 <div className="border-b border-border-faint px-3 py-2 text-[10px] font-medium text-text-muted">
                   {previews.length > 0
-                    ? `${previews.length} file${previews.length !== 1 ? 's' : ''} · ${totalMatches} match${totalMatches !== 1 ? 'es' : ''}`
-                    : 'No matches found'}
+                    ? t('codemod.fileMatchCount', { files: previews.length, matches: totalMatches })
+                    : t('codemod.noMatches')}
                 </div>
                 <div className="flex-1 overflow-y-auto">
                   {previews.map((file) => (
@@ -325,7 +326,7 @@ export function CodemodWizard({ open, onClose }: Props) {
                   ))}
                   {previews.length === 0 && (
                     <div className="px-3 py-4 text-center text-[10px] text-text-muted">
-                      The agent will report matches in the chat timeline.
+                      {t('codemod.agentReports')}
                     </div>
                   )}
                 </div>
@@ -335,7 +336,7 @@ export function CodemodWizard({ open, onClose }: Props) {
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 {!selectedFile && (
                   <div className="flex flex-1 items-center justify-center text-[11px] text-text-muted">
-                    Select a file to see line-by-line changes.
+                    {t('codemod.selectFile')}
                   </div>
                 )}
                 {selectedFile && (
@@ -347,7 +348,7 @@ export function CodemodWizard({ open, onClose }: Props) {
                       {selectedFile.matches.map((m) => (
                         <div key={m.line} className="mb-3 rounded-[6px] border border-border-faint overflow-hidden text-[11px] font-mono">
                           <div className="border-b border-border-faint bg-bg-surface px-2 py-1 text-[9px] text-text-muted">
-                            Line {m.line}
+                            {t('codemod.line', { n: m.line })}
                           </div>
                           <div className="bg-danger/5 px-3 py-1 text-danger/80">
                             <span className="mr-1.5 text-danger/40">−</span>{m.before}
@@ -371,7 +372,7 @@ export function CodemodWizard({ open, onClose }: Props) {
               onClick={onClose}
               className="h-7 rounded-[6px] border border-border-default px-3 text-[11px] text-text-tertiary hover:border-border-strong hover:text-text-secondary"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <div className="flex-1" />
             {previewDone && selectedPaths.size > 0 && (
@@ -381,7 +382,7 @@ export function CodemodWizard({ open, onClose }: Props) {
                 onClick={() => handleApply(false)}
                 className="h-7 rounded-[6px] border border-border-strong px-3 text-[11px] text-text-secondary hover:text-text-primary"
               >
-                Apply Selected ({selectedPaths.size})
+                {t('codemod.applySelected', { count: selectedPaths.size })}
               </button>
             )}
             <button
@@ -395,7 +396,7 @@ export function CodemodWizard({ open, onClose }: Props) {
                   : 'cursor-not-allowed bg-bg-overlay text-text-muted'
               )}
             >
-              {applying ? 'Applying…' : 'Apply All'}
+              {applying ? t('codemod.applying') : t('composer.applyAll')}
             </button>
           </div>
         </div>

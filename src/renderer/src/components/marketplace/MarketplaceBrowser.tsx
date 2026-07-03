@@ -16,6 +16,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 import { host } from '@/lib/host';
 import type { MarketplaceListing, MarketplaceRegistry } from '@shared/types';
+import { t } from '@/i18n';
 
 function ListingCard({
   listing,
@@ -36,7 +37,7 @@ function ListingCard({
             </h3>
             <span className="font-mono text-[10px] text-text-muted">v{listing.version}</span>
             {listing.featured && (
-              <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-secondary">featured</span>
+              <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-secondary">{t('market.featured')}</span>
             )}
           </div>
           {listing.description && (
@@ -45,8 +46,8 @@ function ListingCard({
             </p>
           )}
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-text-muted">
-            {listing.author && <span>by {listing.author}</span>}
-            {listing.installs !== undefined && <span>· {listing.installs.toLocaleString()} installs</span>}
+            {listing.author && <span>{t('market.by', { author: listing.author })}</span>}
+            {listing.installs !== undefined && <span>{t('market.installs', { count: listing.installs.toLocaleString() })}</span>}
             {listing.rating !== undefined && (
               <span className="inline-flex items-center gap-0.5">
                 <Star className="h-2.5 w-2.5" /> {listing.rating.toFixed(1)}
@@ -55,12 +56,12 @@ function ListingCard({
           </div>
           {listing.tags && listing.tags.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
-              {listing.tags.map((t) => (
+              {listing.tags.map((tag) => (
                 <span
-                  key={t}
+                  key={tag}
                   className="rounded bg-bg-overlay px-1.5 py-0.5 font-mono text-[9.5px] text-text-tertiary"
                 >
-                  {t}
+                  {tag}
                 </span>
               ))}
             </div>
@@ -71,8 +72,8 @@ function ListingCard({
             <button
               type="button"
               onClick={() => host.send({ type: 'open-external', url: listing.homepage! })}
-              title="Open homepage"
-              aria-label="Open homepage in browser"
+              title={t('market.openHomepage')}
+              aria-label={t('market.openHomepage')}
               className="vlm-focus-ring vlm-press inline-flex h-7 items-center gap-1 rounded-md border border-border-faint px-2 font-mono text-[10.5px] text-text-tertiary hover:border-border hover:text-text-primary"
             >
               <ExternalLink className="h-3 w-3" />
@@ -85,7 +86,7 @@ function ListingCard({
             className="vlm-focus-ring vlm-press inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-tertiary transition-colors hover:border-border hover:text-text-primary disabled:opacity-40"
           >
             <Download className="h-3 w-3" />
-            {installing ? 'Installing…' : 'Install'}
+            {installing ? t('exttab.installing') : t('exttab.install')}
           </button>
         </div>
       </div>
@@ -143,9 +144,9 @@ export function MarketplaceBrowser() {
     setInstalling(l.id);
     try {
       await window.api.marketplace.install(l);
-      toast.success(`${l.name} installed.`);
+      toast.success(t('market.installed', { name: l.name }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Install failed.');
+      toast.error(err instanceof Error ? err.message : t('market.installFailed'));
     } finally {
       setInstalling(null);
     }
@@ -156,9 +157,9 @@ export function MarketplaceBrowser() {
       <div className="w-full max-w-[720px] p-5">
         <div className="mb-4 flex items-baseline justify-between gap-3">
           <div>
-            <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">Marketplace</h2>
+            <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">{t('market.title')}</h2>
             <p className="mt-1 text-[12px] leading-relaxed text-text-secondary">
-              Browse community plugins from the Vellum registry. Tarballs are verified by sha256 before extracting.
+              {t('market.desc')}
             </p>
           </div>
           <button
@@ -166,10 +167,10 @@ export function MarketplaceBrowser() {
             onClick={() => void load(true)}
             disabled={loading}
             className="vlm-focus-ring vlm-press inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-2.5 font-mono text-[10.5px] text-text-tertiary hover:border-border hover:text-text-primary disabled:opacity-40"
-            title="Refresh registry"
+            title={t('market.refreshTitle')}
           >
             <RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} />
-            Refresh
+            {t('market.refresh')}
           </button>
         </div>
 
@@ -180,7 +181,7 @@ export function MarketplaceBrowser() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by name, description, tag, or author…"
+            placeholder={t('market.filterPlaceholder')}
             className="vlm-focus-ring h-8 w-full rounded-md border border-border-faint bg-bg-elevated pl-8 pr-3 text-[12.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-default"
           />
         </div>
@@ -188,7 +189,7 @@ export function MarketplaceBrowser() {
         {/* Error */}
         {error && (
           <div className="mb-4 rounded-md border border-danger/20 bg-danger/5 px-3 py-2 text-[12px] text-danger/80">
-            Registry fetch failed: {error}
+            {t('market.fetchFailed', { error })}
           </div>
         )}
 
@@ -206,8 +207,8 @@ export function MarketplaceBrowser() {
         ) : filtered.length === 0 ? (
           <div className="rounded-md border border-border-faint bg-bg-elevated p-5 text-center text-[12px] text-text-muted">
             {registry?.listings.length === 0
-              ? 'No plugins listed yet.'
-              : `No plugins match "${query}".`}
+              ? t('market.noneListed')
+              : t('market.noMatch', { query })}
           </div>
         ) : (
           <div className="space-y-2">
