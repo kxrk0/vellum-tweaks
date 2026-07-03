@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { t, type TranslationKey } from '@/i18n';
 import { ArrowRight, X } from 'lucide-react';
+import { isChangelogOpen, CHANGELOG_VISIBILITY_EVENT } from '../updater/ChangelogModal';
 
 /**
  * FeatureTour — short post-onboarding walkthrough that points at the IDE's
@@ -105,19 +106,42 @@ export function FeatureTour({ open, onClose }: Props) {
   const [steps, setSteps] = useState<Step[]>(STEPS);
   const rafRef = useRef(0);
 
+  // The tour spotlights live DOM targets, so it can't run while the changelog
+  // modal covers them. Hold until the changelog is closed — applies to every
+  // trigger (post-onboarding auto-start and the Settings "replay" button).
+  const [blocked, setBlocked] = useState(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setBlocked(false);
+      return;
+    }
+    if (!isChangelogOpen()) {
+      setBlocked(false);
+      return;
+    }
+    setBlocked(true);
+    const onVisibility = (e: Event): void => {
+      if ((e as CustomEvent<boolean>).detail === false) setBlocked(false);
+    };
+    window.addEventListener(CHANGELOG_VISIBILITY_EVENT, onVisibility);
+    return () => window.removeEventListener(CHANGELOG_VISIBILITY_EVENT, onVisibility);
+  }, [open]);
+
+  const active = open && !blocked;
+
+  useEffect(() => {
+    if (!active) return;
     const present = STEPS.filter((s) => document.querySelector(s.target));
     setSteps(present.length > 0 ? present : STEPS);
     setStepIdx(0);
-  }, [open]);
+  }, [active]);
 
   const step = steps[stepIdx];
 
   // Track the target's bounding rect — re-measure on every frame while
   // the step is active so the cut-out tracks layout shifts.
   useLayoutEffect(() => {
-    if (!open || !step) {
+    if (!active || !step) {
       setRect(null);
       return;
     }
@@ -145,11 +169,11 @@ export function FeatureTour({ open, onClose }: Props) {
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [open, stepIdx, step]);
+  }, [active, stepIdx, step]);
 
   // ESC closes; arrow keys navigate.
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         markTourCompleted();
@@ -165,7 +189,7 @@ export function FeatureTour({ open, onClose }: Props) {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [active]);
 
   function nextStep(): void {
     if (stepIdx >= steps.length - 1) {
@@ -181,7 +205,7 @@ export function FeatureTour({ open, onClose }: Props) {
     onClose();
   }
 
-  if (!open || !step) return null;
+  if (!active || !step) return null;
 
   // Compute tooltip position relative to the target rect.
   const tipPos = rect ? computeTipPos(rect, step.placement ?? 'bottom') : null;

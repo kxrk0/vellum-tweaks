@@ -29,25 +29,7 @@ import { useSnapshots } from '@/stores/snapshots';
 import { RecipePalette } from './components/recipes/RecipePalette';
 import { CodemodWizard } from './components/codemod/CodemodWizard';
 import { UpdateBanner } from './components/updater/UpdateBanner';
-import { ChangelogModal, isChangelogOpen, CHANGELOG_VISIBILITY_EVENT } from './components/updater/ChangelogModal';
-
-// The post-onboarding tour spotlights live DOM targets, so it must not run
-// while the changelog modal is covering them. If the changelog is up, wait for
-// its close broadcast before starting; otherwise start after a short beat so
-// the onboarding wizard has fully unmounted.
-function startTourWhenClear(start: () => void): void {
-  if (!isChangelogOpen()) {
-    setTimeout(start, 350);
-    return;
-  }
-  const onVisibility = (e: Event): void => {
-    if ((e as CustomEvent<boolean>).detail === false) {
-      window.removeEventListener(CHANGELOG_VISIBILITY_EVENT, onVisibility);
-      setTimeout(start, 350);
-    }
-  };
-  window.addEventListener(CHANGELOG_VISIBILITY_EVENT, onVisibility);
-}
+import { ChangelogModal } from './components/updater/ChangelogModal';
 import { HubLayout } from './components/hub/HubLayout';
 import { ShortcutOverlay } from './components/overlays/ShortcutOverlay';
 import { ConversationSearchOverlay } from './components/overlays/ConversationSearchOverlay';
@@ -552,7 +534,9 @@ export function App() {
         <Suspense fallback={null}>
           <OnboardingWizard onComplete={() => {
             setOnboardingDone(true);
-            if (!isTourCompleted()) startTourWhenClear(() => setTourOpen(true));
+            // FeatureTour internally waits for the changelog to close before
+            // it paints, so a plain delayed open is safe here.
+            if (!isTourCompleted()) setTimeout(() => setTourOpen(true), 350);
           }} />
         </Suspense>
       )}
