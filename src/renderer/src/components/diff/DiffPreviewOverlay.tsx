@@ -7,6 +7,7 @@ import { usePermissions } from '@/stores/permissions';
 import { UnifiedDiffView } from './UnifiedDiffView';
 import type { VerifyConfig, VerifyResult, VerifyStage, VerifyStatus, ArchRuleViolation, ArchRuleKind } from '@shared/types';
 import type { DiffRequestPayload, DependencyGraph } from '@shared/types';
+import { useT } from '@/i18n';
 
 /* ------------------------------------------------------------------ */
 /* Path segment renderer — folder parts dim, basename bright           */
@@ -153,11 +154,12 @@ interface VerifyStripProps {
 }
 
 function VerifyStrip({ results, isRunning }: VerifyStripProps) {
+  const tt = useT();
   if (results.length === 0 && !isRunning) return null;
   return (
     <div className="vlm-verify-strip">
       <ShieldCheck size={11} className="shrink-0 text-[var(--text-muted)]" />
-      <span className="vlm-mono-caps text-[9px] mr-1">Verify</span>
+      <span className="vlm-mono-caps text-[9px] mr-1">{tt('diff.verify')}</span>
       {results.map((r) => (
         <span key={r.stage} className={cn('vlm-verify-stage', statusClass(r.status))}>
           {r.status === 'running' && <Loader2 size={9} className="animate-spin" />}
@@ -170,7 +172,7 @@ function VerifyStrip({ results, isRunning }: VerifyStripProps) {
       {isRunning && results.length === 0 && (
         <span className="vlm-verify-stage is-running">
           <Loader2 size={9} className="animate-spin" />
-          Running...
+          {tt('diff.running')}
         </span>
       )}
     </div>
@@ -187,6 +189,7 @@ interface BypassModalProps {
 }
 
 function BypassModal({ onConfirm, onCancel }: BypassModalProps) {
+  const tt = useT();
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
@@ -204,10 +207,10 @@ function BypassModal({ onConfirm, onCancel }: BypassModalProps) {
       <div className="vlm-surface-card flex flex-col gap-4 p-5 w-[340px] shadow-[0_16px_40px_-8px_rgba(0,0,0,0.7)]">
         <div className="flex items-center gap-2">
           <ShieldCheck size={14} className="text-[var(--warning)]" />
-          <span className="text-[13px] font-semibold text-[var(--text-primary)]">Bypass verification?</span>
+          <span className="text-[13px] font-semibold text-[var(--text-primary)]">{tt('diff.bypassTitle')}</span>
         </div>
         <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">
-          Verification found issues. Applying anyway may introduce errors. Continue?
+          {tt('diff.bypassBody')}
         </p>
         <div className="flex items-center justify-end gap-2">
           <button
@@ -215,7 +218,7 @@ function BypassModal({ onConfirm, onCancel }: BypassModalProps) {
             onClick={onCancel}
             className="h-7 rounded px-3 text-[12px] font-medium border border-[var(--border-faint)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors duration-120"
           >
-            Cancel
+            {tt('common.cancel')}
           </button>
           <button
             type="button"
@@ -223,7 +226,7 @@ function BypassModal({ onConfirm, onCancel }: BypassModalProps) {
             autoFocus
             className="h-7 rounded px-3 text-[12px] font-medium bg-[var(--warning)] text-[#0a0a0a] hover:opacity-90 transition-opacity duration-120"
           >
-            Apply Anyway
+            {tt('diff.applyAnyway')}
           </button>
         </div>
       </div>
@@ -305,6 +308,7 @@ interface ExternalChangeBannerProps {
 }
 
 function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReject }: ExternalChangeBannerProps) {
+  const tt = useT();
   return (
     <div
       className="flex shrink-0 items-center gap-2.5 px-3 py-2 border-b border-[rgba(245,166,35,0.25)]"
@@ -312,7 +316,7 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
     >
       <AlertTriangle size={11} className="shrink-0 text-[var(--warning)]" />
       <span className="flex-1 font-mono text-[11px] text-[var(--warning)] leading-snug">
-        This file changed on disk while you were reviewing.
+        {tt('diff.externalChanged')}
       </span>
       <div className="flex items-center gap-1.5">
         <button
@@ -331,7 +335,7 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
           ) : (
             <RefreshCw size={9} />
           )}
-          Reload diff
+          {tt('diff.reloadDiff')}
         </button>
         <button
           type="button"
@@ -342,7 +346,7 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
             'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--warning)] focus-visible:outline-offset-1'
           )}
         >
-          Force apply
+          {tt('diff.forceApply')}
         </button>
         <button
           type="button"
@@ -353,7 +357,7 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
             'focus-visible:outline focus-visible:outline-1 focus-visible:outline-rose-400 focus-visible:outline-offset-1'
           )}
         >
-          Reject
+          {tt('plan.reject')}
         </button>
       </div>
     </div>
@@ -365,13 +369,14 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
 /* ------------------------------------------------------------------ */
 
 function NoChangesState() {
+  const tt = useT();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center px-8">
       <FileCode size={18} className="text-[var(--text-muted)]" />
       <div className="flex flex-col gap-1">
-        <p className="font-mono text-[12px] font-medium text-[var(--text-secondary)]">No changes</p>
+        <p className="font-mono text-[12px] font-medium text-[var(--text-secondary)]">{tt('diff.noChanges')}</p>
         <p className="font-mono text-[11px] text-[var(--text-muted)]">
-          Proposed content is identical to the current file.
+          {tt('diff.noChangesBody')}
         </p>
       </div>
     </div>
@@ -410,6 +415,7 @@ function KbdHint({ keys, label }: { keys: string; label: string }) {
 /* ------------------------------------------------------------------ */
 
 export function DiffPreviewOverlay() {
+  const tt = useT();
   const active           = useDiff((s) => s.active);
   const setActive        = useDiff((s) => s.setActive);
   const clear            = useDiff((s) => s.clear);
@@ -679,7 +685,7 @@ export function DiffPreviewOverlay() {
           <button
             type="button"
             onClick={handleReject}
-            aria-label="Reject and close"
+            aria-label={tt('diff.rejectClose')}
             className="grid h-6 w-6 shrink-0 place-items-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] transition-colors duration-120 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2"
           >
             <X size={13} />
@@ -722,7 +728,7 @@ export function DiffPreviewOverlay() {
                 spellCheck={false}
                 autoCapitalize="off"
                 autoCorrect="off"
-                aria-label="Edit proposed file content"
+                aria-label={tt('diff.editAria')}
               />
             ) : (
               <UnifiedDiffView original={active.current} modified={active.proposed} />
@@ -744,9 +750,9 @@ export function DiffPreviewOverlay() {
 
           {/* Keyboard hints */}
           <span className="flex items-center gap-3 mr-2">
-            <KbdHint keys="Esc" label="reject" />
-            <KbdHint keys="E" label={editMode ? 'leave edit' : 'edit'} />
-            <KbdHint keys={applyShortcut} label="apply" />
+            <KbdHint keys="Esc" label={tt('diff.kbdReject')} />
+            <KbdHint keys="E" label={editMode ? tt('diff.kbdLeaveEdit') : tt('diff.kbdEdit')} />
+            <KbdHint keys={applyShortcut} label={tt('diff.kbdApply')} />
           </span>
 
           {/* Apply all this session — ghost; auto-approves the agent's
@@ -755,7 +761,7 @@ export function DiffPreviewOverlay() {
             type="button"
             onClick={handleApplyAllSession}
             disabled={verifyRunning || (applyBlocked && anyBlockingIssue)}
-            title="Apply this and auto-approve the agent's remaining edits this session"
+            title={tt('diff.applyAllTitle')}
             className={cn(
               'flex h-8 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium transition-colors duration-120',
               'border border-[var(--border-faint)] text-[var(--text-secondary)]',
@@ -765,7 +771,7 @@ export function DiffPreviewOverlay() {
             )}
           >
             <Layers size={12} />
-            <span>Apply all this session</span>
+            <span>{tt('diff.applyAllSession')}</span>
           </button>
 
           {/* Reject — subtle rose, no loud background */}
@@ -779,7 +785,7 @@ export function DiffPreviewOverlay() {
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-rose-400 focus-visible:outline-offset-2'
             )}
           >
-            Reject
+            {tt('plan.reject')}
           </button>
 
           {/* Edit then apply — ghost toggle */}
@@ -795,7 +801,7 @@ export function DiffPreviewOverlay() {
             )}
           >
             {editMode ? <Check size={12} /> : <Pencil size={12} />}
-            <span>{editMode ? 'Preview' : 'Edit'}</span>
+            <span>{editMode ? tt('card.preview') : tt('plan.edit')}</span>
           </button>
 
           {/* Apply — primary CTA; blocked while verifying or on hard failures */}
@@ -804,7 +810,7 @@ export function DiffPreviewOverlay() {
             onClick={handleApplyShift}
             autoFocus
             disabled={verifyRunning}
-            title={applyBlocked && anyBlockingIssue ? 'Shift+click to bypass verification' : undefined}
+            title={applyBlocked && anyBlockingIssue ? tt('diff.bypassHint') : undefined}
             className={cn(
               'vlm-cta focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2',
               (verifyRunning || (applyBlocked && anyBlockingIssue)) && 'opacity-40 cursor-not-allowed'
@@ -813,10 +819,10 @@ export function DiffPreviewOverlay() {
             {verifyRunning ? (
               <span className="flex items-center gap-1.5">
                 <Loader2 size={11} className="animate-spin" />
-                Verifying
+                {tt('diff.verifying')}
               </span>
             ) : (
-              editMode ? 'Apply Edit' : 'Apply'
+              editMode ? tt('diff.applyEdit') : tt('diff.apply')
             )}
           </button>
         </footer>

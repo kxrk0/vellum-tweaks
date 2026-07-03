@@ -19,6 +19,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { pluralKey, useT } from '@/i18n';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -77,6 +78,7 @@ function fuzzyFilter(files: FileEntry[], query: string): FileEntry[] {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function QuickFileOverlay() {
+  const tt = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [allFiles, setAllFiles] = useState<FileEntry[]>([]);
@@ -217,7 +219,7 @@ export function QuickFileOverlay() {
       }}
       aria-modal="true"
       role="dialog"
-      aria-label="Quick file picker"
+      aria-label={tt('quickfile.aria')}
     >
       <div
         className="vlm-quickfile-panel"
@@ -228,12 +230,12 @@ export function QuickFileOverlay() {
           ref={inputRef}
           className="vlm-quickfile-input"
           type="text"
-          placeholder="Search files…"
+          placeholder={tt('quickfile.placeholder')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           spellCheck={false}
           autoComplete="off"
-          aria-label="File search"
+          aria-label={tt('quickfile.searchAria')}
           aria-autocomplete="list"
           aria-controls="vlm-quickfile-results"
           aria-activedescendant={
@@ -243,16 +245,16 @@ export function QuickFileOverlay() {
 
         {/* ── Results ───────────────────────────────────────────────── */}
         {loading ? (
-          <div className="vlm-quickfile-empty">Loading files…</div>
+          <div className="vlm-quickfile-empty">{tt('quickfile.loading')}</div>
         ) : showEmpty ? (
-          <div className="vlm-quickfile-empty">No files match "{query.trim()}"</div>
+          <div className="vlm-quickfile-empty">{tt('quickfile.noMatch', { query: query.trim() })}</div>
         ) : (
           <ul
             id="vlm-quickfile-results"
             className="vlm-quickfile-results"
             ref={resultsRef}
             role="listbox"
-            aria-label="File results"
+            aria-label={tt('quickfile.resultsAria')}
           >
             {results.map((entry, idx) => {
               // Split path into dir prefix + filename for visual distinction.
@@ -287,12 +289,14 @@ export function QuickFileOverlay() {
         {/* ── Footer hint ───────────────────────────────────────────── */}
         <div className="vlm-quickfile-footer">
           <span className="vlm-quickfile-footer-keys">
-            <kbd>↑↓</kbd> navigate &nbsp;
-            <kbd>Enter</kbd> insert &nbsp;
-            <kbd>Esc</kbd> close
+            <kbd>↑↓</kbd> {tt('quickfile.navigate')} &nbsp;
+            <kbd>Enter</kbd> {tt('quickfile.insert')} &nbsp;
+            <kbd>Esc</kbd> {tt('quickfile.close')}
           </span>
           {!loading && results.length > 0 && (
-            <span className="vlm-quickfile-footer-count">{results.length} file{results.length !== 1 ? 's' : ''}</span>
+            <span className="vlm-quickfile-footer-count">
+              {tt(pluralKey('turn.files', results.length), { count: results.length })}
+            </span>
           )}
         </div>
       </div>
