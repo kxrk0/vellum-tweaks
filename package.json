@@ -9,7 +9,7 @@
     "vellum": "bin/vellum-cli.mjs"
   },
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "electron-vite dev --watch",
     "start": "electron-vite preview",
     "build": "electron-vite build",
     "build:win": "npm run build && electron-builder --win",
