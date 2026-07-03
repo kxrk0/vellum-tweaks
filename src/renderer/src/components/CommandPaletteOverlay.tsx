@@ -8,6 +8,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { commandRegistry, formatKeybinding, type Command, type CommandGroup } from '@/lib/commands';
+import { t } from '@/i18n';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -128,7 +129,7 @@ export function CommandPaletteOverlay({ open, onClose }: Props) {
       }}
       aria-modal="true"
       role="dialog"
-      aria-label="Command palette"
+      aria-label={t('kbd.palette')}
     >
       <div className="vlm-cmdk-card vlm-surface-card">
         {/* Input */}
@@ -148,7 +149,7 @@ export function CommandPaletteOverlay({ open, onClose }: Props) {
             ref={inputRef}
             type="text"
             className="vlm-cmdk-input"
-            placeholder="Type a command…"
+            placeholder={t('palette.placeholder')}
             value={query}
             onChange={(e) => setQuery(e.currentTarget.value)}
             onKeyDown={handleKeyDown}
@@ -165,7 +166,7 @@ export function CommandPaletteOverlay({ open, onClose }: Props) {
                 setQuery('');
                 inputRef.current?.focus();
               }}
-              aria-label="Clear search"
+              aria-label={t('palette.clearAria')}
             >
               ×
             </button>
@@ -176,12 +177,12 @@ export function CommandPaletteOverlay({ open, onClose }: Props) {
         <div
           ref={listRef}
           role="listbox"
-          aria-label="Commands"
+          aria-label={t('palette.commandsAria')}
           className="vlm-cmdk-list"
         >
           {flat.length === 0 && (
             <div className="vlm-cmdk-empty">
-              <span className="vlm-mono-caps text-[10px]">No commands match &ldquo;{query}&rdquo;</span>
+              <span className="vlm-mono-caps text-[10px]">{t('palette.noMatch', { query })}</span>
             </div>
           )}
 
@@ -214,7 +215,7 @@ export function CommandPaletteOverlay({ open, onClose }: Props) {
                       <div className="vlm-cmdk-row-main">
                         <span className="vlm-cmdk-row-label">{cmd.label}</span>
                         {cmd.keybinding && (
-                          <span className="vlm-cmdk-kb" aria-label={`Shortcut: ${formatKeybinding(cmd.keybinding)}`}>
+                          <span className="vlm-cmdk-kb" aria-label={t('palette.shortcutAria', { keys: formatKeybinding(cmd.keybinding) })}>
                             {formatKeybinding(cmd.keybinding)}
                           </span>
                         )}
@@ -234,17 +235,17 @@ export function CommandPaletteOverlay({ open, onClose }: Props) {
         <div className="vlm-cmdk-footer">
           <span className="vlm-cmdk-footer-hint">
             <span className="vlm-cmdk-kb">↑↓</span>
-            <span>navigate</span>
+            <span>{t('quickfile.navigate')}</span>
           </span>
           <span className="vlm-cmdk-footer-sep" aria-hidden>·</span>
           <span className="vlm-cmdk-footer-hint">
             <span className="vlm-cmdk-kb">↩</span>
-            <span>run</span>
+            <span>{t('palette.run')}</span>
           </span>
           <span className="vlm-cmdk-footer-sep" aria-hidden>·</span>
           <span className="vlm-cmdk-footer-hint">
             <span className="vlm-cmdk-kb">esc</span>
-            <span>close</span>
+            <span>{t('quickfile.close')}</span>
           </span>
         </div>
       </div>

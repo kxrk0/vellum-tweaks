@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { X } from 'lucide-react';
+import { t } from '@/i18n';
 import { BrandMark } from '../BrandMark';
 
 const REMARK_PLUGINS = [remarkGfm];
@@ -60,7 +61,7 @@ export function ChangelogModal() {
         .then((payload) => {
           if (!payload) return;
           setVersion(payload.version);
-          setNotes(payload.notes || 'No release notes available.');
+          setNotes(payload.notes || t('changelog.noNotes'));
           setAuto(false);
           setOpen(true);
         })
@@ -93,20 +94,20 @@ export function ChangelogModal() {
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={`What's new in version ${version}`}
+      aria-label={t('changelog.aria', { version })}
     >
       <div className="vlm-changelog-panel">
         <div className="vlm-changelog-head">
           <BrandMark size={34} />
           <div className="vlm-changelog-head-text">
-            <span className="vlm-changelog-eyebrow">What's new</span>
+            <span className="vlm-changelog-eyebrow">{t('changelog.whatsNew')}</span>
             <span className="vlm-changelog-version">Vellum Code {version}</span>
           </div>
           <button
             type="button"
             onClick={close}
             className="vlm-changelog-close"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <X size={14} />
           </button>
@@ -118,7 +119,7 @@ export function ChangelogModal() {
 
         <div className="vlm-changelog-foot">
           <button type="button" className="vlm-changelog-cta" onClick={close}>
-            Got it
+            {t('changelog.gotIt')}
           </button>
         </div>
       </div>

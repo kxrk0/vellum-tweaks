@@ -1,4 +1,5 @@
 import React from 'react';
+import { t } from '@/i18n';
 
 interface Props {
   children: React.ReactNode;
@@ -39,11 +40,11 @@ const DefaultCrashOverlay: React.FC<{ error: Error; reset: () => void }> = ({ er
     <div className="vlm-crash-overlay">
       <div className="vlm-crash-card">
         <div className="vlm-crash-eyebrow">CRASH</div>
-        <div className="vlm-crash-title">Vellum hit an unexpected error.</div>
+        <div className="vlm-crash-title">{t('crash.title')}</div>
         <div className="vlm-crash-subtitle">{error.message}</div>
         <pre className="vlm-crash-stack">{stack}</pre>
         <div className="vlm-crash-actions">
-          <button onClick={reset} className="vlm-crash-btn-primary">Try again</button>
+          <button onClick={reset} className="vlm-crash-btn-primary">{t('crash.tryAgain')}</button>
           <button
             onClick={async () => {
               await navigator.clipboard.writeText(stack);
@@ -52,9 +53,9 @@ const DefaultCrashOverlay: React.FC<{ error: Error; reset: () => void }> = ({ er
             }}
             className="vlm-crash-btn-ghost"
           >
-            {copied ? 'Copied' : 'Copy stack'}
+            {copied ? t('common.copied') : t('crash.copyStack')}
           </button>
-          <button onClick={() => location.reload()} className="vlm-crash-btn-ghost">Reload window</button>
+          <button onClick={() => location.reload()} className="vlm-crash-btn-ghost">{t('crash.reload')}</button>
         </div>
       </div>
     </div>

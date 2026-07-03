@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { PanelRightOpen, ListChecks, FolderOpen } from 'lucide-react';
+import { t } from '@/i18n';
 import { usePlan, planProgress } from '@/stores/plan';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -41,7 +42,7 @@ export const PinnedSummary = memo(function PinnedSummary() {
 
   const { done, total } = planProgress(plan);
   const active = plan?.steps.find((s) => s.status === 'in_progress') ?? null;
-  const title = plan?.title?.trim() || 'Task plan';
+  const title = plan?.title?.trim() || t('psum.taskPlan');
 
   return (
     <div className="vlm-psum-row">
@@ -52,7 +53,7 @@ export const PinnedSummary = memo(function PinnedSummary() {
           onClick={() => setOpen((o) => !o)}
           aria-haspopup="menu"
           aria-expanded={open}
-          title="Toggle pinned summary"
+          title={t('psum.toggle')}
         >
           <PanelRightOpen size={14} strokeWidth={1.75} aria-hidden="true" />
           {plan && (
@@ -77,7 +78,7 @@ export const PinnedSummary = memo(function PinnedSummary() {
               <section className="vlm-psum-section">
                 <div className="vlm-psum-secthead">
                   <ListChecks size={13} strokeWidth={1.75} aria-hidden="true" />
-                  <span className="vlm-mono-caps vlm-psum-eyebrow">Plan</span>
+                  <span className="vlm-mono-caps vlm-psum-eyebrow">{t('psum.plan')}</span>
                   {plan && <span className="vlm-psum-tally">{done}/{total}</span>}
                 </div>
                 {plan ? (
@@ -97,7 +98,7 @@ export const PinnedSummary = memo(function PinnedSummary() {
                     {plan.explanation && <p className="vlm-plan-note">{plan.explanation}</p>}
                   </>
                 ) : (
-                  <p className="vlm-psum-empty">No plan yet</p>
+                  <p className="vlm-psum-empty">{t('psum.noPlan')}</p>
                 )}
               </section>
 
@@ -107,7 +108,7 @@ export const PinnedSummary = memo(function PinnedSummary() {
               <section className="vlm-psum-section">
                 <div className="vlm-psum-secthead">
                   <FolderOpen size={13} strokeWidth={1.75} aria-hidden="true" />
-                  <span className="vlm-mono-caps vlm-psum-eyebrow">Sources</span>
+                  <span className="vlm-mono-caps vlm-psum-eyebrow">{t('psum.sources')}</span>
                   {sources.length > 0 && <span className="vlm-psum-tally">{sources.length}</span>}
                 </div>
                 {sources.length > 0 ? (
@@ -116,12 +117,12 @@ export const PinnedSummary = memo(function PinnedSummary() {
                       <li key={s.path} className="vlm-psum-src">
                         <span className={`vlm-psum-src-dot${s.edited ? ' is-edited' : ''}`} aria-hidden="true" />
                         <span className="vlm-psum-src-path" title={s.path}>{s.path}</span>
-                        {s.edited && <span className="vlm-psum-src-tag">edited</span>}
+                        {s.edited && <span className="vlm-psum-src-tag">{t('psum.edited')}</span>}
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="vlm-psum-empty">No sources yet</p>
+                  <p className="vlm-psum-empty">{t('psum.noSources')}</p>
                 )}
               </section>
             </motion.div>

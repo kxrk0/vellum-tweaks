@@ -12,6 +12,7 @@ import { ErrorBoundary } from './error/ErrorBoundary';
 import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
 import type { CompactProgress, CompactResult } from '@shared/types';
+import { t } from '@/i18n';
 
 /**
  * Scrollable chat surface — virtualised with @tanstack/react-virtual.
@@ -113,10 +114,10 @@ export function ChatTimeline() {
     let userCount = -1;
     let lastUser: string | null = null;
     for (let i = 0; i < turns.length; i++) {
-      const t = turns[i]!;
-      if (t.kind === 'user') {
+      const tn = turns[i]!;
+      if (tn.kind === 'user') {
         userCount++;
-        lastUser = t.turn.text;
+        lastUser = tn.turn.text;
       }
       userIndex[i] = userCount;
       lastText[i] = lastUser;
@@ -326,11 +327,11 @@ export function ChatTimeline() {
           >
             <div className="flex flex-col pl-8">
               {virtualItems.map((vItem) => {
-                const t = turns[vItem.index]!;
+                const tn = turns[vItem.index]!;
                 const isLatest = vItem.index === turns.length - 1;
                 return (
                   <div
-                    key={t.turn.id}
+                    key={tn.turn.id}
                     // measureElement ref — ResizeObserver drives height tracking
                     ref={virtualizer.measureElement}
                     data-index={vItem.index}
@@ -344,10 +345,10 @@ export function ChatTimeline() {
                         already shows it, repeating it inline only adds
                         noise. We still print a tiny user-side timestamp
                         chip so the conversation has a rhythm anchor. */}
-                    {t.kind === 'user' && (
+                    {tn.kind === 'user' && (
                       <div className="mb-1 flex" aria-hidden>
                         <div className="ml-auto">
-                          <UserChip ts={t.turn.ts} isLatest={isLatest} />
+                          <UserChip ts={tn.turn.ts} isLatest={isLatest} />
                         </div>
                       </div>
                     )}
@@ -357,14 +358,14 @@ export function ChatTimeline() {
                         timeline. Fallback is a small red strip so the user
                         can still scroll past. */}
                     <ErrorBoundary fallback={MessageCrashFallback}>
-                      {t.kind === 'user' ? (
+                      {tn.kind === 'user' ? (
                         <UserMessage
-                          turn={t.turn}
+                          turn={tn.turn}
                           turnIndex={userTurnIndexAt[vItem.index] ?? -1}
                         />
                       ) : (
                         <AssistantMessage
-                          turn={t.turn}
+                          turn={tn.turn}
                           turnIndex={vItem.index}
                           lastUserText={lastUserTextAt[vItem.index] ?? null}
                         />
@@ -387,10 +388,10 @@ export function ChatTimeline() {
           type="button"
           onClick={jumpToLatest}
           className="vlm-jump-pill"
-          aria-label={streaming ? 'Jump to latest message (streaming)' : 'Scroll to bottom'}
+          aria-label={streaming ? t('timeline.jumpLatestAria') : t('timeline.scrollBottom')}
         >
           <ArrowDown size={13} strokeWidth={2} aria-hidden />
-          {streaming ? 'Jump to latest' : 'Bottom'}
+          {streaming ? t('timeline.jumpLatest') : t('timeline.bottom')}
           {streaming && (
             <span
               aria-hidden
@@ -476,7 +477,7 @@ function ScopeChip() {
         }}
         className="min-w-0 flex-1 truncate text-left hover:text-[var(--text-primary)] transition-colors"
         style={{ fontFamily: "'Newsreader Variable', Georgia, serif", fontStyle: 'italic' }}
-        title="Click to edit scope"
+        title={t('timeline.editScope')}
       >
         {scope}
       </button>
@@ -484,8 +485,8 @@ function ScopeChip() {
         type="button"
         onClick={() => activeChatId && clear(activeChatId)}
         className="shrink-0 grid h-4 w-4 place-items-center rounded hover:bg-[var(--bg-overlay)]"
-        aria-label="Clear scope"
-        title="Clear scope (/scope)"
+        aria-label={t('timeline.clearScope')}
+        title={t('timeline.clearScopeTitle')}
       >
         <XIcon size={11} />
       </button>
@@ -530,8 +531,8 @@ function CompactionEventChip() {
 
   useEffect(() => {
     if (event === null) return;
-    const t = setTimeout(() => setEvent(null), 15_000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setEvent(null), 15_000);
+    return () => clearTimeout(timer);
   }, [event]);
 
   // In-flight progress wins over a stale completed event from a prior run.
@@ -556,7 +557,7 @@ function CompactionEventChip() {
           style={{ color: 'var(--text-tertiary)' }}
         />
         <span className="vlm-mono-caps shrink-0" style={{ color: 'var(--text-tertiary)' }}>
-          compacting
+          {t('timeline.compacting')}
         </span>
         <span
           className="min-w-0 flex-1 truncate font-mono tabular-nums"
@@ -598,21 +599,21 @@ function CompactionEventChip() {
     >
       <Archive size={11} aria-hidden style={{ color: 'var(--text-tertiary)' }} />
       <span className="vlm-mono-caps shrink-0" style={{ color: 'var(--text-tertiary)' }}>
-        compacted
+        {t('timeline.compacted')}
       </span>
       <span className="min-w-0 flex-1 truncate font-mono tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-        {fmtTokens(before)} → {fmtTokens(after)} tokens
+        {fmtTokens(before)} → {fmtTokens(after)} tok
         {pct > 0 && (
           <span style={{ color: 'var(--text-muted)' }}> · −{pct}%</span>
         )}
-        <span style={{ color: 'var(--text-muted)' }}> · {event.preservedTurns} turn{event.preservedTurns === 1 ? '' : 's'} kept · {durationStr}</span>
+        <span style={{ color: 'var(--text-muted)' }}> · {t('timeline.turnsKept', { count: event.preservedTurns })} · {durationStr}</span>
       </span>
       <button
         type="button"
         onClick={() => setEvent(null)}
         className="shrink-0 grid h-4 w-4 place-items-center rounded hover:bg-[var(--bg-overlay)]"
-        aria-label="Dismiss compaction notice"
-        title="Dismiss"
+        aria-label={t('timeline.dismissCompaction')}
+        title={t('chat.resumeDismiss')}
       >
         <XIcon size={11} />
       </button>
