@@ -3,6 +3,7 @@ import type { DebateConfig, DebateRound, DebateResult, ConsensusResult } from '@
 import type { ProviderId } from '@shared/types';
 import type { SecretStore } from '../secrets';
 import { getProvider } from '../providers/registry';
+import type { TokenUsage } from '../providers/types';
 import { streamWithRetry } from '../providers/retry';
 import { IPC } from '@shared/ipc-channels';
 
@@ -46,10 +47,18 @@ export class DebateRunner {
             : this.buildReviewPrompt(config.prompt, label, participantTexts);
 
           const t0 = Date.now();
-          const text = await this.callModel(p.providerId, p.modelId, prompt);
+          const { text, usage } = await this.callModel(p.providerId, p.modelId, prompt);
           const ms = Date.now() - t0;
 
-          const result: DebateRound = { participantId: label, round, text, ms };
+          const result: DebateRound = {
+            participantId: label,
+            round,
+            text,
+            ms,
+            inputTokens: usage?.inputTokens,
+            outputTokens: usage?.outputTokens,
+            costUsd: this.costFor(p.providerId, p.modelId, usage),
+          };
           return { label, result };
         })
       );
@@ -93,7 +102,7 @@ export class DebateRunner {
     const calls = Array.from({ length: threadCount }, (_, i) => {
       const pid: ProviderId = providers[i % providers.length] ?? 'anthropic';
       const temp: number = temps[i] ?? 0.5;
-      return this.callModelWithTemp(pid, this.defaultModelFor(pid), prompt, temp);
+      return this.callModelWithTemp(pid, this.defaultModelFor(pid), prompt, temp).then((r) => r.text);
     });
 
     const choices = await Promise.all(calls);
@@ -126,7 +135,11 @@ export class DebateRunner {
 
   // ── Private ──────────────────────────────────────────────────────────────
 
-  private async callModel(providerId: ProviderId, modelId: string, prompt: string): Promise<string> {
+  private async callModel(
+    providerId: ProviderId,
+    modelId: string,
+    prompt: string
+  ): Promise<{ text: string; usage?: TokenUsage }> {
     return this.callModelWithTemp(providerId, modelId, prompt, 0.7);
   }
 
@@ -135,7 +148,7 @@ export class DebateRunner {
     modelId: string,
     prompt: string,
     temperature: number
-  ): Promise<string> {
+  ): Promise<{ text: string; usage?: TokenUsage }> {
     const provider = getProvider(providerId);
     if (!provider) throw new Error(`Unknown provider: ${providerId}`);
 
@@ -143,6 +156,7 @@ export class DebateRunner {
     if (!apiKey) throw new Error(`No API key configured for provider: ${providerId}`);
 
     const chunks: string[] = [];
+    let usage: TokenUsage | undefined;
     const stream = streamWithRetry(() => provider.stream(
       {
         model: modelId,
@@ -155,10 +169,28 @@ export class DebateRunner {
     for await (const chunk of stream) {
       if (chunk.type === 'text-delta') {
         chunks.push(chunk.text);
+      } else if (chunk.type === 'message-stop') {
+        usage = chunk.usage;
       }
     }
 
-    return chunks.join('');
+    return { text: chunks.join(''), usage };
+  }
+
+  /** USD cost for a response from the model's per-MTok pricing, when both the
+   *  usage and the model metadata are available. */
+  private costFor(
+    providerId: ProviderId,
+    modelId: string,
+    usage: TokenUsage | undefined
+  ): number | undefined {
+    if (!usage) return undefined;
+    const meta = getProvider(providerId)?.models.find((m) => m.id === modelId);
+    if (!meta) return undefined;
+    return (
+      (usage.inputTokens / 1_000_000) * meta.inputCostPerMTok +
+      (usage.outputTokens / 1_000_000) * meta.outputCostPerMTok
+    );
   }
 
   private participantLabel(providerId: ProviderId, modelId: string): string {

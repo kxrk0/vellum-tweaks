@@ -1221,6 +1221,11 @@ export interface DebateRound {
   text: string;
   /** Wall-clock ms for this response. */
   ms: number;
+  /** Tokens consumed by this response, when the provider reported usage. */
+  inputTokens?: number;
+  outputTokens?: number;
+  /** USD cost derived from the model's per-MTok pricing, when known. */
+  costUsd?: number;
 }
 
 export interface DebateResult {

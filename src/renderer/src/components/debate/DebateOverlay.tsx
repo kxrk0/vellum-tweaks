@@ -83,7 +83,11 @@ function RoundBubble({ round, index }: { round: DebateRound; index: number }) {
         </span>
         <ChevronRight className="h-2.5 w-2.5 text-text-muted" />
         <span className="text-[11px] font-mono text-text-tertiary truncate">{modelLabel}</span>
-        <span className="ml-auto text-[10px] text-text-muted">{round.ms}ms</span>
+        <span className="ml-auto flex items-center gap-2 text-[10px] font-mono text-text-muted tabular-nums">
+          {typeof round.costUsd === 'number' && <span>${round.costUsd.toFixed(round.costUsd < 0.01 ? 4 : 3)}</span>}
+          {typeof round.outputTokens === 'number' && <span>{round.outputTokens} tok</span>}
+          <span>{round.ms}ms</span>
+        </span>
         <button
           type="button"
           onClick={copy}
