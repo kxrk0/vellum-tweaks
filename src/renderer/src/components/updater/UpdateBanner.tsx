@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUpdater } from '@/stores/updater';
+import { toast } from '@/lib/toast';
 
 /**
  * Sticky top-of-window update banner.
  *
- * Three variants driven by UpdateState.status:
+ * Two banner variants driven by UpdateState.status:
  *   - "downloaded"  → version info + Install Now + Dismiss
  *   - "downloading" → progress bar + version (if known from prior "available")
- *   - "error"       → red-tinted message + Retry
+ *
+ * Errors never get a banner: an updater failure is not actionable enough to
+ * own a persistent strip of window (and the raw electron-updater message is a
+ * multi-line HTTP dump). They surface as ONE short toast per distinct message
+ * per session; the Settings → Software Update row shows "Check failed" for
+ * anyone who goes looking.
  *
  * Dismiss is session-only (component-local boolean) — reappears on next boot.
  */
@@ -36,20 +42,25 @@ export function UpdateBanner() {
     }
   }, [state.status]);
 
+  // Error → one compact toast per distinct message, never a banner.
+  const toastedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (state.status !== 'error') return;
+    const firstLine = state.message.split('\n')[0]!.slice(0, 90);
+    if (toastedRef.current === firstLine) return;
+    toastedRef.current = firstLine;
+    toast.error(`Update check failed — ${firstLine}`);
+  }, [state]);
+
   const isVisible =
-    !dismissed &&
-    (state.status === 'downloaded' ||
-      state.status === 'downloading' ||
-      state.status === 'error');
+    !dismissed && (state.status === 'downloaded' || state.status === 'downloading');
 
   if (!isVisible) return null;
 
   const modifierClass =
     state.status === 'downloading'
       ? 'vlm-update-banner--downloading'
-      : state.status === 'downloaded'
-        ? 'vlm-update-banner--downloaded'
-        : 'vlm-update-banner--error';
+      : 'vlm-update-banner--downloaded';
 
   return (
     <div className={`vlm-update-banner ${modifierClass}`} role="status" aria-live="polite">
@@ -95,22 +106,6 @@ export function UpdateBanner() {
         </>
       )}
 
-      {/* ── error ── */}
-      {state.status === 'error' && (
-        <>
-          <span className="vlm-update-banner__message">
-            Update check failed: {state.message}
-          </span>
-          <div className="vlm-update-banner__actions">
-            <button
-              className="vlm-update-banner__btn vlm-update-banner__btn--ghost"
-              onClick={() => void window.api.updater.check()}
-            >
-              Retry
-            </button>
-          </div>
-        </>
-      )}
     </div>
   );
 }
