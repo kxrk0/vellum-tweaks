@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, X, GripVertical, ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { t } from '@/i18n';
 import type { Recipe, RecipeArgument, RecipeStep } from '@shared/types';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -84,7 +85,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
         {/* Header */}
         <div className="flex items-center gap-2 border-b border-border-faint px-4 py-3">
           <span className="text-[13px] font-semibold text-text-primary">
-            {initial.name ? `Edit recipe — ${initial.name}` : 'New recipe'}
+            {initial.name ? t('recipestab.editNamed', { name: initial.name }) : t('recipestab.new')}
           </span>
           <div className="flex-1" />
           <button
@@ -101,37 +102,37 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
           <div className="flex flex-col gap-4">
             {/* Name */}
             <label className="flex flex-col gap-1">
-              <span className="vlm-mono-caps">Name</span>
+              <span className="vlm-mono-caps">{t('common.name')}</span>
               <input
                 autoFocus
                 type="text"
                 value={draft.name}
                 onChange={(e) => update({ name: e.target.value })}
-                placeholder="e.g. Type-check and fix"
+                placeholder={t('recipestab.namePlaceholder')}
                 className="vlm-settings-input"
               />
             </label>
 
             {/* Description */}
             <label className="flex flex-col gap-1">
-              <span className="vlm-mono-caps">Description</span>
+              <span className="vlm-mono-caps">{t('common.description')}</span>
               <input
                 type="text"
                 value={draft.description}
                 onChange={(e) => update({ description: e.target.value })}
-                placeholder="Short description for the palette"
+                placeholder={t('recipestab.descPlaceholder')}
                 className="vlm-settings-input"
               />
             </label>
 
             {/* Tags */}
             <label className="flex flex-col gap-1">
-              <span className="vlm-mono-caps">Tags</span>
+              <span className="vlm-mono-caps">{t('recipestab.tags')}</span>
               <input
                 type="text"
                 value={draft.tags}
                 onChange={(e) => update({ tags: e.target.value })}
-                placeholder="Comma-separated: ci, refactor, deploy"
+                placeholder={t('recipestab.tagsPlaceholder')}
                 className="vlm-settings-input"
               />
             </label>
@@ -144,7 +145,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                 className="flex items-center gap-1 text-[11px] font-medium text-text-secondary hover:text-text-primary"
               >
                 {argsOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                Arguments ({draft.arguments.length})
+                {t('skillstab.arguments')} ({draft.arguments.length})
               </button>
               {argsOpen && (
                 <div className="flex flex-col gap-2 pl-4">
@@ -155,28 +156,28 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                           type="text"
                           value={arg.name}
                           onChange={(e) => updateArg(i, { name: e.target.value })}
-                          placeholder="Argument name (e.g. scope)"
+                          placeholder={t('recipestab.argName')}
                           className="vlm-settings-input font-mono text-[11px]"
                         />
                         <input
                           type="text"
                           value={arg.description}
                           onChange={(e) => updateArg(i, { description: e.target.value })}
-                          placeholder="Description shown to user"
+                          placeholder={t('recipestab.argDesc')}
                           className="vlm-settings-input"
                         />
                         <input
                           type="text"
                           value={arg.default ?? ''}
                           onChange={(e) => updateArg(i, { default: e.target.value || undefined })}
-                          placeholder="Default value (optional)"
+                          placeholder={t('recipestab.argDefault')}
                           className="vlm-settings-input text-[11px] text-text-tertiary"
                         />
                       </div>
                       <button
                         type="button"
                         onClick={() => removeArg(i)}
-                        aria-label={`Remove argument ${i + 1}`}
+                        aria-label={t('common.remove')}
                         className="mt-1 grid h-6 w-6 shrink-0 place-items-center rounded text-text-tertiary hover:bg-bg-overlay hover:text-danger"
                       >
                         <Trash2 className="h-3 w-3" />
@@ -189,7 +190,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                     className="flex items-center gap-1 text-[11px] text-text-muted hover:text-text-secondary"
                   >
                     <Plus className="h-3 w-3" />
-                    Add argument
+                    {t('recipestab.addArg')}
                   </button>
                 </div>
               )}
@@ -203,7 +204,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                 className="flex items-center gap-1 text-[11px] font-medium text-text-secondary hover:text-text-primary"
               >
                 {stepsOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                Steps ({draft.steps.length})
+                {t('recipestab.steps')} ({draft.steps.length})
               </button>
               {stepsOpen && (
                 <div className="flex flex-col gap-3 pl-4">
@@ -212,7 +213,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                       <GripVertical className="mt-2 h-3.5 w-3.5 shrink-0 text-text-muted" />
                       <div className="flex flex-1 flex-col gap-1.5">
                         <div className="flex items-center gap-1">
-                          <span className="text-[10px] font-medium text-text-muted">Step {i + 1}</span>
+                          <span className="text-[10px] font-medium text-text-muted">{t('recipestab.step', { num: i + 1 })}</span>
                           <label className="ml-auto flex items-center gap-1 text-[10px] text-text-tertiary">
                             <input
                               type="checkbox"
@@ -220,13 +221,13 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                               onChange={(e) => updateStep(i, { pauseAfter: e.target.checked || undefined })}
                               className="h-2.5 w-2.5 accent-text-primary"
                             />
-                            pause after
+                            {t('recipestab.pauseAfter')}
                           </label>
                         </div>
                         <textarea
                           value={step.instruction}
                           onChange={(e) => updateStep(i, { instruction: e.target.value })}
-                          placeholder="Agent instruction for this step. Use $argName for placeholders."
+                          placeholder={t('recipestab.stepPlaceholder')}
                           rows={2}
                           className="vlm-settings-input resize-none text-[12px] leading-relaxed"
                         />
@@ -237,14 +238,14 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                             const val = e.target.value.trim();
                             updateStep(i, { allowedTools: val ? val.split(',').map((t) => t.trim()) : undefined });
                           }}
-                          placeholder="Allowed tools (comma-separated, empty = all)"
+                          placeholder={t('recipestab.stepTools')}
                           className="vlm-settings-input text-[11px] font-mono text-text-tertiary"
                         />
                       </div>
                       <button
                         type="button"
                         onClick={() => removeStep(i)}
-                        aria-label={`Remove step ${i + 1}`}
+                        aria-label={t('common.remove')}
                         className="mt-1 grid h-6 w-6 shrink-0 place-items-center rounded text-text-tertiary hover:bg-bg-overlay hover:text-danger"
                         disabled={draft.steps.length === 1}
                       >
@@ -258,7 +259,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                     className="flex items-center gap-1 text-[11px] text-text-muted hover:text-text-secondary"
                   >
                     <Plus className="h-3 w-3" />
-                    Add step
+                    {t('recipestab.addStep')}
                   </button>
                 </div>
               )}
@@ -273,7 +274,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
             onClick={onCancel}
             className="h-7 rounded-[6px] border border-border-default px-3 text-[11px] text-text-tertiary hover:border-border-strong hover:text-text-secondary"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -286,7 +287,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                 : 'cursor-not-allowed bg-bg-overlay text-text-muted'
             )}
           >
-            Save recipe
+            {t('recipestab.save')}
           </button>
         </div>
       </div>
@@ -342,9 +343,9 @@ export function RecipesTab() {
       <div className="mx-auto w-full max-w-[800px]">
         <div className="mb-6 flex items-start justify-between">
           <div>
-            <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">Recipes</h2>
+            <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">{t('recipestab.title')}</h2>
             <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">
-              Multi-step agent workflows. Run from the palette (Cmd+Shift+R) or via <code className="font-mono text-[12px]">apply_recipe</code>.
+              {t('recipestab.desc')} <code className="font-mono text-[12px]">apply_recipe</code>
             </p>
           </div>
           <button
@@ -353,17 +354,17 @@ export function RecipesTab() {
             className="ml-4 flex shrink-0 items-center gap-1.5 rounded-md border border-border-default bg-bg-elevated px-2.5 py-1.5 text-[12px] text-text-secondary hover:border-border-strong hover:text-text-primary"
           >
             <Plus className="h-3 w-3" />
-            New Recipe
+            {t('recipestab.new')}
           </button>
         </div>
 
         {loading && (
-          <div className="text-[11px] text-text-muted">Loading…</div>
+          <div className="text-[11px] text-text-muted">{t('common.loading')}</div>
         )}
 
         {!loading && recipes.length === 0 && (
           <div className="rounded-[8px] border border-border-faint bg-bg-surface p-4 text-center text-[11px] text-text-muted">
-            No recipes yet. Click "New Recipe" to create your first workflow.
+            {t('recipestab.empty')}
           </div>
         )}
 
@@ -376,9 +377,9 @@ export function RecipesTab() {
               <div className="min-w-0 flex-1 pr-4">
                 <div className="vlm-settings-row-label flex items-center gap-2">
                   {recipe.name}
-                  <span className="font-mono text-[10px] font-normal text-text-muted">{recipe.steps.length} step{recipe.steps.length !== 1 ? 's' : ''}</span>
+                  <span className="font-mono text-[10px] font-normal text-text-muted">{t('recipestab.stepCount', { count: recipe.steps.length })}</span>
                   {recipe.source === 'workspace' && (
-                    <span className="rounded bg-bg-overlay px-1 py-px font-mono text-[9px] text-text-tertiary">workspace</span>
+                    <span className="rounded bg-bg-overlay px-1 py-px font-mono text-[9px] text-text-tertiary">{t('skillstab.filterWorkspace')}</span>
                   )}
                 </div>
                 {recipe.description && (
@@ -399,8 +400,8 @@ export function RecipesTab() {
                   type="button"
                   onClick={() => setEditing(recipeToDraft(recipe))}
                   className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-overlay hover:text-text-primary"
-                  title="Edit recipe"
-                  aria-label={`Edit recipe: ${recipe.name}`}
+                  title={t('recipestab.edit')}
+                  aria-label={t('recipestab.edit')}
                 >
                   <Pencil className="h-3 w-3" />
                 </button>
@@ -408,8 +409,8 @@ export function RecipesTab() {
                   type="button"
                   onClick={() => { void handleDelete(recipe.id); }}
                   className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-overlay hover:text-danger"
-                  title="Delete recipe"
-                  aria-label={`Delete recipe: ${recipe.name}`}
+                  title={t('recipestab.delete')}
+                  aria-label={t('recipestab.delete')}
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
