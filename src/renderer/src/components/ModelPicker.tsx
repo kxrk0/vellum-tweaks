@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Plus, Search, Wrench } from 'lucide-react';
+import { ChevronDown, KeyRound, Search, Wrench } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { host, type ModelMetadataMsg } from '@/lib/host';
 import { useChat } from '@/stores/chat';
@@ -29,6 +29,19 @@ const PROVIDER_SIGIL: Record<ProviderId, string> = {
   ollama: 'L'
 };
 
+/** Tab order in the provider rail. Configured providers still sort first at
+ *  render time so the user's own keys lead, but this fixes a stable order for
+ *  the rest so the rail doesn't reshuffle between opens. */
+const ALL_PROVIDERS: ProviderId[] = [
+  'anthropic',
+  'openai',
+  'google',
+  'openrouter',
+  'deepseek',
+  'groq',
+  'ollama'
+];
+
 interface Props {
   className?: string;
   /** When true, the trigger collapses to a sigil + short id. Used by
@@ -38,27 +51,15 @@ interface Props {
 }
 
 /**
- * Model picker — searchable list of the active provider's catalogue.
+ * Model picker — a provider rail on top, the selected provider's catalogue
+ * below. Every provider is browsable (the catalogue is static, so it lists
+ * even without a key); picking a model from a provider you haven't configured
+ * routes you to Settings to add the key first. This makes the full model reach
+ * discoverable without dumping 300+ rows into one list.
  *
- * On first open we ask the host for a fresh model list (lazy fetch to
- * keep startup snappy). Subsequent opens reuse the cached list from
- * the chat store. The popover layer is the shared `Popover` primitive
- * — all viewport math, lazy-content reflow, and outside-click closing
- * lives there. This component only owns content + state.
- *
- * Trigger format:
- *   - normal: `[provider letter] [short model id] ▾`
- *   - compact: `[provider letter] ▾`           (sub-200px panels)
- *
- * The provider sigil is intentionally there in normal mode too — when
- * the user has many providers configured, naming the model alone can
- * be ambiguous (`gpt-4o` exists on OpenAI AND OpenRouter).
+ * The popover layer is the shared `Popover` primitive — all viewport math,
+ * lazy-content reflow, and outside-click closing lives there.
  */
-interface Entry {
-  provider: ProviderId;
-  m: ModelMetadataMsg;
-}
-
 function ModelPickerInner({ className, compact = false }: Props) {
   const tt = useT();
   const provider = useChat((s) => s.provider);
@@ -68,19 +69,21 @@ function ModelPickerInner({ className, compact = false }: Props) {
   const configuredProviders = useChat((s) => s.configuredProviders);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
 
-  // Every provider the user has a key for — that's the real reach of the
-  // picker. Fall back to the active provider so the list is never empty on a
-  // fresh session where the configured list hasn't synced yet.
-  const providers = useMemo<ProviderId[]>(
-    () => (configuredProviders.length ? configuredProviders : [provider]),
-    [configuredProviders, provider]
-  );
-
   const [open, setOpen] = useState(false);
+  // Which provider's catalogue is on screen. Independent of the session's
+  // active provider — the user can browse OpenAI while still on Anthropic.
+  const [viewProvider, setViewProvider] = useState<ProviderId>(provider);
   const [query, setQuery] = useState('');
   const [hasWorkspaceKey, setHasWorkspaceKey] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  // Configured providers lead the rail, the rest follow in canonical order.
+  const railProviders = useMemo<ProviderId[]>(() => {
+    const configured = ALL_PROVIDERS.filter((p) => configuredProviders.includes(p));
+    const rest = ALL_PROVIDERS.filter((p) => !configuredProviders.includes(p));
+    return [...configured, ...rest];
+  }, [configuredProviders]);
 
   // Detect whether the active provider has a workspace-scoped key override.
   // The picker shows a tiny "ws" badge in that case so the user knows the
@@ -98,43 +101,41 @@ function ModelPickerInner({ className, compact = false }: Props) {
     return () => { cancelled = true; };
   }, [workspaceRoot, provider]);
 
-  // Lazy-fetch every configured provider's catalogue on first open — so the
-  // list spans all providers, not just the active one. Cached lists are
-  // reused until the user refreshes keys or switches.
+  // On open, snap the view back to the active provider and focus search.
   useEffect(() => {
     if (!open) return;
-    for (const p of providers) {
-      if (!modelsByProvider[p]) host.send({ type: 'list-models', provider: p });
-    }
+    setViewProvider(provider);
     requestAnimationFrame(() => searchRef.current?.focus());
-  }, [open, providers, modelsByProvider]);
+  }, [open, provider]);
 
-  const loading = open && providers.every((p) => !modelsByProvider[p]);
-  const multiProvider = providers.length > 1;
+  // Lazy-fetch the viewed provider's catalogue whenever it isn't cached.
+  useEffect(() => {
+    if (!open) return;
+    if (!modelsByProvider[viewProvider]) host.send({ type: 'list-models', provider: viewProvider });
+  }, [open, viewProvider, modelsByProvider]);
 
-  // Reset the query whenever the popover closes so re-opening starts
-  // with the full list visible.
+  // Reset the query on close and when switching provider tabs.
   useEffect(() => {
     if (!open) setQuery('');
   }, [open]);
+  useEffect(() => {
+    setQuery('');
+  }, [viewProvider]);
 
-  const filtered = useMemo<Entry[]>(() => {
+  const catalogue = modelsByProvider[viewProvider];
+  const loading = open && !catalogue;
+  const isViewConfigured = configuredProviders.includes(viewProvider);
+
+  const filtered = useMemo(() => {
+    if (!catalogue) return [];
     const needle = query.trim().toLowerCase();
-    const entries: Entry[] = [];
-    for (const p of providers) {
-      for (const m of modelsByProvider[p] ?? []) {
-        if (
-          !needle ||
-          m.id.toLowerCase().includes(needle) ||
-          m.displayName.toLowerCase().includes(needle) ||
-          (PROVIDER_LABEL[p] ?? p).toLowerCase().includes(needle)
-        ) {
-          entries.push({ provider: p, m });
-        }
-      }
-    }
-    return entries;
-  }, [providers, modelsByProvider, query]);
+    if (!needle) return catalogue;
+    return catalogue.filter(
+      (m) =>
+        m.id.toLowerCase().includes(needle) ||
+        m.displayName.toLowerCase().includes(needle)
+    );
+  }, [catalogue, query]);
 
   // Cap rendered items. OpenRouter ships 300+ models — DOM-rendering all of
   // them spikes paint time and (worse) makes Popover's ResizeObserver thrash
@@ -148,20 +149,23 @@ function ModelPickerInner({ className, compact = false }: Props) {
   );
   const hiddenCount = filtered.length - visible.length;
 
-  // Reset "show all" whenever the popover closes or the query changes — fresh
-  // session starts with the cap re-applied.
   useEffect(() => {
     setShowAll(false);
-  }, [open, query]);
+  }, [open, query, viewProvider]);
 
   const activeModel = modelsByProvider[provider]?.find((m) => m.id === model);
   const triggerLabel = activeModel?.displayName ?? model;
 
-  const pick = (entry: Entry): void => {
+  const pick = (m: ModelMetadataMsg): void => {
+    if (!isViewConfigured) {
+      // Can't run a provider without a key — send them to add it first.
+      openProviderSettings();
+      return;
+    }
     // setModel switches both provider and model in the store; change-model
     // carries the provider so the session re-resolves the right key.
-    setModel(entry.provider, entry.m.id);
-    host.send({ type: 'change-model', provider: entry.provider, model: entry.m.id });
+    setModel(viewProvider, m.id);
+    host.send({ type: 'change-model', provider: viewProvider, model: m.id });
     setOpen(false);
   };
 
@@ -216,9 +220,45 @@ function ModelPickerInner({ className, compact = false }: Props) {
         anchorEl={triggerRef.current}
         side="top"
         align="start"
-        width={300}
-        maxHeight={400}
+        width={320}
+        maxHeight={440}
       >
+        {/* Provider rail — every provider is browsable; configured ones carry
+            a dot and lead the row. */}
+        <div
+          className="flex items-center gap-1 overflow-x-auto px-2 py-1.5"
+          style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
+        >
+          {railProviders.map((p) => {
+            const isView = p === viewProvider;
+            const isConfigured = configuredProviders.includes(p);
+            return (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setViewProvider(p)}
+                title={PROVIDER_LABEL[p]}
+                className={cn(
+                  'flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-medium transition-colors',
+                  isView
+                    ? 'bg-[var(--text-primary)]/10 text-text-primary'
+                    : 'text-text-tertiary hover:bg-[var(--vlm-soft-bg-hover)] hover:text-text-secondary'
+                )}
+              >
+                <span aria-hidden className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[p]}</span>
+                {PROVIDER_LABEL[p]}
+                {isConfigured && (
+                  <span
+                    aria-hidden
+                    className="h-1 w-1 rounded-full"
+                    style={{ background: 'var(--success)' }}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Search header — minimal hairline */}
         <div
           className="flex items-center gap-2 px-3 py-2"
@@ -229,11 +269,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={
-              multiProvider
-                ? tt('picker.searchAll')
-                : tt('picker.search', { provider: PROVIDER_LABEL[provider] ?? provider })
-            }
+            placeholder={tt('picker.search', { provider: PROVIDER_LABEL[viewProvider] ?? viewProvider })}
             className="flex-1 bg-transparent text-[12px] text-text-primary outline-none placeholder:text-text-muted"
           />
           <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-text-muted">
@@ -253,61 +289,49 @@ function ModelPickerInner({ className, compact = false }: Props) {
               {tt('picker.noMatches')}
             </div>
           )}
-          {visible.map((entry, idx) => {
-            const m = entry.m;
-            const isActive = m.id === model && entry.provider === provider;
-            // Provider header before the first row of each group — only when
-            // more than one provider is in play, so the single-provider case
-            // stays as clean as before.
-            const showHeader = multiProvider && visible[idx - 1]?.provider !== entry.provider;
+          {visible.map((m) => {
+            const isActive = m.id === model && viewProvider === provider;
             return (
-              <div key={`${entry.provider}:${m.id}`}>
-                {showHeader && (
-                  <div className="flex items-center gap-1.5 px-3 pb-1 pt-2 font-mono text-[9px] uppercase tracking-[0.16em] text-text-muted">
-                    <span className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[entry.provider]}</span>
-                    {PROVIDER_LABEL[entry.provider] ?? entry.provider}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => pick(entry)}
-                  className={cn('vlm-popover-item w-full items-center', isActive && 'is-active')}
-                >
-                  {isActive && <span aria-hidden className="vlm-popover-item-accent" />}
-                  <div className="min-w-0 flex-1">
-                    <div className="vlm-popover-item-label truncate">{m.displayName}</div>
-                    <div className="vlm-popover-item-tagline truncate font-mono">{m.id}</div>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-0.5">
-                    {m.freeTier ? (
-                      <span
-                        className="rounded-md px-1.5 py-[1px] font-mono text-[8.5px] font-semibold uppercase tracking-[0.14em] tabular-nums"
-                        style={{
-                          background: 'rgba(255, 255, 255, 0.10)',
-                          color: 'var(--text-primary)',
-                        }}
-                      >
-                        {tt('picker.free')}
-                      </span>
-                    ) : (
-                      <span className="font-mono text-[9.5px] text-text-muted tabular-nums">
-                        ${m.inputCostPerMTok.toFixed(2)}/M
-                      </span>
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => pick(m)}
+                className={cn('vlm-popover-item w-full items-center', isActive && 'is-active')}
+              >
+                {isActive && <span aria-hidden className="vlm-popover-item-accent" />}
+                <div className="min-w-0 flex-1">
+                  <div className="vlm-popover-item-label truncate">{m.displayName}</div>
+                  <div className="vlm-popover-item-tagline truncate font-mono">{m.id}</div>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-0.5">
+                  {m.freeTier ? (
+                    <span
+                      className="rounded-md px-1.5 py-[1px] font-mono text-[8.5px] font-semibold uppercase tracking-[0.14em] tabular-nums"
+                      style={{
+                        background: 'rgba(255, 255, 255, 0.10)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {tt('picker.free')}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-[9.5px] text-text-muted tabular-nums">
+                      ${m.inputCostPerMTok.toFixed(2)}/M
+                    </span>
+                  )}
+                  <div className="flex items-center gap-1">
+                    {m.supportsFunctionCalling && (
+                      <Wrench
+                        className="h-2.5 w-2.5 text-text-muted"
+                        aria-label={tt('picker.toolUse')}
+                      />
                     )}
-                    <div className="flex items-center gap-1">
-                      {m.supportsFunctionCalling && (
-                        <Wrench
-                          className="h-2.5 w-2.5 text-text-muted"
-                          aria-label={tt('picker.toolUse')}
-                        />
-                      )}
-                      <span className="font-mono text-[9px] text-text-muted tabular-nums">
-                        {ctxLabel(m.contextWindow)}
-                      </span>
-                    </div>
+                    <span className="font-mono text-[9px] text-text-muted tabular-nums">
+                      {ctxLabel(m.contextWindow)}
+                    </span>
                   </div>
-                </button>
-              </div>
+                </div>
+              </button>
             );
           })}
           {hiddenCount > 0 && (
@@ -321,17 +345,19 @@ function ModelPickerInner({ className, compact = false }: Props) {
           )}
         </div>
 
-        {/* Footer — always signals that more providers exist behind Settings,
-            so the picker never reads as "these are the only models". */}
-        <button
-          type="button"
-          onClick={openProviderSettings}
-          className="flex w-full items-center gap-2 px-3 py-2 text-[11.5px] text-text-tertiary transition-colors hover:text-text-secondary"
-          style={{ borderTop: '1px solid var(--vlm-soft-border)' }}
-        >
-          <Plus className="h-3 w-3 shrink-0" />
-          {tt('picker.addProvider')}
-        </button>
+        {/* When browsing a provider with no key, models can't run — offer to
+            add the key instead of letting a pick silently fail. */}
+        {!isViewConfigured && (
+          <button
+            type="button"
+            onClick={openProviderSettings}
+            className="flex w-full items-center gap-2 px-3 py-2 text-[11.5px] text-text-tertiary transition-colors hover:text-text-secondary"
+            style={{ borderTop: '1px solid var(--vlm-soft-border)' }}
+          >
+            <KeyRound className="h-3 w-3 shrink-0" />
+            {tt('picker.addKey', { provider: PROVIDER_LABEL[viewProvider] ?? viewProvider })}
+          </button>
+        )}
       </Popover>
     </>
   );

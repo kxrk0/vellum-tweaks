@@ -473,6 +473,7 @@ export const en = {
   'picker.wsKeyTitle': 'Using workspace-scoped API key',
   'picker.searchAll': 'Search models…',
   'picker.addProvider': 'Add a provider',
+  'picker.addKey': 'Add {provider} API key',
   'picker.search': 'Search {provider}…',
   'picker.loading': 'Loading models…',
   'picker.noMatches': 'No matches.',

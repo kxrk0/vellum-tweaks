@@ -466,6 +466,7 @@ export const es: Record<TranslationKey, string> = {
   'picker.wsKeyTitle': 'Usando la clave de API del espacio de trabajo',
   'picker.searchAll': 'Buscar modelos…',
   'picker.addProvider': 'Añadir proveedor',
+  'picker.addKey': 'Añadir clave API de {provider}',
   'picker.search': 'Buscar en {provider}…',
   'picker.loading': 'Cargando modelos…',
   'picker.noMatches': 'Sin coincidencias.',
