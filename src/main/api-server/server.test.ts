@@ -14,6 +14,7 @@ vi.mock('electron', () => ({
 const PORT = 38_400 + Math.floor(Math.random() * 100);
 let dispatcherCalls: string[] = [];
 let authToken = '';
+let readOnlyToken = '';
 
 function authHeaders(): Record<string, string> {
   return authToken ? { Authorization: `Bearer ${authToken}` } : {};
@@ -102,6 +103,7 @@ describe('ApiServer', () => {
     });
     const st = await server.start(PORT);
     authToken = st.token ?? '';
+    readOnlyToken = st.readToken ?? '';
   });
 
   afterAll(async () => {
@@ -120,6 +122,19 @@ describe('ApiServer', () => {
       // Health check stays open.
       const health = await fetchJson('/v1/status');
       expect(health.status).toBe(200);
+    } finally {
+      authToken = saved;
+    }
+  });
+
+  it('read-only token: GET allowed, POST forbidden (403)', async () => {
+    const saved = authToken;
+    authToken = readOnlyToken;
+    try {
+      const read = await fetchJson('/v1/workspace');
+      expect(read.status).toBe(200);
+      const write = await postJson('/v1/chat/send', { message: 'hi' });
+      expect(write.status).toBe(403);
     } finally {
       authToken = saved;
     }

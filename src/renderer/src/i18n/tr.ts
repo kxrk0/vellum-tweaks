@@ -29,6 +29,11 @@ export const tr: Record<TranslationKey, string> = {
   'chat.queuedCancelTitle': 'Sıradaki mesajları sil',
   'chat.stop': 'Durdur (Esc)',
   'chat.queue': 'Mesajı sıraya al (Enter)',
+  'chat.resumeBanner': 'Bu oturum görev ortasında kesilmiş.',
+  'chat.resumeAction': 'Devam et',
+  'chat.resumeDismiss': 'Kapat',
+  'chat.resumePrompt':
+    'Kaldığın yerden devam et — önceki çalışma bitmeden kesildi. Devam etmeden önce son işlemin sonucunu yeniden doğrula.',
 
   'settings.language': 'Dil',
   'settings.languageHint': 'Arayüz dili. Anında uygulanır.',

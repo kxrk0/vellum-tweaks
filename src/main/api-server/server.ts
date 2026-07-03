@@ -68,6 +68,9 @@ export class ApiServer {
   private port = 0;
   private startedAt: number | null = null;
   private token = '';
+  /** Read-only scope — GET routes only. Hand this one to dashboards and
+   *  monitors; keep the full token for callers that may drive the agent. */
+  private readToken = '';
   private readonly deps: ApiServerDeps;
 
   constructor(deps: ApiServerDeps) {
@@ -87,6 +90,7 @@ export class ApiServer {
       port: running ? this.port : null,
       startedAt: this.startedAt,
       token: running ? this.token : null,
+      readToken: running ? this.readToken : null,
     };
   }
 
@@ -113,8 +117,10 @@ export class ApiServer {
     // the socket; the token gates that. Persisted 0600 so a legit local CLI
     // client can read it, never logged.
     this.token = crypto.randomBytes(32).toString('hex');
+    this.readToken = crypto.randomBytes(32).toString('hex');
     try {
       fs.writeFileSync(this.tokenFilePath(), this.token, { encoding: 'utf-8', mode: 0o600 });
+      fs.writeFileSync(`${this.tokenFilePath()}-ro`, this.readToken, { encoding: 'utf-8', mode: 0o600 });
     } catch (err) {
       logger.warn('[api-server] could not persist token file:', err);
     }
@@ -128,7 +134,11 @@ export class ApiServer {
     this.server = null;
     this.startedAt = null;
     this.token = '';
-    try { fs.rmSync(this.tokenFilePath(), { force: true }); } catch { /* best-effort */ }
+    this.readToken = '';
+    try {
+      fs.rmSync(this.tokenFilePath(), { force: true });
+      fs.rmSync(`${this.tokenFilePath()}-ro`, { force: true });
+    } catch { /* best-effort */ }
     await new Promise<void>((resolve) => server.close(() => resolve()));
     logger.info('[api-server] stopped');
     return this.status();
@@ -176,10 +186,18 @@ export class ApiServer {
       return this.respond(res, 405, { error: 'Method not allowed' });
     }
 
-    // Bearer-token auth. Every route requires the per-session token except the
-    // unauthenticated health check (GET /v1/status), which never returns data.
-    if (!(method === 'GET' && url.pathname === '/v1/status') && !this.isAuthorized(req)) {
-      return this.respond(res, 401, { error: 'unauthorized — missing or invalid bearer token' });
+    // Bearer-token auth with scopes. The health check (GET /v1/status) is
+    // open; every other GET accepts either token; POST (side effects — drive
+    // the agent, run recipes/tools) requires the FULL token, so a read-only
+    // integration can never escalate to executing things.
+    if (!(method === 'GET' && url.pathname === '/v1/status')) {
+      const scope = this.authScope(req);
+      if (!scope) {
+        return this.respond(res, 401, { error: 'unauthorized — missing or invalid bearer token' });
+      }
+      if (method === 'POST' && scope !== 'full') {
+        return this.respond(res, 403, { error: 'forbidden — this token is read-only' });
+      }
     }
 
     try {
@@ -265,15 +283,22 @@ export class ApiServer {
   }
 
   /** Constant-time check of the `Authorization: Bearer <token>` header. */
-  private isAuthorized(req: http.IncomingMessage): boolean {
-    if (!this.token) return false;
+  /** Which scope does the presented bearer grant? The full token opens
+   *  everything; the read-only token only GET routes. Null = unauthorized. */
+  private authScope(req: http.IncomingMessage): 'full' | 'read' | null {
     const header = req.headers['authorization'];
-    if (typeof header !== 'string') return false;
+    if (typeof header !== 'string') return null;
     const match = header.match(/^Bearer\s+(.+)$/i);
-    if (!match) return false;
+    if (!match) return null;
     const provided = Buffer.from(match[1]!);
-    const expected = Buffer.from(this.token);
-    return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+    const eq = (expected: string): boolean => {
+      if (!expected) return false;
+      const buf = Buffer.from(expected);
+      return provided.length === buf.length && crypto.timingSafeEqual(provided, buf);
+    };
+    if (eq(this.token)) return 'full';
+    if (eq(this.readToken)) return 'read';
+    return null;
   }
 
   private routeStatus(res: http.ServerResponse): void {

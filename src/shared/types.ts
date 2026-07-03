@@ -2181,8 +2181,12 @@ export interface ApiServerStatus {
   running: boolean;
   port: number | null;
   startedAt: number | null;
-  /** Per-session bearer token clients must send; null when the server is down. */
+  /** Per-session FULL-scope bearer token (all routes incl. POST); null when
+   *  the server is down. */
   token: string | null;
+  /** Read-only bearer token — GET routes only. Hand this to dashboards and
+   *  monitors so they can never drive the agent. */
+  readToken: string | null;
 }
 
 /** Portable Git auto-install progress snapshot (Windows only). */

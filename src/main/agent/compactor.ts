@@ -24,6 +24,7 @@ import { buildSystemPrompt } from './prompts/system';
 import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
 import { tokenizerFor, estimateMessageTokens, estimateContentBlockTokens } from './tokenize';
+import { pruneToolResults } from './prune';
 import type { TokenizeFn } from './tokenize';
 import type { ModeConfig } from './modes';
 import type { WorkspaceService } from '../workspace/service';
@@ -170,15 +171,56 @@ export class Compactor {
         RECENT_READ_PROTECTION_MS
       );
 
+      // Cheap pre-pass: shrink stale tool_result bodies (old file dumps,
+      // command output) with zero LLM cost. For an AUTO compaction that alone
+      // often brings the context back under threshold — skip the summarise
+      // call entirely and keep the (pruned) turns verbatim: less latency, no
+      // summarisation loss, no spend. Manual /compact still always summarises
+      // (the user asked for a real squeeze).
+      const prunedMiddle = pruneToolResults(middleToSummarise);
+      if (req.reason === 'auto' && middleToSummarise.length > 0) {
+        const prospective: Message[] = [
+          ...headMessages,
+          ...prunedMiddle,
+          ...protectedPairs,
+          ...tailMessages
+        ];
+        const prospectiveTokens = estimateMessageTokens(prospective, tokenize);
+        const window = this.deps.agent.getContextWindow();
+        // The margin under the trigger threshold buys real headroom before the
+        // next auto-compact would fire (system prompt + tools aren't counted
+        // here, hence the extra slack).
+        if (window > 0 && prospectiveTokens / window < AUTO_COMPACT_THRESHOLD - 0.15) {
+          this.deps.agent.replaceHistory(prospective);
+          const afterTokens = prospectiveTokens;
+          const result: CompactResult = {
+            beforeTokens,
+            afterTokens,
+            preservedTurns: prospective.length,
+            summary: '',
+            durationMs: Date.now() - startMs
+          };
+          this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
+            stage: 'done',
+            percent: 100,
+            label: `Pruned stale tool output — ${beforeTokens - afterTokens} tokens reclaimed without summarising.`
+          });
+          this.broadcastUsage();
+          return result;
+        }
+      }
+
       this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
         stage: 'summarising',
         percent: 40,
         label: 'Summarising older turns…'
       });
 
+      // Summarise the PRUNED middle — the model reads less input for the
+      // same summary, so even the fallback path gets cheaper.
       const summary =
-        middleToSummarise.length > 0
-          ? await this.summarise(middleToSummarise, req.focus)
+        prunedMiddle.length > 0
+          ? await this.summarise(prunedMiddle, req.focus)
           : '';
 
       this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
