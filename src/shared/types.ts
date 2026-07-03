@@ -1704,6 +1704,12 @@ export interface MarketplaceListing {
   tarball: string;
   /** SHA-256 hex digest of the tarball for integrity verification. */
   sha256: string;
+  /** Publisher id whose pinned ed25519 key signs this tarball. A claimed
+   *  publisher whose key is not in the local trust store blocks the install
+   *  (fail-closed — a signed listing must never silently downgrade). */
+  publisher?: string;
+  /** Base64 ed25519 signature over the raw tarball bytes. */
+  signature?: string;
   /** Total install count — informational. */
   installs?: number;
   /** Star rating 0–5 — informational. */

@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { MarketplaceListing, MarketplaceRegistry } from '../../shared/types';
+import { loadTrustedPublishers, verifyPublisherSignature } from './publisher-verify';
+import { logger } from '../core/logger';
 
 const REGISTRY_URL = 'https://vellum.dev/plugins.json';
 const CACHE_FILE = 'marketplace-cache.json';
@@ -92,7 +94,8 @@ export class MarketplaceFetcher {
     });
   }
 
-  /** Download a tarball, verify its sha256, and return the local file path. */
+  /** Download a tarball, verify its sha256 + publisher signature, and return
+   *  the local file path. */
   async downloadAndVerify(listing: MarketplaceListing): Promise<string> {
     const tmpDir = path.join(app.getPath('userData'), 'plugins-tmp');
     await fs.mkdir(tmpDir, { recursive: true });
@@ -105,6 +108,15 @@ export class MarketplaceFetcher {
       throw new Error(
         `Checksum mismatch for ${listing.id}: expected ${listing.sha256}, got ${actual}`
       );
+    }
+    // Publisher signature — pinned local keys, never registry-supplied ones.
+    // A bad or unverifiable signature deletes the artifact and aborts.
+    try {
+      const status = verifyPublisherSignature(buf, listing, await loadTrustedPublishers());
+      logger.info(`[marketplace] ${listing.id}@${listing.version} signature: ${status}`);
+    } catch (err) {
+      await fs.unlink(dest).catch(() => {});
+      throw err;
     }
     return dest;
   }

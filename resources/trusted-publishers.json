@@ -1,0 +1,4 @@
+{
+  "$schema-note": "Pinned plugin-publisher keys. publishers maps <publisher-id> to a base64 raw 32-byte ed25519 public key. A marketplace listing that claims a publisher not present here (or in <userData>/trusted-publishers.json) is refused.",
+  "publishers": {}
+}
