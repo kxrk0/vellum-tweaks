@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '@/i18n';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { ProviderId } from '@/lib/types';
@@ -82,16 +83,16 @@ export function ModelStep({ configuredProviders, onNext, onBack }: Props) {
   return (
     <div className="flex flex-col flex-1">
       <div className="animate-rise" style={{ animationDelay: '0ms' }}>
-        <h2 className="vlm-onboarding-step-title">Default model</h2>
+        <h2 className="vlm-onboarding-step-title">{t('onb.modelTitle')}</h2>
         <p className="vlm-onboarding-step-subtitle">
-          Choose which model Vellum uses when you start a new conversation.
+          {t('onb.modelSubtitle')}
         </p>
       </div>
 
       <div className="flex flex-col gap-2 mt-8 animate-rise" style={{ animationDelay: '60ms' }}>
         {available.length === 0 && (
           <p className="text-[13px] text-text-tertiary">
-            No models available — go back and add at least one API key.
+            {t('onb.modelNone')}
           </p>
         )}
         {available.map((m) => {
@@ -150,7 +151,7 @@ export function ModelStep({ configuredProviders, onNext, onBack }: Props) {
           onClick={onBack}
           className="text-[12px] text-text-tertiary hover:text-text-primary transition-colors px-2 py-1 rounded"
         >
-          Back
+          {t('onb.back')}
         </button>
         <button
           type="button"
@@ -158,7 +159,7 @@ export function ModelStep({ configuredProviders, onNext, onBack }: Props) {
           disabled={!selected}
           className="vlm-cta h-[36px] px-5 text-[13px]"
         >
-          Continue
+          {t('onb.continue')}
         </button>
       </div>
     </div>

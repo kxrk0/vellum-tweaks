@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { t, type TranslationKey } from '@/i18n';
 import { ArrowRight, X } from 'lucide-react';
 
 /**
@@ -18,10 +19,10 @@ const STORAGE_KEY = 'vellum.tour.completed';
 interface Step {
   /** CSS selector for the highlighted element. */
   target: string;
-  /** Tooltip title — short and direct. */
-  title: string;
-  /** Tooltip body — one or two sentences. */
-  body: string;
+  /** Tooltip title key — short and direct. */
+  title: TranslationKey;
+  /** Tooltip body key — one or two sentences. */
+  body: TranslationKey;
   /** Preferred placement around the target. */
   placement?: 'top' | 'bottom' | 'left' | 'right';
 }
@@ -31,32 +32,32 @@ const STEPS: Step[] = [
     // Stable composer hook — the old placeholder-prefix selector broke when
     // the copy changed; `data-composer-input` is redesign-proof.
     target: 'textarea[data-composer-input]',
-    title: 'Chat with the agent',
-    body: 'Type a prompt here. Use @ to mention files, / for slash commands.',
+    title: 'tour.chatTitle',
+    body: 'tour.chatBody',
     placement: 'top'
   },
   {
     target: '[aria-haspopup="listbox"][aria-expanded]',
-    title: 'Pick a model',
-    body: 'Switch the model per chat — Claude, GPT, Gemini, or local Ollama.',
+    title: 'tour.modelTitle',
+    body: 'tour.modelBody',
     placement: 'top'
   },
   {
     target: '.vlm-hub-project-pill',
-    title: 'Work in a project',
-    body: 'Bind a local folder so the agent reads and edits it directly — or chat with no project bound.',
+    title: 'tour.projectTitle',
+    body: 'tour.projectBody',
     placement: 'top'
   },
   {
     target: '.vlm-hub-sidebar',
-    title: 'Projects & chats',
-    body: 'Your projects and conversations live here. Switch anytime and pick up where you left off.',
+    title: 'tour.sidebarTitle',
+    body: 'tour.sidebarBody',
     placement: 'right'
   },
   {
     target: 'header',
-    title: 'Command palette',
-    body: 'Press Ctrl+Shift+P (Cmd+Shift+P on Mac) to fuzzy-find every action.',
+    title: 'tour.paletteTitle',
+    body: 'tour.paletteBody',
     placement: 'bottom'
   }
 ];
@@ -261,14 +262,14 @@ export function FeatureTour({ open, onClose }: Props) {
                 {stepIdx + 1} / {steps.length}
               </div>
               <h3 className="text-[14.5px] font-medium text-text-primary">
-                {step.title}
+                {t(step.title)}
               </h3>
               <p className="mt-1.5 text-[12.5px] leading-[1.55] text-text-secondary">
-                {step.body}
+                {t(step.body)}
               </p>
               {missing && (
                 <p className="mt-2 text-[11px] text-text-muted">
-                  This element isn't visible right now — open the relevant pane and continue.
+                  {t('tour.missing')}
                 </p>
               )}
             </div>
@@ -277,9 +278,9 @@ export function FeatureTour({ open, onClose }: Props) {
                 type="button"
                 onClick={skip}
                 className="rounded px-2 py-1 text-[11px] text-text-muted transition-colors hover:text-text-secondary"
-                title="Skip the tour"
+                title={t('tour.skipTitle')}
               >
-                Skip
+                {t('tour.skip')}
               </button>
               <span className="ml-auto flex items-center gap-1">
                 {steps.map((_, i) => (
@@ -300,7 +301,7 @@ export function FeatureTour({ open, onClose }: Props) {
                   onClick={nextStep}
                   className="ml-1.5 inline-flex items-center gap-1 rounded-md bg-text-primary/10 px-2.5 py-1 text-[11.5px] font-medium text-text-primary transition-colors hover:bg-text-primary/15"
                 >
-                  {stepIdx === steps.length - 1 ? 'Done' : 'Next'}
+                  {stepIdx === steps.length - 1 ? t('tour.done') : t('tour.next')}
                   {stepIdx < steps.length - 1 && <ArrowRight className="h-3 w-3" />}
                 </button>
               </span>
@@ -311,7 +312,7 @@ export function FeatureTour({ open, onClose }: Props) {
             type="button"
             onClick={skip}
             className="absolute right-2 top-2 rounded p-1 text-text-muted transition-colors hover:text-text-secondary"
-            aria-label="Close tour"
+            aria-label={t('tour.closeAria')}
           >
             <X className="h-3 w-3" />
           </button>

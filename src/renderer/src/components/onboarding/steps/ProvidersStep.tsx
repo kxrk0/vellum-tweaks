@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
+import { t } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { PROVIDERS } from '@/lib/providers';
 import type { ProviderId } from '@/lib/types';
@@ -32,10 +33,9 @@ export function ProvidersStep({ onNext, onBack }: Props) {
   return (
     <div className="flex flex-col flex-1">
       <div className="animate-rise" style={{ animationDelay: '0ms' }}>
-        <h2 className="vlm-onboarding-step-title">Choose your provider</h2>
+        <h2 className="vlm-onboarding-step-title">{t('onb.provTitle')}</h2>
         <p className="vlm-onboarding-step-subtitle">
-          Add API keys for the providers you want to use. You can skip this and add a
-          key later in Settings.
+          {t('onb.provSubtitle')}
         </p>
       </div>
 
@@ -81,7 +81,7 @@ export function ProvidersStep({ onNext, onBack }: Props) {
                         color: '#0a0a0a'
                       }}
                     >
-                      Free
+                      {t('picker.free')}
                     </span>
                   )}
                   {isFilled && (
@@ -108,7 +108,7 @@ export function ProvidersStep({ onNext, onBack }: Props) {
                     onChange={(e) =>
                       setKeys((prev) => ({ ...prev, [p.id]: e.target.value }))
                     }
-                    placeholder={`${p.label} API key`}
+                    placeholder={t('onb.provKeyPlaceholder', { provider: p.label })}
                     className="w-full h-8 rounded border border-border bg-bg-base px-2.5 text-[12px] text-text-primary outline-none focus:border-border-strong transition-colors placeholder:text-text-muted"
                   />
                 </div>
@@ -124,14 +124,14 @@ export function ProvidersStep({ onNext, onBack }: Props) {
           onClick={onBack}
           className="text-[12px] text-text-tertiary hover:text-text-primary transition-colors px-2 py-1 rounded"
         >
-          Back
+          {t('onb.back')}
         </button>
         <button
           type="button"
           onClick={handleNext}
           className="vlm-cta h-[36px] px-5 text-[13px]"
         >
-          {hasAny ? 'Continue' : 'Skip for now'}
+          {hasAny ? t('onb.continue') : t('onb.skip')}
         </button>
       </div>
     </div>

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { cn } from '@/lib/cn';
 import { setFontFamily as applyAndSaveFontFamily } from '@/lib/appearance';
+import { t, type TranslationKey } from '@/i18n';
 
 interface FaceTile {
   id: string;
   label: string;
-  hint: string;
+  hint: TranslationKey;
   stack: string;
 }
 
@@ -13,25 +14,25 @@ const FACES: FaceTile[] = [
   {
     id: 'geist',
     label: 'Geist',
-    hint: 'Default · clean grotesque',
+    hint: 'onb.faceHintGeist',
     stack: "'Geist Variable', ui-sans-serif, system-ui, sans-serif",
   },
   {
     id: 'newsreader',
     label: 'Newsreader',
-    hint: 'Editorial serif',
+    hint: 'onb.faceHintNewsreader',
     stack: "'Newsreader Variable', Georgia, 'Times New Roman', serif",
   },
   {
     id: 'geist-mono',
     label: 'Geist Mono',
-    hint: 'Monospace UI',
+    hint: 'onb.faceHintMono',
     stack: "'Geist Mono Variable', ui-monospace, monospace",
   },
   {
     id: 'system',
     label: 'System',
-    hint: 'Native OS font',
+    hint: 'onb.faceHintSystem',
     stack: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
   },
 ];
@@ -52,9 +53,9 @@ export function TypefaceStep({ onNext, onBack }: Props) {
   return (
     <div className="flex flex-col flex-1">
       <div className="animate-rise" style={{ animationDelay: '0ms' }}>
-        <h2 className="vlm-onboarding-step-title">Choose a typeface</h2>
+        <h2 className="vlm-onboarding-step-title">{t('onb.typeTitle')}</h2>
         <p className="vlm-onboarding-step-subtitle">
-          Sets the interface font everywhere. Code stays monospace for legibility.
+          {t('onb.typeSubtitle')}
         </p>
       </div>
 
@@ -78,7 +79,7 @@ export function TypefaceStep({ onNext, onBack }: Props) {
             <div className="flex items-center justify-between">
               <div className="flex flex-col">
                 <span className="text-[12.5px] font-medium text-text-primary">{f.label}</span>
-                <span className="text-[10px] text-text-muted">{f.hint}</span>
+                <span className="text-[10px] text-text-muted">{t(f.hint)}</span>
               </div>
               {selected === f.id && (
                 <span className="flex h-4 w-4 items-center justify-center rounded-full bg-text-primary shrink-0">
@@ -98,14 +99,14 @@ export function TypefaceStep({ onNext, onBack }: Props) {
           onClick={onBack}
           className="text-[12px] text-text-tertiary hover:text-text-primary transition-colors px-2 py-1 rounded"
         >
-          Back
+          {t('onb.back')}
         </button>
         <button
           type="button"
           onClick={() => onNext(selected)}
           className="vlm-cta h-[36px] px-5 text-[13px]"
         >
-          Continue
+          {t('onb.continue')}
         </button>
       </div>
     </div>

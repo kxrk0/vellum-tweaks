@@ -1,6 +1,7 @@
 import { FolderOpen, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat } from '@/stores/chat';
+import { t } from '@/i18n';
 
 interface Props {
   onFinish: () => void;
@@ -23,11 +24,9 @@ export function WorkspaceStep({ onFinish, onBack }: Props) {
   return (
     <div className="flex flex-col flex-1">
       <div className="animate-rise" style={{ animationDelay: '0ms' }}>
-        <h2 className="vlm-onboarding-step-title">Open a workspace</h2>
+        <h2 className="vlm-onboarding-step-title">{t('onb.wsTitle')}</h2>
         <p className="vlm-onboarding-step-subtitle">
-          Point Vellum at a local project folder — the agent reads and edits it
-          directly. You can also start empty and pick a folder anytime from the
-          pill under the composer.
+          {t('onb.wsSubtitle')}
         </p>
       </div>
 
@@ -42,8 +41,8 @@ export function WorkspaceStep({ onFinish, onBack }: Props) {
             <FolderOpen className="h-4 w-4 text-text-secondary" />
           </div>
           <div className="flex flex-col gap-0.5">
-            <span className="text-[13px] font-medium text-text-primary">Open Folder</span>
-            <span className="text-[11.5px] text-text-tertiary">Browse your filesystem for a project directory</span>
+            <span className="text-[13px] font-medium text-text-primary">{t('onb.openFolder')}</span>
+            <span className="text-[11.5px] text-text-tertiary">{t('onb.openFolderDesc')}</span>
           </div>
           <ArrowRight className="ml-auto h-4 w-4 text-text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
         </button>
@@ -54,7 +53,7 @@ export function WorkspaceStep({ onFinish, onBack }: Props) {
           onClick={onFinish}
           className="text-center text-[12px] text-text-muted hover:text-text-tertiary transition-colors py-2"
         >
-          Skip for now
+          {t('onb.skip')}
         </button>
       </div>
 
@@ -64,7 +63,7 @@ export function WorkspaceStep({ onFinish, onBack }: Props) {
           onClick={onBack}
           className="text-[12px] text-text-tertiary hover:text-text-primary transition-colors px-2 py-1 rounded"
         >
-          Back
+          {t('onb.back')}
         </button>
         <div />
       </div>

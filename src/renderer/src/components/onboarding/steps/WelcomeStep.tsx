@@ -1,26 +1,15 @@
 import { ArrowRight, Bot, GitBranch, TerminalSquare } from 'lucide-react';
 import { BrandMark } from '../../BrandMark';
+import { t, type TranslationKey } from '@/i18n';
 
 interface Props {
   onNext: () => void;
 }
 
-const HIGHLIGHTS = [
-  {
-    icon: Bot,
-    title: 'Agentic editing',
-    body: 'Describe a change; the agent reads, plans, and edits across files.',
-  },
-  {
-    icon: TerminalSquare,
-    title: 'Real tools',
-    body: 'Runs your terminal, tests, and git — not just suggestions.',
-  },
-  {
-    icon: GitBranch,
-    title: 'Your stack',
-    body: 'Bring any model. Keys stay on your machine.',
-  },
+const HIGHLIGHTS: Array<{ icon: typeof Bot; title: TranslationKey; body: TranslationKey }> = [
+  { icon: Bot, title: 'onb.h1Title', body: 'onb.h1Body' },
+  { icon: TerminalSquare, title: 'onb.h2Title', body: 'onb.h2Body' },
+  { icon: GitBranch, title: 'onb.h3Title', body: 'onb.h3Body' },
 ];
 
 export function WelcomeStep({ onNext }: Props) {
@@ -33,10 +22,9 @@ export function WelcomeStep({ onNext }: Props) {
       </div>
 
       <div className="animate-rise" style={{ animationDelay: '60ms' }}>
-        <h1 className="vlm-onboarding-step-title">Welcome to Vellum Code</h1>
+        <h1 className="vlm-onboarding-step-title">{t('onb.welcomeTitle')}</h1>
         <p className="vlm-onboarding-step-subtitle mt-3 text-[15px] max-w-md mx-auto leading-relaxed">
-          An AI engineering IDE. Let's set it up — themes, fonts, terminal, and
-          your model. Takes about a minute.
+          {t('onb.welcomeSubtitle')}
         </p>
       </div>
 
@@ -49,8 +37,8 @@ export function WelcomeStep({ onNext }: Props) {
             <span className="vlm-onboarding-tool-glyph">
               <h.icon className="h-4 w-4" strokeWidth={1.7} />
             </span>
-            <span className="text-[12.5px] font-medium text-text-primary">{h.title}</span>
-            <span className="text-[11px] text-text-tertiary leading-relaxed">{h.body}</span>
+            <span className="text-[12.5px] font-medium text-text-primary">{t(h.title)}</span>
+            <span className="text-[11px] text-text-tertiary leading-relaxed">{t(h.body)}</span>
           </div>
         ))}
       </div>
@@ -61,7 +49,7 @@ export function WelcomeStep({ onNext }: Props) {
           onClick={onNext}
           className="vlm-cta h-[44px] px-7 text-[14px] font-medium gap-2.5"
         >
-          Get Started
+          {t('onb.getStarted')}
           <ArrowRight className="h-4 w-4" />
         </button>
       </div>

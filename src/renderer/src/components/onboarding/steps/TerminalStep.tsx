@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { TerminalSquare, Check, Download, Loader2 } from 'lucide-react';
+import { t } from '@/i18n';
 import type { PortableGitStatus } from '@shared/types';
 
 interface Props {
@@ -50,10 +51,9 @@ export function TerminalStep({ onNext, onBack }: Props) {
   return (
     <div className="flex flex-col flex-1">
       <div className="animate-rise" style={{ animationDelay: '0ms' }}>
-        <h2 className="vlm-onboarding-step-title">Set up the terminal</h2>
+        <h2 className="vlm-onboarding-step-title">{t('onb.termTitle')}</h2>
         <p className="vlm-onboarding-step-subtitle">
-          Vellum runs commands in a real shell. On Windows we can install a
-          bundled bash so command chains just work.
+          {t('onb.termSubtitle')}
         </p>
       </div>
 
@@ -65,19 +65,19 @@ export function TerminalStep({ onNext, onBack }: Props) {
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
-              <span className="text-[13px] font-medium text-text-primary">Integrated bash shell</span>
+              <span className="text-[13px] font-medium text-text-primary">{t('onb.termShell')}</span>
               {installed && (
                 <span className="vlm-onboarding-badge-ok">
-                  <Check className="h-3 w-3" /> Ready
+                  <Check className="h-3 w-3" /> {t('onb.termReady')}
                 </span>
               )}
             </div>
             <p className="text-[11.5px] text-text-tertiary mt-1 leading-relaxed">
               {unsupported
-                ? 'Your system shell already handles this — nothing to install.'
+                ? t('onb.termUnsupported')
                 : installed
-                  ? 'A bash shell is available. The agent will use it for terminal commands.'
-                  : 'Downloads ~50 MB of portable Git (MinGit). No system changes outside the app.'}
+                  ? t('onb.termInstalled')
+                  : t('onb.termInstallDesc')}
             </p>
 
             {downloading && status && (
@@ -89,14 +89,14 @@ export function TerminalStep({ onNext, onBack }: Props) {
                   />
                 </div>
                 <span className="text-[10px] text-text-muted mt-1.5 inline-block">
-                  {state === 'extracting' ? 'Extracting…' : `Downloading… ${pct(status)}%`}
+                  {state === 'extracting' ? t('onb.termExtracting') : t('onb.termDownloading', { pct: pct(status) })}
                 </span>
               </div>
             )}
 
             {state === 'failed' && (
               <p className="text-[11px] text-red-400 mt-2">
-                {status?.error ?? 'Install failed.'} You can retry, or skip and use your system shell.
+                {status?.error ?? t('onb.termFailed')} {t('onb.termRetryHint')}
               </p>
             )}
 
@@ -108,11 +108,11 @@ export function TerminalStep({ onNext, onBack }: Props) {
                 className="vlm-onboarding-tool-btn mt-3"
               >
                 {downloading ? (
-                  <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Installing…</>
+                  <><Loader2 className="h-3.5 w-3.5 animate-spin" /> {t('onb.termInstalling')}</>
                 ) : state === 'failed' ? (
-                  <><Download className="h-3.5 w-3.5" /> Retry install</>
+                  <><Download className="h-3.5 w-3.5" /> {t('onb.termRetry')}</>
                 ) : (
-                  <><Download className="h-3.5 w-3.5" /> Install bash shell</>
+                  <><Download className="h-3.5 w-3.5" /> {t('onb.termInstall')}</>
                 )}
               </button>
             )}
@@ -126,14 +126,14 @@ export function TerminalStep({ onNext, onBack }: Props) {
           onClick={onBack}
           className="text-[12px] text-text-tertiary hover:text-text-primary transition-colors px-2 py-1 rounded"
         >
-          Back
+          {t('onb.back')}
         </button>
         <button
           type="button"
           onClick={onNext}
           className="vlm-cta h-[36px] px-5 text-[13px]"
         >
-          {installed || unsupported ? 'Continue' : 'Skip for now'}
+          {installed || unsupported ? t('onb.continue') : t('onb.skip')}
         </button>
       </div>
     </div>
