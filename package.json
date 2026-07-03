@@ -30,7 +30,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.40.0",
+    "@anthropic-ai/sdk": "^0.110.0",
     "@electron-toolkit/preload": "^3.0.1",
     "@electron-toolkit/utils": "^3.0.0",
     "@fontsource-variable/geist": "^5.2.8",
@@ -62,7 +62,7 @@
     "minimatch": "^9.0.9",
     "motion": "^11.16.0",
     "node-pty": "^1.1.0",
-    "openai": "^4.77.0",
+    "openai": "^6.45.0",
     "prettier": "^3.8.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
