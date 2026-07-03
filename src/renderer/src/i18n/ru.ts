@@ -126,6 +126,7 @@ export const ru: Record<TranslationKey, string> = {
   'msg.tryCheaper': 'Попробовать более дешёвую модель',
   'msg.retryWith': 'Повторить с {model}',
   'msg.stopped': 'Остановлено пользователем',
+  'msg.failover': 'После повторных ошибок провайдера переключено на {provider} · {model}',
   'msg.thought': 'Подумал',
   'msg.thoughtFor': 'Думал {duration}',
   'msg.thinking': 'Думает…',
@@ -227,6 +228,13 @@ export const ru: Record<TranslationKey, string> = {
   'settings.autoExpandDiffs': 'Автоматически раскрывать диффы файлов',
   'settings.autoExpandDiffsDesc':
     'Открывать дифф до/после при правках файлов сразу при появлении карточки. Действует для новых карточек.',
+  'settings.failover': 'Резервная модель',
+  'settings.failoverDesc':
+    'Если ход умирает из-за временной ошибки провайдера (лимит, сбой, сеть) после всех повторов, агент один раз переключается на этого провайдера и повторяет ход. «Выкл.» отключает.',
+  'settings.failoverOff': 'Выкл.',
+  'settings.failoverModel': 'ID резервной модели',
+  'settings.failoverModelDesc': 'Точный ID модели у резервного провайдера.',
+  'settings.failoverModelPlaceholder': 'напр. claude-haiku-4-5-20251001',
   'settings.softwareUpdate': 'Обновление приложения',
   'settings.softwareUpdateDesc': 'Проверить и установить последнюю версию Vellum.',
   'settings.updateChecking': 'Проверка…',

@@ -125,6 +125,7 @@ export const zh: Record<TranslationKey, string> = {
   'msg.tryCheaper': '尝试更便宜的模型',
   'msg.retryWith': '用 {model} 重试',
   'msg.stopped': '已被用户停止',
+  'msg.failover': '在提供商反复出错后已切换到 {provider} · {model}',
   'msg.thought': '已思考',
   'msg.thoughtFor': '思考了 {duration}',
   'msg.thinking': '思考中…',
@@ -224,6 +225,13 @@ export const zh: Record<TranslationKey, string> = {
   'settings.autoExpandDiffs': '自动展开文件差异',
   'settings.autoExpandDiffsDesc':
     '文件编辑的前后差异在卡片出现时立即展开。仅对新工具卡片生效。',
+  'settings.failover': '故障转移模型',
+  'settings.failoverDesc':
+    '当某轮在所有重试后仍因提供商的临时错误（限流、故障、网络）而失败时，智能体会切换到此提供商一次并重新传输该轮。"关"则禁用。',
+  'settings.failoverOff': '关',
+  'settings.failoverModel': '故障转移模型 ID',
+  'settings.failoverModelDesc': '在故障转移提供商上运行的确切模型 ID。',
+  'settings.failoverModelPlaceholder': '例如 claude-haiku-4-5-20251001',
   'settings.softwareUpdate': '软件更新',
   'settings.softwareUpdateDesc': '检查并安装最新的 Vellum 版本。',
   'settings.updateChecking': '检查中…',

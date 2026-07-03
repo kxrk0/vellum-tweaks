@@ -50,7 +50,7 @@ import { isToolParallelSafe, isToolIdempotent } from '../tools/tool-traits';
 import { truncateToolOutput } from '../tools/trim-output';
 import { validateToolInput } from '../tools/validate-input';
 import { isTransientToolError } from '../tools/transient-error';
-import { streamWithRetry, MidStreamError } from '../providers/retry';
+import { streamWithRetry, MidStreamError, isRetryableProviderError } from '../providers/retry';
 import { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { SpendManager } from '../spend/spend-manager';
@@ -100,7 +100,8 @@ export type AgentEvent =
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
   | { type: 'aborted' }
-  | { type: 'user-injected'; text: string };
+  | { type: 'user-injected'; text: string }
+  | { type: 'failover'; provider: string; providerName: string; model: string };
 
 export interface AgentDeps {
   provider: Provider;
@@ -185,6 +186,11 @@ export interface AgentDeps {
   verify?: {
     run(files?: string[], opts?: { stages?: VerifyStage[] }): Promise<VerifyResult[]>;
   };
+  /** Provider failover — resolves the configured fallback provider+model+key
+   *  at failure time (returns null when unconfigured, unresolvable, or the
+   *  same as the current handle). Consulted once per run when a turn dies on
+   *  a transient pre-stream error after every retry. */
+  failover?: () => Promise<{ provider: Provider; apiKey: string; model: string } | null>;
 }
 
 /** Auto-verify fix-it rounds per user message — enough to fix honest slips,
@@ -262,6 +268,9 @@ export class Agent {
   private lastTurnVisibleOutput = false;
   private lastTurnHadThinking = false;
   private emptyTurnRetries = 0;
+
+  /** One failover per run — a fallback that also fails surfaces its error. */
+  private failoverDone = false;
 
   constructor(private deps: AgentDeps) {}
 
@@ -451,6 +460,7 @@ export class Agent {
     this.emptyTurnRetries = 0;
     this.wroteFilesThisRun = false;
     this.autoVerifyAttempts = 0;
+    this.failoverDone = false;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
     // can't spin the loop forever.
     const MAX_EMPTY_RETRIES = 2;
@@ -507,6 +517,11 @@ export class Agent {
       // Loop straight to the top: drainPendingInputs injects it and the next
       // iteration re-streams with the new instruction in context.
       if (stopReason === 'steer-interrupt') continue;
+
+      // Provider failover — the failed turn never got a first chunk, so the
+      // history is untouched; re-streaming against the swapped provider is a
+      // clean retry of the same turn.
+      if (stopReason === 'failover-retry') continue;
 
       // Auto-compact fires before the next iteration when context is full.
       // We only compact between turns (never mid-stream) and skip if the
@@ -1051,6 +1066,31 @@ export class Agent {
       }
       if (this.currentAbort?.signal.aborted) {
         return 'aborted';
+      }
+      // Provider failover — a transient error (429/5xx/network) survived every
+      // retry and the stream never started (MidStreamError means output already
+      // began; failing over there would duplicate it). Swap to the configured
+      // fallback handle once per run and re-stream this same turn.
+      if (
+        !this.failoverDone &&
+        this.deps.failover &&
+        !(err instanceof MidStreamError) &&
+        isRetryableProviderError(err)
+      ) {
+        const fb = await this.deps.failover().catch(() => null);
+        if (fb) {
+          this.failoverDone = true;
+          this.deps.provider = fb.provider;
+          this.deps.apiKey = fb.apiKey;
+          this.deps.model = fb.model;
+          this.emit({
+            type: 'failover',
+            provider: fb.provider.id,
+            providerName: fb.provider.displayName,
+            model: fb.model,
+          });
+          return 'failover-retry';
+        }
       }
       // Fire-and-forget audit record for failed turns.
       if (this.deps.auditLog) {

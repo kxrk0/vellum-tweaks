@@ -59,6 +59,8 @@ export function GeneralSection() {
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [hwAccel, setHwAccel] = useState(true);
   const [hwAccelDirty, setHwAccelDirty] = useState(false);
+  const [failoverProvider, setFailoverProvider] = useState('');
+  const [failoverModel, setFailoverModel] = useState('');
 
   // Feature-tour replay — exposed in Settings so users can re-run the
   // walk-through after the first-launch flow has dismissed itself.
@@ -82,9 +84,33 @@ export function GeneralSection() {
       .then((s) => {
         setHwAccel(s.hardwareAcceleration);
         setAutoUpdate(s.autoUpdate);
+        setFailoverProvider(s.failoverProvider ?? '');
+        setFailoverModel(s.failoverModel ?? '');
       })
       .catch(() => {});
   }, []);
+
+  const FAILOVER_PROVIDERS = [
+    'anthropic',
+    'openai',
+    'google',
+    'openrouter',
+    'groq',
+    'deepseek',
+    'ollama',
+  ] as const;
+  const handleFailoverProvider = (v: string) => {
+    setFailoverProvider(v);
+    void window.api.appSettings.set({
+      failoverProvider: (v || null) as never,
+      failoverModel: v ? failoverModel || null : null,
+    });
+    if (!v) setFailoverModel('');
+  };
+  const handleFailoverModel = (v: string) => {
+    setFailoverModel(v);
+    void window.api.appSettings.set({ failoverModel: v.trim() || null });
+  };
 
   const updaterState = useUpdater((s) => s.state);
   const setUpdaterState = useUpdater((s) => s.setState);
@@ -210,6 +236,34 @@ export function GeneralSection() {
           checked={expandDiffs}
           onChange={handleExpandDiffs}
         />
+        <SettingsRow
+          variant="select"
+          label={tt('settings.failover')}
+          description={tt('settings.failoverDesc')}
+          value={failoverProvider}
+          onChange={handleFailoverProvider}
+          options={[
+            { value: '', label: tt('settings.failoverOff') },
+            ...FAILOVER_PROVIDERS.map((p) => ({ value: p, label: p })),
+          ]}
+        />
+        {failoverProvider && (
+          <SettingsRow
+            variant="custom"
+            label={tt('settings.failoverModel')}
+            description={tt('settings.failoverModelDesc')}
+            control={
+              <input
+                type="text"
+                value={failoverModel}
+                onChange={(e) => handleFailoverModel(e.target.value)}
+                placeholder={tt('settings.failoverModelPlaceholder')}
+                spellCheck={false}
+                className="h-7 w-56 rounded-md border border-border-faint bg-transparent px-2 font-mono text-[11.5px] text-text-secondary outline-none transition-colors focus:border-border-strong"
+              />
+            }
+          />
+        )}
         <SettingsRow
           variant="custom"
           label={tt('settings.softwareUpdate')}

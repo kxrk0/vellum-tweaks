@@ -133,6 +133,7 @@ export const en = {
   'msg.tryCheaper': 'Try cheaper model',
   'msg.retryWith': 'Retry with {model}',
   'msg.stopped': 'Stopped by user',
+  'msg.failover': 'Switched to {provider} · {model} after repeated provider errors',
   'msg.thought': 'Thought',
   'msg.thoughtFor': 'Thought for {duration}',
   'msg.thinking': 'Thinking…',
@@ -234,6 +235,13 @@ export const en = {
   'settings.autoExpandDiffs': 'Auto-expand file diffs',
   'settings.autoExpandDiffsDesc':
     'Open the inline before/after diff on file edits as soon as the card appears. Applies to new tool cards.',
+  'settings.failover': 'Failover model',
+  'settings.failoverDesc':
+    'When a turn dies on a transient provider error (rate limit, outage, network) after every retry, the agent switches to this provider once and re-streams the turn. Off disables failover.',
+  'settings.failoverOff': 'Off',
+  'settings.failoverModel': 'Failover model id',
+  'settings.failoverModelDesc': 'Exact model id to run on the failover provider.',
+  'settings.failoverModelPlaceholder': 'e.g. claude-haiku-4-5-20251001',
   'settings.softwareUpdate': 'Software Update',
   'settings.softwareUpdateDesc': 'Check for and install the latest Vellum release.',
   'settings.updateChecking': 'Checking…',

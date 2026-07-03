@@ -126,6 +126,7 @@ export const es: Record<TranslationKey, string> = {
   'msg.tryCheaper': 'Probar un modelo más barato',
   'msg.retryWith': 'Reintentar con {model}',
   'msg.stopped': 'Detenido por el usuario',
+  'msg.failover': 'Se cambió a {provider} · {model} tras errores repetidos del proveedor',
   'msg.thought': 'Pensó',
   'msg.thoughtFor': 'Pensó durante {duration}',
   'msg.thinking': 'Pensando…',
@@ -227,6 +228,13 @@ export const es: Record<TranslationKey, string> = {
   'settings.autoExpandDiffs': 'Expandir automáticamente los diffs de archivos',
   'settings.autoExpandDiffsDesc':
     'Abrir el diff antes/después de las ediciones de archivos en cuanto aparece la tarjeta. Se aplica a las nuevas tarjetas.',
+  'settings.failover': 'Modelo de respaldo',
+  'settings.failoverDesc':
+    'Si un turno muere por un error transitorio del proveedor (límite de tasa, caída, red) tras todos los reintentos, el agente cambia una vez a este proveedor y vuelve a transmitir el turno. Desactivado lo inhabilita.',
+  'settings.failoverOff': 'Desactivado',
+  'settings.failoverModel': 'ID del modelo de respaldo',
+  'settings.failoverModelDesc': 'ID exacto del modelo a ejecutar en el proveedor de respaldo.',
+  'settings.failoverModelPlaceholder': 'p. ej. claude-haiku-4-5-20251001',
   'settings.softwareUpdate': 'Actualización de software',
   'settings.softwareUpdateDesc': 'Comprobar e instalar la última versión de Vellum.',
   'settings.updateChecking': 'Comprobando…',

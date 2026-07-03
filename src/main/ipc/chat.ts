@@ -627,6 +627,26 @@ export function registerChatHandlers(
       privacy,
       fileStateTracker,
       verify,
+      failover: async () => {
+        const s = loadAppSettingsSync();
+        const fbProvider = s.failoverProvider ?? null;
+        const fbModel = s.failoverModel ?? null;
+        if (!fbProvider || !fbModel) return null;
+        if (fbProvider === currentProvider && fbModel === currentModel) return null;
+        // localOnly: never fail over to a cloud vendor the user opted out of.
+        if (privacy?.get().localOnly && fbProvider !== 'ollama') return null;
+        const p = getProvider(fbProvider);
+        if (!p) return null;
+        const key = await store.getApiKey(fbProvider, workspace.getRoot() ?? undefined);
+        if (!key && fbProvider !== 'ollama') return null;
+        // Keep the session's provider/model/key state truthful so the status
+        // bar, subagent deps factory, and stale-key invalidation all follow.
+        currentProvider = fbProvider;
+        currentModel = fbModel;
+        currentApiKey = key ?? '';
+        fireSessionChanged();
+        return { provider: p, apiKey: key ?? '', model: fbModel };
+      },
     });
 
     // Wire up the compactor. The summariser is a lazy closure resolved fresh

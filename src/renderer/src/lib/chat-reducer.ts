@@ -244,6 +244,15 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
       return openAssistantTurn({ ...state, turns });
     }
 
+    // The run switched to the fallback provider and is re-streaming the same
+    // turn — pin the notice on the open assistant turn so the switch is
+    // visible exactly where it happened.
+    case 'failover':
+      return mutateLastAssistant(state, (a) => ({
+        ...a,
+        failover: { providerName: event.providerName, model: event.model },
+      }));
+
     default:
       return {};
   }

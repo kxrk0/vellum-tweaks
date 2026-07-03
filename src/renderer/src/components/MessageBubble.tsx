@@ -722,6 +722,14 @@ function AssistantMessageInner({
           endedAt={turn.thinkingEndedAt}
         />
       )}
+      {turn.failover && (
+        <div className="flex items-center gap-2 rounded-md border border-border-faint bg-bg-surface/40 px-3 py-1.5">
+          <RefreshCw className="h-3 w-3 text-text-tertiary" />
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-tertiary">
+            {tt('msg.failover', { provider: turn.failover.providerName, model: turn.failover.model })}
+          </span>
+        </div>
+      )}
       {/* Ordered body — text runs and tool activity in the exact order the
           model produced them, so activity sits IN the flow (after a plan
           preamble, before the answer). Consecutive explore-class calls

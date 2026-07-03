@@ -372,7 +372,8 @@ export type AgentEvent =
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
   | { type: 'aborted' }
-  | { type: 'user-injected'; text: string };
+  | { type: 'user-injected'; text: string }
+  | { type: 'failover'; provider: string; providerName: string; model: string };
 
 export interface ModelMetadataMsg {
   id: string;
@@ -2217,6 +2218,12 @@ export interface AppSettings {
    *  account has 1M access, or requests overflow the real 200k cap. Default
    *  false. */
   anthropic1MContext?: boolean;
+  /** Failover target: when a turn dies on a transient provider error
+   *  (429/5xx/network) after every retry, the agent switches to this
+   *  provider+model once per run and re-streams. Null/absent disables. */
+  failoverProvider?: ProviderId | null;
+  /** Model id paired with failoverProvider. */
+  failoverModel?: string | null;
 }
 
 /** Status snapshot for the local HTTP API server. */

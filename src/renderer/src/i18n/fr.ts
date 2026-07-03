@@ -126,6 +126,7 @@ export const fr: Record<TranslationKey, string> = {
   'msg.tryCheaper': 'Essayer un modèle moins cher',
   'msg.retryWith': 'Réessayer avec {model}',
   'msg.stopped': 'Arrêté par l\'utilisateur',
+  'msg.failover': 'Passé à {provider} · {model} après des erreurs répétées du fournisseur',
   'msg.thought': 'A réfléchi',
   'msg.thoughtFor': 'A réfléchi pendant {duration}',
   'msg.thinking': 'Réflexion…',
@@ -227,6 +228,13 @@ export const fr: Record<TranslationKey, string> = {
   'settings.autoExpandDiffs': 'Déplier automatiquement les diffs de fichiers',
   'settings.autoExpandDiffsDesc':
     'Ouvrir le diff avant/après des modifications de fichiers dès l\'apparition de la carte. S\'applique aux nouvelles cartes.',
+  'settings.failover': 'Modèle de secours',
+  'settings.failoverDesc':
+    'Si un tour meurt sur une erreur transitoire du fournisseur (limite de débit, panne, réseau) après toutes les tentatives, l\'agent bascule une fois vers ce fournisseur et rediffuse le tour. Désactivé le désactive.',
+  'settings.failoverOff': 'Désactivé',
+  'settings.failoverModel': 'ID du modèle de secours',
+  'settings.failoverModelDesc': 'ID exact du modèle à exécuter chez le fournisseur de secours.',
+  'settings.failoverModelPlaceholder': 'p. ex. claude-haiku-4-5-20251001',
   'settings.softwareUpdate': 'Mise à jour logicielle',
   'settings.softwareUpdateDesc': 'Vérifier et installer la dernière version de Vellum.',
   'settings.updateChecking': 'Vérification…',

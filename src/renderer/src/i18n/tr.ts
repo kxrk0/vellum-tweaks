@@ -126,6 +126,7 @@ export const tr: Record<TranslationKey, string> = {
   'msg.tryCheaper': 'Daha ucuz modelle dene',
   'msg.retryWith': '{model} ile tekrar dene',
   'msg.stopped': 'Kullanıcı durdurdu',
+  'msg.failover': 'Tekrarlanan sağlayıcı hataları sonrası {provider} · {model} geçildi',
   'msg.thought': 'Düşündü',
   'msg.thoughtFor': '{duration} düşündü',
   'msg.thinking': 'Düşünüyor…',
@@ -227,6 +228,13 @@ export const tr: Record<TranslationKey, string> = {
   'settings.autoExpandDiffs': 'Dosya difflerini otomatik genişlet',
   'settings.autoExpandDiffsDesc':
     'Dosya düzenlemelerindeki önce/sonra diffini kart görünür görünmez aç. Yeni araç kartlarına uygulanır.',
+  'settings.failover': 'Yedek model',
+  'settings.failoverDesc':
+    'Bir tur, tüm denemelere rağmen geçici sağlayıcı hatasıyla (rate limit, kesinti, ağ) ölürse ajan bir kez bu sağlayıcıya geçip turu yeniden akıtır. Kapalı, devre dışı bırakır.',
+  'settings.failoverOff': 'Kapalı',
+  'settings.failoverModel': 'Yedek model kimliği',
+  'settings.failoverModelDesc': 'Yedek sağlayıcıda çalışacak tam model kimliği.',
+  'settings.failoverModelPlaceholder': 'örn. claude-haiku-4-5-20251001',
   'settings.softwareUpdate': 'Yazılım Güncellemesi',
   'settings.softwareUpdateDesc': 'En son Vellum sürümünü denetle ve kur.',
   'settings.updateChecking': 'Denetleniyor…',

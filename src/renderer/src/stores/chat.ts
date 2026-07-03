@@ -138,6 +138,9 @@ export interface AssistantTurn {
    *  N tools" footer. Absent on history-replayed turns (no footer). */
   startedAt?: number;
   endedAt?: number;
+  /** Set when the run failed over to the fallback provider mid-turn —
+   *  renders an inline notice row so the switch is visible in the timeline. */
+  failover?: { providerName: string; model: string };
 }
 
 export interface UserTurn {
@@ -362,6 +365,9 @@ export const useChat = create<ChatState>((set) => ({
       busyUpdate = false;
     } else if (event.type === 'turn-end' && event.final !== false) {
       busyUpdate = false;
+    } else if (event.type === 'failover') {
+      // Keep the status bar truthful — the session now runs on the fallback.
+      set({ provider: event.provider as ProviderId, model: event.model });
     }
     set((state) => {
       const next = reduceChatEvent(state, event);

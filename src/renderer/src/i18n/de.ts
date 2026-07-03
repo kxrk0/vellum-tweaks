@@ -126,6 +126,7 @@ export const de: Record<TranslationKey, string> = {
   'msg.tryCheaper': 'Günstigeres Modell versuchen',
   'msg.retryWith': 'Mit {model} erneut versuchen',
   'msg.stopped': 'Vom Benutzer gestoppt',
+  'msg.failover': 'Nach wiederholten Anbieterfehlern zu {provider} · {model} gewechselt',
   'msg.thought': 'Nachgedacht',
   'msg.thoughtFor': '{duration} nachgedacht',
   'msg.thinking': 'Denkt nach…',
@@ -227,6 +228,13 @@ export const de: Record<TranslationKey, string> = {
   'settings.autoExpandDiffs': 'Datei-Diffs automatisch ausklappen',
   'settings.autoExpandDiffsDesc':
     'Den Vorher/Nachher-Diff bei Dateiänderungen sofort beim Erscheinen der Karte öffnen. Gilt für neue Werkzeugkarten.',
+  'settings.failover': 'Ausweichmodell',
+  'settings.failoverDesc':
+    'Stirbt ein Zug trotz aller Wiederholungen an einem vorübergehenden Anbieterfehler (Rate-Limit, Ausfall, Netzwerk), wechselt der Agent einmal zu diesem Anbieter und streamt den Zug erneut. Aus deaktiviert das Ausweichen.',
+  'settings.failoverOff': 'Aus',
+  'settings.failoverModel': 'Ausweichmodell-ID',
+  'settings.failoverModelDesc': 'Exakte Modell-ID für den Ausweichanbieter.',
+  'settings.failoverModelPlaceholder': 'z. B. claude-haiku-4-5-20251001',
   'settings.softwareUpdate': 'Software-Update',
   'settings.softwareUpdateDesc': 'Neueste Vellum-Version prüfen und installieren.',
   'settings.updateChecking': 'Wird geprüft…',
