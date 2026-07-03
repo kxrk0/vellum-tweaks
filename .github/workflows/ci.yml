@@ -60,6 +60,8 @@ jobs:
       - run: npm run build
       - name: Bundle-size guard
         run: npm run check:bundle
+      - name: i18n coverage ratchet
+        run: npm run check:i18n
       - run: xvfb-run --auto-servernum -- npx playwright test
       - name: Upload failure artifacts
         if: failure()

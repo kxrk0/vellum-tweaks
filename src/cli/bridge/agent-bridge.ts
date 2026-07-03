@@ -505,6 +505,31 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     dnaScanner: dnaScanner ?? undefined,
     spendManager: spendManager ?? undefined,
     mcp: mcpManager ?? undefined,
+    // Provider failover — same semantics as the desktop app: resolved at
+    // failure time from CLI prefs (`vellum config set failoverProvider/
+    // failoverModel`), consulted once per run on a transient pre-stream
+    // error. Mutable providerId/apiKey/model refs update so the subagent
+    // factory, compactor, and /provider switching stay truthful.
+    failover: async () => {
+      const { readPrefs } = await import('./prefs-store');
+      const prefs = readPrefs();
+      const fbProvider = prefs.failoverProvider as ProviderId | undefined;
+      const fbModel = prefs.failoverModel;
+      if (!fbProvider || !fbModel) return null;
+      if (fbProvider === providerId && fbModel === model) return null;
+      const p = providerRegistry.getProvider(fbProvider);
+      if (!p) return null;
+      let key: string;
+      try {
+        key = resolveApiKey(fbProvider);
+      } catch {
+        return null;
+      }
+      providerId = fbProvider;
+      apiKey = key;
+      model = fbModel;
+      return { provider: p, apiKey: key, model: fbModel };
+    },
   };
 
   type AgentLike = {

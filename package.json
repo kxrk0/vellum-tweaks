@@ -21,6 +21,7 @@
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "check:bundle": "node scripts/check-bundle-size.mjs",
+    "check:i18n": "node scripts/check-i18n-coverage.mjs",
     "changelog": "node scripts/generate-changelog.mjs",
     "postinstall": "node scripts/rebuild-native.mjs",
     "test": "vitest run",

@@ -35,6 +35,7 @@ import { PluginManagerSection } from './settings/PluginManagerSection';
 import { SpendLimitsSection } from './settings/SpendLimitsSection';
 import { AgentsTab } from './settings/AgentsTab';
 import { ApiServerSection } from './settings/ApiServerSection';
+import { useT, type TranslationKey } from '@/i18n';
 import { confirm as confirmDialog } from './ConfirmDialog';
 
 // The complete set of navigable section ids
@@ -60,40 +61,52 @@ export type SettingsTab =
   | 'spend-limits'
   | 'api-server';
 
-const GROUPS: SettingsGroup[] = [
-  {
-    heading: 'GENERAL',
-    sections: [
-      { id: 'account',      label: 'Account' },
-      { id: 'general',      label: 'General' },
-      { id: 'appearance',   label: 'Appearance' },
-      { id: 'privacy',      label: 'Privacy' },
-      { id: 'permission-rules', label: 'Permissions' },
-      { id: 'spend-limits', label: 'Spend Limits' },
-    ]
-  },
-  {
-    heading: 'AI',
-    sections: [
-      { id: 'providers', label: 'Providers' },
-      { id: 'workspace', label: 'Workspace' },
-      { id: 'memory',    label: 'Memory' },
-      { id: 'rules',     label: 'Rules' },
-      { id: 'agents',    label: 'Agents' },
-      { id: 'skills',    label: 'Skills' },
-      { id: 'recipes',   label: 'Recipes' },
-    ]
-  },
-  {
-    heading: 'INTEGRATIONS',
-    sections: [
-      { id: 'plugins',     label: 'Plugins' },
-      { id: 'mcp',         label: 'MCP' },
-      { id: 'web',         label: 'Web' },
-      { id: 'hooks',       label: 'Hooks' },
-      { id: 'api-server',  label: 'API Server' },
-    ]
-  }
+// Group/section labels resolve through the dictionary at render time so the
+// nav follows the active language; ids stay stable (deep links, aliases).
+function buildGroups(tt: (key: TranslationKey) => string): SettingsGroup[] {
+  return [
+    {
+      heading: tt('settings.group.general'),
+      sections: [
+        { id: 'account',      label: tt('settings.section.account') },
+        { id: 'general',      label: tt('settings.general') },
+        { id: 'appearance',   label: tt('settings.section.appearance') },
+        { id: 'privacy',      label: tt('settings.section.privacy') },
+        { id: 'permission-rules', label: tt('settings.section.permissions') },
+        { id: 'spend-limits', label: tt('settings.section.spendLimits') },
+      ]
+    },
+    {
+      heading: tt('settings.group.ai'),
+      sections: [
+        { id: 'providers', label: tt('settings.section.providers') },
+        { id: 'workspace', label: tt('settings.section.workspace') },
+        { id: 'memory',    label: tt('settings.section.memory') },
+        { id: 'rules',     label: tt('settings.section.rules') },
+        { id: 'agents',    label: tt('settings.section.agents') },
+        { id: 'skills',    label: tt('settings.section.skills') },
+        { id: 'recipes',   label: tt('settings.section.recipes') },
+      ]
+    },
+    {
+      heading: tt('settings.group.integrations'),
+      sections: [
+        { id: 'plugins',     label: tt('settings.section.plugins') },
+        { id: 'mcp',         label: 'MCP' },
+        { id: 'web',         label: tt('settings.section.web') },
+        { id: 'hooks',       label: tt('settings.section.hooks') },
+        { id: 'api-server',  label: tt('settings.apiServer') },
+      ]
+    }
+  ];
+}
+
+/** Static id list for hash-based deep links — labels are locale-dependent,
+ *  ids are not. */
+const ALL_SECTION_IDS: SettingsTab[] = [
+  'account', 'general', 'appearance', 'privacy', 'permission-rules', 'spend-limits',
+  'providers', 'workspace', 'memory', 'rules', 'agents', 'skills', 'recipes',
+  'plugins', 'mcp', 'web', 'hooks', 'api-server',
 ];
 
 interface SettingsContentProps {
@@ -109,14 +122,15 @@ interface SettingsContentProps {
  * Used both inside the editor virtual tab and inside the modal wrapper below.
  */
 export function SettingsContent({ initialTab }: SettingsContentProps) {
+  const tt = useT();
   const [activeId, setActiveId] = useState<SettingsTab>(() => {
     const hash = window.location.hash.replace('#', '') as SettingsTab;
-    const allIds = GROUPS.flatMap((g) => g.sections.map((s) => s.id)) as SettingsTab[];
-    if (allIds.includes(hash)) return hash;
+    if (ALL_SECTION_IDS.includes(hash)) return hash;
     if (initialTab) return initialTab;
     return 'general';
   });
   const [searchQuery, setSearchQuery] = useState('');
+  const groups = buildGroups(tt);
 
   // Keep URL hash in sync so deep-linking works
   useEffect(() => {
@@ -129,7 +143,7 @@ export function SettingsContent({ initialTab }: SettingsContentProps) {
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg-base">
       <SettingsLayout
-        groups={GROUPS}
+        groups={groups}
         activeId={activeId}
         onActiveIdChange={(id) => setActiveId(id as SettingsTab)}
         searchQuery={searchQuery}

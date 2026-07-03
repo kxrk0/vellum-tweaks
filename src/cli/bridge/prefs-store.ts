@@ -15,6 +15,12 @@ export interface Prefs {
   verboseErrors?: boolean;
   /** Mute the secret-in-prompt warning (default off → warning active). */
   allowSecrets?: boolean;
+  /** Failover target — when a turn dies on a transient provider error
+   *  after every retry, the agent switches here once per run and
+   *  re-streams (same semantics as the desktop app). Set via
+   *  `vellum config set failoverProvider/failoverModel`. */
+  failoverProvider?: string;
+  failoverModel?: string;
 }
 
 function prefsPath(): string {
