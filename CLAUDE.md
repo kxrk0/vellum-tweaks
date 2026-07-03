@@ -11,11 +11,10 @@ this file is what you load when working **inside** vellum-code.
 MIT licensed, single-instance, frameless 1480×940 dark window
 (`#0e0e0e`), HashRouter renderer. Bin alias `vellum` → `bin/vellum-cli.mjs`.
 
-Two distribution targets: Electron desktop app (Hub UI) **and** a
-headless CLI (the bin alias). The CLI is currently single-shot
-(`vellum --task ... --provider ... --model ...`); a full interactive
-TUI ("Vellum Code CLI") is the active build-out target — see the
-**CLI roadmap** section at the bottom.
+Two distribution targets: Electron desktop app (Hub UI) **and** the
+Vellum Code CLI (the bin alias) — a full interactive ink TUI
+(`vellum chat`, the default) plus task/serve/doctor/mcp/keys/config
+sub-commands. See the **CLI** section at the bottom.
 
 ## Commands
 
@@ -386,77 +385,44 @@ Dev shell is PowerShell. Bash tool uses `/usr/bin/bash` from Git Bash; many of i
 - `feedback_inline_status_ui` — live activity = collapsible timeline rows, **never** floating panels
 - `feedback_autonomous_loop` — "loopa gir" = ship continuously until context fills
 
-## CLI — present + roadmap
+## CLI — "Vellum Code CLI" (shipped)
 
-### `bin/vellum-cli.mjs` today
+The interactive TUI from the old roadmap is BUILT and lives in
+`src/cli/`. `bin/vellum-cli.mjs` is a thin shim: re-exec with
+`--experimental-transform-types` (Node ≥22), install the electron-stub
+loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
+`src/cli/index.ts`'s cac router.
 
-Pure Node entry (no Electron). Re-execs itself with
-`--experimental-transform-types` for inline `.ts` import support, then:
+### Sub-commands (`src/cli/sub-commands/`)
 
-1. Parses CLI args (`--task`, `--provider`, `--model`, `--workspace`,
-   `--mode`, `--json`, `--version`/-v, `--help`/-h)
-2. Resolves API key from env (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
-   `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`,
-   `DEEPSEEK_API_KEY`, Ollama uses none)
-3. Sets up a module loader hook that stubs `electron`,
-   `electron-log/main`, etc. so main-process source imports work without
-   Electron
-4. Imports `WorkspaceService`, `getProvider(id)`, `Agent`,
-   `toolsForMode(mode)` from `src/main/`
-5. Builds a minimal `AgentDeps` with no diff queue, no compactor, no
-   MCP, no subagents — single-shot, no persistence
-6. `new Agent(deps).sendMessage(task)`, subscribes to events, prints
-   them (human-readable by default, NDJSON with `--json`), exits when
-   `turn-end` fires
+| Command | What it does |
+|---|---|
+| `vellum` / `vellum chat` | Interactive ink REPL (default). `--resume <id-prefix>`, `--new`. Requires a TTY; prints task/serve alternatives otherwise. |
+| `vellum task <prompt>` | Single-shot non-interactive run (`--json` = NDJSON). Legacy `vellum --task ...` argv shape preserved verbatim. |
+| `vellum serve` | Standalone HTTP API server (`--port`, default 3839). |
+| `vellum doctor` | Health snapshot: node/os, cli home, db state, mcp/plugins/keys. |
+| `vellum rebuild` | Rebuild better-sqlite3 for host Node ABI — one-time enable for persistence. |
+| `vellum init` | Scaffold `.vellum/` + `.vellumignore`. |
+| `vellum mcp <list\|add\|remove>` | Manage `.vellum/mcp.json` (`--global` → `~/.vellum/cli/mcp.json`). |
+| `vellum keys <list\|set\|unset\|show>` | Manage `~/.vellum/cli/secrets.json`. |
+| `vellum config [action]` | Inspect/edit CLI config. |
+| `vellum upgrade` | Global npm upgrade. |
 
-Limitations today: single turn (no follow-up), no chat persistence, no
-MCP, no plugin loading, no LSP, no terminal session manager. Write
-tools disabled in default `ask` mode.
+### Architecture
 
-### CLI roadmap — "Vellum Code CLI" build target
-
-The goal is a full interactive TUI that runs **inside** vellum-code/
-(bin entry, no separate package). Reuses the existing main-process
-modules — every subsystem listed above already runs without Electron
-if we stub the `electron` import (as the existing CLI does).
-
-What we need to add:
-1. **Interactive REPL loop** — readline (or ink for richer UI) over a
-   persistent agent session. Multi-turn — agent persists between
-   prompts.
-2. **Chat persistence** — wire `ChatPersistence` so `--resume <chatId>`
-   works and history accrues across invocations. SQLite at `~/.vellum/cli/vellum.db`.
-3. **Slash command surface** — port the renderer's slash dispatcher
-   into CLI form. Most slashes already produce markdown text that
-   makes sense in a terminal.
-4. **TTY-friendly output** — strip ANSI for piping; colourised when
-   `process.stdout.isTTY`. Stream assistant text token-by-token to
-   stdout. Render tool calls as collapsed status lines.
-5. **Diff approval prompt** — when a write tool fires, pause and
-   prompt the user with the unified diff + `[y/N/e]edit` keystroke.
-   Reuse `DiffApprovalQueue` shape; just back it with stdin instead
-   of the Electron renderer.
-6. **MCP support** — `MCPManager.loadConfig(workspaceRoot)` already
-   works headless. Just need to expose `/mcp-restart` style commands.
-7. **Plugin loading** — `PluginHost.load()` works headless;
-   `plugins/script-runner.ts` uses `worker_threads` which is pure Node.
-   v1.5 declarative + v2 script-backed tools both work as-is.
-8. **HTTP API server** — `ApiServer` is pure Node already; CLI can
-   start it on demand via `vellum serve --port 3839`.
-9. **Headless terminal** — for `execute_command`. The PTY manager
-   is renderer-coupled today (broadcasts xterm chunks); CLI variant
-   needs a no-PTY shell-out path that pipes the output to stdout
-   directly. Or reuse the manager but tee stdout.
-
-Reuse rate is high: ~95% of the agent + tool + persistence + provider
-surface works in CLI mode unchanged. The split is in the **delivery
-surface** — instead of `BrowserWindow.webContents.send(IPC.Chat.AgentEvent, e)`,
-print to stdout. The agent doesn't know the difference.
-
-Target entry: `bin/vellum-cli.mjs` becomes the dispatch layer (`vellum`,
-`vellum --task ...`, `vellum chat`, `vellum serve`, `vellum doctor`).
-First sub-command beyond today's single-shot is `vellum chat` (the
-interactive REPL).
+- `src/cli/repl/` — ink UI as plain `.ts` (direct `React.createElement`,
+  no JSX — Node's type-stripping doesn't do JSX): App, Prompt,
+  MultiLineInput, SlashDropdown, MentionDropdown, DiffPrompt (y/N/edit),
+  ToolCard, ThinkingBlock, Markdown renderer, provider/model/key dialogs.
+- `src/cli/bridge/` — headless adapters over main-process modules:
+  agent-bridge (Agent wiring), persistence + history-store (SQLite at
+  `~/.vellum/cli/vellum.db`, degrade gracefully on ABI mismatch),
+  diff-handler (stdin-backed diff approval), slash-dispatcher,
+  mention-expander, mcp-loader, plugin-loader, secret-store,
+  provider-catalog, prefs/scope stores, shell-runner (no-PTY
+  execute_command path), syntax-tint, metrics.
+- CLI home is `~/.vellum/cli/` (db, secrets, prefs, global mcp.json).
+- Tests: `npx vitest run src/cli` (~99 tests, node env).
 
 ## Quick reference — when you're working on a feature
 
