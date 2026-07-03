@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { nativeFetch } from './native-fetch';
 import type {
   Provider,
   StreamRequest,
@@ -113,7 +114,14 @@ export class OpenAICompatibleProvider implements Provider {
     const client = new OpenAI({
       apiKey,
       baseURL: this.cfg.baseURL,
-      defaultHeaders: this.cfg.defaultHeaders
+      defaultHeaders: this.cfg.defaultHeaders,
+      // Force the runtime's native fetch (undici). The SDK's Node shim uses
+      // its bundled node-fetch@2, whose keep-alive/chunked handling breaks
+      // under Electron 43's Node — every streamed response dies mid-flight
+      // with ERR_STREAM_PREMATURE_CLOSE ("Premature close"). Native fetch
+      // streams the same responses fine. Also routes SDK traffic through the
+      // egress gate, which patches global fetch but not node-fetch.
+      fetch: nativeFetch
     });
 
     const messages = buildOpenAiMessages(req);

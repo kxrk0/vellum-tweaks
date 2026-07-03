@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { nativeFetch } from './native-fetch';
 import type {
   Provider,
   StreamRequest,
@@ -107,7 +108,8 @@ export class AnthropicProvider implements Provider {
   readonly models = MODELS;
 
   async *stream(req: StreamRequest, apiKey: string): AsyncIterable<StreamChunk> {
-    const client = new Anthropic({ apiKey });
+    // nativeFetch: bypass the SDK's node-fetch@2 shim — see native-fetch.ts.
+    const client = new Anthropic({ apiKey, fetch: nativeFetch });
 
     const systemBlocks = req.system
       ? [
@@ -315,7 +317,7 @@ export class AnthropicProvider implements Provider {
 
   async fetchAvailableModels(apiKey: string): Promise<ModelMetadata[]> {
     try {
-      const client = new Anthropic({ apiKey });
+      const client = new Anthropic({ apiKey, fetch: nativeFetch });
       const res = await client.models.list({ limit: 100 });
       const known = new Map(MODELS.map((m) => [m.id, m]));
       const live: ModelMetadata[] = [];

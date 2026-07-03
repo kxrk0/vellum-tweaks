@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { nativeFetch } from '../../providers/native-fetch';
 import type { EmbeddingProvider } from './types';
 
 /**
@@ -15,7 +16,7 @@ export class OpenAIEmbedder implements EmbeddingProvider {
   constructor(private readonly apiKey: string) {}
 
   async embed(texts: string[]): Promise<Float32Array[]> {
-    const client = new OpenAI({ apiKey: this.apiKey });
+    const client = new OpenAI({ apiKey: this.apiKey, fetch: nativeFetch });
     const res = await client.embeddings.create({
       model: this.modelId,
       input: texts
