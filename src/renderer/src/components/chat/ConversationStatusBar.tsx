@@ -10,6 +10,7 @@ import { useSubagents } from '@/stores/subagents';
 import { host } from '@/lib/host';
 import { formatSpendCost } from '@/lib/format-cost';
 import type { MCPServerStatus } from '@shared/types';
+import { t, useT, pluralKey } from '@/i18n';
 
 /**
  * ConversationStatusBar — sticky 24px bar above the virtualised list.
@@ -99,6 +100,7 @@ const tokenFmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFr
 
 /** Bottom-terminal toggle — gilt when the panel is open. Mirrors Ctrl+`. */
 function TerminalToggle() {
+  const tt = useT();
   const open = useTerminal((s) => s.open);
   const toggle = useTerminal((s) => s.toggle);
   return (
@@ -106,7 +108,7 @@ function TerminalToggle() {
       type="button"
       className={cn('vlm-terminal-toggle', open && 'is-active')}
       onClick={toggle}
-      title="Terminal (Ctrl+`)"
+      title={tt('status.terminalTitle')}
       aria-pressed={open}
     >
       <SquareTerminal className="h-3 w-3" strokeWidth={1.75} />
@@ -172,7 +174,7 @@ function SubagentRunningBadge() {
       className="vlm-chat-status-tasks-badge"
       title={title}
       onClick={onClick}
-      aria-label={`${live.length} subagent${live.length === 1 ? '' : 's'} running`}
+      aria-label={t(pluralKey('status.subagentsRunning', live.length), { count: live.length })}
     >
       <Layers size={11} aria-hidden />
       <span className="vlm-chat-status-tasks-badge__count">{live.length}</span>
@@ -220,11 +222,11 @@ function ApiServerBadge() {
       onClick={() => {
         void navigator.clipboard.writeText(url);
         window.dispatchEvent(new CustomEvent('vlm:toast', {
-          detail: { tone: 'info', message: `Copied ${url}` },
+          detail: { tone: 'info', message: t('status.copiedUrl', { url }) },
         }));
       }}
       className="vlm-chat-status-cost-pill"
-      title={`API server listening on ${url}. Click to copy URL.`}
+      title={t('status.apiTitle', { url })}
     >
       api :{running.port}
     </button>
@@ -284,6 +286,7 @@ function mcpVariant(statuses: McpMap): McpPillVariant {
 }
 
 function McpStatusPill() {
+  const tt = useT();
   const statuses = useMcpStatus();
   const containerRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -355,7 +358,7 @@ function McpStatusPill() {
       </button>
       {open && (
         <div className="vlm-mcp-dropdown" role="menu">
-          <div className="vlm-mcp-dropdown__title">MCP servers</div>
+          <div className="vlm-mcp-dropdown__title">{tt('status.mcpTitle')}</div>
           <ul className="vlm-mcp-dropdown__list">
             {sortedServers.map((s) => {
               const stateColor = s.state === 'connected' ? 'ok'
@@ -376,7 +379,7 @@ function McpStatusPill() {
                     onClick={() => void toggleServer(s.name, s.state)}
                     disabled={isBusy}
                   >
-                    {isBusy ? '…' : isOn ? 'Stop' : 'Start'}
+                    {isBusy ? '…' : isOn ? tt('settings.apiServerStop') : tt('settings.apiServerStart')}
                   </button>
                 </li>
               );
@@ -387,7 +390,7 @@ function McpStatusPill() {
             className="vlm-mcp-dropdown__footer-btn"
             onClick={openSettings}
           >
-            Manage in Settings →
+            {tt('status.mcpManage')}
           </button>
         </div>
       )}
@@ -441,7 +444,7 @@ function DiffQueueBadge() {
     <button
       type="button"
       className={`vlm-chat-status-diff-badge vlm-chat-status-diff-badge--has-pending`}
-      title={`${count} pending diff${count !== 1 ? 's' : ''} — click to review`}
+      title={t(pluralKey('status.pendingDiffs', count), { count })}
       onClick={handleClick}
     >
       <GitPullRequest className="h-3 w-3" aria-hidden />
@@ -472,10 +475,8 @@ function CostPill() {
   const costLabel = formatSpendCost(status.usage.todayUsd);
   const tokLabel = tokenFmt.format(total);
   const titleText =
-    `Input: ${input.toLocaleString()} tok · Output: ${output.toLocaleString()} tok` +
-    (status.usage.todayUsd === undefined
-      ? ' · set a price table in Settings → Spend to track cost'
-      : '');
+    t('status.costTitle', { input: input.toLocaleString(), output: output.toLocaleString() }) +
+    (status.usage.todayUsd === undefined ? ` · ${t('status.costHint')}` : '');
 
   return (
     <span
@@ -502,12 +503,14 @@ function StreamingRateLabel() {
 }
 
 function stateLabel(state: BarState): string {
-  if (state === 'idle') return 'Idle';
-  if (state === 'thinking') return 'Thinking';
-  if (state === 'writing') return 'Writing';
-  if (state === 'waiting') return 'Waiting for you';
-  if (state === 'done') return 'Done';
-  if (typeof state === 'object' && state.kind === 'calling') return `Calling ${state.toolName}`;
+  if (state === 'idle') return t('status.idle');
+  if (state === 'thinking') return t('status.thinking');
+  if (state === 'writing') return t('status.writing');
+  if (state === 'waiting') return t('status.waiting');
+  if (state === 'done') return t('status.done');
+  if (typeof state === 'object' && state.kind === 'calling') {
+    return t('status.calling', { tool: state.toolName });
+  }
   return '';
 }
 
@@ -567,7 +570,7 @@ function CompactSoonPill() {
     <button
       type="button"
       onClick={onClick}
-      title={`Context ~${pct}% full — compact now to free up room. Auto-compact will trigger at ${Math.round((tokenUsage.autoCompactAt ?? 0.85) * 100)}%.`}
+      title={t('status.compactTitle', { pct, auto: Math.round((tokenUsage.autoCompactAt ?? 0.85) * 100) })}
       className={cn(
         'vlm-focus-ring vlm-press inline-flex h-5 items-center gap-1 rounded px-1.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors',
         danger
@@ -575,12 +578,13 @@ function CompactSoonPill() {
           : 'border border-border-faint text-text-tertiary hover:border-border hover:text-text-primary',
       )}
     >
-      compact {pct}%
+      {t('status.compact', { pct })}
     </button>
   );
 }
 
 function ConversationStatusBarInner() {
+  const tt = useT();
   const barState = useBarState();
   const tokenTally = useTokenTally();
   const busy = useChat((s) => s.busy);
@@ -653,11 +657,11 @@ function ConversationStatusBarInner() {
             type="button"
             onClick={handleAbort}
             className="vlm-chat-status-cancel"
-            aria-label="Cancel current request"
-            title="Cancel"
+            aria-label={tt('status.cancelAria')}
+            title={tt('common.cancel')}
           >
             <X className="h-2.5 w-2.5" />
-            Cancel
+            {tt('common.cancel')}
           </button>
         )}
       </span>
