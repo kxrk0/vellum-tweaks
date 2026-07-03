@@ -235,6 +235,14 @@ export class Agent {
    *  drains this between iterations (and before exiting on end_turn, which
    *  extends the loop so a message queued during the final stream isn't lost). */
   private pendingUserInputs: SteeringInput[] = [];
+  /** True while singleTurn is inside the provider stream (vs executing tools).
+   *  Steering during this phase hard-interrupts the stream; during tool
+   *  execution it waits for the iteration boundary instead. */
+  private streamPhase = false;
+  /** Set when enqueueUserInput aborted the in-flight stream — singleTurn's
+   *  catch distinguishes this from a user Stop and returns 'steer-interrupt'
+   *  so runLoop continues (inject + re-stream) instead of ending the turn. */
+  private steerAborted = false;
   /** True while sendMessage/sendRichMessage is awaiting runLoop. Gates
    *  enqueueUserInput so a message queued after the loop already returned
    *  isn't silently swallowed until some future turn. */
@@ -293,14 +301,22 @@ export class Agent {
   }
 
   /**
-   * Queue a user message while a turn is in flight. Injected into the
-   * conversation at the next iteration boundary (or as a follow-up turn when
-   * the model is already finishing). Returns false when no turn is running —
+   * Queue a user message while a turn is in flight. When the model is
+   * mid-STREAM, the in-flight request is aborted immediately (hard steer):
+   * the partial text is salvaged into history, the steering message is
+   * injected, and the loop re-streams — the user's words take effect NOW,
+   * not after a long completion finishes. During tool execution the message
+   * waits for the iteration boundary as before (a running tool can't be
+   * safely abandoned mid-write). Returns false when no turn is running —
    * the caller should send normally instead.
    */
   enqueueUserInput(input: SteeringInput): boolean {
     if (!this.turnInFlight) return false;
     this.pendingUserInputs.push(input);
+    if (this.streamPhase && this.currentAbort) {
+      this.steerAborted = true;
+      this.currentAbort.abort();
+    }
     return true;
   }
 
@@ -323,6 +339,8 @@ export class Agent {
     this.recentResults = [];
     this.stuck = false;
     this.pendingUserInputs = [];
+    this.steerAborted = false;
+    this.streamPhase = false;
     this.abort();
   }
 
@@ -484,6 +502,11 @@ export class Agent {
         });
         return 'tool-stuck';
       }
+
+      // Hard steer — the stream was interrupted by a queued user message.
+      // Loop straight to the top: drainPendingInputs injects it and the next
+      // iteration re-streams with the new instruction in context.
+      if (stopReason === 'steer-interrupt') continue;
 
       // Auto-compact fires before the next iteration when context is full.
       // We only compact between turns (never mid-stream) and skip if the
@@ -788,6 +811,8 @@ export class Agent {
 
       let lastStopReason = 'end_turn';
 
+      this.steerAborted = false;
+      this.streamPhase = true;
       armIdleWatchdog();
       for await (const chunk of stream) {
         armIdleWatchdog();
@@ -824,6 +849,7 @@ export class Agent {
           if (tu) eagerStarted.set(tu.id, this.executeTool(tu));
         }
       }
+      this.streamPhase = false;
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
 
       // Build the assistant message we just received and append.
@@ -987,6 +1013,33 @@ export class Agent {
 
       return lastStopReason;
     } catch (err) {
+      // Hard steer — enqueueUserInput aborted the stream because the user
+      // typed a new instruction. Salvage the partial VISIBLE text into
+      // history (thinking without text is dropped: an assistant message
+      // whose only block is unsigned thinking replays as empty content,
+      // which providers reject), then signal runLoop to inject + re-stream.
+      // Streamed-but-unexecuted tool_use blocks are dropped with the turn —
+      // without matching results they'd poison the history.
+      if (this.steerAborted) {
+        this.steerAborted = false;
+        if (textParts.length > 0) {
+          const salvage: ContentBlock[] = [];
+          if (thinkingParts.length > 0) {
+            salvage.push({
+              type: 'thinking',
+              text: thinkingParts.join(''),
+              ...(thinkingSignature.value ? { signature: thinkingSignature.value } : {})
+            });
+          }
+          salvage.push({ type: 'text', text: textParts.join('') });
+          this.history.push({ role: 'assistant', content: salvage });
+          if (this.deps.chatPersistence && this.deps.currentChatId) {
+            this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'assistant', salvage);
+          }
+        }
+        this.lastTurnVisibleOutput = true;
+        return 'steer-interrupt';
+      }
       if (streamIdledOut) {
         this.emit({
           type: 'error',
@@ -1021,6 +1074,7 @@ export class Agent {
       });
       return 'error';
     } finally {
+      this.streamPhase = false;
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       this.currentAbort = null;
     }

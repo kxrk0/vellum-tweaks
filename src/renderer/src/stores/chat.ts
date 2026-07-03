@@ -134,6 +134,10 @@ export interface AssistantTurn {
   /** True if the user explicitly aborted this turn — distinguishes
    *  "I cancelled" from "it errored out". */
   aborted?: boolean;
+  /** Wall-clock when the turn opened / finalised — drives the "Worked Xs ·
+   *  N tools" footer. Absent on history-replayed turns (no footer). */
+  startedAt?: number;
+  endedAt?: number;
 }
 
 export interface UserTurn {

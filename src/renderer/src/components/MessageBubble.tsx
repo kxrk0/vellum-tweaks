@@ -527,6 +527,26 @@ function ToolActivity({ ids }: { ids: string[] }) {
   );
 }
 
+/**
+ * TurnFooter — "Worked 34s · 6 tools" trailer once a turn finalises
+ * (opencode's session-turn register). Quick prose-only answers stay clean:
+ * the footer only appears when the turn ran tools or took real time.
+ */
+function TurnFooter({ turn }: { turn: AssistantTurn }) {
+  if (turn.streaming || !turn.startedAt || !turn.endedAt) return null;
+  const toolCount = turn.toolCallIds.length;
+  const secs = Math.round((turn.endedAt - turn.startedAt) / 1000);
+  if (toolCount === 0 && secs < 8) return null;
+  const mins = Math.floor(secs / 60);
+  const duration = mins > 0 ? `${mins}m ${secs % 60}s` : `${secs}s`;
+  return (
+    <div className="vlm-turn-footer" aria-label={`Turn took ${duration}`}>
+      Worked {duration}
+      {toolCount > 0 && ` · ${toolCount} tool${toolCount !== 1 ? 's' : ''}`}
+    </div>
+  );
+}
+
 function AssistantMessageInner({
   turn,
   turnIndex,
@@ -668,6 +688,7 @@ function AssistantMessageInner({
           ))}
         </div>
       )}
+      <TurnFooter turn={turn} />
       {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} />}
       {turn.aborted && !turn.error && <AbortedBlock />}
       {!visibleText &&

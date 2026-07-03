@@ -5,6 +5,12 @@ import { useUpdater } from '@/stores/updater';
 import { toast } from '@/lib/toast';
 import { resetTour, FeatureTour } from '../onboarding/FeatureTour';
 import { LOCALES, useLocaleStore, useT } from '@/i18n';
+import {
+  autoExpandShell,
+  setAutoExpandShell,
+  autoExpandDiffs,
+  setAutoExpandDiffs,
+} from '@/lib/tool-view-prefs';
 
 const LOCALSTORAGE_EXPORT_PREFIXES = ['vellum:', 'vellum.'];
 const SETTINGS_EXPORT_VERSION = 1 as const;
@@ -58,6 +64,18 @@ export function GeneralSection() {
   // walk-through after the first-launch flow has dismissed itself.
   const [tourOpen, setTourOpen] = useState(false);
 
+  // Tool-card auto-expand prefs (localStorage-backed; new cards follow).
+  const [expandShell, setExpandShell] = useState(autoExpandShell);
+  const [expandDiffs, setExpandDiffs] = useState(autoExpandDiffs);
+  const handleExpandShell = (v: boolean) => {
+    setExpandShell(v);
+    setAutoExpandShell(v);
+  };
+  const handleExpandDiffs = (v: boolean) => {
+    setExpandDiffs(v);
+    setAutoExpandDiffs(v);
+  };
+
   useEffect(() => {
     void window.api.appSettings
       .get()
@@ -99,6 +117,8 @@ export function GeneralSection() {
   const restoreDefaults = () => {
     handleAutoUpdate(true);
     handleHwAccel(true);
+    handleExpandShell(false);
+    handleExpandDiffs(false);
   };
 
   // Settings export — bundles every localStorage entry under vellum:* or
@@ -178,6 +198,20 @@ export function GeneralSection() {
           }
           checked={hwAccel}
           onChange={handleHwAccel}
+        />
+        <SettingsRow
+          variant="toggle"
+          label="Auto-expand terminal output"
+          description="Open the output body of shell commands (execute_command) as soon as the card appears, instead of behind a click. Applies to new tool cards."
+          checked={expandShell}
+          onChange={handleExpandShell}
+        />
+        <SettingsRow
+          variant="toggle"
+          label="Auto-expand file diffs"
+          description="Open the inline before/after diff on file edits as soon as the card appears. Applies to new tool cards."
+          checked={expandDiffs}
+          onChange={handleExpandDiffs}
         />
         <SettingsRow
           variant="custom"

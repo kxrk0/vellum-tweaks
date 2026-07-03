@@ -59,6 +59,7 @@ function openAssistantTurn(state: ChatTimelineState): Partial<ChatTimelineState>
     toolCallIds: [],
     body: [],
     streaming: true,
+    startedAt: Date.now(),
   };
   return { turns: [...state.turns, { kind: 'assistant', turn: assistant }] };
 }
@@ -186,18 +187,21 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
       };
     }
 
-    case 'turn-end':
+    case 'turn-end': {
+      const finalising = event.final ?? true;
       return mutateLastAssistant(state, (a) => ({
         ...a,
         // Intermediate turn-ends (more tool iterations coming) keep the turn
         // OPEN so the whole agent run renders as one grouped activity block;
         // only a final turn-end (no further iteration) finalises it. Legacy
         // events without `final` default to finalising.
-        streaming: !(event.final ?? true),
+        streaming: !finalising,
         stopReason: event.stopReason,
+        ...(finalising && !a.endedAt ? { endedAt: Date.now() } : {}),
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
       }));
+    }
 
     case 'error':
       return mutateLastAssistant(state, (a) => ({

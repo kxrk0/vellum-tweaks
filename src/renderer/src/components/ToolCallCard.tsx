@@ -25,6 +25,7 @@ import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
 import { hasAnsi, parseAnsi } from '@/lib/ansi';
 import { isExploreTool } from '@/lib/explore-tools';
+import { autoExpandShell, autoExpandDiffs, SHELL_TOOLS, DIFF_TOOLS } from '@/lib/tool-view-prefs';
 import { StreamingFilePreview } from './StreamingFilePreview';
 import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview';
 import { AskFollowupCard } from './AskFollowupCard';
@@ -338,12 +339,14 @@ function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) 
 
 function ToolCallCardInner({ toolId }: Props) {
   const tool = useChat((s) => s.toolCalls[toolId]);
-  // All tool cards start collapsed — the header line ("Created x", "+154")
-  // is enough at a glance; click the bar to disclose the diff / output.
-  // Exception: errors auto-expand on the transition into the error state so
-  // the user reads the failure inline without one extra click. Toggling
-  // re-collapses fine — the effect only fires when isError flips to true.
-  const [open, setOpen] = useState(false);
+  // Cards start collapsed — the header line ("Created x", "+154") is enough
+  // at a glance; click the bar to disclose the diff / output. Two exceptions:
+  // errors auto-expand on the transition into the error state, and the user
+  // can opt shell output in via the auto-expand preference (opencode's
+  // toolDefaultOpen register).
+  const [open, setOpen] = useState<boolean>(
+    () => !!tool && SHELL_TOOLS.has(tool.name) && autoExpandShell()
+  );
   const toggleOpen = useCallback(() => setOpen((o) => !o), []);
   const isError = tool?.isError === true || tool?.status === 'error';
   useEffect(() => {
@@ -385,7 +388,10 @@ function ToolCallCardInner({ toolId }: Props) {
   }, [tool]);
 
   // Per-card diff expansion state — stays local, never lifted to the store.
-  const [diffOpen, setDiffOpen] = useState(false);
+  // Starts open when the user opted diffs in via the auto-expand preference.
+  const [diffOpen, setDiffOpen] = useState<boolean>(
+    () => !!tool && DIFF_TOOLS.has(tool.name) && autoExpandDiffs()
+  );
   const toggleDiff = useCallback(() => setDiffOpen((o) => !o), []);
 
   // A file write often streams the whole tool call AND completes the write

@@ -11721,6 +11721,16 @@ select.vlm-settings-input {
   color: var(--text-secondary);
 }
 
+/* Turn footer — "Worked 34s · 6 tools" trailer under a finished turn. */
+.vlm-turn-footer {
+  margin-top: 6px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
 /* Clickable file locations inside tool result views. */
 .vlm-loc-link {
   cursor: pointer;
