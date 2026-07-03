@@ -764,7 +764,7 @@ export const tr: Record<TranslationKey, string> = {
   'upgrade.activate': 'Etkinleştir',
 
   'hubc.headline': 'Ne halledelim?',
-  'hubc.headlineIn': '',
+  'hubc.headlineIn': 'Bugün ',
   'hubc.headlineTail': ' içinde ne halledelim?',
   'hubc.openFolderCta': 'Başlamak için bir klasör aç',
 

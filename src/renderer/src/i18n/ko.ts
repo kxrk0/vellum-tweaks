@@ -762,7 +762,7 @@ export const ko: Record<TranslationKey, string> = {
   'upgrade.activate': '활성화',
 
   'hubc.headline': '오늘 뭐를 해볼까요?',
-  'hubc.headlineIn': '',
+  'hubc.headlineIn': '오늘 ',
   'hubc.headlineTail': '에서 뭐를 해볼까요?',
   'hubc.openFolderCta': '폴더를 열어 시작',
 

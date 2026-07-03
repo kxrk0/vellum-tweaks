@@ -762,7 +762,7 @@ export const ja: Record<TranslationKey, string> = {
   'upgrade.activate': '有効化',
 
   'hubc.headline': '今日は何をしましょう？',
-  'hubc.headlineIn': '',
+  'hubc.headlineIn': '今日は ',
   'hubc.headlineTail': ' で何をしましょう？',
   'hubc.openFolderCta': 'フォルダを開いて開始',
 
