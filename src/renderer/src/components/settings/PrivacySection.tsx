@@ -4,6 +4,7 @@ import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
 import type { PrivacySettings, RedactionResult } from '@shared/types';
 import { cn } from '@/lib/cn';
+import { t } from '@/i18n';
 
 function usePrivacySettings() {
   const [settings, setSettings] = useState<PrivacySettings | null>(null);
@@ -29,7 +30,7 @@ export function PrivacySection() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   if (!settings) {
-    return <div className="text-[12px] text-text-muted">Loading…</div>;
+    return <div className="text-[12px] text-text-muted">{t('common.loading')}</div>;
   }
 
   const toggle = (key: keyof PrivacySettings) => {
@@ -75,8 +76,8 @@ export function PrivacySection() {
 
   return (
     <SettingsSection
-      title="Privacy"
-      description="Control what data leaves your machine and how outbound prompts are sanitised."
+      title={t('privtab.title')}
+      description={t('privtab.desc')}
       onRestoreDefaults={restoreDefaults}
     >
       <div className="space-y-6">
@@ -85,8 +86,8 @@ export function PrivacySection() {
           <div className="vlm-settings-card">
             <SettingsRow
               variant="toggle"
-              label="Local-only mode"
-              description="Block all outbound network requests, including LLM calls."
+              label={t('privtab.localOnly')}
+              description={t('privtab.localOnlyDesc')}
               checked={settings.localOnly}
               onChange={() => toggle('localOnly')}
             />
@@ -95,7 +96,7 @@ export function PrivacySection() {
             <div className="mt-2 flex items-start gap-2 rounded-md border border-amber-500/25 bg-amber-500/8 px-3 py-2">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
               <p className="text-[11.5px] leading-relaxed text-amber-300/80">
-                Vellum will not function without an LLM provider unless you point it at a local model via the Providers settings.
+                {t('privtab.localOnlyWarn')}
               </p>
             </div>
           )}
@@ -103,26 +104,26 @@ export function PrivacySection() {
 
         {/* Redaction toggles */}
         <div>
-          <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">Redaction</div>
+          <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">{t('privtab.redaction')}</div>
           <div className="vlm-settings-card">
             <SettingsRow
               variant="toggle"
-              label="Redact secrets"
-              description="Strip API keys, tokens, AWS credentials, and private keys from outbound prompts."
+              label={t('privtab.redactSecrets')}
+              description={t('privtab.redactSecretsDesc')}
               checked={settings.redactSecrets}
               onChange={() => toggle('redactSecrets')}
             />
             <SettingsRow
               variant="toggle"
-              label="Redact emails & phones"
-              description="Scrub email addresses and phone numbers from outbound prompts."
+              label={t('privtab.redactPii')}
+              description={t('privtab.redactPiiDesc')}
               checked={settings.redactPii}
               onChange={() => toggle('redactPii')}
             />
             <SettingsRow
               variant="toggle"
-              label="Redact absolute paths"
-              description="Replace absolute file paths with workspace-relative or <home> placeholders."
+              label={t('privtab.redactPaths')}
+              description={t('privtab.redactPathsDesc')}
               checked={settings.redactFilePaths}
               onChange={() => toggle('redactFilePaths')}
             />
@@ -131,12 +132,12 @@ export function PrivacySection() {
 
         {/* Telemetry */}
         <div>
-          <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">Telemetry</div>
+          <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">{t('privtab.telemetry')}</div>
           <div className="vlm-settings-card">
             <SettingsRow
               variant="toggle"
-              label="Block telemetry & auto-update probes"
-              description="Prevent background network probes for analytics or update checks."
+              label={t('privtab.blockTelemetry')}
+              description={t('privtab.blockTelemetryDesc')}
               checked={settings.blockTelemetry}
               onChange={() => toggle('blockTelemetry')}
             />
@@ -146,10 +147,10 @@ export function PrivacySection() {
         {/* Allowed hosts */}
         {settings.localOnly && (
           <div>
-            <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">Allowed hosts</div>
+            <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">{t('privtab.allowedHosts')}</div>
             <div className="vlm-surface-card px-3 py-3">
               <p className="mb-3 text-[11.5px] text-text-tertiary">
-                Hosts that may receive outbound requests even in local-only mode. Useful for self-hosted LLMs.
+                {t('privtab.allowedHostsDesc')}
               </p>
               {/* Chip list */}
               {settings.allowedHosts.length > 0 && (
@@ -164,7 +165,7 @@ export function PrivacySection() {
                         type="button"
                         onClick={() => removeHost(host)}
                         className="ml-0.5 rounded-full p-0.5 text-text-muted hover:text-text-primary"
-                        aria-label={`Remove ${host}`}
+                        aria-label={t('common.remove')}
                       >
                         <X className="h-2.5 w-2.5" />
                       </button>
@@ -180,7 +181,7 @@ export function PrivacySection() {
                   value={hostInput}
                   onChange={(e) => setHostInput(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') addHost(); }}
-                  placeholder="e.g. localhost:11434"
+                  placeholder={t('privtab.hostExample')}
                   className="h-8 flex-1 rounded-md border border-border bg-bg-elevated px-3 font-mono text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
                 />
                 <button
@@ -193,7 +194,7 @@ export function PrivacySection() {
                   )}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Add
+                  {t('common.add')}
                 </button>
               </div>
             </div>
@@ -202,15 +203,15 @@ export function PrivacySection() {
 
         {/* Test redaction */}
         <div>
-          <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">Test Redaction</div>
+          <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">{t('privtab.testRedaction')}</div>
           <div className="vlm-surface-card px-3 py-3 space-y-3">
             <p className="text-[11.5px] text-text-tertiary">
-              Preview how the current redaction settings would transform a sample text before it reaches the LLM.
+              {t('privtab.testDesc')}
             </p>
             <textarea
               value={testInput}
               onChange={(e) => setTestInput(e.target.value)}
-              placeholder="Paste sample text here…"
+              placeholder={t('privtab.testPlaceholder')}
               rows={4}
               className="w-full rounded-md border border-border bg-bg-elevated px-3 py-2 font-mono text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong resize-none"
             />
@@ -224,19 +225,19 @@ export function PrivacySection() {
                   testing && 'opacity-60 cursor-not-allowed'
                 )}
               >
-                {testing ? 'Running…' : 'Run redaction'}
+                {testing ? t('privtab.running') : t('privtab.runRedaction')}
               </button>
               {testResult && (
                 <span className="text-[11.5px] text-text-tertiary">
                   {testResult.matches.length === 0
-                    ? 'No matches found.'
-                    : `${testResult.matches.length} item${testResult.matches.length !== 1 ? 's' : ''} redacted.`}
+                    ? t('privtab.noMatches')
+                    : t('privtab.redactedCount', { count: testResult.matches.length })}
                 </span>
               )}
             </div>
             {testResult && (
               <div className="rounded-md border border-border-faint bg-bg-elevated p-3">
-                <div className="mb-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-text-muted">Result</div>
+                <div className="mb-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-text-muted">{t('privtab.result')}</div>
                 <pre className="whitespace-pre-wrap font-mono text-[12px] text-text-primary">{testResult.text}</pre>
               </div>
             )}

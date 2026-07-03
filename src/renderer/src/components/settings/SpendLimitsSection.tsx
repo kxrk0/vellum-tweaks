@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { SettingsSection } from './SettingsSection';
 import { useSpend } from '@/stores/spend';
+import { t } from '@/i18n';
 import type {
   SpendBreakdown,
   SpendDayPoint,
@@ -52,7 +53,7 @@ function UsageTile({
         {limit !== null && (
           <span className="text-[13px] text-text-muted">/ {fmt(limit)}</span>
         )}
-        <span className="text-[11px] text-text-muted">tokens</span>
+        <span className="text-[11px] text-text-muted">{t('spendtab.tokens')}</span>
       </div>
 
       {limit !== null && (
@@ -67,7 +68,7 @@ function UsageTile({
       )}
 
       {limit === null && (
-        <span className="text-[11px] text-text-muted">No limit set</span>
+        <span className="text-[11px] text-text-muted">{t('spendtab.noLimit')}</span>
       )}
     </div>
   );
@@ -116,14 +117,14 @@ function EmptyState({ message }: { message: string }) {
 // ── Model breakdown table ─────────────────────────────────────────────────────
 
 function ModelTable({ rows, hasPricing }: { rows: SpendModelRow[]; hasPricing: boolean }) {
-  if (rows.length === 0) return <EmptyState message="No usage in this window yet." />;
+  if (rows.length === 0) return <EmptyState message={t('spendtab.noUsage')} />;
   return (
     <table className="w-full text-[11.5px]">
       <thead>
         <tr className="border-b border-border-faint">
-          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Model</th>
-          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Provider</th>
-          <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Tokens</th>
+          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">{t('spendtab.colModel')}</th>
+          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">{t('spendtab.colProvider')}</th>
+          <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">{t('spendtab.colTokens')}</th>
           {hasPricing && <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">$</th>}
         </tr>
       </thead>
@@ -148,13 +149,13 @@ function ModelTable({ rows, hasPricing }: { rows: SpendModelRow[]; hasPricing: b
 // ── Chat breakdown table ──────────────────────────────────────────────────────
 
 function ChatTable({ rows, hasPricing }: { rows: SpendChatRow[]; hasPricing: boolean }) {
-  if (rows.length === 0) return <EmptyState message="No usage in this window yet." />;
+  if (rows.length === 0) return <EmptyState message={t('spendtab.noUsage')} />;
   return (
     <table className="w-full text-[11.5px]">
       <thead>
         <tr className="border-b border-border-faint">
-          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Chat</th>
-          <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Tokens</th>
+          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">{t('spendtab.colChat')}</th>
+          <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">{t('spendtab.colTokens')}</th>
           {hasPricing && <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">$</th>}
         </tr>
       </thead>
@@ -178,13 +179,13 @@ function ChatTable({ rows, hasPricing }: { rows: SpendChatRow[]; hasPricing: boo
 // ── Tool breakdown table ──────────────────────────────────────────────────────
 
 function ToolTable({ rows }: { rows: SpendToolRow[] }) {
-  if (rows.length === 0) return <EmptyState message="No usage in this window yet." />;
+  if (rows.length === 0) return <EmptyState message={t('spendtab.noUsage')} />;
   return (
     <table className="w-full text-[11.5px]">
       <thead>
         <tr className="border-b border-border-faint">
-          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Tool</th>
-          <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">Calls</th>
+          <th className="px-4 py-2 text-left font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">{t('spendtab.colTool')}</th>
+          <th className="px-4 py-2 text-right font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted">{t('spendtab.colCalls')}</th>
         </tr>
       </thead>
       <tbody>
@@ -213,7 +214,7 @@ function WindowToggle({ value, onChange }: { value: SpendWindow; onChange: (w: S
             value === w ? 'bg-bg-overlay text-text-primary' : 'text-text-muted hover:text-text-secondary'
           }`}
         >
-          {w === 'today' ? 'Today' : 'Month'}
+          {w === 'today' ? t('spend.today') : t('spendtab.month')}
         </button>
       ))}
     </div>
@@ -446,23 +447,23 @@ function BreakdownPanels({ hasPricing }: { hasPricing: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <span className="text-[12px] font-medium text-text-tertiary">Usage breakdown</span>
+        <span className="text-[12px] font-medium text-text-tertiary">{t('spendtab.usageBreakdown')}</span>
         <WindowToggle value={spendWindow} onChange={setSpendWindow} />
       </div>
 
       {loading && loadedFor.current !== spendWindow && (
-        <div className="py-3 text-center text-[11px] text-text-muted">Loading…</div>
+        <div className="py-3 text-center text-[11px] text-text-muted">{t('common.loading')}</div>
       )}
 
       {breakdown && (
         <div className="space-y-2">
-          <CollapseSection title="By model" defaultOpen>
+          <CollapseSection title={t('spendtab.byModel')} defaultOpen>
             <ModelTable rows={breakdown.byModel} hasPricing={hasPricing} />
           </CollapseSection>
-          <CollapseSection title="By chat" defaultOpen={false}>
+          <CollapseSection title={t('spendtab.byChat')} defaultOpen={false}>
             <ChatTable rows={breakdown.byChat} hasPricing={hasPricing} />
           </CollapseSection>
-          <CollapseSection title="By tool" defaultOpen={false}>
+          <CollapseSection title={t('spendtab.byTool')} defaultOpen={false}>
             <ToolTable rows={breakdown.byTool} />
           </CollapseSection>
         </div>
@@ -563,20 +564,20 @@ export function SpendLimitsSection() {
 
   return (
     <SettingsSection
-      title="Spend Limits"
-      description="Cap daily and monthly token consumption. When a cap is reached, new LLM requests are blocked until the period resets."
+      title={t('spendtab.title')}
+      description={t('spendtab.desc')}
     >
       <div className="space-y-6">
         {/* Usage tiles */}
         <div className="grid grid-cols-2 gap-3">
           <UsageTile
-            label="Today"
+            label={t('spend.today')}
             used={today?.total ?? 0}
             limit={limits?.dailyTokens ?? null}
             usd={today ? status?.usage.todayUsd : undefined}
           />
           <UsageTile
-            label="This month"
+            label={t('spend.thisMonth')}
             used={month?.total ?? 0}
             limit={limits?.monthlyTokens ?? null}
             usd={month ? status?.usage.monthUsd : undefined}
@@ -593,38 +594,38 @@ export function SpendLimitsSection() {
         <div className="vlm-surface-card divide-y divide-border-faint">
           <div className="flex items-center justify-between px-4 py-3">
             <div>
-              <div className="text-[13px] font-medium text-text-primary">Daily token limit</div>
-              <div className="mt-0.5 text-[11.5px] text-text-tertiary">Leave blank for no limit.</div>
+              <div className="text-[13px] font-medium text-text-primary">{t('spendtab.dailyLimit')}</div>
+              <div className="mt-0.5 text-[11.5px] text-text-tertiary">{t('spendtab.blankNoLimit')}</div>
             </div>
             <input
               type="number"
               min={1000}
               value={daily}
               onChange={(e) => setDaily(e.target.value)}
-              placeholder="e.g. 500000"
+              placeholder={t('spendtab.dailyExample')}
               className="h-8 w-28 rounded-md border border-border bg-bg-elevated px-2.5 text-right text-[12.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
             />
           </div>
 
           <div className="flex items-center justify-between px-4 py-3">
             <div>
-              <div className="text-[13px] font-medium text-text-primary">Monthly token limit</div>
-              <div className="mt-0.5 text-[11.5px] text-text-tertiary">Leave blank for no limit.</div>
+              <div className="text-[13px] font-medium text-text-primary">{t('spendtab.monthlyLimit')}</div>
+              <div className="mt-0.5 text-[11.5px] text-text-tertiary">{t('spendtab.blankNoLimit')}</div>
             </div>
             <input
               type="number"
               min={1000}
               value={monthly}
               onChange={(e) => setMonthly(e.target.value)}
-              placeholder="e.g. 5000000"
+              placeholder={t('spendtab.monthlyExample')}
               className="h-8 w-28 rounded-md border border-border bg-bg-elevated px-2.5 text-right text-[12.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
             />
           </div>
 
           <div className="flex items-center justify-between px-4 py-3">
             <div>
-              <div className="text-[13px] font-medium text-text-primary">Warning threshold</div>
-              <div className="mt-0.5 text-[11.5px] text-text-tertiary">Show banner when usage exceeds this fraction.</div>
+              <div className="text-[13px] font-medium text-text-primary">{t('spendtab.warnThreshold')}</div>
+              <div className="mt-0.5 text-[11.5px] text-text-tertiary">{t('spendtab.warnDesc')}</div>
             </div>
             <div className="flex items-center gap-2">
               <span className="w-10 text-right text-[12px] text-text-secondary tabular-nums">
@@ -647,8 +648,8 @@ export function SpendLimitsSection() {
         <div>
           <div className="mb-2 flex items-center justify-between">
             <div>
-              <div className="text-[12px] font-medium text-text-secondary">USD price table</div>
-              <div className="text-[11px] text-text-muted">Per-model pricing for estimated cost display. $ per 1M tokens.</div>
+              <div className="text-[12px] font-medium text-text-secondary">{t('spendtab.priceTable')}</div>
+              <div className="text-[11px] text-text-muted">{t('spendtab.priceDesc')}</div>
             </div>
             <button
               type="button"
@@ -656,7 +657,7 @@ export function SpendLimitsSection() {
               className="inline-flex h-7 items-center gap-1 rounded-md border border-border-faint px-2.5 text-[11px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary"
             >
               <Plus className="h-3 w-3" />
-              Add
+              {t('common.add')}
             </button>
           </div>
 
@@ -667,26 +668,26 @@ export function SpendLimitsSection() {
                   <input
                     value={row.model}
                     onChange={(e) => updatePriceRow(i, 'model', e.target.value)}
-                    placeholder="model-id"
+                    placeholder={t('spendtab.modelId')}
                     className="h-7 flex-1 rounded border border-border bg-bg-elevated px-2 font-mono text-[11px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
                   />
                   <input
                     value={row.input}
                     onChange={(e) => updatePriceRow(i, 'input', e.target.value)}
-                    placeholder="in $/M"
+                    placeholder={t('spendtab.inPrice')}
                     className="h-7 w-20 rounded border border-border bg-bg-elevated px-2 text-right text-[11px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
                   />
                   <input
                     value={row.output}
                     onChange={(e) => updatePriceRow(i, 'output', e.target.value)}
-                    placeholder="out $/M"
+                    placeholder={t('spendtab.outPrice')}
                     className="h-7 w-20 rounded border border-border bg-bg-elevated px-2 text-right text-[11px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
                   />
                   <button
                     type="button"
                     onClick={() => removePriceRow(i)}
                     className="shrink-0 text-text-muted hover:text-danger"
-                    aria-label="Remove row"
+                    aria-label={t('common.remove')}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -704,7 +705,7 @@ export function SpendLimitsSection() {
             disabled={saving}
             className="vlm-cta h-8 px-4 text-[12px] disabled:opacity-40"
           >
-            {saved ? 'Saved' : saving ? 'Saving…' : 'Save limits'}
+            {saved ? t('webtab.saved') : saving ? t('onbf.saving') : t('spendtab.saveLimits')}
           </button>
         </div>
       </div>
