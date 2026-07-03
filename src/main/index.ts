@@ -7,6 +7,16 @@ import { initLogger, logger } from './core/logger';
 import { loadAppSettingsSync } from './settings/app-settings';
 import { registerAppSettingsHandlers } from './ipc/app-settings';
 
+// ── Dev userData isolation ────────────────────────────────────────────────────
+// Dev and the installed app share the app name, so by default they share
+// userData — and therefore the SAME single-instance lock. With the installed
+// app running, `npm run dev` would silently defer-and-quit right after
+// "DevTools listening" (and vice versa). A dev-suffixed profile gives dev its
+// own lock, settings, and database. Must run before anything reads userData.
+if (is.dev) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'vellum-code-dev'));
+}
+
 // ── Hardware acceleration toggle ─────────────────────────────────────────────
 // Must run BEFORE app.whenReady() — Electron freezes the GPU policy at first
 // app event. Defaults to ON; renderer Settings UI can flip it off, change
@@ -309,6 +319,20 @@ function createWindow(): void {
     mainWindow?.show();
   });
 
+  // Insurance: ready-to-show is not guaranteed to fire (a wedged GPU process
+  // or a renderer that stalls before first paint leaves the app running
+  // headless — Task-Manager processes, no window, and the single-instance
+  // lock then eats every relaunch). Show the window after a grace period no
+  // matter what, so the user at worst sees a briefly blank surface instead
+  // of nothing.
+  const showInsurance = setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      logger.warn('[boot] ready-to-show never fired within 4s — forcing window.show()');
+      mainWindow.show();
+    }
+  }, 4000);
+  mainWindow.on('closed', () => clearTimeout(showInsurance));
+
   hardenWebContents(mainWindow.webContents);
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
@@ -335,9 +359,15 @@ if (!gotLock) {
     const urlArg = argv.find((a) => a.startsWith('vellum://'));
     if (urlArg) {
       deepLinkRouter.receiveRawUrl(urlArg);
-    } else if (mainWindow) {
+    } else if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
       mainWindow.focus();
+    } else {
+      // A windowless first instance (renderer wedged before ready-to-show,
+      // window closed on mac-style lifecycles) must not eat every relaunch
+      // click with zero feedback — recover by opening a fresh window.
+      createWindow();
     }
   });
 
