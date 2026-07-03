@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, X, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { t } from '@/i18n';
 import type { RuleEntry } from '@shared/types';
 
 /* ── Edit modal ─────────────────────────────────────────────────── */
@@ -57,12 +58,12 @@ function EditModal({ rule, onSave, onCancel }: EditModalProps) {
         {/* Header */}
         <div className="flex items-center justify-between">
           <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
-            {isNew ? 'New rule' : 'Edit rule'}
+            {isNew ? t('rulestab.new') : t('rulestab.edit')}
           </h2>
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Close dialog"
+            aria-label={t('memtab.closeDialog')}
             className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
           >
             <X className="h-3.5 w-3.5" />
@@ -70,27 +71,27 @@ function EditModal({ rule, onSave, onCancel }: EditModalProps) {
         </div>
 
         <div className="flex flex-col gap-3">
-          <ModalField label="Name">
+          <ModalField label={t('common.name')}>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Rule name"
+              placeholder={t('rulestab.namePlaceholder')}
               className="vlm-settings-input"
             />
           </ModalField>
 
-          <ModalField label="Description">
+          <ModalField label={t('common.description')}>
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="What this rule enforces"
+              placeholder={t('rulestab.descPlaceholder')}
               className="vlm-settings-input"
             />
           </ModalField>
 
-          <ModalField label="Paths (one glob per line — empty means everywhere)">
+          <ModalField label={t('rulestab.paths')}>
             <textarea
               value={pathsRaw}
               onChange={(e) => setPathsRaw(e.target.value)}
@@ -100,12 +101,12 @@ function EditModal({ rule, onSave, onCancel }: EditModalProps) {
             />
           </ModalField>
 
-          <ModalField label="Body (markdown — shown to the model)">
+          <ModalField label={t('rulestab.body')}>
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
               rows={10}
-              placeholder="Rule instructions in markdown…"
+              placeholder={t('rulestab.bodyPlaceholder')}
               className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
             />
           </ModalField>
@@ -117,7 +118,7 @@ function EditModal({ rule, onSave, onCancel }: EditModalProps) {
             onClick={onCancel}
             className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -125,7 +126,7 @@ function EditModal({ rule, onSave, onCancel }: EditModalProps) {
             disabled={!name.trim() || saving}
             className="vlm-cta h-8 px-3 text-[12px]"
           >
-            {saving ? 'Saving…' : <><Check className="h-3.5 w-3.5" />Save</>}
+            {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
           </button>
         </div>
       </div>
@@ -180,7 +181,7 @@ function RuleCard({ rule, onEdit, onDelete }: RuleCardProps) {
               ? 'bg-success shadow-[0_0_6px_rgba(80,227,194,0.55)]'
               : 'bg-border-strong'
           )}
-          title={rule.active ? 'Active this session' : 'Not active'}
+          title={rule.active ? t('rulestab.active') : t('rulestab.inactive')}
         />
 
         <div className="min-w-0 flex-1">
@@ -214,7 +215,7 @@ function RuleCard({ rule, onEdit, onDelete }: RuleCardProps) {
                 ? 'bg-danger/10 text-danger'
                 : 'hover:bg-bg-overlay hover:text-danger'
             )}
-            title={confirmDelete ? 'Click again to delete' : 'Delete'}
+            title={confirmDelete ? t('memtab.confirmDelete') : t('common.delete')}
           >
             <Trash2 className="h-3 w-3" />
           </button>
@@ -225,7 +226,7 @@ function RuleCard({ rule, onEdit, onDelete }: RuleCardProps) {
       <div className="mt-3 flex flex-wrap gap-1.5">
         {rule.paths.length === 0 ? (
           <span className="font-mono text-[10px] italic text-text-muted">
-            applies everywhere
+            {t('rulestab.everywhere')}
           </span>
         ) : (
           rule.paths.map((p) => (
@@ -275,10 +276,10 @@ export function RulesTab() {
       {/* Header */}
       <div className="shrink-0 border-b border-border-faint px-5 py-4">
         <div className="flex items-baseline gap-3">
-          <h2 className="vlm-mono-caps !text-text-secondary">Rules</h2>
+          <h2 className="vlm-mono-caps !text-text-secondary">{t('rulestab.title')}</h2>
           {rules !== null && (
             <span className="font-mono text-[10.5px] text-text-muted">
-              {rules.length} {rules.length === 1 ? 'rule' : 'rules'}
+              {t('rulestab.count', { count: rules.length })}
             </span>
           )}
           <div className="h-px flex-1 bg-border-faint" />
@@ -288,7 +289,7 @@ export function RulesTab() {
             className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
           >
             <Plus className="h-3 w-3" />
-            New rule
+            {t('rulestab.new')}
           </button>
         </div>
       </div>
@@ -297,14 +298,13 @@ export function RulesTab() {
       <div className="flex-1 overflow-y-auto px-5 py-4">
         {!rules ? (
           <div className="flex h-full items-center justify-center">
-            <span className="font-mono text-[11px] text-text-muted">Loading…</span>
+            <span className="font-mono text-[11px] text-text-muted">{t('common.loading')}</span>
           </div>
         ) : rules.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <p className="max-w-[300px] text-center text-[12px] leading-relaxed text-text-muted">
-              No rules yet. Drop YAML+markdown files in{' '}
-              <span className="font-mono text-[11px] text-text-secondary">.vellum/rules/</span>{' '}
-              or click + New rule.
+              {t('rulestab.empty')}{' '}
+              <span className="font-mono text-[11px] text-text-secondary">.vellum/rules/</span>
             </p>
           </div>
         ) : (

@@ -2,29 +2,30 @@ import { useEffect, useState } from 'react';
 import { Pin, Pencil, Trash2, X, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { MemoryEntry, MemoryIndex, MemoryType } from '@shared/types';
+import { t, type TranslationKey } from '@/i18n';
 
 /* Relative time — "3 hours ago", "2 days ago", etc. */
 function relativeTime(ms: number): string {
   const delta = Date.now() - ms;
   const s = Math.floor(delta / 1000);
-  if (s < 60) return 'just now';
+  if (s < 60) return t('time.justNow');
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return t('time.minutesAgo', { count: m });
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return t('time.hoursAgo', { count: h });
   const d = Math.floor(h / 24);
-  if (d < 30) return `${d}d ago`;
+  if (d < 30) return t('time.daysAgo', { count: d });
   const mo = Math.floor(d / 30);
-  return `${mo}mo ago`;
+  return t('time.monthsAgo', { count: mo });
 }
 
 /* Color / style per type — charcoal palette only, differentiated by
    text weight and badge fill opacity, not hue. */
-const TYPE_META: Record<MemoryType, { label: string; fontWeight: string; bgOpacity: string }> = {
-  user:      { label: 'User',      fontWeight: 'font-semibold',  bgOpacity: 'bg-text-primary/10' },
-  feedback:  { label: 'Feedback',  fontWeight: 'font-medium',    bgOpacity: 'bg-text-secondary/10' },
-  project:   { label: 'Project',   fontWeight: 'font-normal',    bgOpacity: 'bg-text-tertiary/10' },
-  reference: { label: 'Reference', fontWeight: 'font-light',     bgOpacity: 'bg-text-muted/10' },
+const TYPE_META: Record<MemoryType, { label: TranslationKey; fontWeight: string; bgOpacity: string }> = {
+  user:      { label: 'memtab.typeUser',      fontWeight: 'font-semibold',  bgOpacity: 'bg-text-primary/10' },
+  feedback:  { label: 'memtab.typeFeedback',  fontWeight: 'font-medium',    bgOpacity: 'bg-text-secondary/10' },
+  project:   { label: 'memtab.typeProject',   fontWeight: 'font-normal',    bgOpacity: 'bg-text-tertiary/10' },
+  reference: { label: 'memtab.typeReference', fontWeight: 'font-light',     bgOpacity: 'bg-text-muted/10' },
 };
 
 const ALL_TYPES: MemoryType[] = ['user', 'feedback', 'project', 'reference'];
@@ -80,12 +81,12 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
         {/* Header */}
         <div className="flex items-center justify-between">
           <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
-            {isNew ? 'New memory entry' : 'Edit memory entry'}
+            {isNew ? t('memtab.new') : t('memtab.edit')}
           </h2>
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Close dialog"
+            aria-label={t('memtab.closeDialog')}
             className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
           >
             <X className="h-3.5 w-3.5" />
@@ -94,46 +95,46 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
 
         {/* Fields */}
         <div className="flex flex-col gap-3">
-          <Field label="Name">
+          <Field label={t('common.name')}>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Short title"
+              placeholder={t('memtab.namePlaceholder')}
               className="vlm-settings-input"
             />
           </Field>
 
-          <Field label="Description">
+          <Field label={t('common.description')}>
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="One-line summary"
+              placeholder={t('memtab.descPlaceholder')}
               className="vlm-settings-input"
             />
           </Field>
 
           <div className="flex gap-3">
-            <Field label="Type" className="flex-1">
+            <Field label={t('memtab.type')} className="flex-1">
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as MemoryType)}
                 className="vlm-settings-input"
               >
-                {ALL_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {TYPE_META[t].label}
+                {ALL_TYPES.map((ty) => (
+                  <option key={ty} value={ty}>
+                    {t(TYPE_META[ty].label)}
                   </option>
                 ))}
               </select>
             </Field>
 
-            <Field label="Pinned" className="w-auto justify-center">
+            <Field label={t('memtab.pinned')} className="w-auto justify-center">
               <button
                 type="button"
                 onClick={() => setPinned((p) => !p)}
-                aria-label={pinned ? 'Unpin this memory entry' : 'Pin this memory entry'}
+                aria-label={pinned ? t('memtab.unpinAria') : t('memtab.pinAria')}
                 aria-pressed={pinned}
                 className={cn(
                   'mt-0.5 grid h-8 w-8 place-items-center rounded-md border transition-colors',
@@ -147,12 +148,12 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
             </Field>
           </div>
 
-          <Field label="Body (markdown)">
+          <Field label={t('memtab.body')}>
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
               rows={10}
-              placeholder="Full markdown content…"
+              placeholder={t('memtab.bodyPlaceholder')}
               className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
             />
           </Field>
@@ -165,7 +166,7 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
             onClick={onCancel}
             className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -173,7 +174,7 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
             disabled={!name.trim() || saving}
             className="vlm-cta h-8 px-3 text-[12px]"
           >
-            {saving ? 'Saving…' : <><Check className="h-3.5 w-3.5" />Save</>}
+            {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
           </button>
         </div>
       </div>
@@ -225,11 +226,11 @@ function MemoryCard({ entry, onEdit, onPin, onDelete }: MemoryCardProps) {
       {/* Top row: type badge + pin */}
       <div className="flex items-start justify-between gap-2">
         <span className={cn('vlm-memory-type-badge', meta.bgOpacity, meta.fontWeight)}>
-          {meta.label}
+          {t(meta.label)}
         </span>
         {entry.pinned && (
           <Pin
-            aria-label="Pinned"
+            aria-label={t('memtab.pinned')}
             className="h-3 w-3 shrink-0 fill-current text-text-muted"
           />
         )}
@@ -242,7 +243,7 @@ function MemoryCard({ entry, onEdit, onPin, onDelete }: MemoryCardProps) {
 
       {/* Description */}
       <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-text-secondary">
-        {entry.description || <span className="italic text-text-muted">No description</span>}
+        {entry.description || <span className="italic text-text-muted">{t('memtab.noDesc')}</span>}
       </p>
 
       {/* Footer */}
@@ -256,8 +257,8 @@ function MemoryCard({ entry, onEdit, onPin, onDelete }: MemoryCardProps) {
           <button
             type="button"
             onClick={onPin}
-            title={entry.pinned ? 'Unpin' : 'Pin'}
-            aria-label={entry.pinned ? `Unpin ${entry.name}` : `Pin ${entry.name}`}
+            title={entry.pinned ? t('memtab.unpin') : t('memtab.pin')}
+            aria-label={entry.pinned ? t('memtab.unpin') : t('memtab.pin')}
             className="grid h-6 w-6 place-items-center rounded text-text-muted hover:bg-bg-overlay hover:text-text-primary"
           >
             <Pin className={cn('h-3 w-3', entry.pinned && 'fill-current')} />
@@ -265,7 +266,7 @@ function MemoryCard({ entry, onEdit, onPin, onDelete }: MemoryCardProps) {
           <button
             type="button"
             onClick={onEdit}
-            aria-label={`Edit ${entry.name}`}
+            aria-label={t('common.edit')}
             className="grid h-6 w-6 place-items-center rounded text-text-muted hover:bg-bg-overlay hover:text-text-primary"
           >
             <Pencil className="h-3 w-3" />
@@ -279,8 +280,8 @@ function MemoryCard({ entry, onEdit, onPin, onDelete }: MemoryCardProps) {
                 ? 'bg-danger/10 text-danger'
                 : 'hover:bg-bg-overlay hover:text-danger'
             )}
-            title={confirmDelete ? 'Click again to delete' : 'Delete'}
-            aria-label={confirmDelete ? `Confirm delete ${entry.name}` : `Delete ${entry.name}`}
+            title={confirmDelete ? t('memtab.confirmDelete') : t('common.delete')}
+            aria-label={confirmDelete ? t('memtab.confirmDelete') : t('common.delete')}
           >
             <Trash2 className="h-3 w-3" />
           </button>
@@ -367,11 +368,11 @@ export function MemoryTab() {
       {/* Header */}
       <div className="shrink-0 border-b border-border-faint px-5 py-4">
         <div className="flex items-baseline gap-3">
-          <h2 className="vlm-mono-caps !text-text-secondary">Memory</h2>
+          <h2 className="vlm-mono-caps !text-text-secondary">{t('memtab.title')}</h2>
           {index && (
             <span className="font-mono text-[10.5px] text-text-muted">
-              {totalCount} {totalCount === 1 ? 'entry' : 'entries'}
-              {pinnedCount > 0 && ` · ${pinnedCount} pinned`}
+              {t('memtab.entries', { count: totalCount })}
+              {pinnedCount > 0 && ` · ${t('memtab.pinnedCount', { count: pinnedCount })}`}
             </span>
           )}
           <div className="h-px flex-1 bg-border-faint" />
@@ -380,7 +381,7 @@ export function MemoryTab() {
             onClick={() => setEditingEntry({})}
             className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
           >
-            + New entry
+            {t('memtab.newEntry')}
           </button>
         </div>
 
@@ -390,27 +391,27 @@ export function MemoryTab() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name or description…"
+            placeholder={t('memtab.searchPlaceholder')}
             className="vlm-focus-ring h-7 w-full rounded-md border border-border-faint bg-bg-elevated px-3 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-default"
           />
         </div>
 
         {/* Type filter chips */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {ALL_TYPES.map((t) => {
-            const meta = TYPE_META[t];
-            const active = activeTypes.has(t);
+          {ALL_TYPES.map((ty) => {
+            const meta = TYPE_META[ty];
+            const active = activeTypes.has(ty);
             return (
               <button
-                key={t}
+                key={ty}
                 type="button"
-                onClick={() => toggleType(t)}
+                onClick={() => toggleType(ty)}
                 className={cn(
                   'vlm-memory-type-chip',
                   active ? 'is-active' : 'is-inactive'
                 )}
               >
-                {meta.label}
+                {t(meta.label)}
               </button>
             );
           })}
@@ -426,14 +427,14 @@ export function MemoryTab() {
       <div className="flex-1 overflow-y-auto px-5 py-4">
         {!index ? (
           <div className="flex h-full items-center justify-center">
-            <span className="font-mono text-[11px] text-text-muted">Loading…</span>
+            <span className="font-mono text-[11px] text-text-muted">{t('common.loading')}</span>
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <p className="max-w-[260px] text-center text-[12px] leading-relaxed text-text-muted">
               {totalCount === 0
-                ? 'No memory entries yet. Vellum will write here as you collaborate.'
-                : 'No entries match the active filters.'}
+                ? t('memtab.emptyAll')
+                : t('memtab.emptyFiltered')}
             </p>
           </div>
         ) : (
