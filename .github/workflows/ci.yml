@@ -29,6 +29,8 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm run lint
+      - name: Main-process dependency guard
+        run: npm run check:deps
 
   unit:
     runs-on: ubuntu-latest
