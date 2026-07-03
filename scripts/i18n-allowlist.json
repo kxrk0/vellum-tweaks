@@ -16,13 +16,11 @@
     "src/renderer/src/components/security/SecurityReviewPanel.tsx",
     "src/renderer/src/components/settings/AgentsTab.tsx",
     "src/renderer/src/components/settings/ExtensionsTab.tsx",
-    "src/renderer/src/components/settings/HooksTab.tsx",
     "src/renderer/src/components/settings/MCPTab.tsx",
     "src/renderer/src/components/settings/PermissionRulesSection.tsx",
     "src/renderer/src/components/settings/PluginManagerSection.tsx",
     "src/renderer/src/components/settings/PrivacySection.tsx",
     "src/renderer/src/components/settings/SpendLimitsSection.tsx",
-    "src/renderer/src/components/settings/WebTab.tsx",
     "src/renderer/src/components/timetravel/ConversationGraph.tsx"
   ]
 }

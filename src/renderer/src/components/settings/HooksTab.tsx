@@ -9,6 +9,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { t } from '@/i18n';
 import type {
   HookConfig,
   HookEvent,
@@ -380,7 +381,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
             type="button"
             onClick={onCancel}
             className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -395,7 +396,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Hook name"
+                placeholder={t('hookstab.namePlaceholder')}
                 className="vlm-settings-input"
               />
             </ModalField>
@@ -429,7 +430,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="What this hook does"
+              placeholder={t('hookstab.descPlaceholder')}
               className="vlm-settings-input"
             />
           </ModalField>
@@ -453,7 +454,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
                 type="text"
                 value={matcher}
                 onChange={(e) => setMatcher(e.target.value)}
-                placeholder="Empty = wildcard"
+                placeholder={t('hookstab.wildcardPlaceholder')}
                 className="vlm-settings-input font-mono text-[12px]"
               />
             </ModalField>
@@ -507,7 +508,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
                   value={command}
                   onChange={(e) => setCommand(e.target.value)}
                   rows={3}
-                  placeholder="Shell command — receives JSON on stdin; exit 2 to block"
+                  placeholder={t('hookstab.cmdPlaceholder')}
                   className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
                 />
               </ModalField>
@@ -517,7 +518,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
                     type="text"
                     value={cwd}
                     onChange={(e) => setCwd(e.target.value)}
-                    placeholder="Default: workspace root"
+                    placeholder={t('hookstab.cwdPlaceholder')}
                     className="vlm-settings-input"
                   />
                 </ModalField>
@@ -581,7 +582,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
                   value={promptText}
                   onChange={(e) => setPromptText(e.target.value)}
                   rows={4}
-                  placeholder="Prompt template sent to a lightweight model…"
+                  placeholder={t('hookstab.promptPlaceholder')}
                   className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
                 />
               </ModalField>
@@ -591,7 +592,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
                     type="text"
                     value={promptModel}
                     onChange={(e) => setPromptModel(e.target.value)}
-                    placeholder="Default: haiku / 4o-mini"
+                    placeholder={t('hookstab.modelPlaceholder')}
                     className="vlm-settings-input"
                   />
                 </ModalField>
@@ -603,7 +604,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
                     }
                     className="vlm-settings-input"
                   >
-                    <option value="">Auto</option>
+                    <option value="">{t('hookstab.auto')}</option>
                     {PROVIDER_IDS.map((p) => (
                       <option key={p} value={p}>
                         {p}
@@ -665,7 +666,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
         <div className="flex items-center justify-between">
           <div className="text-[10.5px] text-text-muted">
             {isNew ? (
-              <span className="font-mono uppercase tracking-[0.12em]">Cmd+Enter to save</span>
+              <span className="font-mono uppercase tracking-[0.12em]">{t('hookstab.saveHint')}</span>
             ) : null}
           </div>
           <div className="flex items-center gap-2">
@@ -685,7 +686,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
               onClick={onCancel}
               className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -698,7 +699,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
               ) : (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  Save
+                  {t('common.save')}
                 </>
               )}
             </button>
@@ -782,7 +783,7 @@ function HookCard({ hook, onEdit, onDelete, onToggle }: HookCardProps) {
             type="button"
             onClick={onEdit}
             className="grid h-6 w-6 place-items-center rounded text-text-muted hover:bg-bg-overlay hover:text-text-primary"
-            title="Edit"
+            title={t('common.edit')}
             aria-label={`Edit hook: ${hook.name}`}
           >
             <Pencil className="h-3 w-3" />
@@ -858,7 +859,7 @@ function RecentActivity() {
             onClick={() => setEvents([])}
             className="font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted hover:text-text-tertiary"
           >
-            Clear
+            {t('terminal.clear')}
           </button>
         )}
       </div>
@@ -922,7 +923,7 @@ function TemplatesPopover({ onSelect }: TemplatesPopoverProps) {
         onClick={() => setOpen((o) => !o)}
         className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
       >
-        Templates
+        {t('hookstab.templates')}
         <ChevronDown className={cn('h-3 w-3 transition-transform', open && 'rotate-180')} />
       </button>
 
@@ -997,7 +998,7 @@ export function HooksTab() {
       {/* Header */}
       <div className="shrink-0 border-b border-border-faint px-5 py-4">
         <div className="flex items-baseline gap-3">
-          <h2 className="vlm-mono-caps !text-text-secondary">Hooks</h2>
+          <h2 className="vlm-mono-caps !text-text-secondary">{t('hookstab.title')}</h2>
           {hooks !== null && (
             <span className="font-mono text-[10.5px] text-text-muted">
               {hooks.length} {hooks.length === 1 ? 'hook' : 'hooks'}
@@ -1021,7 +1022,7 @@ export function HooksTab() {
       <div className="flex-1 overflow-y-auto px-5 py-4">
         {!hooks ? (
           <div className="flex h-full items-center justify-center">
-            <span className="font-mono text-[11px] text-text-muted">Loading…</span>
+            <span className="font-mono text-[11px] text-text-muted">{t('common.loading')}</span>
           </div>
         ) : hooks.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3">
