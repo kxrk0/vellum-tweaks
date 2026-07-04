@@ -222,6 +222,11 @@ export function ChatInput() {
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const ref = useRef<HTMLTextAreaElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // Shell-style ↑/↓ recall of this session's prior user messages.
+  // historyPosRef: -1 = live draft; otherwise an index into the user-message
+  // list. stashedDraftRef holds the in-progress draft while browsing.
+  const historyPosRef = useRef<number>(-1);
+  const stashedDraftRef = useRef<string>('');
   const slashNavRef = useRef<SlashDropdownNav | null>(null);
   const mentionNavRef = useRef<MentionDropdownNav | null>(null);
   const [width, panelRef] = usePanelWidth();
@@ -242,6 +247,12 @@ export function ChatInput() {
 
   // ── Draft persistence (localStorage, debounced 500ms) ─────────────
   const { wasRestored, truncated } = useDraftPersistence(draft, setDraft, activeChatId);
+
+  // Reset ↑/↓ history browsing when the active session changes.
+  useEffect(() => {
+    historyPosRef.current = -1;
+    stashedDraftRef.current = '';
+  }, [activeChatId]);
   // Show the "Restored unsent draft" hint only while wasRestored is true and
   // the user hasn't typed a character or dismissed it yet.
   const [restoredHintVisible, setRestoredHintVisible] = useState(false);
@@ -1289,6 +1300,7 @@ export function ChatInput() {
       });
       lsRemove(draftStorageKey(activeChatId));
       setDraft('');
+      historyPosRef.current = -1;
       setAttachments([]);
       return;
     }
@@ -1350,6 +1362,7 @@ export function ChatInput() {
     // Clear the persisted draft now that the message has been dispatched.
     lsRemove(draftStorageKey(activeChatId));
     setDraft('');
+    historyPosRef.current = -1;
     setAttachments([]);
     setPlanFirst(false);
   };
@@ -1386,6 +1399,18 @@ export function ChatInput() {
       // No args needed — execute immediately.
       void executeSlashCommand(cmd, '');
     }
+  };
+
+  // Replace the composer with a recalled history entry and park the caret at
+  // its end (shared by the ↑ and ↓ recall paths below).
+  const applyHistoryDraft = (text: string): void => {
+    setDraft(text);
+    requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el) return;
+      el.focus();
+      try { el.selectionStart = el.selectionEnd = el.value.length; } catch { /* unmounted */ }
+    });
   };
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -1447,6 +1472,53 @@ export function ChatInput() {
       }
     }
 
+    // ── Session history recall (↑/↓, shell-style) ────────────────
+    // ↑ with an empty draft or the caret on the first line recalls the
+    // previous user message in this session; ↓ walks forward, restoring the
+    // in-progress draft once past the newest entry. A real keystroke
+    // (onChange) drops back to live editing.
+    if (
+      (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+      !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
+    ) {
+      const el = ref.current;
+      const caret = el?.selectionStart ?? draft.length;
+      const collapsed = el ? el.selectionStart === el.selectionEnd : true;
+      const inHistory = historyPosRef.current !== -1;
+      const caretOnFirstLine = !draft.slice(0, caret).includes('\n');
+
+      if (e.key === 'ArrowUp' && collapsed && (inHistory || caretOnFirstLine)) {
+        const msgs: string[] = [];
+        for (const tn of useChat.getState().turns) {
+          if (tn.kind === 'user') msgs.push(tn.turn.text);
+        }
+        if (msgs.length === 0) return;
+        e.preventDefault();
+        if (!inHistory) stashedDraftRef.current = draft;
+        const pos = inHistory ? Math.max(0, historyPosRef.current - 1) : msgs.length - 1;
+        historyPosRef.current = pos;
+        applyHistoryDraft(msgs[pos] ?? '');
+        return;
+      }
+
+      if (e.key === 'ArrowDown' && collapsed && inHistory) {
+        e.preventDefault();
+        const msgs: string[] = [];
+        for (const tn of useChat.getState().turns) {
+          if (tn.kind === 'user') msgs.push(tn.turn.text);
+        }
+        const pos = historyPosRef.current + 1;
+        if (pos >= msgs.length) {
+          historyPosRef.current = -1;
+          applyHistoryDraft(stashedDraftRef.current);
+        } else {
+          historyPosRef.current = pos;
+          applyHistoryDraft(msgs[pos] ?? '');
+        }
+        return;
+      }
+    }
+
     // ── Slash command execution on Enter ─────────────────────────
     if (e.key === 'Enter' && !e.shiftKey) {
       const text = draft.trim();
@@ -1477,7 +1549,7 @@ export function ChatInput() {
 
   return (
     <div ref={panelRef} className="bg-transparent">
-      <div className="mx-auto w-full max-w-[760px] px-3 pb-3 pt-2">
+      <div className="mx-auto w-full max-w-[820px] px-3 pb-3 pt-2">
         {resumeSuggested && !busy && (
           <div className="mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg)] px-3 py-1.5">
             <span className="vlm-mono-caps text-text-tertiary">{tt('chat.resumeBanner')}</span>
@@ -1791,6 +1863,8 @@ export function ChatInput() {
                 // letting React paint the keystroke first and run the side
                 // effects in idle time.
                 setDraft(value);
+                // A real keystroke exits ↑/↓ history browsing.
+                historyPosRef.current = -1;
                 // Dismiss the "Restored draft" hint on first new keystroke.
                 if (restoredHintVisible) setRestoredHintVisible(false);
               }}
@@ -1798,7 +1872,7 @@ export function ChatInput() {
               onPaste={onPaste}
               rows={3}
               placeholder={busy ? tt('chat.placeholderBusy') : tt('chat.placeholder')}
-              className="block w-full resize-none bg-transparent px-[18px] pt-[14px] pb-2 text-[13.5px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
+              className="block w-full resize-none bg-transparent px-[20px] pt-[16px] pb-2 text-[15px] leading-[1.6] text-text-primary outline-none placeholder:text-text-muted"
               style={{ maxHeight: '280px' }}
             />
 

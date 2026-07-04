@@ -3,15 +3,13 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useChat } from '@/stores/chat';
 import { UserMessage, AssistantMessage } from './MessageBubble';
 import { EmptyState } from './EmptyState';
-import { ConversationStatusBar } from './chat/ConversationStatusBar';
 import { PinnedSummary } from './chat/PinnedSummary';
 import { useScope } from '@/stores/scope';
 import { useChatSessions } from '@/stores/chat-sessions';
-import { X as XIcon, Archive, Loader2, ArrowDown } from 'lucide-react';
+import { X as XIcon, ArrowDown } from 'lucide-react';
 import { ErrorBoundary } from './error/ErrorBoundary';
 import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
-import type { CompactProgress, CompactResult } from '@shared/types';
 import { t } from '@/i18n';
 
 /**
@@ -270,7 +268,6 @@ export function ChatTimeline() {
   if (turns.length === 0) {
     return (
       <div className="relative flex flex-1 flex-col overflow-hidden vlm-chat-surface" data-mode={currentMode}>
-        <ConversationStatusBar />
         <PinnedSummary />
         <EmptyState />
       </div>
@@ -282,11 +279,8 @@ export function ChatTimeline() {
 
   return (
     <div className="relative flex flex-1 flex-col overflow-hidden vlm-chat-surface" data-mode={currentMode}>
-      {/* Sticky status bar — always above the scroll area */}
-      <ConversationStatusBar />
       <PinnedSummary />
       <ScopeChip />
-      <CompactionEventChip />
 
       <div
         ref={scrollRef}
@@ -305,19 +299,9 @@ export function ChatTimeline() {
         */}
         <div
           ref={innerRef}
-          className="relative mx-auto w-full max-w-[760px] px-4 pt-4 pb-10"
+          className="relative mx-auto w-full max-w-[820px] px-4 pt-4 pb-10"
           style={{ height: `${totalHeight}px` }}
         >
-          {/* Vertical rail line — full virtual height, same gradient as before */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute left-[18px] top-6 bottom-12 w-px"
-            style={{
-              background:
-                'linear-gradient(180deg, var(--border-strong) 0%, var(--border-faint) 80%, transparent 100%)'
-            }}
-          />
-
           {/* Virtualised items: translated to the offset of the first visible item */}
           <div
             className="absolute top-0 left-0 w-full px-4 pt-4 pb-10"
@@ -325,7 +309,7 @@ export function ChatTimeline() {
               transform: `translateY(${virtualItems[0]?.start ?? 0}px)`
             }}
           >
-            <div className="flex flex-col pl-8">
+            <div className="flex flex-col">
               {virtualItems.map((vItem) => {
                 const tn = turns[vItem.index]!;
                 const isLatest = vItem.index === turns.length - 1;
@@ -494,129 +478,3 @@ function ScopeChip() {
   );
 }
 
-/**
- * CompactionEventChip — inline notice for the compactor lifecycle. While
- * compaction runs we render a spinner row with the current stage; when
- * the run finishes we swap to the result line (before→after, % freed,
- * preserved turns, duration) and auto-dismiss after 15 s. Matches
- * feedback_inline_status_ui: live status surfaces inline, not as a
- * floating toast. Click × dismisses early.
- */
-function CompactionEventChip() {
-  const [event, setEvent] = useState<CompactResult | null>(null);
-  const [progress, setProgress] = useState<CompactProgress | null>(null);
-
-  useEffect(() => {
-    const api = window.api?.context;
-    if (!api) return;
-    const unsubProgress = api.onCompactProgress((p) => {
-      // 'done' is the terminal progress event; onCompactDone fires alongside
-      // it with the full result — drop the in-flight progress now so the
-      // result line takes over instead of leaving both stacked.
-      if (p.stage === 'done') {
-        setProgress(null);
-      } else {
-        setProgress(p);
-      }
-    });
-    const unsubDone = api.onCompactDone((r) => {
-      setProgress(null);
-      setEvent(r);
-    });
-    return () => {
-      unsubProgress();
-      unsubDone();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (event === null) return;
-    const timer = setTimeout(() => setEvent(null), 15_000);
-    return () => clearTimeout(timer);
-  }, [event]);
-
-  // In-flight progress wins over a stale completed event from a prior run.
-  if (progress !== null) {
-    const stageLabel = progress.label || progress.stage;
-    const pct = Math.max(0, Math.min(100, Math.round(progress.percent)));
-    return (
-      <div
-        className="flex items-center gap-2 px-3 py-1 text-[11px] animate-rise"
-        style={{
-          color: 'var(--text-muted)',
-          background: 'var(--bg-elevated)',
-          borderBottom: '1px solid var(--border-faint)',
-        }}
-        role="status"
-        aria-live="polite"
-      >
-        <Loader2
-          size={11}
-          aria-hidden
-          className="animate-spin"
-          style={{ color: 'var(--text-tertiary)' }}
-        />
-        <span className="vlm-mono-caps shrink-0" style={{ color: 'var(--text-tertiary)' }}>
-          {t('timeline.compacting')}
-        </span>
-        <span
-          className="min-w-0 flex-1 truncate font-mono tabular-nums"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          {stageLabel}
-          <span style={{ color: 'var(--text-muted)' }}> · {pct}%</span>
-        </span>
-      </div>
-    );
-  }
-
-  if (event === null) return null;
-
-  const before = event.beforeTokens;
-  const after = event.afterTokens;
-  const freed = Math.max(0, before - after);
-  const pct = before > 0 ? Math.round((freed / before) * 100) : 0;
-  const fmtTokens = (n: number): string => {
-    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-    if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
-    return `${n}`;
-  };
-  const durationStr =
-    event.durationMs < 1000
-      ? `${event.durationMs}ms`
-      : `${(event.durationMs / 1000).toFixed(1)}s`;
-
-  return (
-    <div
-      className="flex items-center gap-2 px-3 py-1 text-[11px] animate-rise"
-      style={{
-        color: 'var(--text-muted)',
-        background: 'var(--bg-elevated)',
-        borderBottom: '1px solid var(--border-faint)',
-      }}
-      role="status"
-      aria-live="polite"
-    >
-      <Archive size={11} aria-hidden style={{ color: 'var(--text-tertiary)' }} />
-      <span className="vlm-mono-caps shrink-0" style={{ color: 'var(--text-tertiary)' }}>
-        {t('timeline.compacted')}
-      </span>
-      <span className="min-w-0 flex-1 truncate font-mono tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-        {fmtTokens(before)} → {fmtTokens(after)} tok
-        {pct > 0 && (
-          <span style={{ color: 'var(--text-muted)' }}> · −{pct}%</span>
-        )}
-        <span style={{ color: 'var(--text-muted)' }}> · {t('timeline.turnsKept', { count: event.preservedTurns })} · {durationStr}</span>
-      </span>
-      <button
-        type="button"
-        onClick={() => setEvent(null)}
-        className="shrink-0 grid h-4 w-4 place-items-center rounded hover:bg-[var(--bg-overlay)]"
-        aria-label={t('timeline.dismissCompaction')}
-        title={t('chat.resumeDismiss')}
-      >
-        <XIcon size={11} />
-      </button>
-    </div>
-  );
-}

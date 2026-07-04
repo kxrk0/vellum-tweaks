@@ -343,7 +343,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
 
   return (
     <div className="vlm-user-message-wrapper flex justify-end">
-      <div className="vlm-surface-card vlm-user-message-bubble max-w-[85%] px-3.5 py-2.5 text-[12.5px] leading-[1.55] text-text-primary">
+      <div className="vlm-surface-card vlm-user-message-bubble max-w-[85%] px-4 py-3 text-[14px] leading-[1.6] text-text-primary">
         {/* Hover action row */}
         <div className="vlm-user-message-actions" aria-hidden="true">
           <button
@@ -1782,7 +1782,7 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
   // Shared markdown renderer — used for both full and split views so the
   // pipeline (REMARK_PLUGINS + ANSWER_MARKDOWN) is always identical.
   const renderMarkdown = (src: string, withCaret = false) => (
-    <div className="prose-vellum vlm-md-root text-[13.5px] leading-[1.6] text-text-primary">
+    <div className="prose-vellum vlm-md-root text-[15px] leading-[1.7] text-text-primary">
       {/* Always render through ReactMarkdown — including mid-stream — so
          bold / inline code / lists / fenced blocks visually settle the
          moment their markers appear, instead of waiting for the closing
@@ -1837,7 +1837,7 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
         // ── Streaming view — completed blocks render through the memoized
         // StableMarkdown (no re-parse per emit); only the tail block
         // re-parses live so its markers still settle as they arrive.
-        <div className="prose-vellum vlm-md-root text-[13.5px] leading-[1.6] text-text-primary">
+        <div className="prose-vellum vlm-md-root text-[15px] leading-[1.7] text-text-primary">
           {streamSplit.stable && <StableMarkdown src={streamSplit.stable} />}
           <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_MARKDOWN}>
             {streamSplit.tail}
