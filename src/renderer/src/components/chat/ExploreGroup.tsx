@@ -90,16 +90,23 @@ function ExploreGroupInner({ toolCallIds }: Props) {
     .map((id) => toolCalls[id])
     .filter((t): t is ToolCallView => Boolean(t));
 
-  // Title hysteresis — the raw running flag flips for milliseconds when a
-  // cached read completes between paints, or in the gap between agent
-  // iterations (Explored → Exploring → Explored flash). Only a state that
-  // survives 250ms is committed to the header; per-row shimmer below stays
-  // instantaneous.
+  // Title hysteresis — asymmetric so the header can never contradict the rows.
+  // Entering the running state commits immediately (leading edge): if any row
+  // is shimmering, the header must say "Exploring" that same frame. Leaving it
+  // is deferred 250ms (trailing edge) to swallow the sub-250ms gaps that made
+  // the header flash Explored→Exploring — a cached read finishing between
+  // paints, or the lull between agent iterations. A symmetric debounce could
+  // stall forever under a fast burst, freezing the header on "Explored" while
+  // rows visibly ran; the leading edge closes that hole.
   const derivedRunning = tools.some((t) => t.status === 'pending' || t.status === 'running');
   const [running, setRunning] = useState(derivedRunning);
   useEffect(() => {
     if (derivedRunning === running) return;
-    const t = setTimeout(() => setRunning(derivedRunning), 250);
+    if (derivedRunning) {
+      setRunning(true);
+      return;
+    }
+    const t = setTimeout(() => setRunning(false), 250);
     return () => clearTimeout(t);
   }, [derivedRunning, running]);
 

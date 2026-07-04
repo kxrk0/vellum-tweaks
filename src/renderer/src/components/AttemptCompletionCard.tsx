@@ -63,11 +63,11 @@ const TASK_MARKDOWN = {
       </div>
     );
   },
-  th({ children }: { children?: React.ReactNode }) {
-    return <th className="vlm-md-th">{children}</th>;
+  th({ children, style }: { children?: React.ReactNode; style?: React.CSSProperties }) {
+    return <th className="vlm-md-th" style={style}>{children}</th>;
   },
-  td({ children }: { children?: React.ReactNode }) {
-    return <td className="vlm-md-td">{children}</td>;
+  td({ children, style }: { children?: React.ReactNode; style?: React.CSSProperties }) {
+    return <td className="vlm-md-td" style={style}>{children}</td>;
   },
 } as const;
 

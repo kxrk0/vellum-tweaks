@@ -10,11 +10,57 @@
  * the text, starting at a line head, outside any open ``` fence, whose keys
  * are exactly attempt_completion's schema (`result` required string,
  * `command_to_run` optional string), qualifies.
+ *
+ * The `strong` flag distinguishes the two shapes the caller treats very
+ * differently. A bare `{ "result": "..." }` is ambiguous — it is a routine
+ * thing for a coding model to emit on purpose (an API response, a requested
+ * JSON answer) — so the caller only strips it in unambiguous positions.
+ * A `command_to_run` key alongside `result`, with no other keys, is highly
+ * specific to attempt_completion and effectively never appears in a genuine
+ * answer, so `strong` leaks are safe to strip even mid-prose.
  */
 export interface CompletionLeak {
   /** Exact suffix of the turn text to remove (separating whitespace included). */
   find: string;
   input: { result: string; command_to_run?: string };
+  /** True when the `command_to_run` key was present (even if empty) — the
+   *  two-key attempt_completion signature, safe to strip anywhere. */
+  strong: boolean;
+}
+
+/** The rewrite the agent should apply when a strong leak is found: `find`
+ *  is the exact trailing segment to remove, `replace` is what goes in its
+ *  place, and `rebuilt` is the whole corrected turn text. */
+export interface CompletionSalvage {
+  find: string;
+  replace: string;
+  rebuilt: string;
+}
+
+/**
+ * Decide how to repair a turn whose text ends with a leaked
+ * attempt_completion JSON. Returns null to leave the text untouched — either
+ * there is no leak, the leak is only a bare {result} (too ambiguous to strip
+ * safely), or stripping it would empty the turn (which must never happen: an
+ * empty assistant turn is not appended, breaking provider strict-alternation
+ * on the next send). Otherwise returns the exact rewrite to apply.
+ */
+export function salvageCompletionLeak(full: string): CompletionSalvage | null {
+  const leak = extractCompletionLeak(full);
+  if (!leak || !leak.strong) return null;
+  const remainder = full.slice(0, full.length - leak.find.length);
+  const hasProse = remainder.trim().length > 0;
+  const resultText = leak.input.result.trim();
+  const parts: string[] = [];
+  // Re-show the result unless the prose already states it (the common case:
+  // the model both wrote the answer and echoed it into result).
+  if (resultText && !remainder.includes(resultText)) parts.push(resultText);
+  // Surface a non-empty command as a fenced suggestion, mirroring the native
+  // attempt_completion card's Run/Copy affordance.
+  if (leak.input.command_to_run) parts.push('`' + leak.input.command_to_run + '`');
+  if (!hasProse && parts.length === 0) return null;
+  const replace = parts.length > 0 ? (hasProse ? '\n\n' : '') + parts.join('\n\n') : '';
+  return { find: leak.find, replace, rebuilt: remainder + replace };
 }
 
 export function extractCompletionLeak(text: string): CompletionLeak | null {
@@ -27,7 +73,10 @@ export function extractCompletionLeak(text: string): CompletionLeak | null {
     // Must sit at a line head (only blanks between the newline and the `{`).
     if (!/(?:^|\n)[ \t]*$/.test(before)) continue;
     // Inside an unclosed ``` fence → the model is quoting code, not leaking.
-    if (((before.match(/```/g) ?? []).length) % 2 === 1) continue;
+    // Count only fence markers that open a line (CommonMark requires a fence
+    // to start its line, up to 3 leading spaces); an inline "```" mentioned
+    // in prose must not flip the parity.
+    if ((before.match(/(?:^|\n)[ \t]{0,3}```/g)?.length ?? 0) % 2 === 1) continue;
     let parsed: unknown;
     try {
       parsed = JSON.parse(text.slice(i));
@@ -46,7 +95,7 @@ export function extractCompletionLeak(text: string): CompletionLeak | null {
     const input: CompletionLeak['input'] = { result: obj['result'] };
     const cmd = obj['command_to_run'];
     if (typeof cmd === 'string' && cmd.trim().length > 0) input.command_to_run = cmd;
-    return { find: text.slice(start), input };
+    return { find: text.slice(start), input, strong: 'command_to_run' in obj };
   }
   return null;
 }

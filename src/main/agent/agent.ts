@@ -51,7 +51,7 @@ import { truncateToolOutput } from '../tools/trim-output';
 import { validateToolInput } from '../tools/validate-input';
 import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError, isRetryableProviderError } from '../providers/retry';
-import { extractCompletionLeak } from './completion-leak';
+import { salvageCompletionLeak } from './completion-leak';
 import { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { SpendManager } from '../spend/spend-manager';
@@ -875,17 +875,25 @@ export class Agent {
       // printed as literal JSON in the text channel (gpt-oss "harmony" leak —
       // no native tool call streamed). Strip it before the text reaches
       // history/persistence, and tell the renderer to repair the segment it
-      // already painted. When the JSON was the whole message, its `result`
-      // field IS the intended answer, so it becomes the replacement.
+      // already painted.
+      //
+      // Only a `strong` leak (the two-key {result, command_to_run} signature)
+      // is stripped — a bare {result} object is indistinguishable from a
+      // legitimate JSON answer a coding model was asked to produce, so we
+      // leave it untouched rather than risk deleting real output. The salvage
+      // preserves everything the JSON carried: any prose before it stays, the
+      // result text is re-shown unless the prose already states it, and a
+      // non-empty command surfaces as a fenced suggestion (mirroring the
+      // native attempt_completion card). If the strip would leave the turn
+      // empty (blank result, no prose, no command) we bail — an empty
+      // assistant turn is never appended, which would break provider
+      // strict-alternation on the next send.
       if (toolUses.length === 0 && textParts.length > 0 && lastStopReason === 'end_turn') {
-        const full = textParts.join('');
-        const leak = extractCompletionLeak(full);
-        if (leak) {
-          const remainder = full.slice(0, full.length - leak.find.length);
-          const replace = remainder.trim().length > 0 ? '' : leak.input.result;
+        const salvage = salvageCompletionLeak(textParts.join(''));
+        if (salvage) {
           textParts.length = 0;
-          if (remainder + replace) textParts.push(remainder + replace);
-          this.emit({ type: 'text-replace-tail', find: leak.find, replace });
+          if (salvage.rebuilt) textParts.push(salvage.rebuilt);
+          this.emit({ type: 'text-replace-tail', find: salvage.find, replace: salvage.replace });
         }
       }
 
