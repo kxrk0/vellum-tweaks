@@ -2592,11 +2592,15 @@ select.vlm-settings-input {
 
 /* Action icon row — absolutely positioned above the bubble's top-right. */
 /* Sits BELOW the bubble (ChatGPT register) — absolutely positioned so it
-   doesn't push the assistant reply down; visible only on hover. */
+   doesn't push the assistant reply down; visible only on hover. The visual
+   gap is PADDING (not a top offset) so the pointer never crosses a dead zone
+   between bubble and buttons — a real gap dropped :hover mid-travel and the
+   row vanished before it could be clicked. */
 .vlm-user-message-actions {
   position: absolute;
-  top: calc(100% + 2px);
+  top: 100%;
   right: 0;
+  padding-top: 4px;
   display: flex;
   align-items: center;
   gap: 2px;
