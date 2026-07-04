@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.4 — 2026-07-04
+
+### Fixes
+
+- **updater**: re-check on focus + 30-min interval so auto-detection actually works
+
+
 ## v0.1.3 — 2026-07-04
 
 
