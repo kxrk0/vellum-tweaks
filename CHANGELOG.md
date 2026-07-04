@@ -1,5 +1,134 @@
 # Changelog
 
+## v0.1.2 — 2026-07-04
+
+### Features
+
+- **shell**: VS Code-style menu bar in the title bar, drop the terminal dock
+- **updater**: sidebar update button + real per-version changelog
+- **debate**: per-response cost + token counts — multi-model compare shows spend side-by-side
+- **providers**: surface mid-session key auth failures with actionable toast + health reset
+- **settings**: provider cards show model count + last-validated key health
+- **model-picker**: keyboard nav (arrows/Enter) + cross-provider recents band
+- **ci**: guard changelog.body against CHANGELOG.md drift
+- **model-picker**: provider selector expands in place instead of a side-scrolling rail
+- **model-picker**: provider rail — browse every provider's catalogue, key-gated pick
+- **model-picker**: span all configured providers, grouped, with add-provider footer
+- **i18n**: security, marketplace, codemod, agent center, PR overlays localized (11 languages)
+- **i18n**: composer, debate, conversation graph localized (11 languages)
+- **i18n**: preview, diff, precommit, context inspector, recipe palette localized (11 languages)
+- **i18n**: permission rules + plugins + settings import localized (11 languages)
+- **i18n**: agents + MCP + extensions settings tabs localized (11 languages)
+- **i18n**: spend limits + privacy settings localized (11 languages)
+- **i18n**: hooks + web settings tabs localized (11 languages)
+- **i18n**: recipes settings tab localized (11 languages)
+- **i18n**: skills settings tab localized (11 languages)
+- **i18n**: memory + rules settings tabs localized (11 languages)
+- **i18n**: settings layout, account, share, upgrade modal localized (11 languages)
+- **i18n**: hub headline, slash help, onboarding key flow, settings chrome localized (11 languages)
+- **i18n**: pulse dashboard cards localized (11 languages)
+- **i18n**: full onboarding wizard + feature tour localized (11 languages)
+- **i18n**: command palette, crash overlay, changelog, pinned summary, timeline chrome localized (11 languages)
+- **i18n**: shared vocabulary expansion — 26 common keys in 11 languages
+- **i18n**: spend guardrails + update banner localized (11 languages)
+- **i18n**: slash + mention dropdowns localized (11 languages)
+- **i18n**: model picker + session strip localized (11 languages)
+- **i18n**: shortcut reference + workspace switcher + conversation search localized (11 languages)
+- **i18n**: empty state + tool approval overlay localized (11 languages)
+- **i18n**: subagent + background task rows localized (11 languages)
+- **i18n**: completion + follow-up question cards localized (11 languages)
+- **i18n**: 4 new languages — Japanese, Korean, Portuguese, Italian (11 total)
+- **i18n**: coverage ratchet in CI, localized settings nav, CLI failover parity
+- **i18n**: diff approval overlay + quick file picker localized in 7 languages
+- **i18n**: conversation status bar localized — states, pills, badges in 7 languages
+- **i18n**: tool activity fully localized — verbs, cards, folds, summaries in 7 languages
+- **plugins**: ed25519 publisher signatures on marketplace tarballs
+- **terminal**: OSC 133 shell integration — send-to-chat captures the exact last command
+- **review**: commit straight from the Review Changes overlay, secret-gated
+- **settings**: API Server panel — start/stop + both bearer tokens in the UI
+- **agent**: provider failover — transient failures re-stream on a fallback model
+- **i18n**: 7-locale dictionary + sweep of chat, hub, plan, and overlay surfaces
+- **chat**: turn-level Review Changes overlay — full git diff HEAD in one surface
+- **chat**: rendered HTML preview, changed-files footer chips, single-toggle edit cards
+- **agent+chat**: hard steering, tool auto-expand prefs, turn footer
+- **chat**: opencode-style tool activity — explore groups, bodyless reads, no JSON dumps
+- **agent+chat**: structured tool displays, eager tool exec, file peek, faster streaming
+- prune-first compaction, resume-interrupted banner, scoped API tokens
+- i18n foundation (EN/TR), feedback memory, dependabot + bundle guard + changelog
+- **agent**: auto-verify loop, workspace map injection, commit secret gate
+- parallel tool batching, terminal-to-chat bridge, CI + signing gaps
+- **terminal**: tabs — multiple shells, reattach-per-session, key-remount restarts
+- **persistence**: daily rotating backup of vellum.db
+- **chat**: harden mid-run steering — attachments, queue chip, no lost messages
+- **chat**: mid-run steering + finish notifications
+- **terminal**: select-to-copy, right-click paste, and COLUMNS/LINES env
+- **terminal**: make the terminal reachable from the welcome screen
+- **security**: require a bearer token on the local API server
+- **security**: actually redact secrets from outbound LLM requests
+- **security**: gate code-running extensions behind explicit trust
+- **onboarding**: drop provider + model steps; gate chat send on a configured key
+- **onboarding**: make provider setup optional — key can be added later in Settings
+- **ux**: welcome/terminal/chat/onboarding polish + fix editor-era UI regressions
+- **security**: close RCE/SSRF/key-leak holes across the agent + Electron shell
+- **terminal**: integrated toggle terminal with real node-pty PTY
+- installer + auto-update changelog + onboarding setup + composer polish
+
+### Fixes
+
+- **dev**: electron-vite dev --watch so main/preload hot-restart on change
+- **providers**: Ollama key validation via authed chat-completions probe (public /models auto-passed)
+- **providers**: Google Gemini key validation via native models endpoint (was auto-passing)
+- **providers**: OpenRouter key validation hits authed /auth/key, not public /models; reset invalid state on edit
+- **model-picker**: min-h-0 so the list scrolls instead of overflowing with large catalogues; guard NaN cost
+- **changelog**: localize release notes body across 11 languages, follow UI locale
+- **tour**: gate feature tour on changelog visibility inside the component so every trigger waits
+- **onboarding**: defer feature tour until changelog closes; detect OS locale via app.getLocale()
+- **i18n**: non-empty headline prefixes for tr/ja/ko (completeness test)
+- **i18n-guard**: --update scans ground truth — filtering first emptied the allowlist and disarmed the guard
+- **e2e**: first-launch test gets the same 120s budget as the terminal test
+- **a11y**: focus management for the peek/review/preview dialogs
+- **theme**: popovers and soft surfaces now follow the active theme
+- **updater**: errors are a single toast, never a banner
+- **updater**: missing release feed is not an error
+- **boot**: windowless-zombie class of launch failures
+- **packaging**: jsdom + chokidar were missing from the packaged app
+- **onboarding**: flatten the wizard - content column on plain bg, no shell chrome
+- **e2e**: suite now runs alongside a live dev instance
+- **providers**: force native fetch in SDK clients — node-fetch@2 dies on Electron 43
+- **lsp**: run tsserver with ELECTRON_RUN_AS_NODE
+- **lsp**: app-bundled tsserver fallback actually resolves after bundling
+- **security**: close the symlink traversal and http egress bypass
+- **terminal**: make full-screen TUIs render and fit correctly
+- **terminal**: spawn the pty at the fitted size so TUIs don't overflow
+- **terminal**: re-fit after webfont load so full-screen TUIs don't overflow
+- **chat**: re-resolve the API key each turn so removing a key takes effect
+- **cli**: tree-kill POSIX process group + force-resolve so run() always settles
+- **onboarding**: opaque backdrop, auto-height shell, contained buttons
+- **installer**: localize Additional Tasks page (TR/EN) + fix license mojibake
+
+### Performance
+
+- **i18n**: lazy-load non-English dictionaries — boot bundle 2908->2211 kB (under budget)
+- **providers**: moving cache breakpoint on the conversation tail
+- **renderer**: split the boot bundle — index chunk 3.1 MB -> 2.1 MB
+
+### Other
+
+- ﻿feat(release): one-command cross-repo publisher (npm run release)
+- ﻿build(release): publish to public vellum-code-releases repo for private-source auto-update
+- ﻿feat(chat): Codex-style @-mention dropdown — single-line rows, pill highlight
+- ﻿feat(agent): configurable auto-verify stages — opt-in autonomous fix loop
+- ﻿feat(chat): semantic @-mention — surface index-relevant files, not just filenames
+- ﻿fix(cli): handle text-replace-tail so leak salvage repairs the REPL tail too
+- ﻿fix(review): harden leak-salvage, GFM table alignment, explore hysteresis
+- ﻿style(ui): soft-UI backlog drained — overlays, settings, recipe palette
+- ﻿style(ui): soft-UI wave — diff/approval surfaces on shared tokens and soft motion
+- ﻿feat(chat): calmer markdown — neutral inline-code chips, GFM tables, list rhythm
+- ﻿fix(chat): explore rows hover as link-underline, title flicker hysteresis
+- ﻿fix(agent+chat): strip textual attempt_completion JSON leaked by weak models
+- **win**: make installer build reproducible without a signing toolchain
+
+
 All notable changes to Vellum Code are documented here. The newest version
 appears first, and the app shows the matching section automatically after it
 updates. Sections are generated from commit history at release time by

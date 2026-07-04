@@ -129,4 +129,14 @@ for (const name of files) {
   console.log(`[publish] uploaded ${name}`);
 }
 
+// Tag the SOURCE repo locally too. generate-changelog scopes its range with
+// `git describe --tags` on this repo, so without a local tag every subsequent
+// release would re-scan from the last local tag and duplicate the changelog.
+try {
+  execFileSync('git', ['tag', tag], { stdio: ['ignore', 'ignore', 'ignore'] });
+  console.log(`[publish] tagged source repo ${tag} locally`);
+} catch {
+  console.log(`[publish] local tag ${tag} already exists — skipped`);
+}
+
 console.log(`[publish] done — https://github.com/${owner}/${repo}/releases/tag/${tag}`);
