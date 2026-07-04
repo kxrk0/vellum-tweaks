@@ -203,6 +203,20 @@ export function App(props: AppProps): ReactElement {
       case 'text-delta':
         setLive((l) => ({ ...l, assistant: l.assistant + event.text }));
         break;
+      case 'text-replace-tail':
+        // Weak-model leak salvage repairs the already-streamed tail (see
+        // salvageCompletionLeak). Exact-suffix match keeps it a no-op if the
+        // accumulated text ever diverges from the agent's.
+        setLive((l) =>
+          l.assistant.endsWith(event.find)
+            ? {
+                ...l,
+                assistant:
+                  l.assistant.slice(0, l.assistant.length - event.find.length) + event.replace,
+              }
+            : l
+        );
+        break;
       case 'thinking-delta':
         setLive((l) => ({ ...l, thinking: l.thinking + event.text }));
         break;
