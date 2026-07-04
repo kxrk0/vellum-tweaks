@@ -138,6 +138,19 @@ const ANSWER_MARKDOWN = {
   strong({ children }: { children?: React.ReactNode }) {
     return <strong className="vlm-md-strong">{children}</strong>;
   },
+  table({ children }: { children?: React.ReactNode }) {
+    return (
+      <div className="vlm-md-table-wrap">
+        <table className="vlm-md-table">{children}</table>
+      </div>
+    );
+  },
+  th({ children }: { children?: React.ReactNode }) {
+    return <th className="vlm-md-th">{children}</th>;
+  },
+  td({ children }: { children?: React.ReactNode }) {
+    return <td className="vlm-md-td">{children}</td>;
+  },
 } as const;
 
 const THINKING_MARKDOWN = {

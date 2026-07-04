@@ -56,6 +56,19 @@ const TASK_MARKDOWN = {
       </a>
     );
   },
+  table({ children }: { children?: React.ReactNode }) {
+    return (
+      <div className="vlm-md-table-wrap">
+        <table className="vlm-md-table">{children}</table>
+      </div>
+    );
+  },
+  th({ children }: { children?: React.ReactNode }) {
+    return <th className="vlm-md-th">{children}</th>;
+  },
+  td({ children }: { children?: React.ReactNode }) {
+    return <td className="vlm-md-td">{children}</td>;
+  },
 } as const;
 
 export function AttemptCompletionCard({ tool }: Props) {
