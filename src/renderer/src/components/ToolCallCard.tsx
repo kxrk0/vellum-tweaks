@@ -1494,7 +1494,7 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
         <button
           type="button"
           onClick={handleRetry}
-          className="mt-1.5 inline-flex items-center gap-1.5 self-start rounded-md border border-border-faint bg-bg-elevated px-2 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-tertiary transition-colors hover:border-border hover:text-text-primary"
+          className="vlm-tool-result-trigger self-start"
           aria-label={tt('card.retryToolAria', { tool: toolName })}
           title={tt('card.retryToolTitle', { tool: toolName })}
         >

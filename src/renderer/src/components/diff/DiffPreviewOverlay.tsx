@@ -204,7 +204,7 @@ function BypassModal({ onConfirm, onCancel }: BypassModalProps) {
       className="absolute inset-0 z-10 flex items-center justify-center"
       style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)' }}
     >
-      <div className="vlm-surface-card flex flex-col gap-4 p-5 w-[340px] shadow-[0_16px_40px_-8px_rgba(0,0,0,0.7)]">
+      <div className="vlm-surface-card flex flex-col gap-4 p-5 w-[340px] shadow-[var(--shadow-pop)]">
         <div className="flex items-center gap-2">
           <ShieldCheck size={14} className="text-[var(--warning)]" />
           <span className="text-[13px] font-semibold text-[var(--text-primary)]">{tt('diff.bypassTitle')}</span>
@@ -216,7 +216,7 @@ function BypassModal({ onConfirm, onCancel }: BypassModalProps) {
           <button
             type="button"
             onClick={onCancel}
-            className="h-7 rounded px-3 text-[12px] font-medium border border-[var(--border-faint)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors duration-120"
+            className="h-7 rounded-lg px-3 text-[12px] font-medium border border-[var(--border-faint)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors duration-200 ease-[var(--ease-out-soft)]"
           >
             {tt('common.cancel')}
           </button>
@@ -224,7 +224,7 @@ function BypassModal({ onConfirm, onCancel }: BypassModalProps) {
             type="button"
             onClick={onConfirm}
             autoFocus
-            className="h-7 rounded px-3 text-[12px] font-medium bg-[var(--warning)] text-[#0a0a0a] hover:opacity-90 transition-opacity duration-120"
+            className="h-7 rounded-lg px-3 text-[12px] font-medium bg-[var(--warning)] text-[#0a0a0a] hover:opacity-90 transition-opacity duration-200 ease-[var(--ease-out-soft)]"
           >
             {tt('diff.applyAnyway')}
           </button>
@@ -324,7 +324,7 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
           onClick={onReload}
           disabled={reloadInProgress}
           className={cn(
-            'flex h-6 items-center gap-1 rounded px-2 font-mono text-[10.5px] font-medium transition-colors duration-120',
+            'flex h-6 items-center gap-1 rounded-md px-2 font-mono text-[10.5px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
             'border border-[rgba(245,166,35,0.35)] text-[var(--warning)] hover:bg-[rgba(245,166,35,0.12)]',
             'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--warning)] focus-visible:outline-offset-1',
             reloadInProgress && 'opacity-50 cursor-not-allowed'
@@ -341,7 +341,7 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
           type="button"
           onClick={onForceApply}
           className={cn(
-            'flex h-6 items-center gap-1 rounded px-2 font-mono text-[10.5px] font-medium transition-colors duration-120',
+            'flex h-6 items-center gap-1 rounded-md px-2 font-mono text-[10.5px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
             'border border-[rgba(245,166,35,0.35)] text-[var(--warning)] hover:bg-[rgba(245,166,35,0.12)]',
             'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--warning)] focus-visible:outline-offset-1'
           )}
@@ -352,7 +352,7 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
           type="button"
           onClick={onReject}
           className={cn(
-            'flex h-6 items-center gap-1 rounded px-2 font-mono text-[10.5px] font-medium transition-colors duration-120',
+            'flex h-6 items-center gap-1 rounded-md px-2 font-mono text-[10.5px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
             'border border-[var(--border-faint)] text-[var(--text-tertiary)] hover:text-rose-400 hover:border-[rgba(244,63,94,0.2)] hover:bg-[rgba(244,63,94,0.07)]',
             'focus-visible:outline focus-visible:outline-1 focus-visible:outline-rose-400 focus-visible:outline-offset-1'
           )}
@@ -686,7 +686,7 @@ export function DiffPreviewOverlay() {
             type="button"
             onClick={handleReject}
             aria-label={tt('diff.rejectClose')}
-            className="grid h-6 w-6 shrink-0 place-items-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] transition-colors duration-120 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2"
+            className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] transition-colors duration-200 ease-[var(--ease-out-soft)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2"
           >
             <X size={13} />
           </button>
@@ -763,7 +763,7 @@ export function DiffPreviewOverlay() {
             disabled={verifyRunning || (applyBlocked && anyBlockingIssue)}
             title={tt('diff.applyAllTitle')}
             className={cn(
-              'flex h-8 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium transition-colors duration-120',
+              'flex h-8 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
               'border border-[var(--border-faint)] text-[var(--text-secondary)]',
               'hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] hover:border-[var(--border-default)]',
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2',
@@ -779,7 +779,7 @@ export function DiffPreviewOverlay() {
             type="button"
             onClick={handleReject}
             className={cn(
-              'h-8 rounded-md px-3 text-[12.5px] font-medium transition-colors duration-120',
+              'h-8 rounded-md px-3 text-[12.5px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
               'text-[var(--text-tertiary)] hover:text-rose-400 hover:bg-[rgba(244,63,94,0.07)]',
               'border border-[var(--border-faint)] hover:border-[rgba(244,63,94,0.2)]',
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-rose-400 focus-visible:outline-offset-2'
@@ -793,7 +793,7 @@ export function DiffPreviewOverlay() {
             type="button"
             onClick={toggleEdit}
             className={cn(
-              'flex h-8 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium transition-colors duration-120',
+              'flex h-8 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
               'border focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2',
               editMode
                 ? 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'

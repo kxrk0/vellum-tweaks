@@ -163,7 +163,7 @@ export function ToolApprovalOverlay() {
                 className={cn(
                   'flex w-full items-center gap-1.5 px-3 py-2',
                   'font-mono text-[10px] text-[var(--text-muted)] hover:text-[var(--text-secondary)]',
-                  'transition-colors duration-120 text-left'
+                  'transition-colors duration-200 ease-[var(--ease-out-soft)] text-left'
                 )}
               >
                 {detailsOpen
@@ -201,7 +201,7 @@ export function ToolApprovalOverlay() {
             type="button"
             onClick={handleDeny}
             className={cn(
-              'h-7 rounded-md px-3 text-[12px] font-medium transition-colors duration-120',
+              'h-7 rounded-md px-3 text-[12px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
               'text-[var(--text-tertiary)] hover:text-rose-400 hover:bg-[rgba(244,63,94,0.07)]',
               'border border-[var(--border-faint)] hover:border-[rgba(244,63,94,0.2)]',
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-rose-400 focus-visible:outline-offset-2'
@@ -215,8 +215,8 @@ export function ToolApprovalOverlay() {
             type="button"
             onClick={handleAllowRemember}
             className={cn(
-              'h-7 rounded-md px-3 text-[12px] font-medium transition-colors duration-120',
-              'border border-[var(--border-default)] text-[var(--text-secondary)]',
+              'h-7 rounded-md px-3 text-[12px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
+              'border border-[var(--border-faint)] text-[var(--text-secondary)]',
               'hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]',
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2'
             )}

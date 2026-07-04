@@ -5590,9 +5590,10 @@ select.vlm-settings-input {
   max-height: 88vh;
   display: flex;
   flex-direction: column;
-  box-shadow:
-    0 32px 80px -16px rgba(0, 0, 0, 0.82),
-    0 0 0 1px rgba(255, 255, 255, 0.04);
+  /* Theme-mirroring floating elevation — the old literal 0.82-alpha slab was
+     dark-only and fought the surface's own gradient border with a second
+     white ring. */
+  box-shadow: var(--shadow-pop);
 }
 
 /* Header row */
@@ -5635,7 +5636,7 @@ select.vlm-settings-input {
 .vlm-diff-kind-chip.is-patch {
   color: var(--text-secondary);
   background: var(--bg-elevated);
-  border-color: var(--border-default);
+  border-color: var(--border-faint);
 }
 
 /* Diff pane — isolated top border so Monaco sits in its own zone */
@@ -5791,7 +5792,7 @@ select.vlm-settings-input {
   padding: 0 5px;
   border-radius: 6px;
   background: var(--bg-elevated);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-faint);
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 10px;
   font-weight: 500;
@@ -5904,7 +5905,7 @@ select.vlm-settings-input {
   display: inline-block;
   width: 1px;
   height: 9px;
-  background: var(--border-strong);
+  background: var(--border-default);
 }
 
 /* ── Spec block ──────────────────────────────────────────────────────
@@ -8613,6 +8614,9 @@ select.vlm-settings-input {
   border: 1px solid var(--vlm-soft-border);
   border-radius: 18px;
   overflow: hidden;
+  /* In-flow completion card — same panel elevation as the other transcript
+     surfaces; overflow clips content, not this outset shadow. */
+  box-shadow: var(--shadow-panel);
 }
 
 .vlm-task-complete-header {

@@ -1556,7 +1556,7 @@ export function ChatInput() {
           {/* Soft composer surface — transparent gray, soft border, large radius */}
           <div
             className={cn(
-              'vlm-soft-card-lg relative flex flex-col overflow-hidden transition-shadow duration-150',
+              'vlm-soft-card-lg relative flex flex-col overflow-hidden',
               dragging &&
                 'shadow-[0_0_0_1.5px_rgba(255,255,255,0.22),0_0_28px_-8px_rgba(255,255,255,0.4)]'
             )}
