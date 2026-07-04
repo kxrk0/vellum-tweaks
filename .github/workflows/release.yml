@@ -20,7 +20,14 @@ jobs:
       - run: npm ci
       - name: Build & publish
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Cross-repo publish: the release channel (vellum-code-releases) is a
+          # DIFFERENT repo than this source repo, and the auto-provisioned
+          # GITHUB_TOKEN only has write access to THIS repo — it would 403 on the
+          # release repo. Set a fine-grained PAT with Contents: read+write scoped
+          # to vellum-code-releases as the RELEASES_TOKEN secret. This token only
+          # ever runs in CI to upload artifacts; it is NOT bundled into the app
+          # (the updater reads the public release feed with no token).
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           # Windows code signing — REQUIRED for SmartScreen reputation. Two
           # supported paths; set ONE of them as repo secrets and electron-builder
           # picks it up automatically (empty values are ignored → unsigned build):

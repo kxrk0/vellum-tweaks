@@ -106,5 +106,9 @@ linux:
 publish:
   - provider: github
     owner: kxrk0
-    repo: vellum-tweaks
+    # Release channel is a SEPARATE public repo so the source repo can stay
+    # private while the auto-updater reads a public feed (no token ships in
+    # the binary). electron-builder writes this same target into the bundled
+    # app-update.yml, so installers upload here AND the updater checks here.
+    repo: vellum-code-releases
     releaseType: release
