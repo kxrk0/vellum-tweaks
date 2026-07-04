@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { Eraser, ChevronDown, ChevronUp, MessageSquareShare, Plus, RotateCw, SquareTerminal, X } from 'lucide-react';
+import { Eraser, ChevronDown, MessageSquareShare, Plus, RotateCw, X } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
 import { cn } from '@/lib/cn';
@@ -50,8 +50,6 @@ const INK_GILT_THEME = {
 } as const;
 
 const MAX_HEIGHT_RATIO = 0.7;
-/** Height of the persistent collapsed toggle bar (matches the open header). */
-const COLLAPSED_BAR_HEIGHT = 28;
 
 interface Tab {
   /** Stable React key — survives the placeholder → real-session transition. */
@@ -171,6 +169,47 @@ export function TerminalPanel() {
     }
   }, [open, started, tabs.length]);
 
+  // Lift the last command / tail into the composer, framed as a question.
+  // Shared by the header button and the Terminal menu's "Send to chat".
+  const sendToChat = useCallback((): void => {
+    const text =
+      activeViewRef.current?.lastCommand() ?? activeViewRef.current?.tail(60) ?? '';
+    if (!text.trim()) {
+      toast.info(t('terminal.empty'));
+      return;
+    }
+    const capped = text.length > 6000 ? text.slice(-6000) : text;
+    setDraft(`${t('terminal.explainPrompt')}\n\n\`\`\`\n${capped}\n\`\`\`\n`);
+    toast.info(t('terminal.sentToChat'));
+  }, [setDraft]);
+
+  const clearActive = useCallback((): void => {
+    window.dispatchEvent(new CustomEvent('vlm-terminal-clear', { detail: activeKey }));
+  }, [activeKey]);
+
+  // The Terminal menu drives the panel through window events so it needs no
+  // ref into this component's internals.
+  useEffect(() => {
+    const onNew = (): void => {
+      setOpen(true);
+      addTab();
+    };
+    const onSend = (): void => {
+      setOpen(true);
+      // Defer so the panel is mounted/focused before we read the buffer.
+      requestAnimationFrame(() => sendToChat());
+    };
+    const onClear = (): void => clearActive();
+    window.addEventListener('vlm-terminal-new', onNew);
+    window.addEventListener('vlm-terminal-send-to-chat', onSend);
+    window.addEventListener('vlm-terminal-clear-active', onClear);
+    return () => {
+      window.removeEventListener('vlm-terminal-new', onNew);
+      window.removeEventListener('vlm-terminal-send-to-chat', onSend);
+      window.removeEventListener('vlm-terminal-clear-active', onClear);
+    };
+  }, [addTab, setOpen, sendToChat, clearActive]);
+
   // Restart = replace the tab with a fresh KEY: React remounts the view, so
   // the whole xterm + session lifecycle restarts cleanly (no partial-state
   // reuse, no effect-dependency dance).
@@ -237,7 +276,7 @@ export function TerminalPanel() {
         focused && 'is-focused',
         activeTab?.dead && 'is-dead'
       )}
-      style={{ height: open ? height : COLLAPSED_BAR_HEIGHT }}
+      style={{ height: open ? height : 0 }}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
     >
@@ -298,22 +337,7 @@ export function TerminalPanel() {
                 type="button"
                 className="vlm-terminal-icon-btn"
                 title={tt('terminal.sendToChat')}
-                onClick={() => {
-                  // OSC 133 boundary capture first — exact command + output;
-                  // blind tail only when the shell never emitted marks.
-                  const text =
-                    activeViewRef.current?.lastCommand() ??
-                    activeViewRef.current?.tail(60) ??
-                    '';
-                  if (!text.trim()) {
-                    toast.info(t('terminal.empty'));
-                    return;
-                  }
-                  // Prefill (not auto-send) so the user frames the question.
-                  const capped = text.length > 6000 ? text.slice(-6000) : text;
-                  setDraft(`${t('terminal.explainPrompt')}\n\n\`\`\`\n${capped}\n\`\`\`\n`);
-                  toast.info(t('terminal.sentToChat'));
-                }}
+                onClick={sendToChat}
               >
                 <MessageSquareShare size={13} strokeWidth={1.75} />
               </button>
@@ -350,18 +374,7 @@ export function TerminalPanel() {
             </div>
           </div>
         </>
-      ) : (
-        <button
-          type="button"
-          className="vlm-terminal-bar"
-          onClick={() => setOpen(true)}
-          title={tt('terminal.open')}
-        >
-          <SquareTerminal size={13} strokeWidth={1.75} />
-          <span className="vlm-terminal-bar-label">{tt('terminal.title')}</span>
-          <ChevronUp size={13} strokeWidth={1.75} className="vlm-terminal-bar-chev" />
-        </button>
-      )}
+      ) : null}
       {/* The padding lives on the frame, NOT on the host: FitAddon measures the
           host's computed width, which under border-box includes padding — padding
           on the host itself makes fit() overestimate by ~2 columns and the right

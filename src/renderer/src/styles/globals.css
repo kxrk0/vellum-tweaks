@@ -6766,6 +6766,101 @@ select.vlm-settings-input {
   background: var(--bg-base);
 }
 
+/* ── VS Code-style application menu in the title bar ──────────────────────
+   Structure/ergonomics from VS Code, skin from Ink & Gilt: Geist titles,
+   gilt-accented active state, a frosted graphite dropdown with the app's
+   popover elevation + top-illumination hairline. */
+.vlm-menubar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 100%;
+  margin-left: 8px;
+}
+.vlm-menubar-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+.vlm-menubar-title {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms var(--ease-out-soft), color 140ms var(--ease-out-soft);
+}
+.vlm-menubar-title:hover {
+  color: var(--text-secondary);
+  background: var(--bg-overlay);
+}
+.vlm-menubar-title.is-open {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.vlm-menubar-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 60;
+  min-width: 224px;
+  padding: 5px;
+  background: rgb(var(--bg-elevated-rgb) / 0.97);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-pop);
+}
+.vlm-menubar-dropdown::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: 16px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--hairline-top), transparent);
+  pointer-events: none;
+}
+.vlm-menubar-menuitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms var(--ease-out-soft), color 120ms var(--ease-out-soft);
+}
+.vlm-menubar-menuitem:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text-primary);
+}
+.vlm-menubar-menuitem-label {
+  white-space: nowrap;
+}
+.vlm-menubar-menuitem-kbd {
+  flex-shrink: 0;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.vlm-menubar-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-faint);
+}
+
 .vlm-hub-topbar-btn {
   display: grid;
   place-items: center;

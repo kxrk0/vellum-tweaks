@@ -1,15 +1,16 @@
 /**
- * HubTopBar — frameless 36px drag strip.
+ * HubTopBar — frameless 36px drag strip with a VS Code-style application menu.
  *
- * Deliberately near-empty (Codex/ChatGPT desktop register): a faint brand
- * wordmark on the left for identity, the full bar acting as the window drag
- * region, and the platform window controls on the right. No status chips,
- * no palette/shortcut buttons — those live in the command palette and
- * settings so the shell stays calm.
+ * Left: faint brand wordmark for identity. Center-left: the MenuBar (File /
+ * Edit / … / Help) integrated into the title bar like a classic desktop app.
+ * Right: platform window controls. The bar is the window drag region except
+ * the menu titles and controls (marked app-region-no-drag so they stay
+ * clickable).
  */
 
 import { WindowControls } from '../WindowControls';
 import { BrandMark } from '../BrandMark';
+import { MenuBar } from './MenuBar';
 
 export function HubTopBar() {
   return (
@@ -25,6 +26,8 @@ export function HubTopBar() {
           </span>
         </span>
       </div>
+
+      <MenuBar />
 
       {/* Drag region fills the gap */}
       <div className="flex-1" />
