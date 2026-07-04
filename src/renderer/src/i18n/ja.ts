@@ -455,7 +455,6 @@ export const ja: Record<TranslationKey, string> = {
   'slash.recent': '最近',
 
   'mention.aria': 'ファイルメンション',
-  'mention.title': 'メンション',
   'mention.optionsAria': 'メンションの選択肢',
   'mention.codebaseDesc': 'コードベース全体をセマンティック検索',
   'mention.semanticSection': '意味的に関連',

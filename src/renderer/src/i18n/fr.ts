@@ -457,7 +457,6 @@ export const fr: Record<TranslationKey, string> = {
   'slash.recent': 'récent',
 
   'mention.aria': 'Mentions de fichiers',
-  'mention.title': 'Mentions',
   'mention.optionsAria': 'Options de mention',
   'mention.codebaseDesc': 'Rechercher sémantiquement dans tout le code',
   'mention.semanticSection': 'Lié par le sens',

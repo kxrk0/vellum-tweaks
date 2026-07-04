@@ -457,7 +457,6 @@ export const de: Record<TranslationKey, string> = {
   'slash.recent': 'kürzlich',
 
   'mention.aria': 'Datei-Erwähnungen',
-  'mention.title': 'Erwähnungen',
   'mention.optionsAria': 'Erwähnungsoptionen',
   'mention.codebaseDesc': 'Die gesamte Codebasis semantisch durchsuchen',
   'mention.semanticSection': 'Inhaltlich verwandt',

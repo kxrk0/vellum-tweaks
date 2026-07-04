@@ -457,7 +457,6 @@ export const tr: Record<TranslationKey, string> = {
   'slash.recent': 'son',
 
   'mention.aria': 'Dosya bahisleri',
-  'mention.title': 'Bahisler',
   'mention.optionsAria': 'Bahis seçenekleri',
   'mention.codebaseDesc': 'Tüm kod tabanında anlamsal arama yap',
   'mention.semanticSection': 'Anlamca ilgili',

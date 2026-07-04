@@ -457,7 +457,6 @@ export const ru: Record<TranslationKey, string> = {
   'slash.recent': 'недавнее',
 
   'mention.aria': 'Упоминания файлов',
-  'mention.title': 'Упоминания',
   'mention.optionsAria': 'Варианты упоминаний',
   'mention.codebaseDesc': 'Семантический поиск по всей кодовой базе',
   'mention.semanticSection': 'Связано по смыслу',

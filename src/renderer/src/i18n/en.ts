@@ -464,7 +464,6 @@ export const en = {
   'slash.recent': 'recent',
 
   'mention.aria': 'File mentions',
-  'mention.title': 'Mentions',
   'mention.optionsAria': 'Mention options',
   'mention.codebaseDesc': 'Search the entire codebase semantically',
   'mention.semanticSection': 'Related by meaning',

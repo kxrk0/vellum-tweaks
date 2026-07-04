@@ -1,8 +1,78 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type MutableRefObject
+} from 'react';
+import { FileText, Telescope } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { t } from '@/i18n';
 import { getMentionHistory, recordMentionInsertion } from '@/lib/mention-history';
 import { Popover } from './Popover';
+
+/** Parent directory of a workspace-relative path, '' at the root. Shown as the
+ *  quiet secondary label so a row reads `dna.json  .vellum` — the basename
+ *  identifies, the dir disambiguates, with no redundant full-path repeat. */
+function dirOf(path: string): string {
+  const i = path.lastIndexOf('/');
+  return i === -1 ? '' : path.slice(0, i);
+}
+
+/**
+ * One mention row — a single compact line: icon + monospace label + a quiet
+ * secondary meta (parent dir, or the @codebase description). The active row is
+ * a soft full-width pill rather than an edge accent bar, so the list reads as
+ * one calm column.
+ */
+function MentionRow({
+  icon: Icon,
+  label,
+  meta,
+  active,
+  onMouseEnter,
+  onClick
+}: {
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+  label: string;
+  meta?: string;
+  active: boolean;
+  onMouseEnter: () => void;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={active}
+      data-active={active}
+      onMouseEnter={onMouseEnter}
+      onClick={onClick}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left',
+        'transition-colors duration-150 ease-[var(--ease-out-soft)] focus:outline-none',
+        active ? 'bg-bg-elevated' : 'hover:bg-bg-elevated/60'
+      )}
+    >
+      <Icon
+        className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-text-secondary' : 'text-text-muted')}
+        strokeWidth={1.6}
+      />
+      <span
+        className={cn(
+          'shrink-0 font-mono text-[12.5px] font-medium',
+          active ? 'text-text-primary' : 'text-text-secondary'
+        )}
+      >
+        {label}
+      </span>
+      {meta && (
+        <span className="truncate font-mono text-[11px] text-text-tertiary">{meta}</span>
+      )}
+    </button>
+  );
+}
 
 /** Keyboard nav API surfaced to ChatInput via navRef. */
 export interface MentionDropdownNav {
@@ -121,9 +191,6 @@ export function MentionDropdown({
     return [...recent, ...base.filter((f) => byPath.has(f.path))];
   }, [query, allFiles]);
 
-  // Track which rows came from history for the recent badge.
-  const recentPaths = useMemo(() => new Set(getMentionHistory()), [open]);
-
   // Semantic lookup — debounced, gated on a configured non-empty index and a
   // meaningful query length. A stale-guard drops out-of-order responses so a
   // slow embed for an old query can't overwrite a newer one. Fails soft to [].
@@ -215,169 +282,77 @@ export function MentionDropdown({
       anchorEl={anchorEl}
       side="top"
       align="start"
-      width={360}
-      maxHeight={300}
+      width={340}
+      maxHeight={320}
     >
       {/* Same gate as SlashDropdown: Popover keeps children mounted even when
          closed, so build the file-row list only while open — otherwise every
          composer keystroke rebuilt the whole list JSX. */}
       {open && (
       <div aria-label={t('mention.aria')}>
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-border-faint px-3 py-1.5">
-          <span className="vlm-mono-caps text-[9.5px]">{t('mention.title')}</span>
-          <span className="vlm-mono-caps text-[9.5px]">{totalRows}</span>
-        </div>
-
         <div
           ref={listRef}
           role="listbox"
           aria-label={t('mention.optionsAria')}
-          className="flex-1 overflow-y-auto py-1"
+          className="flex-1 overflow-y-auto px-1.5 py-1"
         >
           {/* @codebase special row — always first when visible */}
           {showCodebaseRow && (
-            <button
-              type="button"
-              role="option"
-              aria-selected={activeIndex === 0}
-              data-active={activeIndex === 0}
+            <MentionRow
+              icon={Telescope}
+              label="@codebase"
+              meta={t('mention.codebaseDesc')}
+              active={activeIndex === 0}
               onMouseEnter={() => setActiveIndex(0)}
               onClick={() => onSelect(CODEBASE_MENTION)}
-              className={cn(
-                'relative flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors',
-                'hover:bg-bg-elevated focus:outline-none',
-                activeIndex === 0 && 'bg-bg-elevated'
-              )}
-            >
-              {activeIndex === 0 && (
-                <span
-                  aria-hidden
-                  className="absolute left-0 inset-y-[6px] w-[2px] rounded-r-full"
-                  style={{
-                    background: 'linear-gradient(180deg, #ffffff 0%, #d4d4d4 100%)',
-                    boxShadow: '0 0 6px rgba(255,255,255,0.25)'
-                  }}
-                />
-              )}
-              <span
-                className={cn(
-                  'font-mono text-[12.5px] font-medium',
-                  activeIndex === 0 ? 'text-text-primary' : 'text-text-secondary'
-                )}
-              >
-                @codebase
-              </span>
-              <span className="truncate text-[11px] leading-snug text-text-tertiary">
-                {t('mention.codebaseDesc')}
-              </span>
-            </button>
+            />
           )}
 
           {/* File list */}
           {allFiles.length === 0 && open && !showCodebaseRow && (
-            <div className="px-3 py-4 text-center text-[12px] text-text-tertiary">
+            <div className="px-2.5 py-4 text-center text-[12px] text-text-tertiary">
               {t('mention.loading')}
             </div>
           )}
           {allFiles.length > 0 && fileMatches.length === 0 && !showCodebaseRow && (
-            <div className="px-3 py-4 text-center text-[12px] text-text-tertiary">
+            <div className="px-2.5 py-4 text-center text-[12px] text-text-tertiary">
               {t('quickfile.noMatch', { query })}
             </div>
           )}
           {fileMatches.map((file, i) => {
             const rowIdx = fileOffset + i;
             return (
-              <button
+              <MentionRow
                 key={file.path}
-                type="button"
-                role="option"
-                aria-selected={rowIdx === activeIndex}
-                data-active={rowIdx === activeIndex}
+                icon={FileText}
+                label={file.name}
+                meta={dirOf(file.path)}
+                active={rowIdx === activeIndex}
                 onMouseEnter={() => setActiveIndex(rowIdx)}
                 onClick={() => { recordMentionInsertion(file.path); onSelect(file); }}
-                className={cn(
-                  'relative flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors',
-                  'hover:bg-bg-elevated focus:outline-none',
-                  rowIdx === activeIndex && 'bg-bg-elevated'
-                )}
-              >
-                {rowIdx === activeIndex && (
-                  <span
-                    aria-hidden
-                    className="absolute left-0 inset-y-[6px] w-[2px] rounded-r-full"
-                    style={{
-                      background: 'linear-gradient(180deg, #ffffff 0%, #d4d4d4 100%)',
-                      boxShadow: '0 0 6px rgba(255,255,255,0.25)'
-                    }}
-                  />
-                )}
-                <span className="flex items-center gap-1.5">
-                  <span
-                    className={cn(
-                      'font-mono text-[12.5px] font-medium',
-                      rowIdx === activeIndex ? 'text-text-primary' : 'text-text-secondary'
-                    )}
-                  >
-                    {file.name}
-                  </span>
-                  {recentPaths.has(file.path) && (!query.trim() || query.trim().length <= 1) && (
-                    <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-muted">{t('slash.recent')}</span>
-                  )}
-                </span>
-                <span className="truncate text-[11px] leading-snug text-text-tertiary">
-                  {file.path}
-                </span>
-              </button>
+              />
             );
           })}
 
           {/* Semantic matches — files the index judged relevant to the query's
              meaning, that filename matching didn't already surface. */}
           {semanticShown.length > 0 && (
-            <div className="mt-1 border-t border-border-faint px-3 pb-1 pt-1.5">
+            <div className="px-2.5 pb-0.5 pt-2">
               <span className="vlm-mono-caps text-[9px]">{t('mention.semanticSection')}</span>
             </div>
           )}
           {semanticShown.map((file, i) => {
             const rowIdx = semanticOffset + i;
             return (
-              <button
+              <MentionRow
                 key={`sem:${file.path}`}
-                type="button"
-                role="option"
-                aria-selected={rowIdx === activeIndex}
-                data-active={rowIdx === activeIndex}
+                icon={FileText}
+                label={file.name}
+                meta={dirOf(file.path)}
+                active={rowIdx === activeIndex}
                 onMouseEnter={() => setActiveIndex(rowIdx)}
                 onClick={() => { recordMentionInsertion(file.path); onSelect(file); }}
-                className={cn(
-                  'relative flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors',
-                  'hover:bg-bg-elevated focus:outline-none',
-                  rowIdx === activeIndex && 'bg-bg-elevated'
-                )}
-              >
-                {rowIdx === activeIndex && (
-                  <span
-                    aria-hidden
-                    className="absolute left-0 inset-y-[6px] w-[2px] rounded-r-full"
-                    style={{
-                      background: 'linear-gradient(180deg, #ffffff 0%, #d4d4d4 100%)',
-                      boxShadow: '0 0 6px rgba(255,255,255,0.25)'
-                    }}
-                  />
-                )}
-                <span
-                  className={cn(
-                    'font-mono text-[12.5px] font-medium',
-                    rowIdx === activeIndex ? 'text-text-primary' : 'text-text-secondary'
-                  )}
-                >
-                  {file.name}
-                </span>
-                <span className="truncate text-[11px] leading-snug text-text-tertiary">
-                  {file.path}
-                </span>
-              </button>
+              />
             );
           })}
         </div>
