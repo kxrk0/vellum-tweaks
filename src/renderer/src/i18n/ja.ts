@@ -113,6 +113,7 @@ export const ja: Record<TranslationKey, string> = {
   'explore.entriesMore': '{count}+ 件',
 
   'turn.worked': '{duration} 作業',
+  'turn.workedPlain': '作業しました',
   'turn.ariaTook': 'このターンは {duration} かかりました',
   'turn.tools.one': 'ツール 1 件',
   'turn.tools.many': 'ツール {count} 件',

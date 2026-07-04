@@ -299,7 +299,7 @@ export function ChatTimeline() {
         */}
         <div
           ref={innerRef}
-          className="relative mx-auto w-full max-w-[800px] px-4 pt-4 pb-10"
+          className="relative mx-auto w-full max-w-[720px] px-4 pt-4 pb-10"
           style={{ height: `${totalHeight}px` }}
         >
           {/* Virtualised items: translated to the offset of the first visible item */}
@@ -320,7 +320,7 @@ export function ChatTimeline() {
                     ref={virtualizer.measureElement}
                     data-index={vItem.index}
                     className={
-                      'relative pb-3' +
+                      'relative pb-2' +
                       (highlightedTurnIndex === vItem.index ? ' vlm-turn-row--highlight' : '')
                     }
                   >

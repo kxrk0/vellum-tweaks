@@ -2591,9 +2591,11 @@ select.vlm-settings-input {
 }
 
 /* Action icon row — absolutely positioned above the bubble's top-right. */
+/* Sits BELOW the bubble (ChatGPT register) — absolutely positioned so it
+   doesn't push the assistant reply down; visible only on hover. */
 .vlm-user-message-actions {
   position: absolute;
-  top: -28px;
+  top: calc(100% + 2px);
   right: 0;
   display: flex;
   align-items: center;
@@ -2616,31 +2618,24 @@ select.vlm-settings-input {
   pointer-events: auto;
 }
 
-/* Icon button — same ghost style as the copy-to-clipboard button on
-   assistant text; 26×26 hit target, barely visible until hovered. */
+/* Icon button — quiet ghost, no box until hovered; 24×24 hit target. */
 .vlm-user-action-btn {
   display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border: 0;
-  border-radius: 9px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-faint);
+  border-radius: 7px;
+  background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   transition:
     background 120ms var(--ease-out-soft),
-    color 120ms var(--ease-out-soft),
-    border-color 120ms var(--ease-out-soft);
+    color 120ms var(--ease-out-soft);
 }
 .vlm-user-action-btn:hover {
-  background: var(--bg-overlay);
-  color: var(--text-primary);
-  border-color: var(--border-default);
-}
-.vlm-user-action-btn:active {
-  transform: translateY(1px);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
 }
 
 /* === User message bubble container — relative so actions can anchor. */
@@ -7687,7 +7682,7 @@ select.vlm-settings-input {
 
 .vlm-hub-input-wrap {
   width: 100%;
-  max-width: 760px;
+  max-width: 720px;
 }
 
 .vlm-hub-input-wrap--conversation {
@@ -11897,7 +11892,55 @@ select.vlm-settings-input {
   color: var(--text-secondary);
 }
 
-/* Turn footer — "Worked 34s · 6 tools" trailer under a finished turn. */
+/* "Worked for X" fold — Codex-style single header a finished turn's
+   activity (thinking + tools + interim narration) collapses behind.
+   Quiet text row; caret rotates open. */
+.vlm-worked-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+.vlm-worked-toggle:hover {
+  color: var(--text-secondary);
+}
+.vlm-worked-caret {
+  transition: transform 150ms ease;
+}
+.vlm-worked-toggle.is-open .vlm-worked-caret {
+  transform: rotate(90deg);
+}
+.vlm-worked-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms var(--ease-out-soft);
+}
+.vlm-worked-collapse.is-open {
+  grid-template-rows: 1fr;
+}
+.vlm-worked-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-worked-collapse,
+  .vlm-worked-caret {
+    transition: none;
+  }
+}
+
+/* Turn footer — changed-file chips under a finished turn. */
 .vlm-turn-footer-wrap {
   display: flex;
   flex-direction: column;

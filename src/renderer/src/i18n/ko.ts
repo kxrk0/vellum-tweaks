@@ -113,6 +113,7 @@ export const ko: Record<TranslationKey, string> = {
   'explore.entriesMore': '{count}+개 항목',
 
   'turn.worked': '{duration} 작업',
+  'turn.workedPlain': '작업함',
   'turn.ariaTook': '이 턴은 {duration} 걸렸습니다',
   'turn.tools.one': '도구 1개',
   'turn.tools.many': '도구 {count}개',

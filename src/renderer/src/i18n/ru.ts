@@ -114,6 +114,7 @@ export const ru: Record<TranslationKey, string> = {
   'explore.entriesMore': 'Записей: {count}+',
 
   'turn.worked': 'Работал {duration}',
+  'turn.workedPlain': 'Работал',
   'turn.ariaTook': 'Ход занял {duration}',
   'turn.tools.one': '1 инструмент',
   'turn.tools.many': 'Инструментов: {count}',

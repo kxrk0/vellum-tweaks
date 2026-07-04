@@ -114,6 +114,7 @@ export const de: Record<TranslationKey, string> = {
   'explore.entriesMore': '{count}+ Einträge',
 
   'turn.worked': '{duration} gearbeitet',
+  'turn.workedPlain': 'Gearbeitet',
   'turn.ariaTook': 'Zug dauerte {duration}',
   'turn.tools.one': '1 Werkzeug',
   'turn.tools.many': '{count} Werkzeuge',

@@ -114,6 +114,7 @@ export const tr: Record<TranslationKey, string> = {
   'explore.entriesMore': '{count}+ öğe',
 
   'turn.worked': '{duration} çalıştı',
+  'turn.workedPlain': 'Çalıştı',
   'turn.ariaTook': 'Tur {duration} sürdü',
   'turn.tools.one': '1 araç',
   'turn.tools.many': '{count} araç',

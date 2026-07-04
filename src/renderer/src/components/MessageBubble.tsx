@@ -564,12 +564,9 @@ const WRITE_TOOLS = new Set([
 function TurnFooter({ turn }: { turn: AssistantTurn }) {
   const tt = useT();
   const toolCalls = useChat((s) => s.toolCalls);
-  if (turn.streaming || !turn.startedAt || !turn.endedAt) return null;
-  const toolCount = turn.toolCallIds.length;
-  const secs = Math.round((turn.endedAt - turn.startedAt) / 1000);
-  if (toolCount === 0 && secs < 8) return null;
-  const mins = Math.floor(secs / 60);
-  const duration = mins > 0 ? `${mins}m ${secs % 60}s` : `${secs}s`;
+  // Duration + tool count moved into the "Worked for X" fold header — the
+  // footer now only carries the changed-file chips + Review Changes entry.
+  if (turn.streaming) return null;
 
   const changedFiles = [
     ...new Set(
@@ -587,37 +584,31 @@ function TurnFooter({ turn }: { turn: AssistantTurn }) {
     ),
   ];
 
+  if (changedFiles.length === 0) return null;
+
   return (
     <div className="vlm-turn-footer-wrap">
-      <div className="vlm-turn-footer" aria-label={tt('turn.ariaTook', { duration })}>
-        {tt('turn.worked', { duration })}
-        {toolCount > 0 && ` · ${tt(pluralKey('turn.tools', toolCount), { count: toolCount })}`}
-        {changedFiles.length > 0 &&
-          ` · ${tt(pluralKey('turn.files', changedFiles.length), { count: changedFiles.length })}`}
-      </div>
-      {changedFiles.length > 0 && (
-        <div className="vlm-turn-files">
-          {changedFiles.map((path) => (
-            <button
-              key={path}
-              type="button"
-              className="vlm-turn-file-chip"
-              title={tt('turn.previewFile', { path })}
-              onClick={() => peekFile(path)}
-            >
-              {path.split('/').pop() ?? path}
-            </button>
-          ))}
+      <div className="vlm-turn-files">
+        {changedFiles.map((path) => (
           <button
+            key={path}
             type="button"
-            className="vlm-turn-file-chip vlm-turn-file-chip--review"
-            title={tt('turn.reviewChipTitle')}
-            onClick={openReviewChanges}
+            className="vlm-turn-file-chip"
+            title={tt('turn.previewFile', { path })}
+            onClick={() => peekFile(path)}
           >
-            {tt('turn.reviewChip')}
+            {path.split('/').pop() ?? path}
           </button>
-        </div>
-      )}
+        ))}
+        <button
+          type="button"
+          className="vlm-turn-file-chip vlm-turn-file-chip--review"
+          title={tt('turn.reviewChipTitle')}
+          onClick={openReviewChanges}
+        >
+          {tt('turn.reviewChip')}
+        </button>
+      </div>
     </div>
   );
 }
@@ -674,6 +665,17 @@ function AssistantMessageInner({
     [allSubagents, turn.toolCallIds]
   );
 
+  // Codex-style "Worked for X" fold — once the turn completes, everything
+  // except the final answer (thinking, tool activity, interim narration,
+  // subagents) collapses behind a single header row. Live streaming keeps
+  // the full inline view; the fold snaps shut on the streaming→done edge.
+  const [activityOpen, setActivityOpen] = useState(turn.streaming);
+  const prevStreamingRef = useRef(turn.streaming);
+  useEffect(() => {
+    if (prevStreamingRef.current && !turn.streaming) setActivityOpen(false);
+    prevStreamingRef.current = turn.streaming;
+  }, [turn.streaming]);
+
   // Star bookmark — scoped per (chatId, turnIndex). Subscribed via
   // useStarred so the icon updates on toggle without ChatTimeline re-render.
   const activeChatId = useChatSessions((s) => s.activeChatId);
@@ -727,51 +729,114 @@ function AssistantMessageInner({
           className={bounceKey > 0 ? 'vlm-star-bounce' : undefined}
         />
       </button>
-      {turn.thinking && (
-        <ThinkingBlock
-          text={turn.thinking}
-          streaming={thinkingStreaming}
-          startedAt={turn.thinkingStartedAt}
-          endedAt={turn.thinkingEndedAt}
-        />
-      )}
-      {turn.failover && (
-        <div className="flex items-center gap-2 rounded-md border border-border-faint bg-bg-surface/40 px-3 py-1.5">
-          <RefreshCw className="h-3 w-3 text-text-tertiary" />
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-tertiary">
-            {tt('msg.failover', { provider: turn.failover.providerName, model: turn.failover.model })}
-          </span>
-        </div>
-      )}
-      {/* Ordered body — text runs and tool activity in the exact order the
-          model produced them, so activity sits IN the flow (after a plan
-          preamble, before the answer). Consecutive explore-class calls
-          coalesce into one counted ExploreGroup row (opencode's "Gathered
-          context" register); everything else renders as its own card. */}
-      {turn.body.map((block, i) => {
-        if (block.kind === 'tools') {
-          return <ToolActivity key={`b${i}`} ids={block.ids} />;
-        }
-        // In a plan turn the plan text is rendered by the live PlanReviewCard
-        // below — suppress the raw markdown so the plan isn't shown twice.
-        if (isPlanTurn) return null;
-        const shown = block.text;
-        if (!shown) return null;
-        return (
-          <AssistantText
-            key={`b${i}`}
-            text={shown}
-            streaming={turn.streaming && i === turn.body.length - 1}
+      {(() => {
+        const thinkingEl = turn.thinking ? (
+          <ThinkingBlock
+            text={turn.thinking}
+            streaming={thinkingStreaming}
+            startedAt={turn.thinkingStartedAt}
+            endedAt={turn.thinkingEndedAt}
           />
+        ) : null;
+        const failoverEl = turn.failover ? (
+          <div className="flex items-center gap-2 rounded-md border border-border-faint bg-bg-surface/40 px-3 py-1.5">
+            <RefreshCw className="h-3 w-3 text-text-tertiary" />
+            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-tertiary">
+              {tt('msg.failover', { provider: turn.failover.providerName, model: turn.failover.model })}
+            </span>
+          </div>
+        ) : null;
+        const subagentsEl = turnSubagents.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            {turnSubagents.map((sa) => (
+              <SubagentRow key={sa.id} subagent={sa} />
+            ))}
+          </div>
+        ) : null;
+        // Ordered body — text runs and tool activity in the exact order the
+        // model produced them. Consecutive explore-class calls coalesce into
+        // one counted ExploreGroup row; everything else is its own card.
+        const renderBlock = (block: AssistantTurn['body'][number], i: number) => {
+          if (block.kind === 'tools') {
+            return <ToolActivity key={`b${i}`} ids={block.ids} />;
+          }
+          // In a plan turn the plan text is rendered by the live
+          // PlanReviewCard below — suppress the raw markdown.
+          if (isPlanTurn) return null;
+          if (!block.text) return null;
+          return (
+            <AssistantText
+              key={`b${i}`}
+              text={block.text}
+              streaming={turn.streaming && i === turn.body.length - 1}
+            />
+          );
+        };
+
+        // The fold splits the body at the final answer: the last text block
+        // stays visible, everything before it is "activity".
+        const lastBlock = turn.body[turn.body.length - 1];
+        const finalTextIdx =
+          lastBlock && lastBlock.kind === 'text' && lastBlock.text
+            ? turn.body.length - 1
+            : -1;
+        const activityBlocks =
+          finalTextIdx === -1 ? turn.body : turn.body.slice(0, finalTextIdx);
+        const hasActivity =
+          !!turn.thinking ||
+          turnSubagents.length > 0 ||
+          activityBlocks.some((b) => (b.kind === 'tools' ? b.ids.length > 0 : !!b.text));
+        const folded = !turn.streaming && hasActivity && !isPlanTurn;
+
+        if (!folded) {
+          return (
+            <>
+              {thinkingEl}
+              {failoverEl}
+              {turn.body.map(renderBlock)}
+              {subagentsEl}
+            </>
+          );
+        }
+
+        const workedLabel = (() => {
+          if (turn.startedAt && turn.endedAt) {
+            const secs = Math.max(1, Math.round((turn.endedAt - turn.startedAt) / 1000));
+            const mins = Math.floor(secs / 60);
+            const duration = mins > 0 ? `${mins}m ${secs % 60}s` : `${secs}s`;
+            return tt('turn.worked', { duration });
+          }
+          return tt('turn.workedPlain');
+        })();
+        const toolCount = turn.toolCallIds.length;
+
+        return (
+          <>
+            <button
+              type="button"
+              className={cn('vlm-worked-toggle', activityOpen && 'is-open')}
+              onClick={() => setActivityOpen((o) => !o)}
+              aria-expanded={activityOpen}
+            >
+              <span>
+                {workedLabel}
+                {toolCount > 0 &&
+                  ` · ${tt(pluralKey('turn.tools', toolCount), { count: toolCount })}`}
+              </span>
+              <ChevronRight size={12} strokeWidth={2} className="vlm-worked-caret" aria-hidden />
+            </button>
+            <div className={cn('vlm-worked-collapse', activityOpen && 'is-open')}>
+              <div className="vlm-worked-collapse-inner">
+                {thinkingEl}
+                {failoverEl}
+                {activityBlocks.map(renderBlock)}
+                {subagentsEl}
+              </div>
+            </div>
+            {finalTextIdx !== -1 && renderBlock(turn.body[finalTextIdx]!, finalTextIdx)}
+          </>
         );
-      })}
-      {turnSubagents.length > 0 && (
-        <div className="flex flex-col gap-1">
-          {turnSubagents.map((sa) => (
-            <SubagentRow key={sa.id} subagent={sa} />
-          ))}
-        </div>
-      )}
+      })()}
       <TurnFooter turn={turn} />
       {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} />}
       {turn.aborted && !turn.error && <AbortedBlock />}

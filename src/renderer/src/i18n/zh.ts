@@ -113,6 +113,7 @@ export const zh: Record<TranslationKey, string> = {
   'explore.entriesMore': '{count}+ 个条目',
 
   'turn.worked': '工作了 {duration}',
+  'turn.workedPlain': '已完成工作',
   'turn.ariaTook': '本轮耗时 {duration}',
   'turn.tools.one': '1 个工具',
   'turn.tools.many': '{count} 个工具',

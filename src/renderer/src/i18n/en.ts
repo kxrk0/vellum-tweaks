@@ -121,6 +121,7 @@ export const en = {
   'explore.entriesMore': '{count}+ entries',
 
   'turn.worked': 'Worked {duration}',
+  'turn.workedPlain': 'Worked',
   'turn.ariaTook': 'Turn took {duration}',
   'turn.tools.one': '1 tool',
   'turn.tools.many': '{count} tools',
