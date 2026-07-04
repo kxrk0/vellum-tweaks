@@ -1,4 +1,4 @@
-import { memo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { memo, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { ChevronRight, Loader2, Telescope, AlertCircle } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { cn } from '@/lib/cn';
@@ -89,9 +89,22 @@ function ExploreGroupInner({ toolCallIds }: Props) {
   const tools = toolCallIds
     .map((id) => toolCalls[id])
     .filter((t): t is ToolCallView => Boolean(t));
+
+  // Title hysteresis — the raw running flag flips for milliseconds when a
+  // cached read completes between paints, or in the gap between agent
+  // iterations (Explored → Exploring → Explored flash). Only a state that
+  // survives 250ms is committed to the header; per-row shimmer below stays
+  // instantaneous.
+  const derivedRunning = tools.some((t) => t.status === 'pending' || t.status === 'running');
+  const [running, setRunning] = useState(derivedRunning);
+  useEffect(() => {
+    if (derivedRunning === running) return;
+    const t = setTimeout(() => setRunning(derivedRunning), 250);
+    return () => clearTimeout(t);
+  }, [derivedRunning, running]);
+
   if (tools.length === 0) return null;
 
-  const running = tools.some((t) => t.status === 'pending' || t.status === 'running');
   const errorCount = tools.filter((t) => t.isError || t.status === 'error').length;
   const title = tt(running ? 'explore.exploring' : 'explore.explored');
 
@@ -138,7 +151,7 @@ function ExploreGroupInner({ toolCallIds }: Props) {
               return (
                 <div key={tool.id} className="vlm-explore-row-wrap">
                   <div
-                    className={cn('vlm-explore-row', clickable && 'vlm-loc-link')}
+                    className={cn('vlm-explore-row', clickable && 'vlm-explore-row--link')}
                     {...(clickable
                       ? {
                           role: 'button',

@@ -8863,8 +8863,15 @@ select.vlm-settings-input {
   padding: 2px 6px;
   border-radius: 6px;
 }
-.vlm-explore-row:hover {
-  background: rgba(255, 255, 255, 0.025);
+/* Hover affordance only on rows that actually open a preview — and as an
+   underlined link on the label, not a row-wide background wash. */
+.vlm-explore-row--link {
+  cursor: pointer;
+}
+.vlm-explore-row--link:hover .vlm-explore-row-label {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .vlm-explore-row-label {
   min-width: 0;
@@ -11819,6 +11826,16 @@ select.vlm-settings-input {
 }
 .vlm-loc-link:hover {
   color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* On a standalone explore line the whole header carries vlm-loc-link —
+   scope the underline to the verb label so arg chips and meta don't get
+   struck through with it. */
+.vlm-tool-event-header.vlm-loc-link:hover {
+  text-decoration: none;
+}
+.vlm-tool-event-header.vlm-loc-link:hover .vlm-tool-event-label {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
