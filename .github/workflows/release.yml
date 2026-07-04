@@ -50,4 +50,9 @@ jobs:
         run: |
           node scripts/generate-changelog.mjs "${GITHUB_REF_NAME#v}"
           npm run build
-          npx electron-builder --publish=always
+          # Build installers WITHOUT electron-builder's own publisher — it 422s
+          # on cross-repo published releases with a new tag. publish-release.mjs
+          # creates the tag + published release on the target repo and uploads
+          # the artifacts (see the script header).
+          npx electron-builder --publish=never
+          node scripts/publish-release.mjs
