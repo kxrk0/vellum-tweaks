@@ -11896,6 +11896,47 @@ select.vlm-settings-input {
   color: var(--text-secondary);
 }
 
+/* Composer status line — ambient state under the input card. Renders
+   nothing when there's nothing worth knowing; mono micro-type, right-aligned. */
+.vlm-composer-status-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 0 6px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+.vlm-composer-status-line:empty {
+  display: none;
+}
+.vlm-csl-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.vlm-csl-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  transition: color 120ms ease;
+}
+.vlm-csl-btn:hover {
+  color: var(--text-secondary);
+}
+.vlm-csl-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
 /* "Worked for X" fold — Codex-style single header a finished turn's
    activity (thinking + tools + interim narration) collapses behind.
    Quiet text row; caret rotates open. */

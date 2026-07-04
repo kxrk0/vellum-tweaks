@@ -8,7 +8,6 @@ import { useScope } from '@/stores/scope';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { X as XIcon, ArrowDown } from 'lucide-react';
 import { ErrorBoundary } from './error/ErrorBoundary';
-import { UserChip } from './chat/TurnHeaderChip';
 import { computeStickyOnScroll } from './chat/auto-scroll';
 import { t } from '@/i18n';
 
@@ -312,7 +311,6 @@ export function ChatTimeline() {
             <div className="flex flex-col">
               {virtualItems.map((vItem) => {
                 const tn = turns[vItem.index]!;
-                const isLatest = vItem.index === turns.length - 1;
                 return (
                   <div
                     key={tn.turn.id}
@@ -324,18 +322,6 @@ export function ChatTimeline() {
                       (highlightedTurnIndex === vItem.index ? ' vlm-turn-row--highlight' : '')
                     }
                   >
-                    {/* Codex doesn't print the model name above each
-                        assistant message — the picker pill in the input
-                        already shows it, repeating it inline only adds
-                        noise. We still print a tiny user-side timestamp
-                        chip so the conversation has a rhythm anchor. */}
-                    {tn.kind === 'user' && (
-                      <div className="mb-1 flex" aria-hidden>
-                        <div className="ml-auto">
-                          <UserChip ts={tn.turn.ts} isLatest={isLatest} />
-                        </div>
-                      </div>
-                    )}
                     {/* Per-turn ErrorBoundary — a single corrupt turn
                         (bad markdown that crashes ReactMarkdown, a broken
                         tool call payload, etc.) can't take down the whole

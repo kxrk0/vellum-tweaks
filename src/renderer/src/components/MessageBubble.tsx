@@ -18,7 +18,8 @@ import {
   Play,
   Edit2,
   X as XIcon,
-  RefreshCw
+  RefreshCw,
+  Star
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { AssistantTurn, UserTurn } from '@/stores/chat';
@@ -801,6 +802,9 @@ function AssistantMessageInner({
           </>
         );
       })()}
+      {!turn.streaming && !!turn.text && (
+        <AssistantActionRow text={turn.text} turnIndex={turnIndex} />
+      )}
       <TurnFooter turn={turn} />
       {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} />}
       {turn.aborted && !turn.error && <AbortedBlock />}
@@ -811,6 +815,54 @@ function AssistantMessageInner({
         !turn.aborted &&
         turn.streaming && <ThinkingDots />}
       {isPlanTurn && <PlanEditor text={planText} streaming={turn.streaming} />}
+    </div>
+  );
+}
+
+/**
+ * AssistantActionRow — ChatGPT-register action strip under a finished reply.
+ * In-flow (never overlaps the next turn), invisible until the message is
+ * hovered; a starred turn keeps its star visible so the bookmark reads at
+ * a glance.
+ */
+function AssistantActionRow({ text, turnIndex }: { text: string; turnIndex: number }) {
+  const tt = useT();
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const starred = useStarred((s) => s.starred.has(`${activeChatId ?? '_'}:${turnIndex}`));
+  const toggleStar = useStarred((s) => s.toggle);
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <div
+      className={cn(
+        '-mt-1 flex h-5 items-center gap-0.5 transition-opacity duration-150',
+        starred ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+      )}
+    >
+      <button
+        type="button"
+        className="vlm-user-action-btn"
+        title={copied ? tt('common.copied') : tt('msg.copy')}
+        aria-label={tt('msg.copy')}
+        onClick={() => {
+          void navigator.clipboard.writeText(text).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          });
+        }}
+      >
+        {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+      </button>
+      <button
+        type="button"
+        className="vlm-user-action-btn"
+        style={starred ? { color: 'var(--accent, var(--text-primary))' } : undefined}
+        title={starred ? tt('msg.unstar') : tt('msg.star')}
+        aria-label={starred ? tt('msg.unstarAria') : tt('msg.starAria')}
+        onClick={() => toggleStar(activeChatId, turnIndex)}
+      >
+        <Star size={12} fill={starred ? 'currentColor' : 'none'} />
+      </button>
     </div>
   );
 }

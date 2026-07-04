@@ -160,7 +160,7 @@ export function App() {
     return () => window.removeEventListener('vlm:open-palette', onOpenPalette);
   }, []);
 
-  // Focus-diff-overlay event — fired by the diff-approval badge in ConversationStatusBar.
+  // Focus-diff-overlay event — fired by the diff badge in ComposerStatusLine.
   // If a diff is currently pending the overlay is already visible (fixed-position); a
   // no-op is correct. When the queue is empty we surface a brief info toast instead.
   useEffect(() => {

@@ -17,6 +17,7 @@ import { HubWorkspacePill } from './hub/HubWorkspacePill';
 import { SlashDropdown } from './SlashDropdown';
 import type { SlashDropdownNav } from './SlashDropdown';
 import { MentionDropdown, CODEBASE_MENTION } from './MentionDropdown';
+import { ComposerStatusLine } from './chat/ComposerStatusLine';
 import type { MentionDropdownNav } from './MentionDropdown';
 import { slashCommands } from '@/lib/slash-commands';
 import type { SlashCommand } from '@/lib/slash-commands';
@@ -1976,6 +1977,9 @@ export function ChatInput() {
             <HubWorkspacePill />
           </div>{/* /composer surface */}
         </div>{/* /wrapperRef */}
+
+        {/* Ambient state — quiet line under the card (context %, diffs, MCP, cost) */}
+        <ComposerStatusLine />
 
         {/* Error flash — shown 2s for unknown commands or file-type rejections */}
         {cmdError && (
