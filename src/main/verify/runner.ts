@@ -39,7 +39,8 @@ const DEFAULT_CONFIG: VerifyConfig = {
     { stage: 'lint', enabled: true },
     { stage: 'tests', enabled: true }
   ],
-  blockOnFail: true
+  blockOnFail: true,
+  autoStages: ['typecheck']
 };
 
 /** Strip ANSI escape codes from terminal output. */
@@ -110,6 +111,16 @@ export class VerificationRunner {
 
   getConfig(): VerifyConfig {
     return this.config;
+  }
+
+  /** Stages the agent runs at end-of-turn to catch its own regressions.
+   *  Falls back to a typecheck-only default for configs saved before the
+   *  field existed. Narrowed to stages that are also enabled in the main
+   *  config so a globally-disabled stage can't run behind the user's back. */
+  getAutoStages(): VerifyStage[] {
+    const requested = this.config.autoStages ?? ['typecheck'];
+    const enabled = new Set(this.config.stages.filter((s) => s.enabled).map((s) => s.stage));
+    return requested.filter((s) => enabled.has(s));
   }
 
   cancel(): void {

@@ -1335,6 +1335,12 @@ export interface VerifyConfig {
   stages: VerifyStageConfig[];
   /** When true, the Apply button in DiffPreviewOverlay is disabled if any stage fails. */
   blockOnFail: boolean;
+  /** Stages the agent runs automatically at the end of a turn that wrote
+   *  files, to catch its own regressions and fix them before finishing.
+   *  Defaults to ['typecheck'] — a fast gate that won't eat the loop's wall
+   *  clock. Adding 'tests' turns this into a real fix loop (the agent re-runs
+   *  and repairs failures) at the cost of slower turns, so it is opt-in. */
+  autoStages?: VerifyStage[];
 }
 
 export interface MCPServerStatus {

@@ -185,10 +185,11 @@ export interface AgentDeps {
   /** Privacy manager — redacts secrets/PII/paths from outbound requests. */
   privacy?: PrivacyManager;
   /** End-of-turn auto-verify — narrowed VerificationRunner surface. When the
-   *  model finishes a turn that wrote files, the agent runs the typecheck
-   *  stage and feeds failures back as a fix-it message. */
+   *  model finishes a turn that wrote files, the agent runs the configured
+   *  auto-stages and feeds failures back as a fix-it message. */
   verify?: {
     run(files?: string[], opts?: { stages?: VerifyStage[] }): Promise<VerifyResult[]>;
+    getAutoStages(): VerifyStage[];
   };
   /** Provider failover — resolves the configured fallback provider+model+key
    *  at failure time (returns null when unconfigured, unresolvable, or the
@@ -610,10 +611,11 @@ export class Agent {
         }
 
         // End-of-turn auto-verify: the model wrote files and now claims to be
-        // done — run the (fast) typecheck stage before letting that stand. A
-        // failure goes back as a fix-it message and the loop extends; the
-        // attempt cap stops a stubborn failure from ping-ponging. Runs only
-        // when the Verify feature is enabled (runner returns [] otherwise).
+        // done — run the configured auto-stages (typecheck by default) before
+        // letting that stand. A failure goes back as a fix-it message and the
+        // loop extends; the attempt cap stops a stubborn failure from
+        // ping-ponging. Runs only when the Verify feature is enabled (runner
+        // returns [] otherwise).
         if (
           stopReason === 'end_turn' &&
           this.wroteFilesThisRun &&
@@ -646,21 +648,31 @@ export class Agent {
     return 'max_iter';
   }
 
-  /** Run the fast typecheck verify stage. Returns a fix-it message on a
-   *  genuine failure; null on pass, skip, disabled runner, or infrastructure
-   *  error (verification breaking must never break the agent loop). */
+  /** Run the configured auto-verify stages (typecheck by default; the user
+   *  can opt into lint/tests for a real fix loop). Returns a fix-it message on
+   *  the first genuine failure; null on pass, skip, no configured stages,
+   *  disabled runner, or infrastructure error (verification breaking must
+   *  never break the agent loop). */
   private async runAutoVerify(): Promise<string | null> {
     try {
-      const results = await this.deps.verify!.run(undefined, { stages: ['typecheck'] });
+      const stages = this.deps.verify!.getAutoStages();
+      if (stages.length === 0) return null;
+      const results = await this.deps.verify!.run(undefined, { stages });
       const failed = results.find((r) => r.status === 'fail');
       if (!failed) return null;
       const count =
         failed.errorCount != null
           ? `${failed.errorCount} error${failed.errorCount === 1 ? '' : 's'}`
           : 'errors';
+      const stageLabel: Record<VerifyStage, string> = {
+        typecheck: 'typecheck',
+        lint: 'lint',
+        tests: 'tests',
+        custom: 'the custom check',
+      };
       const output = (failed.output ?? '').slice(0, 4000);
       return (
-        `[auto-verify] The typecheck failed after your edits (${count}). ` +
+        `[auto-verify] The ${stageLabel[failed.stage]} failed after your edits (${count}). ` +
         `Fix these before finishing:\n\n${output}`
       );
     } catch {
