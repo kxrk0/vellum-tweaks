@@ -18,8 +18,7 @@ import {
   Play,
   Edit2,
   X as XIcon,
-  RefreshCw,
-  Star
+  RefreshCw
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { AssistantTurn, UserTurn } from '@/stores/chat';
@@ -676,18 +675,10 @@ function AssistantMessageInner({
     prevStreamingRef.current = turn.streaming;
   }, [turn.streaming]);
 
-  // Star bookmark — scoped per (chatId, turnIndex). Subscribed via
-  // useStarred so the icon updates on toggle without ChatTimeline re-render.
+  // Star bookmark data — the hover toggle button was removed in the calm-UI
+  // pass (to be redesigned); already-starred turns keep their accent edge.
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const starred = useStarred((s) => s.starred.has(`${activeChatId ?? '_'}:${turnIndex}`));
-  const toggleStar = useStarred((s) => s.toggle);
-  // Trigger the vlm-star-bounce keyframe only on user-initiated toggles —
-  // mounting an already-starred message (history replay) should not bounce.
-  const [bounceKey, setBounceKey] = useState(0);
-  const handleStarClick = useCallback(() => {
-    toggleStar(activeChatId, turnIndex);
-    setBounceKey((k) => k + 1);
-  }, [activeChatId, turnIndex, toggleStar]);
 
   return (
     <div
@@ -702,33 +693,6 @@ function AssistantMessageInner({
           : undefined
       }
     >
-      {/* Hover toolbar — currently just the star toggle. Top-right of the
-          bubble; opacity transitions on group hover so it doesn't compete
-          with the message content. */}
-      <button
-        type="button"
-        onClick={handleStarClick}
-        className={cn(
-          'absolute right-1 top-0 z-10 grid h-6 w-6 place-items-center rounded-md',
-          'transition-all duration-200 ease-out',
-          // Solid backing whenever visible so the control never merges into the
-          // first line of a short message.
-          starred
-            ? 'opacity-100 scale-100 bg-[var(--bg-elevated)]'
-            : 'opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 group-hover:bg-[var(--bg-elevated)]',
-          'hover:bg-[var(--bg-elevated)] active:scale-95'
-        )}
-        style={{ color: starred ? 'var(--text-primary)' : 'var(--text-muted)' }}
-        aria-label={starred ? tt('msg.unstarAria') : tt('msg.starAria')}
-        title={starred ? tt('msg.unstar') : tt('msg.star')}
-      >
-        <Star
-          key={bounceKey}
-          size={12}
-          fill={starred ? 'currentColor' : 'none'}
-          className={bounceKey > 0 ? 'vlm-star-bounce' : undefined}
-        />
-      </button>
       {(() => {
         const thinkingEl = turn.thinking ? (
           <ThinkingBlock
@@ -1776,7 +1740,6 @@ const StableMarkdown = memo(function StableMarkdown({ src }: { src: string }) {
 
 function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
   const tt = useT();
-  const [copied, setCopied] = useState(false);
   const revealed = useSmoothReveal(text, streaming);
   // Transform (unescape + strip raw tool-xml) on every revealed slice, streaming
   // included, so the streamed text renders as real markdown live — bold / inline
@@ -1794,10 +1757,6 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
     () => (streaming ? splitMarkdownStable(display) : { stable: '', tail: display }),
     [display, streaming]
   );
-
-  // Stable ref to latest text so the callback doesn't re-create on every chunk.
-  const textRef = useRef(text);
-  textRef.current = text;
 
   // ── Collapse state ────────────────────────────────────────────────────
   // `expanded` tracks whether the user has opened the fold. It resets to
@@ -1837,12 +1796,6 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
   const middleLineCount = collapse?.isLong ? collapse.middleLineCount : 0;
   const headText = collapse?.isLong ? collapse.headText : '';
   const tailText = collapse?.isLong ? collapse.tailText : '';
-
-  const handleCopy = useCallback(() => {
-    void navigator.clipboard.writeText(textRef.current);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1400);
-  }, []);
 
   // Shared markdown renderer — used for both full and split views so the
   // pipeline (REMARK_PLUGINS + ANSWER_MARKDOWN) is always identical.
@@ -1926,14 +1879,6 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
           )}
         </>
       )}
-      <button
-        type="button"
-        onClick={handleCopy}
-        className="absolute right-1 top-1 rounded p-1 text-text-muted opacity-0 transition-opacity hover:text-text-primary group-hover:opacity-100"
-        aria-label={copied ? tt('common.copied') : tt('msg.copy')}
-      >
-        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-      </button>
     </div>
   );
 }
