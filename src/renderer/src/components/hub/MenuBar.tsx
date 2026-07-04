@@ -178,7 +178,13 @@ const MENUS: Menu[] = [
       'separator',
       { label: 'Check for Updates', run: checkForUpdates },
       'separator',
-      { label: 'About Vellum Code', run: () => toast.info('Vellum Code — your agentic coding companion.') },
+      {
+        label: 'About Vellum Code',
+        run: () => {
+          const v = useChat.getState().version;
+          toast.info(`Vellum Code${v ? ` v${v}` : ''} — your agentic coding companion.`);
+        },
+      },
     ],
   },
 ];

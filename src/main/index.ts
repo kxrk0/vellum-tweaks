@@ -852,9 +852,23 @@ if (!gotLock) {
     // Record the running version on first-ever launch so the post-update
     // changelog only surfaces after a genuine update, never on fresh install.
     seedFirstRunVersion();
-    // Initial check after 30 s; then every 6 h.
-    setTimeout(() => { void updaterService.checkNow(); }, 30_000);
-    setInterval(() => { void updaterService.checkNow(); }, 6 * 60 * 60 * 1000);
+    // Auto-update checks: shortly after launch, every 30 min while open, AND
+    // whenever the window regains focus (throttled). The old cadence was a
+    // single 30 s launch check + a 6 h interval, so a version published while
+    // the app was already open went unseen for up to 6 h — the user only found
+    // it via a manual /check-update. Re-checking on focus surfaces it as soon
+    // as they come back to the app.
+    const AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+    const FOCUS_CHECK_THROTTLE_MS = 5 * 60 * 1000;
+    setTimeout(() => { void updaterService.checkNow(); }, 10_000);
+    setInterval(() => { void updaterService.checkNow(); }, AUTO_CHECK_INTERVAL_MS);
+    let lastFocusCheck = 0;
+    getWindow()?.on('focus', () => {
+      const now = Date.now();
+      if (now - lastFocusCheck < FOCUS_CHECK_THROTTLE_MS) return;
+      lastFocusCheck = now;
+      void updaterService.checkNow();
+    });
 
     // DNA scanner — workspace structural fingerprint (Phase 15C).
     registerDnaHandlers(dnaScanner, getWindow(), () => workspace.getRoot());
