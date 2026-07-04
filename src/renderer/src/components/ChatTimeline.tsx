@@ -299,7 +299,7 @@ export function ChatTimeline() {
         */}
         <div
           ref={innerRef}
-          className="relative mx-auto w-full max-w-[820px] px-4 pt-4 pb-10"
+          className="relative mx-auto w-full max-w-[800px] px-4 pt-4 pb-10"
           style={{ height: `${totalHeight}px` }}
         >
           {/* Virtualised items: translated to the offset of the first visible item */}

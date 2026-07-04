@@ -153,6 +153,11 @@ function HubWorkspacePillInner() {
     if (wasBound) freshChat();
   }, [workspaceRoot, setWorkspaceRoot, setActiveProjectId, freshChat]);
 
+  // Once a repo is bound the pill disappears — it only exists to get a fresh
+  // session attached to a project. Switching later happens from the sidebar.
+  // (After all hooks — rules-of-hooks.)
+  if (!projectLess) return null;
+
   return (
     <>
       <button

@@ -1549,7 +1549,7 @@ export function ChatInput() {
 
   return (
     <div ref={panelRef} className="bg-transparent">
-      <div className="mx-auto w-full max-w-[820px] px-3 pb-3 pt-2">
+      <div className="mx-auto w-full max-w-[800px] px-3 pb-3 pt-2">
         {resumeSuggested && !busy && (
           <div className="mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg)] px-3 py-1.5">
             <span className="vlm-mono-caps text-text-tertiary">{tt('chat.resumeBanner')}</span>
@@ -1961,7 +1961,7 @@ export function ChatInput() {
                   className={cn(
                     'vlm-focus-ring vlm-press ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all',
                     canSend
-                      ? 'bg-[var(--text-primary)] text-bg-base hover:scale-105'
+                      ? 'bg-[var(--text-primary)] text-bg-base'
                       : 'cursor-not-allowed bg-bg-elevated text-text-muted'
                   )}
                   aria-label="Send"

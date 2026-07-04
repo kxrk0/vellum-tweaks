@@ -158,7 +158,7 @@ export function SettingsImportModal({ workspaceRoot }: { workspaceRoot: string |
             type="button"
             onClick={() => void onContinue()}
             disabled={busy || checked.size === 0}
-            className="h-8 rounded-full bg-text-primary px-4 text-[12px] font-medium text-bg-base transition-transform hover:scale-[1.03] disabled:opacity-40 disabled:hover:scale-100"
+            className="h-8 rounded-full bg-text-primary px-4 text-[12px] font-medium text-bg-base disabled:opacity-40"
           >
             {busy ? t('exttab.importing') : t('impmodal.continue')}
           </button>

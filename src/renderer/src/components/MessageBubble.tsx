@@ -343,7 +343,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
 
   return (
     <div className="vlm-user-message-wrapper flex justify-end">
-      <div className="vlm-surface-card vlm-user-message-bubble max-w-[85%] px-4 py-3 text-[14px] leading-[1.6] text-text-primary">
+      <div className="vlm-user-message-bubble max-w-[85%] px-4 py-3 text-[14px] leading-[1.6] text-text-primary">
         {/* Hover action row */}
         <div className="vlm-user-message-actions" aria-hidden="true">
           <button
