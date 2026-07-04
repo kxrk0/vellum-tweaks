@@ -454,6 +454,7 @@ export const zh: Record<TranslationKey, string> = {
   'mention.title': '提及',
   'mention.optionsAria': '提及选项',
   'mention.codebaseDesc': '对整个代码库进行语义搜索',
+  'mention.semanticSection': '语义相关',
   'mention.loading': '加载中…',
 
   'picker.wsKeyAria': '工作区专用密钥',

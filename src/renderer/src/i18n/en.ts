@@ -467,6 +467,7 @@ export const en = {
   'mention.title': 'Mentions',
   'mention.optionsAria': 'Mention options',
   'mention.codebaseDesc': 'Search the entire codebase semantically',
+  'mention.semanticSection': 'Related by meaning',
   'mention.loading': 'Loading…',
 
   'picker.wsKeyAria': 'workspace-scoped key',

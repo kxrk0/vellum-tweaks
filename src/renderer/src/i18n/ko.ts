@@ -458,6 +458,7 @@ export const ko: Record<TranslationKey, string> = {
   'mention.title': '멘션',
   'mention.optionsAria': '멘션 옵션',
   'mention.codebaseDesc': '전체 코드베이스를 의미 기반으로 검색',
+  'mention.semanticSection': '의미상 관련',
   'mention.loading': '불러오는 중…',
 
   'picker.wsKeyAria': '워크스페이스 전용 키',

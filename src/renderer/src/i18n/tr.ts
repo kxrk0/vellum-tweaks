@@ -460,6 +460,7 @@ export const tr: Record<TranslationKey, string> = {
   'mention.title': 'Bahisler',
   'mention.optionsAria': 'Bahis seçenekleri',
   'mention.codebaseDesc': 'Tüm kod tabanında anlamsal arama yap',
+  'mention.semanticSection': 'Anlamca ilgili',
   'mention.loading': 'Yükleniyor…',
 
   'picker.wsKeyAria': 'çalışma alanına özel anahtar',

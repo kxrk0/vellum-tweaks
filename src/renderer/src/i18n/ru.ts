@@ -460,6 +460,7 @@ export const ru: Record<TranslationKey, string> = {
   'mention.title': 'Упоминания',
   'mention.optionsAria': 'Варианты упоминаний',
   'mention.codebaseDesc': 'Семантический поиск по всей кодовой базе',
+  'mention.semanticSection': 'Связано по смыслу',
   'mention.loading': 'Загрузка…',
 
   'picker.wsKeyAria': 'ключ рабочей области',

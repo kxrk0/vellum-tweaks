@@ -460,6 +460,7 @@ export const de: Record<TranslationKey, string> = {
   'mention.title': 'Erwähnungen',
   'mention.optionsAria': 'Erwähnungsoptionen',
   'mention.codebaseDesc': 'Die gesamte Codebasis semantisch durchsuchen',
+  'mention.semanticSection': 'Inhaltlich verwandt',
   'mention.loading': 'Lädt…',
 
   'picker.wsKeyAria': 'arbeitsbereichsgebundener Schlüssel',

@@ -55,6 +55,13 @@ function fuzzyMatchFiles(query: string, files: FileItem[]): FileItem[] {
  * Index 0 is always the special `@codebase` row (shown when query is empty
  * or starts with "codebase"). File results follow at index 1+.
  */
+/** Query must be at least this long before a semantic lookup fires — shorter
+ *  strings are filename-prefix intent, and embedding them wastes an API call. */
+const SEMANTIC_MIN_QUERY = 3;
+/** Debounce before hitting the embedder so a fast typist doesn't fan out one
+ *  embed request per keystroke. */
+const SEMANTIC_DEBOUNCE_MS = 300;
+
 export function MentionDropdown({
   open,
   query,
@@ -65,17 +72,27 @@ export function MentionDropdown({
 }: Props) {
   const [allFiles, setAllFiles] = useState<FileItem[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
+  // Semantic matches from the vector index — only populated when indexing is
+  // configured AND the query is a meaningful phrase. Empty otherwise, so the
+  // dropdown degrades to pure filename matching with no extra UI.
+  const [semanticFiles, setSemanticFiles] = useState<FileItem[]>([]);
+  const [semanticAvailable, setSemanticAvailable] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
   // Show @codebase row when query is empty or the partial matches "codebase".
   const showCodebaseRow = 'codebase'.startsWith(query.toLowerCase()) || query === '';
 
-  // Fetch file list once when the dropdown first opens.
+  // Fetch file list once when the dropdown first opens, and learn whether the
+  // semantic index has any content (gates the embed calls below).
   useEffect(() => {
     if (!open) return;
     void window.api.workspace.getAllFiles().then((files) => {
       setAllFiles(files);
     });
+    void window.api.index
+      .getStatus()
+      .then((s) => setSemanticAvailable(s.count > 0))
+      .catch(() => setSemanticAvailable(false));
   }, [open]);
 
   // Memoize the fuzzy filter — without this it ran on EVERY parent render
@@ -107,10 +124,48 @@ export function MentionDropdown({
   // Track which rows came from history for the recent badge.
   const recentPaths = useMemo(() => new Set(getMentionHistory()), [open]);
 
-  // Total navigable rows: optional @codebase row + file matches.
-  const totalRows = (showCodebaseRow ? 1 : 0) + fileMatches.length;
-  // File rows start at this list index.
+  // Semantic lookup — debounced, gated on a configured non-empty index and a
+  // meaningful query length. A stale-guard drops out-of-order responses so a
+  // slow embed for an old query can't overwrite a newer one. Fails soft to [].
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || !semanticAvailable || q.length < SEMANTIC_MIN_QUERY) {
+      setSemanticFiles([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void window.api.index
+        .search(q, 8)
+        .then((paths) => {
+          if (cancelled) return;
+          setSemanticFiles(
+            paths.map((p) => ({ path: p, name: p.split('/').pop() ?? p }))
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setSemanticFiles([]);
+        });
+    }, SEMANTIC_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, semanticAvailable, query]);
+
+  // Drop semantic hits already shown as filename matches — render-time so the
+  // fetch effect stays independent of the (per-keystroke) fileMatches identity.
+  const semanticShown = useMemo(() => {
+    if (semanticFiles.length === 0) return [];
+    const shown = new Set(fileMatches.map((f) => f.path));
+    return semanticFiles.filter((f) => !shown.has(f.path));
+  }, [semanticFiles, fileMatches]);
+
+  // Total navigable rows: optional @codebase row + file matches + semantic.
+  const totalRows = (showCodebaseRow ? 1 : 0) + fileMatches.length + semanticShown.length;
+  // File rows start at this list index; semantic rows follow the file rows.
   const fileOffset = showCodebaseRow ? 1 : 0;
+  const semanticOffset = fileOffset + fileMatches.length;
 
   // Reset highlight on query / open change.
   useEffect(() => {
@@ -144,11 +199,14 @@ export function MentionDropdown({
           onSelect(CODEBASE_MENTION);
           return;
         }
-        const file = fileMatches[activeIndex - fileOffset];
+        const file =
+          activeIndex < semanticOffset
+            ? fileMatches[activeIndex - fileOffset]
+            : semanticShown[activeIndex - semanticOffset];
         if (file) { recordMentionInsertion(file.path); onSelect(file); }
       }
     };
-  }, [open, fileMatches, fileOffset, showCodebaseRow, totalRows, activeIndex, navRef, onSelect]);
+  }, [open, fileMatches, semanticShown, fileOffset, semanticOffset, showCodebaseRow, totalRows, activeIndex, navRef, onSelect]);
 
   return (
     <Popover
@@ -266,6 +324,55 @@ export function MentionDropdown({
                   {recentPaths.has(file.path) && (!query.trim() || query.trim().length <= 1) && (
                     <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-muted">{t('slash.recent')}</span>
                   )}
+                </span>
+                <span className="truncate text-[11px] leading-snug text-text-tertiary">
+                  {file.path}
+                </span>
+              </button>
+            );
+          })}
+
+          {/* Semantic matches — files the index judged relevant to the query's
+             meaning, that filename matching didn't already surface. */}
+          {semanticShown.length > 0 && (
+            <div className="mt-1 border-t border-border-faint px-3 pb-1 pt-1.5">
+              <span className="vlm-mono-caps text-[9px]">{t('mention.semanticSection')}</span>
+            </div>
+          )}
+          {semanticShown.map((file, i) => {
+            const rowIdx = semanticOffset + i;
+            return (
+              <button
+                key={`sem:${file.path}`}
+                type="button"
+                role="option"
+                aria-selected={rowIdx === activeIndex}
+                data-active={rowIdx === activeIndex}
+                onMouseEnter={() => setActiveIndex(rowIdx)}
+                onClick={() => { recordMentionInsertion(file.path); onSelect(file); }}
+                className={cn(
+                  'relative flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors',
+                  'hover:bg-bg-elevated focus:outline-none',
+                  rowIdx === activeIndex && 'bg-bg-elevated'
+                )}
+              >
+                {rowIdx === activeIndex && (
+                  <span
+                    aria-hidden
+                    className="absolute left-0 inset-y-[6px] w-[2px] rounded-r-full"
+                    style={{
+                      background: 'linear-gradient(180deg, #ffffff 0%, #d4d4d4 100%)',
+                      boxShadow: '0 0 6px rgba(255,255,255,0.25)'
+                    }}
+                  />
+                )}
+                <span
+                  className={cn(
+                    'font-mono text-[12.5px] font-medium',
+                    rowIdx === activeIndex ? 'text-text-primary' : 'text-text-secondary'
+                  )}
+                >
+                  {file.name}
                 </span>
                 <span className="truncate text-[11px] leading-snug text-text-tertiary">
                   {file.path}

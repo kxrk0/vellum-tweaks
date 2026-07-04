@@ -458,6 +458,7 @@ export const ja: Record<TranslationKey, string> = {
   'mention.title': 'メンション',
   'mention.optionsAria': 'メンションの選択肢',
   'mention.codebaseDesc': 'コードベース全体をセマンティック検索',
+  'mention.semanticSection': '意味的に関連',
   'mention.loading': '読み込み中…',
 
   'picker.wsKeyAria': 'ワークスペース専用キー',

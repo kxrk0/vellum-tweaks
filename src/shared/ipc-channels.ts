@@ -496,6 +496,11 @@ export const IPC = {
   Index: {
     /** invoke(): IndexProgress + count. */
     Status: 'index:status',
+    /** invoke(query: string, k?: number): string[] — semantic file search over
+     *  the vector index; returns relative paths ranked by relevance, deduped.
+     *  Empty array when indexing is not configured or the index is empty
+     *  (callers fall back to filename matching). */
+    Search: 'index:search',
     /** invoke(): void — kicks off a full workspace reindex (non-blocking). */
     Reindex: 'index:reindex',
     /** invoke(): void — cancel in-progress indexing. */

@@ -350,6 +350,7 @@ export interface VellumCodeApi {
   };
   index: {
     getStatus(): Promise<IndexStatus>;
+    search(query: string, k?: number): Promise<string[]>;
     reindex(): Promise<void>;
     cancel(): Promise<void>;
     getSettings(): Promise<EmbedderConfig>;

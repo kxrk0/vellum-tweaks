@@ -35,6 +35,38 @@ export function registerIndexHandlers(
     progress: pipeline.getProgress()
   }));
 
+  // Semantic file search for the composer's @-mention dropdown. Embeds the
+  // query with the configured embedder and returns the most relevant file
+  // paths (deduped — one file may own several chunks). Fails soft to [] so the
+  // dropdown silently falls back to filename matching when indexing is off or
+  // the index is empty; never throws into the renderer.
+  ipcMain.handle(IPC.Index.Search, async (_e, query: unknown, k: unknown): Promise<string[]> => {
+    const embedder = pipeline.getEmbedder();
+    if (!embedder || store.count() === 0) return [];
+    const q = typeof query === 'string' ? query.trim() : '';
+    if (!q) return [];
+    const limit = typeof k === 'number' && k > 0 ? Math.min(Math.floor(k), 30) : 12;
+
+    try {
+      const embeddings = await embedder.embed([q]);
+      const embedding = embeddings[0];
+      if (!embedding || embedding.length === 0) return [];
+      // Over-fetch chunks so post-dedup we still have `limit` distinct files.
+      const results = await store.search(Array.from(embedding), limit * 4, embedder.modelId);
+      const seen = new Set<string>();
+      const paths: string[] = [];
+      for (const r of results) {
+        if (seen.has(r.path)) continue;
+        seen.add(r.path);
+        paths.push(r.path);
+        if (paths.length >= limit) break;
+      }
+      return paths;
+    } catch {
+      return [];
+    }
+  });
+
   ipcMain.handle(IPC.Index.Reindex, () => {
     // Fire and forget — returns immediately; progress arrives via broadcasts.
     void pipeline.runFullReindex();

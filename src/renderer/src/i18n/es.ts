@@ -460,6 +460,7 @@ export const es: Record<TranslationKey, string> = {
   'mention.title': 'Menciones',
   'mention.optionsAria': 'Opciones de mención',
   'mention.codebaseDesc': 'Buscar semánticamente en todo el código',
+  'mention.semanticSection': 'Relacionado por significado',
   'mention.loading': 'Cargando…',
 
   'picker.wsKeyAria': 'clave del espacio de trabajo',

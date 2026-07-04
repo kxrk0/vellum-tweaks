@@ -682,6 +682,8 @@ export const api = {
   index: {
     getStatus: (): Promise<IndexStatus> =>
       ipcRenderer.invoke(IPC.Index.Status),
+    search: (query: string, k?: number): Promise<string[]> =>
+      ipcRenderer.invoke(IPC.Index.Search, query, k),
     reindex: (): Promise<void> =>
       ipcRenderer.invoke(IPC.Index.Reindex),
     cancel: (): Promise<void> =>
