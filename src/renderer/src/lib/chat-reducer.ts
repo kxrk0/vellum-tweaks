@@ -105,6 +105,25 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
       }));
 
+    // Post-stream repair from the agent: a weak model leaked its
+    // attempt_completion call as literal JSON in the text channel; the agent
+    // stripped it from history and tells us to fix the already-streamed
+    // transcript the same way. Exact-suffix match keeps this a no-op if the
+    // renderer's accumulated text ever diverges from the agent's.
+    case 'text-replace-tail':
+      return mutateLastAssistant(state, (a) => {
+        if (!event.find || !a.text.endsWith(event.find)) return a;
+        const text = a.text.slice(0, a.text.length - event.find.length) + event.replace;
+        const body = a.body.slice();
+        const last = body[body.length - 1];
+        if (last && last.kind === 'text' && last.text.endsWith(event.find)) {
+          const repaired = last.text.slice(0, last.text.length - event.find.length) + event.replace;
+          if (repaired) body[body.length - 1] = { kind: 'text', text: repaired };
+          else body.pop();
+        }
+        return { ...a, text, body };
+      });
+
     case 'thinking-delta':
       return mutateLastAssistant(state, (a) => ({
         ...a,

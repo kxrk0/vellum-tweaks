@@ -51,6 +51,7 @@ import { truncateToolOutput } from '../tools/trim-output';
 import { validateToolInput } from '../tools/validate-input';
 import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError, isRetryableProviderError } from '../providers/retry';
+import { extractCompletionLeak } from './completion-leak';
 import { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { SpendManager } from '../spend/spend-manager';
@@ -77,6 +78,9 @@ export type AgentEvent =
   | { type: 'turn-started' }
   | { type: 'message-start' }
   | { type: 'text-delta'; text: string }
+  /** Post-stream correction: replace an exact trailing segment of the turn's
+   *  streamed text (leaked textual tool JSON) with `replace`. */
+  | { type: 'text-replace-tail'; find: string; replace: string }
   | { type: 'thinking-delta'; text: string }
   | { type: 'tool-use-start'; id: string; name: string }
   | { type: 'tool-input-delta'; id: string; partialJson: string }
@@ -866,6 +870,24 @@ export class Agent {
       }
       this.streamPhase = false;
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+
+      // Weak-model salvage: the turn ended with an attempt_completion call
+      // printed as literal JSON in the text channel (gpt-oss "harmony" leak —
+      // no native tool call streamed). Strip it before the text reaches
+      // history/persistence, and tell the renderer to repair the segment it
+      // already painted. When the JSON was the whole message, its `result`
+      // field IS the intended answer, so it becomes the replacement.
+      if (toolUses.length === 0 && textParts.length > 0 && lastStopReason === 'end_turn') {
+        const full = textParts.join('');
+        const leak = extractCompletionLeak(full);
+        if (leak) {
+          const remainder = full.slice(0, full.length - leak.find.length);
+          const replace = remainder.trim().length > 0 ? '' : leak.input.result;
+          textParts.length = 0;
+          if (remainder + replace) textParts.push(remainder + replace);
+          this.emit({ type: 'text-replace-tail', find: leak.find, replace });
+        }
+      }
 
       // Build the assistant message we just received and append.
       const assistantBlocks: ContentBlock[] = [];

@@ -34,6 +34,9 @@ export type AgentEvent =
   | { type: 'turn-started' }
   | { type: 'message-start' }
   | { type: 'text-delta'; text: string }
+  /** Post-stream correction: replace an exact trailing segment of the turn's
+   *  streamed text (leaked textual tool JSON) with `replace`. */
+  | { type: 'text-replace-tail'; find: string; replace: string }
   | { type: 'thinking-delta'; text: string }
   | { type: 'tool-use-start'; id: string; name: string }
   | { type: 'tool-input-delta'; id: string; partialJson: string }
