@@ -447,6 +447,8 @@ export const ja: Record<TranslationKey, string> = {
   'update.checkFailed': '更新チェック失敗 — {message}',
   'update.ready': '更新 v{version} 準備完了 — 再起動でインストール',
   'update.installNow': '今すぐインストール',
+  'update.btn': '更新',
+  'update.availableTitle': '更新 {version} が利用可能 — クリックしてダウンロード',
   'update.downloadingV': 'v{version} をダウンロード中…',
   'update.downloading': '更新をダウンロード中…',
 

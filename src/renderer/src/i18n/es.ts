@@ -449,6 +449,8 @@ export const es: Record<TranslationKey, string> = {
   'update.checkFailed': 'Falló la comprobación de actualización — {message}',
   'update.ready': 'Actualización v{version} lista — reinicia para instalar',
   'update.installNow': 'Instalar ahora',
+  'update.btn': 'Actualizar',
+  'update.availableTitle': 'Actualización {version} disponible — haz clic para descargar',
   'update.downloadingV': 'Descargando v{version}…',
   'update.downloading': 'Descargando actualización…',
 

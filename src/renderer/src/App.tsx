@@ -28,7 +28,6 @@ import { registerBuiltInCommands } from '@/lib/command-bootstrap';
 import { useSnapshots } from '@/stores/snapshots';
 import { RecipePalette } from './components/recipes/RecipePalette';
 import { CodemodWizard } from './components/codemod/CodemodWizard';
-import { UpdateBanner } from './components/updater/UpdateBanner';
 import { ChangelogModal } from './components/updater/ChangelogModal';
 import { HubLayout } from './components/hub/HubLayout';
 import { ShortcutOverlay } from './components/overlays/ShortcutOverlay';
@@ -509,7 +508,6 @@ export function App() {
       <ComposerOverlay />
       <PreCommitChecklist />
       <WatcherToast />
-      <UpdateBanner />
       <ChangelogModal />
       {debateOpen && (
         <Suspense fallback={null}>

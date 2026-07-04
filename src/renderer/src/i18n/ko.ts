@@ -447,6 +447,8 @@ export const ko: Record<TranslationKey, string> = {
   'update.checkFailed': '업데이트 확인 실패 — {message}',
   'update.ready': '업데이트 v{version} 준비됨 — 재시작하여 설치',
   'update.installNow': '지금 설치',
+  'update.btn': '업데이트',
+  'update.availableTitle': '업데이트 {version} 사용 가능 — 클릭하여 다운로드',
   'update.downloadingV': 'v{version} 다운로드 중…',
   'update.downloading': '업데이트 다운로드 중…',
 

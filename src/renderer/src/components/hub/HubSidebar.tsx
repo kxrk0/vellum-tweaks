@@ -21,6 +21,7 @@ import { host } from '@/lib/host';
 import { BrandMark } from '@/components/BrandMark';
 import { ProjectsSection, openSession } from './ProjectsSection';
 import { ChatRowList } from './ChatRowList';
+import { UpdateButton } from '@/components/updater/UpdateButton';
 import { useT } from '@/i18n';
 
 function pathTail(p: string | null | undefined): string {
@@ -213,6 +214,7 @@ export function HubSidebar() {
               {pathTail(workspaceRoot) || tt('hub.noFolder')}
             </span>
           </span>
+          <UpdateButton />
           <button
             type="button"
             className="vlm-hub-account-gear"

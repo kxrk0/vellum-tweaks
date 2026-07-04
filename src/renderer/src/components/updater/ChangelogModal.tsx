@@ -34,11 +34,12 @@ export function ChangelogModal() {
   // only mark-seen for that case (manual re-opens shouldn't change state).
   const [auto, setAuto] = useState(false);
   const tt = useT();
-  // Release notes are localized in the dictionaries so they follow the UI
-  // language. `changelog.body` tracks the latest CHANGELOG.md section and is
-  // updated alongside it each release; the English notes from main are the
-  // fallback if a locale is somehow missing the key.
-  const body = tt('changelog.body') || notes;
+  // The real per-version notes from main (CHANGELOG.md section for the running
+  // version) are authoritative — they describe what THIS release actually
+  // changed. The localized `changelog.body` is only a fallback for when the
+  // bundled CHANGELOG can't be read (e.g. dev). The old precedence used the
+  // static i18n string first, so every release showed the same stale notes.
+  const body = notes || tt('changelog.body');
 
   const close = useCallback(() => {
     if (auto) void window.api?.updater?.markChangelogSeen?.();

@@ -449,6 +449,8 @@ export const ru: Record<TranslationKey, string> = {
   'update.checkFailed': 'Проверка обновления не удалась — {message}',
   'update.ready': 'Обновление v{version} готово — перезапустите для установки',
   'update.installNow': 'Установить сейчас',
+  'update.btn': 'Обновить',
+  'update.availableTitle': 'Доступно обновление {version} — нажмите, чтобы загрузить',
   'update.downloadingV': 'Загрузка v{version}…',
   'update.downloading': 'Загрузка обновления…',
 

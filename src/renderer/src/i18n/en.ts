@@ -456,6 +456,8 @@ export const en = {
   'update.checkFailed': 'Update check failed — {message}',
   'update.ready': 'Update v{version} ready — restart to install',
   'update.installNow': 'Install now',
+  'update.btn': 'Update',
+  'update.availableTitle': 'Update {version} available — click to download',
   'update.downloadingV': 'Downloading v{version}…',
   'update.downloading': 'Downloading update…',
 

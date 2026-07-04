@@ -443,6 +443,8 @@ export const zh: Record<TranslationKey, string> = {
   'update.checkFailed': '更新检查失败 — {message}',
   'update.ready': '更新 v{version} 已就绪 — 重启以安装',
   'update.installNow': '立即安装',
+  'update.btn': '更新',
+  'update.availableTitle': '有可用更新 {version} — 点击下载',
   'update.downloadingV': '正在下载 v{version}…',
   'update.downloading': '正在下载更新…',
 

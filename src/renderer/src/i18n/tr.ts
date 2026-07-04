@@ -449,6 +449,8 @@ export const tr: Record<TranslationKey, string> = {
   'update.checkFailed': 'Güncelleme denetimi başarısız — {message}',
   'update.ready': 'v{version} güncellemesi hazır — kurmak için yeniden başlat',
   'update.installNow': 'Şimdi kur',
+  'update.btn': 'Güncelle',
+  'update.availableTitle': '{version} güncellemesi mevcut — indirmek için tıkla',
   'update.downloadingV': 'v{version} indiriliyor…',
   'update.downloading': 'Güncelleme indiriliyor…',
 

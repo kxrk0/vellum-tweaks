@@ -2341,8 +2341,13 @@ const checkUpdateCommand: SlashCommand = {
       return;
     }
     clearDraft();
-    if ((state as { status?: string })?.status === 'available') {
-      toast('success', 'Update available — see the modal.');
+    const status = (state as { status?: string })?.status;
+    if (status === 'available' || status === 'downloading') {
+      // The sidebar update button (left of the settings gear) now owns the
+      // presentation — download/progress/restart. Just point the user to it.
+      toast('success', 'Update available — use the Update button by the settings gear.');
+    } else if (status === 'downloaded') {
+      toast('success', 'Update ready — click Update by the settings gear to restart.');
     } else {
       toast('info', 'No updates available right now.');
     }
