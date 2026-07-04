@@ -211,7 +211,7 @@ function CostLabel() {
 
   return (
     <span className="vlm-csl-item" title={titleText}>
-      {tokenFmt.format(total)}{costLabel ? ` · ${costLabel}` : ''}
+      {tokenFmt.format(total)} tok{costLabel ? ` · ${costLabel}` : ''}
     </span>
   );
 }

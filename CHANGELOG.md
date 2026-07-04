@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.5 — 2026-07-04
+
+### Features
+
+- **chat**: composer status line + assistant action strip; drop the YOU chip
+- **chat**: Codex-style "Worked for X" fold + tighter rhythm + under-bubble actions
+- **chat**: arrow-key message recall + decluttered surface + Codex-scale density
+
+### Fixes
+
+- **chat**: user action row no longer vanishes under the pointer
+
+
 ## v0.1.4 — 2026-07-04
 
 ### Fixes
