@@ -25,6 +25,7 @@ import { MCPTab } from './settings/MCPTab';
 import { SkillsTab } from './settings/SkillsTab';
 import { RecipesTab } from './settings/RecipesTab';
 import { SettingsLayout, type SettingsGroup } from './settings/SettingsLayout';
+import { Toggle } from './settings/SettingsRow';
 import { GeneralSection } from './settings/GeneralSection';
 import { AppearanceSection } from './settings/AppearanceSection';
 import { AccountSection } from './settings/AccountSection';
@@ -252,7 +253,7 @@ export function Settings({ onClose, initialTab }: Props) {
         className="vlm-settings-modal relative flex w-full max-w-[1120px] h-[82vh] max-h-[840px] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border-default bg-bg-base"
       >
         {/* Header with close button */}
-        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border-faint px-5">
+        <header className="vlm-settings-divider--bottom vlm-settings-divider flex h-11 shrink-0 items-center gap-2 px-5">
           <BrandMark size={22} />
           <div className="font-display text-[13px] font-semibold tracking-[-0.01em] text-text-primary">
             Settings
@@ -693,7 +694,7 @@ function ProviderRow({
 
       {/* Anthropic 1M context opt-in — only for the Anthropic row with a key */}
       {entry.id === 'anthropic' && configured && (
-        <div className="mt-3 flex items-start justify-between gap-3 border-t border-border-faint pt-3">
+        <div className="vlm-settings-divider mt-3 flex items-start justify-between gap-3 pt-3">
           <div className="min-w-0">
             <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-tertiary">
               1M context window
@@ -704,32 +705,13 @@ function ProviderRow({
               off or requests will overflow the 200k limit.
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={oneM}
-            aria-label="Toggle 1M context window"
-            onClick={toggleOneM}
-            className={cn(
-              'relative mt-0.5 h-[18px] w-8 shrink-0 rounded-full border transition-colors',
-              oneM
-                ? 'border-text-primary/40 bg-text-primary/20'
-                : 'border-border bg-bg-elevated'
-            )}
-          >
-            <span
-              className={cn(
-                'absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full transition-all',
-                oneM ? 'left-[15px] bg-text-primary' : 'left-[2px] bg-text-muted'
-              )}
-            />
-          </button>
+          <Toggle checked={oneM} onChange={() => toggleOneM()} />
         </div>
       )}
 
       {/* Workspace-scoped key — only available when a workspace is open */}
       {workspacePath && (
-        <div className="mt-3 border-t border-border-faint pt-3">
+        <div className="vlm-settings-divider mt-3 pt-3">
           <button
             type="button"
             onClick={() => setWsScope((s) => !s)}

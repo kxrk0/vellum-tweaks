@@ -45,7 +45,7 @@ function ArgsModal({ recipe, onSubmit, onCancel }: ArgsModalProps) {
       role="dialog"
       aria-label={t('recipepal.argsFor', { name: recipe.name })}
     >
-      <div className="vlm-surface-card w-full max-w-[480px] rounded-[12px] border border-border-default bg-bg-elevated p-5 shadow-2xl">
+      <div className="vlm-surface-card w-full max-w-[480px] bg-bg-elevated p-5 shadow-[var(--shadow-pop)]">
         <div className="mb-4">
           <div className="text-[13px] font-semibold text-text-primary">{recipe.name}</div>
           {recipe.description && (
@@ -69,7 +69,7 @@ function ArgsModal({ recipe, onSubmit, onCancel }: ArgsModalProps) {
                   setValues((prev) => ({ ...prev, [arg.name]: e.target.value }))
                 }
                 placeholder={arg.default ?? ''}
-                className="vlm-input h-8 rounded-[6px] border border-border-default bg-bg-surface px-2.5 text-[12px] text-text-primary placeholder:text-text-muted focus:border-border-strong focus:outline-none"
+                className="vlm-input h-8 rounded-[9px] border border-border-faint bg-bg-surface px-2.5 text-[12px] text-text-primary transition-colors duration-200 ease-[var(--ease-out-soft)] placeholder:text-text-muted focus:border-border-strong focus:outline-none"
               />
             </label>
           ))}
@@ -77,13 +77,13 @@ function ArgsModal({ recipe, onSubmit, onCancel }: ArgsModalProps) {
             <button
               type="button"
               onClick={onCancel}
-              className="h-7 rounded-[6px] border border-border-default px-3 text-[11px] text-text-tertiary hover:border-border-strong hover:text-text-secondary"
+              className="h-7 rounded-[9px] border border-border-faint px-3 text-[11px] text-text-tertiary transition-colors duration-200 ease-[var(--ease-out-soft)] hover:border-border-strong hover:text-text-secondary"
             >
               {t('common.cancel')}
             </button>
             <button
               type="submit"
-              className="h-7 rounded-[6px] bg-text-primary px-3 text-[11px] font-medium text-bg-base hover:bg-text-secondary"
+              className="h-7 rounded-[9px] bg-text-primary px-3 text-[11px] font-medium text-bg-base transition-colors duration-200 ease-[var(--ease-out-soft)] hover:bg-text-secondary"
             >
               {t('recipepal.runRecipe')}
             </button>
@@ -326,7 +326,7 @@ export function RecipePalette({ open, onClose }: Props) {
                       {recipe.tags.length > 0 && (
                         <span className="flex gap-1">
                           {recipe.tags.map((tag) => (
-                            <span key={tag} className="inline-block rounded-[3px] bg-bg-overlay px-1 py-px text-[9px] text-text-tertiary">
+                            <span key={tag} className="inline-block rounded-md bg-bg-overlay px-1 py-px text-[9px] text-text-tertiary">
                               {tag}
                             </span>
                           ))}

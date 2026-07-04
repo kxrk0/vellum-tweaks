@@ -101,7 +101,7 @@ function CollapseSection({
           : <ChevronRight className="h-3.5 w-3.5 text-text-muted" />
         }
       </button>
-      {open && <div className="border-t border-border-faint">{children}</div>}
+      {open && <div className="vlm-settings-divider">{children}</div>}
     </div>
   );
 }
@@ -130,7 +130,7 @@ function ModelTable({ rows, hasPricing }: { rows: SpendModelRow[]; hasPricing: b
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={`${row.provider}::${row.model}`} className="border-b border-border-faint last:border-0 hover:bg-bg-elevated/50">
+          <tr key={`${row.provider}::${row.model}`} className="border-b border-border-faint transition-colors duration-[160ms] ease-[var(--ease-out-soft)] last:border-0 hover:bg-bg-elevated/50">
             <td className="px-4 py-2 font-mono text-text-primary">{row.model}</td>
             <td className="px-4 py-2 text-text-tertiary">{row.provider}</td>
             <td className="px-4 py-2 text-right tabular-nums text-text-secondary">{fmt(row.total)}</td>
@@ -161,7 +161,7 @@ function ChatTable({ rows, hasPricing }: { rows: SpendChatRow[]; hasPricing: boo
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.chatId} className="border-b border-border-faint last:border-0 hover:bg-bg-elevated/50">
+          <tr key={row.chatId} className="border-b border-border-faint transition-colors duration-[160ms] ease-[var(--ease-out-soft)] last:border-0 hover:bg-bg-elevated/50">
             <td className="max-w-[240px] truncate px-4 py-2 text-text-primary">{row.chatTitle}</td>
             <td className="px-4 py-2 text-right tabular-nums text-text-secondary">{fmt(row.tokens)}</td>
             {hasPricing && (
@@ -190,7 +190,7 @@ function ToolTable({ rows }: { rows: SpendToolRow[] }) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.toolName} className="border-b border-border-faint last:border-0 hover:bg-bg-elevated/50">
+          <tr key={row.toolName} className="border-b border-border-faint transition-colors duration-[160ms] ease-[var(--ease-out-soft)] last:border-0 hover:bg-bg-elevated/50">
             <td className="px-4 py-2 font-mono text-text-primary">{row.toolName}</td>
             <td className="px-4 py-2 text-right tabular-nums text-text-secondary">{fmt(row.calls)}</td>
           </tr>
@@ -210,8 +210,10 @@ function WindowToggle({ value, onChange }: { value: SpendWindow; onChange: (w: S
           key={w}
           type="button"
           onClick={() => onChange(w)}
-          className={`px-3 py-1 text-[11px] font-mono uppercase tracking-[0.1em] transition-colors first:rounded-l-md last:rounded-r-md ${
-            value === w ? 'bg-bg-overlay text-text-primary' : 'text-text-muted hover:text-text-secondary'
+          className={`px-3 py-1 text-[11px] font-mono uppercase tracking-[0.1em] transition-colors duration-200 ease-[var(--ease-out-soft)] first:rounded-l-md last:rounded-r-md ${
+            value === w
+              ? 'bg-bg-overlay text-text-primary shadow-[var(--shadow-panel)]'
+              : 'text-text-muted hover:text-text-secondary'
           }`}
         >
           {w === 'today' ? t('spend.today') : t('spendtab.month')}
@@ -406,7 +408,7 @@ function SpendTrendChart({ hasPricing }: { hasPricing: boolean }) {
       </svg>
 
       {showForecast && (
-        <div className="flex items-baseline justify-between border-t border-border-faint pt-2 font-mono text-[10.5px] text-text-muted">
+        <div className="vlm-settings-divider flex items-baseline justify-between pt-2 font-mono text-[10.5px] text-text-muted">
           <span>
             Forecast (avg × {daysRemaining}d left)
           </span>

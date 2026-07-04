@@ -1352,7 +1352,7 @@ select.vlm-settings-input {
 .vlm-settings-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-faint);
-  border-radius: 12px;
+  border-radius: 16px;
   padding: 2px 14px;
   margin-bottom: 12px;
 }
@@ -1726,11 +1726,9 @@ select.vlm-settings-input {
 .vlm-session-dropdown {
   padding: 4px 0;
   background: var(--bg-overlay);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--vlm-soft-border);
   border-radius: 12px;
-  box-shadow:
-    0 8px 32px -4px rgba(0, 0, 0, 0.55),
-    0 2px 8px -2px rgba(0, 0, 0, 0.30);
+  box-shadow: var(--shadow-pop);
 }
 
 /* New chat row */
@@ -11134,9 +11132,21 @@ select.vlm-settings-input {
   background: var(--bg-elevated);
   border: 1px solid var(--border-faint);
   border-radius: 14px;
-  box-shadow: 0 16px 56px rgba(0, 0, 0, 0.6);
+  /* Theme-mirroring floating elevation (was a dark-only literal drop). */
+  box-shadow: var(--shadow-pop);
   overflow: hidden;
   animation: vlm-conv-search-rise 180ms var(--ease-spring);
+}
+/* Masked top illumination — same hairline idiom as the surface cards, so the
+   palette reads lit from above instead of cut out of the backdrop. */
+.vlm-quickfile-panel::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: 16px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--hairline-top), transparent);
+  pointer-events: none;
 }
 .vlm-quickfile-input {
   width: 100%;
@@ -12031,6 +12041,20 @@ select.vlm-settings-input {
    avatar ring — renders invisible (depth comes from bg layering + the
    shell's drop shadow, not strokes). Interactive controls become pills;
    big panels keep the bumped radius — 999 would oval them. */
+/* Divider that survives the flatten rule below (border-color: transparent
+   kills every real border inside the settings modal): a background-gradient
+   hairline along the top edge instead of a border. Pair with the same
+   padding the border-t carried. */
+.vlm-settings-divider {
+  background-image: linear-gradient(90deg, transparent, var(--border-faint), transparent);
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+  background-position: top;
+}
+.vlm-settings-divider--bottom {
+  background-position: bottom;
+}
+
 .vlm-settings-modal,
 .vlm-settings-modal * {
   border-color: transparent;

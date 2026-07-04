@@ -105,7 +105,7 @@ export function ConfirmHost() {
       }}
     >
       <div
-        className="vlm-surface-card vlm-rise w-[420px] max-w-[92vw] p-5"
+        className="vlm-surface-card vlm-rise w-[420px] max-w-[92vw] p-5 shadow-[var(--shadow-pop)]"
         style={{ borderRadius: 12 }}
       >
         <div className="flex items-start gap-3">
