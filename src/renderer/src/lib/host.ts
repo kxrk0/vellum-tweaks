@@ -288,6 +288,8 @@ export interface VellumCodeApi {
     checkout(name: string): Promise<void>;
     /** Local branches + the current one. Throws when no workspace is open. */
     branches(): Promise<{ current: string; branches: string[] }>;
+    /** Discard a file's uncommitted changes. DESTRUCTIVE — confirm first. */
+    discardFile(relPath: string): Promise<void>;
     /** Full `git diff HEAD` for the current workspace. Empty string = clean tree.
      *  Throws when no workspace is open. */
     getDiff(): Promise<string>;

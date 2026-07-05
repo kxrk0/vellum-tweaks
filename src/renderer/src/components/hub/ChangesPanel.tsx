@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FileCode } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileCode, Undo2 } from 'lucide-react';
 import { useGit } from '@/stores/git';
+import { confirm as confirmDialog } from '@/components/ConfirmDialog';
+import { toast } from '@/lib/toast';
 import { useT } from '@/i18n';
 
 /**
@@ -38,8 +40,29 @@ function parseDiff(raw: string): FileDiff[] {
   return files;
 }
 
-function FileSection({ file }: { file: FileDiff }) {
+function FileSection({ file, onDiscarded }: { file: FileDiff; onDiscarded(): void }) {
+  const tt = useT();
   const [open, setOpen] = useState(false);
+
+  const discard = async (e: React.MouseEvent): Promise<void> => {
+    e.stopPropagation();
+    const ok = await confirmDialog({
+      title: tt('changes.discardTitle'),
+      body: tt('changes.discardBody', { path: file.path }),
+      confirmLabel: tt('changes.discardConfirm'),
+      cancelLabel: tt('common.cancel'),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await window.api.git.discardFile(file.path);
+      toast.success(tt('changes.discarded', { path: file.path }));
+      onDiscarded();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   return (
     <div className="vlm-changes-file">
       <button type="button" className="vlm-changes-file-head" onClick={() => setOpen((o) => !o)}>
@@ -48,6 +71,22 @@ function FileSection({ file }: { file: FileDiff }) {
         <span className="min-w-0 flex-1 truncate text-left">{file.path}</span>
         <span className="vlm-changes-plus">+{file.added}</span>
         <span className="vlm-changes-minus">−{file.removed}</span>
+        <span
+          role="button"
+          tabIndex={0}
+          className="vlm-changes-discard"
+          title={tt('changes.discardTitle')}
+          aria-label={tt('changes.discardTitle')}
+          onClick={(e) => void discard(e)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              void discard(e as unknown as React.MouseEvent);
+            }
+          }}
+        >
+          <Undo2 size={11} strokeWidth={2} aria-hidden />
+        </span>
       </button>
       {open && (
         <pre className="vlm-changes-diff">
@@ -74,10 +113,12 @@ export function ChangesPanel() {
   const tt = useT();
   const status = useGit((s) => s.status);
   const [raw, setRaw] = useState<string>('');
+  // Bumped after a discard so the diff refreshes ahead of the 5s poller.
+  const [refreshTick, setRefreshTick] = useState(0);
 
   // Re-fetch the diff whenever the 5s status poller reports movement —
   // file count or branch change both invalidate the current diff text.
-  const statusKey = `${status?.branch ?? ''}:${status?.files.length ?? 0}`;
+  const statusKey = `${status?.branch ?? ''}:${status?.files.length ?? 0}:${refreshTick}`;
   useEffect(() => {
     let cancelled = false;
     void window.api.git.getDiff()
@@ -105,7 +146,7 @@ export function ChangesPanel() {
         <span className="vlm-changes-minus">−{totalRemoved}</span>
       </div>
       {files.map((f) => (
-        <FileSection key={f.path} file={f} />
+        <FileSection key={f.path} file={f} onDiscarded={() => setRefreshTick((n) => n + 1)} />
       ))}
     </div>
   );

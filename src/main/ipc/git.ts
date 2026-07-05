@@ -100,6 +100,24 @@ export function registerGitHandlers(
     }
   );
 
+  ipcMain.handle(IPC.Git.DiscardFile, async (_e, relPath: string): Promise<void> => {
+    const root = workspace.getRoot();
+    if (!root) throw new Error('No workspace open.');
+    if (!relPath?.trim()) throw new Error('File path is required.');
+    // Chokepoint traversal guard — the path must resolve inside the root.
+    workspace.resolvePath(relPath);
+    const git = gitService.for(root);
+    const status = await git.status();
+    const entry = status.files.find((f) => f.path.replace(/\\/g, '/') === relPath.replace(/\\/g, '/'));
+    if (!entry) throw new Error('File has no uncommitted changes.');
+    if (entry.working_dir === '?' || entry.index === '?') {
+      // Untracked — discarding means deleting the file.
+      await git.raw(['clean', '-f', '--', relPath]);
+    } else {
+      await git.raw(['checkout', 'HEAD', '--', relPath]);
+    }
+  });
+
   ipcMain.handle(IPC.Git.GetDiff, async (): Promise<string> => {
     const root = workspace.getRoot();
     if (!root) throw new Error('No workspace open.');

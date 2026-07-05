@@ -585,6 +585,9 @@ export const api = {
     /** Local branches + the current one. */
     branches: (): Promise<{ current: string; branches: string[] }> =>
       ipcRenderer.invoke(IPC.Git.Branches),
+    /** Discard a file's uncommitted changes. DESTRUCTIVE — confirm first. */
+    discardFile: (relPath: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.DiscardFile, relPath),
     /** Return the full `git diff HEAD` for the current workspace.
      *  Resolves with an empty string when the tree is clean. */
     getDiff: (): Promise<string> =>

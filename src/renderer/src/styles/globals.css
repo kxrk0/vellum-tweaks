@@ -8274,6 +8274,18 @@ select.vlm-settings-input {
   cursor: pointer;
 }
 .vlm-changes-file-head:hover { background: var(--vlm-soft-bg-hover); }
+.vlm-changes-discard {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 130ms ease, color 130ms ease;
+}
+.vlm-changes-file-head:hover .vlm-changes-discard { opacity: 1; }
+.vlm-changes-discard:hover { color: var(--warning); background: var(--vlm-soft-bg-hover); }
 .vlm-changes-diff {
   margin: 2px 0 6px;
   padding: 8px 10px;
