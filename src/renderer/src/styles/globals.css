@@ -2649,7 +2649,10 @@ select.vlm-settings-input {
 .vlm-user-message-bubble {
   position: relative;
   background: var(--bg-elevated);
-  border-radius: 18px;
+  border: 1px solid var(--border-faint);
+  /* Pill register (Agents Window) — the user line reads as a quiet prompt
+     chip above the answer, not a messenger balloon. */
+  border-radius: 14px;
 }
 
 /* === Inline edit mode — textarea that mimics the bubble's shape ====== */

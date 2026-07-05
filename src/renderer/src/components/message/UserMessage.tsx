@@ -153,8 +153,11 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
   }, [exactSnapshot]);
 
   return (
-    <div className="vlm-user-message-wrapper flex justify-end">
-      <div className="vlm-user-message-bubble max-w-[75%] px-3.5 py-2 text-[14px] leading-[1.6] text-text-primary">
+    // Agents Window register (user call): the user line sits on the LEFT as
+    // a compact pill above the assistant's plain answer — not a right-aligned
+    // messenger balloon.
+    <div className="vlm-user-message-wrapper flex justify-start">
+      <div className="vlm-user-message-bubble max-w-[85%] px-4 py-2 text-[14px] leading-[1.6] text-text-primary">
         {/* Hover action row */}
         <div className="vlm-user-message-actions" aria-hidden="true">
           <button
