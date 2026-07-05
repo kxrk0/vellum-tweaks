@@ -509,6 +509,13 @@ export const IPC = {
     GetSettings: 'index:get-settings',
     /** invoke(config: EmbedderConfig): void — persists and restarts pipeline. */
     SetSettings: 'index:set-settings',
+    /** invoke(url: string): { chunks: number } — ingest a docs URL into the
+     *  vector index (Readability→markdown→heading chunks→embed). */
+    AddDocs: 'index:add-docs',
+    /** invoke(): Array<{ url: string; chunks: number }> — ingested docs sources. */
+    ListDocs: 'index:list-docs',
+    /** invoke(url: string): void — remove one ingested docs source. */
+    RemoveDocs: 'index:remove-docs',
     /** Main → renderer broadcast: IndexProgress snapshot after each batch. */
     Progress: 'index:progress',
     /** Main → renderer broadcast: string error message. */

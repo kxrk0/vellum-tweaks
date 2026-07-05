@@ -355,6 +355,9 @@ export interface VellumCodeApi {
     cancel(): Promise<void>;
     getSettings(): Promise<EmbedderConfig>;
     setSettings(config: EmbedderConfig): Promise<void>;
+    addDocs(url: string): Promise<{ chunks: number }>;
+    listDocs(): Promise<Array<{ url: string; chunks: number }>>;
+    removeDocs(url: string): Promise<void>;
     onProgress(cb: (progress: IndexProgress) => void): () => void;
     onError(cb: (message: string) => void): () => void;
   };

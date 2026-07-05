@@ -76,6 +76,20 @@ export function registerIndexHandlers(
     pipeline.cancel();
   });
 
+  // @docs sources — ingest / list / remove library documentation URLs.
+  ipcMain.handle(IPC.Index.AddDocs, async (_e, url: unknown): Promise<{ chunks: number }> => {
+    const u = typeof url === 'string' ? url.trim() : '';
+    if (!/^https?:\/\//i.test(u)) throw new Error('Docs source must be an http(s) URL.');
+    return pipeline.indexDocSource(u);
+  });
+
+  ipcMain.handle(IPC.Index.ListDocs, () => store.listDocSources());
+
+  ipcMain.handle(IPC.Index.RemoveDocs, (_e, url: unknown) => {
+    const u = typeof url === 'string' ? url.trim() : '';
+    if (u) pipeline.removeDocSource(u);
+  });
+
   ipcMain.handle(IPC.Index.GetSettings, () => loadSettings());
 
   ipcMain.handle(IPC.Index.SetSettings, async (_e, config: EmbedderConfig) => {

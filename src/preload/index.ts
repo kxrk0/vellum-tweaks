@@ -692,6 +692,12 @@ export const api = {
       ipcRenderer.invoke(IPC.Index.GetSettings),
     setSettings: (config: EmbedderConfig): Promise<void> =>
       ipcRenderer.invoke(IPC.Index.SetSettings, config),
+    addDocs: (url: string): Promise<{ chunks: number }> =>
+      ipcRenderer.invoke(IPC.Index.AddDocs, url),
+    listDocs: (): Promise<Array<{ url: string; chunks: number }>> =>
+      ipcRenderer.invoke(IPC.Index.ListDocs),
+    removeDocs: (url: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Index.RemoveDocs, url),
     onProgress: (cb: (progress: IndexProgress) => void): (() => void) => {
       const handler = (_e: Electron.IpcRendererEvent, progress: IndexProgress): void =>
         cb(progress);

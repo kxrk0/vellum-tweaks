@@ -121,6 +121,55 @@ export class IndexingPipeline {
     this.broadcast(IPC.Index.Progress, this.getProgress());
   }
 
+  // ── External docs sources (@docs) ───────────────────────────────────────
+  //
+  // A docs source is a URL ingested through Readability→Markdown, split on
+  // headings, embedded, and stored in the SAME vector table under a
+  // `docs://<url>` path. Semantic search (tool + @codebase mention) then
+  // surfaces library documentation next to code hits with zero extra query
+  // machinery — the path prefix is the only discriminator.
+
+  /** Fetch + chunk + embed one docs URL. Replaces any prior copy. */
+  async indexDocSource(url: string): Promise<{ chunks: number }> {
+    if (!this.embedder) throw new Error('No embedder configured.');
+    const embedder = this.embedder;
+
+    const { fetchUrlAsMarkdown } = await import('../tools/web-tools');
+    const markdown = await fetchUrlAsMarkdown(url);
+    const docPath = `docs://${url}`;
+    this.store.deleteByPath(docPath);
+
+    const pieces = splitMarkdownForDocs(markdown);
+    if (pieces.length === 0) return { chunks: 0 };
+
+    for (let i = 0; i < pieces.length; i += embedder.batchSize) {
+      const batch = pieces.slice(i, i + embedder.batchSize);
+      const embeddings = await embedder.embed(batch.map((p) => p.content));
+      for (let j = 0; j < batch.length; j++) {
+        const piece = batch[j];
+        const emb = embeddings[j];
+        if (!piece || !emb) continue;
+        this.store.upsert({
+          chunkId: `${docPath}#${i + j}`,
+          path: docPath,
+          startLine: i + j + 1,
+          endLine: i + j + 1,
+          kind: 'doc',
+          name: piece.name,
+          content: piece.content,
+          language: 'markdown',
+          embedding: Array.from(emb),
+          modelId: embedder.modelId,
+        });
+      }
+    }
+    return { chunks: pieces.length };
+  }
+
+  removeDocSource(url: string): void {
+    this.store.deleteByPath(`docs://${url}`);
+  }
+
   /** Re-index a single file (called by IndexWatcher). */
   async reindexFile(absPath: string): Promise<void> {
     if (!this.embedder || !isCodeFile(absPath)) return;
@@ -202,4 +251,61 @@ export class IndexingPipeline {
       this.mainWindow.webContents.send(channel, payload);
     }
   }
+}
+
+// ── Docs markdown splitter ────────────────────────────────────────────────────
+
+const DOC_CHUNK_MAX_CHARS = 1800;
+
+/**
+ * Heading-scoped splitter for prose docs — tree-sitter's code chunker has no
+ * grammar for markdown. Splits on h1–h3, then hard-wraps oversized sections
+ * on paragraph boundaries so each piece stays inside the embedder's sweet
+ * spot. Each piece carries its heading as `name` for display in search hits.
+ */
+export function splitMarkdownForDocs(
+  markdown: string,
+): Array<{ name: string; content: string }> {
+  const out: Array<{ name: string; content: string }> = [];
+  const lines = markdown.split('\n');
+
+  let heading = 'Introduction';
+  let buf: string[] = [];
+
+  const flush = (): void => {
+    const body = buf.join('\n').trim();
+    buf = [];
+    if (!body) return;
+    if (body.length <= DOC_CHUNK_MAX_CHARS) {
+      out.push({ name: heading, content: `${heading}\n\n${body}` });
+      return;
+    }
+    // Oversized section — split on paragraph boundaries.
+    let piece: string[] = [];
+    let len = 0;
+    for (const para of body.split(/\n{2,}/)) {
+      if (len + para.length > DOC_CHUNK_MAX_CHARS && piece.length > 0) {
+        out.push({ name: heading, content: `${heading}\n\n${piece.join('\n\n')}` });
+        piece = [];
+        len = 0;
+      }
+      piece.push(para);
+      len += para.length + 2;
+    }
+    if (piece.length > 0) {
+      out.push({ name: heading, content: `${heading}\n\n${piece.join('\n\n')}` });
+    }
+  };
+
+  for (const line of lines) {
+    const h = /^(#{1,3})\s+(.+)$/.exec(line);
+    if (h) {
+      flush();
+      heading = h[2]?.trim() ?? heading;
+    } else {
+      buf.push(line);
+    }
+  }
+  flush();
+  return out;
 }

@@ -139,8 +139,11 @@ export class VectorStore {
       SELECT COUNT(*) AS cnt FROM vec_index WHERE workspace_id = ?
     `);
 
+    // Docs sources (docs://…) survive a code re-index — they are ingested
+    // independently and a workspace walk knowing nothing about them must
+    // not wipe them.
     this.stmtClear = db.prepare(`
-      DELETE FROM vec_index WHERE workspace_id = ?
+      DELETE FROM vec_index WHERE workspace_id = ? AND path NOT LIKE 'docs://%'
     `);
 
     this.stmtLoadForSearch = db.prepare(`
@@ -227,8 +230,20 @@ export class VectorStore {
     return result.cnt;
   }
 
-  /** Clear all entries for current workspace. */
+  /** Clear all CODE entries for current workspace (docs sources survive). */
   clear(): void {
     this.stmtClear.run(this.workspaceId ?? '');
+  }
+
+  /** Ingested @docs sources for the current workspace, with chunk counts. */
+  listDocSources(): Array<{ url: string; chunks: number }> {
+    const rows = this.db
+      .prepare(
+        `SELECT path, COUNT(*) AS cnt FROM vec_index
+         WHERE workspace_id = ? AND path LIKE 'docs://%'
+         GROUP BY path ORDER BY path`,
+      )
+      .all(this.workspaceId ?? '') as Array<{ path: string; cnt: number }>;
+    return rows.map((r) => ({ url: r.path.slice('docs://'.length), chunks: r.cnt }));
   }
 }
