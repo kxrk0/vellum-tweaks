@@ -296,6 +296,8 @@ export interface VellumCodeApi {
     stageHunk(payload: { path: string; hunk: string }): Promise<void>;
     /** Unstage one hunk. */
     unstageHunk(payload: { path: string; hunk: string }): Promise<void>;
+    /** DESTRUCTIVE: undo one hunk on disk (reverse working-tree apply). */
+    discardHunk(payload: { path: string; hunk: string }): Promise<void>;
     /** `git diff --cached` — the staged side. */
     getStagedDiff(): Promise<string>;
     /** Bare `git diff` — unstaged side only. */

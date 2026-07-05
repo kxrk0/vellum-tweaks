@@ -1300,6 +1300,8 @@ export const tr: Record<TranslationKey, string> = {
   'changes.foldAll': 'Tüm dosyaları aç / kapat',
   'changes.peek': 'Dosyaya göz at',
   'changes.stageFile': 'Dosyayı stage’le',
+  'changes.discardHunkBody': '{path} içindeki bu hunk diskte geri alınsın mı? Bu işlem geri alınamaz.',
+  'changes.discardHunkTitle': "Hunk'ı geri al",
   'changes.unstageHunk': "Hunk'ı stage'den çıkar",
   'changes.stageHunk': "Hunk'ı stage'le",
   'changes.unstagedGroup': 'Değişiklikler',

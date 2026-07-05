@@ -67,6 +67,23 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
     }
   };
 
+  const discardHunk = async (hunk: string): Promise<void> => {
+    const ok = await confirmDialog({
+      title: tt('changes.discardHunkTitle'),
+      body: tt('changes.discardHunkBody', { path: file.path }),
+      confirmLabel: tt('changes.discardConfirm'),
+      cancelLabel: tt('common.cancel'),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await window.api.git.discardHunk({ path: file.path, hunk });
+      onChanged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const stageWholeFile = async (e: React.MouseEvent): Promise<void> => {
     e.stopPropagation();
     try {
@@ -190,6 +207,17 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
                 <span className="vlm-changes-line-hunk min-w-0 flex-1 truncate">
                   {hunk.split('\n', 1)[0]}
                 </span>
+                {kind === 'unstaged' && (
+                  <button
+                    type="button"
+                    className="vlm-changes-hunk-btn"
+                    title={tt('changes.discardHunkTitle')}
+                    aria-label={tt('changes.discardHunkTitle')}
+                    onClick={() => void discardHunk(hunk)}
+                  >
+                    <Undo2 size={11} strokeWidth={2} aria-hidden />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="vlm-changes-hunk-btn"

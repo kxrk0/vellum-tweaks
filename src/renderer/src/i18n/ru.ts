@@ -1300,6 +1300,8 @@ export const ru: Record<TranslationKey, string> = {
   'changes.foldAll': 'Развернуть/свернуть все файлы',
   'changes.peek': 'Просмотр файла',
   'changes.stageFile': 'Добавить файл в индекс',
+  'changes.discardHunkBody': 'Отменить этот ханк в {path} на диске? Это необратимо.',
+  'changes.discardHunkTitle': 'Отменить ханк',
   'changes.unstageHunk': 'Убрать ханк из индекса',
   'changes.stageHunk': 'Добавить ханк в индекс',
   'changes.unstagedGroup': 'Изменения',

@@ -1300,6 +1300,8 @@ export const it: Record<TranslationKey, string> = {
   'changes.foldAll': 'Espandi/comprimi tutti i file',
   'changes.peek': 'Anteprima file',
   'changes.stageFile': 'Metti file in stage',
+  'changes.discardHunkBody': 'Annullare questo hunk in {path} su disco? Irreversibile.',
+  'changes.discardHunkTitle': 'Scarta hunk',
   'changes.unstageHunk': 'Togli dallo stage',
   'changes.stageHunk': 'Metti in stage',
   'changes.unstagedGroup': 'Modifiche',

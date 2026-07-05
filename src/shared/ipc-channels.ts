@@ -273,6 +273,9 @@ export const IPC = {
     /** invoke({ path, hunk }): void — reverse-unstage ONE hunk
      *  (`git apply --cached -R`). */
     UnstageHunk: 'git:unstage-hunk',
+    /** invoke({ path, hunk }): void — DESTRUCTIVE: reverse-apply ONE hunk
+     *  against the working tree (undo the edit on disk). */
+    DiscardHunk: 'git:discard-hunk',
     /** invoke(): string — `git diff --cached` (the staged side). */
     GetStagedDiff: 'git:get-staged-diff',
     /** invoke(): string — bare `git diff` (unstaged side only). */

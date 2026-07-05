@@ -1298,6 +1298,8 @@ export const ko: Record<TranslationKey, string> = {
   'changes.foldAll': '모든 파일 펼치기/접기',
   'changes.peek': '파일 미리 보기',
   'changes.stageFile': '파일 스테이지',
+  'changes.discardHunkBody': '{path}의 이 헝크를 디스크에서 되돌리시겠습니까? 취소할 수 없습니다.',
+  'changes.discardHunkTitle': '헝크 버리기',
   'changes.unstageHunk': '헝크 언스테이지',
   'changes.stageHunk': '헝크 스테이지',
   'changes.unstagedGroup': '변경 사항',

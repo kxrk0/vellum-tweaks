@@ -597,6 +597,9 @@ export const api = {
     /** Unstage one hunk. */
     unstageHunk: (payload: { path: string; hunk: string }): Promise<void> =>
       ipcRenderer.invoke(IPC.Git.UnstageHunk, payload),
+    /** DESTRUCTIVE: undo one hunk on disk (reverse working-tree apply). */
+    discardHunk: (payload: { path: string; hunk: string }): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.DiscardHunk, payload),
     /** `git diff --cached` — the staged side. */
     getStagedDiff: (): Promise<string> =>
       ipcRenderer.invoke(IPC.Git.GetStagedDiff),

@@ -1298,6 +1298,8 @@ export const ja: Record<TranslationKey, string> = {
   'changes.foldAll': '全ファイルを開閉',
   'changes.peek': 'ファイルを見る',
   'changes.stageFile': 'ファイルをステージ',
+  'changes.discardHunkBody': '{path} のこのハンクをディスク上で元に戻しますか？取り消せません。',
+  'changes.discardHunkTitle': 'ハンクを破棄',
   'changes.unstageHunk': 'ハンクをアンステージ',
   'changes.stageHunk': 'ハンクをステージ',
   'changes.unstagedGroup': '変更',

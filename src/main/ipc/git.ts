@@ -104,14 +104,19 @@ export function registerGitHandlers(
     }
   );
 
-  const applyHunk = async (relPath: string, hunk: string, reverse: boolean): Promise<void> => {
+  const applyHunk = async (
+    relPath: string,
+    hunk: string,
+    opts: { reverse?: boolean; cached?: boolean }
+  ): Promise<void> => {
     const root = workspace.getRoot();
     if (!root) throw new Error('No workspace open.');
     workspace.resolvePath(relPath);
     const patch = buildHunkPatch(relPath, hunk);
     const git = gitService.for(root);
-    const args = ['apply', '--cached', '--unidiff-zero', '--whitespace=nowarn'];
-    if (reverse) args.push('-R');
+    const args = ['apply', '--unidiff-zero', '--whitespace=nowarn'];
+    if (opts.cached) args.push('--cached');
+    if (opts.reverse) args.push('-R');
     // simple-git raw can't pipe stdin — write the patch to a temp file.
     const tmp = path.join(os.tmpdir(), `vlm-hunk-${randomUUID()}.patch`);
     await fs.writeFile(tmp, patch, 'utf8');
@@ -123,10 +128,14 @@ export function registerGitHandlers(
   };
 
   ipcMain.handle(IPC.Git.StageHunk, (_e, p: { path: string; hunk: string }) =>
-    applyHunk(p.path, p.hunk, false)
+    applyHunk(p.path, p.hunk, { cached: true })
   );
   ipcMain.handle(IPC.Git.UnstageHunk, (_e, p: { path: string; hunk: string }) =>
-    applyHunk(p.path, p.hunk, true)
+    applyHunk(p.path, p.hunk, { cached: true, reverse: true })
+  );
+  ipcMain.handle(IPC.Git.DiscardHunk, (_e, p: { path: string; hunk: string }) =>
+    // Reverse-apply against the WORKING TREE — undoes just this hunk on disk.
+    applyHunk(p.path, p.hunk, { reverse: true })
   );
 
   ipcMain.handle(IPC.Git.GetStagedDiff, async (): Promise<string> => {

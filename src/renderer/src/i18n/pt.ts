@@ -1300,6 +1300,8 @@ export const pt: Record<TranslationKey, string> = {
   'changes.foldAll': 'Expandir/recolher todos',
   'changes.peek': 'Espiar arquivo',
   'changes.stageFile': 'Preparar arquivo',
+  'changes.discardHunkBody': 'Desfazer este hunk em {path} no disco? Não pode ser desfeito.',
+  'changes.discardHunkTitle': 'Descartar hunk',
   'changes.unstageHunk': 'Remover hunk',
   'changes.stageHunk': 'Preparar hunk',
   'changes.unstagedGroup': 'Mudanças',
