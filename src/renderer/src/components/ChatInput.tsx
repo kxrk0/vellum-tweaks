@@ -360,6 +360,31 @@ export function ChatInput() {
     return () => window.removeEventListener('vlm:fill-chat-input', onFill);
   }, [setDraft]);
 
+  // ── vlm:preview-capture — PreviewPane screenshots land as attachments ──
+  useEffect(() => {
+    const onCapture = (e: Event): void => {
+      const dataUrl = (e as CustomEvent<{ dataUrl?: string }>).detail?.dataUrl;
+      if (typeof dataUrl !== 'string') return;
+      const m = /^data:(image\/[\w+.-]+);base64,(.+)$/.exec(dataUrl);
+      if (!m) return;
+      const [, mediaType, base64] = m;
+      if (!mediaType || !base64) return;
+      setAttachments((prev) => [
+        ...prev,
+        {
+          id: `cap-${Date.now()}`,
+          kind: 'image',
+          name: 'preview-capture.png',
+          mediaType,
+          base64,
+          size: Math.floor((base64.length * 3) / 4),
+        },
+      ]);
+    };
+    window.addEventListener('vlm:preview-capture', onCapture);
+    return () => window.removeEventListener('vlm:preview-capture', onCapture);
+  }, []);
+
   // ── @diff mention state ───────────────────────────────────────────
   // True while the `git diff HEAD` fetch is in-flight (after @diff detected).
   const [diffExpanding, setDiffExpanding] = useState(false);

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.15 — 2026-07-05
+
+### Fixes
+
+- **chat**: wire the vlm:fill-chat-input bus to the composer
+
+
 ## v0.1.14 — 2026-07-05
 
 ### Features

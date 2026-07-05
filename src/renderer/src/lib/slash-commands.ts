@@ -562,7 +562,6 @@ const sessionsCommand: SlashCommand = {
     const text = `Recent sessions:\n${bullets}`;
 
     clearDraft();
-    window.dispatchEvent(new CustomEvent('vlm:open-sessions-picker'));
     window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
     toast('info', `Listed ${filtered.length} session${filtered.length === 1 ? '' : 's'} — use Ctrl+Shift+F to jump`);
   }
@@ -833,14 +832,16 @@ const lastErrorCommand: SlashCommand = {
   }
 };
 
-// /inspect — fires vlm:open-inspector and drops a compact context summary into the input.
+// /inspect — opens the context inspector and drops a compact summary into the input.
 const inspectCommand: SlashCommand = {
   id: 'inspect',
   label: '/inspect',
   description: 'Show or open the context inspector breakdown',
   visible: true,
   async handler({ clearDraft }) {
-    window.dispatchEvent(new CustomEvent('vlm:open-inspector'));
+    // The overlay is store-driven — the old vlm:open-inspector event had no
+    // listener and did nothing.
+    useChat.getState().setContextInspectorOpen(true);
 
     let breakdown: import('@shared/types').ContextBreakdown | null = null;
     try {
