@@ -8198,6 +8198,20 @@ select.vlm-settings-input {
   color: var(--text-primary);
   border-radius: 3px;
 }
+.vlm-editorwin-line--changed {
+  display: inline-block;
+  width: 100%;
+  border-radius: 3px;
+  color: var(--text-primary);
+  animation: vlm-editorwin-wash 2.2s ease-out forwards;
+}
+@keyframes vlm-editorwin-wash {
+  0% { background: rgb(80 227 194 / 0.22); }
+  100% { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-editorwin-line--changed { animation: none; background: rgb(80 227 194 / 0.12); }
+}
 .vlm-editorwin-empty {
   flex: 1;
   display: grid;

@@ -21,6 +21,23 @@ interface OpenTab {
   lang: string | undefined;
   /** 1-based line to highlight + scroll to (from editor:focus). */
   focusLine?: number;
+  /** 1-based lines touched by the last live refresh — washed briefly so
+   *  the agent's edit is visible the moment it lands. */
+  changedLines?: number[];
+  /** Bumped per refresh so the wash animation restarts. */
+  changeStamp?: number;
+}
+
+/** Naive per-line change set between two bodies — enough to point the eye. */
+function diffLineNumbers(prev: string, next: string): number[] {
+  const a = prev.split('\n');
+  const b = next.split('\n');
+  const out: number[] = [];
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len && out.length < 200; i++) {
+    if (a[i] !== b[i]) out.push(i + 1);
+  }
+  return out;
 }
 
 function CodeView({ tab }: { tab: OpenTab }) {
@@ -65,12 +82,21 @@ function CodeView({ tab }: { tab: OpenTab }) {
   return (
     <div className="vlm-editorwin-code" ref={scrollRef}>
       <pre className="vlm-editorwin-lines" aria-hidden>
-        {tab.focusLine
-          ? lineNumbers.split('\n').map((n, i) => (
-              <span key={n} className={i + 1 === tab.focusLine ? 'vlm-editorwin-line--focus' : undefined}>
-                {n + '\n'}
-              </span>
-            ))
+        {tab.focusLine || tab.changedLines?.length
+          ? lineNumbers.split('\n').map((n, i) => {
+              const ln = i + 1;
+              const cls =
+                tab.changedLines?.includes(ln)
+                  ? 'vlm-editorwin-line--changed'
+                  : ln === tab.focusLine
+                    ? 'vlm-editorwin-line--focus'
+                    : undefined;
+              return (
+                <span key={`${tab.changeStamp ?? 0}-${n}`} className={cls}>
+                  {n + '\n'}
+                </span>
+              );
+            })
           : lineNumbers}
       </pre>
       {html ? (
@@ -135,7 +161,17 @@ export function EditorWorkbench() {
             const idx = cur.findIndex((t) => t.path === relPath);
             if (idx === -1) return cur;
             const copy = cur.slice();
-            copy[idx] = { ...copy[idx]!, content: res.content, lang: res.language };
+            const old = copy[idx]!;
+            const changed = diffLineNumbers(old.content, res.content);
+            copy[idx] = {
+              ...old,
+              content: res.content,
+              lang: res.language,
+              changedLines: changed,
+              changeStamp: (old.changeStamp ?? 0) + 1,
+              // Pull the eye to the first touched line.
+              focusLine: changed[0] ?? old.focusLine,
+            };
             return copy;
           });
         }).catch(() => { /* deleted mid-read — keep the last good content */ });
