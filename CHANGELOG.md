@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.17 — 2026-07-05
+
+### Features
+
+- **release**: real notes in the update modal — body = changelog section
+
+### Fixes
+
+- **lsp**: log each distinct start/restart failure once per workspace
+
+
 ## v0.1.16 — 2026-07-05
 
 ### Fixes
