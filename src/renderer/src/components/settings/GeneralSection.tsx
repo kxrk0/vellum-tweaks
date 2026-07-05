@@ -67,6 +67,40 @@ export function GeneralSection() {
   // walk-through after the first-launch flow has dismissed itself.
   const [tourOpen, setTourOpen] = useState(false);
 
+  // @docs sources — library documentation ingested into the vector index.
+  const [docsSources, setDocsSources] = useState<Array<{ url: string; chunks: number }>>([]);
+  const [docsUrl, setDocsUrl] = useState('');
+  const [docsBusy, setDocsBusy] = useState(false);
+
+  useEffect(() => {
+    void window.api.index?.listDocs?.().then(setDocsSources).catch(() => {});
+  }, []);
+
+  const addDocsSource = async (): Promise<void> => {
+    const url = docsUrl.trim();
+    if (!url || docsBusy) return;
+    setDocsBusy(true);
+    try {
+      const { chunks } = await window.api.index.addDocs(url);
+      toast.success(t('settings.docsAdded', { chunks }));
+      setDocsUrl('');
+      setDocsSources(await window.api.index.listDocs());
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDocsBusy(false);
+    }
+  };
+
+  const removeDocsSource = async (url: string): Promise<void> => {
+    try {
+      await window.api.index.removeDocs(url);
+      setDocsSources(await window.api.index.listDocs());
+    } catch {
+      /* list refresh failure is non-fatal */
+    }
+  };
+
   // Tool-card auto-expand prefs (localStorage-backed; new cards follow).
   const [expandShell, setExpandShell] = useState(autoExpandShell);
   const [expandDiffs, setExpandDiffs] = useState(autoExpandDiffs);
@@ -312,6 +346,54 @@ export function GeneralSection() {
             </button>
           }
         />
+        <SettingsRow
+          variant="custom"
+          label={tt('settings.docsSources')}
+          description={tt('settings.docsSourcesDesc')}
+          control={
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={docsUrl}
+                onChange={(e) => setDocsUrl(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void addDocsSource(); }}
+                placeholder="https://docs.example.com/guide"
+                spellCheck={false}
+                className="h-7 w-56 rounded-md border border-border-faint bg-transparent px-2 font-mono text-[11.5px] text-text-secondary outline-none transition-colors focus:border-border-strong"
+              />
+              <button
+                type="button"
+                onClick={() => void addDocsSource()}
+                disabled={docsBusy || !docsUrl.trim()}
+                className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {docsBusy ? '…' : tt('settings.docsAdd')}
+              </button>
+            </div>
+          }
+        />
+        {docsSources.length > 0 && (
+          <div className="flex flex-col gap-1 px-1 pb-1">
+            {docsSources.map((s) => (
+              <div
+                key={s.url}
+                className="flex items-center gap-2 rounded-md px-2 py-1 text-[11.5px] text-text-tertiary"
+              >
+                <span className="min-w-0 flex-1 truncate font-mono" title={s.url}>{s.url}</span>
+                <span className="shrink-0 font-mono text-[10.5px] text-text-muted">
+                  {t('settings.docsChunks', { count: s.chunks })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void removeDocsSource(s.url)}
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] text-text-muted transition-colors hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
+                >
+                  {tt('settings.docsRemove')}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <SettingsRow
           variant="custom"
           label={tt('settings.featureTour')}

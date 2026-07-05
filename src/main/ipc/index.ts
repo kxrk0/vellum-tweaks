@@ -56,6 +56,10 @@ export function registerIndexHandlers(
       const seen = new Set<string>();
       const paths: string[] = [];
       for (const r of results) {
+        // Docs sources are not files — surfacing docs:// in the file-mention
+        // dropdown would produce an unreadable @path. The agent still reaches
+        // them through the semantic_search tool.
+        if (r.path.startsWith('docs://')) continue;
         if (seen.has(r.path)) continue;
         seen.add(r.path);
         paths.push(r.path);
