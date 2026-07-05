@@ -37,6 +37,7 @@ import { FilePeekOverlay } from './components/overlays/FilePeekOverlay';
 import { HtmlPreviewOverlay } from './components/overlays/HtmlPreviewOverlay';
 import { ReviewChangesOverlay } from './components/overlays/ReviewChangesOverlay';
 import { WorkspaceSwitcherOverlay } from './components/overlays/WorkspaceSwitcherOverlay';
+import { AutomationsOverlay } from './components/overlays/AutomationsOverlay';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { HooksFiredListener } from './components/listeners/HooksFiredListener';
 import { KeyHealthListener } from './components/listeners/KeyHealthListener';
@@ -586,6 +587,7 @@ export function App() {
       <ErrorBoundary fallback={() => null}><HtmlPreviewOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><ReviewChangesOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><WorkspaceSwitcherOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><AutomationsOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><HooksFiredListener /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><KeyHealthListener /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><SettingsImportModal workspaceRoot={workspaceRoot} /></ErrorBoundary>
