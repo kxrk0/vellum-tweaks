@@ -902,6 +902,13 @@ export const api = {
       ipcRenderer.invoke(IPC.BestOfN.Run, prompt, n),
   },
 
+  council: {
+    /** invoke(req): CouncilAnswer[] — the same prompt answered by up to
+     *  three configured models in parallel. */
+    run: (req: import('@shared/types').CouncilRequest): Promise<import('@shared/types').CouncilAnswer[]> =>
+      ipcRenderer.invoke(IPC.Council.Run, req),
+  },
+
   background: {
     /** invoke(): BackgroundTaskSummary[] */
     list: (): Promise<BackgroundTaskSummary[]> =>

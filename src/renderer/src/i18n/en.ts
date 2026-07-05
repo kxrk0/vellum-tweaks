@@ -1260,6 +1260,8 @@ export const en = {
   'hub.taskDiffEmpty': 'No changes in this task yet.',
   'hub.taskLogEmpty': 'No output yet.',
   'hub.taskLog': 'Live log',
+  'council.useThis': 'Use this',
+  'council.title': 'Model council',
   'hub.archived': 'Archived',
   'hub.newChat': 'New chat',
   'hub.search': 'Search',

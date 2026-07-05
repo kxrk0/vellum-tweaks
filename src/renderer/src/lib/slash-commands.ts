@@ -683,6 +683,33 @@ const bestofCommand: SlashCommand = {
   },
 };
 
+// /council — the same prompt answered by up to three configured models in
+// parallel; answers compared side by side, the chosen one feeds the composer.
+const councilCommand: SlashCommand = {
+  id: 'council',
+  label: '/council',
+  description: 'Ask up to 3 configured models the same question, compare side by side',
+  args: [{ name: 'prompt', description: 'The question to put to the council', required: true }],
+  visible: true,
+  aliases: ['second-opinion'],
+  async handler({ rawArgs, clearDraft }) {
+    const prompt = rawArgs.trim();
+    if (!prompt) {
+      toast('error', 'Usage: /council <question>');
+      return;
+    }
+    const { provider, model } = useChat.getState();
+    clearDraft();
+    toast('info', 'Council convened — asking configured models in parallel…');
+    try {
+      const answers = await window.api.council.run({ prompt, primary: { provider, model } });
+      window.dispatchEvent(new CustomEvent('vlm:council-result', { detail: { prompt, answers } }));
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
 // /restore — list or restore workspace snapshots by id-prefix.
 const restoreCommand: SlashCommand = {
   id: 'restore',
@@ -4098,6 +4125,7 @@ export const slashCommands: SlashCommand[] = [
   workspaceCommand,
   restoreCommand,
   bestofCommand,
+  councilCommand,
   remoteCommand,
   remotePeekCommand,
   designModeCommand,

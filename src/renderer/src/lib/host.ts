@@ -416,6 +416,10 @@ export interface VellumCodeApi {
   bestOfN: {
     run(prompt: string, n: number): Promise<BestOfNResult>;
   };
+  /** Model council — parallel second opinions from configured models. */
+  council: {
+    run(req: import('@shared/types').CouncilRequest): Promise<import('@shared/types').CouncilAnswer[]>;
+  };
   /** Background task manager — Phase 20B. */
   background: {
     list(): Promise<BackgroundTaskSummary[]>;

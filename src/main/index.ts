@@ -80,6 +80,7 @@ import type { BackgroundManager } from './background/manager';
 import { registerBackgroundHandlers } from './ipc/background';
 import { registerBestOfNHandlers } from './ipc/best-of-n';
 import { registerRemoteHandlers } from './ipc/remote';
+import { registerCouncilHandlers } from './ipc/council';
 import { loadEnvManifest } from './env-manifest/loader';
 import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
@@ -825,6 +826,7 @@ if (!gotLock) {
     registerBackgroundHandlers(backgroundManagerInstance);
     registerBestOfNHandlers(backgroundManagerInstance, gitService, store, workspace);
     registerRemoteHandlers(store);
+    registerCouncilHandlers(store, workspace);
 
     // Terminal AI — Phase 38. NL-to-shell command + error explainer.
     registerTerminalAIHandlers({

@@ -1078,6 +1078,26 @@ export interface HistoryTurn {
   verify?: VerifyResult[];
 }
 
+/* ============================================================
+   Model council — parallel second opinions                    */
+/* ============================================================ */
+
+export interface CouncilRequest {
+  prompt: string;
+  /** The chat's active provider/model — seated first on the council. */
+  primary: { provider: ProviderId; model: string };
+}
+
+export interface CouncilAnswer {
+  provider: ProviderId;
+  model: string;
+  /** Markdown answer text; empty when `error` is set. */
+  text: string;
+  /** Wall-clock latency in ms (present on success and failure alike). */
+  ms: number;
+  error?: string;
+}
+
 /** One gutter decoration entry returned by chat:get-ai-authorship-for-file. */
 export interface AIAuthorshipEntry {
   line: number;

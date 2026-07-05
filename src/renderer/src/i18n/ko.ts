@@ -1251,6 +1251,8 @@ export const ko: Record<TranslationKey, string> = {
   'hub.taskDiffEmpty': '이 작업에는 아직 변경 사항이 없습니다.',
   'hub.taskLogEmpty': '아직 출력이 없습니다.',
   'hub.taskLog': '실시간 로그',
+  'council.useThis': '이것 사용',
+  'council.title': '모델 협의회',
   'hub.archived': '보관됨',
   'hub.newChat': '새 채팅',
   'hub.search': '검색',

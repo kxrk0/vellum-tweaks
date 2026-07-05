@@ -1253,6 +1253,8 @@ export const it: Record<TranslationKey, string> = {
   'hub.taskDiffEmpty': 'Questa attività non ha ancora modifiche.',
   'hub.taskLogEmpty': 'Ancora nessun output.',
   'hub.taskLog': 'Log in tempo reale',
+  'council.useThis': 'Usa questa',
+  'council.title': 'Consiglio dei modelli',
   'hub.archived': 'Archiviate',
   'hub.newChat': 'Nuova chat',
   'hub.search': 'Cerca',

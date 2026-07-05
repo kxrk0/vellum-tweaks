@@ -504,6 +504,15 @@ export const IPC = {
   },
 
   /**
+   * Model council — the same prompt answered by up to three configured
+   * models in parallel, compared side by side before the main agent acts.
+   */
+  Council: {
+    /** invoke(req: CouncilRequest): CouncilAnswer[] */
+    Run: 'council:run'
+  },
+
+  /**
    * Semantic index — embedding-backed code search pipeline.
    * Status/reindex/cancel are invoke; Progress/Error are broadcasts.
    */
