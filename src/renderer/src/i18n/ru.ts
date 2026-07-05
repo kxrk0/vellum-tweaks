@@ -1268,6 +1268,7 @@ export const ru: Record<TranslationKey, string> = {
   'hub.taskFollowUp': 'Продолжить в этом worktree',
   'hub.tellChat': 'Написать в этот работающий чат',
   'hub.stopChat': 'Остановить этот запуск',
+  'diff.fromBackgroundChat': 'Из фонового чата: {title}',
   'hub.continueBg': 'Продолжить в фоне…',
   'council.useThis': 'Взять этот',
   'council.title': 'Совет моделей',

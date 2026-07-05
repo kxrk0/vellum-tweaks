@@ -1261,6 +1261,7 @@ export const zh: Record<TranslationKey, string> = {
   'hub.taskFollowUp': '在此工作树中继续',
   'hub.tellChat': '给这个运行中的对话发消息',
   'hub.stopChat': '停止此运行',
+  'diff.fromBackgroundChat': '来自后台对话：{title}',
   'hub.continueBg': '在后台继续…',
   'council.useThis': '采用此答案',
   'council.title': '模型评审团',

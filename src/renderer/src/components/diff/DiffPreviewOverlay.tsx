@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { X, FileDiff, Pencil, Check, GitFork, ShieldCheck, Loader2, AlertTriangle, AlertCircle, Info, FileCode, RefreshCw, Layers } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useDiff } from '@/stores/diff';
+import { useChatSessions } from '@/stores/chat-sessions';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { usePermissions } from '@/stores/permissions';
 import { UnifiedDiffView } from './UnifiedDiffView';
@@ -30,6 +31,29 @@ function PathDisplay({ path }: { path: string }) {
       <span className="text-[var(--text-muted)]">{dir}</span>
       <span className="text-[var(--text-secondary)] font-medium">{base}</span>
     </span>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Source chat line — whose diff is this?                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * With parallel sessions a BACKGROUND turn can raise this overlay while the
+ * user reads a different conversation. Name the requesting chat so the
+ * decision is made in the right context; quiet when it's the active chat.
+ */
+function SourceChatLine({ sourceChatId }: { sourceChatId?: string }) {
+  const tt = useT();
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const title = useChatSessions((s) =>
+    sourceChatId ? s.sessions.find((sess) => sess.id === sourceChatId)?.title : undefined
+  );
+  if (!sourceChatId || sourceChatId === activeChatId) return null;
+  return (
+    <p className="truncate font-mono text-[11px] leading-snug text-[var(--warning)]">
+      {tt('diff.fromBackgroundChat', { title: title || sourceChatId.slice(0, 8) })}
+    </p>
   );
 }
 
@@ -684,6 +708,7 @@ export function DiffPreviewOverlay() {
                 {active.reason}
               </p>
             )}
+            <SourceChatLine sourceChatId={active.sourceChatId} />
           </div>
 
           {/* Kind chip */}

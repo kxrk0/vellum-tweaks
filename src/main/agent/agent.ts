@@ -1614,7 +1614,8 @@ export class Agent {
         workspace: this.deps.workspace,
         mainWindow: this.deps.mainWindow,
         signal: this.currentAbort?.signal ?? new AbortController().signal,
-        requestDiffApproval: (payload) => this.deps.diffQueue.request(payload),
+        requestDiffApproval: (payload) =>
+          this.deps.diffQueue.request({ ...payload, sourceChatId: this.deps.currentChatId }),
         terminal: this.deps.terminal,
         emitToolOutput: (chunk) => this.emit({ type: 'tool-output-chunk', id: tu.id, chunk }),
         compactor: this.deps.compactor,

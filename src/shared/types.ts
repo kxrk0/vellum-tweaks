@@ -558,6 +558,10 @@ export interface DiffRequestPayload {
   kind: 'create' | 'overwrite' | 'patch';
   /** Architecture rule violations detected against proposed content (Phase 25A). */
   violations?: ArchRuleViolation[];
+  /** Chat the requesting agent belongs to — with parallel sessions a
+   *  BACKGROUND turn can raise the overlay; this tells the user whose
+   *  diff they are looking at. */
+  sourceChatId?: string;
 }
 
 export type DiffDecision = 'apply' | 'reject' | 'edit';

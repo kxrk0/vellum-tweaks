@@ -1268,6 +1268,7 @@ export const it: Record<TranslationKey, string> = {
   'hub.taskFollowUp': 'Continua in questo worktree',
   'hub.tellChat': 'Scrivi a questa chat in corso',
   'hub.stopChat': 'Ferma questa esecuzione',
+  'diff.fromBackgroundChat': 'Dalla chat in background: {title}',
   'hub.continueBg': 'Continua in background…',
   'council.useThis': 'Usa questa',
   'council.title': 'Consiglio dei modelli',
