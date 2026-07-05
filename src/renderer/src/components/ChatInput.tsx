@@ -1,5 +1,5 @@
-import { memo, useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
-import { ArrowUp, Mic, MicOff, Loader2, Plus, FileText, X, ListChecks, Download, Gauge } from 'lucide-react';
+import { useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
+import { ArrowUp, X, ListChecks, Download } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { detectSecret } from '@/lib/secret-detect';
 import { planFirstPrompt } from '@/lib/plan-prompt';
@@ -12,7 +12,6 @@ import {
   type AttachmentImage,
   looksLikeDiff,
   useDraftPersistence,
-  formatBytes,
   readFileAsAttachment,
   EffortPill,
   AttachPlusButton,

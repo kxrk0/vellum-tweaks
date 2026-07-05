@@ -1,364 +1,37 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
 import {
   ChevronRight,
   Copy,
   Check,
   AlertTriangle,
   CircleSlash,
-  Brain,
-  Pencil,
-  GitFork,
   RotateCcw,
-  History,
-  FileText,
-  ChevronDown,
-  Play,
-  Edit2,
-  X as XIcon,
   RefreshCw,
   Star
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import type { AssistantTurn, UserTurn } from '@/stores/chat';
+import type { AssistantTurn } from '@/stores/chat';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
-import { usePlan } from '@/stores/plan';
 import { usePermissions } from '@/stores/permissions';
-import { openSession } from './hub/ProjectsSection';
-import { useSnapshots } from '@/stores/snapshots';
 import { ToolCallCard } from './ToolCallCard';
 import { ExploreGroup } from './chat/ExploreGroup';
 import { segmentToolIds } from '@/lib/explore-tools';
 import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
-import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
 import { host } from '@/lib/host';
-import { toast } from '@/lib/toast';
-import { approvedPlanPrompt } from '@/lib/plan-prompt';
-import { splitMarkdownStable } from '@/lib/markdown-stream';
 import { peekFile } from '@/lib/file-peek';
 import { openReviewChanges } from './overlays/ReviewChangesOverlay';
 import { computePlanView } from '@/lib/plan-turn';
-import { parsePlan, type ParsedPlan } from '@/lib/parse-plan';
 import { t, useT, pluralKey } from '@/i18n';
 import { ThinkingBlock, AssistantText, ThinkingDots } from './message/AssistantBody';
 import { PlanReviewCard, PlanEditor } from './message/PlanReviewCard';
-import { REMARK_PLUGINS, ANSWER_MARKDOWN } from './message/markdown-config';
+export { UserMessage } from './message/UserMessage';
 
 
 
-/* === User bubble — right-aligned, hover reveals edit + fork actions = */
 
-function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: number }) {
-  const tt = useT();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(turn.text);
-  const [copied, setCopied] = useState(false);
-  const [rewindConfirm, setRewindConfirm] = useState(false);
-  const [rewinding, setRewinding] = useState(false);
-  const [forkConfirm, setForkConfirm] = useState(false);
-  const [forking, setForking] = useState(false);
-  const [snapshotConfirm, setSnapshotConfirm] = useState(false);
-  const [restoring, setRestoring] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const editTurnAt = useChat((s) => s.editTurnAt);
-  const loadTurns = useChat((s) => s.loadTurns);
-  const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
-  const activeChatId = useChatSessions((s) => s.activeChatId);
-  const getSnapshotForTurn = useSnapshots((s) => s.getSnapshotForTurn);
-  const bootstrapSnapshots = useSnapshots((s) => s.bootstrap);
-  // Exact-match: only show the snapshot marker when this turn has its own snapshot.
-  const snapshotByChat = useSnapshots((s) => s.byChat);
-  const exactSnapshot = activeChatId
-    ? (snapshotByChat[activeChatId] ?? []).find((snap) => snap.turnIndex === turnIndex) ?? null
-    : null;
-
-  // Auto-size textarea on mount + content change.
-  useEffect(() => {
-    if (!editing || !textareaRef.current) return;
-    const el = textareaRef.current;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-    el.focus();
-    el.setSelectionRange(el.value.length, el.value.length);
-  }, [editing, draft]);
-
-  const cancelEdit = useCallback(() => {
-    setDraft(turn.text);
-    setEditing(false);
-  }, [turn.text]);
-
-  const submitEdit = useCallback(async () => {
-    const trimmed = draft.trim();
-    if (!trimmed || trimmed === turn.text) {
-      cancelEdit();
-      return;
-    }
-    // Optimistically update the UI before main responds.
-    editTurnAt(turnIndex, trimmed);
-    setEditing(false);
-    await window.api.chat.editAndResubmit(turnIndex, trimmed);
-  }, [draft, turn.text, turnIndex, editTurnAt, cancelEdit]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (e.key === 'Escape') {
-        cancelEdit();
-        return;
-      }
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        void submitEdit();
-      }
-    },
-    [cancelEdit, submitEdit]
-  );
-
-  const handleForkConfirm = useCallback(async () => {
-    setForking(true);
-    try {
-      const newChatId = await window.api.chat.fork(turnIndex);
-      if (!newChatId) {
-        toast.error(t('msg.forkNoSession'));
-        return;
-      }
-      await openSession(newChatId, loadTurns, setActiveChatId);
-      toast.success(t('msg.forked'));
-    } catch {
-      toast.error(t('msg.forkFailed'));
-    } finally {
-      setForking(false);
-      setForkConfirm(false);
-    }
-  }, [turnIndex, loadTurns, setActiveChatId]);
-
-  // Bootstrap snapshots for this chat when the button is first shown.
-  useEffect(() => {
-    if (activeChatId) void bootstrapSnapshots(activeChatId);
-  }, [activeChatId, bootstrapSnapshots]);
-
-  const handleRewindConfirm = useCallback(async () => {
-    if (!activeChatId) return;
-    const snapshot = getSnapshotForTurn(activeChatId, turnIndex);
-    if (!snapshot) {
-      setRewindConfirm(false);
-      return;
-    }
-    setRewinding(true);
-    try {
-      await window.api.snapshots?.restore(snapshot.id);
-    } finally {
-      setRewinding(false);
-      setRewindConfirm(false);
-    }
-  }, [activeChatId, getSnapshotForTurn, turnIndex]);
-
-  const handleSnapshotRestore = useCallback(async () => {
-    if (!exactSnapshot) {
-      setSnapshotConfirm(false);
-      return;
-    }
-    setRestoring(true);
-    try {
-      const result = await window.api.snapshots?.restore(exactSnapshot.id);
-      toast.success(
-        result
-          ? t(pluralKey('msg.restored', result.restored), {
-              count: result.restored,
-              deleted: result.deleted,
-            })
-          : t('msg.workspaceRestored')
-      );
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('msg.restoreFailed'));
-    } finally {
-      setRestoring(false);
-      setSnapshotConfirm(false);
-    }
-  }, [exactSnapshot]);
-
-  return (
-    <div className="vlm-user-message-wrapper flex justify-end">
-      <div className="vlm-user-message-bubble max-w-[75%] px-3.5 py-2 text-[14px] leading-[1.6] text-text-primary">
-        {/* Hover action row */}
-        <div className="vlm-user-message-actions" aria-hidden="true">
-          <button
-            type="button"
-            className="vlm-user-action-btn"
-            title={copied ? tt('common.copied') : tt('msg.copy')}
-            aria-label={tt('msg.copy')}
-            onClick={() => {
-              void navigator.clipboard.writeText(turn.text).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              });
-            }}
-          >
-            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-          </button>
-          <button
-            type="button"
-            className="vlm-user-action-btn"
-            title={tt('msg.edit')}
-            aria-label={tt('msg.edit')}
-            onClick={() => { setDraft(turn.text); setEditing(true); }}
-          >
-            <Pencil className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            className="vlm-user-action-btn"
-            title={tt('msg.fork')}
-            aria-label={tt('msg.fork')}
-            onClick={() => setForkConfirm(true)}
-          >
-            <GitFork className="h-3 w-3" />
-          </button>
-          {exactSnapshot && (
-            <button
-              type="button"
-              className="vlm-snapshot-marker-btn vlm-user-action-btn"
-              title={tt('msg.snapshotTitle')}
-              aria-label={tt('msg.snapshotAria')}
-              onClick={() => setSnapshotConfirm(true)}
-            >
-              <History className="h-3 w-3" />
-            </button>
-          )}
-          <button
-            type="button"
-            className="vlm-rewind-btn vlm-user-action-btn"
-            title={tt('msg.rewindTitle')}
-            aria-label={tt('msg.rewindTitle')}
-            onClick={() => setRewindConfirm(true)}
-          >
-            <RotateCcw className="h-3 w-3" />
-          </button>
-        </div>
-
-        {/* Inline rewind confirm overlay */}
-        {rewindConfirm && (
-          <div className="vlm-rewind-confirm" role="alertdialog" aria-label={tt('msg.rewindConfirmAria')}>
-            <p className="vlm-rewind-confirm-text">
-              {tt('msg.rewindConfirm')}
-            </p>
-            <div className="vlm-rewind-confirm-actions">
-              <button
-                type="button"
-                className="vlm-rewind-confirm-cancel"
-                onClick={() => setRewindConfirm(false)}
-                disabled={rewinding}
-              >
-                {tt('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className="vlm-rewind-confirm-ok"
-                onClick={() => { void handleRewindConfirm(); }}
-                disabled={rewinding}
-              >
-                {rewinding ? tt('msg.rewinding') : tt('msg.rewind')}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Inline fork confirm overlay */}
-        {forkConfirm && (
-          <div className="vlm-fork-confirm" role="alertdialog" aria-label={tt('msg.forkConfirmAria')}>
-            <p className="vlm-fork-confirm-text">
-              {tt('msg.forkConfirm')}
-            </p>
-            <div className="vlm-fork-confirm-actions">
-              <button
-                type="button"
-                className="vlm-fork-confirm-cancel"
-                onClick={() => setForkConfirm(false)}
-                disabled={forking}
-              >
-                {tt('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className="vlm-fork-confirm-ok"
-                onClick={() => { void handleForkConfirm(); }}
-                disabled={forking}
-              >
-                {forking ? tt('msg.forking') : tt('msg.forkAction')}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Inline snapshot restore confirm overlay */}
-        {snapshotConfirm && exactSnapshot && (
-          <div className="vlm-snapshot-confirm" role="alertdialog" aria-label={tt('msg.snapshotConfirmAria')}>
-            <p className="vlm-snapshot-confirm-text">
-              {tt(pluralKey('msg.snapshotConfirm', exactSnapshot.fileCount), { count: exactSnapshot.fileCount })}
-            </p>
-            <div className="vlm-snapshot-confirm-actions">
-              <button
-                type="button"
-                className="vlm-snapshot-confirm-no"
-                onClick={() => setSnapshotConfirm(false)}
-                disabled={restoring}
-              >
-                {tt('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className="vlm-snapshot-confirm-yes"
-                onClick={() => { void handleSnapshotRestore(); }}
-                disabled={restoring}
-              >
-                {restoring ? tt('msg.restoring') : tt('msg.restore')}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {editing ? (
-          <div className="vlm-user-message-edit">
-            <textarea
-              ref={textareaRef}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={handleKeyDown}
-              className="vlm-user-edit-textarea"
-              rows={1}
-            />
-            <div className="vlm-user-edit-footer">
-              <button type="button" className="vlm-user-edit-cancel" onClick={cancelEdit}>
-                {tt('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className="vlm-user-edit-submit"
-                onClick={() => { void submitEdit(); }}
-              >
-                {tt('common.send')}
-              </button>
-            </div>
-          </div>
-        ) : (
-          turn.text
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * UserMessage is memoized: ChatTimeline re-renders on every store update
- * (new chunks arriving, etc), but a stable turn object should NOT cause
- * every prior message to re-render. Compare turn refs + turnIndex.
- */
-export const UserMessage = memo(
-  UserMessageInner,
-  (a, b) => a.turn === b.turn && a.turnIndex === b.turnIndex
-);
 
 /* === Assistant bubble — full-width, contains thinking + text + tools */
 
