@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.1.42 — 2026-07-05
+
+### Features
+
+- **hub**: untracked files in Changes + draggable rail width + rail e2e (AW Polish finale)
+- **hub**: Changes summary row - bulk fold + double-confirmed discard-all
+- **hub**: per-file discard in the Changes panel - confirmed, traversal-guarded, untracked-aware
+- **hub**: rail Browser tab shows a live agent-browser snapshot (passive, never spawns)
+
+### Fixes
+
+- **hub**: Automations run uses the real /run-recipe slash
+
+
 ## v0.1.41 — 2026-07-05
 
 ### Features

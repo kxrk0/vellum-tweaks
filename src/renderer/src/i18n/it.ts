@@ -1306,6 +1306,7 @@ export const it: Record<TranslationKey, string> = {
   'changes.discardBody': 'Scartare tutte le modifiche non committate di {path}? I file non tracciati vengono eliminati. Irreversibile.',
   'changes.discardTitle': 'Scarta modifiche',
   'topbar.toggleRail': 'Attiva/disattiva barra strumenti',
+  'topbar.toggleSidebar': 'Attiva/disattiva barra laterale',
   'topbar.forward': 'Chat successiva',
   'topbar.back': 'Chat precedente',
   'commitAction.done': '{hash} committato su {branch}',

@@ -1306,6 +1306,7 @@ export const fr: Record<TranslationKey, string> = {
   'changes.discardBody': 'Abandonner toutes les modifications non commitées de {path} ? Les fichiers non suivis sont supprimés. Irréversible.',
   'changes.discardTitle': 'Abandonner les modifications',
   'topbar.toggleRail': "Basculer le rail d'outils",
+  'topbar.toggleSidebar': 'Basculer la barre latérale',
   'topbar.forward': 'Chat suivant',
   'topbar.back': 'Chat précédent',
   'commitAction.done': '{hash} commité sur {branch}',

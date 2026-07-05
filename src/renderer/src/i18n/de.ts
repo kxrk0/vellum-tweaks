@@ -1306,6 +1306,7 @@ export const de: Record<TranslationKey, string> = {
   'changes.discardBody': 'Alle nicht committeten Änderungen an {path} verwerfen? Nicht verfolgte Dateien werden gelöscht. Nicht rückgängig zu machen.',
   'changes.discardTitle': 'Änderungen verwerfen',
   'topbar.toggleRail': 'Werkzeugleiste umschalten',
+  'topbar.toggleSidebar': 'Seitenleiste umschalten',
   'topbar.forward': 'Nächster Chat',
   'topbar.back': 'Vorheriger Chat',
   'commitAction.done': '{hash} auf {branch} committet',

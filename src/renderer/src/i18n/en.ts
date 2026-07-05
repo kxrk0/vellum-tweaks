@@ -1313,6 +1313,7 @@ export const en = {
   'changes.discardBody': 'Throw away all uncommitted changes to {path}? Untracked files are deleted. This cannot be undone.',
   'changes.discardTitle': 'Discard changes',
   'topbar.toggleRail': 'Toggle tool rail',
+  'topbar.toggleSidebar': 'Toggle sidebar',
   'topbar.forward': 'Next chat',
   'topbar.back': 'Previous chat',
   'commitAction.done': 'Committed {hash} on {branch}',

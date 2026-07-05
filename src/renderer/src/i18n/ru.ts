@@ -1306,6 +1306,7 @@ export const ru: Record<TranslationKey, string> = {
   'changes.discardBody': 'Отменить все незакоммиченные изменения {path}? Неотслеживаемые файлы будут удалены. Необратимо.',
   'changes.discardTitle': 'Отменить изменения',
   'topbar.toggleRail': 'Переключить панель инструментов',
+  'topbar.toggleSidebar': 'Переключить боковую панель',
   'topbar.forward': 'Следующий чат',
   'topbar.back': 'Предыдущий чат',
   'commitAction.done': '{hash} закоммичен в {branch}',

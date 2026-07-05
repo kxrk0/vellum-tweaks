@@ -128,7 +128,7 @@ test('right tool rail expands from the top bar toggle', async () => {
   // toggle is still present — assert the toggle exists either way. Select
   // by the aria-pressed attribute (locale-independent; only the rail
   // toggle in the top bar carries it).
-  const toggle = page.locator('.vlm-hub-topbar button[aria-pressed]');
+  const toggle = page.locator('button[data-rail-toggle]');
   await expect(toggle).toBeVisible({ timeout: 10000 });
 
   // With a workspace open the toggle expands the rail and the git tab shows

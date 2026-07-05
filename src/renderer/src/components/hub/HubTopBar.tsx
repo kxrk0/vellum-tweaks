@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { ArrowLeft, ArrowRight, MessageSquare, PanelRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MessageSquare, PanelRight, PanelLeft } from 'lucide-react';
 import { WindowControls } from '../WindowControls';
 import { BrandMark } from '../BrandMark';
 import { MenuBar } from './MenuBar';
@@ -96,9 +96,22 @@ export function HubTopBar() {
   const tt = useT();
   const railOpen = useLayout((s) => s.railOpen);
   const setRailOpen = useLayout((s) => s.setRailOpen);
+  const sidebarOpen = useLayout((s) => s.sidebarOpen);
+  const setSidebarOpen = useLayout((s) => s.setSidebarOpen);
 
   return (
     <header className="vlm-hub-topbar app-region-drag" data-tour="commands">
+      <button
+        type="button"
+        className="vlm-topbar-nav app-region-no-drag ml-1.5"
+        onClick={() => setSidebarOpen(!sidebarOpen)}
+        aria-label={tt('topbar.toggleSidebar')}
+        title={tt('topbar.toggleSidebar')}
+        data-sidebar-toggle=""
+        aria-pressed={sidebarOpen}
+      >
+        <PanelLeft size={13} strokeWidth={1.75} />
+      </button>
       <div className="flex select-none items-center gap-2 pl-2.5">
         <BrandMark size={17} />
         <span className="flex items-baseline gap-1 leading-none">
@@ -124,6 +137,7 @@ export function HubTopBar() {
         onClick={() => setRailOpen(!railOpen)}
         aria-label={tt('topbar.toggleRail')}
         title={tt('topbar.toggleRail')}
+        data-rail-toggle=""
         aria-pressed={railOpen}
       >
         <PanelRight size={13} strokeWidth={1.75} />

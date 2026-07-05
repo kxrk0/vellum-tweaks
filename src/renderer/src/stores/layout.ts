@@ -28,6 +28,10 @@ interface LayoutState {
   railTab: RailTab;
   setRailOpen: (open: boolean) => void;
   setRailTab: (tab: RailTab) => void;
+
+  // Left sidebar visibility (Agents Window top-bar toggle). Persisted.
+  sidebarOpen: boolean;
+  setSidebarOpen: (open: boolean) => void;
 }
 
 export type RailTab = 'git' | 'browser' | 'terminal' | 'files';
@@ -48,6 +52,11 @@ function saveRail(open: boolean, tab: RailTab): void {
 }
 
 const initialRail = loadRail();
+
+const SIDEBAR_LS = 'vlm-sidebar-open';
+const initialSidebar = ((): boolean => {
+  try { return localStorage.getItem(SIDEBAR_LS) !== '0'; } catch { return true; }
+})();
 
 export const useLayout = create<LayoutState>((set) => ({
   conversationGraphOpen: false,
@@ -73,4 +82,10 @@ export const useLayout = create<LayoutState>((set) => ({
       saveRail(true, tab);
       return { railTab: tab, railOpen: true };
     }),
+
+  sidebarOpen: initialSidebar,
+  setSidebarOpen: (open) => {
+    try { localStorage.setItem(SIDEBAR_LS, open ? '1' : '0'); } catch { /* session only */ }
+    set({ sidebarOpen: open });
+  },
 }));

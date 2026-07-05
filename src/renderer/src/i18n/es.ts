@@ -1306,6 +1306,7 @@ export const es: Record<TranslationKey, string> = {
   'changes.discardBody': '¿Descartar todos los cambios sin commit de {path}? Los archivos sin seguimiento se eliminan. No se puede deshacer.',
   'changes.discardTitle': 'Descartar cambios',
   'topbar.toggleRail': 'Alternar riel de herramientas',
+  'topbar.toggleSidebar': 'Alternar barra lateral',
   'topbar.forward': 'Chat siguiente',
   'topbar.back': 'Chat anterior',
   'commitAction.done': 'Commit {hash} en {branch}',

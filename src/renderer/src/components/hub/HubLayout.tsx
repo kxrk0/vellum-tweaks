@@ -20,6 +20,7 @@ import { HubTopBar } from './HubTopBar';
 import { HubSidebar } from './HubSidebar';
 import { HubCenter } from './HubCenter';
 import { HubRightRail } from './HubRightRail';
+import { useLayout } from '@/stores/layout';
 
 interface Props {
   /** Overlay elements forwarded from App.tsx (diffs, tool approval, etc.). */
@@ -28,6 +29,7 @@ interface Props {
 
 export function HubLayout({ overlays }: Props) {
   const bootstrapProjects = useProjects((s) => s.bootstrap);
+  const sidebarOpen = useLayout((s) => s.sidebarOpen);
 
   // Bootstrap the project list on mount. We deliberately do NOT auto-resume
   // the last chat: the app opens on the fresh welcome screen ("What should we
@@ -43,7 +45,7 @@ export function HubLayout({ overlays }: Props) {
     <div className="vlm-hub-root">
       <HubTopBar />
       <div className="vlm-hub-body">
-        <HubSidebar />
+        {sidebarOpen && <HubSidebar />}
         <HubCenter />
         <HubRightRail />
       </div>
