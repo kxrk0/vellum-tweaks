@@ -123,6 +123,7 @@ export const ja: Record<TranslationKey, string> = {
   'turn.worked': '{duration} 作業',
   'turn.workedPlain': '作業しました',
   'turn.filesChangedTitle': 'このターンの変更をレビュー',
+  'turn.verifyFixTitle': '{stage} 失敗 — クリックで修正プロンプトを作成',
   'turn.shotAfter': '変更後',
   'turn.shotBefore': '変更前',
   'turn.filesChanged.many': '{count}件のファイルを変更',

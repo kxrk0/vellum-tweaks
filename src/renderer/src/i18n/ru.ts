@@ -124,6 +124,7 @@ export const ru: Record<TranslationKey, string> = {
   'turn.worked': 'Работал {duration}',
   'turn.workedPlain': 'Работал',
   'turn.filesChangedTitle': 'Просмотреть изменения этого хода',
+  'turn.verifyFixTitle': '{stage} не прошёл — клик создаст промпт исправления',
   'turn.shotAfter': 'После',
   'turn.shotBefore': 'До',
   'turn.filesChanged.many': 'изменено файлов: {count}',

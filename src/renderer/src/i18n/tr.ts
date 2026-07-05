@@ -124,6 +124,7 @@ export const tr: Record<TranslationKey, string> = {
   'turn.worked': '{duration} çalıştı',
   'turn.workedPlain': 'Çalıştı',
   'turn.filesChangedTitle': 'Bu turda yapılan değişiklikleri incele',
+  'turn.verifyFixTitle': '{stage} başarısız — düzeltme istemi için tıkla',
   'turn.shotAfter': 'Sonra',
   'turn.shotBefore': 'Önce',
   'turn.filesChanged.many': '{count} dosya değişti',

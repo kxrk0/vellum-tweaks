@@ -131,6 +131,7 @@ export const en = {
   'turn.worked': 'Worked {duration}',
   'turn.workedPlain': 'Worked',
   'turn.filesChangedTitle': 'Review the changes this turn made',
+  'turn.verifyFixTitle': '{stage} failed — click to draft a fix prompt',
   'turn.shotAfter': 'After',
   'turn.shotBefore': 'Before',
   'turn.filesChanged.many': '{count} files changed',

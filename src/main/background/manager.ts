@@ -400,6 +400,13 @@ export class BackgroundManager {
           line: e.text
         });
       }
+      // Live spectating: mirror every event onto the chat stream under the
+      // task's transcript chatId. With that transcript OPEN the renderer's
+      // coalescer paints the timeline like any active session; otherwise
+      // the events only feed the running-dot / live-tail stores.
+      if (task.chatId && !this.mainWindow.isDestroyed()) {
+        this.mainWindow.webContents.send(IPC.Chat.AgentEvent, e, task.chatId);
+      }
     });
 
     const timeoutController = new AbortController();

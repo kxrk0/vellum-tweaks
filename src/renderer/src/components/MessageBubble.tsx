@@ -277,18 +277,49 @@ function AssistantMessageInner({
         }
 
         // Proof chips — auto-verify outcomes on the finished turn. Quiet by
-        // design: muted check for pass, warning ✕ + count for fail.
+        // design: muted check for pass, warning ✕ + count for fail. A failed
+        // chip is a one-click fix: it pre-fills a repair prompt.
         const verifyChips = (turn.verify ?? [])
           .filter((v) => v.status === 'pass' || v.status === 'fail')
           .map((v) => {
             const label = v.stage === 'typecheck' ? 'tsc' : v.stage === 'tests' ? 'test' : v.stage;
             const failed = v.status === 'fail';
+            const fillFix = (): void => {
+              const count =
+                v.errorCount != null
+                  ? ` (${v.errorCount} error${v.errorCount === 1 ? '' : 's'})`
+                  : '';
+              window.dispatchEvent(
+                new CustomEvent('vlm:fill-chat-input', {
+                  detail: {
+                    text: `The ${v.stage} verification failed on your last turn${count}. Run it, read the errors, and fix them.`,
+                  },
+                })
+              );
+            };
             return (
               <span
                 key={v.stage}
-                className="ml-2 inline-flex items-center gap-1 font-mono text-[10.5px]"
+                role={failed ? 'button' : undefined}
+                tabIndex={failed ? 0 : undefined}
+                className={cn(
+                  'ml-2 inline-flex items-center gap-1 font-mono text-[10.5px]',
+                  failed && 'cursor-pointer underline decoration-dotted underline-offset-2'
+                )}
                 style={{ color: failed ? 'var(--warning)' : 'var(--text-muted)' }}
-                title={failed && v.errorCount != null ? `${label}: ${v.errorCount} error(s)` : label}
+                title={failed ? tt('turn.verifyFixTitle', { stage: label }) : label}
+                onClick={failed ? (e) => { e.stopPropagation(); fillFix(); } : undefined}
+                onKeyDown={
+                  failed
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          fillFix();
+                        }
+                      }
+                    : undefined
+                }
               >
                 {failed ? '✕' : '✓'} {label}
                 {failed && v.errorCount != null ? ` ${v.errorCount}` : ''}

@@ -124,6 +124,7 @@ export const pt: Record<TranslationKey, string> = {
   'turn.worked': 'Trabalhou {duration}',
   'turn.workedPlain': 'Trabalhou',
   'turn.filesChangedTitle': 'Revisar as mudanças deste turno',
+  'turn.verifyFixTitle': '{stage} falhou — clique para redigir um prompt de correção',
   'turn.shotAfter': 'Depois',
   'turn.shotBefore': 'Antes',
   'turn.filesChanged.many': '{count} arquivos alterados',

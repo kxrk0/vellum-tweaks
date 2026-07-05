@@ -123,6 +123,7 @@ export const zh: Record<TranslationKey, string> = {
   'turn.worked': '工作了 {duration}',
   'turn.workedPlain': '已完成工作',
   'turn.filesChangedTitle': '查看本轮的更改',
+  'turn.verifyFixTitle': '{stage} 失败 — 点击生成修复提示',
   'turn.shotAfter': '之后',
   'turn.shotBefore': '之前',
   'turn.filesChanged.many': '更改了 {count} 个文件',
