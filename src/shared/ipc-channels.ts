@@ -267,6 +267,14 @@ export const IPC = {
     /** invoke(): void — discard EVERY uncommitted change (checkout HEAD --.
      *  + clean -fd). DESTRUCTIVE — renderer double-confirms. */
     DiscardAll: 'git:discard-all',
+    /** invoke({ path, hunk }): void — stage ONE hunk (text starts at its
+     *  @@ header) via `git apply --cached`. */
+    StageHunk: 'git:stage-hunk',
+    /** invoke({ path, hunk }): void — reverse-unstage ONE hunk
+     *  (`git apply --cached -R`). */
+    UnstageHunk: 'git:unstage-hunk',
+    /** invoke(): string — `git diff --cached` (the staged side). */
+    GetStagedDiff: 'git:get-staged-diff',
     /** invoke(): string — returns the full `git diff` of the workspace (unstaged + staged).
      *  Returns an empty string when the tree is clean. Throws if no workspace is open. */
     GetDiff: 'git:get-diff',

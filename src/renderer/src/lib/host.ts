@@ -292,6 +292,12 @@ export interface VellumCodeApi {
     discardFile(relPath: string): Promise<void>;
     /** Discard EVERY uncommitted change. DESTRUCTIVE — double-confirm. */
     discardAll(): Promise<void>;
+    /** Stage one hunk (text starts at its @@ header). */
+    stageHunk(payload: { path: string; hunk: string }): Promise<void>;
+    /** Unstage one hunk. */
+    unstageHunk(payload: { path: string; hunk: string }): Promise<void>;
+    /** `git diff --cached` — the staged side. */
+    getStagedDiff(): Promise<string>;
     /** Full `git diff HEAD` for the current workspace. Empty string = clean tree.
      *  Throws when no workspace is open. */
     getDiff(): Promise<string>;

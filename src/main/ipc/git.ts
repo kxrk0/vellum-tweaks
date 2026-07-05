@@ -1,5 +1,9 @@
 import { ipcMain } from 'electron';
 import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { buildHunkPatch } from '../git/hunk-patch';
 import { IPC } from '@shared/ipc-channels';
 import type { GitStatusPoller } from '../git/status-poller';
 import type { GitService } from '../git/service';
@@ -99,6 +103,38 @@ export function registerGitHandlers(
       return { current: summary.current, branches: summary.all };
     }
   );
+
+  const applyHunk = async (relPath: string, hunk: string, reverse: boolean): Promise<void> => {
+    const root = workspace.getRoot();
+    if (!root) throw new Error('No workspace open.');
+    workspace.resolvePath(relPath);
+    const patch = buildHunkPatch(relPath, hunk);
+    const git = gitService.for(root);
+    const args = ['apply', '--cached', '--unidiff-zero', '--whitespace=nowarn'];
+    if (reverse) args.push('-R');
+    // simple-git raw can't pipe stdin — write the patch to a temp file.
+    const tmp = path.join(os.tmpdir(), `vlm-hunk-${randomUUID()}.patch`);
+    await fs.writeFile(tmp, patch, 'utf8');
+    try {
+      await git.raw([...args, tmp]);
+    } finally {
+      await fs.unlink(tmp).catch(() => { /* temp cleanup best-effort */ });
+    }
+  };
+
+  ipcMain.handle(IPC.Git.StageHunk, (_e, p: { path: string; hunk: string }) =>
+    applyHunk(p.path, p.hunk, false)
+  );
+  ipcMain.handle(IPC.Git.UnstageHunk, (_e, p: { path: string; hunk: string }) =>
+    applyHunk(p.path, p.hunk, true)
+  );
+
+  ipcMain.handle(IPC.Git.GetStagedDiff, async (): Promise<string> => {
+    const root = workspace.getRoot();
+    if (!root) throw new Error('No workspace open.');
+    const git = gitService.for(root);
+    return git.raw(['diff', '--cached']);
+  });
 
   ipcMain.handle(IPC.Git.DiscardAll, async (): Promise<void> => {
     const root = workspace.getRoot();

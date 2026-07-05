@@ -591,6 +591,15 @@ export const api = {
     /** Discard EVERY uncommitted change. DESTRUCTIVE — double-confirm. */
     discardAll: (): Promise<void> =>
       ipcRenderer.invoke(IPC.Git.DiscardAll),
+    /** Stage one hunk (text starts at its @@ header). */
+    stageHunk: (payload: { path: string; hunk: string }): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.StageHunk, payload),
+    /** Unstage one hunk. */
+    unstageHunk: (payload: { path: string; hunk: string }): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.UnstageHunk, payload),
+    /** `git diff --cached` — the staged side. */
+    getStagedDiff: (): Promise<string> =>
+      ipcRenderer.invoke(IPC.Git.GetStagedDiff),
     /** Return the full `git diff HEAD` for the current workspace.
      *  Resolves with an empty string when the tree is clean. */
     getDiff: (): Promise<string> =>
