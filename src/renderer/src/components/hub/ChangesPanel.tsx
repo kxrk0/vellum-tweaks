@@ -40,9 +40,14 @@ function parseDiff(raw: string): FileDiff[] {
   return files;
 }
 
-function FileSection({ file, onDiscarded }: { file: FileDiff; onDiscarded(): void }) {
+function FileSection({ file, onDiscarded, forceOpen }: { file: FileDiff; onDiscarded(): void; forceOpen: boolean | null }) {
   const tt = useT();
   const [open, setOpen] = useState(false);
+  // Summary-row bulk fold: a non-null forceOpen overrides local state until
+  // the user toggles this file individually again.
+  useEffect(() => {
+    if (forceOpen !== null) setOpen(forceOpen);
+  }, [forceOpen]);
 
   const discard = async (e: React.MouseEvent): Promise<void> => {
     e.stopPropagation();
@@ -115,6 +120,8 @@ export function ChangesPanel() {
   const [raw, setRaw] = useState<string>('');
   // Bumped after a discard so the diff refreshes ahead of the 5s poller.
   const [refreshTick, setRefreshTick] = useState(0);
+  // Bulk fold override: null = files keep their own state; true/false = all.
+  const [bulkOpen, setBulkOpen] = useState<boolean | null>(null);
 
   // Re-fetch the diff whenever the 5s status poller reports movement —
   // file count or branch change both invalidate the current diff text.
@@ -136,17 +143,71 @@ export function ChangesPanel() {
     return <div className="vlm-rail-empty">{tt('rail.cleanTree')}</div>;
   }
 
+  const discardAll = async (): Promise<void> => {
+    const first = await confirmDialog({
+      title: tt('changes.discardAllTitle'),
+      body: tt('changes.discardAllBody', { count: changeCount }),
+      confirmLabel: tt('changes.discardConfirm'),
+      cancelLabel: tt('common.cancel'),
+      danger: true,
+    });
+    if (!first) return;
+    // Double confirmation — this deletes untracked files and directories too.
+    const second = await confirmDialog({
+      title: tt('changes.discardAllTitle'),
+      body: tt('changes.discardAllBody2'),
+      confirmLabel: tt('changes.discardAllFinal'),
+      cancelLabel: tt('common.cancel'),
+      danger: true,
+    });
+    if (!second) return;
+    try {
+      await window.api.git.discardAll();
+      toast.success(tt('changes.discardedAll'));
+      setRefreshTick((n) => n + 1);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   return (
     <div className="vlm-changes">
       <div className="vlm-changes-summary">
+        <button
+          type="button"
+          className="vlm-changes-foldall"
+          onClick={() => setBulkOpen((v) => (v === true ? false : true))}
+          aria-label={tt('changes.foldAll')}
+          title={tt('changes.foldAll')}
+        >
+          {bulkOpen === true ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
+        </button>
         <span className="min-w-0 flex-1 truncate">
           {tt('rail.uncommitted', { count: changeCount })}
         </span>
         <span className="vlm-changes-plus">+{totalAdded}</span>
         <span className="vlm-changes-minus">−{totalRemoved}</span>
+        <span
+          role="button"
+          tabIndex={0}
+          className="vlm-changes-discard vlm-changes-discard--summary"
+          title={tt('changes.discardAllTitle')}
+          aria-label={tt('changes.discardAllTitle')}
+          onClick={() => void discardAll()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void discardAll(); }
+          }}
+        >
+          <Undo2 size={11} strokeWidth={2} aria-hidden />
+        </span>
       </div>
       {files.map((f) => (
-        <FileSection key={f.path} file={f} onDiscarded={() => setRefreshTick((n) => n + 1)} />
+        <FileSection
+          key={f.path}
+          file={f}
+          forceOpen={bulkOpen}
+          onDiscarded={() => setRefreshTick((n) => n + 1)}
+        />
       ))}
     </div>
   );

@@ -588,6 +588,9 @@ export const api = {
     /** Discard a file's uncommitted changes. DESTRUCTIVE — confirm first. */
     discardFile: (relPath: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Git.DiscardFile, relPath),
+    /** Discard EVERY uncommitted change. DESTRUCTIVE — double-confirm. */
+    discardAll: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.DiscardAll),
     /** Return the full `git diff HEAD` for the current workspace.
      *  Resolves with an empty string when the tree is clean. */
     getDiff: (): Promise<string> =>

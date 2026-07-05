@@ -100,6 +100,15 @@ export function registerGitHandlers(
     }
   );
 
+  ipcMain.handle(IPC.Git.DiscardAll, async (): Promise<void> => {
+    const root = workspace.getRoot();
+    if (!root) throw new Error('No workspace open.');
+    const git = gitService.for(root);
+    await git.raw(['checkout', 'HEAD', '--', '.']);
+    // -fd: untracked files AND directories; ignored files stay untouched.
+    await git.raw(['clean', '-fd']);
+  });
+
   ipcMain.handle(IPC.Git.DiscardFile, async (_e, relPath: string): Promise<void> => {
     const root = workspace.getRoot();
     if (!root) throw new Error('No workspace open.');

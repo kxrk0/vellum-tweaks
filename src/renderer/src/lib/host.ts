@@ -290,6 +290,8 @@ export interface VellumCodeApi {
     branches(): Promise<{ current: string; branches: string[] }>;
     /** Discard a file's uncommitted changes. DESTRUCTIVE — confirm first. */
     discardFile(relPath: string): Promise<void>;
+    /** Discard EVERY uncommitted change. DESTRUCTIVE — double-confirm. */
+    discardAll(): Promise<void>;
     /** Full `git diff HEAD` for the current workspace. Empty string = clean tree.
      *  Throws when no workspace is open. */
     getDiff(): Promise<string>;

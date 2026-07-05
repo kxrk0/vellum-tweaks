@@ -264,6 +264,9 @@ export const IPC = {
      *  from HEAD; untracked files are deleted). DESTRUCTIVE — the renderer
      *  confirms before calling. */
     DiscardFile: 'git:discard-file',
+    /** invoke(): void — discard EVERY uncommitted change (checkout HEAD --.
+     *  + clean -fd). DESTRUCTIVE — renderer double-confirms. */
+    DiscardAll: 'git:discard-all',
     /** invoke(): string — returns the full `git diff` of the workspace (unstaged + staged).
      *  Returns an empty string when the tree is clean. Throws if no workspace is open. */
     GetDiff: 'git:get-diff',
