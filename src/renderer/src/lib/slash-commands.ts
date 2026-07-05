@@ -595,6 +595,34 @@ const remoteCommand: SlashCommand = {
   },
 };
 
+// /remote-peek — read the last assistant reply from a remote runner's newest chat.
+const remotePeekCommand: SlashCommand = {
+  id: 'remote-peek',
+  label: '/remote-peek',
+  description: 'Read a remote runner\'s latest reply (usage: /remote-peek <name>)',
+  args: [{ name: 'name', description: 'Runner name from Settings', required: true }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const name = rawArgs.trim();
+    if (!name) {
+      toast('error', 'Usage: /remote-peek <name>');
+      return;
+    }
+    try {
+      const r = await window.api.remote.peek(name);
+      clearDraft();
+      if (r.lastAssistant) {
+        await navigator.clipboard.writeText(r.lastAssistant);
+        toast('success', `"${r.title}" — reply copied to clipboard (${r.lastAssistant.length} chars).`);
+      } else {
+        toast('info', `"${r.title}" — ${r.messageCount} messages, no assistant reply readable yet.`);
+      }
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
 // /bestof — N parallel worktree attempts at the same task, judged + ranked.
 const bestofCommand: SlashCommand = {
   id: 'bestof',
@@ -4036,6 +4064,7 @@ export const slashCommands: SlashCommand[] = [
   restoreCommand,
   bestofCommand,
   remoteCommand,
+  remotePeekCommand,
   lastErrorCommand,
   lastToolCommand,
   inspectCommand,

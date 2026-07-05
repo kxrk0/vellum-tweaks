@@ -543,7 +543,10 @@ export const IPC = {
     Delete: 'remote:delete',
     /** invoke(name: string, prompt: string): { queued: boolean } — POSTs to
      *  the runner's /v1/chat/send with its bearer token. */
-    Run: 'remote:run'
+    Run: 'remote:run',
+    /** invoke(name: string): { title; updated; messageCount; lastAssistant } —
+     *  reads the runner's most recent chat's last assistant reply. */
+    Peek: 'remote:peek'
   },
 
   /** Best-of-N — N parallel worktree attempts, judged, ranked. */

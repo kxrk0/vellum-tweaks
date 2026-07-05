@@ -410,6 +410,7 @@ export interface VellumCodeApi {
     save(payload: { name: string; url: string; token: string }): Promise<void>;
     remove(name: string): Promise<void>;
     run(name: string, prompt: string): Promise<{ queued: boolean }>;
+    peek(name: string): Promise<{ title: string; updated: number; messageCount: number; lastAssistant: string | null }>;
   };
   /** Best-of-N — parallel worktree attempts, judged and ranked. */
   bestOfN: {

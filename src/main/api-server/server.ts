@@ -357,7 +357,17 @@ export class ApiServer {
       return;
     }
     const history = this.deps.chatPersistence.loadHistory(decodedId);
-    this.respond(res, 200, { session, messageCount: history.length });
+    // Last assistant reply — lets a remote caller (the /remote-peek flow on
+    // another machine) read a dispatched task's outcome without a new route.
+    let lastAssistant: string | null = null;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const turn = history[i];
+      if (turn && turn.kind === 'assistant' && turn.text.trim()) {
+        lastAssistant = turn.text.slice(0, 6 * 1024);
+        break;
+      }
+    }
+    this.respond(res, 200, { session, messageCount: history.length, lastAssistant });
   }
 
   private async routeSpend(res: http.ServerResponse): Promise<void> {

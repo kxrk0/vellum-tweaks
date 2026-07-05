@@ -891,6 +891,8 @@ export const api = {
       ipcRenderer.invoke(IPC.Remote.Delete, name),
     run: (name: string, prompt: string): Promise<{ queued: boolean }> =>
       ipcRenderer.invoke(IPC.Remote.Run, name, prompt),
+    peek: (name: string): Promise<{ title: string; updated: number; messageCount: number; lastAssistant: string | null }> =>
+      ipcRenderer.invoke(IPC.Remote.Peek, name),
   },
 
   bestOfN: {

@@ -91,4 +91,51 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
       return { queued: true };
     },
   );
+
+  ipcMain.handle(
+    IPC.Remote.Peek,
+    async (
+      _e,
+      name: unknown,
+    ): Promise<{ title: string; updated: number; messageCount: number; lastAssistant: string | null }> => {
+      const n = typeof name === 'string' ? name : '';
+      const runner = runners().find((r) => r.name === n);
+      if (!runner) throw new Error(`No remote runner named "${n}".`);
+      const token = await secrets.getKey(`${TOKEN_KEY_PREFIX}${n}`);
+      if (!token) throw new Error(`No stored token for runner "${n}" — re-save it.`);
+
+      const headers = { authorization: `Bearer ${token}` };
+      const listRes = await fetch(`${runner.url}/v1/chats`, {
+        headers,
+        signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
+      }).catch(() => {
+        throw new Error(`Could not reach ${runner.url} — is the tunnel up?`);
+      });
+      if (!listRes.ok) throw new Error(`Runner responded ${listRes.status}.`);
+      const { chats } = (await listRes.json()) as {
+        chats: Array<{ id: string; title?: string; updated?: number }>;
+      };
+      if (!Array.isArray(chats) || chats.length === 0) {
+        throw new Error('Runner has no chats yet.');
+      }
+      const newest = [...chats].sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))[0]!;
+
+      const chatRes = await fetch(`${runner.url}/v1/chats/${encodeURIComponent(newest.id)}`, {
+        headers,
+        signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
+      });
+      if (!chatRes.ok) throw new Error(`Runner responded ${chatRes.status}.`);
+      const detail = (await chatRes.json()) as {
+        messageCount?: number;
+        lastAssistant?: string | null;
+      };
+      return {
+        title: newest.title ?? newest.id.slice(0, 8),
+        updated: newest.updated ?? 0,
+        messageCount: detail.messageCount ?? 0,
+        // Older remote versions don't send lastAssistant — degrade to null.
+        lastAssistant: typeof detail.lastAssistant === 'string' ? detail.lastAssistant : null,
+      };
+    },
+  );
 }
