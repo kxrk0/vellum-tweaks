@@ -11,6 +11,15 @@ import { useEffect, useId, useState } from 'react';
 
 let mermaidPromise: Promise<typeof import('mermaid')['default']> | null = null;
 
+// initialize() snapshots the theme tokens — drop the cached instance when
+// the app theme flips so the NEXT diagram re-inits with fresh colours.
+// (Already-rendered diagrams keep their paint; acceptable.)
+if (typeof window !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  new MutationObserver(() => {
+    mermaidPromise = null;
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
+
 function getMermaid(): Promise<typeof import('mermaid')['default']> {
   if (!mermaidPromise) {
     mermaidPromise = import('mermaid').then(({ default: mermaid }) => {
