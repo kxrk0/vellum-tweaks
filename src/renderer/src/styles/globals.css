@@ -7518,8 +7518,11 @@ select.vlm-settings-input {
 
 .vlm-hub-input-wrap {
   width: 100%;
-  /* 768px matches the timeline column — Codex-clarity width call. */
+  /* 768px matches the timeline column — Codex-clarity width call. The side
+     padding mirrors the timeline's px-4, so the composer's edges align with
+     message content (user call: markdown output flush with the input). */
   max-width: 768px;
+  padding: 0 16px;
 }
 
 .vlm-hub-input-wrap--conversation {
