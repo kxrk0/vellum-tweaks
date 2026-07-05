@@ -1252,6 +1252,7 @@ export const zh: Record<TranslationKey, string> = {
   'hub.taskLogEmpty': '暂无输出。',
   'hub.taskLog': '实时日志',
   'hub.taskFollowUp': '在此工作树中继续',
+  'hub.tellChat': '给这个运行中的对话发消息',
   'council.useThis': '采用此答案',
   'council.title': '模型评审团',
   'hub.archived': '已归档',

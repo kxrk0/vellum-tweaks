@@ -1266,6 +1266,7 @@ export const en = {
   'hub.taskLogEmpty': 'No output yet.',
   'hub.taskLog': 'Live log',
   'hub.taskFollowUp': 'Follow up in this worktree',
+  'hub.tellChat': 'Message this running chat',
   'council.useThis': 'Use this',
   'council.title': 'Model council',
   'hub.archived': 'Archived',

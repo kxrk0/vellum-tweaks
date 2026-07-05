@@ -1259,6 +1259,7 @@ export const ru: Record<TranslationKey, string> = {
   'hub.taskLogEmpty': 'Пока нет вывода.',
   'hub.taskLog': 'Живой журнал',
   'hub.taskFollowUp': 'Продолжить в этом worktree',
+  'hub.tellChat': 'Написать в этот работающий чат',
   'council.useThis': 'Взять этот',
   'council.title': 'Совет моделей',
   'hub.archived': 'Архив',

@@ -1259,6 +1259,7 @@ export const es: Record<TranslationKey, string> = {
   'hub.taskLogEmpty': 'Aún no hay salida.',
   'hub.taskLog': 'Registro en vivo',
   'hub.taskFollowUp': 'Continuar en este worktree',
+  'hub.tellChat': 'Enviar mensaje a este chat en curso',
   'council.useThis': 'Usar esta',
   'council.title': 'Consejo de modelos',
   'hub.archived': 'Archivados',

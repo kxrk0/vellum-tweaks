@@ -330,6 +330,8 @@ export interface VellumCodeApi {
     list(workspaceId: string | null): Promise<ChatSession[]>;
     create(): Promise<ChatSession | null>;
     rename(id: string, title: string): Promise<void>;
+    /** Message a live background session without switching to it. */
+    sendTo(id: string, text: string): Promise<{ ok: boolean; queued: boolean; error?: string }>;
     /** Toggles a session's archived flag (hides it from the active lists). */
     setArchived(id: string, archived: boolean): Promise<void>;
     delete(id: string): Promise<void>;

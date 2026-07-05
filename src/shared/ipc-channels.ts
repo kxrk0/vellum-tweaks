@@ -345,6 +345,10 @@ export const IPC = {
     Removed: 'chat-sessions:removed',
     /** invoke(chatId, title): void */
     Rename: 'chat-sessions:rename',
+    /** invoke(chatId, text): { ok, queued, error? } — message a LIVE (parked
+     *  or running) background session without switching to it. Running →
+     *  steering queue; idle-but-live → new turn. */
+    SendTo: 'chat-sessions:send-to',
     /** invoke(chatId, archived): void — toggle a session's archived flag. */
     SetArchived: 'chat-sessions:set-archived',
     /** invoke(chatId): string — generates 3-5 word title via fast model, updates db. */

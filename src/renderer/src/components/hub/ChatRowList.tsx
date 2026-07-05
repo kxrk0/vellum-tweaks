@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { MessageSquare, Pencil, Archive, ArchiveRestore, Copy, Trash2, Pin, PinOff } from 'lucide-react';
+import { MessageSquare, MessageSquarePlus, Pencil, Archive, ArchiveRestore, Copy, Trash2, Pin, PinOff } from 'lucide-react';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { usePinnedChats } from '@/stores/pinned-chats';
@@ -203,6 +203,27 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                     <Pin className="h-3 w-3" strokeWidth={2} />
                   )}
                 </button>
+                {/* Running chats grow a "tell" affordance — pre-fills /tell so
+                    the user can steer the background turn without switching. */}
+                {runningIds.has(sess.id) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      window.dispatchEvent(
+                        new CustomEvent('vlm:fill-chat-input', {
+                          detail: { text: `/tell ${sess.id.slice(0, 8)} ` },
+                        })
+                      );
+                    }}
+                    className="absolute right-7 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded opacity-0 text-[var(--text-muted)] transition-opacity hover:bg-[var(--bg-overlay)] hover:text-[var(--text-primary)] group-hover:opacity-100 focus:opacity-100"
+                    aria-label={tt('hub.tellChat')}
+                    title={tt('hub.tellChat')}
+                    tabIndex={-1}
+                  >
+                    <MessageSquarePlus className="h-3 w-3" strokeWidth={2} />
+                  </button>
+                )}
               </div>
             )}
           </li>

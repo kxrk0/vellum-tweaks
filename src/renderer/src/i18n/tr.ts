@@ -1259,6 +1259,7 @@ export const tr: Record<TranslationKey, string> = {
   'hub.taskLogEmpty': 'Henüz çıktı yok.',
   'hub.taskLog': 'Canlı günlük',
   'hub.taskFollowUp': 'Bu worktree içinde devam et',
+  'hub.tellChat': 'Koşan bu sohbete mesaj gönder',
   'council.useThis': 'Bunu kullan',
   'council.title': 'Model konseyi',
   'hub.archived': 'Arşiv',

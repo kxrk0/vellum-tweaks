@@ -1190,6 +1190,36 @@ export function registerChatHandlers(
   // Fork — duplicate the current chat up through a given turn index
   // -------------------------------------------------------------------------
 
+  // Message a background session without switching to it — the missing half
+  // of parallel sessions. Plain text only by design: the full enrichment
+  // pipeline (@mentions, auto-context, scope, hooks) belongs to the active
+  // session's dispatch; background nudges are quick steering instructions.
+  ipcMain.handle(
+    IPC.ChatSessions.SendTo,
+    (_e, chatId: string, text: string): { ok: boolean; queued: boolean; error?: string } => {
+      const trimmed = text.trim();
+      if (!trimmed) return { ok: false, queued: false, error: 'Empty message.' };
+      if (chatId === currentChatId) {
+        void dispatchUserText(trimmed);
+        return { ok: true, queued: false };
+      }
+      const parked = agentSessions.get(chatId);
+      if (!parked) {
+        return { ok: false, queued: false, error: 'Session is not live — open it first.' };
+      }
+      if (runningChats.has(chatId)) {
+        const queued = parked.agent.enqueueUserInput(trimmed);
+        return queued
+          ? { ok: true, queued: true }
+          : { ok: false, queued: false, error: 'Turn just ended — open the chat and send normally.' };
+      }
+      void parked.agent.sendMessage(trimmed).catch((err) => {
+        logger.error('SendTo background turn failed:', err);
+      });
+      return { ok: true, queued: false };
+    }
+  );
+
   ipcMain.handle(
     IPC.Chat.Fork,
     (_e, throughMessageIndex: number): string | null => {

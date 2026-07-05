@@ -1259,6 +1259,7 @@ export const de: Record<TranslationKey, string> = {
   'hub.taskLogEmpty': 'Noch keine Ausgabe.',
   'hub.taskLog': 'Live-Protokoll',
   'hub.taskFollowUp': 'In diesem Worktree fortfahren',
+  'hub.tellChat': 'Diesem laufenden Chat schreiben',
   'council.useThis': 'Diese nehmen',
   'council.title': 'Modellrat',
   'hub.archived': 'Archiviert',

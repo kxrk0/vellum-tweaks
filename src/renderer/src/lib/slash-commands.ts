@@ -716,6 +716,43 @@ const reviewPrCommand: SlashCommand = {
   },
 };
 
+// /tell — steer a live background chat without switching to it.
+const tellCommand: SlashCommand = {
+  id: 'tell',
+  label: '/tell',
+  description: 'Message a running background chat without switching (usage: /tell <chat-id> <message>)',
+  args: [
+    { name: 'chat', description: 'Chat id prefix (hover a sidebar row to see it)', required: true },
+    { name: 'message', description: 'The instruction to send', required: true },
+  ],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const m = /^(\S+)\s+([\s\S]+)$/.exec(rawArgs.trim());
+    if (!m) {
+      toast('error', 'Usage: /tell <chat-id> <message>');
+      return;
+    }
+    const [, idPrefix, message] = m;
+    clearDraft();
+    try {
+      const sessions = useChatSessions.getState().sessions;
+      const target = sessions.find((s) => s.id.startsWith(idPrefix!));
+      if (!target) {
+        toast('error', `No chat matches "${idPrefix}".`);
+        return;
+      }
+      const result = await window.api.chatSessions.sendTo(target.id, message!);
+      if (result.ok) {
+        toast('success', result.queued ? 'Queued for the running turn.' : 'Sent — a new turn started in the background.');
+      } else {
+        toast('error', result.error ?? 'Could not deliver.');
+      }
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
 // /fix-tests — the autonomous test-greening loop as one click.
 const fixTestsCommand: SlashCommand = {
   id: 'fix-tests',
@@ -4226,6 +4263,7 @@ export const slashCommands: SlashCommand[] = [
   reviewPrCommand,
   followUpCommand,
   fixTestsCommand,
+  tellCommand,
   councilCommand,
   remoteCommand,
   remotePeekCommand,

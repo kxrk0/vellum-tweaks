@@ -661,6 +661,9 @@ export const api = {
       ipcRenderer.invoke(IPC.ChatSessions.Delete, chatId),
     rename: (chatId: string, title: string): Promise<void> =>
       ipcRenderer.invoke(IPC.ChatSessions.Rename, chatId, title),
+    /** Message a live background session without switching to it. */
+    sendTo: (chatId: string, text: string): Promise<{ ok: boolean; queued: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC.ChatSessions.SendTo, chatId, text),
     setArchived: (chatId: string, archived: boolean): Promise<void> =>
       ipcRenderer.invoke(IPC.ChatSessions.SetArchived, chatId, archived),
     generateTitle: (chatId: string): Promise<string | null> =>
