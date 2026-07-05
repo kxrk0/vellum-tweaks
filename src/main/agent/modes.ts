@@ -101,6 +101,8 @@ export const MODES: Record<ModeId, ModeConfig> = {
       'Before a file write (`write_to_file` / `replace_in_file`), name the file in that one sentence — e.g. "Creating src/foo.ts." or "Editing src/foo.ts." — so the operation is visible the instant it starts, before the diff renders.',
       'Offload self-contained subtasks with `new_task` (`subagent_type` + a complete `prompt`) — e.g. `explore` for read-only codebase search, `reviewer` for an audit, `general-purpose` for a parallel coding subtask. Emit several `new_task` calls in one turn to run them concurrently. The subagent shares no history with you.',
       '',
+      'For any task with 3+ distinct steps, maintain `update_plan` as you work (send the full plan each call, keep exactly one step in_progress) — the UI pins it above the timeline so the user follows along. Skip it for one-shot requests.',
+      '',
       'Read before you edit. Use `ask_followup_question` only when you are truly blocked on a binary choice you cannot infer. Call `attempt_completion` exactly once, at the very end, with a concise paragraph describing what shipped.'
     ].join('\n')
   },

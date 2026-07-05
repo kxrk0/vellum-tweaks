@@ -1071,12 +1071,23 @@ export function registerChatHandlers(
   });
 
   ipcMain.handle(IPC.Chat.Reset, () => {
-    // SessionEnd fires for the current session, then SessionStart for the new one.
-    if (agent) {
+    // Parallel-session semantics: "new chat" must not kill a running turn —
+    // park the outgoing pair like Switch does. Killing is Abort's job.
+    if (agent && currentChatId) {
+      agentSessions.set(currentChatId, {
+        agent,
+        compactor,
+        provider: currentProvider,
+        model: currentModel,
+        mode: currentMode,
+        apiKey: currentApiKey,
+      });
+      pruneParked();
+    } else if (agent) {
+      // Chat-less agent (never persisted) — nothing to park into.
       void hooks.fire('SessionEnd', {});
+      agent.reset();
     }
-    agent?.reset();
-    if (currentChatId) agentSessions.delete(currentChatId);
     agent = null;
     compactor = null;
     // Clear currentChatId so the next SendMessage triggers a fresh session.

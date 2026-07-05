@@ -49,9 +49,10 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
   reg({
     id: 'file.newChat',
     label: 'New Chat',
-    description: 'Reset the current conversation and start fresh',
+    description: 'Start a fresh conversation (a running one keeps going in the background)',
     group: 'File',
     visible: true,
+    keybinding: { modifiers: ['cmd'], key: 'n' },
     run() {
       useChat.getState().resetChat();
       host.send({ type: 'reset-chat' });

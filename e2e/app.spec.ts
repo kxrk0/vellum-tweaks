@@ -71,6 +71,29 @@ test('vlm:fill-chat-input reaches the composer', async () => {
   await app.close();
 });
 
+test('mode pill cycles Agent → Design → Plan → Agent', async () => {
+  // Cockpit smoke: the composer's core-mode cycle button. Guards both the
+  // pill's render and the ChangeMode round-trip staying wired.
+  test.setTimeout(120000);
+  const app = await electron.launch({
+    args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
+    env: E2E_ENV,
+  });
+  const page = await appWindow(app);
+  await page.waitForLoadState('domcontentloaded');
+
+  const pill = page.locator('button[aria-label^="Mode "]');
+  await expect(pill).toHaveAttribute('aria-label', 'Mode Agent', { timeout: 10000 });
+  await pill.click();
+  await expect(pill).toHaveAttribute('aria-label', 'Mode Design');
+  await pill.click();
+  await expect(pill).toHaveAttribute('aria-label', 'Mode Plan');
+  await pill.click();
+  await expect(pill).toHaveAttribute('aria-label', 'Mode Agent');
+
+  await app.close();
+});
+
 test('terminal xterm columns fit inside the visible host', async () => {
   test.setTimeout(120000);
   const app = await electron.launch({

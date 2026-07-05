@@ -2,6 +2,10 @@ import { create } from 'zustand';
 import type { ChatSession } from '@shared/types';
 import { cleanupOrphanDrafts } from './chat';
 
+// appendLiveTail's flush buffer — module scope, see the action's comment.
+const tailBuffer = new Map<string, string>();
+let tailFlushTimer: number | null = null;
+
 interface ChatSessionsState {
   sessions: ChatSession[];
   activeChatId: string | null;
@@ -51,11 +55,27 @@ export const useChatSessions = create<ChatSessionsState>((set) => ({
 
   liveTails: {},
 
-  appendLiveTail: (id, text) =>
-    set((s) => {
-      const next = ((s.liveTails[id] ?? '') + text).slice(-160);
-      return { liveTails: { ...s.liveTails, [id]: next } };
-    }),
+  // Deltas from a busy background chat arrive many times a second; committing
+  // each one re-renders every liveTails subscriber (the whole sidebar list).
+  // Buffer module-side and flush at most every 200ms — a hover tooltip does
+  // not need keystroke latency.
+  appendLiveTail: (id, text) => {
+    const buffered = (tailBuffer.get(id) ?? '') + text;
+    tailBuffer.set(id, buffered.slice(-160));
+    if (tailFlushTimer !== null) return;
+    tailFlushTimer = window.setTimeout(() => {
+      tailFlushTimer = null;
+      const entries = [...tailBuffer];
+      tailBuffer.clear();
+      set((s) => {
+        const liveTails = { ...s.liveTails };
+        for (const [chatId, tail] of entries) {
+          liveTails[chatId] = ((liveTails[chatId] ?? '') + tail).slice(-160);
+        }
+        return { liveTails };
+      });
+    }, 200);
+  },
 
   resetLiveTail: (id) =>
     set((s) => {
