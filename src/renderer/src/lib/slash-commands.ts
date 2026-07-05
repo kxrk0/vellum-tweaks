@@ -683,6 +683,39 @@ const bestofCommand: SlashCommand = {
   },
 };
 
+/** The PR-review agent brief — quality lives here. Exported so the PR panel's
+ *  "AI Review" button reuses the exact same instructions. */
+export function buildPrReviewPrompt(prNumber: number): string {
+  return [
+    `Review GitHub PR #${prNumber} as a senior engineer.`,
+    '',
+    `1. Fetch context: \`gh_pr_view\` for the title/description, \`gh_pr_diff\` for the full diff. When a hunk's surroundings matter, read the touched file for real context — do not judge blind.`,
+    '2. Analyse across: correctness (bugs, edge cases, races), security, performance, API/contract breaks, and missing test coverage. Style nits only when they change meaning.',
+    '3. Report findings as a list, each as `file:line — [blocker|major|minor] issue — suggested fix`. No praise padding; an empty list is a valid outcome.',
+    '4. End with a recommended verdict — approve / comment / request-changes — and one sentence of rationale.',
+    '5. Then use `ask_followup_question` to ask whether to post the review to GitHub. Only if confirmed, call `gh_pr_review` with the verdict and a markdown body built from the findings.',
+  ].join('\n');
+}
+
+const reviewPrCommand: SlashCommand = {
+  id: 'review-pr',
+  label: '/review-pr',
+  description: 'Agent reviews a GitHub PR and offers to post the verdict',
+  args: [{ name: 'number', description: 'PR number', required: true }],
+  visible: true,
+  aliases: ['pr-review', 'bugbot'],
+  handler({ rawArgs, clearDraft }) {
+    const num = Number(rawArgs.trim());
+    if (!Number.isInteger(num) || num <= 0) {
+      toast('error', 'Usage: /review-pr <number>');
+      return;
+    }
+    clearDraft();
+    useChat.getState().appendUserTurn(`Review PR #${num}`);
+    host.send({ type: 'send-message', text: buildPrReviewPrompt(num) });
+  },
+};
+
 // /council — the same prompt answered by up to three configured models in
 // parallel; answers compared side by side, the chosen one feeds the composer.
 const councilCommand: SlashCommand = {
@@ -4125,6 +4158,7 @@ export const slashCommands: SlashCommand[] = [
   workspaceCommand,
   restoreCommand,
   bestofCommand,
+  reviewPrCommand,
   councilCommand,
   remoteCommand,
   remotePeekCommand,
