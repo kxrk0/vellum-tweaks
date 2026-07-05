@@ -56,6 +56,7 @@ export function ChatInput() {
   const draft = useChat((s) => s.draft);
   const setDraft = useChat((s) => s.setDraft);
   const busy = useChat((s) => s.busy);
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
   const appendUserTurn = useChat((s) => s.appendUserTurn);
   const model = useChat((s) => s.model);
   const provider = useChat((s) => s.provider);
@@ -1844,7 +1845,9 @@ export function ChatInput() {
 
               <ModelPicker className="min-w-0" />
 
-              {!busy && (
+              {/* Fleet dispatch needs a workspace (worktree isolation) —
+                  hidden without one; main refuses too as the backstop. */}
+              {!busy && workspaceRoot && (
                 <button
                   type="button"
                   onClick={() => void dispatchToBackground()}

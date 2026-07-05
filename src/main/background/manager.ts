@@ -180,6 +180,11 @@ export class BackgroundManager {
   }
 
   async dispatch(opts: DispatchOpts): Promise<BackgroundTask> {
+    // Isolation without a workspace would silently degrade to running in
+    // no-man's-land — refuse up front; the composer surfaces the message.
+    if (opts.isolateInWorktree && !this.agentDepsFactory().workspace.getRoot()) {
+      throw new Error('Open a workspace before dispatching background tasks.');
+    }
     const id = randomUUID();
     const slug = id.slice(0, 8);
     const resolvedMode: ModeId = opts.mode ?? 'agent';
