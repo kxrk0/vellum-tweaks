@@ -468,6 +468,7 @@ export const de: Record<TranslationKey, string> = {
   'mention.aria': 'Datei-Erwähnungen',
   'mention.optionsAria': 'Erwähnungsoptionen',
   'mention.codebaseDesc': 'Die gesamte Codebasis semantisch durchsuchen',
+  'mention.terminalDesc': 'Letzte Terminalausgabe anhängen',
   'mention.semanticSection': 'Inhaltlich verwandt',
   'mention.loading': 'Lädt…',
 

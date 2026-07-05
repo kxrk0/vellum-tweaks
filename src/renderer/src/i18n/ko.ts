@@ -466,6 +466,7 @@ export const ko: Record<TranslationKey, string> = {
   'mention.aria': '파일 멘션',
   'mention.optionsAria': '멘션 옵션',
   'mention.codebaseDesc': '전체 코드베이스를 의미 기반으로 검색',
+  'mention.terminalDesc': '최근 터미널 출력 첨부',
   'mention.semanticSection': '의미상 관련',
   'mention.loading': '불러오는 중…',
 

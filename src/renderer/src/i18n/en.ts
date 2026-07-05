@@ -475,6 +475,7 @@ export const en = {
   'mention.aria': 'File mentions',
   'mention.optionsAria': 'Mention options',
   'mention.codebaseDesc': 'Search the entire codebase semantically',
+  'mention.terminalDesc': 'Attach recent terminal output',
   'mention.semanticSection': 'Related by meaning',
   'mention.loading': 'Loading…',
 

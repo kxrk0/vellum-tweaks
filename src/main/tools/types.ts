@@ -40,6 +40,9 @@ export interface TerminalRunner {
   /** Local dev-server URLs sniffed from terminal output, newest first.
    *  Optional — CLI shell-runner and test stubs may not track them. */
   getDevServers?(): string[];
+  /** ANSI-stripped tail of the most recently active terminal's output —
+   *  the @terminal mention's payload. Optional, same caveat as above. */
+  getRecentOutput?(maxLines?: number): string | null;
 }
 
 /**

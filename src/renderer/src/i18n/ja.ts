@@ -466,6 +466,7 @@ export const ja: Record<TranslationKey, string> = {
   'mention.aria': 'ファイルメンション',
   'mention.optionsAria': 'メンションの選択肢',
   'mention.codebaseDesc': 'コードベース全体をセマンティック検索',
+  'mention.terminalDesc': '最近のターミナル出力を添付',
   'mention.semanticSection': '意味的に関連',
   'mention.loading': '読み込み中…',
 

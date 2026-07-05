@@ -468,6 +468,7 @@ export const es: Record<TranslationKey, string> = {
   'mention.aria': 'Menciones de archivos',
   'mention.optionsAria': 'Opciones de mención',
   'mention.codebaseDesc': 'Buscar semánticamente en todo el código',
+  'mention.terminalDesc': 'Adjuntar salida reciente del terminal',
   'mention.semanticSection': 'Relacionado por significado',
   'mention.loading': 'Cargando…',
 

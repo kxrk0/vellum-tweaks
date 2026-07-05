@@ -500,7 +500,36 @@ export class TerminalManager {
     if (session.buffer.length > BUFFER_TAIL) {
       session.buffer = session.buffer.slice(session.buffer.length - BUFFER_TAIL);
     }
+    this.lastOutputAt.set(session.id, Date.now());
     this.sniffDevServers(data);
+  }
+
+  /** Session id → last output timestamp; picks the freshest terminal for
+   *  the @terminal mention without threading activity through Session. */
+  private lastOutputAt = new Map<string, number>();
+
+  /**
+   * Tail of the most recently active terminal's output, ANSI-stripped —
+   * the @terminal mention's payload. Null when no terminal has produced
+   * output this session.
+   */
+  getRecentOutput(maxLines = 100): string | null {
+    let freshest: { buffer: string; ts: number } | null = null;
+    for (const [id, ts] of this.lastOutputAt) {
+      const session = this.sessions.get(id);
+      if (!session || !session.buffer) continue;
+      if (!freshest || ts > freshest.ts) freshest = { buffer: session.buffer, ts };
+    }
+    if (!freshest) return null;
+    const clean = freshest.buffer
+      // CSI sequences (colours, cursor moves) + OSC titles + bare CR.
+      // eslint-disable-next-line no-control-regex
+      .replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
+      // eslint-disable-next-line no-control-regex
+      .replace(/\x1b\][^\x07]*(\x07|\x1b\\)/g, '')
+      .replace(/\r/g, '');
+    const lines = clean.split('\n').filter((l) => l.trim().length > 0);
+    return lines.slice(-maxLines).join('\n') || null;
   }
 
   /** Dev-server sniffing — every terminal chunk (user terminal + agent

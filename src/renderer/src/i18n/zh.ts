@@ -462,6 +462,7 @@ export const zh: Record<TranslationKey, string> = {
   'mention.aria': '文件提及',
   'mention.optionsAria': '提及选项',
   'mention.codebaseDesc': '对整个代码库进行语义搜索',
+  'mention.terminalDesc': '附加最近的终端输出',
   'mention.semanticSection': '语义相关',
   'mention.loading': '加载中…',
 

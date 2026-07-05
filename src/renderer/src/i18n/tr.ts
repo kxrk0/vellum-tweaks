@@ -468,6 +468,7 @@ export const tr: Record<TranslationKey, string> = {
   'mention.aria': 'Dosya bahisleri',
   'mention.optionsAria': 'Bahis seçenekleri',
   'mention.codebaseDesc': 'Tüm kod tabanında anlamsal arama yap',
+  'mention.terminalDesc': 'Son terminal çıktısını ekle',
   'mention.semanticSection': 'Anlamca ilgili',
   'mention.loading': 'Yükleniyor…',
 

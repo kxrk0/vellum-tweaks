@@ -178,6 +178,29 @@ async function applyCodebaseMentions(
   return { augmented, visible };
 }
 
+const TERMINAL_MENTION_LINES = 100;
+
+/**
+ * Expand `@terminal` tokens: strips the token from the text and returns
+ * the tail of the most recently active terminal's output (ANSI-stripped)
+ * as a separate context block. Runs BEFORE @codebase so the two context
+ * sources compose instead of nesting inside each other's separators.
+ * context is null when the message carries no token; it degrades to a
+ * "(no terminal output)" note when no terminal has produced anything.
+ */
+function applyTerminalMention(
+  text: string,
+  terminal: { getRecentOutput?(maxLines?: number): string | null } | undefined
+): { context: string | null; visible: string } {
+  if (!/@terminal\b/.test(text)) return { context: null, visible: text };
+  const visible = text.replace(/@terminal\b\s?/g, '').trim();
+  const tail = terminal?.getRecentOutput?.(TERMINAL_MENTION_LINES) ?? null;
+  const context = tail
+    ? `<!-- @terminal — last ${TERMINAL_MENTION_LINES} lines of terminal output -->\n\`\`\`\n${tail}\n\`\`\``
+    : '<!-- @terminal — no terminal output captured this session -->';
+  return { context, visible };
+}
+
 /**
  * A `role:'user'` message that carries only tool_result blocks — the
  * agent loop's reply to a tool-use turn. The UI doesn't count it as a
@@ -722,13 +745,19 @@ export function registerChatHandlers(
   // and broadcast surface stay in lockstep.
   async function dispatchUserText(text: string): Promise<void> {
     ensureChatSession();
-    // @codebase eager retrieval — run before hook so context is part of the
-    // message the agent sees. The hook always receives the stripped visible text.
-    const { augmented, visible } = await applyCodebaseMentions(
-      text,
+    // @terminal first (strips its token, yields a standalone context block),
+    // then @codebase retrieval on the cleaned text — the two context sources
+    // compose. The hook always receives the fully stripped visible text.
+    const term = applyTerminalMention(text, terminal);
+    const codebase = await applyCodebaseMentions(
+      term.visible,
       vectorStore,
       indexPipeline?.getEmbedder()
     );
+    const augmented = term.context
+      ? `${term.context}\n\n${codebase.augmented}`
+      : codebase.augmented;
+    const visible = codebase.visible;
     const hookText = visible || text;
 
     // UserPromptSubmit — hooks may block the message before agent picks it up.
@@ -796,8 +825,10 @@ export function registerChatHandlers(
 
     for (const block of blocks) {
       if (block.type === 'text') {
+        const term = applyTerminalMention(block.text, terminal);
+        if (term.context) contextSegments.push(term.context);
         const { augmented, visible } = await applyCodebaseMentions(
-          block.text,
+          term.visible,
           vectorStore,
           indexPipeline?.getEmbedder()
         );

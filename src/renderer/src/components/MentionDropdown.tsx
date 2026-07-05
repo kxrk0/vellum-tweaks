@@ -6,7 +6,7 @@ import {
   type ComponentType,
   type MutableRefObject
 } from 'react';
-import { FileText, Telescope } from 'lucide-react';
+import { FileText, Telescope, Terminal } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { t } from '@/i18n';
 import { getMentionHistory, recordMentionInsertion } from '@/lib/mention-history';
@@ -87,12 +87,14 @@ interface FileItem {
 
 /** Special sentinel — selected when the user picks the @codebase row. */
 export const CODEBASE_MENTION = '@codebase' as const;
+/** Special sentinel — attach the tail of recent terminal output as context. */
+export const TERMINAL_MENTION = '@terminal' as const;
 
 interface Props {
   open: boolean;
   query: string;
   anchorEl: HTMLElement | null;
-  onSelect(file: FileItem | typeof CODEBASE_MENTION): void;
+  onSelect(file: FileItem | typeof CODEBASE_MENTION | typeof TERMINAL_MENTION): void;
   onOpenChange(open: boolean): void;
   navRef: MutableRefObject<MentionDropdownNav | null>;
 }
@@ -151,6 +153,8 @@ export function MentionDropdown({
 
   // Show @codebase row when query is empty or the partial matches "codebase".
   const showCodebaseRow = 'codebase'.startsWith(query.toLowerCase()) || query === '';
+  // Same rule for the @terminal row (recent terminal output as context).
+  const showTerminalRow = 'terminal'.startsWith(query.toLowerCase()) || query === '';
 
   // Fetch file list once when the dropdown first opens, and learn whether the
   // semantic index has any content (gates the embed calls below).
@@ -228,10 +232,13 @@ export function MentionDropdown({
     return semanticFiles.filter((f) => !shown.has(f.path));
   }, [semanticFiles, fileMatches]);
 
-  // Total navigable rows: optional @codebase row + file matches + semantic.
-  const totalRows = (showCodebaseRow ? 1 : 0) + fileMatches.length + semanticShown.length;
+  // Total navigable rows: special rows (@codebase, @terminal) + file matches
+  // + semantic. Terminal sits right below codebase when both are visible.
+  const terminalIndex = showCodebaseRow ? 1 : 0;
+  const specialRows = (showCodebaseRow ? 1 : 0) + (showTerminalRow ? 1 : 0);
+  const totalRows = specialRows + fileMatches.length + semanticShown.length;
   // File rows start at this list index; semantic rows follow the file rows.
-  const fileOffset = showCodebaseRow ? 1 : 0;
+  const fileOffset = specialRows;
   const semanticOffset = fileOffset + fileMatches.length;
 
   // Reset highlight on query / open change.
@@ -266,6 +273,10 @@ export function MentionDropdown({
           onSelect(CODEBASE_MENTION);
           return;
         }
+        if (showTerminalRow && activeIndex === terminalIndex) {
+          onSelect(TERMINAL_MENTION);
+          return;
+        }
         const file =
           activeIndex < semanticOffset
             ? fileMatches[activeIndex - fileOffset]
@@ -273,7 +284,7 @@ export function MentionDropdown({
         if (file) { recordMentionInsertion(file.path); onSelect(file); }
       }
     };
-  }, [open, fileMatches, semanticShown, fileOffset, semanticOffset, showCodebaseRow, totalRows, activeIndex, navRef, onSelect]);
+  }, [open, fileMatches, semanticShown, fileOffset, semanticOffset, showCodebaseRow, showTerminalRow, terminalIndex, totalRows, activeIndex, navRef, onSelect]);
 
   return (
     <Popover
@@ -305,6 +316,18 @@ export function MentionDropdown({
               active={activeIndex === 0}
               onMouseEnter={() => setActiveIndex(0)}
               onClick={() => onSelect(CODEBASE_MENTION)}
+            />
+          )}
+
+          {/* @terminal special row — recent terminal output as context */}
+          {showTerminalRow && (
+            <MentionRow
+              icon={Terminal}
+              label="@terminal"
+              meta={t('mention.terminalDesc')}
+              active={activeIndex === terminalIndex}
+              onMouseEnter={() => setActiveIndex(terminalIndex)}
+              onClick={() => onSelect(TERMINAL_MENTION)}
             />
           )}
 
