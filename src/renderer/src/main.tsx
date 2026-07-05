@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/globals.css';
 import { App } from './App';
+import { EditorWorkbench } from './EditorWorkbench';
 import { bootstrapGitStore } from './stores/git';
 import { UpgradeProvider } from './lib/upgrade-context';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
@@ -25,12 +26,21 @@ void injectPluginThemes();
 // the file tree has status data from the first render.
 bootstrapGitStore();
 
+// The standalone Editor Window loads the same bundle with #/editor — it
+// mounts the chat-less workbench and skips every Hub bootstrap side effect
+// below the shared ones above (appearance/themes/git already ran).
+const isEditorWindow = window.location.hash.startsWith('#/editor');
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <UpgradeProvider>
-        <App />
-      </UpgradeProvider>
+      {isEditorWindow ? (
+        <EditorWorkbench />
+      ) : (
+        <UpgradeProvider>
+          <App />
+        </UpgradeProvider>
+      )}
     </ErrorBoundary>
   </StrictMode>
 );

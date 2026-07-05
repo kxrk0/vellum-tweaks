@@ -1,0 +1,191 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FileText, Search, X } from 'lucide-react';
+import { WindowControls } from './components/WindowControls';
+import { BrandMark } from './components/BrandMark';
+import { getHighlighter, resolveLang } from './lib/shiki-highlighter';
+import { useT } from './i18n';
+
+/**
+ * EditorWorkbench — the standalone Editor Window (#/editor route, second
+ * BrowserWindow). Deliberately READ-ONLY: Vellum's identity is GUI-first
+ * agentic coding — the agent edits, the human reads. Monaco was stripped
+ * in the Codex transformation; this window is a code explorer: a filterable
+ * file list on the left, tabbed shiki-highlighted views on the right.
+ * File-focus requests arrive on the editor:focus broadcast (main targets
+ * this window when EditorWindow.Open carried a path).
+ */
+
+interface OpenTab {
+  path: string;
+  content: string;
+  lang: string | undefined;
+}
+
+function CodeView({ tab }: { tab: OpenTab }) {
+  const [html, setHtml] = useState<string | null>(null);
+  const resolved = resolveLang(tab.lang);
+
+  useEffect(() => {
+    setHtml(null);
+    if (!resolved) return;
+    let cancelled = false;
+    void getHighlighter().then((h) => {
+      if (cancelled) return;
+      try {
+        const out = h.codeToHtml(tab.content, {
+          lang: resolved,
+          themes: { dark: 'github-dark-default', light: 'github-light-default' },
+          defaultColor: false,
+        });
+        setHtml(out);
+      } catch {
+        setHtml(null);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [tab.content, resolved]);
+
+  const lineNumbers = useMemo(() => {
+    const n = tab.content.split('\n').length;
+    return Array.from({ length: n }, (_, i) => i + 1).join('\n');
+  }, [tab.content]);
+
+  return (
+    <div className="vlm-editorwin-code">
+      <pre className="vlm-editorwin-lines" aria-hidden>{lineNumbers}</pre>
+      {html ? (
+        <div
+          className="vlm-editorwin-body-code vlm-md-code-body"
+          // Shiki output — sanitised pre/code with token colours.
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      ) : (
+        <pre className="vlm-editorwin-body-code vlm-md-code-body vlm-md-code-fallback">
+          <code>{tab.content}</code>
+        </pre>
+      )}
+    </div>
+  );
+}
+
+export function EditorWorkbench() {
+  const tt = useT();
+  const [files, setFiles] = useState<Array<{ path: string; name: string }>>([]);
+  const [query, setQuery] = useState('');
+  const [tabs, setTabs] = useState<OpenTab[]>([]);
+  const [active, setActive] = useState<string | null>(null);
+
+  useEffect(() => {
+    void window.api.workspace.getAllFiles().then(setFiles).catch(() => setFiles([]));
+  }, []);
+
+  const open = useCallback(async (path: string): Promise<void> => {
+    setActive(path);
+    if (tabs.some((t) => t.path === path)) return;
+    try {
+      const res = await window.api.editor.openFile(path);
+      setTabs((prev) =>
+        prev.some((t) => t.path === path)
+          ? prev
+          : [...prev, { path, content: res.content, lang: res.language }]
+      );
+    } catch {
+      setActive(null);
+    }
+  }, [tabs]);
+
+  // Focus requests from main (EditorWindow.Open with a path).
+  useEffect(() => {
+    const unsub = window.api.editor.onFocus?.((req) => { void open(req.path); });
+    return unsub;
+  }, [open]);
+
+  const close = (path: string): void => {
+    setTabs((prev) => prev.filter((t) => t.path !== path));
+    setActive((cur) => {
+      if (cur !== path) return cur;
+      const rest = tabs.filter((t) => t.path !== path);
+      return rest.length > 0 ? rest[rest.length - 1]!.path : null;
+    });
+  };
+
+  const shown = useMemo(() => {
+    const q = query.toLowerCase();
+    return (q ? files.filter((f) => f.path.toLowerCase().includes(q)) : files).slice(0, 300);
+  }, [files, query]);
+
+  const activeTab = tabs.find((t) => t.path === active) ?? null;
+
+  return (
+    <div className="vlm-editorwin-root">
+      <header className="vlm-editorwin-topbar app-region-drag">
+        <div className="flex select-none items-center gap-2 pl-2.5">
+          <BrandMark size={15} />
+          <span className="text-[11.5px] font-medium text-[var(--text-tertiary)]">
+            {tt('editorwin.title')}
+          </span>
+        </div>
+        <div className="flex-1" />
+        <div className="app-region-no-drag">
+          <WindowControls />
+        </div>
+      </header>
+      <div className="vlm-editorwin-body">
+        <aside className="vlm-editorwin-tree">
+          <div className="vlm-rail-files-search">
+            <Search size={12} className="shrink-0 text-[var(--text-muted)]" aria-hidden />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={tt('rail.filterFiles')}
+              className="vlm-rail-files-input"
+            />
+          </div>
+          <div className="vlm-editorwin-tree-scroll">
+            {shown.map((f) => (
+              <button
+                key={f.path}
+                type="button"
+                className={`vlm-rail-file-row ${active === f.path ? 'vlm-editorwin-file--active' : ''}`}
+                onClick={() => void open(f.path)}
+                title={f.path}
+              >
+                <FileText size={12} className="shrink-0 text-[var(--text-muted)]" aria-hidden />
+                <span className="min-w-0 flex-1 truncate text-left">{f.path}</span>
+              </button>
+            ))}
+          </div>
+        </aside>
+        <main className="vlm-editorwin-main">
+          {tabs.length > 0 && (
+            <div className="vlm-editorwin-tabs">
+              {tabs.map((t) => (
+                <span
+                  key={t.path}
+                  className={`vlm-editorwin-tab ${t.path === active ? 'is-active' : ''}`}
+                >
+                  <button type="button" className="vlm-editorwin-tab-name" onClick={() => setActive(t.path)}>
+                    {t.path.split('/').pop()}
+                  </button>
+                  <button
+                    type="button"
+                    className="vlm-editorwin-tab-close"
+                    onClick={() => close(t.path)}
+                    aria-label={tt('common.close')}
+                  >
+                    <X size={10} strokeWidth={2} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {activeTab ? (
+            <CodeView tab={activeTab} />
+          ) : (
+            <div className="vlm-editorwin-empty">{tt('editorwin.empty')}</div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
