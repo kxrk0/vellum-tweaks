@@ -13,6 +13,7 @@ export type ModeId =
   | 'debug'
   | 'multitask'
   | 'agent'
+  | 'design'
   | 'architect'
   | 'reviewer'
   | 'tester'

@@ -13,6 +13,7 @@ export type ModeId =
   | 'debug'
   | 'multitask'
   | 'agent'
+  | 'design'
   | 'architect'
   | 'reviewer'
   | 'tester'
@@ -104,6 +105,24 @@ export const MODES: Record<ModeId, ModeConfig> = {
     ].join('\n')
   },
 
+  design: {
+    id: 'design',
+    label: 'Design',
+    icon: 'Palette',
+    tagline: 'Seeing agent — edit, screenshot, judge, iterate',
+    allowed: ['read', 'write', 'execute', 'mcp-all', 'subagent'],
+    systemPromptAddon: [
+      'You are in DESIGN mode — the seeing-agent loop. Full tool access, but UI work follows a hard visual protocol:',
+      '',
+      '1. After EVERY meaningful change to UI code (components, styles, layout, markup), capture the affected page with `take_screenshot` against a running dev server (see the "Running dev servers" section; if none is listed, start one with `execute_command` first, or ask the user which URL to use).',
+      '2. LOOK at the screenshot you receive. Judge it against the "Design taste profile" section when present, otherwise against solid visual craft: alignment, spacing rhythm, contrast, typography scale, state coverage.',
+      '3. Name what is wrong in one sentence, fix it, and capture again. Iterate until the frame actually matches the intent — do not declare UI work done from code alone.',
+      '4. For interactive states (hover is impossible in a static capture — but open menus, filled forms, navigation flows are not), drive the page with `browser_navigate`/`browser_click`/`browser_type`, then `browser_screenshot` to see the resulting state.',
+      '',
+      'Screenshots are evidence, not decoration: your final `attempt_completion` must reflect what you SAW in the last capture, not what the code should do. Non-UI subtasks (types, wiring, tests) proceed as in Agent mode.'
+    ].join('\n')
+  },
+
   // ── Persona modes ────────────────────────────────────────────────────────
 
   architect: {
@@ -187,7 +206,7 @@ export function getMode(id: ModeId): ModeConfig {
 export function listModes(): ModeConfig[] {
   return [
     // Core
-    MODES.agent, MODES.plan, MODES.debug, MODES.multitask, MODES.ask,
+    MODES.agent, MODES.design, MODES.plan, MODES.debug, MODES.multitask, MODES.ask,
     // Personas
     MODES.architect, MODES.reviewer, MODES.tester, MODES.investigator, MODES.implementer,
     // Tone

@@ -594,6 +594,40 @@ const remoteCommand: SlashCommand = {
   },
 };
 
+// /design — enter DESIGN mode: the seeing-agent loop (edit → screenshot →
+// judge against taste.md → iterate). /agent returns to the default mode.
+const designModeCommand: SlashCommand = {
+  id: 'design',
+  label: '/design',
+  description: 'Design mode — agent screenshots and judges every UI change',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    try {
+      await window.api.chat.changeMode('design');
+      toast('success', 'Design mode — UI edits are captured and judged visually. /agent to exit.');
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
+const agentModeCommand: SlashCommand = {
+  id: 'agent',
+  label: '/agent',
+  description: 'Return to Agent mode (full autonomy, default)',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    try {
+      await window.api.chat.changeMode('agent');
+      toast('success', 'Agent mode.');
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
 // /remote-peek — read the last assistant reply from a remote runner's newest chat.
 const remotePeekCommand: SlashCommand = {
   id: 'remote-peek',
@@ -4066,6 +4100,8 @@ export const slashCommands: SlashCommand[] = [
   bestofCommand,
   remoteCommand,
   remotePeekCommand,
+  designModeCommand,
+  agentModeCommand,
   lastErrorCommand,
   lastToolCommand,
   inspectCommand,
