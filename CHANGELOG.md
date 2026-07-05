@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.13 — 2026-07-05
+
+### Features
+
+- **tools**: browser_screenshot — mid-session eyes for the agent browser
+- **agent**: dev-server awareness — sniffed URLs land in the system prompt
+- **hub**: task row tooltip shows the live output tail
+
+### Fixes
+
+- **compactor**: keep tool_result text when content is a text+image mix
+
+
 ## v0.1.12 — 2026-07-05
 
 ### Features

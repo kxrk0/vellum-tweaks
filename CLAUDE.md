@@ -199,7 +199,7 @@ know where to look.
 - `index/index-watcher.ts` — chokidar watcher → incremental re-index on file changes.
 
 ### Verify + architecture + DNA + dependency graph
-- `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Surfaces post-write verification markers (`<!--vlm:verify-fix-->`).
+- `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Surfaces post-write verification markers (`<!--vlm:verify-fix-->`). End-of-turn auto-verify (agent.runAutoVerify, default `['typecheck']`) emits a `verify-results` AgentEvent every round — pass included — rendered as proof chips on the worked-fold header (`✓ tsc` / `✕ lint 3`).
 - `architecture/loader.ts` — `ArchitectureLoader`. Reads `.vellum/architecture.yaml`; defines layers, naming rules, forbidden/required imports.
 - `architecture/validator.ts` — `ArchitectureValidator`. Validates proposed file contents against rules; surfaces `RuleViolation[]` to diff queue.
 - `dna/scanner.ts` — `DNAScanner`. Workspace fingerprint: naming conventions (files/components/variables), tests (framework/location/pattern), style (indent). Result persisted to `.vellum/dna.json`. Injected into system prompt.
@@ -221,9 +221,20 @@ know where to look.
 - `gh/service.ts` — `GhService`. Wraps `gh` CLI for PR list/view/create/review/comment/merge/close/diff.
 
 ### Terminal + agent browser
-- `terminal/manager.ts` — `TerminalManager`. Owns PTY sessions (xterm.js in renderer). `create`, `list`, `write`, `resize`, `dispose`, `run(command, cwd, opts)` for one-shot agent commands.
+- `terminal/manager.ts` — `TerminalManager`. Owns PTY sessions (xterm.js in renderer). `create`, `list`, `write`, `resize`, `dispose`, `run(command, cwd, opts)` for one-shot agent commands. Also sniffs dev-server URLs from every output chunk (`getDevServers()`, 30-min TTL) — injected into the system prompt as "Running dev servers".
 - `terminal/ai-helper.ts` — NL-to-shell + error-explain helpers; backs `IPC.TerminalAI.*` handlers.
 - `browser/agent-browser.ts` — `AgentBrowser`. Hidden offscreen BrowserWindow. `navigate/click/type/getHtml/screenshot/waitForSelector`. ERR_ABORTED on redirect treated as benign.
+
+### Seeing agent (design loop)
+- `ToolResult.images` (tools/types.ts) — image channel into the model: agent.ts packs them into the `tool_result` as canonical image blocks (`toResultBlock` helper). openai-compatible drops them (text-only tool messages).
+- `take_screenshot` (one-shot URL capture) + `browser_screenshot` (current interactive session state) both return `images` (≤1200px JPEG-80) + an `image` ToolDisplay (thumbnail on the tool card). Full-res PNG saved to `userData/screenshots/`.
+- Loopback capture: `assertPublicHttpUrl` rejects localhost UNLESS the host is in `.vellum/env.yaml allowedHosts` (user-committed → may open the gate).
+- Screenshot GC (`agent.gcHistoryImages`) — only the newest image-bearing tool_result keeps its images; older ones collapse to a text stub each turn.
+- `.vellum/taste.md` — user design standards, injected as "Design taste profile" (8 KB cap, read per turn in agent.ts).
+
+### Remote runners + env manifest
+- `ipc/remote.ts` — named `vellum serve` endpoints (URL in app-settings, bearer token in SecretStore under `remote-runner:<name>`). `/remote <name> <task>` POSTs `/v1/chat/send` (fire-and-forget 202); `/remote-peek <name>` reads the newest chat's `lastAssistant`. Plain fetch BY DESIGN (SSRF guard blocks loopback, which is where a tunnelled runner lives).
+- `env-manifest/loader.ts` — `.vellum/env.yaml` {setup[], allowedHosts[], env{}}: worktree setup commands (background/manager runs them, 120s/cmd), extra egress hosts (PrivacyManager.setManifestHosts), env vars. Fail-soft empty.
 
 ### Voice + license + crash + updater
 - `voice/transcriber.ts` — `VoiceTranscriber`. OpenAI Whisper API for webm/mp3/wav audio.
