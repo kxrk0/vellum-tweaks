@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.30 — 2026-07-05
+
+### Features
+
+- **fleet+chat**: live task spectating + one-click verify repair
+
+
 ## v0.1.29 — 2026-07-05
 
 ### Features
