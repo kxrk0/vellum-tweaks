@@ -44,6 +44,34 @@ export function parseFileRef(text: string): { path: string; line?: number } | nu
 export const REMARK_PLUGINS: PluggableList = [remarkGfm, remarkCallouts];
 
 /**
+ * MdImage — markdown images as framed, captioned, click-to-zoom figures.
+ * Module-scope component so ANSWER_MARKDOWN's reference stays stable.
+ */
+function MdImage({ src, alt }: { src?: string; alt?: string }) {
+  const [zoomed, setZoomed] = React.useState(false);
+  if (!src) return null;
+  return (
+    <>
+      <figure className="vlm-md-figure">
+        <img
+          src={src}
+          alt={alt ?? ''}
+          className="vlm-md-img"
+          loading="lazy"
+          onClick={() => setZoomed(true)}
+        />
+        {alt && <figcaption className="vlm-md-figcaption">{alt}</figcaption>}
+      </figure>
+      {zoomed && (
+        <div className="vlm-md-img-zoom" onClick={() => setZoomed(false)}>
+          <img src={src} alt={alt ?? ''} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
  * ANSWER_MARKDOWN — primary assistant text; tighter typography, Shiki code
  * blocks, external links routed through main's shell.
  */
@@ -166,6 +194,9 @@ export const ANSWER_MARKDOWN = {
   },
   hr() {
     return <hr className="vlm-md-hr" />;
+  },
+  img({ src, alt }: { src?: string; alt?: string }) {
+    return <MdImage src={src} alt={alt} />;
   },
   strong({ children }: { children?: React.ReactNode }) {
     return <strong className="vlm-md-strong">{children}</strong>;

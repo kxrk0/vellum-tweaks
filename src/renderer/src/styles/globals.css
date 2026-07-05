@@ -8092,6 +8092,43 @@ select.vlm-settings-input {
   opacity: 0.65;
 }
 
+/* Markdown images — framed figures with an optional alt-text caption. */
+.vlm-md-figure {
+  margin: 12px 0;
+}
+.vlm-md-img {
+  display: block;
+  max-width: 100%;
+  max-height: 380px;
+  object-fit: contain;
+  border: 1px solid var(--border-faint);
+  border-radius: 10px;
+  cursor: zoom-in;
+  background: var(--bg-elevated);
+}
+.vlm-md-figcaption {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.vlm-md-img-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: rgb(0 0 0 / 0.7);
+  cursor: zoom-out;
+}
+.vlm-md-img-zoom img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
 /* Inline `code` — quiet neutral chip. Agent transcripts carry 3–4
    identifiers per line; a hued chip at that density shouts over the prose
    (the earlier rose tint read as an error state). Mono face + a whisper of
