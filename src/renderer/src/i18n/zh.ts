@@ -59,6 +59,7 @@ export const zh: Record<TranslationKey, string> = {
   'chat.placeholderSpectating': '任务运行中 — 实时观看；通过任务行引导，或等待完成',
   'chat.sentToBackground': '任务已派发给后台队列。',
   'chat.transcriptNote': '后台任务记录 — 此处消息在主工作区运行，而非任务工作树',
+  'chat.transcriptRunningNote': '实时任务记录 — 观看中；任务完成后输入框解锁',
   'chat.sentToBackgroundMany': '已将 {count} 个任务派发给后台队列。',
   'chat.runInBackground': '在后台运行（隔离工作树）',
   'chat.queuedCount': '{count} 条消息在队列中等待运行中的智能体',

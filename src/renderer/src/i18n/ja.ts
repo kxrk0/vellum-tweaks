@@ -59,6 +59,7 @@ export const ja: Record<TranslationKey, string> = {
   'chat.placeholderSpectating': 'タスク実行中 — ライブで見守り、操作はタスク行から、または完了を待つ',
   'chat.sentToBackground': 'タスクをバックグラウンドフリートに送信しました。',
   'chat.transcriptNote': 'バックグラウンドタスクの記録 — ここでのメッセージはタスクのworktreeではなくメインワークスペースで実行されます',
+  'chat.transcriptRunningNote': 'ライブタスク記録 — 観戦中。タスク完了後に入力欄が有効になります',
   'chat.sentToBackgroundMany': '{count}件のタスクをバックグラウンドフリートに送信しました。',
   'chat.runInBackground': 'バックグラウンドで実行（分離ワークツリー）',
   'chat.queuedCount': '実行中のエージェント宛てに {count} 件待機中',

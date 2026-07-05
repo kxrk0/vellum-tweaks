@@ -60,6 +60,7 @@ export const fr: Record<TranslationKey, string> = {
   'chat.placeholderSpectating': 'Tâche en cours — regardez en direct ; pilotez depuis la ligne de tâche ou attendez la fin',
   'chat.sentToBackground': "Tâche envoyée à la flotte d'arrière-plan.",
   'chat.transcriptNote': "Transcription de tâche d'arrière-plan — les messages s'exécutent dans le workspace PRINCIPAL, pas le worktree",
+  'chat.transcriptRunningNote': 'Transcription de tâche en direct — observation ; le composeur se déverrouille à la fin',
   'chat.sentToBackgroundMany': "{count} tâches envoyées à la flotte d'arrière-plan.",
   'chat.runInBackground': 'Exécuter en arrière-plan (worktree isolé)',
   'chat.queuedCount': '{count} en file pour l\'agent en cours',

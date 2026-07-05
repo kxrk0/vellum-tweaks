@@ -60,6 +60,7 @@ export const it: Record<TranslationKey, string> = {
   'chat.placeholderSpectating': "Attività in corso — guarda dal vivo; guida dalla riga dell'attività o attendi la fine",
   'chat.sentToBackground': 'Attività inviata alla flotta in background.',
   'chat.transcriptNote': 'Trascrizione di attività in background — i messaggi girano nel workspace PRINCIPALE, non nel worktree',
+  'chat.transcriptRunningNote': 'Trascrizione attività dal vivo — osservazione; il composer si sblocca al termine',
   'chat.sentToBackgroundMany': '{count} attività inviate alla flotta in background.',
   'chat.runInBackground': 'Esegui in background (worktree isolato)',
   'chat.queuedCount': '{count} in coda per l\'agente in esecuzione',

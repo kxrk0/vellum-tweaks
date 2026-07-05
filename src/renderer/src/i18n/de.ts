@@ -60,6 +60,7 @@ export const de: Record<TranslationKey, string> = {
   'chat.placeholderSpectating': 'Task läuft — live zusehen; steuern über die Task-Zeile oder auf Abschluss warten',
   'chat.sentToBackground': 'Aufgabe an die Hintergrund-Flotte gesendet.',
   'chat.transcriptNote': 'Hintergrund-Task-Protokoll — Nachrichten laufen im HAUPT-Workspace, nicht im Task-Worktree',
+  'chat.transcriptRunningNote': 'Live-Task-Protokoll — Zuschauen; der Composer öffnet sich nach Abschluss',
   'chat.sentToBackgroundMany': '{count} Aufgaben an die Hintergrund-Flotte gesendet.',
   'chat.runInBackground': 'Im Hintergrund ausführen (isolierter Worktree)',
   'chat.queuedCount': '{count} in der Warteschlange für den laufenden Agenten',

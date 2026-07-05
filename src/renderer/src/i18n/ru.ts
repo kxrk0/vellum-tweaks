@@ -60,6 +60,7 @@ export const ru: Record<TranslationKey, string> = {
   'chat.placeholderSpectating': 'Задача выполняется — смотрите вживую; управляйте из строки задачи или дождитесь завершения',
   'chat.sentToBackground': 'Задача отправлена фоновому флоту.',
   'chat.transcriptNote': 'Запись фоновой задачи — сообщения здесь выполняются в ОСНОВНОМ workspace, не в worktree задачи',
+  'chat.transcriptRunningNote': 'Живая запись задачи — режим наблюдения; поле ввода откроется после завершения',
   'chat.sentToBackgroundMany': '{count} задач отправлено фоновому флоту.',
   'chat.runInBackground': 'Запустить в фоне (изолированное worktree)',
   'chat.queuedCount': '{count} в очереди для работающего агента',

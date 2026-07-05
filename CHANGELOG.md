@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.39 — 2026-07-05
+
+### Features
+
+- **chat**: user bubble folds long pastes behind an expander
+
+### Fixes
+
+- **fleet**: composer locks while spectating a RUNNING task transcript - prevents a second agent attaching to the same chat
+- **chat**: mermaid re-inits with fresh theme tokens after a theme switch
+
+
 ## v0.1.38 — 2026-07-05
 
 ### Features

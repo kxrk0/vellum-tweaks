@@ -59,6 +59,7 @@ export const ko: Record<TranslationKey, string> = {
   'chat.placeholderSpectating': '작업 실행 중 — 실시간으로 지켜보기; 작업 행에서 조종하거나 완료를 기다리세요',
   'chat.sentToBackground': '작업을 백그라운드 플릿으로 보냈습니다.',
   'chat.transcriptNote': '백그라운드 작업 기록 — 여기의 메시지는 작업 워크트리가 아닌 메인 워크스페이스에서 실행됩니다',
+  'chat.transcriptRunningNote': '실시간 작업 기록 — 관전 중; 작업이 끝나면 입력창이 열립니다',
   'chat.sentToBackgroundMany': '{count}개 작업을 백그라운드 플릿으로 보냈습니다.',
   'chat.runInBackground': '백그라운드에서 실행(격리된 워크트리)',
   'chat.queuedCount': '실행 중인 에이전트 대기열에 {count}건',

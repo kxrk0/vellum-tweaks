@@ -67,6 +67,7 @@ export const en = {
   'chat.placeholderSpectating': 'Task is running — watch live; steer from the task row, or wait for it to finish',
   'chat.sentToBackground': 'Task dispatched to the background fleet.',
   'chat.transcriptNote': 'Background task transcript — messages here run in the MAIN workspace, not the task worktree',
+  'chat.transcriptRunningNote': 'Live task transcript — spectating; the composer unlocks when the task finishes',
   'chat.sentToBackgroundMany': '{count} tasks dispatched to the background fleet.',
   'chat.runInBackground': 'Run in background (isolated worktree)',
   'chat.queuedCount': '{count} queued for the running agent',

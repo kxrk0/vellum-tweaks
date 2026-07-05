@@ -60,6 +60,7 @@ export const pt: Record<TranslationKey, string> = {
   'chat.placeholderSpectating': 'Tarefa em execução — assista ao vivo; direcione pela linha da tarefa ou aguarde terminar',
   'chat.sentToBackground': 'Tarefa enviada para a frota em segundo plano.',
   'chat.transcriptNote': 'Transcrição de tarefa em segundo plano — mensagens aqui rodam no workspace PRINCIPAL, não no worktree',
+  'chat.transcriptRunningNote': 'Transcrição de tarefa ao vivo — espectando; o compositor desbloqueia ao terminar',
   'chat.sentToBackgroundMany': '{count} tarefas enviadas para a frota em segundo plano.',
   'chat.runInBackground': 'Executar em segundo plano (worktree isolada)',
   'chat.queuedCount': '{count} na fila para o agente em execução',

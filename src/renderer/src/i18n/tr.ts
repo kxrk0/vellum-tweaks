@@ -60,6 +60,7 @@ export const tr: Record<TranslationKey, string> = {
   'chat.placeholderSpectating': 'Task koşuyor — canlı izle; yönlendirme task satırından, ya da bitmesini bekle',
   'chat.sentToBackground': 'Görev arka plan filosuna gönderildi.',
   'chat.transcriptNote': 'Arka plan task kaydı — buraya yazılan mesajlar task worktree değil ANA çalışma alanında koşar',
+  'chat.transcriptRunningNote': 'Canlı task kaydı — izleme modundasın; task bitince composer açılır',
   'chat.sentToBackgroundMany': '{count} görev arka plan filosuna gönderildi.',
   'chat.runInBackground': 'Arka planda çalıştır (izole worktree)',
   'chat.queuedCount': '{count} mesaj çalışan ajan için sırada',
