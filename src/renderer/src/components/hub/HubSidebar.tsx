@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useCallback, useMemo, useState } from 'react';
-import { SquarePen, Search, Settings as SettingsIcon, ChevronDown } from 'lucide-react';
+import { SquarePen, Search, Settings as SettingsIcon, ChevronDown, Workflow, SlidersHorizontal } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
@@ -199,6 +199,18 @@ export function HubSidebar() {
           <button type="button" className="vlm-hub-side-action" onClick={openConversationSearch}>
             <Search className="h-[15px] w-[15px] shrink-0" strokeWidth={1.75} />
             <span className="vlm-hub-side-action-label">{tt('hub.search')}</span>
+          </button>
+          <button
+            type="button"
+            className="vlm-hub-side-action"
+            onClick={() => window.dispatchEvent(new CustomEvent('vellum:open-automations'))}
+          >
+            <Workflow className="h-[15px] w-[15px] shrink-0" strokeWidth={1.75} />
+            <span className="vlm-hub-side-action-label">{tt('hub.automations')}</span>
+          </button>
+          <button type="button" className="vlm-hub-side-action" onClick={openSettings}>
+            <SlidersHorizontal className="h-[15px] w-[15px] shrink-0" strokeWidth={1.75} />
+            <span className="vlm-hub-side-action-label">{tt('hub.customize')}</span>
           </button>
         </div>
       </div>
