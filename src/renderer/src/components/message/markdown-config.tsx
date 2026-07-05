@@ -1,0 +1,167 @@
+import React from 'react';
+import remarkGfm from 'remark-gfm';
+import type { PluggableList } from 'unified';
+import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
+import { host } from '@/lib/host';
+
+/**
+ * Shared ReactMarkdown configuration for chat surfaces. Split out of
+ * MessageBubble so the assistant body (AssistantText) and thinking blocks
+ * import the same module-scope objects without dragging the whole bubble in.
+ *
+ * Everything here is hoisted to module scope on purpose: an inline
+ * `[remarkGfm]` or `components={{...}}` literal re-allocates per render and
+ * breaks ReactMarkdown's memoization — the entire markdown tree re-parsed on
+ * every parent tick during streaming, which was measurable.
+ */
+export const REMARK_PLUGINS: PluggableList = [remarkGfm];
+
+/**
+ * ANSWER_MARKDOWN — primary assistant text; tighter typography, Shiki code
+ * blocks, external links routed through main's shell.
+ */
+export const ANSWER_MARKDOWN = {
+  code({ children, className: cls }: { children?: React.ReactNode; className?: string }) {
+    const isInline = !cls;
+    if (isInline) {
+      return <code className="vlm-md-inline-code">{children}</code>;
+    }
+    // react-markdown nests a string inside <code> for fenced blocks.
+    // `cls` is `language-<lang>`; pull it out for Shiki. children may be
+    // an array — concatenate text nodes defensively.
+    const lang = cls?.replace(/^language-/, '');
+    const codeText = Array.isArray(children)
+      ? children.map((c) => (typeof c === 'string' ? c : '')).join('')
+      : typeof children === 'string'
+        ? children
+        : '';
+    return <MarkdownCodeBlock code={codeText.replace(/\n$/, '')} lang={lang} />;
+  },
+  a({ children, href }: { children?: React.ReactNode; href?: string }) {
+    return (
+      <a
+        href={href}
+        className="vlm-md-link"
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e: React.MouseEvent) => {
+          // Electron renderer's webPreferences.webSecurity blocks direct
+          // window-opens for cross-origin URLs. Route through main's shell.
+          if (!href) return;
+          // Allow chat:// / vellum:// deep links to use default routing.
+          if (href.startsWith('http://') || href.startsWith('https://')) {
+            e.preventDefault();
+            host.send({ type: 'open-external', url: href });
+          }
+        }}
+      >
+        {children}
+      </a>
+    );
+  },
+  p({ children }: { children?: React.ReactNode }) {
+    return <p className="vlm-md-p">{children}</p>;
+  },
+  ul({ children }: { children?: React.ReactNode }) {
+    return <ul className="vlm-md-ul">{children}</ul>;
+  },
+  ol({ children }: { children?: React.ReactNode }) {
+    return <ol className="vlm-md-ol">{children}</ol>;
+  },
+  li({ children }: { children?: React.ReactNode }) {
+    return <li className="vlm-md-li">{children}</li>;
+  },
+  h1({ children }: { children?: React.ReactNode }) {
+    return <h1 className="vlm-md-h vlm-md-h1">{children}</h1>;
+  },
+  h2({ children }: { children?: React.ReactNode }) {
+    return <h2 className="vlm-md-h vlm-md-h2">{children}</h2>;
+  },
+  h3({ children }: { children?: React.ReactNode }) {
+    return <h3 className="vlm-md-h vlm-md-h3">{children}</h3>;
+  },
+  h4({ children }: { children?: React.ReactNode }) {
+    return <h4 className="vlm-md-h vlm-md-h4">{children}</h4>;
+  },
+  blockquote({ children }: { children?: React.ReactNode }) {
+    return <blockquote className="vlm-md-blockquote">{children}</blockquote>;
+  },
+  hr() {
+    return <hr className="vlm-md-hr" />;
+  },
+  strong({ children }: { children?: React.ReactNode }) {
+    return <strong className="vlm-md-strong">{children}</strong>;
+  },
+  table({ children }: { children?: React.ReactNode }) {
+    return (
+      <div className="vlm-md-table-wrap">
+        <table className="vlm-md-table">{children}</table>
+      </div>
+    );
+  },
+  th({ children, style }: { children?: React.ReactNode; style?: React.CSSProperties }) {
+    return <th className="vlm-md-th" style={style}>{children}</th>;
+  },
+  td({ children, style }: { children?: React.ReactNode; style?: React.CSSProperties }) {
+    return <td className="vlm-md-td" style={style}>{children}</td>;
+  },
+} as const;
+
+/** THINKING_MARKDOWN — collapsible "thought" block; uses cot-* classes. */
+export const THINKING_MARKDOWN = {
+  code({ children, className: cls }: { children?: React.ReactNode; className?: string }) {
+    const isInline = !cls;
+    if (isInline) {
+      return (
+        <code
+          className="rounded bg-bg-elevated px-1 py-0.5 font-mono text-[11.5px] text-text-primary whitespace-nowrap"
+          style={{ fontFamily: "'Geist Mono Variable', ui-monospace, monospace" }}
+        >
+          {children}
+        </code>
+      );
+    }
+    return (
+      <div className="vlm-code-block my-2">
+        <pre>
+          <code className={cls}>{children}</code>
+        </pre>
+      </div>
+    );
+  },
+  a({ children, href }: { children?: React.ReactNode; href?: string }) {
+    return (
+      <a
+        href={href}
+        className="text-text-secondary underline decoration-text-muted underline-offset-2 hover:decoration-text-secondary"
+        onClick={(e: React.MouseEvent) => {
+          e.preventDefault();
+          if (!href) return;
+          // Same routing as ANSWER_MARKDOWN — main's shell.openExternal
+          // is the only path that actually launches the user's default
+          // browser from inside Electron's renderer process.
+          if (href.startsWith('http://') || href.startsWith('https://')) {
+            host.send({ type: 'open-external', url: href });
+          }
+        }}
+      >
+        {children}
+      </a>
+    );
+  },
+  h1({ children }: { children?: React.ReactNode }) { return <h1 className="cot-heading">{children}</h1>; },
+  h2({ children }: { children?: React.ReactNode }) { return <h2 className="cot-heading">{children}</h2>; },
+  h3({ children }: { children?: React.ReactNode }) { return <h3 className="cot-heading cot-heading-sm">{children}</h3>; },
+  h4({ children }: { children?: React.ReactNode }) { return <h4 className="cot-heading cot-heading-sm">{children}</h4>; },
+  p({ children }: { children?: React.ReactNode }) { return <p className="cot-p">{children}</p>; },
+  ul({ children }: { children?: React.ReactNode }) { return <ul className="cot-list cot-ul">{children}</ul>; },
+  ol({ children }: { children?: React.ReactNode }) { return <ol className="cot-list cot-ol">{children}</ol>; },
+  li({ children }: { children?: React.ReactNode }) { return <li className="cot-li">{children}</li>; },
+  blockquote({ children }: { children?: React.ReactNode }) {
+    return (
+      <blockquote className="border-l-2 border-border-default pl-3 italic text-text-secondary">
+        {children}
+      </blockquote>
+    );
+  }
+} as const;
