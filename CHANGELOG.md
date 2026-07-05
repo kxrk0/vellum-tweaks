@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.47 — 2026-07-05
+
+### Features
+
+- **hub**: unstage-all on the Staged group + whole-file diff to chat
+- **hub**: hunk-to-chat bridge - one click carries a change into the composer as a diff block
+- **hub**: per-hunk discard - confirmed reverse working-tree apply on unstaged hunks
+
+
 ## v0.1.46 — 2026-07-05
 
 ### Features
