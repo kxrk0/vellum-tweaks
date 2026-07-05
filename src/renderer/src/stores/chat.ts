@@ -403,7 +403,10 @@ export const useChat = create<ChatState>((set) => ({
     set({ turns: [], toolCalls: {} });
   },
 
-  loadTurns: (turns, toolCalls) => set({ turns, toolCalls }),
+  // busy resets on session load: with parallel sessions, switching away from
+  // a running chat must not leave the incoming (idle) chat's composer locked.
+  // Returning to the running chat re-arms busy via its synthetic turn-started.
+  loadTurns: (turns, toolCalls) => set({ turns, toolCalls, busy: false }),
 
   editTurnAt: (turnIndex, text) => {
     const id = `u-${Date.now().toString(36)}`;

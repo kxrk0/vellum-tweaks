@@ -373,6 +373,38 @@ export function registerChatHandlers(
   const wsSettingsLoader = new WorkspaceSettingsLoader();
   let agent: Agent | null = null;
   let compactor: Compactor | null = null;
+
+  // ── Parallel sessions ────────────────────────────────────────────────────
+  // `agent`/`compactor` above remain the ACTIVE session's shortcuts (dozens
+  // of call sites read them), but instances now survive a switch: the
+  // outgoing pair parks here, keyed by chatId, and a running turn keeps
+  // streaming in the background (its events are chatId-stamped, so the
+  // renderer routes them to the sidebar dot instead of the timeline).
+  interface ParkedSession {
+    agent: Agent;
+    compactor: Compactor | null;
+    provider: ProviderId;
+    model: string;
+    mode: ModeId;
+    apiKey: string;
+  }
+  const agentSessions = new Map<string, ParkedSession>();
+  // Chats with a live turn — updated from the stamped event stream. Used to
+  // protect running sessions from LRU eviction (and switch-kills).
+  const runningChats = new Set<string>();
+  const MAX_PARKED = 6;
+
+  /** Evict the oldest idle parked sessions past the cap. Running sessions
+   *  are never evicted — killing a background turn defeats the feature. */
+  function pruneParked(): void {
+    if (agentSessions.size <= MAX_PARKED) return;
+    for (const [id, parked] of agentSessions) {
+      if (agentSessions.size <= MAX_PARKED) break;
+      if (runningChats.has(id) || id === currentChatId) continue;
+      parked.agent.reset();
+      agentSessions.delete(id);
+    }
+  }
   // Restore last-active provider+model from AppSettings so the user's choice
   // survives app restarts. Settings is read sync at startup; we just ask it
   // again here. Falls back to anthropic + sonnet when nothing's persisted.
@@ -504,6 +536,17 @@ export function registerChatHandlers(
     // the assistant has only emitted a tool_use and no prose, so the title would
     // be drawn from the user prompt alone.
     const eventChatId = chatId ?? currentChatId;
+    // Live-turn tracking for parallel sessions (LRU protection + status).
+    if (eventChatId) {
+      if (event.type === 'turn-started') runningChats.add(eventChatId);
+      else if (
+        (event.type === 'turn-end' && event.final !== false) ||
+        event.type === 'error' ||
+        event.type === 'aborted'
+      ) {
+        runningChats.delete(eventChatId);
+      }
+    }
     if (event.type === 'turn-end' && event.final !== false && eventChatId && chatPersistence) {
       if (!autoTitledSessions.has(eventChatId)) {
         autoTitledSessions.add(eventChatId);
@@ -791,7 +834,21 @@ export function registerChatHandlers(
     // SessionStart — fired once when a new agent session is created.
     void hooks.fire('SessionStart', {});
 
-    agent.on(broadcast);
+    // Bind the chatId at creation time: this agent's events stay stamped
+    // with ITS chat even after the user switches away mid-turn.
+    const boundChatId = currentChatId;
+    agent.on((e) => broadcast(e, boundChatId));
+    if (boundChatId) {
+      agentSessions.set(boundChatId, {
+        agent,
+        compactor,
+        provider: currentProvider,
+        model: currentModel,
+        mode: currentMode,
+        apiKey: currentApiKey,
+      });
+      pruneParked();
+    }
     return agent;
   }
 
@@ -824,6 +881,7 @@ export function registerChatHandlers(
   async function invalidateStaleAgent(): Promise<void> {
     const freshKey = await store.getApiKey(currentProvider, workspace.getRoot() ?? undefined);
     if (agent && freshKey !== currentApiKey) {
+      if (currentChatId) agentSessions.delete(currentChatId);
       agent = null;
       compactor = null;
     }
@@ -1018,6 +1076,7 @@ export function registerChatHandlers(
       void hooks.fire('SessionEnd', {});
     }
     agent?.reset();
+    if (currentChatId) agentSessions.delete(currentChatId);
     agent = null;
     compactor = null;
     // Clear currentChatId so the next SendMessage triggers a fresh session.
@@ -1046,6 +1105,7 @@ export function registerChatHandlers(
     // Manual override — disable workspace override.
     wsOverrideActive = false;
     // Force agent + compactor rebuild on next send so the new key/model takes effect.
+    if (currentChatId) agentSessions.delete(currentChatId);
     agent = null;
     compactor = null;
     // Persist so the choice survives an app restart. Best-effort — failures
@@ -1217,13 +1277,21 @@ export function registerChatHandlers(
     IPC.ChatSessions.Create,
     async (): Promise<ChatSession | null> => {
       if (!chatPersistence) return null;
-      // End the old session.
-      if (agent) {
-        void hooks.fire('SessionEnd', {});
-        agent.reset();
-        agent = null;
-        compactor = null;
+      // Park the old session (a running turn keeps going in the background)
+      // instead of ending it — creating a new chat no longer kills work.
+      if (agent && currentChatId) {
+        agentSessions.set(currentChatId, {
+          agent,
+          compactor,
+          provider: currentProvider,
+          model: currentModel,
+          mode: currentMode,
+          apiKey: currentApiKey,
+        });
+        pruneParked();
       }
+      agent = null;
+      compactor = null;
       // Derive the workspace id from the bound root — the single source of
       // truth, identical to ensureChatSession. Earlier callers passed the
       // workspace PATH here, which got stored verbatim as workspace_id: it
@@ -1243,27 +1311,60 @@ export function registerChatHandlers(
     const session = chatPersistence.getChat(chatId);
     if (!session) return;
 
-    if (agent) {
-      void hooks.fire('SessionEnd', {});
-      agent.reset();
-      agent = null;
-      compactor = null;
+    // Park the outgoing pair instead of killing it — a running turn keeps
+    // streaming in the background; its chatId-stamped events feed the
+    // sidebar dot. No SessionEnd hook: the session didn't end.
+    if (agent && currentChatId) {
+      agentSessions.set(currentChatId, {
+        agent,
+        compactor,
+        provider: currentProvider,
+        model: currentModel,
+        mode: currentMode,
+        apiKey: currentApiKey,
+      });
     }
+    agent = null;
+    compactor = null;
 
     currentChatId = chatId;
     saveAppSettings({ lastActiveChatId: chatId });
 
-    // Restore provider/model/mode from session if saved.
+    const parked = agentSessions.get(chatId);
+    if (parked) {
+      // Re-adopt the live instance — its in-memory history IS the truth
+      // (mid-turn state included), so no replay. Its own settings win over
+      // whatever the session row recorded.
+      agent = parked.agent;
+      compactor = parked.compactor;
+      currentProvider = parked.provider;
+      currentModel = parked.model;
+      currentMode = parked.mode;
+      currentApiKey = parked.apiKey;
+      fireSessionChanged();
+      // Mid-turn return: open a fresh assistant turn in the renderer so the
+      // resuming stream lands there instead of gluing onto the last
+      // persisted turn. The turn's opening tokens were streamed while away —
+      // the full text lands in the transcript when the turn persists.
+      if (runningChats.has(chatId)) {
+        broadcast({ type: 'turn-started' }, chatId);
+      }
+      pruneParked();
+      return;
+    }
+
+    // Cold switch — restore provider/model/mode from the session row, then
+    // rebuild the agent and replay persisted history.
     if (session.provider) currentProvider = session.provider as ProviderId;
     if (session.model) currentModel = session.model;
     if (session.mode) currentMode = session.mode as ModeId;
 
-    // Rebuild agent and replay history.
     const a = await ensureAgent();
     if (a) {
       const history = chatPersistence.loadHistory(chatId);
       a.replaceHistory(history);
     }
+    pruneParked();
   });
 
   ipcMain.handle(IPC.ChatSessions.Delete, (_e, chatId: string): void => {
@@ -1272,6 +1373,14 @@ export function registerChatHandlers(
     // the rows — the cascade frees rows, not the content-addressed blobs on disk.
     snapshotStore?.purgeChat(chatId);
     chatPersistence.deleteChat(chatId);
+    // Kill any live/parked instance for the deleted chat (background too).
+    const parked = agentSessions.get(chatId);
+    if (parked) {
+      parked.agent.abort();
+      parked.agent.reset();
+      agentSessions.delete(chatId);
+    }
+    runningChats.delete(chatId);
     if (currentChatId === chatId) {
       agent?.reset();
       agent = null;
@@ -1641,6 +1750,7 @@ export function registerChatHandlers(
           currentModel = persisted.lastModel ?? 'claude-sonnet-4-6';
           currentMode = 'agent';
           wsOverrideActive = false;
+          if (currentChatId) agentSessions.delete(currentChatId);
           agent = null;
           compactor = null;
           fireSessionChanged();
@@ -1654,6 +1764,7 @@ export function registerChatHandlers(
         if (wsSettings.defaultMode) currentMode = wsSettings.defaultMode;
         wsOverrideActive = true;
         // Rebuild agent so the new provider/model takes effect immediately.
+        if (currentChatId) agentSessions.delete(currentChatId);
         agent = null;
         compactor = null;
         wsSettingsLoader.invalidate(workspaceRoot);
