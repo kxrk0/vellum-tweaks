@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     environment: 'node', // override per-suite via comment marker if needed
     globals: false,
+    setupFiles: ['./vitest.setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     // Renderer tests need jsdom (localStorage, DOM, window). They run under
     // `npm run test:web` via vitest.web.config.ts. Exclude here so plain
