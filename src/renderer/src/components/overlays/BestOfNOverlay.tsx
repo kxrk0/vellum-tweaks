@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { X, GitMerge, Trophy } from 'lucide-react';
+import { X, GitMerge, Trophy, FileDiff } from 'lucide-react';
 import type { BestOfNResult, BestOfNAttempt } from '@shared/types';
+import { TaskDiffOverlay, type TaskDiffData } from '@/components/hub/TaskDiffOverlay';
 import { toast } from '@/lib/toast';
 
 /**
@@ -14,6 +15,7 @@ import { toast } from '@/lib/toast';
 export function BestOfNOverlay() {
   const [result, setResult] = useState<BestOfNResult | null>(null);
   const [merging, setMerging] = useState<string | null>(null);
+  const [diffView, setDiffView] = useState<TaskDiffData | null>(null);
 
   useEffect(() => {
     const onResult = (e: Event): void => {
@@ -28,12 +30,33 @@ export function BestOfNOverlay() {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        setResult(null);
+        // Peel one layer at a time: full-diff view first, then the cards.
+        setDiffView((d) => {
+          if (d) return null;
+          setResult(null);
+          return null;
+        });
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [result]);
+
+  const openDiff = useCallback(async (a: BestOfNAttempt, prompt: string) => {
+    try {
+      const d = await window.api.background.diff(a.taskId);
+      setDiffView({
+        taskId: a.taskId,
+        prompt,
+        branch: d.branch,
+        shortstat: d.shortstat,
+        diff: d.diff,
+        mergeable: a.status === 'completed' && a.filesChanged > 0,
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
 
   const merge = useCallback(async (attempt: BestOfNAttempt) => {
     setMerging(attempt.taskId);
@@ -96,6 +119,17 @@ export function BestOfNOverlay() {
                 {a.status !== 'completed' && (
                   <span className="font-mono text-[10.5px] uppercase text-[var(--danger)]">{a.status}</span>
                 )}
+                {a.branch && (
+                  <button
+                    type="button"
+                    onClick={() => void openDiff(a, result.prompt)}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--vlm-soft-border)] px-3 text-[11.5px] text-text-secondary hover:bg-[var(--vlm-soft-bg-hover)]"
+                    title="Review the full diff"
+                  >
+                    <FileDiff size={12} aria-hidden />
+                    Diff
+                  </button>
+                )}
                 {a.status === 'completed' && a.filesChanged > 0 && (
                   <button
                     type="button"
@@ -129,6 +163,16 @@ export function BestOfNOverlay() {
           ))}
         </div>
       </div>
+      {diffView && (
+        <TaskDiffOverlay
+          data={diffView}
+          onClose={() => setDiffView(null)}
+          onMerged={() => {
+            setDiffView(null);
+            setResult(null);
+          }}
+        />
+      )}
     </div>
   );
 }
