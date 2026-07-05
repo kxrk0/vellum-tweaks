@@ -8115,7 +8115,9 @@ select.vlm-settings-input {
 .vlm-md-code {
   position: relative;
   margin: 10px 0;
-  background: #0f1216;
+  /* Theme-following surface — was hardcoded #0f1216, which ignored the
+     light and high-contrast themes entirely. */
+  background: var(--bg-elevated);
   border: 1px solid var(--vlm-soft-border);
   border-radius: 14px;
   overflow: hidden;
@@ -8170,6 +8172,20 @@ select.vlm-settings-input {
   font-size: 12px;
   line-height: 1.55;
   color: var(--text-primary);
+}
+
+/* Shiki dual-theme selection — the highlighter emits every token with
+   --shiki-dark/--shiki-light custom props (defaultColor: false); these
+   rules decide which set paints. Dark is the default; light theme flips;
+   high-contrast rides the dark set (its ink tokens already carry it). */
+.vlm-md-code-body .shiki,
+.vlm-md-code-body .shiki span {
+  color: var(--shiki-dark);
+  background-color: transparent !important;
+}
+:root[data-theme='light'] .vlm-md-code-body .shiki,
+:root[data-theme='light'] .vlm-md-code-body .shiki span {
+  color: var(--shiki-light);
 }
 
 /* Shiki injects its own inline-styled <pre><code>. Override its bg/font

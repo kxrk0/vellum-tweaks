@@ -10,8 +10,10 @@
  * a handful of config/data formats. Anything outside the set falls back
  * to plain rendering (no highlight, just mono text) which is harmless.
  *
- * Theme: `github-dark-default`. Matches Vellum's charcoal monokrom
- * surface without introducing brand-new accent colours.
+ * Themes: `github-dark-default` + `github-light-default`, emitted as a
+ * dual-theme CSS-variable output — `[data-theme]` on the root decides
+ * which set paints, so fenced blocks follow the app theme without a
+ * re-highlight.
  */
 
 import type { Highlighter } from 'shiki';
@@ -84,7 +86,7 @@ export function getHighlighter(): Promise<Highlighter> {
   if (!highlighterPromise) {
     highlighterPromise = import('shiki').then(({ createHighlighter }) =>
       createHighlighter({
-        themes: ['github-dark-default'],
+        themes: ['github-dark-default', 'github-light-default'],
         langs: [
           'typescript',
           'tsx',

@@ -45,9 +45,12 @@ export function MarkdownCodeBlock({ code, lang }: Props) {
       void getHighlighter().then((h) => {
         if (cancelled) return;
         try {
+          // Dual-theme output: every token carries --shiki-dark/--shiki-light
+          // custom props; globals.css flips which one paints per [data-theme].
           const out = h.codeToHtml(code, {
             lang: resolved,
-            theme: 'github-dark-default',
+            themes: { dark: 'github-dark-default', light: 'github-light-default' },
+            defaultColor: false,
           });
           setHtml(out);
         } catch {
