@@ -1423,6 +1423,11 @@ export function registerChatHandlers(
             if (blk.type === 'text' && blk.text) tail = blk.text + (tail ? `\n${tail}` : '');
           }
         }
+        // The in-flight iteration's streamed-but-uncommitted text — without
+        // it the catch-up stops at the last iteration boundary and the user
+        // returns to a mid-sentence gap.
+        const partial = agent.getPartialText();
+        if (partial) tail = tail ? `${tail}\n${partial}` : partial;
         if (tail) broadcast({ type: 'text-delta', text: tail }, chatId);
       }
       pruneParked();

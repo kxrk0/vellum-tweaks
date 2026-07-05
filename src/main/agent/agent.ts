@@ -355,6 +355,16 @@ export class Agent {
     return this.history;
   }
 
+  /** Text streamed by the CURRENT iteration, not yet committed to history.
+   *  Shares the streaming buffer by reference; null between iterations
+   *  (cleared the moment the iteration's blocks are assembled). Used by
+   *  session-switch catch-up so a mid-sentence return shows the sentence,
+   *  not a gap until the iteration commits. */
+  getPartialText(): string {
+    return this.liveTextParts?.join('') ?? '';
+  }
+  private liveTextParts: string[] | null = null;
+
   /** Reset the conversation. Used when the user starts a new chat. */
   reset(): void {
     this.history = [];
@@ -825,7 +835,10 @@ export class Agent {
 
     // Buffers we accumulate during streaming. The assistant message is
     // assembled from these and pushed to history once the turn completes.
+    // `liveTextParts` shares the array reference so getPartialText() can
+    // read the in-flight iteration (session-switch catch-up).
     const textParts: string[] = [];
+    this.liveTextParts = textParts;
     const thinkingParts: string[] = [];
     const thinkingSignature = { value: '' };
     const toolUses: { id: string; name: string; input: Record<string, unknown> }[] = [];
@@ -1005,6 +1018,8 @@ export class Agent {
       if (textParts.length > 0) {
         assistantBlocks.push({ type: 'text', text: textParts.join('') });
       }
+      // Committed (or about to be) — stop exposing it as in-flight partial.
+      this.liveTextParts = null;
       for (const tu of toolUses) {
         assistantBlocks.push({
           type: 'tool_use',
