@@ -504,7 +504,18 @@ export const api = {
     },
     /** Respond to a diagnostics request with the collected markers. */
     respond: (payload: DiagnosticsResponsePayload): Promise<void> =>
-      ipcRenderer.invoke(IPC.Diagnostics.Response, payload)
+      ipcRenderer.invoke(IPC.Diagnostics.Response, payload),
+    /** Subscribe to LSP pre-flight findings (new errors an edit introduced). */
+    onPreflight: (
+      cb: (finding: { path: string; count: number; preview: string[] }) => void
+    ): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        finding: { path: string; count: number; preview: string[] }
+      ): void => cb(finding);
+      ipcRenderer.on(IPC.Diagnostics.Preflight, handler);
+      return () => ipcRenderer.off(IPC.Diagnostics.Preflight, handler);
+    }
   },
 
   /** CLAUDE.md cascade — Inspector debug surface. */

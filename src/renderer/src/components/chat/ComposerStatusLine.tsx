@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitPullRequest, Workflow, Layers } from 'lucide-react';
+import { GitPullRequest, Workflow, Layers, TriangleAlert } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useSpend } from '@/stores/spend';
 import { useDiff } from '@/stores/diff';
@@ -43,6 +43,64 @@ function ContextPill() {
       style={danger ? { color: 'var(--warning)' } : undefined}
     >
       {t('status.compact', { pct })}
+    </button>
+  );
+}
+
+/**
+ * DiagChip — new TypeScript errors the agent's edits introduced, fed by the
+ * LSP pre-flight broadcast (Cursor's lint-loop register). Accumulates per
+ * file across a turn, resets when the next user turn starts, and clicking
+ * it drops a "fix these" prompt straight into the composer.
+ */
+function DiagChip() {
+  const busy = useChat((s) => s.busy);
+  const [byFile, setByFile] = useState<Record<string, { count: number; preview: string[] }>>({});
+  const prevBusyRef = useRef(busy);
+
+  useEffect(() => {
+    const unsub = window.api?.diagnostics?.onPreflight?.((f) => {
+      setByFile((prev) => ({ ...prev, [f.path]: { count: f.count, preview: f.preview } }));
+    });
+    return () => { unsub?.(); };
+  }, []);
+
+  // New user turn (idle → busy) starts a fresh slate.
+  useEffect(() => {
+    if (!prevBusyRef.current && busy) setByFile({});
+    prevBusyRef.current = busy;
+  }, [busy]);
+
+  const files = Object.entries(byFile);
+  const total = files.reduce((sum, [, v]) => sum + v.count, 0);
+  if (total === 0) return null;
+
+  const title = files
+    .map(([p, v]) => `${p}\n${v.preview.map((l) => `  ${l}`).join('\n')}`)
+    .join('\n');
+
+  const fixAll = (): void => {
+    const detail = files
+      .map(([p, v]) => `${p}:\n${v.preview.map((l) => `- ${l}`).join('\n')}`)
+      .join('\n');
+    window.dispatchEvent(
+      new CustomEvent('vlm:fill-chat-input', {
+        detail: { text: `Fix the ${total} TypeScript error(s) your last edits introduced:\n${detail}` },
+      }),
+    );
+    setByFile({});
+  };
+
+  return (
+    <button
+      type="button"
+      className="vlm-csl-item vlm-csl-btn"
+      style={{ color: 'var(--warning)' }}
+      title={title}
+      onClick={fixAll}
+    >
+      <TriangleAlert size={11} aria-hidden />
+      {total} ts
     </button>
   );
 }
@@ -220,6 +278,7 @@ export function ComposerStatusLine() {
   return (
     <div className="vlm-composer-status-line" aria-hidden={false}>
       <ContextPill />
+      <DiagChip />
       <DiffBadge />
       <TasksBadge />
       <SubagentBadge />

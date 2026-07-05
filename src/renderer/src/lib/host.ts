@@ -268,6 +268,7 @@ export interface VellumCodeApi {
   diagnostics: {
     onRequest(cb: (req: DiagnosticsRequestPayload) => void): () => void;
     respond(payload: DiagnosticsResponsePayload): Promise<void>;
+    onPreflight(cb: (finding: { path: string; count: number; preview: string[] }) => void): () => void;
   };
   plan: {
     onUpdate(cb: (plan: AgentPlan) => void): () => void;

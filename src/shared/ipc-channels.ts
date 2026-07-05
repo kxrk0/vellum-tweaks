@@ -219,7 +219,11 @@ export const IPC = {
     /** Main → renderer broadcast: { id, pathFilter? } — collect markers. */
     Request: 'diagnostics:request',
     /** invoke from renderer: { id, markers[] } resolves pending tool promise. */
-    Response: 'diagnostics:response'
+    Response: 'diagnostics:response',
+    /** Main → renderer broadcast — the LSP pre-flight found NEW TypeScript
+     *  errors an agent edit introduced: { path, count, preview[] }. Drives
+     *  the composer status-line diagnostics chip. */
+    Preflight: 'diagnostics:preflight'
   },
   /**
    * UI-driven filesystem operations — invoked by tree context menu / drag-drop.

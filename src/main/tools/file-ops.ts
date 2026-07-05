@@ -205,6 +205,18 @@ async function lspPreflight(
     const shown = fresh.slice(0, 5);
     const lines = shown.map((d) => `  - L${d.line}: ${d.text}`);
     const more = fresh.length > shown.length ? `\n  (+${fresh.length - shown.length} more)` : '';
+
+    // Surface the same finding to the renderer's status-line chip — the
+    // model sees it in the tool result; the user sees it under the composer.
+    try {
+      const { IPC } = await import('@shared/ipc-channels');
+      ctx.mainWindow?.webContents.send(IPC.Diagnostics.Preflight, {
+        path: relPath,
+        count: fresh.length,
+        preview: shown.map((d) => `L${d.line}: ${d.text}`),
+      });
+    } catch { /* renderer gone — chip is best-effort */ }
+
     return (
       `\n\nLSP pre-flight: this edit introduces ${fresh.length} new TypeScript error(s):\n` +
       `${lines.join('\n')}${more}\n` +
