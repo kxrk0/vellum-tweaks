@@ -582,6 +582,9 @@ export const api = {
     /** Check out an existing branch in the current workspace. */
     checkout: (name: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Git.Checkout, name),
+    /** Local branches + the current one. */
+    branches: (): Promise<{ current: string; branches: string[] }> =>
+      ipcRenderer.invoke(IPC.Git.Branches),
     /** Return the full `git diff HEAD` for the current workspace.
      *  Resolves with an empty string when the tree is clean. */
     getDiff: (): Promise<string> =>

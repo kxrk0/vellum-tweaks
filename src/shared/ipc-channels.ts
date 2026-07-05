@@ -258,6 +258,8 @@ export const IPC = {
     CreateBranch: 'git:create-branch',
     /** invoke(name): void — check out an existing branch. */
     Checkout: 'git:checkout',
+    /** invoke(): { current: string; branches: string[] } — local branches. */
+    Branches: 'git:branches',
     /** invoke(): string — returns the full `git diff` of the workspace (unstaged + staged).
      *  Returns an empty string when the tree is clean. Throws if no workspace is open. */
     GetDiff: 'git:get-diff',

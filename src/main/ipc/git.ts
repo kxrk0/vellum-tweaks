@@ -80,8 +80,25 @@ export function registerGitHandlers(
     if (!root) throw new Error('No workspace open.');
     if (!name?.trim()) throw new Error('Branch name is required.');
     const git = gitService.for(root);
+    // Dirty-tree guard — a checkout that would clobber local edits should
+    // fail with a readable message, not a raw git error dump.
+    const status = await git.status();
+    if (status.files.length > 0) {
+      throw new Error('Working tree has uncommitted changes — commit or stash before switching branches.');
+    }
     await git.checkout([name.trim()]);
   });
+
+  ipcMain.handle(
+    IPC.Git.Branches,
+    async (): Promise<{ current: string; branches: string[] }> => {
+      const root = workspace.getRoot();
+      if (!root) throw new Error('No workspace open.');
+      const git = gitService.for(root);
+      const summary = await git.branchLocal();
+      return { current: summary.current, branches: summary.all };
+    }
+  );
 
   ipcMain.handle(IPC.Git.GetDiff, async (): Promise<string> => {
     const root = workspace.getRoot();

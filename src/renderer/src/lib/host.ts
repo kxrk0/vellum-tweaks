@@ -286,6 +286,8 @@ export interface VellumCodeApi {
     createBranch(payload: { name: string; checkout?: boolean }): Promise<void>;
     /** Checkout an existing branch. Throws when no workspace is open. */
     checkout(name: string): Promise<void>;
+    /** Local branches + the current one. Throws when no workspace is open. */
+    branches(): Promise<{ current: string; branches: string[] }>;
     /** Full `git diff HEAD` for the current workspace. Empty string = clean tree.
      *  Throws when no workspace is open. */
     getDiff(): Promise<string>;
