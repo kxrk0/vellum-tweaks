@@ -402,6 +402,20 @@ function ToolCallCardInner({ toolId }: Props) {
   );
   const toggleDiff = useCallback(() => setDiffOpen((o) => !o), []);
 
+  // Live-writing view (the Cursor register): while a write-class call is
+  // still streaming its input, pop the diff open so the file visibly grows
+  // line by line — regardless of the auto-expand preference; watching the
+  // agent type is the point. One-shot: the user can collapse it after.
+  const isStreamingWrite =
+    !!tool && DIFF_TOOLS.has(tool.name) && !!tool.partialJson && !tool.finalInput;
+  const streamOpenedRef = useRef(false);
+  useEffect(() => {
+    if (isStreamingWrite && !streamOpenedRef.current) {
+      streamOpenedRef.current = true;
+      setDiffOpen(true);
+    }
+  }, [isStreamingWrite]);
+
   // A file write often streams the whole tool call AND completes the write
   // inside a single React commit, so the "Creating x …" frame would never
   // paint — the card would jump straight to "Created x". Hold the in-progress
@@ -570,13 +584,17 @@ function ToolCallCardInner({ toolId }: Props) {
           usable diff content. Rendered outside the disclosure body so the
           toggle is always visible regardless of whether the user has opened
           the details panel. */}
-      {fileDiff && fileDiff.lines.length > 0 && !live && (
+      {/* Rendered during `live` too — that IS the live-writing view: the
+          streamed partial input parses into growing add-lines, so the user
+          watches the file being written instead of a spinner. */}
+      {fileDiff && fileDiff.lines.length > 0 && (
         <InlineDiffBlock
           toolName={tool.name}
           lines={fileDiff.lines}
           filePath={fileDiff.filePath}
           open={diffOpen}
           onToggle={toggleDiff}
+          streaming={isStreamingWrite}
           previewHtmlContent={
             tool.name === 'write_to_file' &&
             isPreviewablePath(fileDiff.filePath) &&
@@ -622,13 +640,25 @@ interface InlineDiffBlockProps {
   onToggle: () => void;
   /** Full written markup when the file is previewable (.html/.svg). */
   previewHtmlContent?: string;
+  /** True while the tool input is still streaming — follow the tail. */
+  streaming?: boolean;
 }
 
-function InlineDiffBlock({ toolName: _toolName, lines, filePath, open, onToggle, previewHtmlContent }: InlineDiffBlockProps) {
+function InlineDiffBlock({ toolName: _toolName, lines, filePath, open, onToggle, previewHtmlContent, streaming }: InlineDiffBlockProps) {
   const tt = useT();
   const truncated = lines.length > WRITE_LINE_LIMIT;
   const visibleLines = truncated ? lines.slice(0, WRITE_LINE_LIMIT) : lines;
   const hiddenCount = lines.length - visibleLines.length;
+
+  // While streaming, keep the newest written lines in view — the block is
+  // height-capped with overflow, so without this the live tail scrolls out
+  // of sight immediately.
+  const blockRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!streaming || !open) return;
+    const el = blockRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines.length, streaming, open]);
 
   return (
     <div className="vlm-tool-diff-wrapper">
@@ -653,7 +683,7 @@ function InlineDiffBlock({ toolName: _toolName, lines, filePath, open, onToggle,
         )}
       </div>
       {open && (
-        <div className="vlm-tool-diff-block" aria-label={tt('card.fileDiffAria')}>
+        <div ref={blockRef} className="vlm-tool-diff-block" aria-label={tt('card.fileDiffAria')}>
           <pre>
             {visibleLines.map((line, idx) => {
               if (line.kind === 'sep') {
