@@ -1324,6 +1324,8 @@ export const de: Record<TranslationKey, string> = {
   'settings.autoUpdateDesc':
     'Updates im Hintergrund laden und beim nächsten Beenden installieren. Wenn aus, prüfst und lädst du unten manuell.',
   'settings.autoContextDesc': 'Hängt den relevantesten indizierten Code still an jede Nachricht an (ein Embedding-Aufruf pro Senden)',
+  'settings.osNotificationsDesc': 'Benachrichtigen, wenn eine Aufgabe endet oder der Agent auf Freigabe wartet, während das Fenster unfokussiert ist',
+  'settings.osNotifications': 'Systembenachrichtigungen',
   'settings.autoContext': 'Auto-Kontext',
   'settings.hwAccel': 'Hardwarebeschleunigung',
   'settings.hwAccelDesc':

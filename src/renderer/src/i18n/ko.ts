@@ -1320,6 +1320,8 @@ export const ko: Record<TranslationKey, string> = {
   'settings.autoUpdateDesc':
     '업데이트를 백그라운드에서 자동 다운로드하고 다음 종료 시 설치합니다. 끄면 아래에서 수동으로 확인·다운로드합니다.',
   'settings.autoContextDesc': '가장 관련성 높은 인덱싱된 코드를 각 메시지에 자동 첨부(전송당 임베딩 호출 1회)',
+  'settings.osNotificationsDesc': '창이 비활성일 때 작업 완료나 승인 대기를 알림',
+  'settings.osNotifications': '시스템 알림',
   'settings.autoContext': '자동 컨텍스트',
   'settings.hwAccel': '하드웨어 가속',
   'settings.hwAccelDesc':

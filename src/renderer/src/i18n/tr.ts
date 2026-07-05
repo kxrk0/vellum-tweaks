@@ -1324,6 +1324,8 @@ export const tr: Record<TranslationKey, string> = {
   'settings.autoUpdateDesc':
     'Güncellemeleri arka planda indirip bir sonraki kapanışta kurar. Kapalıyken aşağıdan elle kontrol edip indirirsin.',
   'settings.autoContextDesc': 'En alakalı indeksli kodu her mesaja sessizce ekler (gönderim başına bir embedding çağrısı)',
+  'settings.osNotificationsDesc': 'Pencere odakta değilken görev bitince ya da ajan onay beklerken bildir',
+  'settings.osNotifications': 'Sistem bildirimleri',
   'settings.autoContext': 'Otomatik bağlam',
   'settings.hwAccel': 'Donanım Hızlandırma',
   'settings.hwAccelDesc':

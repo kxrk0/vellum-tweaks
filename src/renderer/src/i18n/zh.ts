@@ -1315,6 +1315,8 @@ export const zh: Record<TranslationKey, string> = {
   'settings.autoUpdateDesc':
     '在后台自动下载更新并在下次退出时安装。关闭后，可在下方手动检查并下载。',
   'settings.autoContextDesc': '静默将最相关的已索引代码附加到每条消息（每次发送一次嵌入调用）',
+  'settings.osNotificationsDesc': '窗口未聚焦时，任务完成或代理等待批准时发送通知',
+  'settings.osNotifications': '系统通知',
   'settings.autoContext': '自动上下文',
   'settings.hwAccel': '硬件加速',
   'settings.hwAccelDesc':

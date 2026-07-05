@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { IPC } from '@shared/ipc-channels';
 import type { DiffRequestPayload, DiffResponsePayload } from '@shared/types';
 import type { PermissionEngine } from '../permissions/permission-engine';
+import { notifyUser } from '../core/notify';
 
 /**
  * DiffApprovalQueue — serialises agent write-tool calls through a renderer
@@ -110,6 +111,9 @@ export class DiffApprovalQueue {
 
       if (!this.mainWindow.isDestroyed()) {
         this.mainWindow.webContents.send(IPC.Diff.Request, full);
+        // The agent is now blocked on a human decision — worth a ping when
+        // the user is off in another window.
+        notifyUser(this.mainWindow, 'Vellum is waiting for approval', payload.path);
       } else {
         // Window already gone — resolve immediately with rejection.
         this.pending.delete(id);

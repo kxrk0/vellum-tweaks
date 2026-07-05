@@ -1324,6 +1324,8 @@ export const ru: Record<TranslationKey, string> = {
   'settings.autoUpdateDesc':
     'Загружать обновления в фоне и устанавливать при следующем выходе. Если выключено — проверяйте и загружайте вручную ниже.',
   'settings.autoContextDesc': 'Тихо прикрепляет самый релевантный индексированный код к каждому сообщению (один вызов эмбеддинга на отправку)',
+  'settings.osNotificationsDesc': 'Уведомлять о завершении задачи или ожидании подтверждения, когда окно не в фокусе',
+  'settings.osNotifications': 'Системные уведомления',
   'settings.autoContext': 'Автоконтекст',
   'settings.hwAccel': 'Аппаратное ускорение',
   'settings.hwAccelDesc':

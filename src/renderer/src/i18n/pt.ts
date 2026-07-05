@@ -1324,6 +1324,8 @@ export const pt: Record<TranslationKey, string> = {
   'settings.autoUpdateDesc':
     'Baixa atualizações em segundo plano e instala no próximo encerramento. Desligado, você verifica e baixa manualmente abaixo.',
   'settings.autoContextDesc': 'Anexa silenciosamente o código indexado mais relevante a cada mensagem (uma chamada de embedding por envio)',
+  'settings.osNotificationsDesc': 'Notificar quando uma tarefa termina ou o agente aguarda aprovação com a janela sem foco',
+  'settings.osNotifications': 'Notificações do sistema',
   'settings.autoContext': 'Contexto automático',
   'settings.hwAccel': 'Aceleração de hardware',
   'settings.hwAccelDesc':

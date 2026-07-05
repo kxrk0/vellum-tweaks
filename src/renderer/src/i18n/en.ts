@@ -1331,6 +1331,8 @@ export const en = {
   'settings.autoUpdateDesc':
     'Automatically download updates in the background and install them on the next quit. When off, you check and download manually below.',
   'settings.autoContextDesc': 'Silently attach the most relevant indexed code to every message (costs one embedding call per send)',
+  'settings.osNotificationsDesc': 'Notify when a task finishes or the agent waits for approval while the window is unfocused',
+  'settings.osNotifications': 'System notifications',
   'settings.autoContext': 'Auto-context',
   'settings.hwAccel': 'Hardware Acceleration',
   'settings.hwAccelDesc':

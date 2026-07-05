@@ -62,6 +62,7 @@ export function GeneralSection() {
   const [hwAccelDirty, setHwAccelDirty] = useState(false);
   const [failoverProvider, setFailoverProvider] = useState('');
   const [autoContext, setAutoContext] = useState(false);
+  const [osNotifications, setOsNotifications] = useState(true);
   const [failoverModel, setFailoverModel] = useState('');
 
   // Feature-tour replay — exposed in Settings so users can re-run the
@@ -187,6 +188,7 @@ export function GeneralSection() {
         setFailoverProvider(s.failoverProvider ?? '');
         setFailoverModel(s.failoverModel ?? '');
         setAutoContext(s.autoContext === true);
+        setOsNotifications(s.osNotifications !== false);
       })
       .catch(() => {});
   }, []);
@@ -194,6 +196,11 @@ export function GeneralSection() {
   const handleAutoContext = (v: boolean) => {
     setAutoContext(v);
     void window.api.appSettings.set({ autoContext: v });
+  };
+
+  const handleOsNotifications = (v: boolean) => {
+    setOsNotifications(v);
+    void window.api.appSettings.set({ osNotifications: v });
   };
 
   const FAILOVER_PROVIDERS = [
@@ -364,6 +371,13 @@ export function GeneralSection() {
           description={tt('settings.autoContextDesc')}
           checked={autoContext}
           onChange={handleAutoContext}
+        />
+        <SettingsRow
+          variant="toggle"
+          label={tt('settings.osNotifications')}
+          description={tt('settings.osNotificationsDesc')}
+          checked={osNotifications}
+          onChange={handleOsNotifications}
         />
         <SettingsRow
           variant="select"

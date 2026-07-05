@@ -10,6 +10,7 @@ import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
 import { SecretStore } from '../secrets';
 import { loadAppSettingsSync, saveAppSettings } from '../settings/app-settings';
+import { notifyUser } from '../core/notify';
 import type { VectorEntry } from '../index/vector-store';
 
 /** Lightweight session-state shape consumed by Pulse aggregator. */
@@ -878,10 +879,16 @@ export function registerChatHandlers(
       });
       return;
     }
+    const turnStarted = Date.now();
     try {
       await a.sendMessage(augmented);
     } catch (err) {
       logger.error('sendMessage threw:', err);
+    }
+    // Long turn finished while the user was elsewhere — worth a ping.
+    // Short turns skip it: the user hasn't had time to tab away and mean it.
+    if (Date.now() - turnStarted > 30_000) {
+      notifyUser(mainWindow, 'Vellum finished working', visible.slice(0, 120));
     }
   }
 

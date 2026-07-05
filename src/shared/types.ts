@@ -2336,6 +2336,9 @@ export interface AppSettings {
    *  and prepend them as context — Cursor's implicit retrieval. Costs an
    *  embedding call per message, so opt-in. Default false. */
   autoContext?: boolean;
+  /** OS notifications for agent milestones (task finished, approval
+   *  waiting, long turn done) while the window is unfocused. Default true. */
+  osNotifications?: boolean;
 }
 
 /** Status snapshot for the local HTTP API server. */

@@ -15,6 +15,7 @@ import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
 import { getDb } from '../persistence/db';
+import { notifyUser } from '../core/notify';
 
 const execFileAsync = promisify(execFile);
 const execAsync = promisify(exec);
@@ -363,11 +364,13 @@ export class BackgroundManager {
       }
 
       this.broadcastUpdate();
+      notifyUser(this.mainWindow, 'Background task finished', task.prompt);
     } catch (err) {
       task.status = 'failed';
       task.error = err instanceof Error ? err.message : String(err);
       task.endedAt = Date.now();
       this.broadcastUpdate();
+      notifyUser(this.mainWindow, 'Background task failed', task.prompt);
     } finally {
       clearTimeout(timer);
     }

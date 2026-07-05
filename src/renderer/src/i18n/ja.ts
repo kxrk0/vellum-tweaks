@@ -1320,6 +1320,8 @@ export const ja: Record<TranslationKey, string> = {
   'settings.autoUpdateDesc':
     '更新をバックグラウンドで自動ダウンロードし、次回終了時にインストールします。オフの場合は下で手動確認・ダウンロードします。',
   'settings.autoContextDesc': '最も関連性の高いインデックス済みコードを各メッセージに自動添付（送信ごとに埋め込み呼び出し1回）',
+  'settings.osNotificationsDesc': 'ウィンドウが非アクティブのとき、タスク完了や承認待ちを通知',
+  'settings.osNotifications': 'システム通知',
   'settings.autoContext': '自動コンテキスト',
   'settings.hwAccel': 'ハードウェアアクセラレーション',
   'settings.hwAccelDesc':

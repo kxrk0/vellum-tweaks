@@ -1324,6 +1324,8 @@ export const fr: Record<TranslationKey, string> = {
   'settings.autoUpdateDesc':
     'Télécharge les mises à jour en arrière-plan et les installe à la prochaine fermeture. Sinon, vérifiez et téléchargez manuellement ci-dessous.',
   'settings.autoContextDesc': "Joint silencieusement le code indexé le plus pertinent à chaque message (un appel d'embedding par envoi)",
+  'settings.osNotificationsDesc': "Notifier quand une tâche se termine ou que l'agent attend une approbation, fenêtre non focalisée",
+  'settings.osNotifications': 'Notifications système',
   'settings.autoContext': 'Contexte automatique',
   'settings.hwAccel': 'Accélération matérielle',
   'settings.hwAccelDesc':

@@ -1324,6 +1324,8 @@ export const it: Record<TranslationKey, string> = {
   'settings.autoUpdateDesc':
     'Scarica gli aggiornamenti in background e li installa alla prossima chiusura. Se disattivato, controlli e scarichi manualmente qui sotto.',
   'settings.autoContextDesc': 'Allega silenziosamente il codice indicizzato più rilevante a ogni messaggio (una chiamata di embedding per invio)',
+  'settings.osNotificationsDesc': "Notifica quando un'attività termina o l'agente attende approvazione con la finestra non attiva",
+  'settings.osNotifications': 'Notifiche di sistema',
   'settings.autoContext': 'Contesto automatico',
   'settings.hwAccel': 'Accelerazione hardware',
   'settings.hwAccelDesc':
