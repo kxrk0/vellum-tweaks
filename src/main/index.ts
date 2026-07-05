@@ -563,10 +563,21 @@ if (!gotLock) {
       sendToWindow(IPC.Lsp.MissingServer, hint);
     });
 
+    // LSP failures repeat identically on every start/restart in a workspace
+    // without typescript (37 copies of "tsserver not found" in one production
+    // log) — log each distinct reason once per workspace, then go quiet.
+    const lspWarnSeen = new Set<string>();
+    const warnLspOnce = (label: string, err: unknown): void => {
+      const key = `${workspace.getRoot() ?? ''}|${err instanceof Error ? err.message : String(err)}`;
+      if (lspWarnSeen.has(key)) return;
+      lspWarnSeen.add(key);
+      logger.warn(`${label}:`, err);
+    };
+
     // Start LSP against the initial workspace root (if one is already set).
     const initialRoot = workspace.getRoot();
     if (initialRoot) {
-      lsp.start(initialRoot).catch((err) => logger.warn('LSP start failed:', err));
+      lsp.start(initialRoot).catch((err) => warnLspOnce('LSP start failed', err));
     }
 
     // Watch package.json changes — dependency installs can affect tsserver resolution.
@@ -575,7 +586,7 @@ if (!gotLock) {
       pkgWatcher?.close().catch(() => undefined);
       pkgWatcher = chokidar.watch(path.join(root, 'package.json'), { ignoreInitial: true });
       pkgWatcher.on('change', () => {
-        lsp.restart().catch((err) => logger.warn('LSP restart (pkg change) failed:', err));
+        lsp.restart().catch((err) => warnLspOnce('LSP restart (pkg change) failed', err));
       });
     }
     if (initialRoot) watchPackageJson(initialRoot);
@@ -596,7 +607,7 @@ if (!gotLock) {
       void loadEnvManifest(absolutePath).then((m) => privacyManager.setManifestHosts(m.allowedHosts));
       // Multi-root — reload this workspace's attached read-only folders.
       void loadAttachedRoots(workspace);
-      lsp.restart().catch((err) => logger.warn('LSP restart (workspace change) failed:', err));
+      lsp.restart().catch((err) => warnLspOnce('LSP restart (workspace change) failed', err));
       watchPackageJson(absolutePath);
       // Index pipeline: switch workspace and kick off a fresh reindex.
       // vecStore / indexPipeline are not yet in scope here; they're hoisted via
