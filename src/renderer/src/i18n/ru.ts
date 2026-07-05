@@ -1258,6 +1258,7 @@ export const ru: Record<TranslationKey, string> = {
   'hub.taskDiffEmpty': 'В этой задаче пока нет изменений.',
   'hub.taskLogEmpty': 'Пока нет вывода.',
   'hub.taskLog': 'Живой журнал',
+  'hub.taskFollowUp': 'Продолжить в этом worktree',
   'council.useThis': 'Взять этот',
   'council.title': 'Совет моделей',
   'hub.archived': 'Архив',

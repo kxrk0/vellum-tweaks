@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import * as path from 'node:path';
@@ -60,10 +61,16 @@ export interface DispatchOpts {
   branch?: string;
   isolateInWorktree?: boolean;
   autoOpenPR?: boolean;
+  /** Follow-up: adopt the worktree + branch of this finished task instead of
+   *  creating a new one. Overrides isolateInWorktree. */
+  resumeTaskId?: string;
 }
 
 export class BackgroundManager {
   private tasks = new Map<string, BackgroundTask>();
+  /** Follow-up context (previous prompt + outcome) keyed by NEW task id —
+   *  prepended to the agent brief, never shown as the task's own prompt. */
+  private followUpPreambles = new Map<string, string>();
   private readonly timeoutMs = 10 * 60 * 1000;
   /** Internal subscribers (Pulse aggregator + future consumers). Renderer
    *  notifications still go through `broadcastUpdate` → IPC; these
@@ -182,8 +189,47 @@ export class BackgroundManager {
     this.tasks.set(id, task);
     this.broadcastUpdate();
 
-    // Attempt worktree creation if requested.
-    if (opts.isolateInWorktree) {
+    // Follow-up: adopt the finished task's worktree + branch so the new run
+    // continues exactly where it left off (env already set up there).
+    if (opts.resumeTaskId) {
+      const source = this.tasks.get(opts.resumeTaskId);
+      if (!source) {
+        task.status = 'failed';
+        task.error = `Follow-up source task ${opts.resumeTaskId.slice(0, 8)} not found.`;
+        task.endedAt = Date.now();
+        this.broadcastUpdate();
+        return task;
+      }
+      if (source.status === 'running' || source.status === 'pending') {
+        task.status = 'failed';
+        task.error = 'Follow-up source task is still running — wait for it to finish.';
+        task.endedAt = Date.now();
+        this.broadcastUpdate();
+        return task;
+      }
+      if (source.worktreePath && existsSync(source.worktreePath)) {
+        task.worktreePath = source.worktreePath;
+        task.branch = source.branch;
+        // The new agent shares no history with the old one — hand it the
+        // previous brief + outcome so "also do X" has its antecedent.
+        this.followUpPreambles.set(
+          task.id,
+          `This is a FOLLOW-UP in the same worktree as a previous task.\n` +
+            `Previous task: ${source.prompt.slice(0, 400)}\n` +
+            (source.result ? `Previous outcome: ${source.result.slice(0, 800)}\n` : '') +
+            `The worktree already contains that work — build on it.\n\n`
+        );
+      } else if (source.worktreePath) {
+        task.status = 'failed';
+        task.error = 'Follow-up worktree no longer exists (merged or cleaned up).';
+        task.endedAt = Date.now();
+        this.broadcastUpdate();
+        return task;
+      }
+      // Source without a worktree ran in the main workspace — so does the
+      // follow-up; nothing to adopt.
+    } else if (opts.isolateInWorktree) {
+      // Attempt worktree creation if requested.
       await this.tryCreateWorktree(task, slug, opts.branch);
       // A fresh worktree has no node_modules/build output — run the
       // workspace's .vellum/env.yaml setup commands inside it first so the
@@ -339,7 +385,9 @@ export class BackgroundManager {
     }, this.timeoutMs);
 
     try {
-      await agent.sendMessage(task.prompt);
+      const preamble = this.followUpPreambles.get(task.id) ?? '';
+      this.followUpPreambles.delete(task.id);
+      await agent.sendMessage(preamble + task.prompt);
 
       if (timeoutController.signal.aborted) {
         task.status = 'failed';

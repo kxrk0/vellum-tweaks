@@ -716,6 +716,71 @@ const reviewPrCommand: SlashCommand = {
   },
 };
 
+// /fix-tests — the autonomous test-greening loop as one click.
+const fixTestsCommand: SlashCommand = {
+  id: 'fix-tests',
+  label: '/fix-tests',
+  description: 'Run the test suite and fix failures until green',
+  visible: true,
+  aliases: ['green', 'fix-failing-tests'],
+  handler({ rawArgs, clearDraft }) {
+    const scope = rawArgs.trim();
+    clearDraft();
+    const prompt = [
+      'Get the test suite green.',
+      '',
+      `1. Discover how tests run here (package.json scripts, README, CI config)${scope ? ` — focus on: ${scope}` : ''} and run them.`,
+      '2. If everything passes, say so and stop — do not invent work.',
+      '3. For each failure: read the failing test AND the code under test before touching anything; decide whether the test or the implementation is wrong (fix the implementation unless the test contradicts documented intent).',
+      '4. Fix with the smallest reasonable diff, re-run the affected tests, then the full suite.',
+      '5. Repeat until green or until a failure genuinely needs a product decision — then stop and lay out the options instead of guessing.',
+      'Never weaken assertions, skip tests, or delete them to force green.',
+    ].join('\n');
+    useChat.getState().appendUserTurn(scope ? `Fix tests: ${scope}` : 'Fix the failing tests');
+    host.send({ type: 'send-message', text: prompt });
+  },
+};
+
+// /follow-up — continue a finished fleet task in its own worktree.
+const followUpCommand: SlashCommand = {
+  id: 'follow-up',
+  label: '/follow-up',
+  description: 'Continue a finished background task in its worktree (usage: /follow-up <task-id> <prompt>)',
+  args: [
+    { name: 'task', description: 'Task id prefix (from the fleet list)', required: true },
+    { name: 'prompt', description: 'What to do next', required: true },
+  ],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const m = /^(\S+)\s+([\s\S]+)$/.exec(rawArgs.trim());
+    if (!m) {
+      toast('error', 'Usage: /follow-up <task-id> <prompt>');
+      return;
+    }
+    const [, idPrefix, prompt] = m;
+    clearDraft();
+    try {
+      const tasks = await window.api.background.list();
+      const target = tasks.find((t) => t.id.startsWith(idPrefix!));
+      if (!target) {
+        toast('error', `No background task matches "${idPrefix}".`);
+        return;
+      }
+      await window.api.background.dispatch({
+        prompt: prompt!,
+        mode: 'agent',
+        isolate: false,
+        autoPr: false,
+        resumeTaskId: target.id,
+      });
+      toast('success', 'Follow-up dispatched — continuing in the same worktree.');
+      window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
 // /council — the same prompt answered by up to three configured models in
 // parallel; answers compared side by side, the chosen one feeds the composer.
 const councilCommand: SlashCommand = {
@@ -4159,6 +4224,8 @@ export const slashCommands: SlashCommand[] = [
   restoreCommand,
   bestofCommand,
   reviewPrCommand,
+  followUpCommand,
+  fixTestsCommand,
   councilCommand,
   remoteCommand,
   remotePeekCommand,

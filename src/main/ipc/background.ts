@@ -32,7 +32,8 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
         mode: req.mode,
         branch: req.branch,
         isolateInWorktree: req.isolate,
-        autoOpenPR: req.autoPr
+        autoOpenPR: req.autoPr,
+        resumeTaskId: req.resumeTaskId
       });
       return toSummary(task);
     }

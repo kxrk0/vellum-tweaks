@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, GitMerge, Terminal, X } from 'lucide-react';
+import { ChevronDown, CornerUpLeft, GitMerge, Terminal, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { toast } from '@/lib/toast';
 import { useT } from '@/i18n';
@@ -147,6 +147,24 @@ export function TasksSection() {
                   {t.prompt}
                 </span>
                 <span className="vlm-hub-chat-time">{elapsed(t)}</span>
+                {!live && t.branch && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      window.dispatchEvent(
+                        new CustomEvent('vlm:fill-chat-input', {
+                          detail: { text: `/follow-up ${t.id.slice(0, 8)} ` },
+                        })
+                      );
+                    }}
+                    className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary group-hover/task:inline-grid"
+                    title={tt('hub.taskFollowUp')}
+                    aria-label={tt('hub.taskFollowUp')}
+                  >
+                    <CornerUpLeft size={11} />
+                  </button>
+                )}
                 {(t.recentOutput?.length ?? 0) > 0 && (
                   <button
                     type="button"

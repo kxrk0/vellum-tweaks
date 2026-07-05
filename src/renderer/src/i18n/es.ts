@@ -1258,6 +1258,7 @@ export const es: Record<TranslationKey, string> = {
   'hub.taskDiffEmpty': 'Esta tarea aún no tiene cambios.',
   'hub.taskLogEmpty': 'Aún no hay salida.',
   'hub.taskLog': 'Registro en vivo',
+  'hub.taskFollowUp': 'Continuar en este worktree',
   'council.useThis': 'Usar esta',
   'council.title': 'Consejo de modelos',
   'hub.archived': 'Archivados',

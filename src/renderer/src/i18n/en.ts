@@ -1265,6 +1265,7 @@ export const en = {
   'hub.taskDiffEmpty': 'No changes in this task yet.',
   'hub.taskLogEmpty': 'No output yet.',
   'hub.taskLog': 'Live log',
+  'hub.taskFollowUp': 'Follow up in this worktree',
   'council.useThis': 'Use this',
   'council.title': 'Model council',
   'hub.archived': 'Archived',

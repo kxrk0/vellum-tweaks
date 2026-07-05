@@ -244,6 +244,9 @@ export interface BackgroundDispatchRequest {
   isolate: boolean;
   autoPr: boolean;
   branch?: string;
+  /** Follow-up: reuse the worktree + branch of this finished task instead of
+   *  creating a new one — "continue where that task left off". */
+  resumeTaskId?: string;
 }
 
 /* ============================================================
