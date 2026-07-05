@@ -323,15 +323,27 @@ function createWindow(): void {
     mainWindow?.show();
   });
 
-  // Insurance: ready-to-show is not guaranteed to fire (a wedged GPU process
-  // or a renderer that stalls before first paint leaves the app running
-  // headless — Task-Manager processes, no window, and the single-instance
-  // lock then eats every relaunch). Show the window after a grace period no
-  // matter what, so the user at worst sees a briefly blank surface instead
-  // of nothing.
+  // Production logs show ready-to-show NEVER fires on this frameless
+  // show:false window (13/13 boots hit the 4s insurance) — every launch sat
+  // on a 4-second blank. did-finish-load is reliable and lands right next to
+  // first paint; backgroundColor keeps the brief pre-paint window dark
+  // instead of flashing white. show() is idempotent if ready-to-show does
+  // fire on some machine.
+  mainWindow.webContents.once('did-finish-load', () => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+  });
+
+  // Insurance: neither event is guaranteed (a wedged GPU process or a
+  // renderer that stalls before load leaves the app running headless —
+  // Task-Manager processes, no window, and the single-instance lock then
+  // eats every relaunch). Show the window after a grace period no matter
+  // what, so the user at worst sees a briefly blank surface instead of
+  // nothing.
   const showInsurance = setTimeout(() => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
-      logger.warn('[boot] ready-to-show never fired within 4s — forcing window.show()');
+      logger.warn('[boot] neither ready-to-show nor did-finish-load fired within 4s — forcing window.show()');
       mainWindow.show();
     }
   }, 4000);
@@ -377,6 +389,9 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     initLogger();
+    // One boot line with version + runtime — production-log triage was
+    // blind to WHICH build produced a given stretch of log.
+    logger.info(`[boot] vellum-code v${app.getVersion()} · electron ${process.versions.electron} · node ${process.versions.node}`);
     electronApp.setAppUserModelId('com.vellum.code');
 
     app.on('browser-window-created', (_event, window) => {
