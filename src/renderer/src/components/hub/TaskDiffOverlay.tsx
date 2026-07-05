@@ -1,7 +1,18 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { X, GitMerge } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { useT } from '@/i18n';
+
+/** Line-class colouring for unified diffs — shiki would choke on a 200 KB
+ *  payload; four colours carry all the signal a review needs. */
+function diffLineStyle(line: string): React.CSSProperties | undefined {
+  if (line.startsWith('+++') || line.startsWith('---')) return { color: 'var(--text-primary)' };
+  if (line.startsWith('+')) return { color: 'var(--success)' };
+  if (line.startsWith('-')) return { color: 'var(--danger)' };
+  if (line.startsWith('@@')) return { color: 'var(--accent, var(--text-secondary))' };
+  if (line.startsWith('diff --git') || line.startsWith('#')) return { color: 'var(--text-primary)' };
+  return undefined;
+}
 
 export interface TaskDiffData {
   taskId: string;
@@ -36,6 +47,16 @@ export function TaskDiffOverlay({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  const colouredLines = useMemo(() => {
+    if (!data.diff) return null;
+    return data.diff.split('\n').map((line, i) => (
+      <span key={i} style={diffLineStyle(line)}>
+        {line}
+        {'\n'}
+      </span>
+    ));
+  }, [data.diff]);
 
   const merge = async (): Promise<void> => {
     try {
@@ -85,7 +106,7 @@ export function TaskDiffOverlay({
           </button>
         </div>
         <pre className="min-h-0 flex-1 overflow-auto whitespace-pre px-4 py-3 font-mono text-[11.5px] leading-[1.55] text-text-secondary">
-          {data.diff || tt('hub.taskDiffEmpty')}
+          {colouredLines ?? tt('hub.taskDiffEmpty')}
         </pre>
       </div>
     </div>

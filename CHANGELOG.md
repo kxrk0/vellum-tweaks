@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.14 — 2026-07-05
+
+### Features
+
+- **bestof**: Diff button on attempt cards — full review before merge
+- **hub**: task diff review — click a fleet row to see the changes
+
+
 ## v0.1.13 — 2026-07-05
 
 ### Features
