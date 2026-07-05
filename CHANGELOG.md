@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.34 — 2026-07-05
+
+### Features
+
+- **composer**: retire the mode pill — mode switching is slash-only
+
+
 ## v0.1.33 — 2026-07-05
 
 
