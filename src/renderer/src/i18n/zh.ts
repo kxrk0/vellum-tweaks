@@ -659,6 +659,10 @@ export const zh: Record<TranslationKey, string> = {
   'plan.regenerateTitle': '根据反馈重新生成计划',
   'plan.regeneratePlan': '重新生成计划',
   'plan.approveRun': '批准并执行',
+  'plan.stepCount.many': '{count} 个步骤',
+  'plan.stepCount.one': '1 个步骤',
+  'plan.approvedUntitled': '计划',
+  'plan.approvedLabel': '计划已批准',
   'plan.regenPlaceholder':
     '这个计划需要改什么？例如"为迁移脚本增加一步"或"跳过旧的认证路径"。',
 

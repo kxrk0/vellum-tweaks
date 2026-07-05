@@ -666,6 +666,10 @@ export const ru: Record<TranslationKey, string> = {
   'plan.regenerateTitle': 'Пересоздать план с учётом отзыва',
   'plan.regeneratePlan': 'Пересоздать план',
   'plan.approveRun': 'Одобрить и запустить',
+  'plan.stepCount.many': 'шагов: {count}',
+  'plan.stepCount.one': '1 шаг',
+  'plan.approvedUntitled': 'План',
+  'plan.approvedLabel': 'План одобрен',
   'plan.regenPlaceholder':
     'Что изменить в этом плане? напр. «добавь шаг для миграционных скриптов» или «пропусти старый путь авторизации».',
 

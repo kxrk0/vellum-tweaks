@@ -673,6 +673,10 @@ export const en = {
   'plan.regenerateTitle': 'Regenerate plan with feedback',
   'plan.regeneratePlan': 'Regenerate plan',
   'plan.approveRun': 'Approve & run',
+  'plan.stepCount.many': '{count} steps',
+  'plan.stepCount.one': '1 step',
+  'plan.approvedUntitled': 'Plan',
+  'plan.approvedLabel': 'Plan approved',
   'plan.regenPlaceholder':
     'What should change about this plan? e.g. \'add a step for migration scripts\' or \'skip the legacy auth path\'.',
 

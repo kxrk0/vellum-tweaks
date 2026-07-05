@@ -666,6 +666,10 @@ export const tr: Record<TranslationKey, string> = {
   'plan.regenerateTitle': 'Planı geri bildirimle yeniden üret',
   'plan.regeneratePlan': 'Planı yeniden üret',
   'plan.approveRun': 'Onayla ve çalıştır',
+  'plan.stepCount.many': '{count} adım',
+  'plan.stepCount.one': '1 adım',
+  'plan.approvedUntitled': 'Plan',
+  'plan.approvedLabel': 'Plan onaylandı',
   'plan.regenPlaceholder':
     "Bu planda ne değişmeli? örn. 'migrasyon scriptleri için adım ekle' ya da 'eski auth yolunu atla'.",
 

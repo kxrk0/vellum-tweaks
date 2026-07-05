@@ -664,6 +664,10 @@ export const ko: Record<TranslationKey, string> = {
   'plan.regenerateTitle': '피드백으로 플랜 재생성',
   'plan.regeneratePlan': '플랜 재생성',
   'plan.approveRun': '승인 후 실행',
+  'plan.stepCount.many': '{count}단계',
+  'plan.stepCount.one': '1단계',
+  'plan.approvedUntitled': '플랜',
+  'plan.approvedLabel': '플랜 승인됨',
   'plan.regenPlaceholder':
     '이 플랜에서 무엇을 바꿔야 하나요? 예: "마이그레이션 스크립트 단계 추가" 또는 "레거시 인증 경로 건너뛰기"',
 

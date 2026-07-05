@@ -666,6 +666,10 @@ export const pt: Record<TranslationKey, string> = {
   'plan.regenerateTitle': 'Regenerar o plano com feedback',
   'plan.regeneratePlan': 'Regenerar plano',
   'plan.approveRun': 'Aprovar e executar',
+  'plan.stepCount.many': '{count} passos',
+  'plan.stepCount.one': '1 passo',
+  'plan.approvedUntitled': 'Plano',
+  'plan.approvedLabel': 'Plano aprovado',
   'plan.regenPlaceholder':
     'O que deve mudar neste plano? ex.: "adicione uma etapa para scripts de migração" ou "pule o caminho de auth legado".',
 

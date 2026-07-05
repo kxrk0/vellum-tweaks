@@ -3,6 +3,10 @@ import { PLAN_READY_MARKER } from './plan-prompt';
 export interface PlanView {
   /** True when this assistant turn should render as the plan-approval card. */
   isPlanTurn: boolean;
+  /** True for a settled [PLAN_READY] turn seen OUTSIDE plan mode — i.e. a
+   *  plan that was already approved (approval exits plan mode). Renders as
+   *  the compact "approved plan" card instead of raw markdown. */
+  isApprovedPlanTurn: boolean;
   /** Marker-stripped, trailing-trimmed text that drives the plan card. */
   planText: string;
   /** Marker-stripped text shown as normal markdown for a non-plan turn. */
@@ -20,9 +24,13 @@ export interface PlanView {
  * without mounting the heavy MessageBubble.
  */
 export function computePlanView(text: string, inPlanMode: boolean, streaming: boolean): PlanView {
-  const stripped = text.replace(PLAN_READY_MARKER, '');
-  const planReady = inPlanMode && !streaming && text.includes(PLAN_READY_MARKER);
+  const stripped = text.split(PLAN_READY_MARKER).join('');
+  const hasMarker = text.includes(PLAN_READY_MARKER);
+  const planReady = inPlanMode && !streaming && hasMarker;
   const isPlanTurn = inPlanMode && (planReady || (streaming && stripped.trim().length > 0));
+  // Approval exits plan mode, so a settled marker turn outside plan mode is
+  // a plan the user already acted on — the timeline shows its afterlife.
+  const isApprovedPlanTurn = !inPlanMode && !streaming && hasMarker;
   const planText = stripped.trimEnd();
-  return { isPlanTurn, planText, visibleText: isPlanTurn ? planText : stripped };
+  return { isPlanTurn, isApprovedPlanTurn, planText, visibleText: isPlanTurn ? planText : stripped };
 }

@@ -664,6 +664,10 @@ export const ja: Record<TranslationKey, string> = {
   'plan.regenerateTitle': 'フィードバックでプランを再生成',
   'plan.regeneratePlan': 'プランを再生成',
   'plan.approveRun': '承認して実行',
+  'plan.stepCount.many': '{count}ステップ',
+  'plan.stepCount.one': '1ステップ',
+  'plan.approvedUntitled': 'プラン',
+  'plan.approvedLabel': 'プラン承認済み',
   'plan.regenPlaceholder':
     'このプランの何を変えるべき？例：「マイグレーションスクリプトのステップを追加」「旧認証パスをスキップ」',
 

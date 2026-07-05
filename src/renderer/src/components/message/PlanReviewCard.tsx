@@ -426,3 +426,52 @@ export function PlanReviewCard({ text, streaming }: { text: string; streaming: b
 /* Keep the old export name so the call site in AssistantMessageInner
    doesn't need changing — we just swap the implementation. */
 export const PlanEditor = PlanReviewCard;
+
+/**
+ * PlanApprovedCard — a plan's afterlife. Once the user approves, plan mode
+ * exits and the review card disappears; without this the turn degraded to
+ * raw markdown with a stray [PLAN_READY] tail. Renders instead as a quiet
+ * receipt: check + APPROVED eyebrow, the plan title, a step count, and the
+ * full plan folded away for reference.
+ */
+export function PlanApprovedCard({ planText }: { planText: string }) {
+  const tt = useT();
+  const [open, setOpen] = useState(false);
+  const parsed = useMemo(() => parsePlan(planText), [planText]);
+  const stepCount = parsed.steps.length;
+
+  return (
+    <div className="vlm-plan-approved">
+      <button
+        type="button"
+        className="vlm-plan-approved-head"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+      >
+        <Check size={12} strokeWidth={2.5} className="vlm-plan-approved-check" aria-hidden />
+        <span className="vlm-plan-approved-label">{tt('plan.approvedLabel')}</span>
+        <span className="vlm-plan-approved-title">
+          {parsed.title || tt('plan.approvedUntitled')}
+        </span>
+        {stepCount > 0 && (
+          <span className="vlm-plan-approved-count">
+            {tt(pluralKey('plan.stepCount', stepCount), { count: stepCount })}
+          </span>
+        )}
+        <ChevronRight
+          size={12}
+          strokeWidth={2}
+          className={cn('vlm-plan-approved-caret', open && 'is-open')}
+          aria-hidden
+        />
+      </button>
+      {open && (
+        <div className="vlm-plan-approved-body">
+          <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_MARKDOWN}>
+            {planText}
+          </ReactMarkdown>
+        </div>
+      )}
+    </div>
+  );
+}

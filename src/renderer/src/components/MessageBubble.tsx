@@ -26,7 +26,8 @@ import { openReviewChanges } from './overlays/ReviewChangesOverlay';
 import { computePlanView } from '@/lib/plan-turn';
 import { t, useT, pluralKey } from '@/i18n';
 import { ThinkingBlock, AssistantText, ThinkingDots } from './message/AssistantBody';
-import { PlanReviewCard, PlanEditor } from './message/PlanReviewCard';
+import { PlanReviewCard, PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
+import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
 import { BeforeAfterCard } from './message/BeforeAfterCard';
 export { UserMessage } from './message/UserMessage';
 
@@ -160,7 +161,7 @@ function AssistantMessageInner({
   // A plan is produced ONE way only: in plan mode (entered via /plan). The
   // approval card therefore renders ONLY when permission mode is 'plan'; a
   // stray [PLAN_READY] in normal mode is not a plan and the marker is stripped.
-  const { isPlanTurn, planText, visibleText } = computePlanView(
+  const { isPlanTurn, isApprovedPlanTurn, planText, visibleText } = computePlanView(
     turn.text ?? '',
     permissionMode === 'plan',
     turn.streaming
@@ -238,8 +239,13 @@ function AssistantMessageInner({
             return <ToolActivity key={`b${i}`} ids={block.ids} />;
           }
           // In a plan turn the plan text is rendered by the live
-          // PlanReviewCard below — suppress the raw markdown.
+          // PlanReviewCard below — suppress the raw markdown. An APPROVED
+          // plan turn (marker seen outside plan mode) renders as its compact
+          // receipt card instead of raw text with a stray [PLAN_READY].
           if (isPlanTurn) return null;
+          if (isApprovedPlanTurn && block.text?.includes(PLAN_READY_MARKER)) {
+            return <PlanApprovedCard key={`b${i}`} planText={planText} />;
+          }
           if (!block.text) return null;
           return (
             <AssistantText

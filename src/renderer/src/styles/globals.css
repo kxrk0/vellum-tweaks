@@ -8095,6 +8095,67 @@ select.vlm-settings-input {
   opacity: 0.65;
 }
 
+/* Approved plan receipt — the plan's afterlife once review is done. */
+.vlm-plan-approved {
+  margin: 6px 0 10px;
+  border: 1px solid var(--border-faint);
+  border-radius: 12px;
+  background: rgb(var(--accent-rgb) / 0.02);
+  overflow: hidden;
+}
+.vlm-plan-approved-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.vlm-plan-approved-check {
+  flex-shrink: 0;
+  color: var(--success);
+}
+.vlm-plan-approved-label {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.vlm-plan-approved-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+.vlm-plan-approved-count {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.vlm-plan-approved-caret {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 160ms ease;
+}
+.vlm-plan-approved-caret.is-open {
+  transform: rotate(90deg);
+}
+.vlm-plan-approved-body {
+  padding: 4px 14px 12px;
+  border-top: 1px solid var(--border-faint);
+}
+
 /* Mermaid diagrams — themed at library init; centre and breathe. */
 .vlm-md-mermaid {
   display: flex;
