@@ -1535,6 +1535,12 @@ export const api = {
    * Process-wide app settings (hardware acceleration, etc.). Changes apply
    * on next app launch — main reads the file once before whenReady().
    */
+  editorWindow: {
+    /** Open (or focus) the standalone editor window; optionally focus a file. */
+    open: (relPath?: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.EditorWindow.Open, relPath),
+  },
+
   agentBrowser: {
     /** Current agent-browser page snapshot, or null when no live window. */
     snapshot: (): Promise<{ base64: string; url: string } | null> =>

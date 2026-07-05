@@ -665,6 +665,10 @@ export interface VellumCodeApi {
   agentBrowser: {
     snapshot(): Promise<{ base64: string; url: string } | null>;
   };
+  /** The standalone editor window. */
+  editorWindow: {
+    open(relPath?: string): Promise<void>;
+  };
   /** UI shell controls. setZoomFactor scales the whole interface (Font Size). */
   ui: {
     setZoomFactor(factor: number): void;

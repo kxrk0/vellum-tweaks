@@ -83,6 +83,7 @@ import { registerRemoteHandlers } from './ipc/remote';
 import { registerCouncilHandlers } from './ipc/council';
 import { registerSuggestionsHandlers } from './ipc/suggestions';
 import { registerAgentBrowserHandlers } from './ipc/agent-browser';
+import { openEditorWindow } from './editor-window';
 import { loadEnvManifest } from './env-manifest/loader';
 import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
@@ -831,6 +832,17 @@ if (!gotLock) {
     registerCouncilHandlers(store, workspace);
     registerSuggestionsHandlers(gitService, workspace);
     registerAgentBrowserHandlers(agentBrowser);
+    ipcMain.handle(IPC.EditorWindow.Open, (_e, relPath?: string) => {
+      const win = openEditorWindow(hardenWebContents);
+      if (relPath) {
+        // Focus the file once the window's renderer is ready to listen.
+        const send = (): void => {
+          if (!win.isDestroyed()) win.webContents.send(IPC.Editor.Focus, { path: relPath });
+        };
+        if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send);
+        else send();
+      }
+    });
 
     // Terminal AI — Phase 38. NL-to-shell command + error explainer.
     registerTerminalAIHandlers({
