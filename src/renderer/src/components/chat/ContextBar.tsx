@@ -71,7 +71,7 @@ export function ContextBar({ className }: { className?: string }) {
     try {
       setBranchMenu(await window.api.git.branches());
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast.error(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -80,9 +80,9 @@ export function ContextBar({ className }: { className?: string }) {
     if (name === branch) return;
     try {
       await window.api.git.checkout(name);
-      toast('success', tt('ctxbar.switched', { branch: name }));
+      toast.success(tt('ctxbar.switched', { branch: name }));
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast.error(err instanceof Error ? err.message : String(err));
     }
   };
 
