@@ -34,6 +34,13 @@ export function CommitAction() {
     setMenu(false);
     setBusy(true);
     try {
+      // The message generator reads the STAGED diff (and throws on empty).
+      // Hunk staging (HS wave): when the user staged a selection, commit
+      // exactly that; otherwise stage everything first — same net effect as
+      // the old addAll, but the generator now always sees the real payload.
+      const staged = (await window.api.git.getStagedDiff()).trim();
+      const selective = staged.length > 0;
+      if (!selective) await window.api.git.stageAll();
       const message = await window.api.git.generateCommitMessage();
       if (newBranch) {
         const slug = message
@@ -44,7 +51,7 @@ export function CommitAction() {
           .slice(0, 40) || 'checkpoint';
         await window.api.git.createBranch({ name: `vellum/${slug}`, checkout: true });
       }
-      const { hash, branch } = await window.api.git.commit({ message, addAll: true });
+      const { hash, branch } = await window.api.git.commit({ message, addAll: false });
       toast.success(tt('commitAction.done', { hash: hash.slice(0, 7), branch }));
       // Refresh ahead of the 5s poller — the dirty badge and branch pill
       // should settle the moment the commit lands.

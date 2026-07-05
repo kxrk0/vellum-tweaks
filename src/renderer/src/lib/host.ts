@@ -302,6 +302,8 @@ export interface VellumCodeApi {
     getUnstagedDiff(): Promise<string>;
     /** Stage a whole file (`git add -- <path>`). */
     stageFile(relPath: string): Promise<void>;
+    /** Stage everything (`git add -A`). */
+    stageAll(): Promise<void>;
     /** Full `git diff HEAD` for the current workspace. Empty string = clean tree.
      *  Throws when no workspace is open. */
     getDiff(): Promise<string>;

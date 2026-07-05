@@ -280,6 +280,8 @@ export const IPC = {
     /** invoke(path): void — `git add -- <path>` (stage a whole file;
      *  the untracked-file path in the Changes panel). */
     StageFile: 'git:stage-file',
+    /** invoke(): void — `git add -A` (stage everything). */
+    StageAll: 'git:stage-all',
     /** invoke(): string — returns the full `git diff` of the workspace (unstaged + staged).
      *  Returns an empty string when the tree is clean. Throws if no workspace is open. */
     GetDiff: 'git:get-diff',

@@ -143,6 +143,12 @@ export function registerGitHandlers(
     return git.raw(['diff']);
   });
 
+  ipcMain.handle(IPC.Git.StageAll, async (): Promise<void> => {
+    const root = workspace.getRoot();
+    if (!root) throw new Error('No workspace open.');
+    await gitService.for(root).raw(['add', '-A']);
+  });
+
   ipcMain.handle(IPC.Git.StageFile, async (_e, relPath: string): Promise<void> => {
     const root = workspace.getRoot();
     if (!root) throw new Error('No workspace open.');

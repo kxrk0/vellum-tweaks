@@ -606,6 +606,9 @@ export const api = {
     /** Stage a whole file (`git add -- <path>`). */
     stageFile: (relPath: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Git.StageFile, relPath),
+    /** Stage everything (`git add -A`). */
+    stageAll: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.StageAll),
     /** Return the full `git diff HEAD` for the current workspace.
      *  Resolves with an empty string when the tree is clean. */
     getDiff: (): Promise<string> =>
