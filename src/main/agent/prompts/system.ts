@@ -39,6 +39,8 @@ export interface BuildPromptArgs {
   /** User-authored design taste profile — .vellum/taste.md verbatim.
    *  The aesthetic north star for UI work and the screenshot design loop. */
   taste?: string;
+  /** Local dev-server URLs sniffed from live terminal output, newest first. */
+  devServers?: string[];
   /** Compact one-line-per-directory workspace map (prompts/file-map.ts).
    *  Grounds file paths without a list_files round-trip on fresh tasks. */
   fileMap?: string;
@@ -68,7 +70,7 @@ function needsToolNamingNudge(provider?: string, model?: string): boolean {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, fileMap, provider, model } = args;
+  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, devServers, fileMap, provider, model } = args;
   const platform = `${os.platform()} ${os.release()}`;
 
   const parts: string[] = [
@@ -249,6 +251,20 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push('');
     parts.push(
       'These are the user\'s own design standards. For any UI/visual work, follow them over generic conventions; when you screenshot a page you changed, judge it against this profile before calling it done.'
+    );
+  }
+
+  // Running dev servers — sniffed live from terminal output. Closes the
+  // design loop's last gap: the model knows WHERE the app is running
+  // without asking, so "fix the navbar and look at it" is one message.
+  if (devServers && devServers.length > 0) {
+    parts.push('');
+    parts.push('## Running dev servers (detected from terminal output)');
+    parts.push('');
+    for (const url of devServers.slice(0, 3)) parts.push(`- ${url}`);
+    parts.push('');
+    parts.push(
+      'After UI changes, use take_screenshot on the relevant URL to SEE the result before declaring it done. If the screenshot is blocked as loopback, tell the user to add the host to .vellum/env.yaml allowedHosts.'
     );
   }
 

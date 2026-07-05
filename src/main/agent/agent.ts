@@ -130,6 +130,9 @@ export interface AgentDeps {
   /** Live read of the reasoning-effort dial (thinking budgets). A thunk so a
    *  mid-session change applies on the next turn. */
   reasoningEffort?: () => 'low' | 'medium' | 'high';
+  /** Local dev-server URLs sniffed from terminal output — the design loop's
+   *  "where does the app live" answer. A thunk; refreshed every turn. */
+  devServers?: () => string[];
   /** Context compactor — optional; absent until chat handler wires it up. */
   compactor?: Compactor;
   /** CLAUDE.md cascade loader — optional; absent when no workspace is open. */
@@ -798,6 +801,7 @@ export class Agent {
       memoryDigest: this.memoryDigest || undefined,
       dna: dna ?? undefined,
       taste,
+      devServers: this.deps.devServers?.(),
       fileMap,
       provider: this.deps.provider.id,
       model: this.deps.model,

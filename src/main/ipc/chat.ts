@@ -599,6 +599,7 @@ export function registerChatHandlers(
       terminal,
       anthropic1M: () => loadAppSettingsSync().anthropic1MContext === true,
       reasoningEffort: () => loadAppSettingsSync().reasoningEffort ?? 'medium',
+      devServers: () => terminal.getDevServers?.() ?? [],
       claudemd,
       rules,
       memory,

@@ -37,6 +37,9 @@ export interface TerminalRunner {
       onData?: (chunk: string) => void;
     }
   ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean }>;
+  /** Local dev-server URLs sniffed from terminal output, newest first.
+   *  Optional — CLI shell-runner and test stubs may not track them. */
+  getDevServers?(): string[];
 }
 
 /**

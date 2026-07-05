@@ -119,6 +119,9 @@ export function withShellIntegration(
 
 const OUTPUT_CAP = 256 * 1024; // 256 KB absolute cap per run()
 const BUFFER_TAIL = 64 * 1024; // rolling tail for session buffer
+// Local dev-server URLs in terminal output (Vite "Local: http://localhost:5173/",
+// Next "url: http://localhost:3000", CRA, etc.). Port captured for dedupe.
+const DEV_SERVER_RE = /https?:\/\/(?:localhost|127\.0\.0\.1):(\d{2,5})/gi;
 const OUTPUT_FLUSH_MS = 8; // coalesce PTY output into one IPC message per ~8ms
 const KILL_ESCALATE_MS = 2000; // SIGTERM grace before escalating to SIGKILL (POSIX)
 
@@ -497,6 +500,34 @@ export class TerminalManager {
     if (session.buffer.length > BUFFER_TAIL) {
       session.buffer = session.buffer.slice(session.buffer.length - BUFFER_TAIL);
     }
+    this.sniffDevServers(data);
+  }
+
+  /** Dev-server sniffing — every terminal chunk (user terminal + agent
+   *  execute_command) is scanned for local URLs so the agent knows where
+   *  the running app lives without asking. Vite/Next/CRA all print one. */
+  private devServers = new Map<string, number>();
+
+  private sniffDevServers(chunk: string): void {
+    DEV_SERVER_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = DEV_SERVER_RE.exec(chunk)) !== null) {
+      const port = Number(m[1]);
+      if (port < 1024 || port > 65535) continue;
+      this.devServers.set(`http://localhost:${port}`, Date.now());
+    }
+  }
+
+  /** Local URLs seen in terminal output within the last 30 minutes,
+   *  newest first. Stale entries pruned on read. */
+  getDevServers(): string[] {
+    const cutoff = Date.now() - 30 * 60 * 1000;
+    for (const [url, seen] of this.devServers) {
+      if (seen < cutoff) this.devServers.delete(url);
+    }
+    return [...this.devServers.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([url]) => url);
   }
 
   /** Internal exit handler — notify run() waiters and clean up. */
