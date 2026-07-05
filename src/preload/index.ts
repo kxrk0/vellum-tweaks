@@ -871,6 +871,17 @@ export const api = {
    * Renderer lists tasks, dispatches new ones, aborts or merges them;
    * main broadcasts state snapshots and streamed output lines.
    */
+  remote: {
+    list: (): Promise<import('@shared/types').RemoteRunner[]> =>
+      ipcRenderer.invoke(IPC.Remote.List),
+    save: (payload: { name: string; url: string; token: string }): Promise<void> =>
+      ipcRenderer.invoke(IPC.Remote.Save, payload),
+    remove: (name: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Remote.Delete, name),
+    run: (name: string, prompt: string): Promise<{ queued: boolean }> =>
+      ipcRenderer.invoke(IPC.Remote.Run, name, prompt),
+  },
+
   bestOfN: {
     /** invoke(prompt, n): BestOfNResult — long-running; attempts appear in
      *  the background task list while it works. */

@@ -569,6 +569,32 @@ const sessionsCommand: SlashCommand = {
 };
 
 
+// /remote — dispatch a prompt to a named remote runner (vellum serve).
+const remoteCommand: SlashCommand = {
+  id: 'remote',
+  label: '/remote',
+  description: 'Send a task to a remote runner (usage: /remote <name> <task>)',
+  args: [
+    { name: 'name', description: 'Runner name from Settings', required: true },
+    { name: 'task', description: 'The task prompt', required: true },
+  ],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const m = /^(\S+)\s+([\s\S]+)$/.exec(rawArgs.trim());
+    if (!m) {
+      toast('error', 'Usage: /remote <name> <task>');
+      return;
+    }
+    try {
+      await window.api.remote.run(m[1]!, m[2]!);
+      clearDraft();
+      toast('success', `Queued on remote runner "${m[1]}".`);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
 // /bestof — N parallel worktree attempts at the same task, judged + ranked.
 const bestofCommand: SlashCommand = {
   id: 'bestof',
@@ -4009,6 +4035,7 @@ export const slashCommands: SlashCommand[] = [
   workspaceCommand,
   restoreCommand,
   bestofCommand,
+  remoteCommand,
   lastErrorCommand,
   lastToolCommand,
   inspectCommand,

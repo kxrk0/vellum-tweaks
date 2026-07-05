@@ -129,6 +129,42 @@ export function GeneralSection() {
     }
   };
 
+  // Remote runners — named vellum-serve endpoints for /remote dispatch.
+  const [remoteRunners, setRemoteRunners] = useState<Array<{ name: string; url: string }>>([]);
+  const [runnerName, setRunnerName] = useState('');
+  const [runnerUrl, setRunnerUrl] = useState('');
+  const [runnerToken, setRunnerToken] = useState('');
+
+  useEffect(() => {
+    void window.api.remote?.list?.().then(setRemoteRunners).catch(() => {});
+  }, []);
+
+  const saveRunner = async (): Promise<void> => {
+    try {
+      await window.api.remote.save({
+        name: runnerName.trim(),
+        url: runnerUrl.trim(),
+        token: runnerToken.trim(),
+      });
+      toast.success(t('settings.runnerSaved', { name: runnerName.trim() }));
+      setRunnerName('');
+      setRunnerUrl('');
+      setRunnerToken('');
+      setRemoteRunners(await window.api.remote.list());
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const removeRunner = async (name: string): Promise<void> => {
+    try {
+      await window.api.remote.remove(name);
+      setRemoteRunners(await window.api.remote.list());
+    } catch {
+      /* non-fatal */
+    }
+  };
+
   // Tool-card auto-expand prefs (localStorage-backed; new cards follow).
   const [expandShell, setExpandShell] = useState(autoExpandShell);
   const [expandDiffs, setExpandDiffs] = useState(autoExpandDiffs);
@@ -450,6 +486,70 @@ export function GeneralSection() {
                 <button
                   type="button"
                   onClick={() => void detachFolder(r.name)}
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] text-text-muted transition-colors hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
+                >
+                  {tt('settings.docsRemove')}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <SettingsRow
+          variant="custom"
+          label={tt('settings.remoteRunners')}
+          description={tt('settings.remoteRunnersDesc')}
+          control={
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={runnerName}
+                onChange={(e) => setRunnerName(e.target.value)}
+                placeholder={tt('settings.runnerName')}
+                spellCheck={false}
+                className="h-7 w-20 rounded-md border border-border-faint bg-transparent px-2 font-mono text-[11.5px] text-text-secondary outline-none transition-colors focus:border-border-strong"
+              />
+              <input
+                type="text"
+                value={runnerUrl}
+                onChange={(e) => setRunnerUrl(e.target.value)}
+                placeholder="http://127.0.0.1:3839"
+                spellCheck={false}
+                className="h-7 w-40 rounded-md border border-border-faint bg-transparent px-2 font-mono text-[11.5px] text-text-secondary outline-none transition-colors focus:border-border-strong"
+              />
+              <input
+                type="password"
+                value={runnerToken}
+                onChange={(e) => setRunnerToken(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void saveRunner(); }}
+                placeholder={tt('settings.runnerToken')}
+                spellCheck={false}
+                className="h-7 w-28 rounded-md border border-border-faint bg-transparent px-2 font-mono text-[11.5px] text-text-secondary outline-none transition-colors focus:border-border-strong"
+              />
+              <button
+                type="button"
+                onClick={() => void saveRunner()}
+                disabled={!runnerName.trim() || !runnerUrl.trim() || !runnerToken.trim()}
+                className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {tt('settings.docsAdd')}
+              </button>
+            </div>
+          }
+        />
+        {remoteRunners.length > 0 && (
+          <div className="flex flex-col gap-1 px-1 pb-1">
+            {remoteRunners.map((r) => (
+              <div
+                key={r.name}
+                className="flex items-center gap-2 rounded-md px-2 py-1 text-[11.5px] text-text-tertiary"
+              >
+                <span className="shrink-0 font-mono text-text-secondary">{r.name}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-text-muted" title={r.url}>
+                  {r.url}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void removeRunner(r.name)}
                   className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] text-text-muted transition-colors hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
                 >
                   {tt('settings.docsRemove')}

@@ -529,6 +529,19 @@ export const IPC = {
     Error: 'index:error'
   },
 
+  /** Remote runners — dispatch a task to another machine's `vellum serve`. */
+  Remote: {
+    /** invoke(): RemoteRunner[] */
+    List: 'remote:list',
+    /** invoke({ name, url, token }): void — upserts; token goes to SecretStore. */
+    Save: 'remote:save',
+    /** invoke(name: string): void */
+    Delete: 'remote:delete',
+    /** invoke(name: string, prompt: string): { queued: boolean } — POSTs to
+     *  the runner's /v1/chat/send with its bearer token. */
+    Run: 'remote:run'
+  },
+
   /** Best-of-N — N parallel worktree attempts, judged, ranked. */
   BestOfN: {
     /** invoke(prompt: string, n: number): BestOfNResult — long-running. */

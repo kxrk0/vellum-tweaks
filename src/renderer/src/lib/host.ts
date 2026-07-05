@@ -66,6 +66,7 @@ import type {
   BackgroundTaskSummary,
   BackgroundDispatchRequest,
   BestOfNResult,
+  RemoteRunner,
   SubagentSummary,
   DebateConfig,
   DebateResult,
@@ -401,6 +402,13 @@ export interface VellumCodeApi {
   composer: {
     onRequest(cb: (payload: ComposerRequestPayload) => void): () => void;
     respond(payload: ComposerResponsePayload): Promise<void>;
+  };
+  /** Remote runners — dispatch to another machine's vellum serve. */
+  remote: {
+    list(): Promise<RemoteRunner[]>;
+    save(payload: { name: string; url: string; token: string }): Promise<void>;
+    remove(name: string): Promise<void>;
+    run(name: string, prompt: string): Promise<{ queued: boolean }>;
   };
   /** Best-of-N — parallel worktree attempts, judged and ranked. */
   bestOfN: {

@@ -2234,11 +2234,21 @@ export interface BestOfNResult {
   attempts: BestOfNAttempt[];
 }
 
+/** A remote `vellum serve` endpoint reachable from this machine (typically
+ *  127.0.0.1:<port> through an SSH tunnel — the API server itself binds
+ *  loopback-only by design). The bearer token lives in the SecretStore. */
+export interface RemoteRunner {
+  name: string;
+  url: string;
+}
+
 export interface AppSettings {
   /** Hardware (GPU) acceleration. Default true. Toggle requires restart. */
   hardwareAcceleration: boolean;
   /** Reasoning effort for agent turns. Default 'medium'. */
   reasoningEffort?: ReasoningEffort | null;
+  /** Remote runners — named `vellum serve` endpoints for /remote dispatch. */
+  remoteRunners?: RemoteRunner[];
   /** Auto-download updates in the background. Default true. Read by the
    *  updater before each check; toggling takes effect on the next check. */
   autoUpdate: boolean;
