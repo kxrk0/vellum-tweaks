@@ -1,6 +1,7 @@
 import { ipcMain, BrowserWindow, dialog, Notification } from 'electron';
 import fs from 'node:fs/promises';
 import { IPC } from '@shared/ipc-channels';
+import { extractCatchUpTail } from './catch-up';
 import { Agent } from '../agent/agent';
 import { MODES } from '../agent/modes';
 import { getProvider } from '../providers/registry';
@@ -1409,25 +1410,10 @@ export function registerChatHandlers(
       // the narrative thread.
       if (runningChats.has(chatId)) {
         broadcast({ type: 'turn-started' }, chatId);
-        const hist = agent.getHistory();
-        let tail = '';
-        for (let i = hist.length - 1; i >= 0; i--) {
-          const m = hist[i]!;
-          if (m.role === 'user' && !isToolResultFrame(m.content as string | Array<{ type: string }>)) break;
-          if (m.role !== 'assistant') continue;
-          const blocks = typeof m.content === 'string'
-            ? [{ type: 'text', text: m.content }]
-            : (m.content as Array<{ type: string; text?: string }>);
-          for (let b = blocks.length - 1; b >= 0; b--) {
-            const blk = blocks[b]!;
-            if (blk.type === 'text' && blk.text) tail = blk.text + (tail ? `\n${tail}` : '');
-          }
-        }
-        // The in-flight iteration's streamed-but-uncommitted text — without
-        // it the catch-up stops at the last iteration boundary and the user
-        // returns to a mid-sentence gap.
-        const partial = agent.getPartialText();
-        if (partial) tail = tail ? `${tail}\n${partial}` : partial;
+        const tail = extractCatchUpTail(
+          agent.getHistory() as unknown as import('./catch-up').CatchUpMessage[],
+          agent.getPartialText()
+        );
         if (tail) broadcast({ type: 'text-delta', text: tail }, chatId);
       }
       pruneParked();
