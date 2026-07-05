@@ -8084,6 +8084,14 @@ select.vlm-settings-input {
   text-decoration-color: var(--text-primary);
 }
 
+/* External-link marker — rides the baseline, inherits the link colour. */
+.vlm-md-link-ext {
+  display: inline;
+  margin-left: 2px;
+  vertical-align: 1px;
+  opacity: 0.65;
+}
+
 /* Inline `code` — quiet neutral chip. Agent transcripts carry 3–4
    identifiers per line; a hued chip at that density shouts over the prose
    (the earlier rose tint read as an error state). Mono face + a whisper of

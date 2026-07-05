@@ -1,7 +1,7 @@
 import React from 'react';
 import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
-import { Info, Lightbulb, AlertTriangle, OctagonAlert, Megaphone, type LucideIcon } from 'lucide-react';
+import { Info, Lightbulb, AlertTriangle, OctagonAlert, Megaphone, ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
 import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
@@ -84,6 +84,24 @@ export const ANSWER_MARKDOWN = {
     return <MarkdownCodeBlock code={codeText.replace(/\n$/, '')} lang={lang} filePath={filePath} />;
   },
   a({ children, href }: { children?: React.ReactNode; href?: string }) {
+    const external = !!href && (href.startsWith('http://') || href.startsWith('https://'));
+    // [label](src/foo.ts:42) — a workspace path in link position routes to
+    // the peek overlay, same as inline-code file refs.
+    const fileRef = !external && href ? parseFileRef(decodeURIComponent(href)) : null;
+    if (fileRef) {
+      return (
+        <a
+          href={href}
+          className="vlm-md-link"
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            peekFile(fileRef.path, fileRef.line);
+          }}
+        >
+          {children}
+        </a>
+      );
+    }
     return (
       <a
         href={href}
@@ -95,13 +113,14 @@ export const ANSWER_MARKDOWN = {
           // window-opens for cross-origin URLs. Route through main's shell.
           if (!href) return;
           // Allow chat:// / vellum:// deep links to use default routing.
-          if (href.startsWith('http://') || href.startsWith('https://')) {
+          if (external) {
             e.preventDefault();
             host.send({ type: 'open-external', url: href });
           }
         }}
       >
         {children}
+        {external && <ArrowUpRight size={10} strokeWidth={2} className="vlm-md-link-ext" aria-hidden />}
       </a>
     );
   },
