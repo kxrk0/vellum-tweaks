@@ -1328,6 +1328,7 @@ export const en = {
   'topbar.toggleSidebar': 'Toggle sidebar',
   'topbar.editorWindow': 'Editor Window',
   'editorwin.empty': 'Pick a file to read — the agent does the editing',
+  'editorwin.touched': 'Touched by the agent',
   'editorwin.title': 'Editor Window',
   'topbar.forward': 'Next chat',
   'topbar.back': 'Previous chat',

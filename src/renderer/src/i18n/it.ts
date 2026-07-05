@@ -1321,6 +1321,7 @@ export const it: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'Attiva/disattiva barra laterale',
   'topbar.editorWindow': 'Finestra editor',
   'editorwin.empty': "Scegli un file da leggere — l'agente modifica",
+  'editorwin.touched': "Toccati dall'agente",
   'editorwin.title': 'Finestra editor',
   'topbar.forward': 'Chat successiva',
   'topbar.back': 'Chat precedente',

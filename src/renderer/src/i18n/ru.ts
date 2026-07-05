@@ -1321,6 +1321,7 @@ export const ru: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'Переключить боковую панель',
   'topbar.editorWindow': 'Окно редактора',
   'editorwin.empty': 'Выберите файл для чтения — правит агент',
+  'editorwin.touched': 'Затронутые агентом',
   'editorwin.title': 'Окно редактора',
   'topbar.forward': 'Следующий чат',
   'topbar.back': 'Предыдущий чат',

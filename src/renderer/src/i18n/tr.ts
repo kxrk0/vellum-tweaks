@@ -1321,6 +1321,7 @@ export const tr: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'Kenar çubuğunu aç/kapat',
   'topbar.editorWindow': 'Editör Penceresi',
   'editorwin.empty': 'Okumak için dosya seç — düzenlemeyi ajan yapar',
+  'editorwin.touched': 'Ajanın dokundukları',
   'editorwin.title': 'Editör Penceresi',
   'topbar.forward': 'Sonraki sohbet',
   'topbar.back': 'Önceki sohbet',

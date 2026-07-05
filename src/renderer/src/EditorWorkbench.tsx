@@ -262,6 +262,7 @@ export function EditorWorkbench() {
                 >
                   <button type="button" className="vlm-editorwin-tab-name" onClick={() => setActive(t.path)}>
                     {t.path.split('/').pop()}
+                    {dirtyPaths.has(t.path) && <span className="vlm-editorwin-dirty ml-1.5 inline-block" aria-hidden />}
                   </button>
                   <button
                     type="button"
@@ -278,7 +279,22 @@ export function EditorWorkbench() {
           {activeTab ? (
             <CodeView tab={activeTab} />
           ) : (
-            <div className="vlm-editorwin-empty">{tt('editorwin.empty')}</div>
+            <div className="vlm-editorwin-empty">
+              <div className="vlm-editorwin-empty-inner">
+                <span>{tt('editorwin.empty')}</span>
+                {dirtyPaths.size > 0 && (
+                  <div className="vlm-editorwin-recent">
+                    <span className="vlm-editorwin-recent-label">{tt('editorwin.touched')}</span>
+                    {[...dirtyPaths].slice(0, 6).map((p) => (
+                      <button key={p} type="button" className="vlm-editorwin-recent-row" onClick={() => void open(p)}>
+                        <span className="vlm-editorwin-dirty" aria-hidden />
+                        <span className="min-w-0 flex-1 truncate text-left">{p}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           )}
         </main>
       </div>

@@ -1321,6 +1321,7 @@ export const de: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'Seitenleiste umschalten',
   'topbar.editorWindow': 'Editor-Fenster',
   'editorwin.empty': 'Datei zum Lesen wählen — der Agent editiert',
+  'editorwin.touched': 'Vom Agenten berührt',
   'editorwin.title': 'Editor-Fenster',
   'topbar.forward': 'Nächster Chat',
   'topbar.back': 'Vorheriger Chat',

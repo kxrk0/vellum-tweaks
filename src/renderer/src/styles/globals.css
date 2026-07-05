@@ -8226,6 +8226,38 @@ select.vlm-settings-input {
   font-size: 12.5px;
   color: var(--text-muted);
 }
+.vlm-editorwin-empty-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 420px;
+  width: 100%;
+  padding: 0 24px;
+}
+.vlm-editorwin-recent { width: 100%; display: flex; flex-direction: column; gap: 2px; }
+.vlm-editorwin-recent-label {
+  margin-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.vlm-editorwin-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.vlm-editorwin-recent-row:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
 .vlm-topbar-editorwin {
   display: inline-flex;
   align-items: center;

@@ -1319,6 +1319,7 @@ export const ko: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': '사이드바 전환',
   'topbar.editorWindow': '에디터 창',
   'editorwin.empty': '읽을 파일을 선택 — 편집은 에이전트가 합니다',
+  'editorwin.touched': '에이전트가 수정한 파일',
   'editorwin.title': '에디터 창',
   'topbar.forward': '다음 채팅',
   'topbar.back': '이전 채팅',

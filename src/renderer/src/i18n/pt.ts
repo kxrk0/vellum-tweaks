@@ -1321,6 +1321,7 @@ export const pt: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'Alternar barra lateral',
   'topbar.editorWindow': 'Janela do editor',
   'editorwin.empty': 'Escolha um arquivo para ler — o agente edita',
+  'editorwin.touched': 'Tocados pelo agente',
   'editorwin.title': 'Janela do editor',
   'topbar.forward': 'Próximo chat',
   'topbar.back': 'Chat anterior',

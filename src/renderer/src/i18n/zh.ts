@@ -1314,6 +1314,7 @@ export const zh: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': '切换侧边栏',
   'topbar.editorWindow': '编辑器窗口',
   'editorwin.empty': '选择要阅读的文件 — 编辑由智能体完成',
+  'editorwin.touched': '智能体改动的文件',
   'editorwin.title': '编辑器窗口',
   'topbar.forward': '下一个对话',
   'topbar.back': '上一个对话',

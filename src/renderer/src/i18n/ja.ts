@@ -1319,6 +1319,7 @@ export const ja: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'サイドバーを切り替え',
   'topbar.editorWindow': 'エディタウィンドウ',
   'editorwin.empty': '読むファイルを選択 — 編集はエージェントが行います',
+  'editorwin.touched': 'エージェントが触れたファイル',
   'editorwin.title': 'エディタウィンドウ',
   'topbar.forward': '次のチャット',
   'topbar.back': '前のチャット',
