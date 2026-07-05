@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.1.41 — 2026-07-05
+
+### Features
+
+- **hub**: license tier in the account row (AW-16)
+- **hub**: top bar chat tab + back/forward nav + rail toggle (AW-14 + AW-10)
+- **hub**: Create Branch & Commit action + always-on context gauge (AW-15)
+- **hub**: right tool rail + embedded Changes panel (AW-12 + AW-18 core)
+- **hub**: rotating slash-tip line on the empty state (AW-8)
+- **hub**: Automations overlay - hooks + recipes in one panel (AW-5)
+- **hub**: sidebar top block - New Agent / Search / Automations / Customize (AW-4)
+- **hub**: Agents Window composer placeholder - plan/build/skills/context (AW-7)
+- **hub**: ContextBar - workspace/branch/Local breadcrumb pills (AW-2)
+- **git**: branch list IPC + dirty-tree checkout guard (AW-3)
+
+### Fixes
+
+- **hub**: license store export name
+- **hub**: ContextBar toast API calls
+
+
 ## v0.1.40 — 2026-07-05
 
 ### Features
