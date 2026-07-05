@@ -65,6 +65,7 @@ import type {
   ComposerResponsePayload,
   BackgroundTaskSummary,
   BackgroundDispatchRequest,
+  BestOfNResult,
   SubagentSummary,
   DebateConfig,
   DebateResult,
@@ -397,6 +398,10 @@ export interface VellumCodeApi {
   composer: {
     onRequest(cb: (payload: ComposerRequestPayload) => void): () => void;
     respond(payload: ComposerResponsePayload): Promise<void>;
+  };
+  /** Best-of-N — parallel worktree attempts, judged and ranked. */
+  bestOfN: {
+    run(prompt: string, n: number): Promise<BestOfNResult>;
   };
   /** Background task manager — Phase 20B. */
   background: {

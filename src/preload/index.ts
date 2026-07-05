@@ -865,6 +865,13 @@ export const api = {
    * Renderer lists tasks, dispatches new ones, aborts or merges them;
    * main broadcasts state snapshots and streamed output lines.
    */
+  bestOfN: {
+    /** invoke(prompt, n): BestOfNResult — long-running; attempts appear in
+     *  the background task list while it works. */
+    run: (prompt: string, n: number): Promise<import('@shared/types').BestOfNResult> =>
+      ipcRenderer.invoke(IPC.BestOfN.Run, prompt, n),
+  },
+
   background: {
     /** invoke(): BackgroundTaskSummary[] */
     list: (): Promise<BackgroundTaskSummary[]> =>

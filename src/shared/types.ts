@@ -2210,6 +2210,30 @@ export interface PreparedTheme {
  *  extended-thinking budget today; other providers ignore it). */
 export type ReasoningEffort = 'low' | 'medium' | 'high';
 
+// ── Best-of-N ────────────────────────────────────────────────────────────────
+
+/** One parallel attempt in a best-of-N run. Each attempt executed in its own
+ *  git worktree via the background manager; merge lands its branch. */
+export interface BestOfNAttempt {
+  taskId: string;
+  branch?: string;
+  status: 'completed' | 'failed' | 'aborted';
+  filesChanged: number;
+  insertions: number;
+  deletions: number;
+  /** Head of the unified diff — enough for the cards; full diff via task. */
+  diffPreview: string;
+  /** Judge score 0–10; 0 when the judge could not score the attempt. */
+  score: number;
+  rationale: string;
+  winner: boolean;
+}
+
+export interface BestOfNResult {
+  prompt: string;
+  attempts: BestOfNAttempt[];
+}
+
 export interface AppSettings {
   /** Hardware (GPU) acceleration. Default true. Toggle requires restart. */
   hardwareAcceleration: boolean;

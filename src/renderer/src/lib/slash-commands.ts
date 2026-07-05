@@ -569,6 +569,33 @@ const sessionsCommand: SlashCommand = {
 };
 
 
+// /bestof — N parallel worktree attempts at the same task, judged + ranked.
+const bestofCommand: SlashCommand = {
+  id: 'bestof',
+  label: '/bestof',
+  description: 'Run 2–4 parallel attempts at a task and rank them (usage: /bestof 3 <task>)',
+  args: [
+    { name: 'n', description: 'Attempt count (2–4)', required: true },
+    { name: 'task', description: 'The task prompt', required: true },
+  ],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const m = /^([2-4])\s+([\s\S]+)$/.exec(rawArgs.trim());
+    if (!m) {
+      toast('error', 'Usage: /bestof <2-4> <task>');
+      return;
+    }
+    clearDraft();
+    toast('info', 'Best-of-N started — attempts run as background tasks.');
+    try {
+      const result = await window.api.bestOfN.run(m[2]!, Number(m[1]));
+      window.dispatchEvent(new CustomEvent('vlm:bestofn-result', { detail: result }));
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
 // /restore — list or restore workspace snapshots by id-prefix.
 const restoreCommand: SlashCommand = {
   id: 'restore',
@@ -3981,6 +4008,7 @@ export const slashCommands: SlashCommand[] = [
   sessionsCommand,
   workspaceCommand,
   restoreCommand,
+  bestofCommand,
   lastErrorCommand,
   lastToolCommand,
   inspectCommand,

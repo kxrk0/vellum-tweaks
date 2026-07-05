@@ -78,6 +78,7 @@ import { SubagentManager } from './agent/subagent-manager';
 import { registerSubagentHandlers } from './ipc/subagents';
 import type { BackgroundManager } from './background/manager';
 import { registerBackgroundHandlers } from './ipc/background';
+import { registerBestOfNHandlers } from './ipc/best-of-n';
 import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
 import { SkillLoader } from './skills/loader';
@@ -783,6 +784,7 @@ if (!gotLock) {
     backgroundManagerInstance = chatResult.backgroundManager;
     registerSubagentHandlers(subagentManagerInstance);
     registerBackgroundHandlers(backgroundManagerInstance);
+    registerBestOfNHandlers(backgroundManagerInstance, gitService, store, workspace);
 
     // Terminal AI — Phase 38. NL-to-shell command + error explainer.
     registerTerminalAIHandlers({

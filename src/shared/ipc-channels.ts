@@ -522,6 +522,12 @@ export const IPC = {
     Error: 'index:error'
   },
 
+  /** Best-of-N — N parallel worktree attempts, judged, ranked. */
+  BestOfN: {
+    /** invoke(prompt: string, n: number): BestOfNResult — long-running. */
+    Run: 'bestofn:run'
+  },
+
   /**
    * Debate mode — multi-participant model debate with live round streaming.
    * run is invoke; Round is a broadcast per participant per round.
