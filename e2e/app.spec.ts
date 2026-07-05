@@ -47,6 +47,30 @@ test('app launches and shows welcome screen', async () => {
   await app.close();
 });
 
+test('vlm:fill-chat-input reaches the composer', async () => {
+  // Regression guard for the composer event bus: 46+ call sites (slash
+  // templates, Ctrl+P mentions, FilePeek, the diagnostics chip) dispatch
+  // this event, and the listener silently vanished once already.
+  test.setTimeout(120000);
+  const app = await electron.launch({
+    args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
+    env: E2E_ENV,
+  });
+  const page = await appWindow(app);
+  await page.waitForLoadState('domcontentloaded');
+
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new CustomEvent('vlm:fill-chat-input', { detail: { text: 'bus-smoke-probe' } })
+    );
+  });
+  await expect(page.locator('[data-composer-input]')).toHaveValue(/bus-smoke-probe/, {
+    timeout: 10000,
+  });
+
+  await app.close();
+});
+
 test('terminal xterm columns fit inside the visible host', async () => {
   test.setTimeout(120000);
   const app = await electron.launch({
