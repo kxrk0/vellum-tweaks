@@ -1,7 +1,8 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { Plus, FileText, X, Mic, MicOff, Loader2 } from 'lucide-react';
+import { Plus, FileText, X, Mic, MicOff, Loader2, Infinity as InfinityIcon, Palette, ListTodo } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
+import { draftStorageKey, lsGet, lsSet, lsRemove, useChat } from '@/stores/chat';
+import type { ModeId } from '@/lib/types';
 
 /**
  * Composer parts — split out of ChatInput (slice 4 of the chat-surface file
@@ -200,6 +201,47 @@ export function splitTaskList(text: string): string[] | null {
     .filter((s): s is string => !!s);
   return items.length === lines.length && items.length >= 2 ? items : null;
 }
+
+/**
+ * ModePill — the three CORE modes as a quiet cycle button in the composer.
+ * Design mode was slash-only (a GUI-first violation for a GUI-first app);
+ * this restores a visible surface without resurrecting the old 12-mode
+ * picker. Persona/tone modes stay reachable via /design-style slashes.
+ * `plan` here is the real read-only plan mode (MODES.plan, [PLAN_READY]) —
+ * distinct from the composer's "plan first" prompt-wrapper toggle.
+ */
+const CORE_MODES: ReadonlyArray<{ id: ModeId; label: string; icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }> }> = [
+  { id: 'agent', label: 'Agent', icon: InfinityIcon },
+  { id: 'design', label: 'Design', icon: Palette },
+  { id: 'plan', label: 'Plan', icon: ListTodo },
+];
+
+export const ModePill = memo(function ModePill() {
+  const mode = useChat((s) => s.mode);
+  const setMode = useChat((s) => s.setMode);
+  const current = CORE_MODES.find((m) => m.id === mode) ?? CORE_MODES[0]!;
+
+  const cycle = (): void => {
+    const idx = CORE_MODES.findIndex((m) => m.id === current.id);
+    const next = CORE_MODES[(idx + 1) % CORE_MODES.length]!;
+    setMode(next.id);
+    void window.api.chat.changeMode(next.id).catch(() => {});
+  };
+
+  const Icon = current.icon;
+  return (
+    <button
+      type="button"
+      className="vlm-ctx-pill shrink-0"
+      onClick={cycle}
+      title={`Mode: ${current.label} — click to cycle (Agent / Design / Plan)`}
+      aria-label={`Mode ${current.label}`}
+    >
+      <Icon size={12} strokeWidth={1.75} aria-hidden />
+      <span className="font-mono text-[10.5px] uppercase">{current.label}</span>
+    </button>
+  );
+});
 
 /**
  * Codex-style "+" attach button — single affordance that opens the native

@@ -14,6 +14,7 @@ import {
   useDraftPersistence,
   readFileAsAttachment,
   splitTaskList,
+  ModePill,
   AttachPlusButton,
   AttachmentChip,
   MicButton,
@@ -1838,6 +1839,7 @@ export function ChatInput() {
                 />
               )}
 
+              <ModePill />
               <ModelPicker className="min-w-0" />
 
               {!busy && (
