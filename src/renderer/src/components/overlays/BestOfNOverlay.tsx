@@ -137,7 +137,7 @@ export function BestOfNOverlay() {
                     onClick={() => void merge(a)}
                     className={
                       a.winner
-                        ? 'inline-flex h-7 items-center gap-1.5 rounded-full bg-[var(--accent,var(--text-primary))] px-3 text-[11.5px] font-medium text-[#141210] disabled:opacity-50'
+                        ? 'inline-flex h-7 items-center gap-1.5 rounded-full bg-[var(--accent,var(--text-primary))] px-3 text-[11.5px] font-medium text-[var(--bg-base)] disabled:opacity-50'
                         : 'inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--vlm-soft-border)] px-3 text-[11.5px] text-text-secondary hover:bg-[var(--vlm-soft-bg-hover)] disabled:opacity-50'
                     }
                   >

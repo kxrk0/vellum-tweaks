@@ -20,8 +20,8 @@
      Warm graphite neutrals (not pure-neutral grey — a few % of warmth so the
      surface reads like ink-on-vellum, cohesive with the parchment light
      theme), a warm ink-white for text (never pure #fff — cuts the glare and
-     the generic look), and ONE restrained gilt accent (manuscript gilding /
-     rubrication) used only for active state, focus, selection and the agent
+     the generic look), and a fully monochrome accent (the strongest ink of
+     each theme) used only for active state, focus, selection and the agent
      caret. Semantics are desaturated per house rules. */
 
   /* Surface stack — warm graphite */
@@ -41,11 +41,12 @@
   --text-tertiary: #767064;
   --text-muted: #514C44;
 
-  /* Brand accent — gilt (the one signature colour) */
-  --accent: #C0A062;
-  --accent-strong: #D4B574;
-  --accent-soft: rgba(192, 160, 98, 0.12);
-  --accent-line: rgba(192, 160, 98, 0.55);
+  /* Brand accent — monochrome (user call 2026-07-05: full Codex-style
+     monochrome; the accent is simply the strongest ink of each theme) */
+  --accent: #ECE7DC;
+  --accent-strong: #FFFFFF;
+  --accent-soft: rgba(236, 231, 220, 0.10);
+  --accent-line: rgba(236, 231, 220, 0.45);
 
   /* Status — desaturated, used sparingly */
   --success: #7FB39B;
@@ -57,9 +58,9 @@
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.55);
   --shadow-pop: 0 2px 4px rgba(0, 0, 0, 0.45), 0 18px 48px -16px rgba(0, 0, 0, 0.7);
 
-  /* Illuminated rail — the signature active-state marker (gilt + glow) */
-  --rail: linear-gradient(180deg, #D4B574 0%, #B38C45 100%);
-  --rail-glow: 0 0 8px rgba(192, 160, 98, 0.45);
+  /* Illuminated rail — the signature active-state marker (ink + glow) */
+  --rail: linear-gradient(180deg, #FFFFFF 0%, #A39C8E 100%);
+  --rail-glow: 0 0 8px rgba(236, 231, 220, 0.35);
 
   /* Motion */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -83,7 +84,7 @@
   --text-secondary-rgb: 163 156 142;
   --text-tertiary-rgb: 118 112 100;
   --text-muted-rgb: 81 76 68;
-  --accent-rgb: 192 160 98;
+  --accent-rgb: 236 231 220;
   --success-rgb: 127 179 155;
   --warning-rgb: 217 142 74;
   --danger-rgb: 194 97 90;
@@ -110,11 +111,11 @@
   --text-tertiary: #807C72;
   --text-muted: #A8A498;
 
-  --accent: #9A7B2E;
-  --accent-strong: #7E631F;
-  --accent-soft: rgba(154, 123, 46, 0.12);
-  --accent-line: rgba(154, 123, 46, 0.5);
-  --accent-rgb: 154 123 46;
+  --accent: #1A1916;
+  --accent-strong: #000000;
+  --accent-soft: rgba(26, 25, 22, 0.08);
+  --accent-line: rgba(26, 25, 22, 0.4);
+  --accent-rgb: 26 25 22;
 
   --success: #1F9E86;
   --warning: #9A6A0E;
@@ -123,8 +124,8 @@
   --hairline-top: rgba(26, 25, 22, 0.04);
   --shadow-panel: 0 1px 2px rgba(80, 70, 50, 0.08), 0 8px 24px -12px rgba(80, 70, 50, 0.18);
   --shadow-pop: 0 2px 4px rgba(80, 70, 50, 0.1), 0 18px 48px -16px rgba(80, 70, 50, 0.28);
-  --rail: linear-gradient(180deg, #B8902F 0%, #8A6A1E 100%);
-  --rail-glow: 0 0 8px rgba(154, 123, 46, 0.35);
+  --rail: linear-gradient(180deg, #1A1916 0%, #57544C 100%);
+  --rail-glow: 0 0 8px rgba(26, 25, 22, 0.25);
 
   --bg-base-rgb: 236 234 227;
   --bg-surface-rgb: 242 240 234;
@@ -161,11 +162,11 @@
   --text-tertiary: #c4c4c4;
   --text-muted: #9a9a9a;
 
-  --accent: #E6C271;
-  --accent-strong: #F0D58F;
-  --accent-soft: rgba(230, 194, 113, 0.16);
-  --accent-line: rgba(230, 194, 113, 0.7);
-  --accent-rgb: 230 194 113;
+  --accent: #FFFFFF;
+  --accent-strong: #FFFFFF;
+  --accent-soft: rgba(255, 255, 255, 0.16);
+  --accent-line: rgba(255, 255, 255, 0.7);
+  --accent-rgb: 255 255 255;
 
   --success: #6cffd8;
   --warning: #ffc04d;
@@ -174,8 +175,8 @@
   --hairline-top: rgba(255, 255, 255, 0.08);
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.6), 0 8px 24px -12px rgba(0, 0, 0, 0.8);
   --shadow-pop: 0 2px 4px rgba(0, 0, 0, 0.7), 0 18px 48px -16px rgba(0, 0, 0, 0.9);
-  --rail: linear-gradient(180deg, #F0D58F 0%, #D4AF52 100%);
-  --rail-glow: 0 0 8px rgba(230, 194, 113, 0.6);
+  --rail: linear-gradient(180deg, #FFFFFF 0%, #C4C4C4 100%);
+  --rail-glow: 0 0 8px rgba(255, 255, 255, 0.5);
 
   --bg-base-rgb: 0 0 0;
   --bg-surface-rgb: 10 10 10;
@@ -828,8 +829,8 @@ body {
   opacity: 0.7;
 }
 
-/* === Focus ring — soft gilt halo ============================
-   Keyboard-only (:focus-visible). A gilt ring that hugs the
+/* === Focus ring — soft accent halo ============================
+   Keyboard-only (:focus-visible). An accent ring that hugs the
    element's own shape plus a low-spread glow, replacing the old
    hard ink-white hairline. The transparent outline is a
    forced-colors / high-contrast safety net (box-shadow is
@@ -1201,7 +1202,7 @@ select.vlm-settings-input {
   padding-right: 24px;
 }
 
-/* === Settings — toggle on-state (gilt, matches brand accent) ======= */
+/* === Settings — toggle on-state (matches brand accent) ======= */
 :root {
   --switch-on: var(--accent);
   --switch-on-soft: var(--accent-soft);
@@ -2776,7 +2777,7 @@ select.vlm-settings-input {
 
 /* === Terminal panel — bottom-docked toggle (xterm) ================
    The "ink well": the app's deepest surface, docked under the chat.
-   Signature = a gilt "live rail" on the top edge while focused. */
+   Signature = an accent "live rail" on the top edge while focused. */
 .vlm-terminal-panel {
   position: relative;
   flex-shrink: 0;
@@ -2806,7 +2807,7 @@ select.vlm-settings-input {
   right: 0;
   height: 1px;
   background: var(--accent);
-  box-shadow: 0 0 8px rgba(192, 160, 98, 0.45);
+  box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.35);
   z-index: 2;
 }
 /* Exited shell — the eyebrow reads "· exited" and the host dims so the dead
@@ -2852,7 +2853,7 @@ select.vlm-settings-input {
   background: var(--accent);
 }
 .vlm-terminal-resize-handle:hover {
-  background: linear-gradient(180deg, rgba(192, 160, 98, 0.18), transparent);
+  background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.14), transparent);
 }
 
 .vlm-terminal-header {
@@ -6573,7 +6574,7 @@ select.vlm-settings-input {
 
 /* ── VS Code-style application menu in the title bar ──────────────────────
    Structure/ergonomics from VS Code, skin from Ink & Gilt: Geist titles,
-   gilt-accented active state, a frosted graphite dropdown with the app's
+   accent-marked active state, a frosted graphite dropdown with the app's
    popover elevation + top-illumination hairline. */
 .vlm-menubar {
   display: flex;
@@ -6760,7 +6761,7 @@ select.vlm-settings-input {
   color: var(--text-primary);
   background: var(--bg-elevated);
 }
-/* Illuminated gilt rail on the active view — the brand signature. */
+/* Illuminated accent rail on the active view — the brand signature. */
 .vlm-hub-rail-btn.is-active::before {
   content: '';
   position: absolute;
@@ -7071,7 +7072,7 @@ select.vlm-settings-input {
 /* Update affordance — sits left of the gear in the account row. Themed via
    --accent so it belongs in every theme; three weights by updater state.
    available = soft accent pill · downloading = muted · downloaded = filled
-   accent CTA (the near-black ink reads on all three gilt accents). */
+   accent CTA (base-ink text keeps contrast on the accent fill in every theme). */
 .vlm-hub-update-btn {
   display: inline-flex;
   align-items: center;
@@ -7099,11 +7100,11 @@ select.vlm-settings-input {
 .vlm-hub-update-btn--ready {
   background: var(--accent);
   border-color: var(--accent);
-  color: #141210;
+  color: var(--bg-base);
 }
 .vlm-hub-update-btn--ready:hover {
-  background: color-mix(in srgb, var(--accent) 88%, #ffffff);
-  border-color: color-mix(in srgb, var(--accent) 88%, #ffffff);
+  background: color-mix(in srgb, var(--accent) 88%, var(--bg-base));
+  border-color: color-mix(in srgb, var(--accent) 88%, var(--bg-base));
 }
 .vlm-hub-update-btn--busy {
   background: var(--bg-overlay);
@@ -11730,7 +11731,7 @@ select.vlm-settings-input {
 }
 .vlm-ext-search:focus-within {
   border-color: var(--accent-line);
-  box-shadow: 0 0 0 1px var(--accent-soft), 0 0 16px -8px rgba(192, 160, 98, 0.5);
+  box-shadow: 0 0 0 1px var(--accent-soft), 0 0 16px -8px rgb(var(--accent-rgb) / 0.4);
 }
 .vlm-ext-search input {
   flex: 1;

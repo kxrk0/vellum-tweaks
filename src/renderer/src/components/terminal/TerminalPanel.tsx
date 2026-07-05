@@ -28,7 +28,7 @@ import { t, useT } from '@/i18n';
 const INK_GILT_THEME = {
   background: '#0c0b0b',
   foreground: '#ECE7DC',
-  cursor: '#C0A062',
+  cursor: '#ECE7DC',
   cursorAccent: '#0c0b0b',
   selectionBackground: 'rgba(192,160,98,0.24)',
   black: '#3A3733',
