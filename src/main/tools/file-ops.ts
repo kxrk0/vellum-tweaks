@@ -4,6 +4,7 @@ import { execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_pro
 import { promisify } from 'node:util';
 import type { Tool, ToolContext } from './types';
 import type { VerifyStage } from '@shared/types';
+import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
 
 const execFileAsync = promisify(execFile);
 
@@ -156,6 +157,73 @@ async function autoVerifyAfterWrite(relPath: string, ctx: ToolContext): Promise<
 }
 
 /**
+ * LSP pre-flight (Cursor "shadow workspace" idea, tsserver-backed): before a
+ * TS/JS edit is surfaced for approval, diff the file's semantic+syntactic
+ * diagnostics between the CURRENT content and the PROPOSED content. Errors
+ * the edit would introduce are appended to the tool result so the model
+ * fixes them in its very next step — instead of the user discovering them
+ * after apply.
+ *
+ * Buffer-only: notifyOpen(file, content) overrides tsserver's view without
+ * touching disk; notifyClose restores disk authority. Baseline-diffed by
+ * (code, text) so pre-existing errors and line drift never false-positive.
+ * Fails silent + time-capped — a cold tsserver must never stall an edit.
+ */
+const LSP_PREFLIGHT_TIMEOUT_MS = 4000;
+const LSP_PREFLIGHT_MAX_LINES = 6000;
+
+async function lspPreflight(
+  relPath: string,
+  current: string,
+  proposed: string,
+  ctx: ToolContext,
+): Promise<string> {
+  const lsp = ctx.lsp;
+  if (!lsp) return '';
+  if (!/\.(ts|tsx|js|jsx|mts|cts)$/i.test(relPath)) return '';
+  if (proposed.split('\n').length > LSP_PREFLIGHT_MAX_LINES) return '';
+
+  const ts = lsp.tsserver;
+  const abs = ctx.workspace.resolvePath(relPath);
+
+  const run = async (): Promise<string> => {
+    ts.notifyOpen(abs, current);
+    const baseSem = await ts.semanticDiagnostics(abs);
+    const baseSyn = await ts.syntacticDiagnostics(abs);
+    ts.notifyClose(abs);
+
+    ts.notifyOpen(abs, proposed);
+    const shadowSem = await ts.semanticDiagnostics(abs);
+    const shadowSyn = await ts.syntacticDiagnostics(abs);
+    ts.notifyClose(abs);
+
+    const key = (d: { code?: number; text: string }): string => `${d.code ?? 0}:${d.text}`;
+    const baseline = new Set([...baseSem, ...baseSyn].map(key));
+    const fresh = [...shadowSyn, ...shadowSem].filter((d) => !baseline.has(key(d)));
+    if (fresh.length === 0) return '';
+
+    const shown = fresh.slice(0, 5);
+    const lines = shown.map((d) => `  - L${d.line}: ${d.text}`);
+    const more = fresh.length > shown.length ? `\n  (+${fresh.length - shown.length} more)` : '';
+    return (
+      `\n\nLSP pre-flight: this edit introduces ${fresh.length} new TypeScript error(s):\n` +
+      `${lines.join('\n')}${more}\n` +
+      `Fix these in your next edit.`
+    );
+  };
+
+  try {
+    const timeout = new Promise<string>((resolve) =>
+      setTimeout(() => resolve(''), LSP_PREFLIGHT_TIMEOUT_MS),
+    );
+    return await Promise.race([run(), timeout]);
+  } catch {
+    try { ts.notifyClose(abs); } catch { /* already closed */ }
+    return '';
+  }
+}
+
+/**
  * read_file — read a file's content. Returns up to 2000 lines with line
  * numbers (cat -n style); extra lines are truncated with a clear marker.
  */
@@ -273,6 +341,7 @@ export const writeToFileTool: Tool = {
     const violations = ctx.architectureValidator
       ? await ctx.architectureValidator.validateProposed(ctx.workspace.resolvePath(relPath), proposed).catch(() => [])
       : [];
+    const preflightNote = await lspPreflight(relPath, current, proposed, ctx);
 
     const response = await ctx.requestDiffApproval({ path: relPath, current, proposed, kind, reason, violations: violations.length > 0 ? violations : undefined });
 
@@ -286,7 +355,7 @@ export const writeToFileTool: Tool = {
           await ctx.workspace.writeFile(relPath, proposed);
           ctx.fileStateTracker?.recordRead(ctx.workspace.resolvePath(relPath), proposed);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-          return { content: `Wrote ${ctx.workspace.resolvePath(relPath)} (${proposed.length} chars).${externalNote}${verifyMarker}` };
+          return { content: `Wrote ${ctx.workspace.resolvePath(relPath)} (${proposed.length} chars).${externalNote}${preflightNote}${verifyMarker}` };
         } catch (err) {
           return {
             content: `Failed to write ${relPath}: ${err instanceof Error ? err.message : String(err)}`,
@@ -301,7 +370,7 @@ export const writeToFileTool: Tool = {
           ctx.fileStateTracker?.recordRead(ctx.workspace.resolvePath(relPath), edited);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           return {
-            content: `Wrote ${ctx.workspace.resolvePath(relPath)} with user edits (${edited.length} chars).${externalNote}${verifyMarker}`
+            content: `Wrote ${ctx.workspace.resolvePath(relPath)} with user edits (${edited.length} chars).${externalNote}${preflightNote}${verifyMarker}`
           };
         } catch (err) {
           return {
@@ -377,6 +446,7 @@ export const replaceInFileTool: Tool = {
 
       let proposed = current;
       const failures: string[] = [];
+      let reanchored = 0;
 
       for (const b of blocks) {
         if (proposed.includes(b.search)) {
@@ -387,9 +457,23 @@ export const replaceInFileTool: Tool = {
         const fuzzy = fuzzyReplace(proposed, b.search, b.replace);
         if (fuzzy !== null) {
           proposed = fuzzy;
-        } else {
-          failures.push(b.search.slice(0, 80) + (b.search.length > 80 ? '…' : ''));
+          continue;
         }
+        // Fast-model re-anchor: repair the stale SEARCH text against the real
+        // buffer instead of failing the whole call. Capped per call; the
+        // repaired anchor is guaranteed verbatim-present by reanchorSearch.
+        if (ctx.secrets && reanchored < MAX_REANCHOR_BLOCKS_PER_CALL) {
+          const repaired = await reanchorSearch(proposed, b.search, b.replace, {
+            secrets: ctx.secrets,
+            signal: ctx.signal,
+          });
+          if (repaired !== null && proposed.includes(repaired)) {
+            proposed = proposed.replace(repaired, b.replace);
+            reanchored++;
+            continue;
+          }
+        }
+        failures.push(b.search.slice(0, 80) + (b.search.length > 80 ? '…' : ''));
       }
 
       if (failures.length > 0) {
@@ -398,6 +482,7 @@ export const replaceInFileTool: Tool = {
           isError: true
         };
       }
+      const reanchorNote = reanchored > 0 ? ` (${reanchored} block(s) re-anchored via fast model)` : '';
 
       // No-op: all blocks were identity replacements.
       if (proposed === current) {
@@ -407,6 +492,7 @@ export const replaceInFileTool: Tool = {
       const patchViolations = ctx.architectureValidator
         ? await ctx.architectureValidator.validateProposed(filePath, proposed).catch(() => [])
         : [];
+      const preflightNote = await lspPreflight(relPath, current, proposed, ctx);
 
       const response = await ctx.requestDiffApproval({ path: relPath, current, proposed, kind: 'patch', reason, violations: patchViolations.length > 0 ? patchViolations : undefined });
 
@@ -415,14 +501,14 @@ export const replaceInFileTool: Tool = {
           await fs.writeFile(filePath, proposed, 'utf-8');
           ctx.fileStateTracker?.recordRead(filePath, proposed);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-          return { content: `Applied ${blocks.length} block(s) to ${filePath}.${verifyMarker}` };
+          return { content: `Applied ${blocks.length} block(s) to ${filePath}.${reanchorNote}${preflightNote}${verifyMarker}` };
         }
         case 'edit': {
           const edited = response.edited ?? proposed;
           await fs.writeFile(filePath, edited, 'utf-8');
           ctx.fileStateTracker?.recordRead(filePath, edited);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-          return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${verifyMarker}` };
+          return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}` };
         }
         case 'reject':
           return { content: 'User rejected the patch.', isError: true };
@@ -501,6 +587,7 @@ export const multiEditFileTool: Tool = {
 
     let proposed = current;
     const failures: Array<{ index: number; preview: string }> = [];
+    let reanchored = 0;
 
     for (let i = 0; i < edits.length; i++) {
       const e = edits[i]!;
@@ -517,6 +604,18 @@ export const multiEditFileTool: Tool = {
       if (fuzzy !== null) {
         proposed = fuzzy;
         continue;
+      }
+      // Fast-model re-anchor — same failure-path repair as replace_in_file.
+      if (ctx.secrets && reanchored < MAX_REANCHOR_BLOCKS_PER_CALL) {
+        const repaired = await reanchorSearch(proposed, e.old, e.new, {
+          secrets: ctx.secrets,
+          signal: ctx.signal,
+        });
+        if (repaired !== null && proposed.includes(repaired)) {
+          proposed = proposed.replace(repaired, e.new);
+          reanchored++;
+          continue;
+        }
       }
       failures.push({
         index: i + 1,
@@ -537,10 +636,12 @@ export const multiEditFileTool: Tool = {
     if (proposed === current) {
       return { content: 'No changes — every edit was already in place.' };
     }
+    const reanchorNote = reanchored > 0 ? ` (${reanchored} edit(s) re-anchored via fast model)` : '';
 
     const violations = ctx.architectureValidator
       ? await ctx.architectureValidator.validateProposed(filePath, proposed).catch(() => [])
       : [];
+    const preflightNote = await lspPreflight(relPath, current, proposed, ctx);
 
     const response = await ctx.requestDiffApproval({
       path: relPath,
@@ -556,14 +657,14 @@ export const multiEditFileTool: Tool = {
         await fs.writeFile(filePath, proposed, 'utf-8');
         ctx.fileStateTracker?.recordRead(filePath, proposed);
         const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-        return { content: `Applied ${edits.length} edit(s) to ${relPath}.${verifyMarker}` };
+        return { content: `Applied ${edits.length} edit(s) to ${relPath}.${reanchorNote}${preflightNote}${verifyMarker}` };
       }
       case 'edit': {
         const edited = response.edited ?? proposed;
         await fs.writeFile(filePath, edited, 'utf-8');
         ctx.fileStateTracker?.recordRead(filePath, edited);
         const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-        return { content: `Applied ${edits.length} edit(s) to ${relPath} with user edits.${verifyMarker}` };
+        return { content: `Applied ${edits.length} edit(s) to ${relPath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}` };
       }
       case 'reject':
         return { content: 'User rejected the patch.', isError: true };

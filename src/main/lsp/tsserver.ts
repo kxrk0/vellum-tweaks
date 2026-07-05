@@ -91,6 +91,13 @@ export interface CallHierarchyOutgoingCall {
   fromSpans: Array<{ start: { line: number; offset: number }; end: { line: number; offset: number } }>;
 }
 
+export interface FileDiagnostic {
+  /** 1-based line. */
+  line: number;
+  text: string;
+  code?: number;
+}
+
 // ── TsServerHost ─────────────────────────────────────────────────────────────
 
 type PendingEntry = {
@@ -269,6 +276,57 @@ export class TsServerHost {
 
   async closeFile(filePath: string): Promise<void> {
     await this.send('close', { file: filePath });
+  }
+
+  /**
+   * Fire-and-forget open/close. tsserver's `open`/`close` commands produce
+   * NO response message, so the promise-based send() would park an entry in
+   * `pending` forever. These write the request and return — stdin is
+   * processed in order, so a subsequent *Sync request is guaranteed to see
+   * the buffer state these established.
+   */
+  notifyOpen(filePath: string, fileContent?: string): void {
+    if (!this.proc?.stdin) return;
+    const args: { file: string; fileContent?: string; scriptKindName?: string } = { file: filePath };
+    if (fileContent !== undefined) args.fileContent = fileContent;
+    if (filePath.endsWith('.tsx') || filePath.endsWith('.jsx')) args.scriptKindName = 'TSX';
+    const seq = ++this.seq;
+    this.proc.stdin.write(JSON.stringify({ seq, type: 'request', command: 'open', arguments: args }) + '\n');
+  }
+
+  notifyClose(filePath: string): void {
+    if (!this.proc?.stdin) return;
+    const seq = ++this.seq;
+    this.proc.stdin.write(JSON.stringify({ seq, type: 'request', command: 'close', arguments: { file: filePath } }) + '\n');
+  }
+
+  /**
+   * Synchronous semantic diagnostics for one file (buffer state — pair with
+   * notifyOpen(file, content) to check content that is not on disk yet).
+   */
+  async semanticDiagnostics(filePath: string): Promise<FileDiagnostic[]> {
+    const body = await this.send<Array<{ start?: { line?: number }; text?: string; code?: number }>>(
+      'semanticDiagnosticsSync',
+      { file: filePath },
+    );
+    return (Array.isArray(body) ? body : []).map((d) => ({
+      line: d.start?.line ?? 0,
+      text: String(d.text ?? ''),
+      code: d.code,
+    }));
+  }
+
+  /** Synchronous syntax diagnostics — catches parse-breaking edits. */
+  async syntacticDiagnostics(filePath: string): Promise<FileDiagnostic[]> {
+    const body = await this.send<Array<{ start?: { line?: number }; text?: string; code?: number }>>(
+      'syntacticDiagnosticsSync',
+      { file: filePath },
+    );
+    return (Array.isArray(body) ? body : []).map((d) => ({
+      line: d.start?.line ?? 0,
+      text: String(d.text ?? ''),
+      code: d.code,
+    }));
   }
 
   async navTree(filePath: string): Promise<NavigationTree> {
