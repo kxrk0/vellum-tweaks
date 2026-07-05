@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Search, X } from 'lucide-react';
 import { WindowControls } from './components/WindowControls';
 import { BrandMark } from './components/BrandMark';
@@ -19,11 +19,23 @@ interface OpenTab {
   path: string;
   content: string;
   lang: string | undefined;
+  /** 1-based line to highlight + scroll to (from editor:focus). */
+  focusLine?: number;
 }
 
 function CodeView({ tab }: { tab: OpenTab }) {
   const [html, setHtml] = useState<string | null>(null);
   const resolved = resolveLang(tab.lang);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Scroll the focused line into view once content renders. Line height is
+  // uniform (mono, 1.55 × 12px) so arithmetic beats DOM measurement here.
+  useEffect(() => {
+    if (!tab.focusLine || !scrollRef.current) return;
+    const lineHeight = 12 * 1.55;
+    const target = Math.max(0, (tab.focusLine - 6) * lineHeight);
+    scrollRef.current.scrollTop = target;
+  }, [tab.focusLine, tab.content, html]);
 
   useEffect(() => {
     setHtml(null);
@@ -51,8 +63,16 @@ function CodeView({ tab }: { tab: OpenTab }) {
   }, [tab.content]);
 
   return (
-    <div className="vlm-editorwin-code">
-      <pre className="vlm-editorwin-lines" aria-hidden>{lineNumbers}</pre>
+    <div className="vlm-editorwin-code" ref={scrollRef}>
+      <pre className="vlm-editorwin-lines" aria-hidden>
+        {tab.focusLine
+          ? lineNumbers.split('\n').map((n, i) => (
+              <span key={n} className={i + 1 === tab.focusLine ? 'vlm-editorwin-line--focus' : undefined}>
+                {n + '\n'}
+              </span>
+            ))
+          : lineNumbers}
+      </pre>
       {html ? (
         <div
           className="vlm-editorwin-body-code vlm-md-code-body"
@@ -79,24 +99,28 @@ export function EditorWorkbench() {
     void window.api.workspace.getAllFiles().then(setFiles).catch(() => setFiles([]));
   }, []);
 
-  const open = useCallback(async (path: string): Promise<void> => {
+  const open = useCallback(async (path: string, focusLine?: number): Promise<void> => {
     setActive(path);
-    if (tabs.some((t) => t.path === path)) return;
+    // Always re-read on open: the agent may have edited the file since this
+    // tab was created (the whole point of the window is watching its work).
     try {
       const res = await window.api.editor.openFile(path);
-      setTabs((prev) =>
-        prev.some((t) => t.path === path)
-          ? prev
-          : [...prev, { path, content: res.content, lang: res.language }]
-      );
+      setTabs((prev) => {
+        const next: OpenTab = { path, content: res.content, lang: res.language, focusLine };
+        const idx = prev.findIndex((t) => t.path === path);
+        if (idx === -1) return [...prev, next];
+        const copy = prev.slice();
+        copy[idx] = next;
+        return copy;
+      });
     } catch {
       setActive(null);
     }
-  }, [tabs]);
+  }, []);
 
   // Focus requests from main (EditorWindow.Open with a path).
   useEffect(() => {
-    const unsub = window.api.editor.onFocus?.((req) => { void open(req.path); });
+    const unsub = window.api.editor.onFocus?.((req) => { void open(req.path, req.line); });
     return unsub;
   }, [open]);
 

@@ -8191,6 +8191,13 @@ select.vlm-settings-input {
   border-right: 1px solid var(--border-faint);
 }
 .vlm-editorwin-body-code { flex: 1; min-width: 0; }
+.vlm-editorwin-line--focus {
+  display: inline-block;
+  width: 100%;
+  background: rgb(var(--accent-rgb) / 0.14);
+  color: var(--text-primary);
+  border-radius: 3px;
+}
 .vlm-editorwin-empty {
   flex: 1;
   display: grid;
