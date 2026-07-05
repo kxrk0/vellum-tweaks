@@ -10,6 +10,7 @@
 
 import { commandRegistry, type Command } from './commands';
 import { host } from './host';
+import { useLayout } from '@/stores/layout';
 import { useChat } from '../stores/chat';
 
 export interface BootstrapDeps {
@@ -60,6 +61,32 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
   });
 
   // ── View ──────────────────────────────────────────────────────────────────
+
+  reg({
+    id: 'view.toggleSidebar',
+    label: 'Toggle Sidebar',
+    description: 'Show or hide the left sidebar',
+    group: 'View',
+    visible: true,
+    keybinding: { modifiers: ['cmd'], key: 'b' },
+    run() {
+      const { sidebarOpen, setSidebarOpen } = useLayout.getState();
+      setSidebarOpen(!sidebarOpen);
+    },
+  });
+
+  reg({
+    id: 'view.toggleRail',
+    label: 'Toggle Tool Rail',
+    description: 'Show or hide the right tool rail (Changes / Browser / Terminal / Files)',
+    group: 'View',
+    visible: true,
+    keybinding: { modifiers: ['cmd', 'alt'], key: 'b' },
+    run() {
+      const { railOpen, setRailOpen } = useLayout.getState();
+      setRailOpen(!railOpen);
+    },
+  });
 
   reg({
     id: 'view.openSettings',
