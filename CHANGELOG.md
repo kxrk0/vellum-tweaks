@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.23 — 2026-07-05
+
+### Features
+
+- **sessions**: parallel sessions — switching no longer kills a running turn (slice C)
+- **sessions**: chatId-stamped agent events + cross-session guard (parallel sessions, slice B)
+
+### Other
+
+- test+fix(hardening): adversarial sweep of the 0.1.18-0.1.22 wave
+
+
 ## v0.1.22 — 2026-07-05
 
 
