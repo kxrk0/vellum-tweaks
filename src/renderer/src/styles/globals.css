@@ -7965,6 +7965,42 @@ select.vlm-settings-input {
 .vlm-md-ul { list-style-type: disc; }
 .vlm-md-ol { list-style-type: decimal; }
 
+/* Depth legibility — each nesting level gets its own marker shape. */
+.vlm-md-ul .vlm-md-ul { list-style-type: circle; }
+.vlm-md-ul .vlm-md-ul .vlm-md-ul { list-style-type: square; }
+
+/* Models often write a lone **Bold** line as a pseudo-heading instead of
+   real markdown headings. Give that pattern heading rhythm — space above,
+   tucked content below — so it structures the answer the way the model
+   meant it to. (:has is fine — Electron Chromium.) */
+.vlm-md-p:has(> .vlm-md-strong:only-child) {
+  margin: 16px 0 6px;
+}
+.vlm-md-p:has(> .vlm-md-strong:only-child):first-child {
+  margin-top: 0;
+}
+
+/* GFM task lists — the raw disabled checkbox reads as a broken control;
+   restyle it as a quiet square aligned to the text. */
+.vlm-md-li > input[type='checkbox'] {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin: 0 6px 0 0;
+  vertical-align: -1px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: transparent;
+}
+.vlm-md-li > input[type='checkbox']:checked {
+  background: var(--text-muted);
+  box-shadow: inset 0 0 0 2px var(--bg-surface);
+}
+.vlm-md-li:has(> input[type='checkbox']) {
+  list-style: none;
+  margin-left: -16px;
+}
+
 .vlm-md-li {
   margin: 5px 0;
   padding-left: 2px;
