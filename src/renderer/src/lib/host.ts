@@ -420,6 +420,10 @@ export interface VellumCodeApi {
   council: {
     run(req: import('@shared/types').CouncilRequest): Promise<import('@shared/types').CouncilAnswer[]>;
   };
+  /** Welcome-screen suggested tasks (churn + git status templates). */
+  suggestions: {
+    get(): Promise<import('@shared/types').SuggestedTask[]>;
+  };
   /** Background task manager — Phase 20B. */
   background: {
     list(): Promise<BackgroundTaskSummary[]>;

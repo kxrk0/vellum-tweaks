@@ -504,6 +504,15 @@ export const IPC = {
   },
 
   /**
+   * Workspace-derived suggested tasks — welcome-screen chips built from
+   * churn + git status templates (no model call).
+   */
+  Suggestions: {
+    /** invoke(): SuggestedTask[] */
+    Get: 'suggestions:get'
+  },
+
+  /**
    * Model council — the same prompt answered by up to three configured
    * models in parallel, compared side by side before the main agent acts.
    */

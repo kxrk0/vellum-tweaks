@@ -12,13 +12,60 @@
  * reviews changes in-chat rather than through an editor pane.
  */
 
-import { FolderOpen } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { FolderOpen, ArrowUpRight } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
 import { TerminalPanel } from '../terminal/TerminalPanel';
 import { t } from '@/i18n';
+import type { SuggestedTask } from '@shared/types';
+
+/**
+ * One quiet row of workspace-derived task chips under the composer —
+ * Codex's welcome-chip register, NOT a card grid (the welcome stays bare).
+ * Deterministic templates from churn + git status; click fills the composer
+ * via the vlm:fill-chat-input bus so the user can edit before sending.
+ */
+function SuggestedTasks({ workspaceRoot }: { workspaceRoot: string | null }) {
+  const [tasks, setTasks] = useState<SuggestedTask[]>([]);
+
+  useEffect(() => {
+    if (!workspaceRoot) {
+      setTasks([]);
+      return;
+    }
+    let cancelled = false;
+    void window.api?.suggestions
+      ?.get()
+      .then((s) => { if (!cancelled) setTasks(s); })
+      .catch(() => { if (!cancelled) setTasks([]); });
+    return () => { cancelled = true; };
+  }, [workspaceRoot]);
+
+  if (tasks.length === 0) return null;
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+      {tasks.map((task) => (
+        <button
+          key={task.label}
+          type="button"
+          onClick={() =>
+            window.dispatchEvent(
+              new CustomEvent('vlm:fill-chat-input', { detail: { text: task.prompt } })
+            )
+          }
+          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-faint)] px-3 py-1.5 text-[12px] text-text-tertiary transition-colors duration-300 hover:border-[var(--border)] hover:text-text-secondary"
+        >
+          {task.label}
+          <ArrowUpRight size={11} strokeWidth={1.75} aria-hidden />
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function HubCenter() {
   const turns = useChat((s) => s.turns);
@@ -66,6 +113,8 @@ export function HubCenter() {
             <div className="vlm-hub-input-wrap">
               <ChatInput />
             </div>
+
+            <SuggestedTasks workspaceRoot={workspaceRoot} />
 
             {!workspaceRoot && (
               <button

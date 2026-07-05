@@ -1078,6 +1078,12 @@ export interface HistoryTurn {
   verify?: VerifyResult[];
 }
 
+/** One welcome-screen suggested task chip (churn/git-status derived). */
+export interface SuggestedTask {
+  label: string;
+  prompt: string;
+}
+
 /* ============================================================
    Model council — parallel second opinions                    */
 /* ============================================================ */

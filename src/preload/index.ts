@@ -909,6 +909,12 @@ export const api = {
       ipcRenderer.invoke(IPC.Council.Run, req),
   },
 
+  suggestions: {
+    /** invoke(): SuggestedTask[] — welcome-screen chips from churn + git status. */
+    get: (): Promise<import('@shared/types').SuggestedTask[]> =>
+      ipcRenderer.invoke(IPC.Suggestions.Get),
+  },
+
   background: {
     /** invoke(): BackgroundTaskSummary[] */
     list: (): Promise<BackgroundTaskSummary[]> =>
