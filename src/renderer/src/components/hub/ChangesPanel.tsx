@@ -46,6 +46,14 @@ function parseDiff(raw: string): FileDiff[] {
 
 const UNTRACKED_MARKER = '@@ new file @@';
 const UNTRACKED_PREVIEW_CAP = 400;
+// Whole-file diffs can run to hundreds of lines — cap what lands in the
+// composer so the draft stays scannable (the agent can read the file anyway).
+const CHAT_DIFF_CAP = 160;
+
+function diffForChat(lines: readonly string[]): string {
+  if (lines.length <= CHAT_DIFF_CAP) return lines.join('\n');
+  return [...lines.slice(0, CHAT_DIFF_CAP), `@@ … ${lines.length - CHAT_DIFF_CAP} more lines (truncated) @@`].join('\n');
+}
 
 function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kind: SectionKind; onChanged(): void; forceOpen: boolean | null }) {
   const tt = useT();
@@ -159,7 +167,7 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
             onClick={(e) => {
               e.stopPropagation();
               window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
-                detail: { text: `${tt('changes.hunkPrompt', { path: file.path })}\n\`\`\`diff\n${file.lines.join('\n')}\n\`\`\`\n` },
+                detail: { text: `${tt('changes.hunkPrompt', { path: file.path })}\n\`\`\`diff\n${diffForChat(file.lines)}\n\`\`\`\n` },
               }));
             }}
             onKeyDown={(e) => {
@@ -167,7 +175,7 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
                 e.preventDefault();
                 e.stopPropagation();
                 window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
-                  detail: { text: `${tt('changes.hunkPrompt', { path: file.path })}\n\`\`\`diff\n${file.lines.join('\n')}\n\`\`\`\n` },
+                  detail: { text: `${tt('changes.hunkPrompt', { path: file.path })}\n\`\`\`diff\n${diffForChat(file.lines)}\n\`\`\`\n` },
                 }));
               }
             }}
