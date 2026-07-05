@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.25 — 2026-07-05
+
+### Features
+
+- **design**: before/after receipt — first vs last screenshot of a turn
+- **fleet**: full task transcripts — every background run gets a real chat
+- **sessions**: catch-up replay on returning to a running chat
+
+
 ## v0.1.24 — 2026-07-05
 
 ### Features
