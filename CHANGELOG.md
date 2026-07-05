@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.31 — 2026-07-05
+
+### Features
+
+- **sessions**: catch-up includes the in-flight iteration's partial text
+
+
 ## v0.1.30 — 2026-07-05
 
 ### Features
