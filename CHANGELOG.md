@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.21 — 2026-07-05
+
+### Features
+
+- **fleet+agent**: follow-up on finished tasks + /fix-tests loop
+- **chat**: clickable file references — path:line inline code peeks the file
+- **notify**: OS notifications for agent milestones
+- **fleet**: persistent task history — the fleet survives a restart
+
+
 ## v0.1.20 — 2026-07-05
 
 ### Features
