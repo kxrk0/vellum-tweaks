@@ -143,6 +143,7 @@ export const pt: Record<TranslationKey, string> = {
   'diff.noChanges': 'Sem alterações',
   'diff.noChangesBody': 'O conteúdo proposto é idêntico ao arquivo atual.',
   'diff.kbdReject': 'rejeitar',
+  'diff.redirectPlaceholder': 'Redirecionar o agente (opcional) — enviado ao rejeitar, Enter rejeita agora',
   'diff.kbdEdit': 'editar',
   'diff.kbdLeaveEdit': 'sair da edição',
   'diff.kbdApply': 'aplicar',

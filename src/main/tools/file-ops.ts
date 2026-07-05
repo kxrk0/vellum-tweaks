@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises';
 import { execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Tool, ToolContext } from './types';
+import { rejectionContent } from './types';
 import type { VerifyStage } from '@shared/types';
 import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
 
@@ -395,7 +396,7 @@ export const writeToFileTool: Tool = {
         }
       }
       case 'reject':
-        return { content: 'User rejected the write.', isError: true };
+        return { content: rejectionContent('User rejected the write.', response.instruction), isError: true };
     }
   }
 };
@@ -526,7 +527,7 @@ export const replaceInFileTool: Tool = {
           return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}` };
         }
         case 'reject':
-          return { content: 'User rejected the patch.', isError: true };
+          return { content: rejectionContent('User rejected the patch.', response.instruction), isError: true };
       }
     } catch (err) {
       return {
@@ -682,7 +683,7 @@ export const multiEditFileTool: Tool = {
         return { content: `Applied ${edits.length} edit(s) to ${relPath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}` };
       }
       case 'reject':
-        return { content: 'User rejected the patch.', isError: true };
+        return { content: rejectionContent('User rejected the patch.', response.instruction), isError: true };
     }
   },
 };

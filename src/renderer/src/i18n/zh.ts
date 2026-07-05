@@ -142,6 +142,7 @@ export const zh: Record<TranslationKey, string> = {
   'diff.noChanges': '无更改',
   'diff.noChangesBody': '建议的内容与当前文件完全相同。',
   'diff.kbdReject': '拒绝',
+  'diff.redirectPlaceholder': '给代理改向指示（可选）— 随拒绝一起发送，回车立即拒绝',
   'diff.kbdEdit': '编辑',
   'diff.kbdLeaveEdit': '退出编辑',
   'diff.kbdApply': '应用',

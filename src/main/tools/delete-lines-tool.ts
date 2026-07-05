@@ -1,5 +1,6 @@
 import * as fs from 'node:fs/promises';
 import type { Tool, ToolContext, ToolResult } from './types';
+import { rejectionContent } from './types';
 
 /**
  * delete_lines — remove a contiguous range of lines from a file by 1-based
@@ -99,7 +100,7 @@ export const deleteLinesTool: Tool = {
         return { content: `Deleted lines from ${relPath} (with user edits).` };
       }
       case 'reject':
-        return { content: 'User rejected the deletion.', isError: true };
+        return { content: rejectionContent('User rejected the deletion.', response.instruction), isError: true };
     }
   },
 };

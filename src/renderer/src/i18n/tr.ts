@@ -143,6 +143,7 @@ export const tr: Record<TranslationKey, string> = {
   'diff.noChanges': 'Değişiklik yok',
   'diff.noChangesBody': 'Önerilen içerik mevcut dosyayla birebir aynı.',
   'diff.kbdReject': 'reddet',
+  'diff.redirectPlaceholder': 'Ajanı yönlendir (opsiyonel) — Reject ile gönderilir, Enter hemen reddeder',
   'diff.kbdEdit': 'düzenle',
   'diff.kbdLeaveEdit': 'düzenlemeden çık',
   'diff.kbdApply': 'uygula',

@@ -143,6 +143,7 @@ export const ru: Record<TranslationKey, string> = {
   'diff.noChanges': 'Нет изменений',
   'diff.noChangesBody': 'Предлагаемое содержимое идентично текущему файлу.',
   'diff.kbdReject': 'отклонить',
+  'diff.redirectPlaceholder': 'Перенаправить агента (необязательно) — уходит с отклонением, Enter отклоняет сразу',
   'diff.kbdEdit': 'изменить',
   'diff.kbdLeaveEdit': 'выйти из редактора',
   'diff.kbdApply': 'применить',

@@ -142,6 +142,7 @@ export const ja: Record<TranslationKey, string> = {
   'diff.noChanges': '変更なし',
   'diff.noChangesBody': '提案内容は現在のファイルと同一です。',
   'diff.kbdReject': '拒否',
+  'diff.redirectPlaceholder': 'エージェントに指示（任意）— 却下時に送信、Enterで即却下',
   'diff.kbdEdit': '編集',
   'diff.kbdLeaveEdit': '編集終了',
   'diff.kbdApply': '適用',

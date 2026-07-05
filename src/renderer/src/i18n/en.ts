@@ -150,6 +150,7 @@ export const en = {
   'diff.noChanges': 'No changes',
   'diff.noChangesBody': 'Proposed content is identical to the current file.',
   'diff.kbdReject': 'reject',
+  'diff.redirectPlaceholder': 'Redirect the agent (optional) — sent with Reject, Enter to reject now',
   'diff.kbdEdit': 'edit',
   'diff.kbdLeaveEdit': 'leave edit',
   'diff.kbdApply': 'apply',

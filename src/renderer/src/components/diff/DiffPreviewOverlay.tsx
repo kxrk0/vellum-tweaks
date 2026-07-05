@@ -424,6 +424,12 @@ export function DiffPreviewOverlay() {
 
   const [editMode, setEditMode] = useState(false);
   const [editText, setEditText] = useState('');
+  // Redirect note — optional steering text that rides back with a Reject so
+  // the agent's retry follows the user's instruction instead of guessing.
+  const [redirectNote, setRedirectNote] = useState('');
+  useEffect(() => {
+    setRedirectNote('');
+  }, [active?.id]);
   const [entering, setEntering] = useState(false);
   const [reloadInProgress, setReloadInProgress] = useState(false);
 
@@ -551,10 +557,12 @@ export function DiffPreviewOverlay() {
 
   const handleReject = useCallback(() => {
     if (!active) return;
-    window.api.diff.respond({ id: active.id, decision: 'reject' });
+    const instruction = redirectNote.trim() || undefined;
+    window.api.diff.respond({ id: active.id, decision: 'reject', ...(instruction ? { instruction } : {}) });
     window.api.verify.cancel().catch(() => null);
+    setRedirectNote('');
     clear();
-  }, [active, clear]);
+  }, [active, clear, redirectNote]);
 
   // Apply this edit AND auto-approve the rest of the agent's edits this
   // session (switches to accept-edits mode). Turns a 10-file refactor's 10
@@ -737,6 +745,25 @@ export function DiffPreviewOverlay() {
 
           {/* Change impact side panel */}
           <ChangeImpactPanel changedPath={active.path} />
+        </div>
+
+        {/* ─────────────────────────────────────── Redirect note (optional) */}
+        <div className="border-t border-[var(--border-faint)] px-3 py-1.5">
+          <input
+            type="text"
+            value={redirectNote}
+            onChange={(e) => setRedirectNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && redirectNote.trim()) {
+                e.preventDefault();
+                handleReject();
+              }
+            }}
+            placeholder={tt('diff.redirectPlaceholder')}
+            aria-label={tt('diff.redirectPlaceholder')}
+            spellCheck={false}
+            className="w-full bg-transparent font-mono text-[11.5px] text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+          />
         </div>
 
         {/* ─────────────────────────────────────── Action bar (sticky bottom) */}

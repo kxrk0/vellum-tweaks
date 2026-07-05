@@ -46,6 +46,17 @@ export interface TerminalRunner {
 }
 
 /**
+ * Rejection message for a diff decision — when the user attached a
+ * redirect instruction ("do it this way instead"), it rides back to the
+ * model so the retry is steered instead of blind.
+ */
+export function rejectionContent(base: string, instruction?: string): string {
+  return instruction && instruction.trim()
+    ? `${base} The user says: "${instruction.trim()}". Revise the change to follow that instruction and try again.`
+    : base;
+}
+
+/**
  * Tool implementation contract. The model sees `definition` (the JSON
  * Schema) at request time, calls it by name with input, and gets back
  * `ToolResult.content` formatted as the message that's stitched into

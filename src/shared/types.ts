@@ -574,6 +574,9 @@ export interface DiffResponsePayload {
   /** True when the user clicked "Force apply" after the external-change
    *  warning banner — the write tool should note it overwrote an external edit. */
   externalChangeOverride?: boolean;
+  /** Present only when decision === 'reject' — the user's redirect note
+   *  ("do it this way instead"), fed back to the agent for the retry. */
+  instruction?: string;
 }
 
 /* ============================================================

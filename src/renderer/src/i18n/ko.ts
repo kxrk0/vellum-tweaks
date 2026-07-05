@@ -142,6 +142,7 @@ export const ko: Record<TranslationKey, string> = {
   'diff.noChanges': '변경 없음',
   'diff.noChangesBody': '제안된 내용이 현재 파일과 동일합니다.',
   'diff.kbdReject': '거부',
+  'diff.redirectPlaceholder': '에이전트 방향 지시(선택) — 거부 시 전송, Enter로 즉시 거부',
   'diff.kbdEdit': '편집',
   'diff.kbdLeaveEdit': '편집 종료',
   'diff.kbdApply': '적용',
