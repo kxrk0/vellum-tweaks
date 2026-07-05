@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import * as path from 'node:path';
 import type { BrowserWindow } from 'electron';
@@ -13,8 +13,11 @@ import type { BackgroundTaskSummary } from '@shared/types';
 import type { GitService } from '../git/service';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
+import { loadEnvManifest } from '../env-manifest/loader';
 
 const execFileAsync = promisify(execFile);
+const execAsync = promisify(exec);
+const SETUP_TIMEOUT_MS = 120_000;
 
 /** Branch name for an isolated background task. */
 export function bgBranchName(slug: string): string {
@@ -97,6 +100,16 @@ export class BackgroundManager {
     // Attempt worktree creation if requested.
     if (opts.isolateInWorktree) {
       await this.tryCreateWorktree(task, slug, opts.branch);
+      // A fresh worktree has no node_modules/build output — run the
+      // workspace's .vellum/env.yaml setup commands inside it first so the
+      // agent (and its verify steps) land in a working environment.
+      if (task.worktreePath) {
+        const failed = await this.runManifestSetup(task);
+        if (failed) {
+          this.broadcastUpdate();
+          return task;
+        }
+      }
     }
 
     task.status = 'running';
@@ -241,6 +254,38 @@ export class BackgroundManager {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** Run .vellum/env.yaml setup commands inside the task's worktree.
+   *  Returns true when setup failed (task already marked failed). */
+  private async runManifestSetup(task: BackgroundTask): Promise<boolean> {
+    const deps = this.agentDepsFactory();
+    const root = deps.workspace.getRoot();
+    if (!root || !task.worktreePath) return false;
+
+    const manifest = await loadEnvManifest(root);
+    if (manifest.setup.length === 0) return false;
+
+    for (const cmd of manifest.setup) {
+      task.recentOutput.push(`[setup] ${cmd}`);
+      this.broadcastUpdate();
+      try {
+        await execAsync(cmd, {
+          cwd: task.worktreePath,
+          timeout: SETUP_TIMEOUT_MS,
+          env: { ...process.env, ...manifest.env },
+          maxBuffer: 16 * 1024 * 1024,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        task.status = 'failed';
+        task.error = `env.yaml setup failed at "${cmd}": ${msg}`;
+        task.endedAt = Date.now();
+        logger.warn('[background] manifest setup failed:', msg);
+        return true;
+      }
+    }
+    return false;
   }
 
   private async tryCreateWorktree(

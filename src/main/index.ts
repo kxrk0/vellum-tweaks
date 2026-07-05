@@ -79,6 +79,7 @@ import { registerSubagentHandlers } from './ipc/subagents';
 import type { BackgroundManager } from './background/manager';
 import { registerBackgroundHandlers } from './ipc/background';
 import { registerBestOfNHandlers } from './ipc/best-of-n';
+import { loadEnvManifest } from './env-manifest/loader';
 import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
 import { SkillLoader } from './skills/loader';
@@ -455,6 +456,12 @@ if (!gotLock) {
     // Privacy IPC — mainWindow is now available for Changed broadcasts.
     registerPrivacyHandlers(privacyManager, () => mainWindow);
     privacyManager.setWorkspaceRoot(workspace.getRoot());
+    {
+      const bootRoot = workspace.getRoot();
+      if (bootRoot) {
+        void loadEnvManifest(bootRoot).then((m) => privacyManager.setManifestHosts(m.allowedHosts));
+      }
+    }
 
     // Apply org policy to permission and privacy managers now that both are loaded.
     permissionEngine.applyOrgPolicy(orgPolicyLoader.get().policy);
@@ -568,6 +575,8 @@ if (!gotLock) {
       gitStatusPoller?.setWorkspace(absolutePath);
       snippetStore.setWorkspace(absolutePath);
       privacyManager.setWorkspaceRoot(absolutePath);
+      // Env manifest — refresh the egress allowlist from .vellum/env.yaml.
+      void loadEnvManifest(absolutePath).then((m) => privacyManager.setManifestHosts(m.allowedHosts));
       lsp.restart().catch((err) => logger.warn('LSP restart (workspace change) failed:', err));
       watchPackageJson(absolutePath);
       // Index pipeline: switch workspace and kick off a fresh reindex.

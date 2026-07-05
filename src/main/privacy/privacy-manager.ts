@@ -22,6 +22,9 @@ export class PrivacyManager {
   private workspaceRoot: string | null = null;
   /** Org policy overrides — applied on top of persisted settings at read time. */
   private policyOverrides: Partial<PrivacySettings> = {};
+  /** Hosts allowed by the workspace's .vellum/env.yaml manifest — an
+   *  additive allowlist layered onto the user's own in local-only mode. */
+  private manifestHosts: string[] = [];
 
   async load(): Promise<void> {
     const file = path.join(app.getPath('userData'), FILE);
@@ -62,12 +65,18 @@ export class PrivacyManager {
     this.workspaceRoot = root;
   }
 
+  /** Replace the env-manifest host allowlist (called on workspace switch). */
+  setManifestHosts(hosts: string[]): void {
+    this.manifestHosts = hosts;
+    this.notify();
+  }
+
   /** Returns true when the given host should be blocked from outbound requests. */
   shouldBlock(host: string): boolean {
     const effective = this.get();
     if (!effective.localOnly) return false;
     if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')) return false;
-    return !effective.allowedHosts.includes(host);
+    return !effective.allowedHosts.includes(host) && !this.manifestHosts.includes(host);
   }
 
   redactPrompt(text: string): RedactionResult {
