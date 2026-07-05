@@ -8095,6 +8095,21 @@ select.vlm-settings-input {
   opacity: 0.65;
 }
 
+/* User-bubble long-paste fold — the expander line inside the bubble. */
+.vlm-user-fold-btn {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.vlm-user-fold-btn:hover { color: var(--text-secondary); }
+
 /* Approved plan receipt — the plan's afterlife once review is done. */
 .vlm-plan-approved {
   margin: 6px 0 10px;

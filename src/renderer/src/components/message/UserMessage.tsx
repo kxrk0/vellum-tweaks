@@ -316,10 +316,39 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
             </div>
           </div>
         ) : (
-          turn.text
+          <UserTextBody text={turn.text} />
         )}
       </div>
     </div>
+  );
+}
+
+const USER_FOLD_THRESHOLD = 24;
+const USER_FOLD_HEAD = 12;
+
+/**
+ * Long pastes (fenced code, logs) turned the user bubble into a wall —
+ * fold anything past the threshold behind an expander. Copy/edit keep
+ * operating on the full text; only the visual body folds.
+ */
+function UserTextBody({ text }: { text: string }) {
+  const tt = useT();
+  const [expanded, setExpanded] = useState(false);
+  const lines = text.split('\n');
+  if (expanded || lines.length <= USER_FOLD_THRESHOLD) return <>{text}</>;
+  const hidden = lines.length - USER_FOLD_HEAD;
+  return (
+    <>
+      {lines.slice(0, USER_FOLD_HEAD).join('\n')}
+      {'\n'}
+      <button
+        type="button"
+        className="vlm-user-fold-btn"
+        onClick={() => setExpanded(true)}
+      >
+        {tt(pluralKey('msg.linesHidden', hidden), { count: hidden })}
+      </button>
+    </>
   );
 }
 
