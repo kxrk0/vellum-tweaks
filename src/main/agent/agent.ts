@@ -105,7 +105,10 @@ export type AgentEvent =
   | { type: 'error'; message: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
-  | { type: 'failover'; provider: string; providerName: string; model: string };
+  | { type: 'failover'; provider: string; providerName: string; model: string }
+  /** End-of-turn auto-verify outcome — pass AND fail both flow so the UI can
+   *  render proof chips on the finished turn, not just failure nags. */
+  | { type: 'verify-results'; results: VerifyResult[] };
 
 export interface AgentDeps {
   provider: Provider;
@@ -661,6 +664,9 @@ export class Agent {
       const stages = this.deps.verify!.getAutoStages();
       if (stages.length === 0) return null;
       const results = await this.deps.verify!.run(undefined, { stages });
+      // Proof chips: the UI hears about every outcome, pass included — an
+      // edit that verified clean should LOOK verified, not just not-nagged.
+      this.emit({ type: 'verify-results', results });
       const failed = results.find((r) => r.status === 'fail');
       if (!failed) return null;
       const count =

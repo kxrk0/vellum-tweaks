@@ -376,7 +376,10 @@ export type AgentEvent =
   | { type: 'error'; message: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
-  | { type: 'failover'; provider: string; providerName: string; model: string };
+  | { type: 'failover'; provider: string; providerName: string; model: string }
+  /** End-of-turn auto-verify outcome — pass AND fail both flow so the UI can
+   *  render proof chips on the finished turn, not just failure nags. */
+  | { type: 'verify-results'; results: VerifyResult[] };
 
 export interface ModelMetadataMsg {
   id: string;

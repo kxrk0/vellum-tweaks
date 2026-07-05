@@ -764,6 +764,26 @@ function AssistantMessageInner({
           );
         }
 
+        // Proof chips — auto-verify outcomes on the finished turn. Quiet by
+        // design: muted check for pass, warning ✕ + count for fail.
+        const verifyChips = (turn.verify ?? [])
+          .filter((v) => v.status === 'pass' || v.status === 'fail')
+          .map((v) => {
+            const label = v.stage === 'typecheck' ? 'tsc' : v.stage === 'tests' ? 'test' : v.stage;
+            const failed = v.status === 'fail';
+            return (
+              <span
+                key={v.stage}
+                className="ml-2 inline-flex items-center gap-1 font-mono text-[10.5px]"
+                style={{ color: failed ? 'var(--warning)' : 'var(--text-muted)' }}
+                title={failed && v.errorCount != null ? `${label}: ${v.errorCount} error(s)` : label}
+              >
+                {failed ? '✕' : '✓'} {label}
+                {failed && v.errorCount != null ? ` ${v.errorCount}` : ''}
+              </span>
+            );
+          });
+
         const workedLabel = (() => {
           if (turn.startedAt && turn.endedAt) {
             const secs = Math.max(1, Math.round((turn.endedAt - turn.startedAt) / 1000));
@@ -788,6 +808,7 @@ function AssistantMessageInner({
                 {toolCount > 0 &&
                   ` · ${tt(pluralKey('turn.tools', toolCount), { count: toolCount })}`}
               </span>
+              {verifyChips}
               <ChevronRight size={12} strokeWidth={2} className="vlm-worked-caret" aria-hidden />
             </button>
             <div className={cn('vlm-worked-collapse', activityOpen && 'is-open')}>
