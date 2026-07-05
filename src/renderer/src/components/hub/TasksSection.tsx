@@ -103,6 +103,10 @@ export function TasksSection() {
           {ordered.slice(0, 12).map((t) => {
             const live = t.status === 'running' || t.status === 'pending';
             const mergeable = t.status === 'completed' && !!t.branch;
+            // Hover shows the tail of the live stream — a glance answers
+            // "what is it doing right now" without opening anything.
+            const tail = (t.recentOutput ?? []).slice(-3).join('\n');
+            const rowTitle = tail ? `${t.prompt}\n—\n${tail}` : t.prompt;
             return (
               <div key={t.id} className="group/task vlm-hub-chat-row cursor-default">
                 <span
@@ -110,7 +114,7 @@ export function TasksSection() {
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? 'animate-pulse' : ''}`}
                   style={{ background: dotColor(t.status) }}
                 />
-                <span className="vlm-hub-chat-title" title={t.prompt}>
+                <span className="vlm-hub-chat-title" title={rowTitle}>
                   {t.prompt}
                 </span>
                 <span className="vlm-hub-chat-time">{elapsed(t)}</span>
