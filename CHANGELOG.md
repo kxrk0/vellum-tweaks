@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.26 — 2026-07-05
+
+### Features
+
+- **fleet+composer**: transcript guard, mode-aware dispatch, archive hygiene
+
+
 ## v0.1.25 — 2026-07-05
 
 ### Features
