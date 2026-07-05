@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { getHighlighter, resolveLang } from '@/lib/shiki-highlighter';
+import { peekFile } from '@/lib/file-peek';
 
 /**
  * Fenced markdown code block with Shiki syntax highlighting + a small
@@ -22,9 +23,12 @@ interface Props {
   /** Language id (from `language-xxx` className). May be undefined for
    *  bare ``` blocks; we render plain mono in that case. */
   lang?: string;
+  /** Workspace-relative path from fence meta (```ts title=src/foo.ts) —
+   *  rendered as a click-to-peek path in the header. */
+  filePath?: string;
 }
 
-export function MarkdownCodeBlock({ code, lang }: Props) {
+export function MarkdownCodeBlock({ code, lang, filePath }: Props) {
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const resolved = resolveLang(lang);
@@ -89,6 +93,16 @@ export function MarkdownCodeBlock({ code, lang }: Props) {
     <div className="vlm-md-code">
       <div className="vlm-md-code-header">
         <span className="vlm-md-code-lang">{displayLang}</span>
+        {filePath && (
+          <button
+            type="button"
+            className="vlm-md-code-path"
+            onClick={() => peekFile(filePath)}
+            title={`Peek ${filePath}`}
+          >
+            {filePath}
+          </button>
+        )}
         {showMetrics && (
           <span className="font-mono text-[10px] text-text-muted tabular-nums">
             {lineCount}L · {fmtBytes(bytes)}

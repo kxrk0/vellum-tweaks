@@ -8133,7 +8133,8 @@ select.vlm-settings-input {
   height: 26px;
   padding: 0 10px 0 12px;
   border-bottom: 1px solid var(--vlm-soft-border);
-  background: rgba(255, 255, 255, 0.015);
+  /* Token-based tint — the old white rgba washed out on the light theme. */
+  background: rgb(var(--accent-rgb) / 0.02);
 }
 
 .vlm-md-code-lang {
@@ -8144,6 +8145,28 @@ select.vlm-settings-input {
   letter-spacing: 0.12em;
   text-transform: lowercase;
   color: var(--text-muted);
+}
+
+.vlm-md-code-path {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: 8px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-tertiary);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.vlm-md-code-path:hover {
+  color: var(--text-secondary);
 }
 
 .vlm-md-code-copy {
@@ -8187,7 +8210,6 @@ select.vlm-settings-input {
 :root[data-theme='light'] .vlm-md-code-body .shiki span {
   color: var(--shiki-light);
 }
-
 /* Shiki injects its own inline-styled <pre><code>. Override its bg/font
    so it inherits ours and doesn't double-frame the block. */
 .vlm-md-code-body pre,

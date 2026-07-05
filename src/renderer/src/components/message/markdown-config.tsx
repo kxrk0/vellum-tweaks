@@ -38,7 +38,7 @@ export const REMARK_PLUGINS: PluggableList = [remarkGfm];
  * blocks, external links routed through main's shell.
  */
 export const ANSWER_MARKDOWN = {
-  code({ children, className: cls }: { children?: React.ReactNode; className?: string }) {
+  code({ children, className: cls, node }: { children?: React.ReactNode; className?: string; node?: { data?: { meta?: string | null } } }) {
     const isInline = !cls;
     if (isInline) {
       // File references become click-to-peek — the agent constantly cites
@@ -67,7 +67,11 @@ export const ANSWER_MARKDOWN = {
       : typeof children === 'string'
         ? children
         : '';
-    return <MarkdownCodeBlock code={codeText.replace(/\n$/, '')} lang={lang} />;
+    // Fence meta (```ts title=src/foo.ts) — models cite the file a snippet
+    // belongs to; surface it as a click-to-peek path in the block header.
+    const meta = node?.data?.meta ?? '';
+    const filePath = /(?:title|file(?:name)?)=("[^"]+"|\S+)/.exec(meta)?.[1]?.replace(/^"|"$/g, '');
+    return <MarkdownCodeBlock code={codeText.replace(/\n$/, '')} lang={lang} filePath={filePath} />;
   },
   a({ children, href }: { children?: React.ReactNode; href?: string }) {
     return (
