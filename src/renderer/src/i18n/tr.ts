@@ -1291,6 +1291,7 @@ export const tr: Record<TranslationKey, string> = {
   'hub.search': 'Ara',
   'hub.customize': 'Özelleştir',
   'hub.automations': 'Otomasyonlar',
+  'hubc.tipUse': '{cmd} ile {what}',
   'auto.runRecipe': 'Tarifi çalıştır',
   'auto.manageHooks': 'Kancaları Ayarlar’da yönet',
   'auto.noRecipes': 'Henüz tarif yok — yeniden kullanılabilir çok adımlı istemler.',

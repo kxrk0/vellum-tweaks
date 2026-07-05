@@ -1289,6 +1289,7 @@ export const ko: Record<TranslationKey, string> = {
   'hub.search': '검색',
   'hub.customize': '사용자 지정',
   'hub.automations': '자동화',
+  'hubc.tipUse': '{cmd}(으)로 {what}',
   'auto.runRecipe': '레시피 실행',
   'auto.manageHooks': '설정에서 훅 관리',
   'auto.noRecipes': '레시피 없음 — 재사용 가능한 다단계 프롬프트.',

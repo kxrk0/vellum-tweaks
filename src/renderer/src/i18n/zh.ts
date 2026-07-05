@@ -1284,6 +1284,7 @@ export const zh: Record<TranslationKey, string> = {
   'hub.search': '搜索',
   'hub.customize': '自定义',
   'hub.automations': '自动化',
+  'hubc.tipUse': '使用 {cmd} 来 {what}',
   'auto.runRecipe': '运行配方',
   'auto.manageHooks': '在设置中管理钩子',
   'auto.noRecipes': '暂无配方 — 可复用的多步提示。',

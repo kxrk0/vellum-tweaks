@@ -25,6 +25,41 @@ import { TerminalPanel } from '../terminal/TerminalPanel';
 import { t } from '@/i18n';
 import type { SuggestedTask } from '@shared/types';
 
+/** Rotating slash hint under the empty-state composer — one quiet line,
+ *  deterministic rotation (persisted index), click fills the composer. */
+const SLASH_TIPS: ReadonlyArray<{ cmd: string; what: string }> = [
+  { cmd: '/plan', what: 'research first, approve before any edits' },
+  { cmd: '/design', what: 'iterate on UI with screenshots' },
+  { cmd: '/fix-tests', what: 'green the failing suite' },
+  { cmd: '/review-pr', what: 'deep-review a pull request' },
+  { cmd: '/council', what: 'ask several models side by side' },
+  { cmd: '/continue-bg', what: 'hand this conversation to a worktree task' },
+];
+
+function SlashTipLine() {
+  const [tip] = useState(() => {
+    let idx = 0;
+    try {
+      idx = (Number(localStorage.getItem('vlm-tip-idx') ?? '0') + 1) % SLASH_TIPS.length;
+      localStorage.setItem('vlm-tip-idx', String(idx));
+    } catch { /* first paint keeps 0 */ }
+    return SLASH_TIPS[idx]!;
+  });
+  return (
+    <button
+      type="button"
+      className="vlm-hub-tipline"
+      onClick={() =>
+        window.dispatchEvent(
+          new CustomEvent('vlm:fill-chat-input', { detail: { text: `${tip.cmd} ` } })
+        )
+      }
+    >
+      {t('hubc.tipUse', { cmd: tip.cmd, what: tip.what })}
+    </button>
+  );
+}
+
 /**
  * TranscriptBanner — shown when the open chat is a background task's
  * transcript. Typing here would run the agent in the MAIN workspace, not
@@ -159,6 +194,7 @@ export function HubCenter() {
             </div>
 
             <SuggestedTasks workspaceRoot={workspaceRoot} />
+            <SlashTipLine />
 
             {!workspaceRoot && (
               <button

@@ -1289,6 +1289,7 @@ export const ja: Record<TranslationKey, string> = {
   'hub.search': '検索',
   'hub.customize': 'カスタマイズ',
   'hub.automations': '自動化',
+  'hubc.tipUse': '{cmd} で {what}',
   'auto.runRecipe': 'レシピを実行',
   'auto.manageHooks': '設定でフックを管理',
   'auto.noRecipes': 'レシピなし — 再利用可能な複数ステップのプロンプト。',

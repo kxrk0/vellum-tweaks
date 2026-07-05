@@ -1291,6 +1291,7 @@ export const it: Record<TranslationKey, string> = {
   'hub.search': 'Cerca',
   'hub.customize': 'Personalizza',
   'hub.automations': 'Automazioni',
+  'hubc.tipUse': 'Usa {cmd} per {what}',
   'auto.runRecipe': 'Esegui ricetta',
   'auto.manageHooks': 'Gestisci gli hook nelle Impostazioni',
   'auto.noRecipes': 'Nessuna ricetta — prompt multi-step riutilizzabili.',

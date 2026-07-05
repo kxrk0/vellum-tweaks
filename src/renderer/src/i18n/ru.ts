@@ -1291,6 +1291,7 @@ export const ru: Record<TranslationKey, string> = {
   'hub.search': 'Поиск',
   'hub.customize': 'Настроить',
   'hub.automations': 'Автоматизации',
+  'hubc.tipUse': '{cmd} — {what}',
   'auto.runRecipe': 'Запустить рецепт',
   'auto.manageHooks': 'Управлять хуками в настройках',
   'auto.noRecipes': 'Рецептов нет — многошаговые переиспользуемые промпты.',

@@ -1298,6 +1298,7 @@ export const en = {
   'hub.search': 'Search',
   'hub.customize': 'Customize',
   'hub.automations': 'Automations',
+  'hubc.tipUse': 'Use {cmd} to {what}',
   'auto.runRecipe': 'Run recipe',
   'auto.manageHooks': 'Manage hooks in Settings',
   'auto.noRecipes': 'No recipes yet — reusable multi-step prompts.',
