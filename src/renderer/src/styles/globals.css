@@ -6696,7 +6696,7 @@ select.vlm-settings-input {
 .vlm-hub-sidebar {
   display: flex;
   flex-direction: column;
-  width: 272px;
+  width: 252px;
   flex-shrink: 0;
   min-height: 0;
   background: var(--bg-surface);
