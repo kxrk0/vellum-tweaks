@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.10 — 2026-07-05
+
+### Features
+
+- **hub**: fleet view — Tasks section in the sidebar
+- **remote**: /remote-peek — read a dispatched task's outcome
+- **chat**: diagnostics chip — pre-flight findings surface under the composer
+
+### Fixes
+
+- **remote**: lastAssistant reads canonical Message shape, not renderer turns
+
+
 ## v0.1.9 — 2026-07-05
 
 ### Features
