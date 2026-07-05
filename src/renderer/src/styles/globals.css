@@ -6535,7 +6535,6 @@ select.vlm-settings-input {
 
 /* Honor reduced-motion — no breathing, no slide-in, no role pulse. */
 @media (prefers-reduced-motion: reduce) {
-  .vlm-chat-status-dot.is-pulsing,
   .vlm-chat-role-chip--assistant.is-streaming,
   .vlm-chat-summary-bar {
     animation: none;
@@ -11484,8 +11483,7 @@ select.vlm-settings-input {
 .vlm-hub-side-action:focus-visible,
 .vlm-hub-spend-chip:focus-visible,
 .vlm-hub-new-chat-btn:focus-visible,
-.vlm-jump-pill:focus-visible,
-.vlm-chat-status-cost-pill:focus-visible {
+.vlm-jump-pill:focus-visible {
   outline: 1px solid var(--text-primary);
   outline-offset: 2px;
 }
