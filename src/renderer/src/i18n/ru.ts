@@ -1268,7 +1268,7 @@ export const ru: Record<TranslationKey, string> = {
   'pulse.dirtyNew': '{dirty} изменено + {untracked} новых',
   'pulse.noChanges': 'Нет недавних изменений файлов',
 
-  'hub.projects': 'Проекты',
+  'hub.projects': 'Репозитории',
   'hub.chats': 'Чаты',
   'hub.tasks': 'Задачи',
   'hub.taskMerge': 'Влить ветку в рабочее пространство',

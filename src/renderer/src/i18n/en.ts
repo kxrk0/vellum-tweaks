@@ -1275,7 +1275,7 @@ export const en = {
   'pulse.dirtyNew': '{dirty} dirty + {untracked} new',
   'pulse.noChanges': 'No recent file changes',
 
-  'hub.projects': 'Projects',
+  'hub.projects': 'Repositories',
   'hub.chats': 'Chats',
   'hub.tasks': 'Tasks',
   'hub.taskMerge': 'Merge branch into workspace',

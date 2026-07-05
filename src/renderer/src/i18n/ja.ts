@@ -1266,7 +1266,7 @@ export const ja: Record<TranslationKey, string> = {
   'pulse.dirtyNew': '変更 {dirty} + 新規 {untracked}',
   'pulse.noChanges': '最近のファイル変更なし',
 
-  'hub.projects': 'プロジェクト',
+  'hub.projects': 'リポジトリ',
   'hub.chats': 'チャット',
   'hub.tasks': 'タスク',
   'hub.taskMerge': 'ブランチをワークスペースにマージ',

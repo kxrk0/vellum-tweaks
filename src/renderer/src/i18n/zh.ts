@@ -1261,7 +1261,7 @@ export const zh: Record<TranslationKey, string> = {
   'pulse.dirtyNew': '{dirty} 已修改 + {untracked} 新增',
   'pulse.noChanges': '最近没有文件更改',
 
-  'hub.projects': '项目',
+  'hub.projects': '仓库',
   'hub.chats': '聊天',
   'hub.tasks': '任务',
   'hub.taskMerge': '将分支合并到工作区',

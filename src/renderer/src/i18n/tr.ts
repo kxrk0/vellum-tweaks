@@ -1268,7 +1268,7 @@ export const tr: Record<TranslationKey, string> = {
   'pulse.dirtyNew': '{dirty} kirli + {untracked} yeni',
   'pulse.noChanges': 'Yakın zamanda dosya değişikliği yok',
 
-  'hub.projects': 'Projeler',
+  'hub.projects': 'Depolar',
   'hub.chats': 'Sohbetler',
   'hub.tasks': 'Görevler',
   'hub.taskMerge': 'Dalı çalışma alanına birleştir',

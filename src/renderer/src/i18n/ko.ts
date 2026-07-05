@@ -1266,7 +1266,7 @@ export const ko: Record<TranslationKey, string> = {
   'pulse.dirtyNew': '수정 {dirty} + 신규 {untracked}',
   'pulse.noChanges': '최근 파일 변경 없음',
 
-  'hub.projects': '프로젝트',
+  'hub.projects': '저장소',
   'hub.chats': '채팅',
   'hub.tasks': '작업',
   'hub.taskMerge': '브랜치를 워크스페이스에 병합',

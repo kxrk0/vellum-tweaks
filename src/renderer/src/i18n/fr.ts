@@ -1268,7 +1268,7 @@ export const fr: Record<TranslationKey, string> = {
   'pulse.dirtyNew': '{dirty} modifiés + {untracked} nouveaux',
   'pulse.noChanges': 'Aucun changement de fichier récent',
 
-  'hub.projects': 'Projets',
+  'hub.projects': 'Dépôts',
   'hub.chats': 'Discussions',
   'hub.tasks': 'Tâches',
   'hub.taskMerge': 'Fusionner la branche dans le workspace',
