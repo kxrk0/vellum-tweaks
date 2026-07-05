@@ -1265,6 +1265,7 @@ export const ko: Record<TranslationKey, string> = {
   'hub.taskTranscript': '전체 기록 열기',
   'hub.taskFollowUp': '이 워크트리에서 계속',
   'hub.tellChat': '실행 중인 이 채팅에 메시지 보내기',
+  'hub.stopChat': '이 실행 중지',
   'hub.continueBg': '백그라운드에서 계속…',
   'council.useThis': '이것 사용',
   'council.title': '모델 협의회',

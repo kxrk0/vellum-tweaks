@@ -1267,6 +1267,7 @@ export const fr: Record<TranslationKey, string> = {
   'hub.taskTranscript': 'Ouvrir la transcription complète',
   'hub.taskFollowUp': 'Poursuivre dans ce worktree',
   'hub.tellChat': 'Écrire à cette conversation en cours',
+  'hub.stopChat': 'Arrêter cette exécution',
   'hub.continueBg': 'Poursuivre en arrière-plan…',
   'council.useThis': 'Utiliser celle-ci',
   'council.title': 'Conseil des modèles',

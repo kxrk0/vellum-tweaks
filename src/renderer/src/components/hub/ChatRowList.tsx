@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { MessageSquare, MessageSquarePlus, CornerUpLeft, Pencil, Archive, ArchiveRestore, Copy, Trash2, Pin, PinOff } from 'lucide-react';
+import { MessageSquare, MessageSquarePlus, CornerUpLeft, Pencil, Archive, ArchiveRestore, Copy, Trash2, Pin, PinOff, Square } from 'lucide-react';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { usePinnedChats } from '@/stores/pinned-chats';
@@ -235,6 +235,23 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                     tabIndex={-1}
                   >
                     <MessageSquarePlus className="h-3 w-3" strokeWidth={2} />
+                  </button>
+                )}
+                {/* …and a stop affordance — abort the background turn in
+                    place. The active chat's stop lives in the composer. */}
+                {runningIds.has(sess.id) && sess.id !== activeChatId && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void window.api.chatSessions.abortSession(sess.id);
+                    }}
+                    className="absolute right-12 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded opacity-0 text-[var(--text-muted)] transition-opacity hover:bg-[var(--bg-overlay)] hover:text-[var(--warning)] group-hover:opacity-100 focus:opacity-100"
+                    aria-label={tt('hub.stopChat')}
+                    title={tt('hub.stopChat')}
+                    tabIndex={-1}
+                  >
+                    <Square className="h-3 w-3" strokeWidth={2} />
                   </button>
                 )}
               </div>

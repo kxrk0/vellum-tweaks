@@ -349,6 +349,9 @@ export const IPC = {
      *  or running) background session without switching to it. Running →
      *  steering queue; idle-but-live → new turn. */
     SendTo: 'chat-sessions:send-to',
+    /** invoke(chatId): { ok, error? } — abort a RUNNING background session's
+     *  turn without switching to it (the sidebar row's stop action). */
+    AbortSession: 'chat-sessions:abort-session',
     /** invoke(chatId, archived): void — toggle a session's archived flag. */
     SetArchived: 'chat-sessions:set-archived',
     /** invoke(chatId): string — generates 3-5 word title via fast model, updates db. */

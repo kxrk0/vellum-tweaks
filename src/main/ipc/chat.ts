@@ -1232,6 +1232,23 @@ export function registerChatHandlers(
   );
 
   ipcMain.handle(
+    IPC.ChatSessions.AbortSession,
+    (_e, chatId: string): { ok: boolean; error?: string } => {
+      // The active session's stop button uses IPC.Chat.Abort; this is its
+      // sidebar-row counterpart for a running BACKGROUND session.
+      if (chatId === currentChatId) {
+        agent?.abort();
+        return { ok: true };
+      }
+      const parked = agentSessions.get(chatId);
+      if (!parked) return { ok: false, error: 'Session is not live.' };
+      if (!runningChats.has(chatId)) return { ok: false, error: 'Session is not running.' };
+      parked.agent.abort();
+      return { ok: true };
+    }
+  );
+
+  ipcMain.handle(
     IPC.Chat.Fork,
     (_e, throughMessageIndex: number): string | null => {
       if (!chatPersistence || !currentChatId) return null;

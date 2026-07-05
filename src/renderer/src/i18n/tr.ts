@@ -1267,6 +1267,7 @@ export const tr: Record<TranslationKey, string> = {
   'hub.taskTranscript': 'Tam kaydı aç',
   'hub.taskFollowUp': 'Bu worktree içinde devam et',
   'hub.tellChat': 'Koşan bu sohbete mesaj gönder',
+  'hub.stopChat': 'Bu koşuyu durdur',
   'hub.continueBg': 'Arka planda sürdür…',
   'council.useThis': 'Bunu kullan',
   'council.title': 'Model konseyi',

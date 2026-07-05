@@ -664,6 +664,9 @@ export const api = {
     /** Message a live background session without switching to it. */
     sendTo: (chatId: string, text: string): Promise<{ ok: boolean; queued: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC.ChatSessions.SendTo, chatId, text),
+    /** Abort a running background session's turn without switching to it. */
+    abortSession: (chatId: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC.ChatSessions.AbortSession, chatId),
     setArchived: (chatId: string, archived: boolean): Promise<void> =>
       ipcRenderer.invoke(IPC.ChatSessions.SetArchived, chatId, archived),
     generateTitle: (chatId: string): Promise<string | null> =>
