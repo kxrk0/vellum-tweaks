@@ -121,6 +121,10 @@ export class ChatPersistence {
   private readonly stmtFtsInsert: Database.Statement;
   private readonly stmtFtsRankedChatIds: Database.Statement;
   private readonly stmtFtsSnippet: Database.Statement;
+  private readonly stmtUiMetaUpsert: Database.Statement;
+  private readonly stmtUiMetaLoad: Database.Statement;
+  private readonly stmtUiMetaDelete: Database.Statement;
+  private readonly stmtCountAssistantRows: Database.Statement;
 
   constructor(private db: Database.Database) {
     this.stmtCreateChat = db.prepare(`
@@ -217,6 +221,18 @@ export class ChatPersistence {
       ORDER BY rank ASC
       LIMIT 1
     `);
+
+    this.stmtUiMetaUpsert = db.prepare(`
+      INSERT OR REPLACE INTO ui_meta (chat_id, scope, key, payload)
+      VALUES (?, ?, ?, ?)
+    `);
+    this.stmtUiMetaLoad = db.prepare(`
+      SELECT scope, key, payload FROM ui_meta WHERE chat_id = ?
+    `);
+    this.stmtUiMetaDelete = db.prepare(`DELETE FROM ui_meta WHERE chat_id = ?`);
+    this.stmtCountAssistantRows = db.prepare(`
+      SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND role = 'assistant'
+    `);
   }
 
   createChat(workspaceId: string, title = 'New chat'): ChatSession {
@@ -265,6 +281,55 @@ export class ChatPersistence {
 
   deleteChat(id: string): void {
     this.stmtDeleteChat.run(id);
+    // No FK on ui_meta (it must survive schema drift on old DBs) — sweep
+    // its rows alongside the chat explicitly.
+    try {
+      this.stmtUiMetaDelete.run(id);
+    } catch {
+      // Never let replay-metadata cleanup break chat deletion.
+    }
+  }
+
+  /** Persist a renderer-only replay payload (proof chips, tool displays).
+   *  INSERT OR REPLACE so later rounds overwrite earlier ones — matching
+   *  the live reducer, where a newer verify pass replaces the chips. */
+  saveUiMeta(chatId: string, scope: 'tool' | 'turn', key: string, payload: unknown): void {
+    try {
+      this.stmtUiMetaUpsert.run(chatId, scope, key, JSON.stringify(payload));
+    } catch {
+      // Best-effort: UI replay metadata must never break the agent loop.
+    }
+  }
+
+  loadUiMeta(chatId: string): Array<{ scope: string; key: string; payload: unknown }> {
+    try {
+      const rows = this.stmtUiMetaLoad.all(chatId) as Array<{
+        scope: string;
+        key: string;
+        payload: string;
+      }>;
+      const out: Array<{ scope: string; key: string; payload: unknown }> = [];
+      for (const r of rows) {
+        try {
+          out.push({ scope: r.scope, key: r.key, payload: JSON.parse(r.payload) });
+        } catch {
+          // Skip one corrupted row rather than dropping all metadata.
+        }
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  /** Number of assistant rows stored for a chat — the ordinal key the
+   *  verify persistence uses to pin chips to the turn they belong to. */
+  countAssistantRows(chatId: string): number {
+    try {
+      return (this.stmtCountAssistantRows.get(chatId) as { n: number }).n;
+    } catch {
+      return 0;
+    }
   }
 
   setArchived(id: string, archived: boolean): void {

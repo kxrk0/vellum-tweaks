@@ -50,6 +50,9 @@ export function historyToTurns(history: HistoryTurn[]): {
         status: tc.isError ? 'error' : 'success',
         result: tc.result,
         isError: tc.isError,
+        // Rich replay payload from ui_meta — screenshots + structured card
+        // views render exactly as they did live instead of text-parsing.
+        display: tc.display,
       };
     }
     // Prefer the exact streamed order persisted on the turn. Legacy rows
@@ -75,6 +78,9 @@ export function historyToTurns(history: HistoryTurn[]): {
         toolCallIds,
         body,
         streaming: false,
+        // Persisted proof chips — same field the live verify-results event
+        // sets, so the worked-fold header renders identically on replay.
+        verify: h.verify,
       },
     });
   });

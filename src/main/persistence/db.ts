@@ -83,6 +83,20 @@ export function migrate(db: Database.Database): void {
       FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id, ts);
+
+    -- Renderer-only replay metadata (proof chips, rich tool displays).
+    -- Deliberately OUTSIDE messages.content_blocks: that JSON is the
+    -- canonical provider history and gets resent to the model verbatim —
+    -- UI payloads must never leak into a prompt. scope: 'tool' keys by
+    -- tool_use_id (payload: ToolDisplay), 'turn' keys by the assistant
+    -- row ordinal (payload: VerifyResult[]).
+    CREATE TABLE IF NOT EXISTS ui_meta (
+      chat_id TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      key TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY (chat_id, scope, key)
+    );
   `);
 
   // Idempotent column add for databases created before `archived` existed.

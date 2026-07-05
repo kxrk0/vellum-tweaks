@@ -12,9 +12,30 @@ import { migrate } from './db';
  * it only protects local dev so `npm test` doesn't fail with an opaque module-
  * version error.
  */
+/** Host-Node-ABI binding saved by scripts/rebuild-native.mjs — lets this
+ *  suite RUN on dev machines where the stock binding is Electron-ABI,
+ *  instead of skipping. */
+const hostBinding = ((): string | undefined => {
+  try {
+    const path = require('node:path') as typeof import('node:path');
+    const fs = require('node:fs') as typeof import('node:fs');
+    const pkgDir = path.dirname(require.resolve('better-sqlite3/package.json'));
+    const candidate = path.join(pkgDir, 'host-prebuild', 'better_sqlite3.node');
+    return fs.existsSync(candidate) ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
+})();
+
+function openMemoryDb(): Database.Database {
+  return hostBinding
+    ? new Database(':memory:', { nativeBinding: hostBinding })
+    : new Database(':memory:');
+}
+
 const nativeSqliteAvailable = (() => {
   try {
-    new Database(':memory:').close();
+    openMemoryDb().close();
     return true;
   } catch {
     return false;
@@ -24,7 +45,7 @@ const nativeSqliteAvailable = (() => {
 const describeIfSqlite = nativeSqliteAvailable ? describe : describe.skip;
 
 function makeStore(): { db: Database.Database; store: ChatPersistence } {
-  const db = new Database(':memory:');
+  const db = openMemoryDb();
   db.pragma('foreign_keys = ON');
   migrate(db);
   return { db, store: new ChatPersistence(db) };
@@ -425,5 +446,50 @@ describeIfSqlite('workspaceIdFromPath', () => {
 
   it('produces different slugs for different paths', () => {
     expect(workspaceIdFromPath('/a')).not.toBe(workspaceIdFromPath('/b'));
+  });
+});
+
+describeIfSqlite('ui_meta (replay metadata)', () => {
+  let store: ChatPersistence;
+
+  beforeEach(() => {
+    ({ store } = makeStore());
+  });
+
+  it('round-trips tool displays and turn verify payloads', () => {
+    const chat = store.createChat('ws-1');
+    const display = { kind: 'image', mediaType: 'image/png', base64: 'aGk=', caption: 'shot' };
+    const verify = [{ stage: 'typecheck', status: 'pass' }];
+    store.saveUiMeta(chat.id, 'tool', 'toolu_1', display);
+    store.saveUiMeta(chat.id, 'turn', '0', verify);
+
+    const rows = store.loadUiMeta(chat.id);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.scope === 'tool')?.payload).toEqual(display);
+    expect(rows.find((r) => r.scope === 'turn')?.payload).toEqual(verify);
+  });
+
+  it('replaces on the same key — later verify rounds win', () => {
+    const chat = store.createChat('ws-1');
+    store.saveUiMeta(chat.id, 'turn', '0', [{ stage: 'typecheck', status: 'fail' }]);
+    store.saveUiMeta(chat.id, 'turn', '0', [{ stage: 'typecheck', status: 'pass' }]);
+    const rows = store.loadUiMeta(chat.id);
+    expect(rows).toHaveLength(1);
+    expect((rows[0]!.payload as Array<{ status: string }>)[0]!.status).toBe('pass');
+  });
+
+  it('deleteChat sweeps its ui_meta rows', () => {
+    const chat = store.createChat('ws-1');
+    store.saveUiMeta(chat.id, 'tool', 'toolu_1', { kind: 'image' });
+    store.deleteChat(chat.id);
+    expect(store.loadUiMeta(chat.id)).toHaveLength(0);
+  });
+
+  it('countAssistantRows counts only assistant messages', () => {
+    const chat = store.createChat('ws-1');
+    store.appendMessage(chat.id, 'user', 'hi');
+    store.appendMessage(chat.id, 'assistant', [{ type: 'text', text: 'hello' }]);
+    store.appendMessage(chat.id, 'assistant', [{ type: 'text', text: 'again' }]);
+    expect(store.countAssistantRows(chat.id)).toBe(2);
   });
 });

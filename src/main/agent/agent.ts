@@ -670,6 +670,15 @@ export class Agent {
       // Proof chips: the UI hears about every outcome, pass included — an
       // edit that verified clean should LOOK verified, not just not-nagged.
       this.emit({ type: 'verify-results', results });
+      // Pin the chips to the assistant row they verified (the latest one)
+      // so a reloaded session shows them on the same turn. Keyed by row
+      // ordinal; INSERT OR REPLACE keeps only the newest round per turn.
+      if (this.deps.chatPersistence && this.deps.currentChatId) {
+        const row = this.deps.chatPersistence.countAssistantRows(this.deps.currentChatId) - 1;
+        if (row >= 0) {
+          this.deps.chatPersistence.saveUiMeta(this.deps.currentChatId, 'turn', String(row), results);
+        }
+      }
       const failed = results.find((r) => r.status === 'fail');
       if (!failed) return null;
       const count =
@@ -1675,6 +1684,14 @@ export class Agent {
         isError: !!r.isError,
         ...(r.display ? { display: r.display } : {}),
       });
+
+      // Persist rich displays (screenshots, diagnostics, search hits) for
+      // history replay — content_blocks only carries the canonical provider
+      // shape, so without this a reloaded chat falls back to text parsing
+      // and every screenshot vanishes.
+      if (r.display && this.deps.chatPersistence && this.deps.currentChatId) {
+        this.deps.chatPersistence.saveUiMeta(this.deps.currentChatId, 'tool', tu.id, r.display);
+      }
 
       // PostToolUse — fire after successful execution.
       void this.deps.hooks?.fire('PostToolUse', {

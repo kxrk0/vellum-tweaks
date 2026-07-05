@@ -1232,6 +1232,21 @@ export function registerChatHandlers(
       if (!chatPersistence) return [];
       const messages = chatPersistence.loadHistory(chatId);
       const turns: import('@shared/types').HistoryTurn[] = [];
+      // Replay metadata (ui_meta): rich tool displays keyed by tool_use_id,
+      // verify chips keyed by assistant row ordinal.
+      const toolDisplays = new Map<string, import('@shared/types').ToolDisplay>();
+      const verifyByRow = new Map<number, import('@shared/types').VerifyResult[]>();
+      for (const m of chatPersistence.loadUiMeta(chatId)) {
+        if (m.scope === 'tool') {
+          toolDisplays.set(m.key, m.payload as import('@shared/types').ToolDisplay);
+        } else if (m.scope === 'turn') {
+          const row = Number(m.key);
+          if (Number.isInteger(row)) {
+            verifyByRow.set(row, m.payload as import('@shared/types').VerifyResult[]);
+          }
+        }
+      }
+      let assistantRow = -1;
       // Tracks the most recent assistant turn so the tool_result frame
       // that follows it (stored as role:'user') can back-fill each call's
       // raw output + error status.
@@ -1294,7 +1309,12 @@ export function registerChatHandlers(
               ): b is { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> } =>
                 b.type === 'tool_use'
             )
-            .map((b) => ({ id: b.id, name: b.name, input: b.input ?? {} }));
+            .map((b) => ({
+              id: b.id,
+              name: b.name,
+              input: b.input ?? {},
+              ...(toolDisplays.has(b.id) ? { display: toolDisplays.get(b.id) } : {}),
+            }));
           // Exact streamed order: walk text + tool_use blocks in place. Thinking
           // is rendered as a separate leading block, so it stays out of the body.
           const msgBody: Block[] = [];
@@ -1307,11 +1327,17 @@ export function registerChatHandlers(
           // pure tool_result frames (which push no user turn). Folding them into
           // ONE turn matches the live grouping, so a reloaded session shows the
           // same single activity block instead of N split think/tool rows.
+          assistantRow++;
+          const verify = verifyByRow.get(assistantRow);
           const prev = turns[turns.length - 1];
           if (prev && prev.kind === 'assistant') {
             if (text) prev.text = prev.text ? `${prev.text}\n${text}` : text;
             if (thinking) prev.thinking = prev.thinking ? `${prev.thinking}\n${thinking}` : thinking;
             if (toolCalls.length > 0) prev.toolCalls = [...(prev.toolCalls ?? []), ...toolCalls];
+            // Verify chips ride on whichever stored row they were pinned to;
+            // when iteration rows merge, the later round wins (same rule as
+            // the live reducer's replace-on-new-results).
+            if (verify) prev.verify = verify;
             // Fold this message's blocks into the running body so tool groups
             // coalesce across the iteration boundary exactly like live.
             const body = (prev.body ??= []);
@@ -1327,6 +1353,7 @@ export function registerChatHandlers(
               thinking: thinking || undefined,
               toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
               body: msgBody.length > 0 ? msgBody : undefined,
+              ...(verify ? { verify } : {}),
             };
             turns.push(turn);
             lastAssistant = turn;

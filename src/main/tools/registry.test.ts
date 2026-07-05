@@ -155,14 +155,15 @@ describe('toolsForMode — MCP read/all bucket filtering', () => {
 });
 
 describe('listModes', () => {
-  it('returns exactly 12 modes', () => {
-    expect(listModes()).toHaveLength(12);
+  it('returns exactly 13 modes', () => {
+    expect(listModes()).toHaveLength(13);
   });
 
   it('returns modes in the documented display order', () => {
     const ids = listModes().map((m) => m.id);
     expect(ids).toEqual([
       'agent',
+      'design',
       'plan',
       'debug',
       'multitask',

@@ -1039,6 +1039,9 @@ export interface HistoryToolCall {
   input: Record<string, unknown>;
   result?: string;
   isError?: boolean;
+  /** Rich replay payload (screenshot, diagnostics, search hits) persisted in
+   *  ui_meta — restores the structured card views instead of text parsing. */
+  display?: ToolDisplay;
 }
 
 /**
@@ -1070,6 +1073,9 @@ export interface HistoryTurn {
    *  user turns and on legacy rows persisted before ordering was tracked —
    *  the renderer falls back to an approximate tools-then-text body then. */
   body?: HistoryTurnBlock[];
+  /** Auto-verify outcome persisted for this turn — restores the worked-fold
+   *  proof chips on replay. Absent on user turns and unverified turns. */
+  verify?: VerifyResult[];
 }
 
 /** One gutter decoration entry returned by chat:get-ai-authorship-for-file. */
