@@ -337,6 +337,29 @@ export function ChatInput() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // ── vlm:fill-chat-input — the app-wide "put this in the composer" bus ──
+  // Slash templates, Ctrl+P @-mentions, FilePeek, the diagnostics chip and
+  // ~40 other call sites dispatch this event. Appends to a non-empty draft
+  // (mention flows), replaces when empty (template flows), then focuses with
+  // the caret at the end.
+  useEffect(() => {
+    const onFill = (e: Event): void => {
+      const text = (e as CustomEvent<{ text?: string }>).detail?.text;
+      if (typeof text !== 'string' || !text) return;
+      const current = useChat.getState().draft;
+      const next = current ? `${current}${current.endsWith(' ') || current.endsWith('\n') ? '' : ' '}${text}` : text;
+      setDraft(next);
+      requestAnimationFrame(() => {
+        const el = ref.current;
+        if (!el) return;
+        el.focus();
+        try { el.selectionStart = el.selectionEnd = el.value.length; } catch { /* unmounted */ }
+      });
+    };
+    window.addEventListener('vlm:fill-chat-input', onFill);
+    return () => window.removeEventListener('vlm:fill-chat-input', onFill);
+  }, [setDraft]);
+
   // ── @diff mention state ───────────────────────────────────────────
   // True while the `git diff HEAD` fetch is in-flight (after @diff detected).
   const [diffExpanding, setDiffExpanding] = useState(false);
