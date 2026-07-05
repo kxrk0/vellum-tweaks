@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.11 — 2026-07-05
+
+### Features
+
+- **chat**: screenshot thumbnail on the tool card
+- **agent**: seeing agent — screenshots flow back into the model's eyes
+- **chat**: proof chips — auto-verify outcomes on the worked-fold header
+
+
 ## v0.1.10 — 2026-07-05
 
 ### Features
