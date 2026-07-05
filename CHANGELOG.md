@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.9 — 2026-07-05
+
+### Features
+
+- **remote**: remote runners — dispatch a task to another machine's vellum serve
+- **workspace**: multi-root — attach read-only secondary folders
+
+
 ## v0.1.8 — 2026-07-05
 
 ### Features
