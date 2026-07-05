@@ -862,8 +862,11 @@ if (!gotLock) {
     const FOCUS_CHECK_THROTTLE_MS = 5 * 60 * 1000;
     setTimeout(() => { void updaterService.checkNow(); }, 10_000);
     setInterval(() => { void updaterService.checkNow(); }, AUTO_CHECK_INTERVAL_MS);
+    // App-level focus event — a window-instance 'focus' listener silently
+    // never fires if the window is recreated (or getWindow() was momentarily
+    // null at wiring time); browser-window-focus survives both.
     let lastFocusCheck = 0;
-    getWindow()?.on('focus', () => {
+    app.on('browser-window-focus', () => {
       const now = Date.now();
       if (now - lastFocusCheck < FOCUS_CHECK_THROTTLE_MS) return;
       lastFocusCheck = now;

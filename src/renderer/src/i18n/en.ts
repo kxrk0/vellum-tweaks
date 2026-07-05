@@ -1327,6 +1327,8 @@ export const en = {
   'settings.failoverModel': 'Failover model id',
   'settings.failoverModelDesc': 'Exact model id to run on the failover provider.',
   'settings.failoverModelPlaceholder': 'e.g. claude-haiku-4-5-20251001',
+  'settings.about': 'About Vellum Code',
+  'settings.aboutDesc': 'Version and runtime details of this install.',
   'settings.softwareUpdate': 'Software Update',
   'settings.softwareUpdateDesc': 'Check for and install the latest Vellum release.',
   'settings.updateChecking': 'Checking…',

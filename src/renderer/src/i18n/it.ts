@@ -1320,6 +1320,8 @@ export const it: Record<TranslationKey, string> = {
   'settings.failoverModel': 'ID del modello di riserva',
   'settings.failoverModelDesc': 'ID esatto del modello da eseguire sul provider di riserva.',
   'settings.failoverModelPlaceholder': 'es. claude-haiku-4-5-20251001',
+  'settings.about': 'Informazioni su Vellum Code',
+  'settings.aboutDesc': 'Versione e dettagli di questa installazione.',
   'settings.softwareUpdate': 'Aggiornamento software',
   'settings.softwareUpdateDesc': 'Controlla e installa l\'ultima versione di Vellum.',
   'settings.updateChecking': 'Controllo…',

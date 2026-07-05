@@ -1311,6 +1311,8 @@ export const zh: Record<TranslationKey, string> = {
   'settings.failoverModel': '故障转移模型 ID',
   'settings.failoverModelDesc': '在故障转移提供商上运行的确切模型 ID。',
   'settings.failoverModelPlaceholder': '例如 claude-haiku-4-5-20251001',
+  'settings.about': '关于 Vellum Code',
+  'settings.aboutDesc': '此安装的版本与运行环境信息。',
   'settings.softwareUpdate': '软件更新',
   'settings.softwareUpdateDesc': '检查并安装最新的 Vellum 版本。',
   'settings.updateChecking': '检查中…',

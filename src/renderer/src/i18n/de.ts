@@ -1320,6 +1320,8 @@ export const de: Record<TranslationKey, string> = {
   'settings.failoverModel': 'Ausweichmodell-ID',
   'settings.failoverModelDesc': 'Exakte Modell-ID für den Ausweichanbieter.',
   'settings.failoverModelPlaceholder': 'z. B. claude-haiku-4-5-20251001',
+  'settings.about': 'Über Vellum Code',
+  'settings.aboutDesc': 'Version und Laufzeitdetails dieser Installation.',
   'settings.softwareUpdate': 'Software-Update',
   'settings.softwareUpdateDesc': 'Neueste Vellum-Version prüfen und installieren.',
   'settings.updateChecking': 'Wird geprüft…',

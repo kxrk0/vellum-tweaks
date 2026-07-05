@@ -1320,6 +1320,8 @@ export const tr: Record<TranslationKey, string> = {
   'settings.failoverModel': 'Yedek model kimliği',
   'settings.failoverModelDesc': 'Yedek sağlayıcıda çalışacak tam model kimliği.',
   'settings.failoverModelPlaceholder': 'örn. claude-haiku-4-5-20251001',
+  'settings.about': 'Vellum Code Hakkında',
+  'settings.aboutDesc': 'Bu kurulumun sürüm ve çalışma ortamı bilgileri.',
   'settings.softwareUpdate': 'Yazılım Güncellemesi',
   'settings.softwareUpdateDesc': 'En son Vellum sürümünü denetle ve kur.',
   'settings.updateChecking': 'Denetleniyor…',

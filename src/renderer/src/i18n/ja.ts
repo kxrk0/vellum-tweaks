@@ -1316,6 +1316,8 @@ export const ja: Record<TranslationKey, string> = {
   'settings.failoverModel': 'フェイルオーバーモデル ID',
   'settings.failoverModelDesc': 'フェイルオーバー先で実行する正確なモデル ID。',
   'settings.failoverModelPlaceholder': '例：claude-haiku-4-5-20251001',
+  'settings.about': 'Vellum Code について',
+  'settings.aboutDesc': 'このインストールのバージョンと実行環境の情報。',
   'settings.softwareUpdate': 'ソフトウェア更新',
   'settings.softwareUpdateDesc': '最新の Vellum リリースを確認してインストール。',
   'settings.updateChecking': '確認中…',

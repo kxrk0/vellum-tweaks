@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
 import { useUpdater } from '@/stores/updater';
+import { useChat } from '@/stores/chat';
 import { toast } from '@/lib/toast';
 import { resetTour, FeatureTour } from '../onboarding/FeatureTour';
 import { LOCALES, pluralKey, t, useLocaleStore, useT } from '@/i18n';
@@ -114,6 +115,22 @@ export function GeneralSection() {
 
   const updaterState = useUpdater((s) => s.state);
   const setUpdaterState = useUpdater((s) => s.setState);
+
+  // About block — app version from the main process (chat store mirrors it),
+  // runtime versions parsed from the UA (Electron exposes both there).
+  const appVersion = useChat((s) => s.version);
+  const runtimeLabel = (() => {
+    const ua = navigator.userAgent;
+    const electron = /Electron\/([\d.]+)/.exec(ua)?.[1];
+    const chrome = /Chrome\/([\d.]+)/.exec(ua)?.[1];
+    return [
+      electron ? `Electron ${electron}` : null,
+      chrome ? `Chrome ${chrome}` : null,
+      navigator.platform || null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  })();
 
   const checkForUpdates = () => {
     void window.api.updater
@@ -264,6 +281,19 @@ export function GeneralSection() {
             }
           />
         )}
+        <SettingsRow
+          variant="custom"
+          label={tt('settings.about')}
+          description={tt('settings.aboutDesc')}
+          control={
+            <div className="text-right font-mono text-[11px] leading-relaxed text-text-tertiary">
+              <div className="text-text-secondary">
+                Vellum Code{appVersion ? ` v${appVersion}` : ''}
+              </div>
+              {runtimeLabel && <div>{runtimeLabel}</div>}
+            </div>
+          }
+        />
         <SettingsRow
           variant="custom"
           label={tt('settings.softwareUpdate')}

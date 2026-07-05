@@ -1320,6 +1320,8 @@ export const pt: Record<TranslationKey, string> = {
   'settings.failoverModel': 'ID do modelo de contingência',
   'settings.failoverModelDesc': 'ID exato do modelo a executar no provedor de contingência.',
   'settings.failoverModelPlaceholder': 'ex.: claude-haiku-4-5-20251001',
+  'settings.about': 'Sobre o Vellum Code',
+  'settings.aboutDesc': 'Versão e detalhes do ambiente desta instalação.',
   'settings.softwareUpdate': 'Atualização de software',
   'settings.softwareUpdateDesc': 'Verificar e instalar a versão mais recente do Vellum.',
   'settings.updateChecking': 'Verificando…',

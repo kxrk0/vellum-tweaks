@@ -1316,6 +1316,8 @@ export const ko: Record<TranslationKey, string> = {
   'settings.failoverModel': '페일오버 모델 ID',
   'settings.failoverModelDesc': '페일오버 프로바이더에서 실행할 정확한 모델 ID.',
   'settings.failoverModelPlaceholder': '예: claude-haiku-4-5-20251001',
+  'settings.about': 'Vellum Code 정보',
+  'settings.aboutDesc': '이 설치의 버전 및 실행 환경 정보입니다.',
   'settings.softwareUpdate': '소프트웨어 업데이트',
   'settings.softwareUpdateDesc': '최신 Vellum 릴리스를 확인하고 설치.',
   'settings.updateChecking': '확인 중…',

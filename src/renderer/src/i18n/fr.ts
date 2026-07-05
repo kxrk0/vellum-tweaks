@@ -1320,6 +1320,8 @@ export const fr: Record<TranslationKey, string> = {
   'settings.failoverModel': 'ID du modèle de secours',
   'settings.failoverModelDesc': 'ID exact du modèle à exécuter chez le fournisseur de secours.',
   'settings.failoverModelPlaceholder': 'p. ex. claude-haiku-4-5-20251001',
+  'settings.about': 'À propos de Vellum Code',
+  'settings.aboutDesc': 'Version et détails de cette installation.',
   'settings.softwareUpdate': 'Mise à jour logicielle',
   'settings.softwareUpdateDesc': 'Vérifier et installer la dernière version de Vellum.',
   'settings.updateChecking': 'Vérification…',

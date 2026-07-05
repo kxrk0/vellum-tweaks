@@ -1320,6 +1320,8 @@ export const ru: Record<TranslationKey, string> = {
   'settings.failoverModel': 'ID резервной модели',
   'settings.failoverModelDesc': 'Точный ID модели у резервного провайдера.',
   'settings.failoverModelPlaceholder': 'напр. claude-haiku-4-5-20251001',
+  'settings.about': 'О Vellum Code',
+  'settings.aboutDesc': 'Версия и сведения о среде этой установки.',
   'settings.softwareUpdate': 'Обновление приложения',
   'settings.softwareUpdateDesc': 'Проверить и установить последнюю версию Vellum.',
   'settings.updateChecking': 'Проверка…',
