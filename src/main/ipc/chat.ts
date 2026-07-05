@@ -1372,12 +1372,30 @@ export function registerChatHandlers(
       currentMode = parked.mode;
       currentApiKey = parked.apiKey;
       fireSessionChanged();
-      // Mid-turn return: open a fresh assistant turn in the renderer so the
-      // resuming stream lands there instead of gluing onto the last
-      // persisted turn. The turn's opening tokens were streamed while away —
-      // the full text lands in the transcript when the turn persists.
+      // Mid-turn return: open a fresh assistant turn in the renderer, then
+      // catch it up — replay the text the running turn has already streamed
+      // (from the agent's in-memory history, everything after the last real
+      // user message) as one synthetic delta, so the user rejoins mid-
+      // sentence instead of mid-void. Tool cards from the away period still
+      // arrive only via persistence on turn end — acceptable: the prose is
+      // the narrative thread.
       if (runningChats.has(chatId)) {
         broadcast({ type: 'turn-started' }, chatId);
+        const hist = agent.getHistory();
+        let tail = '';
+        for (let i = hist.length - 1; i >= 0; i--) {
+          const m = hist[i]!;
+          if (m.role === 'user' && !isToolResultFrame(m.content as string | Array<{ type: string }>)) break;
+          if (m.role !== 'assistant') continue;
+          const blocks = typeof m.content === 'string'
+            ? [{ type: 'text', text: m.content }]
+            : (m.content as Array<{ type: string; text?: string }>);
+          for (let b = blocks.length - 1; b >= 0; b--) {
+            const blk = blocks[b]!;
+            if (blk.type === 'text' && blk.text) tail = blk.text + (tail ? `\n${tail}` : '');
+          }
+        }
+        if (tail) broadcast({ type: 'text-delta', text: tail }, chatId);
       }
       pruneParked();
       return;
