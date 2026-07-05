@@ -45,4 +45,11 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
   ipcMain.handle(IPC.Background.Merge, async (_e, id: string): Promise<void> => {
     await manager.mergeTask(id);
   });
+
+  ipcMain.handle(
+    IPC.Background.Diff,
+    async (_e, id: string): Promise<{ branch: string; shortstat: string; diff: string }> => {
+      return manager.taskDiff(id);
+    }
+  );
 }

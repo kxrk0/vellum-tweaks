@@ -1,0 +1,93 @@
+import { useEffect } from 'react';
+import { X, GitMerge } from 'lucide-react';
+import { toast } from '@/lib/toast';
+import { useT } from '@/i18n';
+
+export interface TaskDiffData {
+  taskId: string;
+  prompt: string;
+  branch: string;
+  shortstat: string;
+  diff: string;
+  mergeable: boolean;
+}
+
+/**
+ * TaskDiffOverlay — the review gap between "task completed" and "Merge".
+ * Raw unified diff of the worktree branch vs merge-base (plus anything
+ * uncommitted), with the merge action in the same surface so review and
+ * decision happen in one place.
+ */
+export function TaskDiffOverlay({
+  data,
+  onClose,
+  onMerged,
+}: {
+  data: TaskDiffData;
+  onClose: () => void;
+  onMerged: () => void;
+}) {
+  const tt = useT();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const merge = async (): Promise<void> => {
+    try {
+      await window.api.background.merge(data.taskId);
+      toast.success(`Merged ${data.branch}.`);
+      onMerged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[80vh] w-[860px] max-w-[92vw] flex-col rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-3 border-b border-[var(--border-faint)] px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13.5px] text-text-primary" title={data.prompt}>
+              {data.prompt}
+            </div>
+            <div className="mt-0.5 font-mono text-[11px] text-text-muted">
+              {data.branch} · {data.shortstat}
+            </div>
+          </div>
+          {data.mergeable && (
+            <button
+              type="button"
+              onClick={() => void merge()}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-[#141210]"
+            >
+              <GitMerge size={13} aria-hidden />
+              {tt('hub.taskMerge')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 rounded p-1 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
+            aria-label={tt('hub.taskDiffClose')}
+          >
+            <X size={14} />
+          </button>
+        </div>
+        <pre className="min-h-0 flex-1 overflow-auto whitespace-pre px-4 py-3 font-mono text-[11.5px] leading-[1.55] text-text-secondary">
+          {data.diff || tt('hub.taskDiffEmpty')}
+        </pre>
+      </div>
+    </div>
+  );
+}

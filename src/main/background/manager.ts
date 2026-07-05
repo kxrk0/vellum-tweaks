@@ -191,6 +191,39 @@ export class BackgroundManager {
     }
   }
 
+  /** Review a worktree task's changes before merging: committed work vs the
+   *  merge-base (three-dot) plus anything still uncommitted in the worktree.
+   *  Sizes capped — this feeds a review overlay, not a patch pipeline. */
+  async taskDiff(id: string): Promise<{ branch: string; shortstat: string; diff: string }> {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    if (!task.branch) throw new Error(`Task ${id} was not run in an isolated worktree.`);
+
+    const deps = this.agentDepsFactory();
+    const workspaceRoot = deps.workspace.getRoot();
+    if (!workspaceRoot) throw new Error('No workspace open.');
+    const git = this.gitService.for(workspaceRoot);
+
+    const shortstat = (await git.raw(['diff', '--shortstat', `HEAD...${task.branch}`])).trim();
+    let diff = await git.raw(['diff', `HEAD...${task.branch}`]);
+
+    if (task.worktreePath) {
+      try {
+        const wt = this.gitService.for(task.worktreePath);
+        const uncommitted = await wt.diff();
+        if (uncommitted.trim()) {
+          diff += `\n\n# --- uncommitted changes in the worktree ---\n\n${uncommitted}`;
+        }
+      } catch { /* worktree already removed — committed diff is the whole story */ }
+    }
+
+    const DIFF_CAP = 200 * 1024;
+    if (diff.length > DIFF_CAP) {
+      diff = `${diff.slice(0, DIFF_CAP)}\n\n[diff truncated at 200 KB]`;
+    }
+    return { branch: task.branch, shortstat: shortstat || 'no committed changes yet', diff };
+  }
+
   // ── Private helpers ────────────────────────────────────────────────────────
 
   private async runTask(task: BackgroundTask, autoOpenPR: boolean): Promise<void> {

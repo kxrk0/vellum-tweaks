@@ -494,6 +494,9 @@ export const IPC = {
     Abort: 'background:abort',
     /** invoke(id: string): void — merge worktree branch into current branch. */
     Merge: 'background:merge',
+    /** invoke(id: string): { branch, shortstat, diff } — review a worktree
+     *  task's changes (committed vs merge-base + uncommitted) before merging. */
+    Diff: 'background:diff',
     /** Main → renderer broadcast: BackgroundTaskSummary[] after any state change. */
     Update: 'background:update',
     /** Main → renderer broadcast: { id, line } — streamed output from a running task. */

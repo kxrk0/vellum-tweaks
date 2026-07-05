@@ -422,6 +422,7 @@ export interface VellumCodeApi {
     dispatch(req: BackgroundDispatchRequest): Promise<BackgroundTaskSummary>;
     abort(id: string): Promise<void>;
     merge(id: string): Promise<void>;
+    diff(id: string): Promise<{ branch: string; shortstat: string; diff: string }>;
     onUpdate(cb: (tasks: BackgroundTaskSummary[]) => void): () => void;
     onOutput(cb: (payload: { id: string; line: string }) => void): () => void;
   };

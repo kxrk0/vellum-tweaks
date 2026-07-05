@@ -3,6 +3,7 @@ import { ChevronDown, GitMerge, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { toast } from '@/lib/toast';
 import { useT } from '@/i18n';
+import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
 import type { BackgroundTaskSummary } from '@shared/types';
 
 /**
@@ -37,6 +38,7 @@ export function TasksSection() {
   const tasks = useBackground((s) => s.tasks);
   const [collapsed, setCollapsed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [diffView, setDiffView] = useState<TaskDiffData | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -53,6 +55,26 @@ export function TasksSection() {
     try {
       await window.api.background.merge(t.id);
       toast.success(`Merged ${t.branch ?? t.id.slice(0, 8)}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }, []);
+
+  const openDiff = useCallback(async (t: BackgroundTaskSummary) => {
+    if (!t.branch) return;
+    setBusyId(t.id);
+    try {
+      const d = await window.api.background.diff(t.id);
+      setDiffView({
+        taskId: t.id,
+        prompt: t.prompt,
+        branch: d.branch,
+        shortstat: d.shortstat,
+        diff: d.diff,
+        mergeable: t.status === 'completed',
+      });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -108,7 +130,12 @@ export function TasksSection() {
             const tail = (t.recentOutput ?? []).slice(-3).join('\n');
             const rowTitle = tail ? `${t.prompt}\n—\n${tail}` : t.prompt;
             return (
-              <div key={t.id} className="group/task vlm-hub-chat-row cursor-default">
+              <div
+                key={t.id}
+                className={`group/task vlm-hub-chat-row ${t.branch ? 'cursor-pointer' : 'cursor-default'}`}
+                onClick={t.branch ? () => void openDiff(t) : undefined}
+                title={t.branch ? tt('hub.taskDiffOpen') : undefined}
+              >
                 <span
                   aria-hidden
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? 'animate-pulse' : ''}`}
@@ -122,7 +149,7 @@ export function TasksSection() {
                   <button
                     type="button"
                     disabled={busyId !== null}
-                    onClick={() => void merge(t)}
+                    onClick={(e) => { e.stopPropagation(); void merge(t); }}
                     className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary group-hover/task:inline-grid disabled:opacity-40"
                     title={tt('hub.taskMerge')}
                     aria-label={tt('hub.taskMerge')}
@@ -134,7 +161,7 @@ export function TasksSection() {
                   <button
                     type="button"
                     disabled={busyId !== null}
-                    onClick={() => void abort(t)}
+                    onClick={(e) => { e.stopPropagation(); void abort(t); }}
                     className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-[var(--danger)] group-hover/task:inline-grid disabled:opacity-40"
                     title={tt('hub.taskAbort')}
                     aria-label={tt('hub.taskAbort')}
@@ -146,6 +173,13 @@ export function TasksSection() {
             );
           })}
         </div>
+      )}
+      {diffView && (
+        <TaskDiffOverlay
+          data={diffView}
+          onClose={() => setDiffView(null)}
+          onMerged={() => setDiffView(null)}
+        />
       )}
     </section>
   );

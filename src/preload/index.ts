@@ -915,6 +915,9 @@ export const api = {
     /** invoke(id): void — merge worktree branch into the current branch. */
     merge: (id: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Background.Merge, id),
+    /** invoke(id): review a worktree task's changes before merging. */
+    diff: (id: string): Promise<{ branch: string; shortstat: string; diff: string }> =>
+      ipcRenderer.invoke(IPC.Background.Diff, id),
     /** Subscribe to task-list snapshot broadcasts. Returns unsubscribe fn. */
     onUpdate: (cb: (tasks: BackgroundTaskSummary[]) => void): (() => void) => {
       const handler = (
