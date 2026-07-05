@@ -7897,28 +7897,68 @@ select.vlm-settings-input {
   color: var(--text-primary);
 }
 
+/* Heading system — a document scale, not four sizes of the same bold line.
+   h1 = document title, h2 = section (hairline underscore marks the section
+   seam), h3 = subsection in secondary ink, h4 = mono-caps eyebrow. Stacked
+   headings (h2 directly after h1, h3 after h2) pull TIGHT — a title and its
+   first section read as one deliberate lockup instead of two strays. */
 .vlm-md-h {
-  margin: 16px 0 6px;
+  margin: 20px 0 8px;
   font-weight: 600;
   color: var(--text-primary);
-  letter-spacing: -0.005em;
+  letter-spacing: -0.008em;
 }
 
 .vlm-md-h:first-child {
   margin-top: 0;
 }
 
-.vlm-md-h1 { font-size: 18px; line-height: 1.3; }
-.vlm-md-h2 { font-size: 15.5px; line-height: 1.35; }
-.vlm-md-h3 { font-size: 14px; line-height: 1.4; }
-.vlm-md-h4 { font-size: 13px; line-height: 1.45; color: var(--text-secondary); }
+.vlm-md-h1 {
+  font-size: 19px;
+  line-height: 1.25;
+  font-weight: 650;
+}
+
+.vlm-md-h2 {
+  margin-top: 24px;
+  padding-bottom: 7px;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 640;
+  /* Section seam — the dissolving hairline idiom (see .vlm-md-hr). */
+  background:
+    linear-gradient(90deg, var(--border-default), transparent 72%)
+    bottom left / 100% 1px no-repeat;
+}
+
+.vlm-md-h3 {
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.vlm-md-h4 {
+  font-size: 11px;
+  line-height: 1.5;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text-tertiary);
+}
+
+/* A heading directly under another heading is a lockup, not a collision —
+   collapse the gap so the pair visibly belongs together. */
+.vlm-md-h + .vlm-md-h {
+  margin-top: 4px;
+}
 
 .vlm-md-ul,
 .vlm-md-ol {
-  margin: 0 0 10px;
-  padding-left: 22px;
+  margin: 2px 0 12px;
+  padding-left: 20px;
   font-size: 13.5px;
-  line-height: 1.6;
+  line-height: 1.62;
   color: var(--text-primary);
 }
 
@@ -7926,11 +7966,13 @@ select.vlm-settings-input {
 .vlm-md-ol { list-style-type: decimal; }
 
 .vlm-md-li {
-  margin: 3px 0;
+  margin: 5px 0;
+  padding-left: 2px;
 }
 
 .vlm-md-li::marker {
   color: var(--text-muted);
+  font-size: 0.9em;
 }
 
 .vlm-md-li > .vlm-md-p {
@@ -7979,12 +8021,15 @@ select.vlm-settings-input {
    chip padded on both fragments instead of smearing open-ended. */
 .vlm-md-inline-code {
   display: inline;
-  padding: 1px 5px;
+  padding: 1.5px 5px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  /* 11.5px + unit line-height: identifier-dense lines (3–4 chips each)
+     keep the prose leading instead of pushing rows apart. */
+  font-size: 11.5px;
+  line-height: 1;
   color: rgba(255, 255, 255, 0.92);
   background: rgba(255, 255, 255, 0.07);
-  border-radius: 6px;
+  border-radius: 5px;
   white-space: pre-wrap;
   word-break: break-word;
   -webkit-box-decoration-break: clone;
