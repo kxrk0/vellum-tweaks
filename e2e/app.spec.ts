@@ -71,6 +71,48 @@ test('vlm:fill-chat-input reaches the composer', async () => {
   await app.close();
 });
 
+test('typing / in the composer opens the slash dropdown', async () => {
+  // The slash surface is the app's command entry point (mode switching is
+  // slash-only by user call) — its dropdown silently failing would strand
+  // every mode/workflow command.
+  test.setTimeout(120000);
+  const app = await electron.launch({
+    args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
+    env: E2E_ENV,
+  });
+  const page = await appWindow(app);
+  await page.waitForLoadState('domcontentloaded');
+
+  const composer = page.locator('[data-composer-input]');
+  await composer.click();
+  // Draft persistence survives across runs (shared userData) — start clean
+  // or the keystrokes land inside a restored draft.
+  await composer.fill('');
+  await composer.pressSequentially('/age', { delay: 40 });
+  // The dropdown renders rows (.vlm-slash-row) with the /agent match active.
+  await expect(page.locator('.vlm-slash-row').first()).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.vlm-slash-row', { hasText: '/agent' }).first()).toBeVisible();
+
+  await app.close();
+});
+
+test('sidebar renders its section skeleton', async () => {
+  // Hub sidebar smoke: the New Chat action and the Chats section label are
+  // the two anchors every session starts from.
+  test.setTimeout(120000);
+  const app = await electron.launch({
+    args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
+    env: E2E_ENV,
+  });
+  const page = await appWindow(app);
+  await page.waitForLoadState('domcontentloaded');
+
+  await expect(page.locator('.vlm-hub-sidebar-actions')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.vlm-hub-section').first()).toBeVisible();
+
+  await app.close();
+});
+
 test('terminal xterm columns fit inside the visible host', async () => {
   test.setTimeout(120000);
   const app = await electron.launch({
