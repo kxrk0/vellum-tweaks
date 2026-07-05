@@ -41,6 +41,9 @@ export interface BuildPromptArgs {
   taste?: string;
   /** Local dev-server URLs sniffed from live terminal output, newest first. */
   devServers?: string[];
+  /** High-churn files ("path (N changes)") from the last 90 days of git
+   *  history — the defect-density signal the agent should treat as risk. */
+  churn?: string[];
   /** Compact one-line-per-directory workspace map (prompts/file-map.ts).
    *  Grounds file paths without a list_files round-trip on fresh tasks. */
   fileMap?: string;
@@ -70,7 +73,7 @@ function needsToolNamingNudge(provider?: string, model?: string): boolean {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, devServers, fileMap, provider, model } = args;
+  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, devServers, churn, fileMap, provider, model } = args;
   const platform = `${os.platform()} ${os.release()}`;
 
   const parts: string[] = [
@@ -265,6 +268,20 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push('');
     parts.push(
       'After UI changes, use take_screenshot on the relevant URL to SEE the result before declaring it done. If the screenshot is blocked as loopback, tell the user to add the host to .vellum/env.yaml allowedHosts.'
+    );
+  }
+
+  // High-churn files — defect-density proxy from git history. Risk context
+  // for the agent, not a viewer feature: it changes how carefully the model
+  // treats an edit, not what the user sees.
+  if (churn && churn.length > 0) {
+    parts.push('');
+    parts.push('## High-churn files (last 90 days)');
+    parts.push('');
+    for (const line of churn) parts.push(`- ${line}`);
+    parts.push('');
+    parts.push(
+      'These files change most often — historically where regressions cluster. When editing one: read more of its surrounding context first, keep the diff minimal, and run verification (typecheck/tests) before declaring the change done. Do not refactor them opportunistically.'
     );
   }
 

@@ -133,6 +133,9 @@ export interface AgentDeps {
   /** Local dev-server URLs sniffed from terminal output — the design loop's
    *  "where does the app live" answer. A thunk; refreshed every turn. */
   devServers?: () => string[];
+  /** High-churn files from git history ("path (N changes)") — defect-density
+   *  risk context for the system prompt. A thunk; cached upstream. */
+  churn?: () => string[];
   /** Context compactor — optional; absent until chat handler wires it up. */
   compactor?: Compactor;
   /** CLAUDE.md cascade loader — optional; absent when no workspace is open. */
@@ -811,6 +814,7 @@ export class Agent {
       dna: dna ?? undefined,
       taste,
       devServers: this.deps.devServers?.(),
+      churn: this.deps.churn?.(),
       fileMap,
       provider: this.deps.provider.id,
       model: this.deps.model,

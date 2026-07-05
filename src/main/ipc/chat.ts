@@ -600,6 +600,10 @@ export function registerChatHandlers(
       anthropic1M: () => loadAppSettingsSync().anthropic1MContext === true,
       reasoningEffort: () => loadAppSettingsSync().reasoningEffort ?? 'medium',
       devServers: () => terminal.getDevServers?.() ?? [],
+      churn: () => {
+        const root = workspace.getRoot();
+        return root ? git.churnSummary(root) : [];
+      },
       claudemd,
       rules,
       memory,
