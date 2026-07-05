@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.12 — 2026-07-05
+
+### Features
+
+- **agent**: screenshot GC + init scaffolds taste.md and env.yaml
+- **agent**: design taste profile — .vellum/taste.md in the system prompt
+
+
 ## v0.1.11 — 2026-07-05
 
 ### Features
