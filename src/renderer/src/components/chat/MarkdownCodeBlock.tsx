@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { getHighlighter, resolveLang } from '@/lib/shiki-highlighter';
 import { peekFile } from '@/lib/file-peek';
+import { MermaidBlock } from './MermaidBlock';
 
 /**
  * Fenced markdown code block with Shiki syntax highlighting + a small
@@ -118,7 +119,16 @@ export function MarkdownCodeBlock({ code, lang, filePath }: Props) {
           {copied ? <Check className="h-3 w-3 vlm-check-in" /> : <Copy className="h-3 w-3" />}
         </button>
       </div>
-      {html ? (
+      {lang === 'mermaid' ? (
+        <MermaidBlock
+          code={code}
+          fallback={
+            <pre className="vlm-md-code-body vlm-md-code-fallback">
+              <code>{code}</code>
+            </pre>
+          }
+        />
+      ) : html ? (
         <div
           className={`vlm-md-code-body ${foldable && !expanded ? 'vlm-md-code-body--folded' : ''}`}
           style={foldable && !expanded ? { maxHeight: '24em', overflow: 'hidden' } : undefined}

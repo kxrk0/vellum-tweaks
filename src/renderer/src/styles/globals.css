@@ -8092,6 +8092,18 @@ select.vlm-settings-input {
   opacity: 0.65;
 }
 
+/* Mermaid diagrams — themed at library init; centre and breathe. */
+.vlm-md-mermaid {
+  display: flex;
+  justify-content: center;
+  padding: 14px 12px;
+  overflow-x: auto;
+}
+.vlm-md-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
 /* Mini-TOC — folding outline above long, sectioned answers. */
 .vlm-md-toc {
   margin-bottom: 8px;
