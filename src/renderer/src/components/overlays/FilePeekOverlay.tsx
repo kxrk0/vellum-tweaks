@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Copy, Check, FileText, AtSign, Globe } from 'lucide-react';
+import { X, Copy, Check, FileText, AtSign, Globe, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat } from '@/stores/chat';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
@@ -215,6 +215,18 @@ export function FilePeekOverlay() {
             aria-label={tt('peek.mentionAria')}
           >
             <AtSign size={12} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className="vlm-filepeek-action"
+            onClick={() => {
+              void window.api.editorWindow.open(peek.path);
+              close();
+            }}
+            title={tt('peek.openInEditorWindow')}
+            aria-label={tt('peek.openInEditorWindow')}
+          >
+            <ExternalLink size={12} strokeWidth={2} />
           </button>
           <button
             type="button"

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.45 — 2026-07-05
+
+### Features
+
+- **editor-window**: read-only code explorer on #/editor (EW-2 + EW-3)
+- **main**: standalone editor window infrastructure - second BrowserWindow on #/editor (EW-1)
+
+
 ## v0.1.44 — 2026-07-05
 
 ### Features

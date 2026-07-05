@@ -83,6 +83,7 @@ export const de: Record<TranslationKey, string> = {
   'peek.mention': 'Im Chat erwähnen',
   'peek.mentionAria': 'Diese Datei im Chat erwähnen',
   'peek.copyPath': 'Pfad kopieren',
+  'peek.openInEditorWindow': 'Im Editor-Fenster öffnen',
   'peek.copyPathAria': 'Dateipfad kopieren',
   'peek.close': 'Vorschau schließen',
 

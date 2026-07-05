@@ -83,6 +83,7 @@ export const ru: Record<TranslationKey, string> = {
   'peek.mention': 'Упомянуть в чате',
   'peek.mentionAria': 'Упомянуть этот файл в чате',
   'peek.copyPath': 'Копировать путь',
+  'peek.openInEditorWindow': 'Открыть в окне редактора',
   'peek.copyPathAria': 'Копировать путь к файлу',
   'peek.close': 'Закрыть предпросмотр',
 

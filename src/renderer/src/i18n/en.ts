@@ -90,6 +90,7 @@ export const en = {
   'peek.mention': 'Mention in chat',
   'peek.mentionAria': 'Mention this file in chat',
   'peek.copyPath': 'Copy path',
+  'peek.openInEditorWindow': 'Open in Editor Window',
   'peek.copyPathAria': 'Copy file path',
   'peek.close': 'Close preview',
 

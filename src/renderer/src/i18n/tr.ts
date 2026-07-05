@@ -83,6 +83,7 @@ export const tr: Record<TranslationKey, string> = {
   'peek.mention': 'Sohbette bahset',
   'peek.mentionAria': 'Bu dosyayı sohbette bahset',
   'peek.copyPath': 'Yolu kopyala',
+  'peek.openInEditorWindow': 'Editör Penceresinde aç',
   'peek.copyPathAria': 'Dosya yolunu kopyala',
   'peek.close': 'Önizlemeyi kapat',
 

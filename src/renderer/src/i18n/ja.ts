@@ -82,6 +82,7 @@ export const ja: Record<TranslationKey, string> = {
   'peek.mention': 'チャットでメンション',
   'peek.mentionAria': 'このファイルをチャットでメンション',
   'peek.copyPath': 'パスをコピー',
+  'peek.openInEditorWindow': 'エディタウィンドウで開く',
   'peek.copyPathAria': 'ファイルパスをコピー',
   'peek.close': 'プレビューを閉じる',
 

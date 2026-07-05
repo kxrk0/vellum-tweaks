@@ -82,6 +82,7 @@ export const ko: Record<TranslationKey, string> = {
   'peek.mention': '채팅에서 멘션',
   'peek.mentionAria': '이 파일을 채팅에서 멘션',
   'peek.copyPath': '경로 복사',
+  'peek.openInEditorWindow': '에디터 창에서 열기',
   'peek.copyPathAria': '파일 경로 복사',
   'peek.close': '미리보기 닫기',
 

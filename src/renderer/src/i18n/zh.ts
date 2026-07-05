@@ -82,6 +82,7 @@ export const zh: Record<TranslationKey, string> = {
   'peek.mention': '在聊天中提及',
   'peek.mentionAria': '在聊天中提及此文件',
   'peek.copyPath': '复制路径',
+  'peek.openInEditorWindow': '在编辑器窗口中打开',
   'peek.copyPathAria': '复制文件路径',
   'peek.close': '关闭预览',
 
