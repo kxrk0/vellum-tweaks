@@ -140,8 +140,12 @@ export class AnthropicProvider implements Provider {
     // 8k max_tokens cap. Anthropic requires temperature=1 when thinking
     // is on and forbids tool_choice='any' / 'tool' together with it.
     const meta = MODELS.find((m) => m.id === req.model);
-    const useThinking = !!meta?.supportsExtendedThinking;
-    const thinkingBudget = 4000;
+    // Effort dial: low turns extended thinking OFF entirely (fast, cheap),
+    // medium keeps the long-standing 4k budget, high triples it for the
+    // hardest work. Callers that never set effort get the old behaviour.
+    const effort = req.effort ?? 'medium';
+    const useThinking = !!meta?.supportsExtendedThinking && effort !== 'low';
+    const thinkingBudget = effort === 'high' ? 12000 : 4000;
     const maxTokens = Math.max(req.maxTokens ?? 8192, thinkingBudget + 2048);
 
     // 1M context is gated behind a beta header AND usage-tier eligibility, and

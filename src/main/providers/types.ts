@@ -87,6 +87,12 @@ export interface StreamRequest {
    * Claude 4 models. Ignored by providers that don't support it.
    */
   beta1M?: boolean;
+  /**
+   * Reasoning effort — providers with a thinking/reasoning budget map it
+   * (Anthropic: low disables extended thinking, medium 4k, high 12k budget
+   * tokens). Providers without one ignore it.
+   */
+  effort?: 'low' | 'medium' | 'high';
   signal?: AbortSignal;
 }
 

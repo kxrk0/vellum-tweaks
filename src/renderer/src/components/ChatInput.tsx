@@ -1,5 +1,5 @@
 import { memo, useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
-import { ArrowUp, Mic, MicOff, Loader2, Plus, FileText, X, ListChecks, Download } from 'lucide-react';
+import { ArrowUp, Mic, MicOff, Loader2, Plus, FileText, X, ListChecks, Download, Gauge } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { detectSecret } from '@/lib/secret-detect';
 import { planFirstPrompt } from '@/lib/plan-prompt';
@@ -1916,6 +1916,7 @@ export function ChatInput() {
                 />
               )}
 
+              <EffortPill />
               <ModelPicker className="min-w-0" />
 
               {showMic && (
@@ -1999,6 +2000,48 @@ export function ChatInput() {
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────
+
+/**
+ * EffortPill — reasoning-effort dial (Claude Code "ultrathink" idea in one
+ * quiet control). Click cycles low → medium → high; the value persists via
+ * AppSettings and the agent reads it per turn (Anthropic: thinking budget
+ * off / 4k / 12k; other providers ignore it). Letter-coded to stay small.
+ */
+const EFFORT_ORDER = ['low', 'medium', 'high'] as const;
+type EffortLevel = (typeof EFFORT_ORDER)[number];
+
+const EffortPill = memo(function EffortPill() {
+  const [effort, setEffort] = useState<EffortLevel>('medium');
+
+  useEffect(() => {
+    void window.api.appSettings
+      .get()
+      .then((s) => {
+        const v = (s as { reasoningEffort?: EffortLevel | null }).reasoningEffort;
+        if (v && EFFORT_ORDER.includes(v)) setEffort(v);
+      })
+      .catch(() => {});
+  }, []);
+
+  const cycle = (): void => {
+    const next = EFFORT_ORDER[(EFFORT_ORDER.indexOf(effort) + 1) % EFFORT_ORDER.length]!;
+    setEffort(next);
+    void window.api.appSettings.set({ reasoningEffort: next }).catch(() => {});
+  };
+
+  return (
+    <button
+      type="button"
+      className="vlm-ctx-pill shrink-0"
+      onClick={cycle}
+      title={`Reasoning effort: ${effort} — click to cycle`}
+      aria-label={`Reasoning effort ${effort}`}
+    >
+      <Gauge size={12} strokeWidth={1.75} aria-hidden />
+      <span className="font-mono text-[10.5px] uppercase">{effort[0]}</span>
+    </button>
+  );
+});
 
 /**
  * Codex-style "+" attach button — single affordance that opens the native

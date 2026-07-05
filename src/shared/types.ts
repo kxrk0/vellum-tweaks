@@ -2206,9 +2206,15 @@ export interface PreparedTheme {
   data: MonacoThemeData;
 }
 
+/** Reasoning effort dial — maps to provider thinking budgets (Anthropic
+ *  extended-thinking budget today; other providers ignore it). */
+export type ReasoningEffort = 'low' | 'medium' | 'high';
+
 export interface AppSettings {
   /** Hardware (GPU) acceleration. Default true. Toggle requires restart. */
   hardwareAcceleration: boolean;
+  /** Reasoning effort for agent turns. Default 'medium'. */
+  reasoningEffort?: ReasoningEffort | null;
   /** Auto-download updates in the background. Default true. Read by the
    *  updater before each check; toggling takes effect on the next check. */
   autoUpdate: boolean;
