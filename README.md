@@ -1,37 +1,45 @@
 # Vellum Code
 
-Agentic AI coding companion. Standalone Electron desktop app (Hub UI) plus a
+GUI-first agentic coding app. Standalone Electron desktop (Hub UI) plus a
 full interactive CLI (`vellum`). Multi-provider, MCP-native, local-first —
-Ink & Gilt aesthetic (warm graphite + gilt accent).
+monochrome ink aesthetic on warm graphite.
 
 ## What it does
 
 A chat-first agent that reads your project, makes the change, verifies it,
-and reports back:
+and reports back — with the whole operation visible:
 
-- **Agent loop** — streaming tool calls, parallel-safe batching, auto-compact,
-  end-of-turn auto-verify (typecheck by default) with proof chips on every
-  finished turn, stuck-detection, 15-minute wall-clock watchdog.
-- **Trusted apply** — SEARCH/REPLACE with fuzzy matching, fast-model
-  re-anchoring on mismatch, and a tsserver shadow pre-flight that tells both
-  the model and you (composer diagnostics chip) about new TypeScript errors
-  an edit would introduce.
-- **Seeing agent** — `take_screenshot` / `browser_screenshot` feed the
-  rendered page back into the model as images; dev-server URLs are sniffed
-  live from terminal output; `.vellum/taste.md` defines what "good" looks
-  like. UI iteration converges on your standards, visually.
-- **Fleet** — background tasks in git worktrees (`/bestof` N parallel
-  attempts + judge, dispatched tasks, remote runners over your SSH tunnel),
-  all visible in the sidebar Tasks section with one-click merge.
-- **Ship** — one click from reviewed diff to draft PR (branch + commit +
-  secret scan + `gh` PR create).
-- **Context engine** — semantic code index (tree-sitter chunks + embeddings),
-  `@docs` ingestion for library documentation, `@`-mentions with semantic
-  search, CLAUDE.md/AGENTS.md cascade, project DNA scan, per-workspace memory.
-- **Safety rails** — diff approval queue, permission rules with command
-  patterns (`.vellum/permissions.yaml`), privacy redactor + egress allowlist,
-  read-only attached folders, path-traversal-hardened workspace service,
-  loopback-only API server with bearer scopes.
+- **Parallel sessions** — switching chats never kills a running turn; it
+  keeps streaming in the background with an amber dot + live-tail hover on
+  its sidebar row. `/tell` steers it without switching; returning catches
+  you up mid-sentence.
+- **Agent loop** — streaming tool calls, live-writing view (watch the file
+  grow inside the tool card as the agent types), auto-compact, end-of-turn
+  auto-verify with proof chips + a "N files changed" chip on every finished
+  turn, stuck-detection, wall-clock watchdog, provider failover.
+- **Trusted apply** — SEARCH/REPLACE with fast-model re-anchoring, tsserver
+  shadow pre-flight (composer diagnostics chip), and reject-with-instruction:
+  tell the diff overlay how it should have been done and the retry obeys.
+- **Design mode** — the seeing agent as a hard protocol: screenshot after
+  every UI change, judge against `.vellum/taste.md`, iterate; before/after
+  receipt on the finished turn. Dev-server URLs sniffed live from terminal.
+- **Fleet** — background tasks in git worktrees with full transcripts
+  (every task gets a real archived chat), persistent history across
+  restarts, live log + diff overlays, follow-up runs that adopt the same
+  worktree, mode-aware dispatch, `/bestof` N-attempt judge, remote runners,
+  Ship (one click from reviewed diff to draft PR).
+- **Cockpit extras** — model council (`/council`), deep PR review
+  (`/review-pr` with a confirmed-post gate), `/fix-tests` greening loop,
+  welcome-screen suggested tasks from churn + git status, OS notifications
+  when you're tabbed away, one-click memory suggestions distilled from
+  your corrections.
+- **Context engine** — semantic code index (tree-sitter + embeddings),
+  opt-in auto-context retrieval, `@codebase` / `@docs` / `@terminal`
+  mentions, CLAUDE.md/AGENTS.md cascade, project DNA, high-churn risk
+  signal in the system prompt, per-workspace memory.
+- **Safety rails** — diff approval queue, command-pattern permission rules,
+  privacy redactor + egress allowlist, read-only attached folders,
+  path-traversal-hardened workspace service, loopback-only API server.
 
 ## Install
 
