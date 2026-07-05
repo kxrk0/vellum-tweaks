@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.16 — 2026-07-05
+
+### Fixes
+
+- **boot**: show the window on did-finish-load — kills the 4s blank launch
+- **chat**: repair the remaining dead event wires
+
+
 ## v0.1.15 — 2026-07-05
 
 ### Fixes
