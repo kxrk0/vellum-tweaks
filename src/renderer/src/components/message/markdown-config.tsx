@@ -1,9 +1,19 @@
 import React from 'react';
 import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
+import { Info, Lightbulb, AlertTriangle, OctagonAlert, Megaphone, type LucideIcon } from 'lucide-react';
 import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
 import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
+import { remarkCallouts } from '@/lib/remark-callouts';
+
+const CALLOUT_ICONS: Record<string, LucideIcon> = {
+  note: Info,
+  tip: Lightbulb,
+  important: Megaphone,
+  warning: AlertTriangle,
+  caution: OctagonAlert,
+};
 
 /**
  * Does this inline-code string look like a workspace file reference
@@ -31,7 +41,7 @@ export function parseFileRef(text: string): { path: string; line?: number } | nu
  * breaks ReactMarkdown's memoization — the entire markdown tree re-parsed on
  * every parent tick during streaming, which was measurable.
  */
-export const REMARK_PLUGINS: PluggableList = [remarkGfm];
+export const REMARK_PLUGINS: PluggableList = [remarkGfm, remarkCallouts];
 
 /**
  * ANSWER_MARKDOWN — primary assistant text; tighter typography, Shiki code
@@ -119,8 +129,21 @@ export const ANSWER_MARKDOWN = {
   h4({ children }: { children?: React.ReactNode }) {
     return <h4 className="vlm-md-h vlm-md-h4">{children}</h4>;
   },
-  blockquote({ children }: { children?: React.ReactNode }) {
-    return <blockquote className="vlm-md-blockquote">{children}</blockquote>;
+  blockquote(props: { children?: React.ReactNode; 'data-callout'?: string }) {
+    const kind = props['data-callout'];
+    if (kind) {
+      const Icon = CALLOUT_ICONS[kind] ?? Info;
+      return (
+        <blockquote className={`vlm-md-callout vlm-md-callout--${kind}`}>
+          <span className="vlm-md-callout-head">
+            <Icon size={13} strokeWidth={2} aria-hidden />
+            {kind}
+          </span>
+          {props.children}
+        </blockquote>
+      );
+    }
+    return <blockquote className="vlm-md-blockquote">{props.children}</blockquote>;
   },
   hr() {
     return <hr className="vlm-md-hr" />;
