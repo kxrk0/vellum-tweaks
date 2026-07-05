@@ -285,6 +285,9 @@ export const IPC = {
     StageFile: 'git:stage-file',
     /** invoke(): void — `git add -A` (stage everything). */
     StageAll: 'git:stage-all',
+    /** invoke(): void — `git reset` (mixed, pathless): unstage everything,
+     *  working tree untouched. */
+    UnstageAll: 'git:unstage-all',
     /** invoke(): string — returns the full `git diff` of the workspace (unstaged + staged).
      *  Returns an empty string when the tree is clean. Throws if no workspace is open. */
     GetDiff: 'git:get-diff',

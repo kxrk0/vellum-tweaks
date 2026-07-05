@@ -1302,6 +1302,7 @@ export const es: Record<TranslationKey, string> = {
   'changes.stageFile': 'Preparar archivo',
   'changes.discardHunkBody': '¿Deshacer este hunk en {path} en disco? No se puede deshacer.',
   'changes.hunkPrompt': 'Sobre este cambio en {path}:',
+  'changes.unstageAll': 'Quitar todo del stage',
   'changes.hunkToChat': 'Enviar hunk al chat',
   'changes.discardHunkTitle': 'Descartar hunk',
   'changes.unstageHunk': 'Quitar hunk',

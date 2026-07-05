@@ -8455,6 +8455,7 @@ select.vlm-settings-input {
   text-transform: uppercase;
   color: var(--text-tertiary);
 }
+.vlm-changes-group--row { display: flex; align-items: center; gap: 6px; }
 .vlm-changes-hunk { margin: 2px 0 6px; }
 .vlm-changes-hunk-bar {
   display: flex;

@@ -1302,6 +1302,7 @@ export const tr: Record<TranslationKey, string> = {
   'changes.stageFile': 'Dosyayı stage’le',
   'changes.discardHunkBody': '{path} içindeki bu hunk diskte geri alınsın mı? Bu işlem geri alınamaz.',
   'changes.hunkPrompt': '{path} içindeki bu değişiklik hakkında:',
+  'changes.unstageAll': 'Tümünü stage’den çıkar',
   'changes.hunkToChat': "Hunk'ı sohbete gönder",
   'changes.discardHunkTitle': "Hunk'ı geri al",
   'changes.unstageHunk': "Hunk'ı stage'den çıkar",

@@ -1300,6 +1300,7 @@ export const ja: Record<TranslationKey, string> = {
   'changes.stageFile': 'ファイルをステージ',
   'changes.discardHunkBody': '{path} のこのハンクをディスク上で元に戻しますか？取り消せません。',
   'changes.hunkPrompt': '{path} のこの変更について:',
+  'changes.unstageAll': 'すべてアンステージ',
   'changes.hunkToChat': 'ハンクをチャットへ送る',
   'changes.discardHunkTitle': 'ハンクを破棄',
   'changes.unstageHunk': 'ハンクをアンステージ',

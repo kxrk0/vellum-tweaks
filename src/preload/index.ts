@@ -612,6 +612,9 @@ export const api = {
     /** Stage everything (`git add -A`). */
     stageAll: (): Promise<void> =>
       ipcRenderer.invoke(IPC.Git.StageAll),
+    /** Unstage everything (`git reset`, working tree untouched). */
+    unstageAll: (): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.UnstageAll),
     /** Return the full `git diff HEAD` for the current workspace.
      *  Resolves with an empty string when the tree is clean. */
     getDiff: (): Promise<string> =>

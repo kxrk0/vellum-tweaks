@@ -149,6 +149,32 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
         <span className="min-w-0 flex-1 truncate text-left">{file.path}</span>
         <span className="vlm-changes-plus">+{file.added}</span>
         <span className="vlm-changes-minus">−{file.removed}</span>
+        {!isUntracked && (
+          <span
+            role="button"
+            tabIndex={0}
+            className="vlm-changes-discard"
+            title={tt('changes.hunkToChat')}
+            aria-label={tt('changes.hunkToChat')}
+            onClick={(e) => {
+              e.stopPropagation();
+              window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
+                detail: { text: `${tt('changes.hunkPrompt', { path: file.path })}\n\`\`\`diff\n${file.lines.join('\n')}\n\`\`\`\n` },
+              }));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
+                  detail: { text: `${tt('changes.hunkPrompt', { path: file.path })}\n\`\`\`diff\n${file.lines.join('\n')}\n\`\`\`\n` },
+                }));
+              }
+            }}
+          >
+            <MessageSquarePlus size={11} strokeWidth={2} aria-hidden />
+          </span>
+        )}
         {isUntracked && (
           <span
             role="button"
@@ -387,7 +413,22 @@ export function ChangesPanel() {
       </div>
       {stagedFiles.length > 0 && (
         <>
-          <div className="vlm-changes-group">{tt('changes.stagedGroup', { count: stagedFiles.length })}</div>
+          <div className="vlm-changes-group vlm-changes-group--row">
+            <span className="min-w-0 flex-1 truncate">{tt('changes.stagedGroup', { count: stagedFiles.length })}</span>
+            <button
+              type="button"
+              className="vlm-changes-hunk-btn"
+              title={tt('changes.unstageAll')}
+              aria-label={tt('changes.unstageAll')}
+              onClick={() => {
+                void window.api.git.unstageAll()
+                  .then(() => setRefreshTick((n) => n + 1))
+                  .catch((err) => toast.error(err instanceof Error ? err.message : String(err)));
+              }}
+            >
+              <Minus size={11} strokeWidth={2} aria-hidden />
+            </button>
+          </div>
           {stagedFiles.map((f) => (
             <FileSection
               key={`s:${f.path}`}
