@@ -18,7 +18,7 @@ import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { useBackground } from '@/stores/background';
-import { useLicense } from '@/stores/license';
+import { useLicenseStore } from '@/stores/license';
 import { host } from '@/lib/host';
 import { BrandMark } from '@/components/BrandMark';
 import { ProjectsSection, openSession } from './ProjectsSection';
@@ -146,7 +146,7 @@ export function HubSidebar() {
   const tt = useT();
   const resetChat = useChat((s) => s.resetChat);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
-  const licenseTier = useLicense((s) => s.status.tier);
+  const licenseTier = useLicenseStore((s) => s.status.tier);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
   const createProject = useProjects((s) => s.createProject);
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
