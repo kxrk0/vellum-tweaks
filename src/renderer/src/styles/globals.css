@@ -8092,6 +8092,45 @@ select.vlm-settings-input {
   opacity: 0.65;
 }
 
+/* Mini-TOC — folding outline above long, sectioned answers. */
+.vlm-md-toc {
+  margin-bottom: 8px;
+}
+.vlm-md-toc-toggle {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.vlm-md-toc-toggle:hover { color: var(--text-secondary); }
+.vlm-md-toc-list {
+  margin: 6px 0 4px;
+  padding-left: 4px;
+  list-style: none;
+  border-left: 1px solid var(--border-faint);
+}
+.vlm-md-toc-item {
+  display: block;
+  width: 100%;
+  padding: 2px 0 2px 10px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vlm-md-toc-item:hover { color: var(--text-primary); }
+
 /* Markdown images — framed figures with an optional alt-text caption. */
 .vlm-md-figure {
   margin: 12px 0;

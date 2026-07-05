@@ -641,6 +641,7 @@ export const ja: Record<TranslationKey, string> = {
   'msg.linesHidden.many': '{count} 行非表示',
   'msg.showLinesAria': '非表示の {count} 行を表示',
   'msg.showFull': '回答全体を表示',
+  'msg.tocLabel': '目次 · {count}セクション',
 
   'plan.writing': 'プラン作成中',
   'plan.ready': 'プラン完成',

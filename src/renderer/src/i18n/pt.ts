@@ -643,6 +643,7 @@ export const pt: Record<TranslationKey, string> = {
   'msg.linesHidden.many': '{count} linhas ocultas',
   'msg.showLinesAria': 'Mostrar {count} linhas ocultas',
   'msg.showFull': 'Mostrar a resposta completa',
+  'msg.tocLabel': 'Conteúdo · {count} seções',
 
   'plan.writing': 'Escrevendo o plano',
   'plan.ready': 'Plano pronto',

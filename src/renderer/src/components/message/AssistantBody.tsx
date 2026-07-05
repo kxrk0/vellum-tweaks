@@ -473,6 +473,34 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
   const headText = collapse?.isLong ? collapse.headText : '';
   const tailText = collapse?.isLong ? collapse.tailText : '';
 
+  // Mini-TOC — settled answers with 5+ section headings get a folding
+  // outline above the body. Fence-aware scan; click scrolls the matching
+  // heading into view (expanding a folded long turn first).
+  const rootRef = useRef<HTMLDivElement>(null);
+  const toc = useMemo(() => {
+    if (streaming) return null;
+    const out: string[] = [];
+    let inFence = false;
+    for (const line of display.split('\n')) {
+      if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; continue; }
+      if (inFence) continue;
+      const m = /^(#{2,3})\s+(.+)/.exec(line);
+      if (m) out.push(m[2]!.replace(/[*_`]/g, '').trim());
+    }
+    return out.length >= 5 ? out : null;
+  }, [display, streaming]);
+  const [tocOpen, setTocOpen] = useState(false);
+  const scrollToHeading = (idx: number): void => {
+    const go = (): void => {
+      const els = rootRef.current?.querySelectorAll('.vlm-md-h2, .vlm-md-h3');
+      els?.[idx]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    if (isLong && !expanded) {
+      setExpanded(true);
+      requestAnimationFrame(() => requestAnimationFrame(go));
+    } else go();
+  };
+
   // Shared markdown renderer — used for both full and split views so the
   // pipeline (REMARK_PLUGINS + ANSWER_MARKDOWN) is always identical.
   const renderMarkdown = (src: string, withCaret = false) => (
@@ -497,7 +525,25 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
   );
 
   return (
-    <div className="group relative">
+    <div className="group relative" ref={rootRef}>
+      {toc && (
+        <nav className="vlm-md-toc">
+          <button type="button" className="vlm-md-toc-toggle" onClick={() => setTocOpen((o) => !o)}>
+            {tt('msg.tocLabel', { count: toc.length })}
+          </button>
+          {tocOpen && (
+            <ol className="vlm-md-toc-list">
+              {toc.map((h, i) => (
+                <li key={`${i}-${h}`}>
+                  <button type="button" className="vlm-md-toc-item" onClick={() => scrollToHeading(i)}>
+                    {h}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </nav>
+      )}
       {isLong && !expanded ? (
         // ── Collapsed view ──────────────────────────────────────────────
         <>

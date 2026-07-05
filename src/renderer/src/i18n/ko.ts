@@ -641,6 +641,7 @@ export const ko: Record<TranslationKey, string> = {
   'msg.linesHidden.many': '{count}줄 숨김',
   'msg.showLinesAria': '숨겨진 {count}줄 표시',
   'msg.showFull': '전체 응답 표시',
+  'msg.tocLabel': '목차 · {count}개 섹션',
 
   'plan.writing': '플랜 작성 중',
   'plan.ready': '플랜 준비됨',

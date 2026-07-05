@@ -643,6 +643,7 @@ export const tr: Record<TranslationKey, string> = {
   'msg.linesHidden.many': '{count} satır gizli',
   'msg.showLinesAria': '{count} gizli satırı göster',
   'msg.showFull': 'Yanıtın tamamını göster',
+  'msg.tocLabel': 'İçindekiler · {count} bölüm',
 
   'plan.writing': 'Plan yazılıyor',
   'plan.ready': 'Plan hazır',
