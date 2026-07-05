@@ -62,7 +62,7 @@ export const en = {
   'terminal.explainPrompt':
     'Explain what happened in this terminal output and how to fix it:',
 
-  'chat.placeholder': 'Ask Vellum anything. @ to mention files, / for workflows',
+  'chat.placeholder': 'Plan, build — / for skills, @ for context',
   'chat.placeholderBusy': 'Agent is working — Enter queues your message',
   'chat.placeholderSpectating': 'Task is running — watch live; steer from the task row, or wait for it to finish',
   'chat.sentToBackground': 'Task dispatched to the background fleet.',

@@ -55,7 +55,7 @@ export const tr: Record<TranslationKey, string> = {
   'terminal.explainPrompt':
     'Bu terminal çıktısında ne olduğunu ve nasıl düzeltileceğini açıkla:',
 
-  'chat.placeholder': "Vellum'a bir şey sor. Dosya için @, komutlar için /",
+  'chat.placeholder': 'Planla, üret — / beceriler, @ bağlam',
   'chat.placeholderBusy': 'Ajan çalışıyor — Enter mesajını sıraya alır',
   'chat.placeholderSpectating': 'Task koşuyor — canlı izle; yönlendirme task satırından, ya da bitmesini bekle',
   'chat.sentToBackground': 'Görev arka plan filosuna gönderildi.',

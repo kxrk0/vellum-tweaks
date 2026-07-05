@@ -55,7 +55,7 @@ export const fr: Record<TranslationKey, string> = {
   'terminal.explainPrompt':
     'Explique ce qui s\'est passé dans cette sortie de terminal et comment corriger :',
 
-  'chat.placeholder': 'Demandez tout à Vellum. @ pour les fichiers, / pour les workflows',
+  'chat.placeholder': 'Planifiez, construisez — / pour les skills, @ pour le contexte',
   'chat.placeholderBusy': 'L\'agent travaille — Entrée met votre message en file',
   'chat.placeholderSpectating': 'Tâche en cours — regardez en direct ; pilotez depuis la ligne de tâche ou attendez la fin',
   'chat.sentToBackground': "Tâche envoyée à la flotte d'arrière-plan.",
