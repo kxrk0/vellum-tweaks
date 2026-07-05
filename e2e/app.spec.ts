@@ -77,10 +77,9 @@ test('terminal xterm columns fit inside the visible host', async () => {
       /* no changelog modal this boot */
     });
 
-  // Open the bottom terminal panel via its collapsed bar.
-  const bar = page.locator('.vlm-terminal-bar');
-  await bar.waitFor({ state: 'visible', timeout: 30000 });
-  await bar.click();
+  // Open the terminal panel — the collapsed bottom bar is gone (menu-bar
+  // layout wave); the toggle is the Ctrl+` shortcut.
+  await page.keyboard.press('Control+`');
 
   // Wait for xterm to mount and the pty to spawn.
   await page.locator('.vlm-terminal-host .xterm-screen').waitFor({ state: 'visible', timeout: 15000 });
