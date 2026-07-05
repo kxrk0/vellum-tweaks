@@ -13,12 +13,17 @@ export function parsePattern(pattern: string): ParsedRule | null {
   return { toolName: toolName ?? '*', argMatcher: argMatcher ?? null };
 }
 
-/** Convert a glob pattern like 'git:*' or './src/**' or 'api.openai.com/*' into a RegExp. */
-export function patternToRegex(pattern: string): RegExp {
+/** Convert a glob pattern like 'git:*' or './src/**' or 'api.openai.com/*' into a RegExp.
+ *
+ * `looseStar` makes a single `*` match across `/` too. Path-shaped args
+ * (Read/Edit/WebFetch) want the segment-scoped `*`; shell COMMANDS don't —
+ * a rule like `Bash(node *)` must match `node scripts/build.mjs`, and
+ * requiring users to remember `**` for commands is a foot-gun. */
+export function patternToRegex(pattern: string, opts?: { looseStar?: boolean }): RegExp {
   const escaped = pattern
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
     .replace(/\*\*/g, '__GLOBSTAR__')
-    .replace(/\*/g, '[^/]*')
+    .replace(/\*/g, opts?.looseStar ? '.*' : '[^/]*')
     .replace(/__GLOBSTAR__/g, '.*')
     .replace(/\?/g, '.');
   return new RegExp(`^${escaped}$`);
@@ -41,5 +46,7 @@ export function ruleMatches(
   }
   if (!parsed.argMatcher) return true; // tool-only rule matches any arg
   if (arg == null) return false;
-  return patternToRegex(parsed.argMatcher).test(arg);
+  // Shell command args are free text, not paths — `*` spans everything.
+  const looseStar = canonicalToolName(parsed.toolName) === canonicalToolName('Bash');
+  return patternToRegex(parsed.argMatcher, { looseStar }).test(arg);
 }

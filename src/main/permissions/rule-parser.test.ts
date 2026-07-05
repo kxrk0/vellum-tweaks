@@ -30,3 +30,16 @@ describe('ruleMatches — alias-aware tool names', () => {
     expect(ruleMatches(rule('*'), 'execute_command', 'rm')).toBe(true);
   });
 });
+
+describe('ruleMatches — shell commands get loose-star matching', () => {
+  it('Bash single * spans slashes and spaces (command text, not a path)', () => {
+    expect(ruleMatches(rule('Bash(node *)'), 'execute_command', 'node scripts/build.mjs')).toBe(true);
+    expect(ruleMatches(rule('Bash(npm run *)'), 'execute_command', 'npm run test:web -- --run')).toBe(true);
+    expect(ruleMatches(rule('Bash(git push*)', 'deny'), 'execute_command', 'git push --force origin main')).toBe(true);
+  });
+
+  it('non-shell tools keep segment-scoped * for paths', () => {
+    expect(ruleMatches(rule('Edit(src/*)'), 'replace_in_file', 'src/deep/a.ts')).toBe(false);
+    expect(ruleMatches(rule('Edit(src/**)'), 'replace_in_file', 'src/deep/a.ts')).toBe(true);
+  });
+});
