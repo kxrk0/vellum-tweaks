@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.20 — 2026-07-05
+
+### Features
+
+- **memory**: learn from corrections — one-click preference save
+- **context+fleet**: auto-context retrieval (opt-in) + task-queue dispatch
+
+
 ## v0.1.19 — 2026-07-05
 
 ### Features
