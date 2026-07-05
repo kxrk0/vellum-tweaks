@@ -124,6 +124,27 @@ export function EditorWorkbench() {
     return unsub;
   }, [open]);
 
+  // Live refresh: a tracked file changed on disk (usually the agent writing)
+  // — re-read it if it's an open tab, without stealing the active tab.
+  useEffect(() => {
+    const unsub = window.api.editorWindow.onFileChanged?.((relPath) => {
+      setTabs((prev) => {
+        if (!prev.some((t) => t.path === relPath)) return prev;
+        void window.api.editor.openFile(relPath).then((res) => {
+          setTabs((cur) => {
+            const idx = cur.findIndex((t) => t.path === relPath);
+            if (idx === -1) return cur;
+            const copy = cur.slice();
+            copy[idx] = { ...copy[idx]!, content: res.content, lang: res.language };
+            return copy;
+          });
+        }).catch(() => { /* deleted mid-read — keep the last good content */ });
+        return prev;
+      });
+    });
+    return unsub;
+  }, []);
+
   const close = (path: string): void => {
     setTabs((prev) => prev.filter((t) => t.path !== path));
     setActive((cur) => {

@@ -668,6 +668,7 @@ export interface VellumCodeApi {
   /** The standalone editor window. */
   editorWindow: {
     open(relPath?: string): Promise<void>;
+    onFileChanged(cb: (relPath: string) => void): () => void;
   };
   /** UI shell controls. setZoomFactor scales the whole interface (Font Size). */
   ui: {

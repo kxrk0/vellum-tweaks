@@ -549,7 +549,10 @@ export const IPC = {
   EditorWindow: {
     /** invoke(path?): void — open (or focus) the editor window; optionally
      *  focus a file in it once loaded. */
-    Open: 'editor-window:open'
+    Open: 'editor-window:open',
+    /** Main → editor window broadcast: workspace-relative path whose content
+     *  changed on disk (FileStateWatcher) — open tabs re-read themselves. */
+    FileChanged: 'editor-window:file-changed'
   },
   /** The hidden agent browser — passive views for the tool rail. */
   AgentBrowser: {

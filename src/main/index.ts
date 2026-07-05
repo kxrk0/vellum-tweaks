@@ -83,7 +83,7 @@ import { registerRemoteHandlers } from './ipc/remote';
 import { registerCouncilHandlers } from './ipc/council';
 import { registerSuggestionsHandlers } from './ipc/suggestions';
 import { registerAgentBrowserHandlers } from './ipc/agent-browser';
-import { openEditorWindow } from './editor-window';
+import { openEditorWindow, getEditorWindow } from './editor-window';
 import { loadEnvManifest } from './env-manifest/loader';
 import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
@@ -797,6 +797,16 @@ if (!gotLock) {
     // Wire diff handlers with watcher now that chatResult is available.
     // The FileStateWatcher enables the external-change guard in the overlay.
     registerDiffHandlers(diffQueue, getWindow(), chatResult.getFileStateWatcher());
+    // …and feeds the Editor Window's live-refresh: open tabs re-read when
+    // the agent (or anything else) touches a tracked file.
+    chatResult.getFileStateWatcher()?.onChange((absPath) => {
+      const win = getEditorWindow();
+      const root = workspace.getRoot();
+      if (!win || !root) return;
+      const rel = path.relative(root, absPath).replace(/\\/g, '/');
+      if (rel.startsWith('..')) return;
+      win.webContents.send(IPC.EditorWindow.FileChanged, rel);
+    });
 
     // Git IPC handlers — registered here (after chatResult) so we can pass the
     // resolveFastModel closure for commit-message generation.

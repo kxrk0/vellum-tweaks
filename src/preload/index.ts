@@ -1539,6 +1539,12 @@ export const api = {
     /** Open (or focus) the standalone editor window; optionally focus a file. */
     open: (relPath?: string): Promise<void> =>
       ipcRenderer.invoke(IPC.EditorWindow.Open, relPath),
+    /** A tracked file changed on disk — the editor window re-reads open tabs. */
+    onFileChanged: (cb: (relPath: string) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, relPath: string): void => cb(relPath);
+      ipcRenderer.on(IPC.EditorWindow.FileChanged, handler);
+      return () => ipcRenderer.removeListener(IPC.EditorWindow.FileChanged, handler);
+    },
   },
 
   agentBrowser: {
