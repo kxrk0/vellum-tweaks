@@ -95,6 +95,9 @@ export function HubRightRail() {
       {repoName && <div className="vlm-rail-repo">{tt('rail.onRepo', { repo: repoName })}</div>}
       <div className="vlm-rail-body">
         {tab === 'git' && <ChangesPanel />}
+        {/* Bridge, not embed — PTY sessions live in one main-side pool and
+            TerminalPanel reattaches ALL survivors on mount; a second xterm
+            on the same pty splits its output stream. */}
         {tab === 'terminal' && (
           <div className="vlm-rail-empty">
             <button

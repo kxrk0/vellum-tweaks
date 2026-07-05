@@ -23,14 +23,15 @@ import { t, useT } from '@/i18n';
  * change disposes sessions wholesale.
  */
 
-// Ink & Gilt xterm theme — warm graphite surface, gilt caret (the signature),
-// a desaturated/warm ANSI 16 (not the default garish set).
+// Monochrome xterm theme — warm graphite surface, ink caret, a
+// desaturated/warm ANSI 16 (not the default garish set). The old gilt
+// selection tint was retired with the 2026-07-05 monochrome call.
 const INK_GILT_THEME = {
   background: '#0c0b0b',
   foreground: '#ECE7DC',
   cursor: '#ECE7DC',
   cursorAccent: '#0c0b0b',
-  selectionBackground: 'rgba(192,160,98,0.24)',
+  selectionBackground: 'rgba(236,231,220,0.18)',
   black: '#3A3733',
   red: '#C2615A',
   green: '#7FB39B',
