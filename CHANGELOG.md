@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.24 — 2026-07-05
+
+### Features
+
+- **chat**: changed-files chip on the worked-fold header
+- **sessions**: live hover preview for running background chats
+- **composer**: mode pill — Agent / Design / Plan as a visible cycle
+- **chat**: live-writing view — watch the file grow while the agent types
+- **sessions**: /tell — steer a background chat without switching to it
+
+
 ## v0.1.23 — 2026-07-05
 
 ### Features
