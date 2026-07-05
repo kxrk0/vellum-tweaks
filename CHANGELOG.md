@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.38 — 2026-07-05
+
+### Features
+
+- **plan**: live execution pulse on the approved receipt - done/total from update_plan
+- **plan**: approved-plan receipt card — the plan's afterlife
+
+### Fixes
+
+- **plan**: receipt card records the actual decision - rejected plans no longer claim APPROVED
+
+
 ## v0.1.37 — 2026-07-05
 
 ### Features
