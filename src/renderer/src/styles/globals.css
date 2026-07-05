@@ -8095,6 +8095,167 @@ select.vlm-settings-input {
   opacity: 0.65;
 }
 
+/* Right tool rail — Agents Window workbench edge. */
+.vlm-rail {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  border-left: 1px solid var(--border-faint);
+  background: var(--bg-surface);
+}
+.vlm-rail--collapsed {
+  width: 40px;
+  align-items: center;
+  padding: 8px 0;
+  gap: 4px;
+}
+.vlm-rail--open {
+  width: 340px;
+  min-width: 0;
+}
+.vlm-rail-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+.vlm-rail-icon:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-rail-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-faint);
+}
+.vlm-rail-tab {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+.vlm-rail-tab:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-rail-tab.is-active { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-rail-repo {
+  padding: 8px 12px 4px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+.vlm-rail-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 8px 12px;
+}
+.vlm-rail-empty {
+  padding: 18px 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.vlm-rail-open-btn {
+  padding: 5px 12px;
+  background: var(--vlm-soft-bg);
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.vlm-rail-open-btn:hover { color: var(--text-primary); border-color: var(--border); }
+
+/* Changes panel */
+.vlm-changes-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px 8px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+.vlm-changes-plus { font-family: var(--font-mono); font-size: 11px; color: var(--success); }
+.vlm-changes-minus { font-family: var(--font-mono); font-size: 11px; color: var(--danger); }
+.vlm-changes-file { margin-bottom: 2px; }
+.vlm-changes-file-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.vlm-changes-file-head:hover { background: var(--vlm-soft-bg-hover); }
+.vlm-changes-diff {
+  margin: 2px 0 6px;
+  padding: 8px 10px;
+  max-height: 320px;
+  overflow: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  white-space: pre;
+}
+.vlm-changes-line-add { color: var(--success); background: rgb(80 227 194 / 0.06); display: inline-block; width: 100%; }
+.vlm-changes-line-del { color: var(--danger); background: rgb(238 0 0 / 0.06); display: inline-block; width: 100%; }
+.vlm-changes-line-hunk { color: var(--text-muted); }
+
+/* Files panel */
+.vlm-rail-files-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 5px 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+}
+.vlm-rail-files-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.vlm-rail-file-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.vlm-rail-file-row:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+
 /* Empty-state slash tip line — one muted rotating hint under the chips. */
 .vlm-hub-tipline {
   margin-top: 10px;

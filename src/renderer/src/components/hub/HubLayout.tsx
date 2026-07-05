@@ -19,6 +19,7 @@ import { useProjects } from '@/stores/projects';
 import { HubTopBar } from './HubTopBar';
 import { HubSidebar } from './HubSidebar';
 import { HubCenter } from './HubCenter';
+import { HubRightRail } from './HubRightRail';
 
 interface Props {
   /** Overlay elements forwarded from App.tsx (diffs, tool approval, etc.). */
@@ -44,6 +45,7 @@ export function HubLayout({ overlays }: Props) {
       <div className="vlm-hub-body">
         <HubSidebar />
         <HubCenter />
+        <HubRightRail />
       </div>
       {overlays}
     </div>

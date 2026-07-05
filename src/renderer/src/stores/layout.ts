@@ -21,7 +21,33 @@ interface LayoutState {
   // Codemod wizard.
   codemodWizardOpen: boolean;
   setCodemodWizardOpen: (open: boolean) => void;
+
+  // Right tool rail (Agents Window) — expanded panel vs icon strip.
+  // Persisted: the rail is a workbench surface, not a transient overlay.
+  railOpen: boolean;
+  railTab: RailTab;
+  setRailOpen: (open: boolean) => void;
+  setRailTab: (tab: RailTab) => void;
 }
+
+export type RailTab = 'git' | 'browser' | 'terminal' | 'files';
+
+const RAIL_LS = 'vlm-rail';
+
+function loadRail(): { open: boolean; tab: RailTab } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RAIL_LS) ?? '{}') as { open?: boolean; tab?: RailTab };
+    return { open: raw.open ?? false, tab: raw.tab ?? 'git' };
+  } catch {
+    return { open: false, tab: 'git' };
+  }
+}
+
+function saveRail(open: boolean, tab: RailTab): void {
+  try { localStorage.setItem(RAIL_LS, JSON.stringify({ open, tab })); } catch { /* boot closed */ }
+}
+
+const initialRail = loadRail();
 
 export const useLayout = create<LayoutState>((set) => ({
   conversationGraphOpen: false,
@@ -34,4 +60,17 @@ export const useLayout = create<LayoutState>((set) => ({
 
   codemodWizardOpen: false,
   setCodemodWizardOpen: (open) => set({ codemodWizardOpen: open }),
+
+  railOpen: initialRail.open,
+  railTab: initialRail.tab,
+  setRailOpen: (open) =>
+    set((s) => {
+      saveRail(open, s.railTab);
+      return { railOpen: open };
+    }),
+  setRailTab: (tab) =>
+    set(() => {
+      saveRail(true, tab);
+      return { railTab: tab, railOpen: true };
+    }),
 }));

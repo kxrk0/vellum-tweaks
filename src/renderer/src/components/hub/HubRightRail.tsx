@@ -1,0 +1,119 @@
+import { GitBranch, Globe, SquareTerminal, Files, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { useLayout, type RailTab } from '@/stores/layout';
+import { useChat } from '@/stores/chat';
+import { useProjects } from '@/stores/projects';
+import { ChangesPanel } from './ChangesPanel';
+import { RailFilesPanel } from './RailFilesPanel';
+import { useT } from '@/i18n';
+
+/**
+ * HubRightRail — the Agents Window tool rail (Cursor register). Collapsed
+ * it is a thin icon strip on the right edge; expanded it hosts one tool
+ * panel at a time: Changes (working-tree diff review), Browser (agent
+ * browser state), Terminal, Files. The chat column's centring is
+ * independent of the rail — opening it never shifts message content.
+ */
+
+const TABS: ReadonlyArray<{ id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.browser' | 'rail.terminal' | 'rail.files' }> = [
+  { id: 'git', icon: GitBranch, labelKey: 'rail.git' },
+  { id: 'browser', icon: Globe, labelKey: 'rail.browser' },
+  { id: 'terminal', icon: SquareTerminal, labelKey: 'rail.terminal' },
+  { id: 'files', icon: Files, labelKey: 'rail.files' },
+];
+
+export function HubRightRail() {
+  const tt = useT();
+  const open = useLayout((s) => s.railOpen);
+  const tab = useLayout((s) => s.railTab);
+  const setOpen = useLayout((s) => s.setRailOpen);
+  const setTab = useLayout((s) => s.setRailTab);
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const projects = useProjects((s) => s.projects);
+  const activeProjectId = useProjects((s) => s.activeProjectId);
+  const repoName =
+    projects.find((p) => p.id === activeProjectId)?.name ??
+    (workspaceRoot ? workspaceRoot.replace(/\\/g, '/').split('/').filter(Boolean).pop() : null);
+
+  if (!workspaceRoot) return null;
+
+  if (!open) {
+    return (
+      <aside className="vlm-rail vlm-rail--collapsed" aria-label={tt('rail.aria')}>
+        {TABS.map(({ id, icon: Icon, labelKey }) => (
+          <button
+            key={id}
+            type="button"
+            className="vlm-rail-icon"
+            title={tt(labelKey)}
+            aria-label={tt(labelKey)}
+            onClick={() => setTab(id)}
+          >
+            <Icon size={15} strokeWidth={1.75} />
+          </button>
+        ))}
+        <div className="flex-1" />
+        <button
+          type="button"
+          className="vlm-rail-icon"
+          title={tt('rail.expand')}
+          aria-label={tt('rail.expand')}
+          onClick={() => setOpen(true)}
+        >
+          <ChevronsLeft size={15} strokeWidth={1.75} />
+        </button>
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="vlm-rail vlm-rail--open" aria-label={tt('rail.aria')}>
+      <div className="vlm-rail-tabs">
+        {TABS.map(({ id, icon: Icon, labelKey }) => (
+          <button
+            key={id}
+            type="button"
+            className={`vlm-rail-tab ${tab === id ? 'is-active' : ''}`}
+            title={tt(labelKey)}
+            aria-label={tt(labelKey)}
+            onClick={() => setTab(id)}
+          >
+            <Icon size={14} strokeWidth={1.75} />
+          </button>
+        ))}
+        <div className="flex-1" />
+        <button
+          type="button"
+          className="vlm-rail-tab"
+          title={tt('rail.collapse')}
+          aria-label={tt('rail.collapse')}
+          onClick={() => setOpen(false)}
+        >
+          <ChevronsRight size={14} strokeWidth={1.75} />
+        </button>
+      </div>
+      {repoName && <div className="vlm-rail-repo">{tt('rail.onRepo', { repo: repoName })}</div>}
+      <div className="vlm-rail-body">
+        {tab === 'git' && <ChangesPanel />}
+        {tab === 'terminal' && (
+          <div className="vlm-rail-empty">
+            <button
+              type="button"
+              className="vlm-rail-open-btn"
+              onClick={() =>
+                window.dispatchEvent(
+                  new KeyboardEvent('keydown', { key: '`', ctrlKey: true, bubbles: true })
+                )
+              }
+            >
+              {tt('rail.openTerminal')}
+            </button>
+          </div>
+        )}
+        {tab === 'files' && <RailFilesPanel />}
+        {tab === 'browser' && (
+          <div className="vlm-rail-empty">{tt('rail.noBrowser')}</div>
+        )}
+      </div>
+    </aside>
+  );
+}
