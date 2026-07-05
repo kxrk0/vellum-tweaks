@@ -122,6 +122,9 @@ export const it: Record<TranslationKey, string> = {
 
   'turn.worked': 'Ha lavorato {duration}',
   'turn.workedPlain': 'Ha lavorato',
+  'turn.filesChangedTitle': 'Rivedi le modifiche di questo turno',
+  'turn.filesChanged.many': '{count} file modificati',
+  'turn.filesChanged.one': '{count} file modificato',
   'turn.ariaTook': 'Il turno ha richiesto {duration}',
   'turn.tools.one': '1 strumento',
   'turn.tools.many': '{count} strumenti',

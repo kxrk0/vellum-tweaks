@@ -121,6 +121,9 @@ export const ja: Record<TranslationKey, string> = {
 
   'turn.worked': '{duration} 作業',
   'turn.workedPlain': '作業しました',
+  'turn.filesChangedTitle': 'このターンの変更をレビュー',
+  'turn.filesChanged.many': '{count}件のファイルを変更',
+  'turn.filesChanged.one': '{count}件のファイルを変更',
   'turn.ariaTook': 'このターンは {duration} かかりました',
   'turn.tools.one': 'ツール 1 件',
   'turn.tools.many': 'ツール {count} 件',

@@ -295,6 +295,21 @@ function AssistantMessageInner({
             );
           });
 
+        // Changed-files chip — how many distinct files this turn touched,
+        // click-through to the review overlay. getState() is safe here: the
+        // turn is settled, so its tool calls no longer mutate.
+        const changedFileCount = (() => {
+          const tc = useChat.getState().toolCalls;
+          const paths = new Set<string>();
+          for (const id of turn.toolCallIds) {
+            const t = tc[id];
+            if (!t || t.isError || !WRITE_TOOLS.has(t.name)) continue;
+            const p = t.finalInput?.['path'];
+            if (typeof p === 'string' && p) paths.add(p);
+          }
+          return paths.size;
+        })();
+
         const workedLabel = (() => {
           if (turn.startedAt && turn.endedAt) {
             const secs = Math.max(1, Math.round((turn.endedAt - turn.startedAt) / 1000));
@@ -320,6 +335,27 @@ function AssistantMessageInner({
                   ` · ${tt(pluralKey('turn.tools', toolCount), { count: toolCount })}`}
               </span>
               {verifyChips}
+              {changedFileCount > 0 && (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  className="ml-2 inline-flex cursor-pointer items-center gap-1 font-mono text-[10.5px] text-[var(--text-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--text-secondary)]"
+                  title={tt('turn.filesChangedTitle')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openReviewChanges();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      openReviewChanges();
+                    }
+                  }}
+                >
+                  ◇ {tt(pluralKey('turn.filesChanged', changedFileCount), { count: changedFileCount })}
+                </span>
+              )}
               <ChevronRight size={12} strokeWidth={2} className="vlm-worked-caret" aria-hidden />
             </button>
             <div className={cn('vlm-worked-collapse', activityOpen && 'is-open')}>

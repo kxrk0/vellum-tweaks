@@ -121,6 +121,9 @@ export const ko: Record<TranslationKey, string> = {
 
   'turn.worked': '{duration} 작업',
   'turn.workedPlain': '작업함',
+  'turn.filesChangedTitle': '이 턴의 변경 사항 검토',
+  'turn.filesChanged.many': '파일 {count}개 변경됨',
+  'turn.filesChanged.one': '파일 {count}개 변경됨',
   'turn.ariaTook': '이 턴은 {duration} 걸렸습니다',
   'turn.tools.one': '도구 1개',
   'turn.tools.many': '도구 {count}개',

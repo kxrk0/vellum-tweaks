@@ -121,6 +121,9 @@ export const zh: Record<TranslationKey, string> = {
 
   'turn.worked': '工作了 {duration}',
   'turn.workedPlain': '已完成工作',
+  'turn.filesChangedTitle': '查看本轮的更改',
+  'turn.filesChanged.many': '更改了 {count} 个文件',
+  'turn.filesChanged.one': '更改了 {count} 个文件',
   'turn.ariaTook': '本轮耗时 {duration}',
   'turn.tools.one': '1 个工具',
   'turn.tools.many': '{count} 个工具',
