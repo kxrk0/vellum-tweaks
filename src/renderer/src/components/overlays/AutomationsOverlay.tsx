@@ -44,7 +44,7 @@ export function AutomationsOverlay() {
   const runRecipe = (r: Recipe): void => {
     close();
     window.dispatchEvent(
-      new CustomEvent('vlm:fill-chat-input', { detail: { text: `/recipe ${r.id} ` } })
+      new CustomEvent('vlm:fill-chat-input', { detail: { text: `/run-recipe ${r.id} ` } })
     );
   };
 
