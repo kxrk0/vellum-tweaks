@@ -645,6 +645,10 @@ export interface VellumCodeApi {
     get(): Promise<AppSettings>;
     set(patch: Partial<AppSettings>): Promise<AppSettings>;
   };
+  /** Passive agent-browser views for the tool rail. */
+  agentBrowser: {
+    snapshot(): Promise<{ base64: string; url: string } | null>;
+  };
   /** UI shell controls. setZoomFactor scales the whole interface (Font Size). */
   ui: {
     setZoomFactor(factor: number): void;

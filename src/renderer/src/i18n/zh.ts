@@ -1286,6 +1286,7 @@ export const zh: Record<TranslationKey, string> = {
   'hub.automations': '自动化',
   'hubc.tipUse': '使用 {cmd} 来 {what}',
   'rail.filterFiles': '筛选文件…',
+  'rail.refresh': '刷新',
   'topbar.toggleRail': '切换工具栏',
   'topbar.forward': '下一个对话',
   'topbar.back': '上一个对话',

@@ -1511,6 +1511,12 @@ export const api = {
    * Process-wide app settings (hardware acceleration, etc.). Changes apply
    * on next app launch — main reads the file once before whenReady().
    */
+  agentBrowser: {
+    /** Current agent-browser page snapshot, or null when no live window. */
+    snapshot: (): Promise<{ base64: string; url: string } | null> =>
+      ipcRenderer.invoke(IPC.AgentBrowser.Snapshot),
+  },
+
   appSettings: {
     get: (): Promise<AppSettings> => ipcRenderer.invoke(IPC.AppSettings.Get),
     set: (patch: Partial<AppSettings>): Promise<AppSettings> =>

@@ -1291,6 +1291,7 @@ export const ja: Record<TranslationKey, string> = {
   'hub.automations': '自動化',
   'hubc.tipUse': '{cmd} で {what}',
   'rail.filterFiles': 'ファイルを絞り込む…',
+  'rail.refresh': '更新',
   'topbar.toggleRail': 'ツールレールを切り替え',
   'topbar.forward': '次のチャット',
   'topbar.back': '前のチャット',

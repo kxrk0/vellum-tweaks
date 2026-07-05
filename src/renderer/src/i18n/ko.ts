@@ -1291,6 +1291,7 @@ export const ko: Record<TranslationKey, string> = {
   'hub.automations': '자동화',
   'hubc.tipUse': '{cmd}(으)로 {what}',
   'rail.filterFiles': '파일 필터…',
+  'rail.refresh': '새로 고침',
   'topbar.toggleRail': '도구 레일 전환',
   'topbar.forward': '다음 채팅',
   'topbar.back': '이전 채팅',

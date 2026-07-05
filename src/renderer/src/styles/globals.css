@@ -8292,6 +8292,27 @@ select.vlm-settings-input {
 .vlm-changes-line-del { color: var(--danger); background: rgb(238 0 0 / 0.06); display: inline-block; width: 100%; }
 .vlm-changes-line-hunk { color: var(--text-muted); }
 
+/* Browser snapshot panel */
+.vlm-rail-browser-url {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 4px 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+.vlm-rail-browser-img {
+  width: 100%;
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+}
+
 /* Files panel */
 .vlm-rail-files-search {
   display: flex;

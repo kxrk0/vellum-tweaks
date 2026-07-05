@@ -523,6 +523,12 @@ export const IPC = {
     /** invoke(): SuggestedTask[] */
     Get: 'suggestions:get'
   },
+  /** The hidden agent browser — passive views for the tool rail. */
+  AgentBrowser: {
+    /** invoke(): { base64, url } | null — current page snapshot, or null
+     *  when the agent browser has no live window. Never creates one. */
+    Snapshot: 'agent-browser:snapshot'
+  },
 
   /**
    * Model council — the same prompt answered by up to three configured

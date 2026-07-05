@@ -4,6 +4,7 @@ import { useChat } from '@/stores/chat';
 import { useProjects } from '@/stores/projects';
 import { ChangesPanel } from './ChangesPanel';
 import { RailFilesPanel } from './RailFilesPanel';
+import { BrowserSnapshotPanel } from './BrowserSnapshotPanel';
 import { useT } from '@/i18n';
 
 /**
@@ -110,9 +111,7 @@ export function HubRightRail() {
           </div>
         )}
         {tab === 'files' && <RailFilesPanel />}
-        {tab === 'browser' && (
-          <div className="vlm-rail-empty">{tt('rail.noBrowser')}</div>
-        )}
+        {tab === 'browser' && <BrowserSnapshotPanel />}
       </div>
     </aside>
   );

@@ -1293,6 +1293,7 @@ export const tr: Record<TranslationKey, string> = {
   'hub.automations': 'Otomasyonlar',
   'hubc.tipUse': '{cmd} ile {what}',
   'rail.filterFiles': 'Dosya filtrele…',
+  'rail.refresh': 'Yenile',
   'topbar.toggleRail': 'Araç şeridini aç/kapat',
   'topbar.forward': 'Sonraki sohbet',
   'topbar.back': 'Önceki sohbet',

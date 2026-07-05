@@ -1300,6 +1300,7 @@ export const en = {
   'hub.automations': 'Automations',
   'hubc.tipUse': 'Use {cmd} to {what}',
   'rail.filterFiles': 'Filter files…',
+  'rail.refresh': 'Refresh',
   'topbar.toggleRail': 'Toggle tool rail',
   'topbar.forward': 'Next chat',
   'topbar.back': 'Previous chat',

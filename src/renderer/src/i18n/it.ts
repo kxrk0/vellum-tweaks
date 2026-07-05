@@ -1293,6 +1293,7 @@ export const it: Record<TranslationKey, string> = {
   'hub.automations': 'Automazioni',
   'hubc.tipUse': 'Usa {cmd} per {what}',
   'rail.filterFiles': 'Filtra file…',
+  'rail.refresh': 'Aggiorna',
   'topbar.toggleRail': 'Attiva/disattiva barra strumenti',
   'topbar.forward': 'Chat successiva',
   'topbar.back': 'Chat precedente',

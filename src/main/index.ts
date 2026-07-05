@@ -82,6 +82,7 @@ import { registerBestOfNHandlers } from './ipc/best-of-n';
 import { registerRemoteHandlers } from './ipc/remote';
 import { registerCouncilHandlers } from './ipc/council';
 import { registerSuggestionsHandlers } from './ipc/suggestions';
+import { registerAgentBrowserHandlers } from './ipc/agent-browser';
 import { loadEnvManifest } from './env-manifest/loader';
 import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
@@ -829,6 +830,7 @@ if (!gotLock) {
     registerRemoteHandlers(store);
     registerCouncilHandlers(store, workspace);
     registerSuggestionsHandlers(gitService, workspace);
+    registerAgentBrowserHandlers(agentBrowser);
 
     // Terminal AI — Phase 38. NL-to-shell command + error explainer.
     registerTerminalAIHandlers({

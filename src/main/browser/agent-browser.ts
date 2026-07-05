@@ -221,6 +221,22 @@ export class AgentBrowser {
   }
 
   /**
+   * Passive snapshot for the tool rail's Browser tab — captures the current
+   * page WITHOUT creating a window when no session exists (getOrCreate would
+   * spawn an empty one) and without writing to the screenshots dir.
+   * Returns null when the agent browser has no live window.
+   */
+  async snapshotIfActive(): Promise<{ base64: string; url: string } | null> {
+    const win = this.window;
+    if (!win || win.isDestroyed()) return null;
+    const image = await win.webContents.capturePage();
+    return {
+      base64: image.toJPEG(75).toString('base64'),
+      url: win.webContents.getURL(),
+    };
+  }
+
+  /**
    * Poll until the selector appears in the DOM or `timeoutMs` elapses.
    * Default timeout: 10 seconds. Poll interval: 200 ms.
    */
