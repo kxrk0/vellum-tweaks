@@ -1297,6 +1297,7 @@ export const tr: Record<TranslationKey, string> = {
   'rail.resize': 'Şeridi boyutlandır',
   'changes.discarded': '{path} değişiklikleri atıldı',
   'changes.foldAll': 'Tüm dosyaları aç / kapat',
+  'changes.peek': 'Dosyaya göz at',
   'changes.discardedAll': 'Tüm değişiklikler atıldı',
   'changes.discardAllFinal': 'Evet, hepsini at',
   'changes.discardAllBody2': 'Kesinlikle emin misin? Geri alma yok.',

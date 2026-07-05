@@ -1290,6 +1290,7 @@ export const zh: Record<TranslationKey, string> = {
   'rail.resize': '调整工具栏宽度',
   'changes.discarded': '已放弃 {path}',
   'changes.foldAll': '展开/折叠所有文件',
+  'changes.peek': '查看文件',
   'changes.discardedAll': '已放弃所有更改',
   'changes.discardAllFinal': '是，全部放弃',
   'changes.discardAllBody2': '确定吗？无法撤销。',

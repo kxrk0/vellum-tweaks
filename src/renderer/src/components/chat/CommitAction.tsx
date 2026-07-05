@@ -46,6 +46,10 @@ export function CommitAction() {
       }
       const { hash, branch } = await window.api.git.commit({ message, addAll: true });
       toast.success(tt('commitAction.done', { hash: hash.slice(0, 7), branch }));
+      // Refresh ahead of the 5s poller — the dirty badge and branch pill
+      // should settle the moment the commit lands.
+      const fresh = await window.api.git.getStatus();
+      if (fresh) useGit.getState().setStatus(fresh);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {

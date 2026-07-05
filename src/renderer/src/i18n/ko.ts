@@ -1295,6 +1295,7 @@ export const ko: Record<TranslationKey, string> = {
   'rail.resize': '레일 크기 조절',
   'changes.discarded': '{path} 변경 사항을 버렸습니다',
   'changes.foldAll': '모든 파일 펼치기/접기',
+  'changes.peek': '파일 미리 보기',
   'changes.discardedAll': '모든 변경 사항을 버렸습니다',
   'changes.discardAllFinal': '예, 모두 버리기',
   'changes.discardAllBody2': '정말 확실합니까? 되돌릴 수 없습니다.',

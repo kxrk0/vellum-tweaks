@@ -1297,6 +1297,7 @@ export const fr: Record<TranslationKey, string> = {
   'rail.resize': 'Redimensionner le rail',
   'changes.discarded': '{path} abandonné',
   'changes.foldAll': 'Déplier/replier tous les fichiers',
+  'changes.peek': 'Aperçu du fichier',
   'changes.discardedAll': 'Tous les changements abandonnés',
   'changes.discardAllFinal': 'Oui, tout abandonner',
   'changes.discardAllBody2': 'Vraiment sûr ? Aucun retour possible.',

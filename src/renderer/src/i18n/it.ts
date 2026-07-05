@@ -1297,6 +1297,7 @@ export const it: Record<TranslationKey, string> = {
   'rail.resize': 'Ridimensiona barra',
   'changes.discarded': '{path} scartato',
   'changes.foldAll': 'Espandi/comprimi tutti i file',
+  'changes.peek': 'Anteprima file',
   'changes.discardedAll': 'Tutte le modifiche scartate',
   'changes.discardAllFinal': 'Sì, scarta tutto',
   'changes.discardAllBody2': 'Assolutamente sicuro? Nessun annullamento.',

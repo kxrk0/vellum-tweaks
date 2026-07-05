@@ -1297,6 +1297,7 @@ export const pt: Record<TranslationKey, string> = {
   'rail.resize': 'Redimensionar trilho',
   'changes.discarded': '{path} descartado',
   'changes.foldAll': 'Expandir/recolher todos',
+  'changes.peek': 'Espiar arquivo',
   'changes.discardedAll': 'Todas as mudanças descartadas',
   'changes.discardAllFinal': 'Sim, descartar tudo',
   'changes.discardAllBody2': 'Absolutamente certo? Não há desfazer.',

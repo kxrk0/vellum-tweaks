@@ -1304,6 +1304,7 @@ export const en = {
   'rail.resize': 'Resize rail',
   'changes.discarded': 'Discarded {path}',
   'changes.foldAll': 'Expand / collapse all files',
+  'changes.peek': 'Peek file',
   'changes.discardedAll': 'All changes discarded',
   'changes.discardAllFinal': 'Yes, discard everything',
   'changes.discardAllBody2': 'Are you absolutely sure? There is no undo.',

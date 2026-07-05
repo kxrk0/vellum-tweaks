@@ -1297,6 +1297,7 @@ export const es: Record<TranslationKey, string> = {
   'rail.resize': 'Redimensionar riel',
   'changes.discarded': '{path} descartado',
   'changes.foldAll': 'Expandir/contraer todos',
+  'changes.peek': 'Ver archivo',
   'changes.discardedAll': 'Todos los cambios descartados',
   'changes.discardAllFinal': 'Sí, descartar todo',
   'changes.discardAllBody2': '¿Completamente seguro? No hay deshacer.',

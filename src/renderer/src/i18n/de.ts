@@ -1297,6 +1297,7 @@ export const de: Record<TranslationKey, string> = {
   'rail.resize': 'Leiste skalieren',
   'changes.discarded': '{path} verworfen',
   'changes.foldAll': 'Alle Dateien auf-/zuklappen',
+  'changes.peek': 'Datei ansehen',
   'changes.discardedAll': 'Alle Änderungen verworfen',
   'changes.discardAllFinal': 'Ja, alles verwerfen',
   'changes.discardAllBody2': 'Wirklich sicher? Es gibt kein Zurück.',

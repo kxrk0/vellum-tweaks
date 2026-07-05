@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FileCode, Undo2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileCode, Undo2, Eye } from 'lucide-react';
 import { useGit } from '@/stores/git';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
+import { peekFile } from '@/lib/file-peek';
 import { toast } from '@/lib/toast';
 import { useT } from '@/i18n';
 
@@ -102,6 +103,19 @@ function FileSection({ file, onDiscarded, forceOpen }: { file: FileDiff; onDisca
         <span className="min-w-0 flex-1 truncate text-left">{file.path}</span>
         <span className="vlm-changes-plus">+{file.added}</span>
         <span className="vlm-changes-minus">−{file.removed}</span>
+        <span
+          role="button"
+          tabIndex={0}
+          className="vlm-changes-discard"
+          title={tt('changes.peek')}
+          aria-label={tt('changes.peek')}
+          onClick={(e) => { e.stopPropagation(); peekFile(file.path); }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); peekFile(file.path); }
+          }}
+        >
+          <Eye size={11} strokeWidth={2} aria-hidden />
+        </span>
         <span
           role="button"
           tabIndex={0}

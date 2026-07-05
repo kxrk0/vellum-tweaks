@@ -1297,6 +1297,7 @@ export const ru: Record<TranslationKey, string> = {
   'rail.resize': 'Изменить ширину панели',
   'changes.discarded': 'Изменения {path} отменены',
   'changes.foldAll': 'Развернуть/свернуть все файлы',
+  'changes.peek': 'Просмотр файла',
   'changes.discardedAll': 'Все изменения отменены',
   'changes.discardAllFinal': 'Да, отменить всё',
   'changes.discardAllBody2': 'Точно уверены? Отмены нет.',

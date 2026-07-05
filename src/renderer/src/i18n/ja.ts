@@ -1295,6 +1295,7 @@ export const ja: Record<TranslationKey, string> = {
   'rail.resize': 'レールをリサイズ',
   'changes.discarded': '{path} を破棄しました',
   'changes.foldAll': '全ファイルを開閉',
+  'changes.peek': 'ファイルを見る',
   'changes.discardedAll': 'すべての変更を破棄しました',
   'changes.discardAllFinal': 'はい、すべて破棄',
   'changes.discardAllBody2': '本当によろしいですか？取り消せません。',

@@ -81,6 +81,9 @@ export function ContextBar({ className }: { className?: string }) {
     try {
       await window.api.git.checkout(name);
       toast.success(tt('ctxbar.switched', { branch: name }));
+      // Refresh ahead of the 5s poller so the pill flips immediately.
+      const fresh = await window.api.git.getStatus();
+      if (fresh) useGit.getState().setStatus(fresh);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     }
