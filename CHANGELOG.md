@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.28 — 2026-07-05
+
+### Features
+
+- **cockpit**: new-chat parks the running turn + plan nudge + Ctrl+N + perf
+
+
 ## v0.1.27 — 2026-07-05
 
 ### Features
