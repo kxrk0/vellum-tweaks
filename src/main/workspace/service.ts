@@ -68,13 +68,31 @@ export class WorkspaceService {
   }
 
   setRoot(absolutePath: string): void {
+    const changed = this.currentRoot !== absolutePath;
     this.currentRoot = absolutePath;
+    if (changed) this.emitRootChanged(absolutePath);
   }
 
   /** Detach from any repo — project-less chat. Tools that need a root then
    *  no-op/refuse; general conversation still works. */
   clearRoot(): void {
+    const changed = this.currentRoot !== null;
     this.currentRoot = null;
+    if (changed) this.emitRootChanged(null);
+  }
+
+  private rootListeners = new Set<(root: string | null) => void>();
+
+  /** Fires whenever the primary root actually changes (setRoot/clearRoot). */
+  onRootChanged(cb: (root: string | null) => void): () => void {
+    this.rootListeners.add(cb);
+    return () => this.rootListeners.delete(cb);
+  }
+
+  private emitRootChanged(root: string | null): void {
+    for (const cb of this.rootListeners) {
+      try { cb(root); } catch { /* listener errors must not break setRoot */ }
+    }
   }
 
   getRoot(): string | null {

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.46 — 2026-07-05
+
+### Features
+
+- **editor-window**: changed-line wash on live refresh - the agent's touch is visible as it lands
+- **editor-window**: live tab refresh - FileStateWatcher bridges disk changes to open tabs
+- **editor-window**: line focus (highlight + scroll) and fresh re-read on every open
+- **hub**: peek promotes to the Editor Window + v0.1.45 changelog + doc catch-up
+
+
 ## v0.1.45 — 2026-07-05
 
 ### Features

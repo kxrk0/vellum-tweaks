@@ -797,6 +797,11 @@ if (!gotLock) {
     // Wire diff handlers with watcher now that chatResult is available.
     // The FileStateWatcher enables the external-change guard in the overlay.
     registerDiffHandlers(diffQueue, getWindow(), chatResult.getFileStateWatcher());
+    // The Editor Window is a per-workspace context — a root change makes
+    // its file list and tabs meaningless, so it simply closes.
+    workspace.onRootChanged(() => {
+      getEditorWindow()?.close();
+    });
     // …and feeds the Editor Window's live-refresh: open tabs re-read when
     // the agent (or anything else) touches a tracked file.
     chatResult.getFileStateWatcher()?.onChange((absPath) => {
