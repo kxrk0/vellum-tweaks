@@ -1280,6 +1280,8 @@ export const en = {
   'hub.chats': 'Chats',
   'hub.tasks': 'Tasks',
   'hub.taskMerge': 'Merge branch into workspace',
+  'hub.taskPrView': 'View PR',
+  'hub.taskPrCreate': 'Create PR',
   'hub.taskAbort': 'Abort task',
   'hub.taskDiffOpen': 'Review changes',
   'hub.taskDiffClose': 'Close',

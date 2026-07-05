@@ -458,6 +458,8 @@ export interface VellumCodeApi {
     abort(id: string): Promise<void>;
     merge(id: string): Promise<void>;
     diff(id: string): Promise<{ branch: string; shortstat: string; diff: string }>;
+    /** Open a PR from a finished task's branch; returns the URL. */
+    openPR(id: string): Promise<string>;
     onUpdate(cb: (tasks: BackgroundTaskSummary[]) => void): () => void;
     onOutput(cb: (payload: { id: string; line: string }) => void): () => void;
   };

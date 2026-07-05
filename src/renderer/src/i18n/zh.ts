@@ -1266,6 +1266,8 @@ export const zh: Record<TranslationKey, string> = {
   'hub.chats': '聊天',
   'hub.tasks': '任务',
   'hub.taskMerge': '将分支合并到工作区',
+  'hub.taskPrView': '查看 PR',
+  'hub.taskPrCreate': '创建 PR',
   'hub.taskAbort': '中止任务',
   'hub.taskDiffOpen': '审查更改',
   'hub.taskDiffClose': '关闭',

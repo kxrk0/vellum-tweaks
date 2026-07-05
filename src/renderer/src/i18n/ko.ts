@@ -1271,6 +1271,8 @@ export const ko: Record<TranslationKey, string> = {
   'hub.chats': '채팅',
   'hub.tasks': '작업',
   'hub.taskMerge': '브랜치를 워크스페이스에 병합',
+  'hub.taskPrView': 'PR 보기',
+  'hub.taskPrCreate': 'PR 만들기',
   'hub.taskAbort': '작업 중단',
   'hub.taskDiffOpen': '변경 사항 검토',
   'hub.taskDiffClose': '닫기',

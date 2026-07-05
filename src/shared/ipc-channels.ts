@@ -537,6 +537,9 @@ export const IPC = {
     /** invoke(id: string): { branch, shortstat, diff } — review a worktree
      *  task's changes (committed vs merge-base + uncommitted) before merging. */
     Diff: 'background:diff',
+    /** invoke(id: string): string — open a PR from a finished task's branch
+     *  (gh CLI); returns the PR URL. */
+    OpenPR: 'background:open-pr',
     /** Main → renderer broadcast: BackgroundTaskSummary[] after any state change. */
     Update: 'background:update',
     /** Main → renderer broadcast: { id, line } — streamed output from a running task. */

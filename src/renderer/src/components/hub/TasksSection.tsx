@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, CornerUpLeft, FileText, GitMerge, Terminal, X } from 'lucide-react';
+import { ChevronDown, CornerUpLeft, FileText, GitMerge, GitPullRequest, Terminal, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -80,6 +80,19 @@ export function TasksSection() {
         diff: d.diff,
         mergeable: t.status === 'completed',
       });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }, []);
+
+  const openPR = useCallback(async (t: BackgroundTaskSummary) => {
+    setBusyId(t.id);
+    try {
+      const url = await window.api.background.openPR(t.id);
+      toast.success(url);
+      window.open(url, '_blank');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -197,6 +210,28 @@ export function TasksSection() {
                     <Terminal size={11} />
                   </button>
                 )}
+                {t.prUrl ? (
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); window.open(t.prUrl!, '_blank'); }}
+                    className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary group-hover/task:inline-grid"
+                    title={tt('hub.taskPrView')}
+                    aria-label={tt('hub.taskPrView')}
+                  >
+                    <GitPullRequest size={11} />
+                  </button>
+                ) : mergeable ? (
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={(e) => { e.stopPropagation(); void openPR(t); }}
+                    className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary group-hover/task:inline-grid disabled:opacity-40"
+                    title={tt('hub.taskPrCreate')}
+                    aria-label={tt('hub.taskPrCreate')}
+                  >
+                    <GitPullRequest size={11} />
+                  </button>
+                ) : null}
                 {mergeable && (
                   <button
                     type="button"

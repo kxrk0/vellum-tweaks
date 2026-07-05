@@ -528,6 +528,20 @@ export class BackgroundManager {
     }
   }
 
+  /** Manual PR creation from the task row (autoOpenPR was off, or it
+   *  failed). Throws with a readable message so the renderer can toast. */
+  async openPRFor(taskId: string): Promise<string> {
+    const task = this.tasks.get(taskId);
+    if (!task) throw new Error('Task not found.');
+    if (!task.branch) throw new Error('Task has no branch — nothing to open a PR from.');
+    if (task.prUrl) return task.prUrl;
+    const url = await this.tryOpenPR(task, undefined);
+    if (!url) throw new Error('gh pr create failed — is the branch pushed and gh authenticated?');
+    task.prUrl = url;
+    this.broadcastUpdate();
+    return url;
+  }
+
   private async tryOpenPR(
     task: BackgroundTask,
     result: string | undefined

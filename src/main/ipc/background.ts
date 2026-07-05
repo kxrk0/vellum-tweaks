@@ -54,4 +54,8 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
       return manager.taskDiff(id);
     }
   );
+
+  ipcMain.handle(IPC.Background.OpenPR, (_e, id: string): Promise<string> =>
+    manager.openPRFor(id)
+  );
 }

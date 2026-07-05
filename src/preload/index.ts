@@ -981,6 +981,9 @@ export const api = {
     /** invoke(id): review a worktree task's changes before merging. */
     diff: (id: string): Promise<{ branch: string; shortstat: string; diff: string }> =>
       ipcRenderer.invoke(IPC.Background.Diff, id),
+    /** invoke(id): open a PR from a finished task's branch; returns URL. */
+    openPR: (id: string): Promise<string> =>
+      ipcRenderer.invoke(IPC.Background.OpenPR, id),
     /** Subscribe to task-list snapshot broadcasts. Returns unsubscribe fn. */
     onUpdate: (cb: (tasks: BackgroundTaskSummary[]) => void): (() => void) => {
       const handler = (
