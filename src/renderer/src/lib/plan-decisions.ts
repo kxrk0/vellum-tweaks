@@ -48,3 +48,21 @@ export function recordPlanDecision(raw: string, decision: PlanDecision): void {
 export function getPlanDecision(raw: string): PlanDecision | null {
   return load()[planSig(raw)] ?? null;
 }
+
+/** The most recently APPROVED plan's signature — lets its receipt card bind
+ *  to the live update_plan stream and show execution progress. */
+const LAST_APPROVED_KEY = 'vlm-last-approved-plan-sig';
+
+export function setLastApprovedSig(raw: string): void {
+  try {
+    localStorage.setItem(LAST_APPROVED_KEY, planSig(raw));
+  } catch { /* neutral fallback */ }
+}
+
+export function isLastApprovedPlan(raw: string): boolean {
+  try {
+    return localStorage.getItem(LAST_APPROVED_KEY) === planSig(raw);
+  } catch {
+    return false;
+  }
+}

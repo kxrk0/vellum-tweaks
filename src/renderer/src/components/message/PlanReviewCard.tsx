@@ -20,7 +20,8 @@ import { toast } from '@/lib/toast';
 import { approvedPlanPrompt } from '@/lib/plan-prompt';
 import { peekFile } from '@/lib/file-peek';
 import { parsePlan, type ParsedPlan } from '@/lib/parse-plan';
-import { recordPlanDecision, getPlanDecision } from '@/lib/plan-decisions';
+import { recordPlanDecision, getPlanDecision, setLastApprovedSig, isLastApprovedPlan } from '@/lib/plan-decisions';
+import { planProgress } from '@/stores/plan';
 import { t, useT, pluralKey } from '@/i18n';
 import { REMARK_PLUGINS, ANSWER_MARKDOWN } from './markdown-config';
 
@@ -104,6 +105,7 @@ export function PlanReviewCard({ text, streaming }: { text: string; streaming: b
     // The receipt card can't tell approve from reject by the transcript
     // alone — record the decision so it stays truthful across reloads.
     recordPlanDecision(livePlan.raw, 'approved');
+    setLastApprovedSig(livePlan.raw);
     setExecState('submitted');
   }, [setMode, editedRaw, livePlan]);
 
@@ -449,6 +451,12 @@ export function PlanApprovedCard({ planText }: { planText: string }) {
   const decision = useMemo(() => getPlanDecision(planText), [planText]);
   const DecisionIcon = decision === 'approved' ? Check : decision === 'rejected' ? XIcon : FileText;
 
+  // The most recently approved plan binds to the live update_plan stream —
+  // its receipt shows execution progress (2/6) instead of a static count.
+  const isLive = decision === 'approved' && isLastApprovedPlan(planText);
+  const activePlan = usePlan((s) => (isLive ? s.plan : null));
+  const progress = activePlan ? planProgress(activePlan) : null;
+
   return (
     <div className="vlm-plan-approved">
       <button
@@ -477,11 +485,20 @@ export function PlanApprovedCard({ planText }: { planText: string }) {
         <span className="vlm-plan-approved-title">
           {parsed.title || tt('plan.approvedUntitled')}
         </span>
-        {stepCount > 0 && (
+        {progress && progress.total > 0 ? (
+          <span
+            className={cn(
+              'vlm-plan-approved-count',
+              progress.done === progress.total && 'vlm-plan-approved-count--done'
+            )}
+          >
+            {progress.done}/{progress.total}
+          </span>
+        ) : stepCount > 0 ? (
           <span className="vlm-plan-approved-count">
             {tt(pluralKey('plan.stepCount', stepCount), { count: stepCount })}
           </span>
-        )}
+        ) : null}
         <ChevronRight
           size={12}
           strokeWidth={2}
