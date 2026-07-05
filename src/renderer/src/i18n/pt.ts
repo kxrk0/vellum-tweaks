@@ -670,6 +670,7 @@ export const pt: Record<TranslationKey, string> = {
   'plan.stepCount.one': '1 passo',
   'plan.approvedUntitled': 'Plano',
   'plan.approvedLabel': 'Plano aprovado',
+  'plan.rejectedLabel': 'Plano rejeitado',
   'plan.regenPlaceholder':
     'O que deve mudar neste plano? ex.: "adicione uma etapa para scripts de migração" ou "pule o caminho de auth legado".',
 

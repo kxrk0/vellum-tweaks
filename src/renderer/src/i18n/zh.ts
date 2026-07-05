@@ -663,6 +663,7 @@ export const zh: Record<TranslationKey, string> = {
   'plan.stepCount.one': '1 个步骤',
   'plan.approvedUntitled': '计划',
   'plan.approvedLabel': '计划已批准',
+  'plan.rejectedLabel': '计划已拒绝',
   'plan.regenPlaceholder':
     '这个计划需要改什么？例如"为迁移脚本增加一步"或"跳过旧的认证路径"。',
 

@@ -8118,6 +8118,8 @@ select.vlm-settings-input {
   flex-shrink: 0;
   color: var(--success);
 }
+.vlm-plan-approved-check--rejected { color: var(--text-muted); }
+.vlm-plan-approved-check--neutral { color: var(--text-tertiary); }
 .vlm-plan-approved-label {
   flex-shrink: 0;
   font-family: var(--font-mono);

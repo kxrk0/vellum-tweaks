@@ -670,6 +670,7 @@ export const ru: Record<TranslationKey, string> = {
   'plan.stepCount.one': '1 шаг',
   'plan.approvedUntitled': 'План',
   'plan.approvedLabel': 'План одобрен',
+  'plan.rejectedLabel': 'План отклонён',
   'plan.regenPlaceholder':
     'Что изменить в этом плане? напр. «добавь шаг для миграционных скриптов» или «пропусти старый путь авторизации».',
 

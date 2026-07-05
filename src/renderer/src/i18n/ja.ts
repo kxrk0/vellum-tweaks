@@ -668,6 +668,7 @@ export const ja: Record<TranslationKey, string> = {
   'plan.stepCount.one': '1ステップ',
   'plan.approvedUntitled': 'プラン',
   'plan.approvedLabel': 'プラン承認済み',
+  'plan.rejectedLabel': 'プラン却下',
   'plan.regenPlaceholder':
     'このプランの何を変えるべき？例：「マイグレーションスクリプトのステップを追加」「旧認証パスをスキップ」',
 

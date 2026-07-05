@@ -670,6 +670,7 @@ export const tr: Record<TranslationKey, string> = {
   'plan.stepCount.one': '1 adım',
   'plan.approvedUntitled': 'Plan',
   'plan.approvedLabel': 'Plan onaylandı',
+  'plan.rejectedLabel': 'Plan reddedildi',
   'plan.regenPlaceholder':
     "Bu planda ne değişmeli? örn. 'migrasyon scriptleri için adım ekle' ya da 'eski auth yolunu atla'.",
 

@@ -20,6 +20,7 @@ import { toast } from '@/lib/toast';
 import { approvedPlanPrompt } from '@/lib/plan-prompt';
 import { peekFile } from '@/lib/file-peek';
 import { parsePlan, type ParsedPlan } from '@/lib/parse-plan';
+import { recordPlanDecision, getPlanDecision } from '@/lib/plan-decisions';
 import { t, useT, pluralKey } from '@/i18n';
 import { REMARK_PLUGINS, ANSWER_MARKDOWN } from './markdown-config';
 
@@ -100,14 +101,18 @@ export function PlanReviewCard({ text, streaming }: { text: string; streaming: b
       steps: livePlan.steps.map((s) => ({ title: s.title, status: 'pending' as const })),
       updatedAt: Date.now(),
     });
+    // The receipt card can't tell approve from reject by the transcript
+    // alone — record the decision so it stays truthful across reloads.
+    recordPlanDecision(livePlan.raw, 'approved');
     setExecState('submitted');
   }, [setMode, editedRaw, livePlan]);
 
   const handleReject = useCallback(() => {
     // Planning cancelled — leave read-only plan mode, restoring the prior mode.
     void usePermissions.getState().exitPlanMode();
+    recordPlanDecision(livePlan.raw, 'rejected');
     setExecState('submitted');
-  }, []);
+  }, [livePlan]);
 
   const handleSaveEdit = useCallback(() => {
     // livePlan derives from editedRaw via useMemo — just leave edit mode.
@@ -439,6 +444,10 @@ export function PlanApprovedCard({ planText }: { planText: string }) {
   const [open, setOpen] = useState(false);
   const parsed = useMemo(() => parsePlan(planText), [planText]);
   const stepCount = parsed.steps.length;
+  // Approve and reject leave identical transcripts — the recorded decision
+  // (click-time, localStorage) picks the label; unknown stays neutral.
+  const decision = useMemo(() => getPlanDecision(planText), [planText]);
+  const DecisionIcon = decision === 'approved' ? Check : decision === 'rejected' ? XIcon : FileText;
 
   return (
     <div className="vlm-plan-approved">
@@ -448,8 +457,23 @@ export function PlanApprovedCard({ planText }: { planText: string }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
       >
-        <Check size={12} strokeWidth={2.5} className="vlm-plan-approved-check" aria-hidden />
-        <span className="vlm-plan-approved-label">{tt('plan.approvedLabel')}</span>
+        <DecisionIcon
+          size={12}
+          strokeWidth={2.5}
+          className={cn(
+            'vlm-plan-approved-check',
+            decision === 'rejected' && 'vlm-plan-approved-check--rejected',
+            decision == null && 'vlm-plan-approved-check--neutral'
+          )}
+          aria-hidden
+        />
+        <span className="vlm-plan-approved-label">
+          {decision === 'approved'
+            ? tt('plan.approvedLabel')
+            : decision === 'rejected'
+              ? tt('plan.rejectedLabel')
+              : tt('plan.approvedUntitled')}
+        </span>
         <span className="vlm-plan-approved-title">
           {parsed.title || tt('plan.approvedUntitled')}
         </span>

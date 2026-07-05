@@ -677,6 +677,7 @@ export const en = {
   'plan.stepCount.one': '1 step',
   'plan.approvedUntitled': 'Plan',
   'plan.approvedLabel': 'Plan approved',
+  'plan.rejectedLabel': 'Plan rejected',
   'plan.regenPlaceholder':
     'What should change about this plan? e.g. \'add a step for migration scripts\' or \'skip the legacy auth path\'.',
 
