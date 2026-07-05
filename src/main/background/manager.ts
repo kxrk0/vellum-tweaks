@@ -535,8 +535,17 @@ export class BackgroundManager {
     if (!task) throw new Error('Task not found.');
     if (!task.branch) throw new Error('Task has no branch — nothing to open a PR from.');
     if (task.prUrl) return task.prUrl;
+    // gh pr create needs the branch on the remote — push first (idempotent).
+    const cwd = task.worktreePath ?? this.agentDepsFactory().workspace.getRoot() ?? process.cwd();
+    try {
+      await execFileAsync('git', ['push', '-u', 'origin', task.branch], { cwd });
+    } catch (err) {
+      throw new Error(
+        `Pushing ${task.branch} failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
     const url = await this.tryOpenPR(task, undefined);
-    if (!url) throw new Error('gh pr create failed — is the branch pushed and gh authenticated?');
+    if (!url) throw new Error('gh pr create failed — is gh authenticated?');
     task.prUrl = url;
     this.broadcastUpdate();
     return url;
