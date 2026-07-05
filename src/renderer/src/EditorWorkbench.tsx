@@ -191,11 +191,6 @@ export function EditorWorkbench() {
     });
   };
 
-  const shown = useMemo(() => {
-    const q = query.toLowerCase();
-    return (q ? files.filter((f) => f.path.toLowerCase().includes(q)) : files).slice(0, 300);
-  }, [files, query]);
-
   // Dirty markers — the shared git store polls in this window too
   // (bootstrapGitStore runs in main.tsx for every renderer).
   const gitStatus = useGit((s) => s.status);
@@ -203,6 +198,16 @@ export function EditorWorkbench() {
     () => new Set((gitStatus?.files ?? []).map((f) => f.path)),
     [gitStatus]
   );
+
+  // Dirty files float to the top — this window exists to watch the agent
+  // work, and its touches are what the eye is looking for.
+  const shown = useMemo(() => {
+    const q = query.toLowerCase();
+    const filtered = q ? files.filter((f) => f.path.toLowerCase().includes(q)) : files;
+    const dirty = filtered.filter((f) => dirtyPaths.has(f.path));
+    const clean = filtered.filter((f) => !dirtyPaths.has(f.path));
+    return [...dirty, ...clean].slice(0, 300);
+  }, [files, query, dirtyPaths]);
 
   const activeTab = tabs.find((t) => t.path === active) ?? null;
 
