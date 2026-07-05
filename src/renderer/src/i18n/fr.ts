@@ -123,6 +123,8 @@ export const fr: Record<TranslationKey, string> = {
   'turn.worked': 'A travaillé {duration}',
   'turn.workedPlain': 'A travaillé',
   'turn.filesChangedTitle': 'Examiner les changements de ce tour',
+  'turn.shotAfter': 'Après',
+  'turn.shotBefore': 'Avant',
   'turn.filesChanged.many': '{count} fichiers modifiés',
   'turn.filesChanged.one': '{count} fichier modifié',
   'turn.ariaTook': 'Le tour a pris {duration}',

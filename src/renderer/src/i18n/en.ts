@@ -130,6 +130,8 @@ export const en = {
   'turn.worked': 'Worked {duration}',
   'turn.workedPlain': 'Worked',
   'turn.filesChangedTitle': 'Review the changes this turn made',
+  'turn.shotAfter': 'After',
+  'turn.shotBefore': 'Before',
   'turn.filesChanged.many': '{count} files changed',
   'turn.filesChanged.one': '{count} file changed',
   'turn.ariaTook': 'Turn took {duration}',

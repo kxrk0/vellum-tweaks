@@ -27,6 +27,7 @@ import { computePlanView } from '@/lib/plan-turn';
 import { t, useT, pluralKey } from '@/i18n';
 import { ThinkingBlock, AssistantText, ThinkingDots } from './message/AssistantBody';
 import { PlanReviewCard, PlanEditor } from './message/PlanReviewCard';
+import { BeforeAfterCard } from './message/BeforeAfterCard';
 export { UserMessage } from './message/UserMessage';
 
 
@@ -295,6 +296,19 @@ function AssistantMessageInner({
             );
           });
 
+        // Before/after receipt — when the turn captured 2+ screenshots
+        // (the design loop's edit→look→judge cycle), show the first and
+        // last frame side by side under the fold header.
+        const shotPair = (() => {
+          const tc = useChat.getState().toolCalls;
+          const shots: Array<{ mediaType: string; base64: string; caption?: string }> = [];
+          for (const id of turn.toolCallIds) {
+            const d = tc[id]?.display;
+            if (d && d.kind === 'image') shots.push(d);
+          }
+          return shots.length >= 2 ? { before: shots[0]!, after: shots[shots.length - 1]! } : null;
+        })();
+
         // Changed-files chip — how many distinct files this turn touched,
         // click-through to the review overlay. getState() is safe here: the
         // turn is settled, so its tool calls no longer mutate.
@@ -358,6 +372,7 @@ function AssistantMessageInner({
               )}
               <ChevronRight size={12} strokeWidth={2} className="vlm-worked-caret" aria-hidden />
             </button>
+            {shotPair && <BeforeAfterCard before={shotPair.before} after={shotPair.after} />}
             <div className={cn('vlm-worked-collapse', activityOpen && 'is-open')}>
               <div className="vlm-worked-collapse-inner">
                 {thinkingEl}
