@@ -27,18 +27,22 @@ function ContextPill() {
   const busy = useChat((s) => s.busy);
   if (!tokenUsage || tokenUsage.max <= 0 || busy) return null;
   const ratio = tokenUsage.current / tokenUsage.max;
-  if (ratio < 0.7) return null;
+  // Always-on mini gauge (Agents Window register): a quiet N% that answers
+  // "how full is this conversation" at a glance; it only speaks up (warning
+  // ink + compact affordance copy) as auto-compact approaches.
   const pct = Math.round(ratio * 100);
+  if (pct < 1) return null;
   const danger = ratio >= (tokenUsage.autoCompactAt ?? 0.85);
+  const loud = ratio >= 0.7;
   return (
     <button
       type="button"
       onClick={() => { void window.api?.context?.compactNow({ reason: 'manual' }); }}
       title={t('status.compactTitle', { pct, auto: Math.round((tokenUsage.autoCompactAt ?? 0.85) * 100) })}
       className="vlm-csl-item vlm-csl-btn"
-      style={danger ? { color: 'var(--warning)' } : undefined}
+      style={danger ? { color: 'var(--warning)' } : loud ? undefined : { color: 'var(--text-muted)' }}
     >
-      {t('status.compact', { pct })}
+      {loud ? t('status.compact', { pct }) : `${pct}%`}
     </button>
   );
 }

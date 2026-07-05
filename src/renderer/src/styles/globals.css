@@ -8098,6 +8098,43 @@ select.vlm-settings-input {
   opacity: 0.65;
 }
 
+/* CommitAction — Create Branch & Commit above the conversation composer. */
+.vlm-commit-action {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  margin: 0 0 8px 4px;
+}
+.vlm-commit-action-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 12px;
+  background: var(--vlm-soft-bg);
+  border: 1px solid var(--vlm-soft-border);
+  border-right: 0;
+  border-radius: 999px 0 0 999px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.vlm-commit-action-caret {
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  background: var(--vlm-soft-bg);
+  border: 1px solid var(--vlm-soft-border);
+  border-left-color: var(--border-faint);
+  border-radius: 0 999px 999px 0;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.vlm-commit-action-main:hover,
+.vlm-commit-action-caret:hover { color: var(--text-primary); border-color: var(--border); }
+.vlm-commit-action-main:disabled,
+.vlm-commit-action-caret:disabled { opacity: 0.5; cursor: default; }
+.vlm-commit-action-menu { bottom: calc(100% + 6px); top: auto; }
+
 /* Right tool rail — Agents Window workbench edge. */
 .vlm-rail {
   display: flex;
