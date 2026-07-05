@@ -106,7 +106,13 @@ export const takeScreenshotTool: Tool = {
       return {
         content:
           `Captured screenshot of ${url} (${width}x${height}px).\nSaved to: ${outPath}\nFile size: ${png.length} bytes.\nThe screenshot is attached — inspect it before claiming the page looks right.`,
-        images: [{ mediaType: 'image/jpeg', base64: jpegBase64 }]
+        images: [{ mediaType: 'image/jpeg', base64: jpegBase64 }],
+        display: {
+          kind: 'image',
+          mediaType: 'image/jpeg',
+          base64: jpegBase64,
+          caption: `${url} · ${width}×${height}`
+        }
       };
     } catch (err) {
       return {

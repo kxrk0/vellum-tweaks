@@ -1421,6 +1421,22 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
         return treeRows ? <FileTreeList rows={treeRows} /> : null;
       case 'web-search':
         return <WebSearchHitList hits={display.hits} />;
+      case 'image':
+        // Seeing-agent screenshot — the same frame the model received.
+        return (
+          <figure className="mt-2">
+            <img
+              src={`data:${display.mediaType};base64,${display.base64}`}
+              alt={display.caption ?? 'screenshot'}
+              className="max-h-72 w-auto max-w-full rounded-lg border border-[var(--border-faint)]"
+            />
+            {display.caption && (
+              <figcaption className="mt-1 truncate font-mono text-[10.5px] text-text-muted">
+                {display.caption}
+              </figcaption>
+            )}
+          </figure>
+        );
       default:
         return null;
     }

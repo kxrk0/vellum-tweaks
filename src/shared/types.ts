@@ -356,6 +356,14 @@ export type ToolDisplay =
       kind: 'web-search';
       hits: Array<{ title: string; url: string; snippet: string }>;
       engine?: string;
+    }
+  | {
+      /** Inline screenshot preview (take_screenshot). UI-only — the model
+       *  receives its own copy through the tool_result images channel. */
+      kind: 'image';
+      mediaType: string;
+      base64: string;
+      caption?: string;
     };
 
 export type AgentEvent =
