@@ -13,6 +13,7 @@ import {
   looksLikeDiff,
   useDraftPersistence,
   readFileAsAttachment,
+  splitTaskList,
   AttachPlusButton,
   AttachmentChip,
   MicButton,
@@ -1154,10 +1155,7 @@ export function ChatInput() {
   const dispatchToBackground = async (): Promise<void> => {
     const text = draft.trim();
     if (!text) return;
-    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-    const LIST_RE = /^(?:[-*]|\d+[.)])\s+(.+)$/;
-    const items = lines.map((l) => LIST_RE.exec(l)?.[1]?.trim()).filter((s): s is string => !!s);
-    const prompts = items.length === lines.length && items.length >= 2 ? items : [text];
+    const prompts = splitTaskList(text) ?? [text];
     try {
       for (const prompt of prompts) {
         await window.api.background.dispatch({

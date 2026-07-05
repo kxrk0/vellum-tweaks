@@ -13,7 +13,7 @@ import { peekFile } from '@/lib/file-peek';
  */
 const FILE_REF_RE = /^([\w@.-]+(?:[/\\][\w@.-]+)+\.\w{1,6}|[\w@.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|rs|go|java|rb|css|scss|html|json|yaml|yml|toml|md))(?::(\d+)(?:-\d+)?)?$/;
 
-function parseFileRef(text: string): { path: string; line?: number } | null {
+export function parseFileRef(text: string): { path: string; line?: number } | null {
   if (text.length > 200 || /\s/.test(text)) return null;
   const m = FILE_REF_RE.exec(text);
   if (!m) return null;

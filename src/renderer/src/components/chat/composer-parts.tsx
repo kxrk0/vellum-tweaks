@@ -186,6 +186,22 @@ export async function readFileAsAttachment(file: File): Promise<Attachment | 're
 }
 
 /**
+ * Task-queue split: when EVERY non-empty line of a draft is a list item
+ * ("- x", "* x", "1. x", "2) x", optionally with a "[ ]"/"[x]" checkbox),
+ * return the items — each becomes its own fleet task. Any other shape
+ * returns null (single task). Requires 2+ items so a lone bullet stays one.
+ */
+const TASK_LINE_RE = /^(?:[-*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/;
+
+export function splitTaskList(text: string): string[] | null {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const items = lines
+    .map((l) => TASK_LINE_RE.exec(l)?.[1]?.trim())
+    .filter((s): s is string => !!s);
+  return items.length === lines.length && items.length >= 2 ? items : null;
+}
+
+/**
  * Codex-style "+" attach button — single affordance that opens the native
  * file picker. Replaces the old @/#// chip strip plus the paperclip; the
  * user types @ # / directly in the textarea (their dropdowns still fire),
