@@ -8212,6 +8212,13 @@ select.vlm-settings-input {
 @media (prefers-reduced-motion: reduce) {
   .vlm-editorwin-line--changed { animation: none; background: rgb(80 227 194 / 0.12); }
 }
+.vlm-editorwin-dirty {
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--warning);
+}
 .vlm-editorwin-empty {
   flex: 1;
   display: grid;

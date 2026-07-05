@@ -3,6 +3,7 @@ import { FileText, Search, X } from 'lucide-react';
 import { WindowControls } from './components/WindowControls';
 import { BrandMark } from './components/BrandMark';
 import { getHighlighter, resolveLang } from './lib/shiki-highlighter';
+import { useGit } from './stores/git';
 import { useT } from './i18n';
 
 /**
@@ -195,6 +196,14 @@ export function EditorWorkbench() {
     return (q ? files.filter((f) => f.path.toLowerCase().includes(q)) : files).slice(0, 300);
   }, [files, query]);
 
+  // Dirty markers — the shared git store polls in this window too
+  // (bootstrapGitStore runs in main.tsx for every renderer).
+  const gitStatus = useGit((s) => s.status);
+  const dirtyPaths = useMemo(
+    () => new Set((gitStatus?.files ?? []).map((f) => f.path)),
+    [gitStatus]
+  );
+
   const activeTab = tabs.find((t) => t.path === active) ?? null;
 
   return (
@@ -233,6 +242,7 @@ export function EditorWorkbench() {
               >
                 <FileText size={12} className="shrink-0 text-[var(--text-muted)]" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-left">{f.path}</span>
+                {dirtyPaths.has(f.path) && <span className="vlm-editorwin-dirty" aria-hidden />}
               </button>
             ))}
           </div>
