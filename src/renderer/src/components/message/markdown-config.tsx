@@ -3,6 +3,23 @@ import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
 import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
 import { host } from '@/lib/host';
+import { peekFile } from '@/lib/file-peek';
+
+/**
+ * Does this inline-code string look like a workspace file reference
+ * (`src/foo.ts`, `lib/a.py:42`, `dir/file.tsx:10-20`)? Requires a path
+ * separator or a known-looking extension so ordinary identifiers
+ * (`useState`, `npm run dev`) stay plain text.
+ */
+const FILE_REF_RE = /^([\w@.-]+(?:[/\\][\w@.-]+)+\.\w{1,6}|[\w@.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|rs|go|java|rb|css|scss|html|json|yaml|yml|toml|md))(?::(\d+)(?:-\d+)?)?$/;
+
+function parseFileRef(text: string): { path: string; line?: number } | null {
+  if (text.length > 200 || /\s/.test(text)) return null;
+  const m = FILE_REF_RE.exec(text);
+  if (!m) return null;
+  const line = m[2] ? Number(m[2]) : undefined;
+  return { path: m[1]!, line };
+}
 
 /**
  * Shared ReactMarkdown configuration for chat surfaces. Split out of
@@ -24,6 +41,21 @@ export const ANSWER_MARKDOWN = {
   code({ children, className: cls }: { children?: React.ReactNode; className?: string }) {
     const isInline = !cls;
     if (isInline) {
+      // File references become click-to-peek — the agent constantly cites
+      // `path/to/file.ts:42` and dead text there is daily friction.
+      const text = typeof children === 'string' ? children : null;
+      const ref = text ? parseFileRef(text) : null;
+      if (ref) {
+        return (
+          <code
+            className="vlm-md-inline-code cursor-pointer underline decoration-[var(--border-strong)] decoration-dotted underline-offset-2 hover:decoration-[var(--text-secondary)]"
+            title="Click to peek"
+            onClick={() => peekFile(ref.path, ref.line)}
+          >
+            {children}
+          </code>
+        );
+      }
       return <code className="vlm-md-inline-code">{children}</code>;
     }
     // react-markdown nests a string inside <code> for fenced blocks.
