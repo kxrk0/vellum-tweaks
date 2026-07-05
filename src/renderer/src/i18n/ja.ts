@@ -92,6 +92,10 @@ export const ja: Record<TranslationKey, string> = {
   'review.commitPlaceholder': 'コミットメッセージ — 全てステージしてコミット (Ctrl+Enter)',
   'review.commitTitle': '全変更をステージしてローカルにコミット（プッシュはしません）',
   'review.committed': '{branch} に {hash} をコミットしました',
+  'review.ship': '出荷',
+  'review.shipping': '出荷中…',
+  'review.shipTitle': 'コミットしてブランチをプッシュし、ドラフト PR を作成',
+  'review.shipped': '{branch} からドラフト PR #{number} を作成しました',
 
   'htmlPreview.badge': '静的プレビュー · スクリプト無効',
   'htmlPreview.ariaLabel': '{title} のプレビュー',

@@ -92,6 +92,10 @@ export const zh: Record<TranslationKey, string> = {
   'review.commitPlaceholder': '提交信息 — 暂存全部并提交（Ctrl+Enter）',
   'review.commitTitle': '暂存所有更改并在本地提交（绝不推送）',
   'review.committed': '已在 {branch} 提交 {hash}',
+  'review.ship': '发布',
+  'review.shipping': '发布中…',
+  'review.shipTitle': '提交、推送分支并打开草稿 PR',
+  'review.shipped': '已从 {branch} 打开草稿 PR #{number}',
 
   'htmlPreview.badge': '静态预览 · 脚本已禁用',
   'htmlPreview.ariaLabel': '{title} 的预览',

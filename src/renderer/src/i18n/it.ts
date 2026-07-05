@@ -93,6 +93,10 @@ export const it: Record<TranslationKey, string> = {
   'review.commitPlaceholder': 'Messaggio di commit — mette tutto in stage e committa (Ctrl+Invio)',
   'review.commitTitle': 'Metti in stage tutte le modifiche e committa in locale (mai push)',
   'review.committed': 'Commit {hash} su {branch}',
+  'review.ship': 'Spedisci',
+  'review.shipping': 'Invio…',
+  'review.shipTitle': 'Committa, pusha un branch e apri una PR bozza',
+  'review.shipped': 'PR bozza #{number} aperta da {branch}',
 
   'htmlPreview.badge': 'anteprima statica · script disattivati',
   'htmlPreview.ariaLabel': 'Anteprima di {title}',

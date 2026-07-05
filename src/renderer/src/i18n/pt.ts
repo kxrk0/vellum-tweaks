@@ -93,6 +93,10 @@ export const pt: Record<TranslationKey, string> = {
   'review.commitPlaceholder': 'Mensagem do commit — prepara tudo e faz commit (Ctrl+Enter)',
   'review.commitTitle': 'Preparar todas as alterações e fazer commit local (nunca faz push)',
   'review.committed': 'Commit {hash} em {branch}',
+  'review.ship': 'Enviar',
+  'review.shipping': 'Enviando…',
+  'review.shipTitle': 'Faça commit, envie um branch e abra um PR rascunho',
+  'review.shipped': 'PR rascunho #{number} aberto de {branch}',
 
   'htmlPreview.badge': 'pré-visualização estática · scripts desativados',
   'htmlPreview.ariaLabel': 'Pré-visualização de {title}',

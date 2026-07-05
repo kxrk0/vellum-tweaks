@@ -477,6 +477,7 @@ export interface VellumCodeApi {
   /** GitHub Pull Requests — Phase 26B. Backed by gh CLI. */
   pr: {
     available(): Promise<boolean>;
+    ship(payload: { message: string }): Promise<{ branch: string; hash: string; number: number; url: string }>;
     list(opts?: { state?: 'open' | 'closed' | 'all'; limit?: number }): Promise<GhPR[]>;
     view(numberOrUrl: number | string): Promise<GhPR>;
     diff(number: number): Promise<string>;

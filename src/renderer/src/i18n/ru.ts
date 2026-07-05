@@ -93,6 +93,10 @@ export const ru: Record<TranslationKey, string> = {
   'review.commitPlaceholder': 'Сообщение коммита — индексирует всё и коммитит (Ctrl+Enter)',
   'review.commitTitle': 'Проиндексировать все изменения и закоммитить локально (никогда не пушит)',
   'review.committed': 'Коммит {hash} в {branch}',
+  'review.ship': 'Отправить',
+  'review.shipping': 'Отправка…',
+  'review.shipTitle': 'Закоммитить, запушить ветку и открыть черновой PR',
+  'review.shipped': 'Черновой PR #{number} открыт из {branch}',
 
   'htmlPreview.badge': 'статический предпросмотр · скрипты выключены',
   'htmlPreview.ariaLabel': 'Предпросмотр {title}',

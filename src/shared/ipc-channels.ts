@@ -872,7 +872,10 @@ export const IPC = {
     /** invoke(number, path, line, body): post an inline review comment on a PR diff line. */
     Comment: 'pr:comment',
     /** invoke(): string | null — currently-authenticated GH login, or null if gh isn't signed in. Cached. */
-    CurrentUser: 'pr:current-user'
+    CurrentUser: 'pr:current-user',
+    /** invoke({ message }): { branch; hash; number; url } — commit everything
+     *  (secret-gated), branch off main/master if needed, push, open draft PR. */
+    Ship: 'pr:ship'
   },
 
   /**

@@ -93,6 +93,10 @@ export const tr: Record<TranslationKey, string> = {
   'review.commitPlaceholder': 'Commit mesajı — her şeyi stage edip commit eder (Ctrl+Enter)',
   'review.commitTitle': 'Tüm değişiklikleri stage edip yerel commit yapar (asla pushlamaz)',
   'review.committed': '{branch} dalında {hash} commitlendi',
+  'review.ship': 'Gönder',
+  'review.shipping': 'Gönderiliyor…',
+  'review.shipTitle': 'Commitle, dalı pushla ve taslak PR aç',
+  'review.shipped': '{branch} dalından taslak PR #{number} açıldı',
 
   'htmlPreview.badge': 'statik önizleme · script kapalı',
   'htmlPreview.ariaLabel': '{title} önizlemesi',

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { X, GitCompareArrows, RefreshCw, GitCommitHorizontal } from 'lucide-react';
+import { X, GitCompareArrows, RefreshCw, GitCommitHorizontal, Rocket } from 'lucide-react';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { GitDiffText } from '../chat/GitDiffText';
 import { toast } from '@/lib/toast';
@@ -74,6 +74,25 @@ export function ReviewChangesOverlay() {
       setCommitting(false);
     }
   }, [commitMsg, committing, load]);
+
+  // Ship — commit everything (same secret gate), branch off main/master when
+  // needed, push, and open a draft PR. One click from diff to reviewable PR.
+  const [shipping, setShipping] = useState(false);
+  const ship = useCallback(async () => {
+    const message = commitMsg.trim();
+    if (!message || shipping || committing) return;
+    setShipping(true);
+    try {
+      const r = await window.api.pr.ship({ message });
+      toast.success(t('review.shipped', { number: r.number, branch: r.branch }));
+      setCommitMsg('');
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setShipping(false);
+    }
+  }, [commitMsg, shipping, committing, load]);
 
   useEffect(() => {
     if (!open) return;
@@ -161,6 +180,16 @@ export function ReviewChangesOverlay() {
             >
               <GitCommitHorizontal size={13} strokeWidth={1.75} className={committing ? 'animate-pulse' : undefined} />
               {committing ? tt('review.committing') : tt('review.commit')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void ship()}
+              disabled={shipping || committing || !commitMsg.trim()}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40 disabled:cursor-not-allowed"
+              title={tt('review.shipTitle')}
+            >
+              <Rocket size={13} strokeWidth={1.75} className={shipping ? 'animate-pulse' : undefined} />
+              {shipping ? tt('review.shipping') : tt('review.ship')}
             </button>
           </div>
         )}

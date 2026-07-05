@@ -1147,6 +1147,9 @@ export const api = {
     /** invoke(): boolean — true if gh CLI is installed. */
     available: (): Promise<boolean> =>
       ipcRenderer.invoke(IPC.Pr.Available),
+    /** invoke({message}): commit all (secret-gated), branch if on main, push, open draft PR. */
+    ship: (payload: { message: string }): Promise<{ branch: string; hash: string; number: number; url: string }> =>
+      ipcRenderer.invoke(IPC.Pr.Ship, payload),
     /** invoke(opts?): GhPR[] — list pull requests. */
     list: (opts?: { state?: 'open' | 'closed' | 'all'; limit?: number }): Promise<GhPR[]> =>
       ipcRenderer.invoke(IPC.Pr.List, opts),

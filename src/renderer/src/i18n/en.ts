@@ -100,6 +100,10 @@ export const en = {
   'review.commitPlaceholder': 'Commit message — stages everything and commits (Ctrl+Enter)',
   'review.commitTitle': 'Stage all changes and commit locally (never pushes)',
   'review.committed': 'Committed {hash} on {branch}',
+  'review.ship': 'Ship',
+  'review.shipping': 'Shipping…',
+  'review.shipTitle': 'Commit, push a branch, and open a draft PR',
+  'review.shipped': 'Draft PR #{number} opened from {branch}',
 
   'htmlPreview.badge': 'static preview · scripts off',
   'htmlPreview.ariaLabel': 'Preview of {title}',

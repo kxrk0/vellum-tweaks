@@ -93,6 +93,10 @@ export const de: Record<TranslationKey, string> = {
   'review.commitPlaceholder': 'Commit-Nachricht — staged alles und committet (Strg+Enter)',
   'review.commitTitle': 'Alle Änderungen stagen und lokal committen (pusht nie)',
   'review.committed': '{hash} auf {branch} committet',
+  'review.ship': 'Versenden',
+  'review.shipping': 'Senden…',
+  'review.shipTitle': 'Committen, Branch pushen und Draft-PR öffnen',
+  'review.shipped': 'Draft-PR #{number} aus {branch} geöffnet',
 
   'htmlPreview.badge': 'statische Vorschau · Skripte aus',
   'htmlPreview.ariaLabel': 'Vorschau von {title}',

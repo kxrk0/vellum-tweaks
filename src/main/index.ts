@@ -771,7 +771,7 @@ if (!gotLock) {
     };
 
     // PR sidebar handlers — Phase 26A.
-    registerPrHandlers(ghService);
+    registerPrHandlers(ghService, gitService, workspace);
 
     // Recipe store — Phase 27A.
     recipeStore.setWorkspace(workspace.getRoot());

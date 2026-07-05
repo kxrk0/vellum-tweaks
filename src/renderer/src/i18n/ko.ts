@@ -92,6 +92,10 @@ export const ko: Record<TranslationKey, string> = {
   'review.commitPlaceholder': '커밋 메시지 — 전체 스테이징 후 커밋 (Ctrl+Enter)',
   'review.commitTitle': '모든 변경을 스테이징하고 로컬 커밋 (푸시 안 함)',
   'review.committed': '{branch}에 {hash} 커밋됨',
+  'review.ship': '배포',
+  'review.shipping': '배포 중…',
+  'review.shipTitle': '커밋하고 브랜치를 푸시한 뒤 드래프트 PR 열기',
+  'review.shipped': '{branch}에서 드래프트 PR #{number} 열림',
 
   'htmlPreview.badge': '정적 미리보기 · 스크립트 꺼짐',
   'htmlPreview.ariaLabel': '{title} 미리보기',

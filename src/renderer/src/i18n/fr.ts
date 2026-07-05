@@ -93,6 +93,10 @@ export const fr: Record<TranslationKey, string> = {
   'review.commitPlaceholder': 'Message de commit — indexe tout et committe (Ctrl+Entrée)',
   'review.commitTitle': 'Indexer tous les changements et committer localement (ne pousse jamais)',
   'review.committed': '{hash} committé sur {branch}',
+  'review.ship': 'Expédier',
+  'review.shipping': 'Envoi…',
+  'review.shipTitle': 'Committez, poussez une branche et ouvrez une PR brouillon',
+  'review.shipped': 'PR brouillon #{number} ouverte depuis {branch}',
 
   'htmlPreview.badge': 'aperçu statique · scripts désactivés',
   'htmlPreview.ariaLabel': 'Aperçu de {title}',
