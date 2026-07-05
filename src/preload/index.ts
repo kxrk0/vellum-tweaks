@@ -437,6 +437,13 @@ export const api = {
         cb(idx);
       ipcRenderer.on(IPC.Memory.Changed, handler);
       return () => ipcRenderer.off(IPC.Memory.Changed, handler);
+    },
+    /** Subscribe to correction-derived memory suggestions. Returns unsubscribe fn. */
+    onSuggestion: (cb: (payload: { text: string }) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, payload: { text: string }): void =>
+        cb(payload);
+      ipcRenderer.on(IPC.Memory.Suggestion, handler);
+      return () => ipcRenderer.off(IPC.Memory.Suggestion, handler);
     }
   },
 

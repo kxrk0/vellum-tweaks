@@ -192,6 +192,8 @@ export const en = {
   'status.compact': 'compact {pct}%',
   'status.compactTitle':
     'Context ~{pct}% full — compact now to free up room. Auto-compact will trigger at {auto}%.',
+  'status.memorySaved': 'Preference saved to memory.',
+  'status.memorySuggestion': 'Save preference?',
   'status.cancelAria': 'Cancel current request',
 
   'tool.target.file': 'file',

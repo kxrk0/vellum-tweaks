@@ -248,6 +248,7 @@ export interface VellumCodeApi {
     save(entry: Omit<MemoryEntry, 'createdAt' | 'updatedAt'>): Promise<MemoryEntry>;
     delete(id: string): Promise<void>;
     onChanged(cb: (idx: MemoryIndex) => void): () => void;
+    onSuggestion(cb: (payload: { text: string }) => void): () => void;
   };
   rules: {
     list(): Promise<RuleEntry[]>;

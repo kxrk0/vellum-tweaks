@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitPullRequest, Workflow, Layers, TriangleAlert } from 'lucide-react';
+import { GitPullRequest, Workflow, Layers, TriangleAlert, Bookmark } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useDiff } from '@/stores/diff';
 import { useBackground } from '@/stores/background';
 import { useSubagents } from '@/stores/subagents';
 import type { MCPServerStatus } from '@shared/types';
 import { t, pluralKey } from '@/i18n';
+import { toast } from '@/lib/toast';
 
 /**
  * ComposerStatusLine — the quiet single line under the composer card.
@@ -243,11 +244,65 @@ function McpBadge() {
   );
 }
 
+/**
+ * MemoryChip — a correction-derived preference the fast model distilled from
+ * the user's pushback, offered as a one-click save. Click writes it to the
+ * workspace memory (type: feedback) so future system prompts carry it;
+ * ignored suggestions expire quietly after a minute.
+ */
+function MemoryChip() {
+  const [suggestion, setSuggestion] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsub = window.api?.memory?.onSuggestion?.(({ text }) => setSuggestion(text));
+    return () => { unsub?.(); };
+  }, []);
+
+  useEffect(() => {
+    if (!suggestion) return;
+    const timer = setTimeout(() => setSuggestion(null), 60_000);
+    return () => clearTimeout(timer);
+  }, [suggestion]);
+
+  if (!suggestion) return null;
+
+  const save = async (): Promise<void> => {
+    const text = suggestion;
+    setSuggestion(null);
+    try {
+      await window.api.memory.save({
+        id: `pref-${Date.now().toString(36)}`,
+        name: text.slice(0, 60),
+        description: text.slice(0, 120),
+        type: 'feedback',
+        body: text,
+      });
+      toast.success(t('status.memorySaved'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={() => void save()}
+      title={suggestion}
+      className="vlm-csl-item vlm-csl-btn"
+      style={{ color: 'var(--accent, var(--text-secondary))' }}
+    >
+      <Bookmark size={11} aria-hidden />
+      {t('status.memorySuggestion')}
+    </button>
+  );
+}
+
 export function ComposerStatusLine() {
   return (
     <div className="vlm-composer-status-line" aria-hidden={false}>
       <ContextPill />
       <DiagChip />
+      <MemoryChip />
       <DiffBadge />
       <TasksBadge />
       <SubagentBadge />

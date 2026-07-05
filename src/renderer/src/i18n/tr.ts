@@ -185,6 +185,8 @@ export const tr: Record<TranslationKey, string> = {
   'status.compact': 'sıkıştır %{pct}',
   'status.compactTitle':
     'Bağlam ~%{pct} dolu — yer açmak için şimdi sıkıştır. Otomatik sıkıştırma %{auto} seviyesinde tetiklenir.',
+  'status.memorySaved': 'Tercih hafızaya kaydedildi.',
+  'status.memorySuggestion': 'Tercihi kaydet?',
   'status.cancelAria': 'Geçerli isteği iptal et',
 
   'tool.target.file': 'dosya',

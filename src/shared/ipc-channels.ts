@@ -187,7 +187,10 @@ export const IPC = {
     Save: 'memory:save',
     Delete: 'memory:delete',
     /** Main → renderer broadcast: memory store changed (UI refresh). */
-    Changed: 'memory:changed'
+    Changed: 'memory:changed',
+    /** Main → renderer broadcast: { text } — a durable preference extracted
+     *  from a user correction, offered as a one-click memory save. */
+    Suggestion: 'memory:suggestion'
   },
   /**
    * Path-scoped rules — `.vellum/rules/*.md` with YAML frontmatter

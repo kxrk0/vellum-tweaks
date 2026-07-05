@@ -185,6 +185,8 @@ export const ru: Record<TranslationKey, string> = {
   'status.compact': 'сжать {pct}%',
   'status.compactTitle':
     'Контекст заполнен на ~{pct}% — сожмите сейчас, чтобы освободить место. Автосжатие сработает при {auto}%.',
+  'status.memorySaved': 'Предпочтение сохранено в памяти.',
+  'status.memorySuggestion': 'Сохранить предпочтение?',
   'status.cancelAria': 'Отменить текущий запрос',
 
   'tool.target.file': 'файл',

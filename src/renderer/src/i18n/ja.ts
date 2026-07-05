@@ -184,6 +184,8 @@ export const ja: Record<TranslationKey, string> = {
   'status.compact': '圧縮 {pct}%',
   'status.compactTitle':
     'コンテキストが約 {pct}% 使用中 — 今すぐ圧縮して空きを確保。自動圧縮は {auto}% で発動します。',
+  'status.memorySaved': '設定をメモリに保存しました。',
+  'status.memorySuggestion': '設定を保存？',
   'status.cancelAria': '現在のリクエストをキャンセル',
 
   'tool.target.file': 'ファイル',

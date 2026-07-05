@@ -558,6 +558,47 @@ export function registerChatHandlers(
     }
   }
 
+  // ── Memory suggestion — learn from corrections ─────────────────────────
+  // When the user pushes back ("no, ...", "hayır ...", "don't ..."), a
+  // fast-model pass tries to distil ONE durable preference out of it and
+  // offers it as a one-click save (chip in the composer status line).
+  // Fire-and-forget: never delays or blocks the actual send.
+  const CORRECTION_RE =
+    /^(no[,.\s!]|nope|hayır|hayir|yanlış|yanlis|öyle değil|oyle degil|don'?t\b|stop\b|not like|instead\b|never\b|asla\b|yapma\b)/i;
+
+  async function suggestMemoryFromCorrection(text: string): Promise<void> {
+    try {
+      const fast = await resolveFastModel();
+      if (!fast) return;
+      const stream = streamWithRetry(() => fast.fastProvider.stream(
+        {
+          model: fast.fastModel,
+          system:
+            'You extract durable user preferences from corrections given to a coding agent. ' +
+            'Respond with ONE imperative sentence (max 20 words) capturing the lasting rule — ' +
+            'e.g. "Always use tabs in this project" — or exactly NONE when the correction is ' +
+            'situational (about one file, one bug, one moment) rather than a lasting preference.',
+          messages: [{ role: 'user', content: `Correction:\n${text.slice(0, 600)}` }],
+          tools: [],
+          toolChoice: { type: 'none' },
+          maxTokens: 60,
+        },
+        fast.fastApiKey
+      ));
+      const parts: string[] = [];
+      for await (const chunk of stream) {
+        if (chunk.type === 'text-delta') parts.push(chunk.text);
+      }
+      const suggestion = parts.join('').trim();
+      if (!suggestion || /^NONE\b/i.test(suggestion) || suggestion.length > 200) return;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC.Memory.Suggestion, { text: suggestion });
+      }
+    } catch {
+      // Convenience path — swallow everything.
+    }
+  }
+
   async function autoTitleSession(chatId: string): Promise<void> {
     if (!chatPersistence) return;
     const history = chatPersistence.loadHistory(chatId);
@@ -811,6 +852,11 @@ export function registerChatHandlers(
     if (autoBlock) augmented = `${autoBlock}\n\n---\n\n${augmented}`;
     const visible = codebase.visible;
     const hookText = visible || text;
+
+    // Correction? Try to learn from it in the background.
+    if (CORRECTION_RE.test(visible.trimStart())) {
+      void suggestMemoryFromCorrection(visible);
+    }
 
     // UserPromptSubmit — hooks may block the message before agent picks it up.
     const blockResult = await hooks.fire('UserPromptSubmit', { text: hookText });

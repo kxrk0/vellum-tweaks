@@ -185,6 +185,8 @@ export const de: Record<TranslationKey, string> = {
   'status.compact': 'komprimieren {pct} %',
   'status.compactTitle':
     'Kontext zu ~{pct} % voll — jetzt komprimieren, um Platz zu schaffen. Auto-Komprimierung greift bei {auto} %.',
+  'status.memorySaved': 'Präferenz im Speicher abgelegt.',
+  'status.memorySuggestion': 'Präferenz speichern?',
   'status.cancelAria': 'Aktuelle Anfrage abbrechen',
 
   'tool.target.file': 'Datei',

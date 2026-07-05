@@ -185,6 +185,8 @@ export const fr: Record<TranslationKey, string> = {
   'status.compact': 'compacter {pct} %',
   'status.compactTitle':
     'Contexte rempli à ~{pct} % — compactez maintenant pour libérer de la place. Le compactage auto se déclenche à {auto} %.',
+  'status.memorySaved': 'Préférence enregistrée en mémoire.',
+  'status.memorySuggestion': 'Enregistrer la préférence ?',
   'status.cancelAria': 'Annuler la requête en cours',
 
   'tool.target.file': 'fichier',
