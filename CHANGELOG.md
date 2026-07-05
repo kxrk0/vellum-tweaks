@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.27 — 2026-07-05
+
+### Features
+
+- **fleet**: /continue-bg — hand the conversation off to a worktree task
+
+
 ## v0.1.26 — 2026-07-05
 
 ### Features
