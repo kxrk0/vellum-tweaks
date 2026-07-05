@@ -491,6 +491,9 @@ export const en = {
   'mention.terminalDesc': 'Attach recent terminal output',
   'mention.gitDesc': 'Working tree status + uncommitted diff as context',
   'mention.problemsDesc': 'Current workspace diagnostics as context',
+  'ctxbar.noRunners': 'No remote runners configured',
+  'ctxbar.switched': 'Switched to {branch}',
+  'ctxbar.local': 'Local',
   'mention.semanticSection': 'Related by meaning',
   'mention.loading': 'Loading…',
 

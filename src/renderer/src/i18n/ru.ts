@@ -484,6 +484,9 @@ export const ru: Record<TranslationKey, string> = {
   'mention.terminalDesc': 'Прикрепить недавний вывод терминала',
   'mention.gitDesc': 'Состояние рабочего дерева + незакоммиченный diff как контекст',
   'mention.problemsDesc': 'Текущие диагностики workspace как контекст',
+  'ctxbar.noRunners': 'Удалённые раннеры не настроены',
+  'ctxbar.switched': 'Переключено на {branch}',
+  'ctxbar.local': 'Локально',
   'mention.semanticSection': 'Связано по смыслу',
   'mention.loading': 'Загрузка…',
 

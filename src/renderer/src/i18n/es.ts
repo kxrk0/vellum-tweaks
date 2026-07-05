@@ -484,6 +484,9 @@ export const es: Record<TranslationKey, string> = {
   'mention.terminalDesc': 'Adjuntar salida reciente del terminal',
   'mention.gitDesc': 'Estado del árbol de trabajo + diff sin commit como contexto',
   'mention.problemsDesc': 'Diagnósticos actuales del workspace como contexto',
+  'ctxbar.noRunners': 'Sin runners remotos configurados',
+  'ctxbar.switched': 'Cambiado a {branch}',
+  'ctxbar.local': 'Local',
   'mention.semanticSection': 'Relacionado por significado',
   'mention.loading': 'Cargando…',
 

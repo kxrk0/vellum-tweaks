@@ -478,6 +478,9 @@ export const zh: Record<TranslationKey, string> = {
   'mention.terminalDesc': '附加最近的终端输出',
   'mention.gitDesc': '工作树状态 + 未提交的差异作为上下文',
   'mention.problemsDesc': '当前工作区诊断作为上下文',
+  'ctxbar.noRunners': '未配置远程运行器',
+  'ctxbar.switched': '已切换到 {branch}',
+  'ctxbar.local': '本地',
   'mention.semanticSection': '语义相关',
   'mention.loading': '加载中…',
 

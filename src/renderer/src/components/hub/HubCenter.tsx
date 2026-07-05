@@ -20,6 +20,7 @@ import { useBackground } from '@/stores/background';
 import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
+import { ContextBar } from '../chat/ContextBar';
 import { TerminalPanel } from '../terminal/TerminalPanel';
 import { t } from '@/i18n';
 import type { SuggestedTask } from '@shared/types';
@@ -135,6 +136,7 @@ export function HubCenter() {
             <div className="vlm-hub-input-wrap vlm-hub-input-wrap--conversation">
               <TranscriptBanner />
               <ChatInput />
+              <ContextBar className="vlm-ctxbar--below" />
             </div>
           </>
         ) : (
@@ -152,6 +154,7 @@ export function HubCenter() {
             </h1>
 
             <div className="vlm-hub-input-wrap">
+              <ContextBar className="vlm-ctxbar--above" />
               <ChatInput />
             </div>
 
