@@ -64,6 +64,7 @@ export const en = {
 
   'chat.placeholder': 'Ask Vellum anything. @ to mention files, / for workflows',
   'chat.placeholderBusy': 'Agent is working — Enter queues your message',
+  'chat.placeholderSpectating': 'Task is running — watch live; steer from the task row, or wait for it to finish',
   'chat.sentToBackground': 'Task dispatched to the background fleet.',
   'chat.transcriptNote': 'Background task transcript — messages here run in the MAIN workspace, not the task worktree',
   'chat.sentToBackgroundMany': '{count} tasks dispatched to the background fleet.',

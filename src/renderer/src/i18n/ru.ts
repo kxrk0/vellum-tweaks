@@ -57,6 +57,7 @@ export const ru: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Спросите Vellum о чём угодно. @ — файлы, / — команды',
   'chat.placeholderBusy': 'Агент работает — Enter поставит сообщение в очередь',
+  'chat.placeholderSpectating': 'Задача выполняется — смотрите вживую; управляйте из строки задачи или дождитесь завершения',
   'chat.sentToBackground': 'Задача отправлена фоновому флоту.',
   'chat.transcriptNote': 'Запись фоновой задачи — сообщения здесь выполняются в ОСНОВНОМ workspace, не в worktree задачи',
   'chat.sentToBackgroundMany': '{count} задач отправлено фоновому флоту.',

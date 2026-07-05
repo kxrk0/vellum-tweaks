@@ -57,6 +57,7 @@ export const it: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Chiedi qualsiasi cosa a Vellum. @ per i file, / per i flussi',
   'chat.placeholderBusy': 'Agente al lavoro — Invio mette il messaggio in coda',
+  'chat.placeholderSpectating': "Attività in corso — guarda dal vivo; guida dalla riga dell'attività o attendi la fine",
   'chat.sentToBackground': 'Attività inviata alla flotta in background.',
   'chat.transcriptNote': 'Trascrizione di attività in background — i messaggi girano nel workspace PRINCIPALE, non nel worktree',
   'chat.sentToBackgroundMany': '{count} attività inviate alla flotta in background.',

@@ -56,6 +56,7 @@ export const ja: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Vellum に何でも聞いてください。@ でファイル、/ でワークフロー',
   'chat.placeholderBusy': 'エージェント作業中 — Enter でメッセージをキューに追加',
+  'chat.placeholderSpectating': 'タスク実行中 — ライブで見守り、操作はタスク行から、または完了を待つ',
   'chat.sentToBackground': 'タスクをバックグラウンドフリートに送信しました。',
   'chat.transcriptNote': 'バックグラウンドタスクの記録 — ここでのメッセージはタスクのworktreeではなくメインワークスペースで実行されます',
   'chat.sentToBackgroundMany': '{count}件のタスクをバックグラウンドフリートに送信しました。',

@@ -20,6 +20,7 @@ import {
   buildMessageText,
 } from './chat/composer-parts';
 import { useChatSessions } from '@/stores/chat-sessions';
+import { useBackground } from '@/stores/background';
 import { applyScope, useScope } from '@/stores/scope';
 import { t, useT } from '@/i18n';
 import { toast } from '@/lib/toast';
@@ -57,6 +58,15 @@ export function ChatInput() {
   const setDraft = useChat((s) => s.setDraft);
   const busy = useChat((s) => s.busy);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+  // Spectating a RUNNING task's transcript: typing here would attach a
+  // second agent to the same chat (the task's own agent is still writing
+  // to it) — lock the composer until the task settles.
+  const activeChatIdForLock = useChatSessions((s) => s.activeChatId);
+  const spectatingRunningTask = useBackground((s) =>
+    activeChatIdForLock
+      ? s.tasks.some((bt) => bt.chatId === activeChatIdForLock && (bt.status === 'running' || bt.status === 'pending'))
+      : false
+  );
   const appendUserTurn = useChat((s) => s.appendUserTurn);
   const model = useChat((s) => s.model);
   const provider = useChat((s) => s.provider);
@@ -1799,7 +1809,14 @@ export function ChatInput() {
               onKeyDown={onKey}
               onPaste={onPaste}
               rows={3}
-              placeholder={busy ? tt('chat.placeholderBusy') : tt('chat.placeholder')}
+              placeholder={
+                spectatingRunningTask
+                  ? tt('chat.placeholderSpectating')
+                  : busy
+                    ? tt('chat.placeholderBusy')
+                    : tt('chat.placeholder')
+              }
+              disabled={spectatingRunningTask}
               className="block w-full resize-none bg-transparent px-[20px] pt-[16px] pb-2 text-[15px] leading-[1.6] text-text-primary outline-none placeholder:text-text-muted"
               style={{ maxHeight: '280px' }}
             />

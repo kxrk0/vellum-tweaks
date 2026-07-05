@@ -57,6 +57,7 @@ export const fr: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Demandez tout à Vellum. @ pour les fichiers, / pour les workflows',
   'chat.placeholderBusy': 'L\'agent travaille — Entrée met votre message en file',
+  'chat.placeholderSpectating': 'Tâche en cours — regardez en direct ; pilotez depuis la ligne de tâche ou attendez la fin',
   'chat.sentToBackground': "Tâche envoyée à la flotte d'arrière-plan.",
   'chat.transcriptNote': "Transcription de tâche d'arrière-plan — les messages s'exécutent dans le workspace PRINCIPAL, pas le worktree",
   'chat.sentToBackgroundMany': "{count} tâches envoyées à la flotte d'arrière-plan.",
