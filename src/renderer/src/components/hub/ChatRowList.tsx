@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { MessageSquare, MessageSquarePlus, Pencil, Archive, ArchiveRestore, Copy, Trash2, Pin, PinOff } from 'lucide-react';
+import { MessageSquare, MessageSquarePlus, CornerUpLeft, Pencil, Archive, ArchiveRestore, Copy, Trash2, Pin, PinOff } from 'lucide-react';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { usePinnedChats } from '@/stores/pinned-chats';
@@ -121,6 +121,14 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
           ? { icon: ArchiveRestore, label: tt('hub.unarchiveChat'), onClick: () => void handleSetArchived(sess.id, false) }
           : { icon: Archive, label: tt('hub.archiveChat'), onClick: () => void handleSetArchived(sess.id, true) },
         { icon: Copy, label: tt('hub.copySessionId'), onClick: () => void navigator.clipboard.writeText(sess.id) },
+        {
+          icon: CornerUpLeft,
+          label: tt('hub.continueBg'),
+          onClick: () =>
+            window.dispatchEvent(
+              new CustomEvent('vlm:fill-chat-input', { detail: { text: '/continue-bg ' } })
+            ),
+        },
         'separator',
         { icon: Trash2, label: tt('hub.deleteChat'), onClick: () => void handleDelete(sess.id), danger: true },
       ];

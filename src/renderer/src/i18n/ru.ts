@@ -1267,6 +1267,7 @@ export const ru: Record<TranslationKey, string> = {
   'hub.taskTranscript': 'Открыть полную запись',
   'hub.taskFollowUp': 'Продолжить в этом worktree',
   'hub.tellChat': 'Написать в этот работающий чат',
+  'hub.continueBg': 'Продолжить в фоне…',
   'council.useThis': 'Взять этот',
   'council.title': 'Совет моделей',
   'hub.archived': 'Архив',

@@ -1265,6 +1265,7 @@ export const ja: Record<TranslationKey, string> = {
   'hub.taskTranscript': '完全な記録を開く',
   'hub.taskFollowUp': 'このワークツリーで続行',
   'hub.tellChat': '実行中のチャットにメッセージ',
+  'hub.continueBg': 'バックグラウンドで続行…',
   'council.useThis': 'これを使う',
   'council.title': 'モデル評議会',
   'hub.archived': 'アーカイブ',

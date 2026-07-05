@@ -1274,6 +1274,7 @@ export const en = {
   'hub.taskTranscript': 'Open full transcript',
   'hub.taskFollowUp': 'Follow up in this worktree',
   'hub.tellChat': 'Message this running chat',
+  'hub.continueBg': 'Continue in background…',
   'council.useThis': 'Use this',
   'council.title': 'Model council',
   'hub.archived': 'Archived',

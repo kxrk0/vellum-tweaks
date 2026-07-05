@@ -716,6 +716,55 @@ const reviewPrCommand: SlashCommand = {
   },
 };
 
+// /continue-bg — hand the current conversation off to a background worktree
+// task, carrying the recent context along (the Codex continue-in-cloud move).
+const continueBgCommand: SlashCommand = {
+  id: 'continue-bg',
+  label: '/continue-bg',
+  description: 'Continue this conversation as a background worktree task (usage: /continue-bg <instruction>)',
+  args: [{ name: 'instruction', description: 'What the background task should do next', required: true }],
+  visible: true,
+  aliases: ['handoff-bg'],
+  async handler({ rawArgs, clearDraft }) {
+    const instruction = rawArgs.trim();
+    if (!instruction) {
+      toast('error', 'Usage: /continue-bg <instruction>');
+      return;
+    }
+    clearDraft();
+    // Carry the tail of THIS chat so the fresh background agent has its
+    // antecedents — raw last exchanges, capped, no model call.
+    const { turns, mode } = useChat.getState();
+    const parts: string[] = [];
+    let budget = 2400;
+    for (let i = turns.length - 1; i >= 0 && budget > 0; i--) {
+      const t = turns[i]!;
+      const text = t.kind === 'user' ? t.turn.text : t.turn.text;
+      if (!text?.trim()) continue;
+      const slice = `${t.kind === 'user' ? 'User' : 'Assistant'}: ${text.trim().slice(0, 800)}`;
+      parts.unshift(slice);
+      budget -= slice.length;
+      if (parts.length >= 4) break;
+    }
+    const context = parts.length > 0
+      ? `Context from the originating conversation (most recent last):\n${parts.join('\n---\n')}\n\n`
+      : '';
+    const dispatchMode = mode === 'design' ? 'design' : 'agent';
+    try {
+      await window.api.background.dispatch({
+        prompt: `${context}Task: ${instruction}`,
+        mode: dispatchMode,
+        isolate: true,
+        autoPr: false,
+      });
+      toast('success', 'Conversation handed off to a background worktree task.');
+      window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
 // /tell — steer a live background chat without switching to it.
 const tellCommand: SlashCommand = {
   id: 'tell',
@@ -4264,6 +4313,7 @@ export const slashCommands: SlashCommand[] = [
   followUpCommand,
   fixTestsCommand,
   tellCommand,
+  continueBgCommand,
   councilCommand,
   remoteCommand,
   remotePeekCommand,
