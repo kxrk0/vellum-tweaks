@@ -1241,6 +1241,9 @@ export const ja: Record<TranslationKey, string> = {
 
   'hub.projects': 'プロジェクト',
   'hub.chats': 'チャット',
+  'hub.tasks': 'タスク',
+  'hub.taskMerge': 'ブランチをワークスペースにマージ',
+  'hub.taskAbort': 'タスクを中止',
   'hub.archived': 'アーカイブ',
   'hub.newChat': '新しいチャット',
   'hub.search': '検索',

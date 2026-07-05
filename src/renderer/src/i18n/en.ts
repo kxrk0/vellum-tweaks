@@ -1250,6 +1250,9 @@ export const en = {
 
   'hub.projects': 'Projects',
   'hub.chats': 'Chats',
+  'hub.tasks': 'Tasks',
+  'hub.taskMerge': 'Merge branch into workspace',
+  'hub.taskAbort': 'Abort task',
   'hub.archived': 'Archived',
   'hub.newChat': 'New chat',
   'hub.search': 'Search',

@@ -1243,6 +1243,9 @@ export const pt: Record<TranslationKey, string> = {
 
   'hub.projects': 'Projetos',
   'hub.chats': 'Chats',
+  'hub.tasks': 'Tarefas',
+  'hub.taskMerge': 'Mesclar branch no workspace',
+  'hub.taskAbort': 'Abortar tarefa',
   'hub.archived': 'Arquivados',
   'hub.newChat': 'Novo chat',
   'hub.search': 'Buscar',

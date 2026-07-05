@@ -1236,6 +1236,9 @@ export const zh: Record<TranslationKey, string> = {
 
   'hub.projects': '项目',
   'hub.chats': '聊天',
+  'hub.tasks': '任务',
+  'hub.taskMerge': '将分支合并到工作区',
+  'hub.taskAbort': '中止任务',
   'hub.archived': '已归档',
   'hub.newChat': '新建聊天',
   'hub.search': '搜索',

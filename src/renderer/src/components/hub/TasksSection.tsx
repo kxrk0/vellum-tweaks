@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, GitMerge, X } from 'lucide-react';
+import { useBackground } from '@/stores/background';
+import { toast } from '@/lib/toast';
+import { useT } from '@/i18n';
+import type { BackgroundTaskSummary } from '@shared/types';
+
+/**
+ * TasksSection — the fleet view in the sidebar (Codex-style parallel tasks
+ * as a first-class surface). One quiet row per background task: status dot,
+ * prompt, elapsed; completed worktree tasks grow a Merge action, live ones
+ * an abort. Renders nothing while there are no tasks, so the sidebar stays
+ * clean for the common single-chat flow. `vellum:open-tasks-panel` (fired by
+ * the composer status-line badge) expands and scrolls to it.
+ */
+
+function dotColor(status: BackgroundTaskSummary['status']): string {
+  switch (status) {
+    case 'running': return 'var(--warning)';
+    case 'completed': return 'var(--accent, var(--success))';
+    case 'failed': return 'var(--danger)';
+    case 'aborted': return 'var(--text-muted)';
+    default: return 'var(--text-muted)';
+  }
+}
+
+function elapsed(t: BackgroundTaskSummary): string {
+  const start = t.startedAt ?? t.createdAt;
+  const end = t.endedAt ?? Date.now();
+  const secs = Math.max(0, Math.round((end - start) / 1000));
+  if (secs < 60) return `${secs}s`;
+  return `${Math.floor(secs / 60)}m${secs % 60 ? ` ${secs % 60}s` : ''}`;
+}
+
+export function TasksSection() {
+  const tt = useT();
+  const tasks = useBackground((s) => s.tasks);
+  const [collapsed, setCollapsed] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const onOpen = (): void => {
+      setCollapsed(false);
+      sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+    window.addEventListener('vellum:open-tasks-panel', onOpen);
+    return () => window.removeEventListener('vellum:open-tasks-panel', onOpen);
+  }, []);
+
+  const merge = useCallback(async (t: BackgroundTaskSummary) => {
+    setBusyId(t.id);
+    try {
+      await window.api.background.merge(t.id);
+      toast.success(`Merged ${t.branch ?? t.id.slice(0, 8)}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }, []);
+
+  const abort = useCallback(async (t: BackgroundTaskSummary) => {
+    setBusyId(t.id);
+    try {
+      await window.api.background.abort(t.id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }, []);
+
+  if (tasks.length === 0) return null;
+
+  // Live first, then newest-first within each group.
+  const ordered = [...tasks].sort((a, b) => {
+    const liveA = a.status === 'running' || a.status === 'pending' ? 0 : 1;
+    const liveB = b.status === 'running' || b.status === 'pending' ? 0 : 1;
+    return liveA - liveB || b.createdAt - a.createdAt;
+  });
+  const liveCount = tasks.filter((t) => t.status === 'running' || t.status === 'pending').length;
+
+  return (
+    <section ref={sectionRef} className="vlm-hub-section vlm-hub-chats-section">
+      <button
+        type="button"
+        className="vlm-hub-section-header vlm-hub-section-toggle"
+        onClick={() => setCollapsed((c) => !c)}
+        aria-expanded={!collapsed}
+      >
+        <ChevronDown
+          className={`vlm-hub-section-caret h-3 w-3 ${collapsed ? '-rotate-90' : ''}`}
+          strokeWidth={2}
+        />
+        <span className="vlm-hub-section-label">{tt('hub.tasks')}</span>
+        <span className="vlm-hub-section-count">
+          {liveCount > 0 ? `${liveCount}/${tasks.length}` : tasks.length}
+        </span>
+      </button>
+      {!collapsed && (
+        <div className="flex flex-col px-1">
+          {ordered.slice(0, 12).map((t) => {
+            const live = t.status === 'running' || t.status === 'pending';
+            const mergeable = t.status === 'completed' && !!t.branch;
+            return (
+              <div key={t.id} className="group/task vlm-hub-chat-row cursor-default">
+                <span
+                  aria-hidden
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? 'animate-pulse' : ''}`}
+                  style={{ background: dotColor(t.status) }}
+                />
+                <span className="vlm-hub-chat-title" title={t.prompt}>
+                  {t.prompt}
+                </span>
+                <span className="vlm-hub-chat-time">{elapsed(t)}</span>
+                {mergeable && (
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={() => void merge(t)}
+                    className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary group-hover/task:inline-grid disabled:opacity-40"
+                    title={tt('hub.taskMerge')}
+                    aria-label={tt('hub.taskMerge')}
+                  >
+                    <GitMerge size={11} />
+                  </button>
+                )}
+                {live && (
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={() => void abort(t)}
+                    className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-[var(--danger)] group-hover/task:inline-grid disabled:opacity-40"
+                    title={tt('hub.taskAbort')}
+                    aria-label={tt('hub.taskAbort')}
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

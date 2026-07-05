@@ -1243,6 +1243,9 @@ export const ru: Record<TranslationKey, string> = {
 
   'hub.projects': 'Проекты',
   'hub.chats': 'Чаты',
+  'hub.tasks': 'Задачи',
+  'hub.taskMerge': 'Влить ветку в рабочее пространство',
+  'hub.taskAbort': 'Прервать задачу',
   'hub.archived': 'Архив',
   'hub.newChat': 'Новый чат',
   'hub.search': 'Поиск',

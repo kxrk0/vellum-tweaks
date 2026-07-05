@@ -1243,6 +1243,9 @@ export const tr: Record<TranslationKey, string> = {
 
   'hub.projects': 'Projeler',
   'hub.chats': 'Sohbetler',
+  'hub.tasks': 'Görevler',
+  'hub.taskMerge': 'Dalı çalışma alanına birleştir',
+  'hub.taskAbort': 'Görevi durdur',
   'hub.archived': 'Arşiv',
   'hub.newChat': 'Yeni sohbet',
   'hub.search': 'Ara',
