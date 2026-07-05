@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.40 — 2026-07-05
+
+### Features
+
+- **context**: @problems mention - workspace diagnostics as a compact context list
+- **context**: @git mention — working tree status + diff as context
+
+
 ## v0.1.39 — 2026-07-05
 
 ### Features
