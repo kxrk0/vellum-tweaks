@@ -489,6 +489,7 @@ export const en = {
   'mention.optionsAria': 'Mention options',
   'mention.codebaseDesc': 'Search the entire codebase semantically',
   'mention.terminalDesc': 'Attach recent terminal output',
+  'mention.gitDesc': 'Working tree status + uncommitted diff as context',
   'mention.semanticSection': 'Related by meaning',
   'mention.loading': 'Loading…',
 

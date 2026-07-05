@@ -248,6 +248,43 @@ function applyTerminalMention(
   return { context, visible };
 }
 
+const GIT_MENTION_DIFF_CAP = 60 * 1024;
+
+/**
+ * `@git` — the working tree's current state as context: `git status --short`
+ * plus the uncommitted diff (staged + unstaged), capped so a giant refactor
+ * doesn't blow the prompt. Same compose contract as @terminal: strips its
+ * token, returns a standalone context block, never nests.
+ */
+async function applyGitMention(
+  text: string,
+  git: GitService,
+  workspaceRoot: string | null
+): Promise<{ context: string | null; visible: string }> {
+  if (!/@git\b/.test(text)) return { context: null, visible: text };
+  const visible = text.replace(/@git\b\s?/g, '').trim();
+  if (!workspaceRoot) {
+    return { context: '<!-- @git — no workspace open -->', visible };
+  }
+  try {
+    const g = git.for(workspaceRoot);
+    const status = (await g.raw(['status', '--short'])).trim();
+    let diff = (await g.raw(['diff', 'HEAD'])).trim();
+    let truncNote = '';
+    if (diff.length > GIT_MENTION_DIFF_CAP) {
+      diff = diff.slice(0, GIT_MENTION_DIFF_CAP);
+      truncNote = '\n… (diff truncated)';
+    }
+    const context = status || diff
+      ? `<!-- @git — working tree state -->\n\`\`\`\n${status || '(clean status)'}\n\`\`\`\n\`\`\`diff\n${diff || '(no uncommitted changes)'}${truncNote}\n\`\`\``
+      : '<!-- @git — working tree clean, nothing uncommitted -->';
+    return { context, visible };
+  } catch (err) {
+    logger.warn('@git mention failed:', err);
+    return { context: '<!-- @git — not a git repository or git unavailable -->', visible };
+  }
+}
+
 /**
  * A `role:'user'` message that carries only tool_result blocks — the
  * agent loop's reply to a tool-use turn. The UI doesn't count it as a
@@ -894,24 +931,27 @@ export function registerChatHandlers(
   // and broadcast surface stay in lockstep.
   async function dispatchUserText(text: string): Promise<void> {
     ensureChatSession();
-    // @terminal first (strips its token, yields a standalone context block),
-    // then @codebase retrieval on the cleaned text — the two context sources
-    // compose. The hook always receives the fully stripped visible text.
+    // Context mentions in sequence, each stripping its token before the
+    // next runs — @terminal, then @git, then @codebase retrieval on the
+    // cleaned text. The hook always receives the fully stripped text.
     const term = applyTerminalMention(text, terminal);
+    const gitCtx = await applyGitMention(term.visible, git, workspace.getRoot());
     const codebase = await applyCodebaseMentions(
-      term.visible,
+      gitCtx.visible,
       vectorStore,
       indexPipeline?.getEmbedder()
     );
     // Implicit retrieval — only when the user attached no explicit context
-    // (no @codebase ran, no @terminal) and opted in.
-    const noExplicitContext = !term.context && codebase.augmented === codebase.visible;
+    // (no @codebase ran, no @terminal/@git) and opted in.
+    const noExplicitContext =
+      !term.context && !gitCtx.context && codebase.augmented === codebase.visible;
     const autoBlock =
       noExplicitContext && loadAppSettingsSync().autoContext === true
         ? await applyAutoContext(codebase.visible, vectorStore, indexPipeline?.getEmbedder())
         : null;
-    let augmented = term.context
-      ? `${term.context}\n\n${codebase.augmented}`
+    const contextBlocks = [term.context, gitCtx.context].filter(Boolean);
+    let augmented = contextBlocks.length
+      ? `${contextBlocks.join('\n\n')}\n\n${codebase.augmented}`
       : codebase.augmented;
     if (autoBlock) augmented = `${autoBlock}\n\n---\n\n${augmented}`;
     const visible = codebase.visible;
@@ -995,8 +1035,10 @@ export function registerChatHandlers(
       if (block.type === 'text') {
         const term = applyTerminalMention(block.text, terminal);
         if (term.context) contextSegments.push(term.context);
+        const gitCtx = await applyGitMention(term.visible, git, workspace.getRoot());
+        if (gitCtx.context) contextSegments.push(gitCtx.context);
         const { augmented, visible } = await applyCodebaseMentions(
-          term.visible,
+          gitCtx.visible,
           vectorStore,
           indexPipeline?.getEmbedder()
         );

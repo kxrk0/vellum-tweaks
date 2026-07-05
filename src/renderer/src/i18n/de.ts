@@ -482,6 +482,7 @@ export const de: Record<TranslationKey, string> = {
   'mention.optionsAria': 'Erwähnungsoptionen',
   'mention.codebaseDesc': 'Die gesamte Codebasis semantisch durchsuchen',
   'mention.terminalDesc': 'Letzte Terminalausgabe anhängen',
+  'mention.gitDesc': 'Working-Tree-Status + nicht committeter Diff als Kontext',
   'mention.semanticSection': 'Inhaltlich verwandt',
   'mention.loading': 'Lädt…',
 

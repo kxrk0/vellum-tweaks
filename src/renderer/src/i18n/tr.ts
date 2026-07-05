@@ -482,6 +482,7 @@ export const tr: Record<TranslationKey, string> = {
   'mention.optionsAria': 'Bahis seçenekleri',
   'mention.codebaseDesc': 'Tüm kod tabanında anlamsal arama yap',
   'mention.terminalDesc': 'Son terminal çıktısını ekle',
+  'mention.gitDesc': 'Working tree durumu + commit edilmemiş diff bağlam olarak',
   'mention.semanticSection': 'Anlamca ilgili',
   'mention.loading': 'Yükleniyor…',
 

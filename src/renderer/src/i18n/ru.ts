@@ -482,6 +482,7 @@ export const ru: Record<TranslationKey, string> = {
   'mention.optionsAria': 'Варианты упоминаний',
   'mention.codebaseDesc': 'Семантический поиск по всей кодовой базе',
   'mention.terminalDesc': 'Прикрепить недавний вывод терминала',
+  'mention.gitDesc': 'Состояние рабочего дерева + незакоммиченный diff как контекст',
   'mention.semanticSection': 'Связано по смыслу',
   'mention.loading': 'Загрузка…',
 

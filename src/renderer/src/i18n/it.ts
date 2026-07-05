@@ -482,6 +482,7 @@ export const it: Record<TranslationKey, string> = {
   'mention.optionsAria': 'Opzioni di menzione',
   'mention.codebaseDesc': 'Cerca semanticamente in tutto il codice',
   'mention.terminalDesc': 'Allega output recente del terminale',
+  'mention.gitDesc': 'Stato del working tree + diff non committato come contesto',
   'mention.semanticSection': 'Correlati per significato',
   'mention.loading': 'Caricamento…',
 

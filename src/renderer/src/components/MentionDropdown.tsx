@@ -6,7 +6,7 @@ import {
   type ComponentType,
   type MutableRefObject
 } from 'react';
-import { FileText, Telescope, Terminal } from 'lucide-react';
+import { FileText, Telescope, Terminal, GitBranch } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { t } from '@/i18n';
 import { getMentionHistory, recordMentionInsertion } from '@/lib/mention-history';
@@ -89,12 +89,14 @@ interface FileItem {
 export const CODEBASE_MENTION = '@codebase' as const;
 /** Special sentinel — attach the tail of recent terminal output as context. */
 export const TERMINAL_MENTION = '@terminal' as const;
+/** Special sentinel — attach the working tree's status + uncommitted diff. */
+export const GIT_MENTION = '@git' as const;
 
 interface Props {
   open: boolean;
   query: string;
   anchorEl: HTMLElement | null;
-  onSelect(file: FileItem | typeof CODEBASE_MENTION | typeof TERMINAL_MENTION): void;
+  onSelect(file: FileItem | typeof CODEBASE_MENTION | typeof TERMINAL_MENTION | typeof GIT_MENTION): void;
   onOpenChange(open: boolean): void;
   navRef: MutableRefObject<MentionDropdownNav | null>;
 }
@@ -155,6 +157,8 @@ export function MentionDropdown({
   const showCodebaseRow = 'codebase'.startsWith(query.toLowerCase()) || query === '';
   // Same rule for the @terminal row (recent terminal output as context).
   const showTerminalRow = 'terminal'.startsWith(query.toLowerCase()) || query === '';
+  // …and the @git row (working tree status + uncommitted diff).
+  const showGitRow = 'git'.startsWith(query.toLowerCase()) || query === '';
 
   // Fetch file list once when the dropdown first opens, and learn whether the
   // semantic index has any content (gates the embed calls below).
@@ -232,10 +236,11 @@ export function MentionDropdown({
     return semanticFiles.filter((f) => !shown.has(f.path));
   }, [semanticFiles, fileMatches]);
 
-  // Total navigable rows: special rows (@codebase, @terminal) + file matches
-  // + semantic. Terminal sits right below codebase when both are visible.
+  // Total navigable rows: special rows (@codebase, @terminal, @git) + file
+  // matches + semantic. Order: codebase, terminal, git.
   const terminalIndex = showCodebaseRow ? 1 : 0;
-  const specialRows = (showCodebaseRow ? 1 : 0) + (showTerminalRow ? 1 : 0);
+  const gitIndex = terminalIndex + (showTerminalRow ? 1 : 0);
+  const specialRows = (showCodebaseRow ? 1 : 0) + (showTerminalRow ? 1 : 0) + (showGitRow ? 1 : 0);
   const totalRows = specialRows + fileMatches.length + semanticShown.length;
   // File rows start at this list index; semantic rows follow the file rows.
   const fileOffset = specialRows;
@@ -277,6 +282,10 @@ export function MentionDropdown({
           onSelect(TERMINAL_MENTION);
           return;
         }
+        if (showGitRow && activeIndex === gitIndex) {
+          onSelect(GIT_MENTION);
+          return;
+        }
         const file =
           activeIndex < semanticOffset
             ? fileMatches[activeIndex - fileOffset]
@@ -284,7 +293,7 @@ export function MentionDropdown({
         if (file) { recordMentionInsertion(file.path); onSelect(file); }
       }
     };
-  }, [open, fileMatches, semanticShown, fileOffset, semanticOffset, showCodebaseRow, showTerminalRow, terminalIndex, totalRows, activeIndex, navRef, onSelect]);
+  }, [open, fileMatches, semanticShown, fileOffset, semanticOffset, showCodebaseRow, showTerminalRow, showGitRow, terminalIndex, gitIndex, totalRows, activeIndex, navRef, onSelect]);
 
   return (
     <Popover
@@ -328,6 +337,18 @@ export function MentionDropdown({
               active={activeIndex === terminalIndex}
               onMouseEnter={() => setActiveIndex(terminalIndex)}
               onClick={() => onSelect(TERMINAL_MENTION)}
+            />
+          )}
+
+          {/* @git special row — working tree status + uncommitted diff */}
+          {showGitRow && (
+            <MentionRow
+              icon={GitBranch}
+              label="@git"
+              meta={t('mention.gitDesc')}
+              active={activeIndex === gitIndex}
+              onMouseEnter={() => setActiveIndex(gitIndex)}
+              onClick={() => onSelect(GIT_MENTION)}
             />
           )}
 
