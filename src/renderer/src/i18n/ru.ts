@@ -393,6 +393,8 @@ export const ru: Record<TranslationKey, string> = {
   'tour.chatBody': 'Введите запрос здесь. @ — файлы, / — slash-команды.',
   'tour.modelTitle': 'Выберите модель',
   'tour.modelBody': 'Меняйте модель для каждого чата — Claude, GPT, Gemini или локальный Ollama.',
+  'tour.modeBody': 'Agent правит, Design итерирует по скриншотам, Plan сначала предлагает. Клик — переключение.',
+  'tour.modeTitle': 'Выберите режим',
   'tour.projectTitle': 'Работайте в проекте',
   'tour.projectBody':
     'Привяжите локальную папку — агент читает и правит её напрямую; можно и без проекта.',

@@ -392,6 +392,8 @@ export const ja: Record<TranslationKey, string> = {
   'tour.chatBody': 'ここにプロンプトを入力。@ でファイル、/ でスラッシュコマンド。',
   'tour.modelTitle': 'モデルを選択',
   'tour.modelBody': 'チャットごとに切替 — Claude・GPT・Gemini・ローカル Ollama。',
+  'tour.modeBody': 'Agentは編集、Designはスクリーンショットで反復、Planは変更前に提案。クリックで切替。',
+  'tour.modeTitle': 'モードを選択',
   'tour.projectTitle': 'プロジェクトで作業',
   'tour.projectBody':
     'ローカルフォルダをバインドするとエージェントが直接読み書き — プロジェクトなしでも OK。',

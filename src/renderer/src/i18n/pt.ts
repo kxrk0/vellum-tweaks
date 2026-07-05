@@ -393,6 +393,8 @@ export const pt: Record<TranslationKey, string> = {
   'tour.chatBody': 'Digite um prompt aqui. @ para arquivos, / para comandos slash.',
   'tour.modelTitle': 'Escolha um modelo',
   'tour.modelBody': 'Troque o modelo por chat — Claude, GPT, Gemini ou Ollama local.',
+  'tour.modeBody': 'Agent edita, Design itera com capturas, Plan propõe antes de tocar. Clique para alternar.',
+  'tour.modeTitle': 'Escolha seu modo',
   'tour.projectTitle': 'Trabalhe em um projeto',
   'tour.projectBody':
     'Vincule uma pasta local para o agente ler e editar diretamente — ou converse sem projeto.',

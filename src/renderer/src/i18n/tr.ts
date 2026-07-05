@@ -393,6 +393,8 @@ export const tr: Record<TranslationKey, string> = {
   'tour.chatBody': 'Buraya bir istem yaz. Dosya için @, slash komutları için / kullan.',
   'tour.modelTitle': 'Bir model seç',
   'tour.modelBody': 'Modeli sohbet başına değiştir — Claude, GPT, Gemini ya da yerel Ollama.',
+  'tour.modeBody': 'Agent düzenler, Design ekran görüntüleriyle yineler, Plan dokunmadan önce öneri sunar. Tıkla, döngüle.',
+  'tour.modeTitle': 'Modunu seç',
   'tour.projectTitle': 'Bir projede çalış',
   'tour.projectBody':
     'Yerel bir klasör bağla; ajan onu doğrudan okur ve düzenler — projesiz de sohbet edebilirsin.',

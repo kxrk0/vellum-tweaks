@@ -236,6 +236,7 @@ export const ModePill = memo(function ModePill() {
       onClick={cycle}
       title={`Mode: ${current.label} — click to cycle (Agent / Design / Plan)`}
       aria-label={`Mode ${current.label}`}
+      data-tour="mode-pill"
     >
       <Icon size={12} strokeWidth={1.75} aria-hidden />
       <span className="font-mono text-[10.5px] uppercase">{current.label}</span>
