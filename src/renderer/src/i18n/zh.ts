@@ -390,8 +390,6 @@ export const zh: Record<TranslationKey, string> = {
   'tour.chatBody': '在这里输入提示。@ 提及文件，/ 使用斜杠命令。',
   'tour.modelTitle': '选择模型',
   'tour.modelBody': '按聊天切换模型 — Claude、GPT、Gemini 或本地 Ollama。',
-  'tour.modeBody': 'Agent 直接编辑，Design 按截图迭代，Plan 先提案再动手。点击切换。',
-  'tour.modeTitle': '选择模式',
   'tour.projectTitle': '在项目中工作',
   'tour.projectBody': '绑定本地文件夹让智能体直接读取和编辑 — 也可以不绑定项目聊天。',
   'tour.sidebarTitle': '项目与聊天',

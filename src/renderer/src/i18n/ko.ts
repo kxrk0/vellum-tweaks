@@ -393,8 +393,6 @@ export const ko: Record<TranslationKey, string> = {
   'tour.chatBody': '여기에 프롬프트를 입력. 파일은 @, 슬래시 명령은 /.',
   'tour.modelTitle': '모델 선택',
   'tour.modelBody': '채팅별로 모델 전환 — Claude, GPT, Gemini 또는 로컬 Ollama.',
-  'tour.modeBody': 'Agent는 편집, Design은 스크린샷으로 반복, Plan은 변경 전 제안. 클릭으로 전환.',
-  'tour.modeTitle': '모드 선택',
   'tour.projectTitle': '프로젝트에서 작업',
   'tour.projectBody':
     '로컬 폴더를 바인딩하면 에이전트가 직접 읽고 편집 — 프로젝트 없이도 채팅 가능.',

@@ -47,12 +47,6 @@ const STEPS: Step[] = [
     placement: 'top'
   },
   {
-    target: '[data-tour="mode-pill"]',
-    title: 'tour.modeTitle',
-    body: 'tour.modeBody',
-    placement: 'top'
-  },
-  {
     target: '[data-tour="project"]',
     title: 'tour.projectTitle',
     body: 'tour.projectBody',

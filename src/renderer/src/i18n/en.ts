@@ -401,8 +401,6 @@ export const en = {
   'tour.chatBody': 'Type a prompt here. Use @ to mention files, / for slash commands.',
   'tour.modelTitle': 'Pick a model',
   'tour.modelBody': 'Switch the model per chat — Claude, GPT, Gemini, or local Ollama.',
-  'tour.modeBody': 'Agent edits, Design iterates on screenshots, Plan proposes before touching anything. Click to cycle.',
-  'tour.modeTitle': 'Pick your mode',
   'tour.projectTitle': 'Work in a project',
   'tour.projectBody':
     'Bind a local folder so the agent reads and edits it directly — or chat with no project bound.',
