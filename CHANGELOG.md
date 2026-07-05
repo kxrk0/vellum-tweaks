@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.1.37 — 2026-07-05
+
+### Features
+
+- **chat**: mermaid diagrams - lazy themed render with plain-code fallback
+- **chat**: mini-TOC - folding outline above long sectioned answers
+- **chat**: markdown images - framed figures, captions, click-to-zoom
+- **chat**: link polish - external-link marker + file-path links peek
+- **chat**: callouts - GitHub alert syntax via a dependency-free remark plugin
+- **chat**: code block header path - fence meta title= becomes click-to-peek
+
+### Fixes
+
+- **chat**: theme-following code blocks - shiki dual-theme output + tokenised surface
+
+
 ## v0.1.36 — 2026-07-05
 
 ### Fixes
