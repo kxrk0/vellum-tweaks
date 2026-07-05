@@ -1268,6 +1268,7 @@ export const en = {
   'hub.taskDiffEmpty': 'No changes in this task yet.',
   'hub.taskLogEmpty': 'No output yet.',
   'hub.taskLog': 'Live log',
+  'hub.taskTranscript': 'Open full transcript',
   'hub.taskFollowUp': 'Follow up in this worktree',
   'hub.tellChat': 'Message this running chat',
   'council.useThis': 'Use this',

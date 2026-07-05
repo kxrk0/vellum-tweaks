@@ -16,6 +16,7 @@ import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
 import { getDb } from '../persistence/db';
+import { workspaceIdFromPath } from '../persistence/chat-store';
 import { notifyUser } from '../core/notify';
 
 const execFileAsync = promisify(execFile);
@@ -40,6 +41,9 @@ export interface BackgroundTask {
   prompt: string;
   mode: ModeId;
   status: 'pending' | 'running' | 'completed' | 'failed' | 'aborted';
+  /** Linked transcript chat — the task agent persists its full history
+   *  here (created archived so it doesn't clutter the sidebar). */
+  chatId?: string;
   /** Path to the git worktree (when isolateInWorktree was requested). */
   worktreePath?: string;
   /** Branch name in the worktree (when isolateInWorktree was requested). */
@@ -120,6 +124,7 @@ export class BackgroundManager {
             ? 'Interrupted — the app closed while this task was running.'
             : ((r.error as string | null) ?? undefined),
           prUrl: (r.pr_url as string | null) ?? undefined,
+          chatId: (r.chat_id as string | null) ?? undefined,
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -143,8 +148,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -159,7 +164,8 @@ export class BackgroundManager {
           t.result ?? null,
           t.error ?? null,
           t.prUrl ?? null,
-          JSON.stringify(t.recentOutput.slice(-50))
+          JSON.stringify(t.recentOutput.slice(-50)),
+          t.chatId ?? null
         );
     } catch {
       // Best-effort — see class note.
@@ -186,6 +192,24 @@ export class BackgroundManager {
       createdAt: Date.now(),
       recentOutput: []
     };
+    // Full transcript: give the task its own ARCHIVED chat so its agent
+    // persists real history — reviewable from the task row, invisible in
+    // the sidebar list. Best-effort; without persistence the task still
+    // runs exactly as before (transcript-less).
+    try {
+      const parentDeps = this.agentDepsFactory();
+      const cp = parentDeps.chatPersistence;
+      if (cp) {
+        const wid = parentDeps.workspace.getRoot()
+          ? workspaceIdFromPath(parentDeps.workspace.getRoot()!)
+          : '';
+        const chat = cp.createChat(wid, opts.prompt.slice(0, 60) || 'Background task');
+        cp.setArchived(chat.id, true);
+        task.chatId = chat.id;
+      }
+    } catch {
+      // Key not initialised yet or persistence down — run transcript-less.
+    }
     this.tasks.set(id, task);
     this.broadcastUpdate();
 
@@ -547,8 +571,10 @@ export class BackgroundManager {
       mode,
       tools: toolsForMode(mode),
       workspace,
-      chatPersistence: undefined,
-      currentChatId: `background-${task.id}`,
+      // Persist into the task's own archived transcript chat when one was
+      // created at dispatch; otherwise run transcript-less as before.
+      chatPersistence: task.chatId ? parent.chatPersistence : undefined,
+      currentChatId: task.chatId ?? `background-${task.id}`,
       // Prevent recursive dispatch.
       backgroundManager: undefined,
       subagentManager: undefined
@@ -576,7 +602,8 @@ export class BackgroundManager {
       branch: t.branch,
       prUrl: t.prUrl,
       recentOutput: t.recentOutput,
-      error: t.error
+      error: t.error,
+      chatId: t.chatId
     }));
     this.mainWindow.webContents.send(IPC.Background.Update, summaries);
   }

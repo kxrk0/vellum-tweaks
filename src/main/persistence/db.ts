@@ -125,6 +125,12 @@ export function migrate(db: Database.Database): void {
     db.exec(`ALTER TABLE chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`);
   }
 
+  // Idempotent column add: background tasks gained a linked transcript chat.
+  const bgCols = db.prepare(`PRAGMA table_info(background_tasks)`).all() as Array<{ name: string }>;
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'chat_id')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN chat_id TEXT`);
+  }
+
   // Migrate the old project-less sentinel to an empty workspace id. Early
   // builds stored standalone chats under 'no-workspace' — a truthy string that
   // matched no project AND failed the sidebar's `!workspaceId` Chats filter, so

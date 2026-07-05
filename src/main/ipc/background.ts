@@ -9,6 +9,7 @@ function toSummary(t: ReturnType<BackgroundManager['list']>[number]): Background
     prompt: t.prompt,
     mode: t.mode,
     status: t.status,
+    chatId: t.chatId,
     createdAt: t.createdAt,
     startedAt: t.startedAt,
     endedAt: t.endedAt,

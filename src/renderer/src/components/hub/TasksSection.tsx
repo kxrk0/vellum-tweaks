@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, CornerUpLeft, GitMerge, Terminal, X } from 'lucide-react';
+import { ChevronDown, CornerUpLeft, FileText, GitMerge, Terminal, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
+import { useChat } from '@/stores/chat';
+import { useChatSessions } from '@/stores/chat-sessions';
+import { openSession } from './ProjectsSection';
 import { toast } from '@/lib/toast';
 import { useT } from '@/i18n';
 import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
@@ -163,6 +166,24 @@ export function TasksSection() {
                     aria-label={tt('hub.taskFollowUp')}
                   >
                     <CornerUpLeft size={11} />
+                  </button>
+                )}
+                {t.chatId && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openSession(
+                        t.chatId!,
+                        useChat.getState().loadTurns,
+                        useChatSessions.getState().setActiveChatId
+                      );
+                    }}
+                    className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary group-hover/task:inline-grid"
+                    title={tt('hub.taskTranscript')}
+                    aria-label={tt('hub.taskTranscript')}
+                  >
+                    <FileText size={11} />
                   </button>
                 )}
                 {(t.recentOutput?.length ?? 0) > 0 && (

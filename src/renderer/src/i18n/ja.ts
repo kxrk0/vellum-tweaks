@@ -1259,6 +1259,7 @@ export const ja: Record<TranslationKey, string> = {
   'hub.taskDiffEmpty': 'このタスクにはまだ変更がありません。',
   'hub.taskLogEmpty': 'まだ出力はありません。',
   'hub.taskLog': 'ライブログ',
+  'hub.taskTranscript': '完全な記録を開く',
   'hub.taskFollowUp': 'このワークツリーで続行',
   'hub.tellChat': '実行中のチャットにメッセージ',
   'council.useThis': 'これを使う',

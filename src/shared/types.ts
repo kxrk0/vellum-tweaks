@@ -222,6 +222,9 @@ export interface BackgroundTaskSummary {
   prompt: string;
   mode: ModeId;
   status: BackgroundTaskStatus;
+  /** Linked transcript chat (archived — reachable from the task row, not
+   *  the sidebar list). Absent on tasks from before transcripts existed. */
+  chatId?: string;
   /** Epoch ms when the task was created. */
   createdAt: number;
   /** Epoch ms when the task transitioned to running. */

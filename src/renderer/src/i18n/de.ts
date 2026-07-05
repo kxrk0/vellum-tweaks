@@ -1261,6 +1261,7 @@ export const de: Record<TranslationKey, string> = {
   'hub.taskDiffEmpty': 'Diese Aufgabe hat noch keine Änderungen.',
   'hub.taskLogEmpty': 'Noch keine Ausgabe.',
   'hub.taskLog': 'Live-Protokoll',
+  'hub.taskTranscript': 'Vollständiges Protokoll öffnen',
   'hub.taskFollowUp': 'In diesem Worktree fortfahren',
   'hub.tellChat': 'Diesem laufenden Chat schreiben',
   'council.useThis': 'Diese nehmen',
