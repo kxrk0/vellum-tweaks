@@ -298,6 +298,10 @@ export interface VellumCodeApi {
     unstageHunk(payload: { path: string; hunk: string }): Promise<void>;
     /** `git diff --cached` — the staged side. */
     getStagedDiff(): Promise<string>;
+    /** Bare `git diff` — unstaged side only. */
+    getUnstagedDiff(): Promise<string>;
+    /** Stage a whole file (`git add -- <path>`). */
+    stageFile(relPath: string): Promise<void>;
     /** Full `git diff HEAD` for the current workspace. Empty string = clean tree.
      *  Throws when no workspace is open. */
     getDiff(): Promise<string>;

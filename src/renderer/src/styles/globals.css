@@ -8309,6 +8309,35 @@ select.vlm-settings-input {
   cursor: pointer;
 }
 .vlm-changes-foldall:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-changes-group {
+  margin: 8px 0 4px;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.vlm-changes-hunk { margin: 2px 0 6px; }
+.vlm-changes-hunk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+}
+.vlm-changes-hunk-btn {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  background: transparent;
+  border: 1px solid var(--border-faint);
+  border-radius: 5px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.vlm-changes-hunk-btn:hover { color: var(--text-primary); border-color: var(--border); background: var(--vlm-soft-bg-hover); }
 .vlm-changes-discard:hover { color: var(--warning); background: var(--vlm-soft-bg-hover); }
 .vlm-changes-diff {
   margin: 2px 0 6px;

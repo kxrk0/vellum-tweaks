@@ -275,6 +275,11 @@ export const IPC = {
     UnstageHunk: 'git:unstage-hunk',
     /** invoke(): string — `git diff --cached` (the staged side). */
     GetStagedDiff: 'git:get-staged-diff',
+    /** invoke(): string — bare `git diff` (unstaged side only). */
+    GetUnstagedDiff: 'git:get-unstaged-diff',
+    /** invoke(path): void — `git add -- <path>` (stage a whole file;
+     *  the untracked-file path in the Changes panel). */
+    StageFile: 'git:stage-file',
     /** invoke(): string — returns the full `git diff` of the workspace (unstaged + staged).
      *  Returns an empty string when the tree is clean. Throws if no workspace is open. */
     GetDiff: 'git:get-diff',

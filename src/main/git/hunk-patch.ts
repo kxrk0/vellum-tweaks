@@ -5,10 +5,9 @@
  * tested without a repo.
  */
 
-/** A hunk is one `@@ -a,b +c,d @@` header plus its body lines. */
-export function isHunkHeader(line: string): boolean {
-  return /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(line);
-}
+import { isHunkHeader, splitHunks } from '@shared/hunk-split';
+
+export { isHunkHeader, splitHunks };
 
 /**
  * Wrap one hunk (header + body) in a file-level patch git understands.
@@ -24,18 +23,3 @@ export function buildHunkPatch(relPath: string, hunkText: string): string {
   return `diff --git a/${p} b/${p}\n--- a/${p}\n+++ b/${p}\n${body}`;
 }
 
-/** Split a single file's diff-body lines into hunks (header-anchored). */
-export function splitHunks(lines: readonly string[]): string[] {
-  const hunks: string[] = [];
-  let current: string[] | null = null;
-  for (const line of lines) {
-    if (isHunkHeader(line)) {
-      if (current) hunks.push(current.join('\n'));
-      current = [line];
-    } else if (current) {
-      current.push(line);
-    }
-  }
-  if (current) hunks.push(current.join('\n'));
-  return hunks;
-}

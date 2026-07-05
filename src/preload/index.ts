@@ -600,6 +600,12 @@ export const api = {
     /** `git diff --cached` — the staged side. */
     getStagedDiff: (): Promise<string> =>
       ipcRenderer.invoke(IPC.Git.GetStagedDiff),
+    /** Bare `git diff` — unstaged side only. */
+    getUnstagedDiff: (): Promise<string> =>
+      ipcRenderer.invoke(IPC.Git.GetUnstagedDiff),
+    /** Stage a whole file (`git add -- <path>`). */
+    stageFile: (relPath: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.StageFile, relPath),
     /** Return the full `git diff HEAD` for the current workspace.
      *  Resolves with an empty string when the tree is clean. */
     getDiff: (): Promise<string> =>

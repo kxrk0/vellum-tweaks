@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FileCode, Undo2, Eye } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileCode, Undo2, Eye, Plus, Minus } from 'lucide-react';
 import { useGit } from '@/stores/git';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { peekFile } from '@/lib/file-peek';
+import { splitHunks } from '@shared/hunk-split';
 import { toast } from '@/lib/toast';
 import { useT } from '@/i18n';
+
+type SectionKind = 'staged' | 'unstaged' | 'untracked';
 
 /**
  * ChangesPanel — the rail's git tab: the working tree as a reviewable diff
@@ -44,18 +47,44 @@ function parseDiff(raw: string): FileDiff[] {
 const UNTRACKED_MARKER = '@@ new file @@';
 const UNTRACKED_PREVIEW_CAP = 400;
 
-function FileSection({ file, onDiscarded, forceOpen }: { file: FileDiff; onDiscarded(): void; forceOpen: boolean | null }) {
+function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kind: SectionKind; onChanged(): void; forceOpen: boolean | null }) {
   const tt = useT();
   const [open, setOpen] = useState(false);
+  const onDiscarded = onChanged;
+
+  const hunks = useMemo(
+    () => (kind === 'untracked' ? [] : splitHunks(file.lines)),
+    [file.lines, kind]
+  );
+
+  const applyHunk = async (hunk: string): Promise<void> => {
+    try {
+      if (kind === 'staged') await window.api.git.unstageHunk({ path: file.path, hunk });
+      else await window.api.git.stageHunk({ path: file.path, hunk });
+      onChanged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const stageWholeFile = async (e: React.MouseEvent): Promise<void> => {
+    e.stopPropagation();
+    try {
+      await window.api.git.stageFile(file.path);
+      onChanged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
   // Summary-row bulk fold: a non-null forceOpen overrides local state until
   // the user toggles this file individually again.
   useEffect(() => {
     if (forceOpen !== null) setOpen(forceOpen);
   }, [forceOpen]);
 
-  // Untracked files carry no hunks (git diff HEAD omits them) — on first
+  // Untracked files carry no hunks (git diff omits them) — on first
   // expand, load the file body and present it as all-added lines.
-  const isUntracked = file.lines.length === 1 && file.lines[0] === UNTRACKED_MARKER;
+  const isUntracked = kind === 'untracked';
   const [untrackedLines, setUntrackedLines] = useState<string[] | null>(null);
   useEffect(() => {
     if (!open || !isUntracked || untrackedLines !== null) return;
@@ -103,6 +132,24 @@ function FileSection({ file, onDiscarded, forceOpen }: { file: FileDiff; onDisca
         <span className="min-w-0 flex-1 truncate text-left">{file.path}</span>
         <span className="vlm-changes-plus">+{file.added}</span>
         <span className="vlm-changes-minus">−{file.removed}</span>
+        {isUntracked && (
+          <span
+            role="button"
+            tabIndex={0}
+            className="vlm-changes-discard"
+            title={tt('changes.stageFile')}
+            aria-label={tt('changes.stageFile')}
+            onClick={(e) => void stageWholeFile(e)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                void stageWholeFile(e as unknown as React.MouseEvent);
+              }
+            }}
+          >
+            <Plus size={11} strokeWidth={2} aria-hidden />
+          </span>
+        )}
         <span
           role="button"
           tabIndex={0}
@@ -116,24 +163,64 @@ function FileSection({ file, onDiscarded, forceOpen }: { file: FileDiff; onDisca
         >
           <Eye size={11} strokeWidth={2} aria-hidden />
         </span>
-        <span
-          role="button"
-          tabIndex={0}
-          className="vlm-changes-discard"
-          title={tt('changes.discardTitle')}
-          aria-label={tt('changes.discardTitle')}
-          onClick={(e) => void discard(e)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              void discard(e as unknown as React.MouseEvent);
-            }
-          }}
-        >
-          <Undo2 size={11} strokeWidth={2} aria-hidden />
-        </span>
+        {kind !== 'staged' && (
+          <span
+            role="button"
+            tabIndex={0}
+            className="vlm-changes-discard"
+            title={tt('changes.discardTitle')}
+            aria-label={tt('changes.discardTitle')}
+            onClick={(e) => void discard(e)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                void discard(e as unknown as React.MouseEvent);
+              }
+            }}
+          >
+            <Undo2 size={11} strokeWidth={2} aria-hidden />
+          </span>
+        )}
       </button>
-      {open && (
+      {open && hunks.length > 0 && (
+        <div>
+          {hunks.map((hunk, hi) => (
+            <div key={hi} className="vlm-changes-hunk">
+              <div className="vlm-changes-hunk-bar">
+                <span className="vlm-changes-line-hunk min-w-0 flex-1 truncate">
+                  {hunk.split('\n', 1)[0]}
+                </span>
+                <button
+                  type="button"
+                  className="vlm-changes-hunk-btn"
+                  title={kind === 'staged' ? tt('changes.unstageHunk') : tt('changes.stageHunk')}
+                  aria-label={kind === 'staged' ? tt('changes.unstageHunk') : tt('changes.stageHunk')}
+                  onClick={() => void applyHunk(hunk)}
+                >
+                  {kind === 'staged'
+                    ? <Minus size={11} strokeWidth={2} aria-hidden />
+                    : <Plus size={11} strokeWidth={2} aria-hidden />}
+                </button>
+              </div>
+              <pre className="vlm-changes-diff">
+                {hunk.split('\n').slice(1).map((l, i) => (
+                  <span
+                    key={i}
+                    className={
+                      l.startsWith('+') ? 'vlm-changes-line-add'
+                      : l.startsWith('-') ? 'vlm-changes-line-del'
+                      : undefined
+                    }
+                  >
+                    {l + '\n'}
+                  </span>
+                ))}
+              </pre>
+            </div>
+          ))}
+        </div>
+      )}
+      {open && hunks.length === 0 && (
         <pre className="vlm-changes-diff">
           {displayLines.map((l, i) => (
             <span
@@ -163,32 +250,37 @@ export function ChangesPanel() {
   // Bulk fold override: null = files keep their own state; true/false = all.
   const [bulkOpen, setBulkOpen] = useState<boolean | null>(null);
 
-  // Re-fetch the diff whenever the 5s status poller reports movement —
-  // file count or branch change both invalidate the current diff text.
+  // Re-fetch both diff sides whenever the 5s status poller reports movement
+  // (or a local action bumps refreshTick).
+  const [stagedRaw, setStagedRaw] = useState<string>('');
   const statusKey = `${status?.branch ?? ''}:${status?.files.length ?? 0}:${refreshTick}`;
   useEffect(() => {
     let cancelled = false;
-    void window.api.git.getDiff()
+    void window.api.git.getUnstagedDiff()
       .then((d) => { if (!cancelled) setRaw(d); })
       .catch(() => { if (!cancelled) setRaw(''); });
+    void window.api.git.getStagedDiff()
+      .then((d) => { if (!cancelled) setStagedRaw(d); })
+      .catch(() => { if (!cancelled) setStagedRaw(''); });
     return () => { cancelled = true; };
   }, [statusKey]);
 
-  // `git diff HEAD` omits untracked files entirely, but the status poller
-  // counts them — without this merge a brand-new file shows in the count
-  // yet never appears in the list. Untracked entries get a synthetic
-  // "new file" section (no hunks; discard still works — it deletes).
-  const files = useMemo(() => {
+  // Bare `git diff` omits untracked files entirely, but the status poller
+  // counts them — merge them in as synthetic "new file" sections.
+  const unstagedFiles = useMemo(() => {
     const fromDiff = parseDiff(raw);
     const seen = new Set(fromDiff.map((f) => f.path));
     const untracked = (status?.files ?? [])
       .filter((f) => f.status === '??' && !seen.has(f.path))
-      .map((f): FileDiff => ({ path: f.path, added: 0, removed: 0, lines: ['@@ new file @@'] }));
+      .map((f): FileDiff => ({ path: f.path, added: 0, removed: 0, lines: [UNTRACKED_MARKER] }));
     return [...fromDiff, ...untracked];
   }, [raw, status]);
-  const totalAdded = files.reduce((n, f) => n + f.added, 0);
-  const totalRemoved = files.reduce((n, f) => n + f.removed, 0);
-  const changeCount = status?.files.length ?? files.length;
+  const stagedFiles = useMemo(() => parseDiff(stagedRaw), [stagedRaw]);
+
+  const allFiles = [...stagedFiles, ...unstagedFiles];
+  const totalAdded = allFiles.reduce((n, f) => n + f.added, 0);
+  const totalRemoved = allFiles.reduce((n, f) => n + f.removed, 0);
+  const changeCount = status?.files.length ?? allFiles.length;
 
   if (changeCount === 0) {
     return <div className="vlm-rail-empty">{tt('rail.cleanTree')}</div>;
@@ -252,12 +344,28 @@ export function ChangesPanel() {
           <Undo2 size={11} strokeWidth={2} aria-hidden />
         </span>
       </div>
-      {files.map((f) => (
+      {stagedFiles.length > 0 && (
+        <>
+          <div className="vlm-changes-group">{tt('changes.stagedGroup', { count: stagedFiles.length })}</div>
+          {stagedFiles.map((f) => (
+            <FileSection
+              key={`s:${f.path}`}
+              file={f}
+              kind="staged"
+              forceOpen={bulkOpen}
+              onChanged={() => setRefreshTick((n) => n + 1)}
+            />
+          ))}
+          <div className="vlm-changes-group">{tt('changes.unstagedGroup')}</div>
+        </>
+      )}
+      {unstagedFiles.map((f) => (
         <FileSection
-          key={f.path}
+          key={`u:${f.path}`}
           file={f}
+          kind={f.lines.length === 1 && f.lines[0] === UNTRACKED_MARKER ? 'untracked' : 'unstaged'}
           forceOpen={bulkOpen}
-          onDiscarded={() => setRefreshTick((n) => n + 1)}
+          onChanged={() => setRefreshTick((n) => n + 1)}
         />
       ))}
     </div>

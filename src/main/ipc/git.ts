@@ -136,6 +136,21 @@ export function registerGitHandlers(
     return git.raw(['diff', '--cached']);
   });
 
+  ipcMain.handle(IPC.Git.GetUnstagedDiff, async (): Promise<string> => {
+    const root = workspace.getRoot();
+    if (!root) throw new Error('No workspace open.');
+    const git = gitService.for(root);
+    return git.raw(['diff']);
+  });
+
+  ipcMain.handle(IPC.Git.StageFile, async (_e, relPath: string): Promise<void> => {
+    const root = workspace.getRoot();
+    if (!root) throw new Error('No workspace open.');
+    if (!relPath?.trim()) throw new Error('File path is required.');
+    workspace.resolvePath(relPath);
+    await gitService.for(root).raw(['add', '--', relPath]);
+  });
+
   ipcMain.handle(IPC.Git.DiscardAll, async (): Promise<void> => {
     const root = workspace.getRoot();
     if (!root) throw new Error('No workspace open.');
