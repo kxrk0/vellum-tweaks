@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.44 — 2026-07-05
+
+### Features
+
+- **git**: selective commit — staged selection wins, and a real bug dies
+- **hub**: staged/unstaged groups + per-hunk stage/unstage + untracked stage (HS-2)
+- **git**: hunk staging infrastructure - stage/unstage-hunk IPC + tested patch envelope (HS-1)
+
+
 ## v0.1.43 — 2026-07-05
 
 ### Features
