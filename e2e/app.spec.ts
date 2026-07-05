@@ -128,7 +128,23 @@ test('right tool rail expands from the top bar toggle', async () => {
   // toggle is still present — assert the toggle exists either way. Select
   // by the aria-pressed attribute (locale-independent; only the rail
   // toggle in the top bar carries it).
-  await expect(page.locator('.vlm-hub-topbar button[aria-pressed]')).toBeVisible({ timeout: 10000 });
+  const toggle = page.locator('.vlm-hub-topbar button[aria-pressed]');
+  await expect(toggle).toBeVisible({ timeout: 10000 });
+
+  // With a workspace open the toggle expands the rail and the git tab shows
+  // either the changes summary or the clean-tree note. The e2e environment
+  // may have no workspace — in that case the rail stays absent and the
+  // click is still a no-crash smoke.
+  await toggle.click();
+  const rail = page.locator('.vlm-rail--open');
+  if (await rail.count()) {
+    await expect(rail).toBeVisible();
+    await expect(
+      page.locator('.vlm-changes-summary, .vlm-rail-empty').first()
+    ).toBeVisible({ timeout: 10000 });
+    await toggle.click();
+    await expect(page.locator('.vlm-rail--open')).toHaveCount(0);
+  }
 
   await app.close();
 });

@@ -1294,6 +1294,7 @@ export const tr: Record<TranslationKey, string> = {
   'hubc.tipUse': '{cmd} ile {what}',
   'rail.filterFiles': 'Dosya filtrele…',
   'rail.refresh': 'Yenile',
+  'rail.resize': 'Şeridi boyutlandır',
   'changes.discarded': '{path} değişiklikleri atıldı',
   'changes.foldAll': 'Tüm dosyaları aç / kapat',
   'changes.discardedAll': 'Tüm değişiklikler atıldı',

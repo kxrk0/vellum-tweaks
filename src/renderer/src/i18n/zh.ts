@@ -1287,6 +1287,7 @@ export const zh: Record<TranslationKey, string> = {
   'hubc.tipUse': '使用 {cmd} 来 {what}',
   'rail.filterFiles': '筛选文件…',
   'rail.refresh': '刷新',
+  'rail.resize': '调整工具栏宽度',
   'changes.discarded': '已放弃 {path}',
   'changes.foldAll': '展开/折叠所有文件',
   'changes.discardedAll': '已放弃所有更改',

@@ -1294,6 +1294,7 @@ export const pt: Record<TranslationKey, string> = {
   'hubc.tipUse': 'Use {cmd} para {what}',
   'rail.filterFiles': 'Filtrar arquivos…',
   'rail.refresh': 'Atualizar',
+  'rail.resize': 'Redimensionar trilho',
   'changes.discarded': '{path} descartado',
   'changes.foldAll': 'Expandir/recolher todos',
   'changes.discardedAll': 'Todas as mudanças descartadas',

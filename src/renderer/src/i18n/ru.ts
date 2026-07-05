@@ -1294,6 +1294,7 @@ export const ru: Record<TranslationKey, string> = {
   'hubc.tipUse': '{cmd} — {what}',
   'rail.filterFiles': 'Фильтр файлов…',
   'rail.refresh': 'Обновить',
+  'rail.resize': 'Изменить ширину панели',
   'changes.discarded': 'Изменения {path} отменены',
   'changes.foldAll': 'Развернуть/свернуть все файлы',
   'changes.discardedAll': 'Все изменения отменены',

@@ -1301,6 +1301,7 @@ export const en = {
   'hubc.tipUse': 'Use {cmd} to {what}',
   'rail.filterFiles': 'Filter files…',
   'rail.refresh': 'Refresh',
+  'rail.resize': 'Resize rail',
   'changes.discarded': 'Discarded {path}',
   'changes.foldAll': 'Expand / collapse all files',
   'changes.discardedAll': 'All changes discarded',

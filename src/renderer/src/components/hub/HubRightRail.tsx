@@ -1,3 +1,4 @@
+import { useCallback, useRef, useState } from 'react';
 import { GitBranch, Globe, SquareTerminal, Files, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { useLayout, type RailTab } from '@/stores/layout';
 import { useChat } from '@/stores/chat';
@@ -22,8 +23,37 @@ const TABS: ReadonlyArray<{ id: RailTab; icon: typeof GitBranch; labelKey: 'rail
   { id: 'files', icon: Files, labelKey: 'rail.files' },
 ];
 
+const RAIL_W_LS = 'vlm-rail-width';
+const RAIL_MIN = 280;
+const RAIL_MAX = 560;
+
 export function HubRightRail() {
   const tt = useT();
+  const [width, setWidth] = useState<number>(() => {
+    const n = Number(localStorage.getItem(RAIL_W_LS));
+    return Number.isFinite(n) && n >= RAIL_MIN && n <= RAIL_MAX ? n : 340;
+  });
+  const widthRef = useRef(width);
+  widthRef.current = width;
+
+  // Drag the left edge — the rail sits on the right, so dragging LEFT grows it.
+  const startResize = useCallback((e: React.MouseEvent): void => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = widthRef.current;
+    const move = (ev: MouseEvent): void => {
+      const next = Math.min(RAIL_MAX, Math.max(RAIL_MIN, startW + (startX - ev.clientX)));
+      setWidth(next);
+    };
+    const up = (): void => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      try { localStorage.setItem(RAIL_W_LS, String(widthRef.current)); } catch { /* keep session width */ }
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  }, []);
+
   const open = useLayout((s) => s.railOpen);
   const tab = useLayout((s) => s.railTab);
   const setOpen = useLayout((s) => s.setRailOpen);
@@ -67,7 +97,18 @@ export function HubRightRail() {
   }
 
   return (
-    <aside className="vlm-rail vlm-rail--open" aria-label={tt('rail.aria')}>
+    <aside
+      className="vlm-rail vlm-rail--open"
+      aria-label={tt('rail.aria')}
+      style={{ width: `${width}px` }}
+    >
+      <div
+        className="vlm-rail-resizer"
+        onMouseDown={startResize}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={tt('rail.resize')}
+      />
       <div className="vlm-rail-tabs">
         {TABS.map(({ id, icon: Icon, labelKey }) => (
           <button

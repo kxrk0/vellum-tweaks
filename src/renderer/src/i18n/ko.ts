@@ -1292,6 +1292,7 @@ export const ko: Record<TranslationKey, string> = {
   'hubc.tipUse': '{cmd}(으)로 {what}',
   'rail.filterFiles': '파일 필터…',
   'rail.refresh': '새로 고침',
+  'rail.resize': '레일 크기 조절',
   'changes.discarded': '{path} 변경 사항을 버렸습니다',
   'changes.foldAll': '모든 파일 펼치기/접기',
   'changes.discardedAll': '모든 변경 사항을 버렸습니다',

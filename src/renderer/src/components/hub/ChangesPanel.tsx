@@ -134,7 +134,18 @@ export function ChangesPanel() {
     return () => { cancelled = true; };
   }, [statusKey]);
 
-  const files = useMemo(() => parseDiff(raw), [raw]);
+  // `git diff HEAD` omits untracked files entirely, but the status poller
+  // counts them — without this merge a brand-new file shows in the count
+  // yet never appears in the list. Untracked entries get a synthetic
+  // "new file" section (no hunks; discard still works — it deletes).
+  const files = useMemo(() => {
+    const fromDiff = parseDiff(raw);
+    const seen = new Set(fromDiff.map((f) => f.path));
+    const untracked = (status?.files ?? [])
+      .filter((f) => f.status === '??' && !seen.has(f.path))
+      .map((f): FileDiff => ({ path: f.path, added: 0, removed: 0, lines: ['@@ new file @@'] }));
+    return [...fromDiff, ...untracked];
+  }, [raw, status]);
   const totalAdded = files.reduce((n, f) => n + f.added, 0);
   const totalRemoved = files.reduce((n, f) => n + f.removed, 0);
   const changeCount = status?.files.length ?? files.length;

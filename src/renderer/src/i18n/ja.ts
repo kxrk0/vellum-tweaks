@@ -1292,6 +1292,7 @@ export const ja: Record<TranslationKey, string> = {
   'hubc.tipUse': '{cmd} で {what}',
   'rail.filterFiles': 'ファイルを絞り込む…',
   'rail.refresh': '更新',
+  'rail.resize': 'レールをリサイズ',
   'changes.discarded': '{path} を破棄しました',
   'changes.foldAll': '全ファイルを開閉',
   'changes.discardedAll': 'すべての変更を破棄しました',
