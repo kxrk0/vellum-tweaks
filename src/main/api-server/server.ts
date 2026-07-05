@@ -359,11 +359,20 @@ export class ApiServer {
     const history = this.deps.chatPersistence.loadHistory(decodedId);
     // Last assistant reply — lets a remote caller (the /remote-peek flow on
     // another machine) read a dispatched task's outcome without a new route.
+    // Messages are canonical-shape {role, content: ContentBlock[]}; join the
+    // text blocks of the newest assistant message that has any prose.
     let lastAssistant: string | null = null;
     for (let i = history.length - 1; i >= 0; i--) {
-      const turn = history[i];
-      if (turn && turn.kind === 'assistant' && turn.text.trim()) {
-        lastAssistant = turn.text.slice(0, 6 * 1024);
+      const msg = history[i];
+      if (!msg || msg.role !== 'assistant' || !Array.isArray(msg.content)) continue;
+      const text = msg.content
+        .filter((b): b is { type: 'text'; text: string } =>
+          (b as { type?: string }).type === 'text' && typeof (b as { text?: unknown }).text === 'string')
+        .map((b) => b.text)
+        .join('\n')
+        .trim();
+      if (text) {
+        lastAssistant = text.slice(0, 6 * 1024);
         break;
       }
     }
