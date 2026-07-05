@@ -36,6 +36,9 @@ export interface BuildPromptArgs {
   /** Auto-detected project conventions from .vellum/dna.json. Optional —
    *  omitted when no scan has been run yet. */
   dna?: ProjectDNA;
+  /** User-authored design taste profile — .vellum/taste.md verbatim.
+   *  The aesthetic north star for UI work and the screenshot design loop. */
+  taste?: string;
   /** Compact one-line-per-directory workspace map (prompts/file-map.ts).
    *  Grounds file paths without a list_files round-trip on fresh tasks. */
   fileMap?: string;
@@ -65,7 +68,7 @@ function needsToolNamingNudge(provider?: string, model?: string): boolean {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, fileMap, provider, model } = args;
+  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, fileMap, provider, model } = args;
   const platform = `${os.platform()} ${os.release()}`;
 
   const parts: string[] = [
@@ -233,6 +236,20 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     }
     parts.push('');
     parts.push('Stay consistent with these. Match before introducing variation.');
+  }
+
+  // Design taste profile — the user's own aesthetic standards, verbatim.
+  // For UI work this outranks generic taste: when iterating on visuals
+  // (especially with take_screenshot feedback), converge on THIS.
+  if (taste) {
+    parts.push('');
+    parts.push('## Design taste profile (.vellum/taste.md)');
+    parts.push('');
+    parts.push(taste);
+    parts.push('');
+    parts.push(
+      'These are the user\'s own design standards. For any UI/visual work, follow them over generic conventions; when you screenshot a page you changed, judge it against this profile before calling it done.'
+    );
   }
 
   // Compact workspace map — grounds file paths so the model doesn't guess or

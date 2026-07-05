@@ -725,6 +725,21 @@ export class Agent {
       ? await this.deps.dnaScanner.load(workspaceRoot).catch(() => null)
       : undefined;
 
+    // Design taste profile — .vellum/taste.md, the user's own aesthetic
+    // standards. Read per turn (tiny file); powers the design loop: when the
+    // agent iterates on UI with screenshots, it iterates TOWARD this.
+    let taste: string | undefined;
+    if (workspaceRoot) {
+      try {
+        const fsp = await import('node:fs/promises');
+        const raw = await fsp.readFile(
+          (await import('node:path')).join(workspaceRoot, '.vellum', 'taste.md'),
+          'utf-8',
+        );
+        taste = raw.trim().slice(0, 8 * 1024) || undefined;
+      } catch { /* no taste file — section omitted */ }
+    }
+
     // Workspace map — getAllFiles is cached (24h + watcher invalidation), so
     // this is a pure-CPU summarise on all but the first turn.
     const fileMap = workspaceRoot
@@ -742,6 +757,7 @@ export class Agent {
       rules: this.deps.rules?.active(),
       memoryDigest: this.memoryDigest || undefined,
       dna: dna ?? undefined,
+      taste,
       fileMap,
       provider: this.deps.provider.id,
       model: this.deps.model,
