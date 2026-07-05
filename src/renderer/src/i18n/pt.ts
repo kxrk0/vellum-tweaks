@@ -57,6 +57,8 @@ export const pt: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Pergunte qualquer coisa ao Vellum. @ para arquivos, / para fluxos',
   'chat.placeholderBusy': 'Agente trabalhando — Enter coloca sua mensagem na fila',
+  'chat.sentToBackground': 'Tarefa enviada para a frota em segundo plano.',
+  'chat.runInBackground': 'Executar em segundo plano (worktree isolada)',
   'chat.queuedCount': '{count} na fila para o agente em execução',
   'chat.queuedCancel': 'cancelar',
   'chat.queuedCancelTitle': 'Descartar mensagens na fila',
@@ -1249,6 +1251,8 @@ export const pt: Record<TranslationKey, string> = {
   'hub.taskDiffOpen': 'Revisar mudanças',
   'hub.taskDiffClose': 'Fechar',
   'hub.taskDiffEmpty': 'Esta tarefa ainda não tem mudanças.',
+  'hub.taskLogEmpty': 'Ainda sem saída.',
+  'hub.taskLog': 'Registro ao vivo',
   'hub.archived': 'Arquivados',
   'hub.newChat': 'Novo chat',
   'hub.search': 'Buscar',

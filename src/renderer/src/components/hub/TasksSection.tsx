@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, GitMerge, X } from 'lucide-react';
+import { ChevronDown, GitMerge, Terminal, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { toast } from '@/lib/toast';
 import { useT } from '@/i18n';
 import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
+import { TaskLogOverlay } from './TaskLogOverlay';
 import type { BackgroundTaskSummary } from '@shared/types';
 
 /**
@@ -39,6 +40,7 @@ export function TasksSection() {
   const [collapsed, setCollapsed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [diffView, setDiffView] = useState<TaskDiffData | null>(null);
+  const [logTaskId, setLogTaskId] = useState<string | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -145,6 +147,17 @@ export function TasksSection() {
                   {t.prompt}
                 </span>
                 <span className="vlm-hub-chat-time">{elapsed(t)}</span>
+                {(t.recentOutput?.length ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setLogTaskId(t.id); }}
+                    className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary group-hover/task:inline-grid"
+                    title={tt('hub.taskLog')}
+                    aria-label={tt('hub.taskLog')}
+                  >
+                    <Terminal size={11} />
+                  </button>
+                )}
                 {mergeable && (
                   <button
                     type="button"
@@ -180,6 +193,9 @@ export function TasksSection() {
           onClose={() => setDiffView(null)}
           onMerged={() => setDiffView(null)}
         />
+      )}
+      {logTaskId && (
+        <TaskLogOverlay taskId={logTaskId} onClose={() => setLogTaskId(null)} />
       )}
     </section>
   );

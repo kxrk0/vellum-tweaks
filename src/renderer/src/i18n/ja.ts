@@ -56,6 +56,8 @@ export const ja: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Vellum に何でも聞いてください。@ でファイル、/ でワークフロー',
   'chat.placeholderBusy': 'エージェント作業中 — Enter でメッセージをキューに追加',
+  'chat.sentToBackground': 'タスクをバックグラウンドフリートに送信しました。',
+  'chat.runInBackground': 'バックグラウンドで実行（分離ワークツリー）',
   'chat.queuedCount': '実行中のエージェント宛てに {count} 件待機中',
   'chat.queuedCancel': '取消',
   'chat.queuedCancelTitle': '待機中のメッセージを破棄',
@@ -1247,6 +1249,8 @@ export const ja: Record<TranslationKey, string> = {
   'hub.taskDiffOpen': '変更をレビュー',
   'hub.taskDiffClose': '閉じる',
   'hub.taskDiffEmpty': 'このタスクにはまだ変更がありません。',
+  'hub.taskLogEmpty': 'まだ出力はありません。',
+  'hub.taskLog': 'ライブログ',
   'hub.archived': 'アーカイブ',
   'hub.newChat': '新しいチャット',
   'hub.search': '検索',

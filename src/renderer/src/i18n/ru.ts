@@ -57,6 +57,8 @@ export const ru: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Спросите Vellum о чём угодно. @ — файлы, / — команды',
   'chat.placeholderBusy': 'Агент работает — Enter поставит сообщение в очередь',
+  'chat.sentToBackground': 'Задача отправлена фоновому флоту.',
+  'chat.runInBackground': 'Запустить в фоне (изолированное worktree)',
   'chat.queuedCount': '{count} в очереди для работающего агента',
   'chat.queuedCancel': 'отменить',
   'chat.queuedCancelTitle': 'Удалить сообщения из очереди',
@@ -1249,6 +1251,8 @@ export const ru: Record<TranslationKey, string> = {
   'hub.taskDiffOpen': 'Просмотреть изменения',
   'hub.taskDiffClose': 'Закрыть',
   'hub.taskDiffEmpty': 'В этой задаче пока нет изменений.',
+  'hub.taskLogEmpty': 'Пока нет вывода.',
+  'hub.taskLog': 'Живой журнал',
   'hub.archived': 'Архив',
   'hub.newChat': 'Новый чат',
   'hub.search': 'Поиск',

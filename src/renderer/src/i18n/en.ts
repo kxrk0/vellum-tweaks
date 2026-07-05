@@ -64,6 +64,8 @@ export const en = {
 
   'chat.placeholder': 'Ask Vellum anything. @ to mention files, / for workflows',
   'chat.placeholderBusy': 'Agent is working — Enter queues your message',
+  'chat.sentToBackground': 'Task dispatched to the background fleet.',
+  'chat.runInBackground': 'Run in background (isolated worktree)',
   'chat.queuedCount': '{count} queued for the running agent',
   'chat.queuedCancel': 'cancel',
   'chat.queuedCancelTitle': 'Drop queued messages',
@@ -1256,6 +1258,8 @@ export const en = {
   'hub.taskDiffOpen': 'Review changes',
   'hub.taskDiffClose': 'Close',
   'hub.taskDiffEmpty': 'No changes in this task yet.',
+  'hub.taskLogEmpty': 'No output yet.',
+  'hub.taskLog': 'Live log',
   'hub.archived': 'Archived',
   'hub.newChat': 'New chat',
   'hub.search': 'Search',

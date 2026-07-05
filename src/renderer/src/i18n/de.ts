@@ -57,6 +57,8 @@ export const de: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Frag Vellum etwas. @ für Dateien, / für Workflows',
   'chat.placeholderBusy': 'Agent arbeitet — Enter stellt deine Nachricht in die Warteschlange',
+  'chat.sentToBackground': 'Aufgabe an die Hintergrund-Flotte gesendet.',
+  'chat.runInBackground': 'Im Hintergrund ausführen (isolierter Worktree)',
   'chat.queuedCount': '{count} in der Warteschlange für den laufenden Agenten',
   'chat.queuedCancel': 'verwerfen',
   'chat.queuedCancelTitle': 'Wartende Nachrichten verwerfen',
@@ -1249,6 +1251,8 @@ export const de: Record<TranslationKey, string> = {
   'hub.taskDiffOpen': 'Änderungen prüfen',
   'hub.taskDiffClose': 'Schließen',
   'hub.taskDiffEmpty': 'Diese Aufgabe hat noch keine Änderungen.',
+  'hub.taskLogEmpty': 'Noch keine Ausgabe.',
+  'hub.taskLog': 'Live-Protokoll',
   'hub.archived': 'Archiviert',
   'hub.newChat': 'Neuer Chat',
   'hub.search': 'Suchen',

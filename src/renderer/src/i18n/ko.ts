@@ -56,6 +56,8 @@ export const ko: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Vellum에게 무엇이든 물어보세요. @ 파일 멘션, / 워크플로',
   'chat.placeholderBusy': '에이전트 작업 중 — Enter로 메시지를 대기열에 추가',
+  'chat.sentToBackground': '작업을 백그라운드 플릿으로 보냈습니다.',
+  'chat.runInBackground': '백그라운드에서 실행(격리된 워크트리)',
   'chat.queuedCount': '실행 중인 에이전트 대기열에 {count}건',
   'chat.queuedCancel': '취소',
   'chat.queuedCancelTitle': '대기 중인 메시지 삭제',
@@ -1247,6 +1249,8 @@ export const ko: Record<TranslationKey, string> = {
   'hub.taskDiffOpen': '변경 사항 검토',
   'hub.taskDiffClose': '닫기',
   'hub.taskDiffEmpty': '이 작업에는 아직 변경 사항이 없습니다.',
+  'hub.taskLogEmpty': '아직 출력이 없습니다.',
+  'hub.taskLog': '실시간 로그',
   'hub.archived': '보관됨',
   'hub.newChat': '새 채팅',
   'hub.search': '검색',

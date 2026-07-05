@@ -57,6 +57,8 @@ export const it: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Chiedi qualsiasi cosa a Vellum. @ per i file, / per i flussi',
   'chat.placeholderBusy': 'Agente al lavoro — Invio mette il messaggio in coda',
+  'chat.sentToBackground': 'Attività inviata alla flotta in background.',
+  'chat.runInBackground': 'Esegui in background (worktree isolato)',
   'chat.queuedCount': '{count} in coda per l\'agente in esecuzione',
   'chat.queuedCancel': 'annulla',
   'chat.queuedCancelTitle': 'Scarta i messaggi in coda',
@@ -1249,6 +1251,8 @@ export const it: Record<TranslationKey, string> = {
   'hub.taskDiffOpen': 'Rivedi le modifiche',
   'hub.taskDiffClose': 'Chiudi',
   'hub.taskDiffEmpty': 'Questa attività non ha ancora modifiche.',
+  'hub.taskLogEmpty': 'Ancora nessun output.',
+  'hub.taskLog': 'Log in tempo reale',
   'hub.archived': 'Archiviate',
   'hub.newChat': 'Nuova chat',
   'hub.search': 'Cerca',

@@ -56,6 +56,8 @@ export const zh: Record<TranslationKey, string> = {
 
   'chat.placeholder': '向 Vellum 提问。@ 提及文件，/ 使用工作流',
   'chat.placeholderBusy': '智能体工作中 — 按 Enter 将消息加入队列',
+  'chat.sentToBackground': '任务已派发给后台队列。',
+  'chat.runInBackground': '在后台运行（隔离工作树）',
   'chat.queuedCount': '{count} 条消息在队列中等待运行中的智能体',
   'chat.queuedCancel': '取消',
   'chat.queuedCancelTitle': '丢弃排队的消息',
@@ -1242,6 +1244,8 @@ export const zh: Record<TranslationKey, string> = {
   'hub.taskDiffOpen': '审查更改',
   'hub.taskDiffClose': '关闭',
   'hub.taskDiffEmpty': '此任务尚无更改。',
+  'hub.taskLogEmpty': '暂无输出。',
+  'hub.taskLog': '实时日志',
   'hub.archived': '已归档',
   'hub.newChat': '新建聊天',
   'hub.search': '搜索',

@@ -1,0 +1,77 @@
+import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
+import { useBackground } from '@/stores/background';
+import { useT } from '@/i18n';
+
+/**
+ * TaskLogOverlay — live tail of a background task's streamed output.
+ * Subscribes to the background store (which already folds `background:output`
+ * broadcasts into `recentOutput`, capped at 50 lines by the manager), so the
+ * pane streams while the task runs with no IPC wiring of its own.
+ */
+export function TaskLogOverlay({
+  taskId,
+  onClose,
+}: {
+  taskId: string;
+  onClose: () => void;
+}) {
+  const tt = useT();
+  const task = useBackground((s) => s.tasks.find((t) => t.id === taskId));
+  const preRef = useRef<HTMLPreElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const lines = task?.recentOutput ?? [];
+
+  // Follow the stream: stick to the bottom on every new line.
+  useEffect(() => {
+    const el = preRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines.length]);
+
+  const live = task && (task.status === 'running' || task.status === 'pending');
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[70vh] w-[720px] max-w-[92vw] flex-col rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-3 border-b border-[var(--border-faint)] px-4 py-3">
+          <span
+            aria-hidden
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? 'animate-pulse' : ''}`}
+            style={{ background: live ? 'var(--warning)' : 'var(--text-muted)' }}
+          />
+          <div className="min-w-0 flex-1 truncate text-[13.5px] text-text-primary" title={task?.prompt}>
+            {task?.prompt ?? taskId}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 rounded p-1 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
+            aria-label={tt('hub.taskDiffClose')}
+          >
+            <X size={14} />
+          </button>
+        </div>
+        <pre
+          ref={preRef}
+          className="min-h-[200px] flex-1 overflow-auto whitespace-pre-wrap px-4 py-3 font-mono text-[11.5px] leading-[1.55] text-text-secondary"
+        >
+          {lines.length > 0 ? lines.join('\n') : tt('hub.taskLogEmpty')}
+        </pre>
+      </div>
+    </div>
+  );
+}

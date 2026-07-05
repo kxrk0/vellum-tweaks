@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
-import { ArrowUp, X, ListChecks, Download } from 'lucide-react';
+import { ArrowUp, X, Layers, ListChecks, Download } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { detectSecret } from '@/lib/secret-detect';
 import { planFirstPrompt } from '@/lib/plan-prompt';
@@ -22,6 +22,7 @@ import {
 import { useChatSessions } from '@/stores/chat-sessions';
 import { applyScope, useScope } from '@/stores/scope';
 import { t, useT } from '@/i18n';
+import { toast } from '@/lib/toast';
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
@@ -1142,6 +1143,28 @@ export function ChatInput() {
 
   // ── Send ─────────────────────────────────────────────────────────
 
+  // Fleet dispatch: hand the draft to a background agent in an isolated
+  // worktree instead of running it in this chat. The task lands in the
+  // sidebar fleet view; the composer is immediately free for the next
+  // thought — the Codex "delegate and keep typing" flow.
+  const dispatchToBackground = async (): Promise<void> => {
+    const text = draft.trim();
+    if (!text) return;
+    try {
+      await window.api.background.dispatch({
+        prompt: applyScope(activeChatId, text),
+        mode: 'agent',
+        isolate: true,
+        autoPr: false,
+      });
+      setDraft('');
+      toast.success(t('chat.sentToBackground'));
+      window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const send = (): void => {
     const text = draft.trim();
     const hasContent = !!text || attachments.length > 0;
@@ -1805,6 +1828,19 @@ export function ChatInput() {
 
               <EffortPill />
               <ModelPicker className="min-w-0" />
+
+              {!busy && (
+                <button
+                  type="button"
+                  onClick={() => void dispatchToBackground()}
+                  disabled={!draft.trim()}
+                  className="vlm-focus-ring vlm-press inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-tertiary transition-colors hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30"
+                  aria-label={t('chat.runInBackground')}
+                  title={t('chat.runInBackground')}
+                >
+                  <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+              )}
 
               {showMic && (
                 <MicButton

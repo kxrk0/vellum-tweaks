@@ -57,6 +57,8 @@ export const tr: Record<TranslationKey, string> = {
 
   'chat.placeholder': "Vellum'a bir şey sor. Dosya için @, komutlar için /",
   'chat.placeholderBusy': 'Ajan çalışıyor — Enter mesajını sıraya alır',
+  'chat.sentToBackground': 'Görev arka plan filosuna gönderildi.',
+  'chat.runInBackground': 'Arka planda çalıştır (izole worktree)',
   'chat.queuedCount': '{count} mesaj çalışan ajan için sırada',
   'chat.queuedCancel': 'iptal',
   'chat.queuedCancelTitle': 'Sıradaki mesajları sil',
@@ -1249,6 +1251,8 @@ export const tr: Record<TranslationKey, string> = {
   'hub.taskDiffOpen': 'Değişiklikleri incele',
   'hub.taskDiffClose': 'Kapat',
   'hub.taskDiffEmpty': 'Bu görevde henüz değişiklik yok.',
+  'hub.taskLogEmpty': 'Henüz çıktı yok.',
+  'hub.taskLog': 'Canlı günlük',
   'hub.archived': 'Arşiv',
   'hub.newChat': 'Yeni sohbet',
   'hub.search': 'Ara',
