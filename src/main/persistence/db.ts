@@ -84,6 +84,26 @@ export function migrate(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id, ts);
 
+    -- Fleet history: background tasks survive an app restart so finished
+    -- work (and its worktree branches) stays reviewable. agent handles and
+    -- live output streams are runtime-only and never stored.
+    CREATE TABLE IF NOT EXISTS background_tasks (
+      id TEXT PRIMARY KEY,
+      prompt TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      status TEXT NOT NULL,
+      worktree_path TEXT,
+      branch TEXT,
+      created_at INTEGER NOT NULL,
+      started_at INTEGER,
+      ended_at INTEGER,
+      result TEXT,
+      error TEXT,
+      pr_url TEXT,
+      recent_output TEXT NOT NULL DEFAULT '[]'
+    );
+    CREATE INDEX IF NOT EXISTS background_tasks_created ON background_tasks(created_at DESC);
+
     -- Renderer-only replay metadata (proof chips, rich tool displays).
     -- Deliberately OUTSIDE messages.content_blocks: that JSON is the
     -- canonical provider history and gets resent to the model verbatim —

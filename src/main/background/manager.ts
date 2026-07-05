@@ -14,6 +14,7 @@ import type { GitService } from '../git/service';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
+import { getDb } from '../persistence/db';
 
 const execFileAsync = promisify(execFile);
 const execAsync = promisify(exec);
@@ -72,7 +73,90 @@ export class BackgroundManager {
     private mainWindow: BrowserWindow,
     private gitService: GitService,
     private agentDepsFactory: () => AgentDeps
-  ) {}
+  ) {
+    this.loadPersisted();
+  }
+
+  // ── Persistence — fleet history survives a restart ──────────────────────
+  // Every state change flows through broadcastUpdate(), so a single upsert
+  // sweep there keeps the table honest. Best-effort throughout: a DB hiccup
+  // degrades to the old in-memory behaviour, never breaks a dispatch.
+
+  private static readonly PERSIST_LIMIT = 50;
+
+  private loadPersisted(): void {
+    try {
+      const rows = getDb()
+        .prepare(
+          `SELECT * FROM background_tasks ORDER BY created_at DESC LIMIT ${BackgroundManager.PERSIST_LIMIT}`
+        )
+        .all() as Array<Record<string, unknown>>;
+      // Insert oldest-first so map iteration order matches history.
+      for (const r of rows.reverse()) {
+        const stored = String(r.status);
+        // A task that was live when the app closed can never resume — its
+        // agent died with the process. Surface that honestly.
+        const interrupted = stored === 'running' || stored === 'pending';
+        const task: BackgroundTask = {
+          id: String(r.id),
+          prompt: String(r.prompt),
+          mode: String(r.mode) as ModeId,
+          status: interrupted ? 'aborted' : (stored as BackgroundTask['status']),
+          worktreePath: (r.worktree_path as string | null) ?? undefined,
+          branch: (r.branch as string | null) ?? undefined,
+          createdAt: Number(r.created_at),
+          startedAt: (r.started_at as number | null) ?? undefined,
+          endedAt: (r.ended_at as number | null) ?? undefined,
+          result: (r.result as string | null) ?? undefined,
+          error: interrupted
+            ? 'Interrupted — the app closed while this task was running.'
+            : ((r.error as string | null) ?? undefined),
+          prUrl: (r.pr_url as string | null) ?? undefined,
+          recentOutput: (() => {
+            try {
+              const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
+              return Array.isArray(parsed) ? (parsed as string[]) : [];
+            } catch {
+              return [];
+            }
+          })(),
+        };
+        this.tasks.set(task.id, task);
+        if (interrupted) this.persistTask(task);
+      }
+      if (rows.length > 0) logger.info(`[fleet] restored ${rows.length} persisted background tasks`);
+    } catch (err) {
+      logger.warn('[fleet] could not load persisted tasks:', err);
+    }
+  }
+
+  private persistTask(t: BackgroundTask): void {
+    try {
+      getDb()
+        .prepare(
+          `INSERT OR REPLACE INTO background_tasks
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          t.id,
+          t.prompt,
+          t.mode,
+          t.status,
+          t.worktreePath ?? null,
+          t.branch ?? null,
+          t.createdAt,
+          t.startedAt ?? null,
+          t.endedAt ?? null,
+          t.result ?? null,
+          t.error ?? null,
+          t.prUrl ?? null,
+          JSON.stringify(t.recentOutput.slice(-50))
+        );
+    } catch {
+      // Best-effort — see class note.
+    }
+  }
 
   /** Register a callback fired on every task state change. Returns the
    *  unsubscribe handle. */
@@ -421,6 +505,9 @@ export class BackgroundManager {
   }
 
   private broadcastUpdate(): void {
+    // Persist first — every task state change funnels through here, so one
+    // sweep keeps the fleet history table honest (cheap at the 50-task cap).
+    for (const t of this.tasks.values()) this.persistTask(t);
     // Notify in-process listeners first — Pulse aggregator etc. — even if
     // the window is gone we still want main-side state to track tasks.
     for (const cb of this.listeners) {
