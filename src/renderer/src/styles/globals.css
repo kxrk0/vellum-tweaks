@@ -2976,33 +2976,6 @@ select.vlm-settings-input {
   background: var(--border-strong);
 }
 
-/* Toggle button in the conversation status bar. Active (open) → gilt. */
-.vlm-terminal-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  font-size: 10.5px;
-  cursor: pointer;
-  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft),
-    border-color 160ms var(--ease-out-soft);
-}
-.vlm-terminal-toggle:hover {
-  background: var(--vlm-soft-bg-hover);
-  color: var(--text-secondary);
-}
-.vlm-terminal-toggle.is-active {
-  color: var(--accent);
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-}
-
 /* === Index progress bar =========================================
    Slim horizontal bar shown inside the IndexTab status row. */
 .vlm-index-progress-bar {
@@ -9053,20 +9026,6 @@ select.vlm-settings-input {
   to   { transform: rotate(360deg); }
 }
 
-/* === Streaming tok/s rate chip in the status bar ===============
-   Lives in the right slot of .vlm-chat-status-bar, before the
-   cumulative token tally. Geist Mono, tabular-nums, muted but
-   slightly brighter than the tally to read as a live signal.
-   ================================================================ */
-.vlm-chat-status-tok-rate {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
 /* === Jump-to-latest pill ========================================
    Floats at the bottom-right of ChatTimeline's outer container
    (absolute, so it doesn't consume layout space). Appears only
@@ -9120,34 +9079,6 @@ select.vlm-settings-input {
   .vlm-jump-pill {
     animation: none;
   }
-}
-
-/* === Session cost pill in the status bar ======================
-   Sibling of .vlm-chat-status-tok-rate. Renders today's token
-   total + estimated $ cost. Subtle pill, only visible when
-   today.total > 0 (component-side gate).
-   ================================================================ */
-.vlm-chat-status-cost-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
-  margin-left: 8px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--border-faint);
-  border-radius: 7px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  cursor: help;
-  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft);
-}
-.vlm-chat-status-cost-pill:hover {
-  color: var(--text-secondary);
-  border-color: var(--border-soft, var(--border-faint));
 }
 
 /* === Inline before/after diff in tool result cards =============
@@ -9796,50 +9727,6 @@ select.vlm-settings-input {
   }
 }
 
-/* === MCP server status pill ====================================
-   Sibling of cost / tok-rate pills inside .vlm-chat-status-right.
-   Dot color reflects fleet state: ok | warn | err | idle.
-   ================================================================ */
-.vlm-chat-status-mcp-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 7px;
-  margin-left: 8px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--border-faint);
-  border-radius: 7px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  transition:
-    color 120ms var(--ease-out-soft),
-    border-color 120ms var(--ease-out-soft),
-    background 120ms var(--ease-out-soft);
-}
-.vlm-chat-status-mcp-pill:hover {
-  color: var(--text-secondary);
-  border-color: var(--border-soft, var(--border-faint));
-  background: rgba(255, 255, 255, 0.04);
-}
-.vlm-chat-status-mcp-pill__dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 6px currentColor;
-  flex-shrink: 0;
-}
-.vlm-chat-status-mcp-pill--ok   .vlm-chat-status-mcp-pill__dot { color: rgba(76, 200, 110, 0.85); }
-.vlm-chat-status-mcp-pill--warn .vlm-chat-status-mcp-pill__dot { color: rgba(232, 180, 76, 0.85); }
-.vlm-chat-status-mcp-pill--err  .vlm-chat-status-mcp-pill__dot { color: rgba(232, 96, 96, 0.85); }
-.vlm-chat-status-mcp-pill--idle .vlm-chat-status-mcp-pill__dot { color: rgba(255, 255, 255, 0.20); box-shadow: none; }
-
 /* === Snapshot marker beside user messages =======================
    Composes with .vlm-user-action-btn (already styled). Adds the
    inline confirm overlay shown after clicking the marker.
@@ -10380,62 +10267,6 @@ select.vlm-settings-input {
 .vlm-tool-result-trigger:hover {
   color: var(--text-primary);
   border-color: var(--border-strong);
-}
-
-/* === Diff approval queue badge =================================
-   Sibling of cost / MCP pill inside .vlm-chat-status-right.
-   Only renders when count > 0; subtle pulse to attract attention.
-   ================================================================ */
-.vlm-chat-status-diff-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 7px;
-  margin-left: 8px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border-faint);
-  border-radius: 7px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  transition:
-    color 120ms var(--ease-out-soft),
-    border-color 120ms var(--ease-out-soft),
-    background 120ms var(--ease-out-soft);
-}
-.vlm-chat-status-diff-badge:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-  background: rgba(255, 255, 255, 0.06);
-}
-.vlm-chat-status-diff-badge--has-pending {
-  color: rgba(255, 220, 160, 0.92);
-  border-color: rgba(255, 200, 120, 0.30);
-  background: rgba(255, 200, 120, 0.06);
-  animation: vlm-diff-badge-pulse 2400ms var(--ease-out-soft) infinite;
-}
-.vlm-chat-status-diff-badge--has-pending:hover {
-  color: rgba(255, 235, 200, 1);
-  border-color: rgba(255, 215, 140, 0.55);
-  background: rgba(255, 200, 120, 0.12);
-}
-.vlm-chat-status-diff-badge__count {
-  font-weight: 600;
-}
-
-@keyframes vlm-diff-badge-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 200, 120, 0); }
-  50%      { box-shadow: 0 0 0 3px rgba(255, 200, 120, 0.10); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .vlm-chat-status-diff-badge--has-pending {
-    animation: none;
-  }
 }
 
 /* === Tool result actions row + copy button ====================
@@ -11308,197 +11139,6 @@ select.vlm-settings-input {
 
 @media (prefers-reduced-motion: reduce) {
   .vlm-chat-surface::before { transition: none; }
-}
-
-/* === MCP server toggle dropdown =================================
-   Click the MCP status pill to open an anchored panel listing every
-   configured server with per-row start/stop toggles.
-   ================================================================ */
-.vlm-chat-status-mcp-container {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-.vlm-mcp-dropdown {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 900;
-  min-width: 260px;
-  max-width: 360px;
-  padding: 8px;
-  /* Frosted glass: translucent over a homogenizing blur. Kept at 0.9 so the
-     server names/states stay legible even over a busy transcript; the rgb
-     mirror re-themes cleanly. */
-  background: rgb(var(--bg-elevated-rgb) / 0.9);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--border-faint);
-  border-radius: 12px;
-  /* Shared elevation token (mirrors light/HC themes; the old hard-coded
-     rgba(0,0,0,…) stayed black in light theme). */
-  box-shadow: var(--shadow-pop);
-  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  color: var(--text-secondary);
-  animation: vlm-mcp-dropdown-rise 180ms var(--ease-out-soft);
-}
-@keyframes vlm-mcp-dropdown-rise {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.vlm-mcp-dropdown__title {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  padding: 4px 6px 8px;
-}
-.vlm-mcp-dropdown__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.vlm-mcp-dropdown__row {
-  display: grid;
-  grid-template-columns: auto 1fr auto auto;
-  gap: 8px;
-  align-items: center;
-  padding: 5px 6px;
-  border-radius: 7px;
-  transition: background 100ms;
-}
-.vlm-mcp-dropdown__row:hover {
-  background: rgba(255, 255, 255, 0.03);
-}
-.vlm-mcp-dropdown__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 5px currentColor;
-  flex-shrink: 0;
-}
-.vlm-mcp-dropdown__dot--ok   { color: rgba(76, 200, 110, 0.85); }
-.vlm-mcp-dropdown__dot--warn { color: rgba(232, 180, 76, 0.85); }
-.vlm-mcp-dropdown__dot--err  { color: rgba(232, 96, 96, 0.85); }
-.vlm-mcp-dropdown__dot--idle { color: rgba(255, 255, 255, 0.18); box-shadow: none; }
-.vlm-mcp-dropdown__name {
-  font-size: 12px;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.vlm-mcp-dropdown__state {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-}
-.vlm-mcp-dropdown__toggle {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 2px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: color 120ms, background 120ms, border-color 120ms;
-  background: transparent;
-  border: 1px solid var(--border-faint);
-}
-.vlm-mcp-dropdown__toggle.is-off {
-  color: rgba(170, 230, 190, 0.85);
-  border-color: rgba(120, 200, 140, 0.30);
-}
-.vlm-mcp-dropdown__toggle.is-off:hover:not(:disabled) {
-  background: rgba(120, 200, 140, 0.10);
-  color: rgba(190, 240, 200, 1);
-}
-.vlm-mcp-dropdown__toggle.is-on {
-  color: rgba(230, 170, 170, 0.85);
-  border-color: rgba(200, 130, 130, 0.30);
-}
-.vlm-mcp-dropdown__toggle.is-on:hover:not(:disabled) {
-  background: rgba(200, 130, 130, 0.10);
-  color: rgba(245, 190, 190, 1);
-}
-.vlm-mcp-dropdown__toggle:disabled {
-  opacity: 0.5;
-  cursor: progress;
-}
-.vlm-mcp-dropdown__footer-btn {
-  margin-top: 6px;
-  width: 100%;
-  padding: 5px 6px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-  background: transparent;
-  border: 1px solid var(--border-faint);
-  border-radius: 7px;
-  cursor: pointer;
-  text-align: center;
-  transition: color 120ms, border-color 120ms, background 120ms;
-}
-.vlm-mcp-dropdown__footer-btn:hover {
-  color: var(--text-primary);
-  border-color: var(--border-default);
-  background: rgba(255, 255, 255, 0.02);
-}
-@media (prefers-reduced-motion: reduce) {
-  .vlm-mcp-dropdown { animation: none; }
-}
-
-/* === Background tasks count badge ===============================
-   Sibling of MCP pill in status bar. Visible only when one or more
-   pending / running background tasks exist. Click → opens Tasks pane.
-   ================================================================ */
-.vlm-chat-status-tasks-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
-  margin-left: 8px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 500;
-  color: rgba(190, 220, 255, 0.92);
-  background: rgba(160, 200, 255, 0.06);
-  border: 1px solid rgba(160, 200, 255, 0.28);
-  border-radius: 7px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  transition:
-    color 120ms var(--ease-out-soft),
-    border-color 120ms var(--ease-out-soft),
-    background 120ms var(--ease-out-soft);
-  animation: vlm-tasks-badge-pulse 2400ms var(--ease-out-soft) infinite;
-}
-.vlm-chat-status-tasks-badge:hover {
-  color: rgba(220, 240, 255, 1);
-  border-color: rgba(160, 200, 255, 0.50);
-  background: rgba(160, 200, 255, 0.12);
-}
-.vlm-chat-status-tasks-badge__count {
-  font-weight: 600;
-}
-@keyframes vlm-tasks-badge-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(160, 200, 255, 0); }
-  50%      { box-shadow: 0 0 0 3px rgba(160, 200, 255, 0.10); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .vlm-chat-status-tasks-badge { animation: none; }
 }
 
 /* === Pinned chat row visual cue =================================
