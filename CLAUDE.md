@@ -80,9 +80,9 @@ know where to look.
 - `agent/debate.ts` — multi-participant debate runner (Phase 21B).
 - `agent/file-state-tracker.ts` — read-before-edit invariant. Tracks file content snapshots.
 - `agent/file-watcher.ts` — `FileStateWatcher` for the external-change guard in the diff overlay.
-- `agent/modes.ts` — the `MODES` map (`ask` / `plan` / `agent` / `agent-yolo` / `multitask` / `log-only` etc.) + `toolsForMode()` capability filter.
+- `agent/modes.ts` — the `MODES` map, 13 modes: core `agent` / `design` / `plan` / `debug` / `multitask` / `ask` + personas (`architect`/`reviewer`/`tester`/`investigator`/`implementer`) + tones (`slow`/`story`). `design` = the seeing-agent loop as a hard protocol (screenshot after every UI change, judge vs taste.md, iterate). `toolsForMode()` capability filter. **ModeId is hand-mirrored in THREE places**: modes.ts + shared/types.ts + renderer lib/types.ts.
 - `agent/subagent-manager.ts` — multitask-mode parallel child agents. `new_task` tool spawns them; `SubagentRow` renders inline in timeline.
-- `agent/prompts/system.ts` — `buildSystemPrompt(args)` — composes mode-aware base + workspace path + DNA + CLAUDE.md/AGENTS.md fragments + active rules + memory + plugin context.
+- `agent/prompts/system.ts` — `buildSystemPrompt(args)` — composes mode-aware base + workspace path + DNA + CLAUDE.md/AGENTS.md fragments + active rules + memory + taste.md + dev servers + high-churn files (`GitService.churnSummary`, 90d/top-8/30-min cache — risk context) + plugin context.
 
 ### Providers
 - `providers/types.ts` — canonical `Provider` interface + `ContentBlock` union (text / thinking / tool_use / tool_result — **Anthropic shape is canonical**).
@@ -258,7 +258,24 @@ know where to look.
 
 ### IPC
 - `ipc/*.ts` — one file per top-level namespace. ~57 files mirror the 64 namespaces in `shared/ipc-channels.ts`. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
-- `ipc/chat.ts` — biggest one (~1.5 K lines). Single source of truth for the chat lifecycle: `SendMessage`, `SendRichMessage`, `Abort`, `Reset`, `ChangeMode`, `ChangeModel`, `EditAndResubmit`, `Fork`, `GetAIAuthorshipForFile`, all of `IPC.ChatSessions.*`, the auto-titler, the **`getChatDispatcher()` module-level singleton** the HTTP API uses to route POST `/v1/chat/send` through the same pipeline as IPC.
+- `ipc/chat.ts` — biggest one (~2 K lines). Single source of truth for the chat lifecycle: `SendMessage`, `SendRichMessage`, `Abort`, `Reset`, `ChangeMode`, `ChangeModel`, `EditAndResubmit`, `Fork`, `GetAIAuthorshipForFile`, all of `IPC.ChatSessions.*` (incl. `SendTo` — message a live background session), the auto-titler, memory-suggestion extraction (`CORRECTION_RE` → fast model → `memory:suggestion` broadcast), the @terminal / @codebase / auto-context expanders (`applyTerminalMention` runs FIRST and returns `{context, visible}`; auto-context is opt-in via `appSettings.autoContext`, 0.28 cosine floor), and the **`getChatDispatcher()` module-level singleton** the HTTP API uses to route POST `/v1/chat/send` through the same pipeline as IPC.
+
+### Parallel sessions (in ipc/chat.ts)
+- `agent`/`compactor` module-level vars = the ACTIVE session's shortcuts; instances live in `agentSessions: Map<chatId, ParkedSession>`. Switch/Create PARK the outgoing pair (running turns keep streaming) instead of resetting; hot re-adopt uses live in-memory history + a synthetic `turn-started` + catch-up text-delta replay. LRU cap 6, never evicting running/active. Delete aborts parked agents.
+- Every `chat:agent-event` broadcast carries **chatId as a second IPC argument** (an envelope — NOT a field on AgentEvent, which is hand-mirrored in three places). The renderer's App coalescer routes non-active-session events to `chat-sessions` store (`runningIds` → sidebar amber dot, `liveTails` → hover preview) and never lets them touch the visible timeline.
+- `/tell <id> <msg>` (+ hover MessageSquarePlus on running rows) messages a live background session: running → steering queue, idle-parked → new turn. Plain text only by design.
+
+### Fleet (background/manager.ts) — beyond the basics
+- Tasks persist in the `background_tasks` table (upsert sweep inside `broadcastUpdate`; boot restores last 50, live-at-shutdown → honest `aborted`).
+- Every dispatch creates an ARCHIVED transcript chat (`task.chatId`) and wires the task agent's persistence to it — full history reviewable from the task row (FileText action); the sidebar Archived section filters these out. Opening one shows a TranscriptBanner (messages there run in the MAIN workspace — continuation belongs to `/follow-up`).
+- Follow-up (`resumeTaskId` on `BackgroundDispatchRequest`) adopts a finished task's worktree + branch; a preamble (prev brief + outcome) rides to the new agent via `followUpPreambles`.
+- The composer fleet button dispatches under the composer's ACTIVE mode (design drafts spawn design tasks) and splits all-list-line drafts into one task per item (`splitTaskList`).
+
+### Notifications + evidence
+- `core/notify.ts` — OS notifications, only-unfocused, gated by `appSettings.osNotifications`: task finished/failed, diff approval waiting, long (>30s) turn done. Click focuses the window.
+- `ui_meta` table (persistence) — renderer-only replay payloads OUTSIDE `messages.content_blocks` (which is canonical provider history): scope `tool` = ToolDisplay by tool_use_id (screenshots, diagnostics, search hits), scope `turn` = VerifyResult[] by assistant-row ordinal. GetHistory joins them back; replay renders like live.
+- `ipc/council.ts` — `/council`: same prompt to ≤3 configured models in parallel (active model first, others' catalogue flagships), CouncilOverlay side-by-side, "Use this" feeds the composer.
+- `ipc/suggestions.ts` — welcome-screen chips from deterministic churn + git-status templates (no model call).
 
 ## Renderer architecture
 
@@ -295,8 +312,8 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 
 ### Renderer components by area
 
-- `chat/` — `ChatInput`, `ChatTimeline` (virtualised via `@tanstack/react-virtual`), `ConversationStatusBar` (mode pill, cost pill, API server badge, MCP status, background tasks, diff queue, busy indicator), `MessageBubble`, `ToolCallCard`, `ToolCallSummary` (auto-fold for 3+ completed tools), `ThinkingBlock`, `MarkdownCodeBlock`, `SubagentRow`, `BackgroundTaskRow`, `PermissionModePill`, mode/model pickers
-- `hub/` — `HubLayout`, `HubSidebar`, `HubCenter`, `ProjectsSection`, `ChatRowList`, `ChatRowMenu`, `ChatSessionStrip`, `HubWorkspacePill`, `HubSpendChip`, `WelcomeQuickActions`, `RecentChatsRow`
+- `chat/` — `ChatInput` (composer; fleet dispatch button, task-queue split, mention/slash dropdowns), `composer-parts.tsx` (attachments, draft persistence, `splitTaskList`, `ModePill` — Agent/Design/Plan cycle, `MicButton`), `ComposerStatusLine` (context pill ≥70%, DiagChip, MemoryChip — one-click preference save, diff/tasks/subagent/MCP badges), `ChatTimeline` (virtualised), `MessageBubble` (SPLIT: `message/markdown-config` + `message/AssistantBody` (ThinkingBlock/AssistantText) + `message/PlanReviewCard` + `message/UserMessage` + `message/BeforeAfterCard` — first-vs-last screenshot receipt), worked-fold header carries verify chips + "N files changed" chip (→ ReviewChangesOverlay), `ToolCallCard` (live-writing view: streaming write pops its diff open and follows the tail; clickable `path:line` refs → peek), `ExploreGroup`, `SubagentRow`, `PermissionModePill`
+- `hub/` — `HubLayout`, `HubSidebar` (Projects / Tasks / Chats / Archived — archived filters out task transcripts), `HubCenter` (welcome + `SuggestedTasks` chips + `TranscriptBanner`), `ProjectsSection`, `ChatRowList` (running amber dot + live-tail tooltip + hover /tell + pin), `TasksSection` (fleet rows: diff / log / transcript / follow-up / merge / abort actions), `TaskDiffOverlay`, `TaskLogOverlay`, `HubWorkspacePill`
 - `editor/` — `EditorPane`, `EditorTabs`, `FileTreePane`, `FileTreeRow`, `BreadcrumbBar`, drag-drop + context menu
 - `overlays/` — `QuickFileOverlay` (Ctrl+P), `WorkspaceSwitcherOverlay` (Ctrl+Shift+W), `ShortcutOverlay` (Ctrl+/), `ConversationSearchOverlay`, `SettingsOverlay`, `RecipePaletteOverlay`, `CommandPaletteOverlay` (Ctrl+Shift+P), `DebateOverlay` (Ctrl+Shift+D), `ConversationGraph` (Ctrl+Shift+G — Time Machine), `SpendBlockedModal`, `ShareOverlay`, `OutlineOverlay`, more
 - `diff/` — `DiffPreviewOverlay` (Monaco diff editor, external-change guard, Apply/Edit/Reject)
@@ -337,7 +354,7 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 - Tailwind via `tailwind.config.mjs`. Font stack: `sans` → Geist Variable, `mono` → Geist Mono Variable, `editorial` → Newsreader Variable (italic serif for thinking blocks).
 - Color tokens in `globals.css`: `--bg-base #0e0e0e`, `--bg-surface #161616`, `--bg-elevated #1d1d1d`, `--bg-overlay #262626`, `--border-faint #1f1f1f`, `--border #2c2c2c`, `--border-strong #404040`, `--text-primary #fff`, `--text-secondary #a3a3a3`, `--text-tertiary #737373`, `--text-muted #525252`, `--success #50e3c2`, `--warning #f5a623`, `--danger #ee0000`.
 - Helper classes: `vlm-mono-caps` (Geist Mono 10.5px caps + tracking 0.18em + muted), `vlm-h1` / `vlm-h2` / `vlm-h3`, `vlm-rise` keyframe (8px slide-up + fade in 320ms), `vlm-toast-success/error/info`, `vlm-chat-status-cost-pill`, `vlm-quickfile-*`, `vlm-shortcut-overlay-*`.
-- **Design language is locked**: charcoal monokrom + white-only accent + Geist typography is canonical across every Vellum surface. **No light theme**, no theme variation in scope.
+- **Design language: full monochrome** (user call 2026-07-05): warm graphite surfaces, `--accent` = the strongest ink of each theme (dark `#ECE7DC` / light `#1A1916` / hc `#FFFFFF`) — the old gilt `#C0A062` is retired. Functional status colours (success/warning/danger) stay. Light + high-contrast `[data-theme]` variants exist; trust `globals.css :root` over any doc.
 
 ## Persistence layout
 
@@ -391,7 +408,7 @@ Dev shell is PowerShell. Bash tool uses `/usr/bin/bash` from Git Bash; many of i
 ### Memory feedbacks in scope here
 - `feedback_velocity` — ship continuously, no per-step approval
 - `feedback_no_subagents` — no Agent tool dispatch until user says otherwise
-- `feedback_vellum_design` — charcoal monokrom + Geist + white-only accent is locked
+- `feedback_vellum_design` — full monochrome (accent = strongest ink per theme) + Geist; gilt retired 2026-07-05
 - `feedback_language_turkish` — Turkish narration; code/paths stay English
 - `feedback_inline_status_ui` — live activity = collapsible timeline rows, **never** floating panels
 - `feedback_autonomous_loop` — "loopa gir" = ship continuously until context fills
