@@ -483,6 +483,7 @@ export const ru: Record<TranslationKey, string> = {
   'mention.codebaseDesc': 'Семантический поиск по всей кодовой базе',
   'mention.terminalDesc': 'Прикрепить недавний вывод терминала',
   'mention.gitDesc': 'Состояние рабочего дерева + незакоммиченный diff как контекст',
+  'mention.problemsDesc': 'Текущие диагностики workspace как контекст',
   'mention.semanticSection': 'Связано по смыслу',
   'mention.loading': 'Загрузка…',
 

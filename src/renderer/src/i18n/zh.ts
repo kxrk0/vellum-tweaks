@@ -477,6 +477,7 @@ export const zh: Record<TranslationKey, string> = {
   'mention.codebaseDesc': '对整个代码库进行语义搜索',
   'mention.terminalDesc': '附加最近的终端输出',
   'mention.gitDesc': '工作树状态 + 未提交的差异作为上下文',
+  'mention.problemsDesc': '当前工作区诊断作为上下文',
   'mention.semanticSection': '语义相关',
   'mention.loading': '加载中…',
 

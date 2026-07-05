@@ -483,6 +483,7 @@ export const de: Record<TranslationKey, string> = {
   'mention.codebaseDesc': 'Die gesamte Codebasis semantisch durchsuchen',
   'mention.terminalDesc': 'Letzte Terminalausgabe anhängen',
   'mention.gitDesc': 'Working-Tree-Status + nicht committeter Diff als Kontext',
+  'mention.problemsDesc': 'Aktuelle Workspace-Diagnosen als Kontext',
   'mention.semanticSection': 'Inhaltlich verwandt',
   'mention.loading': 'Lädt…',
 

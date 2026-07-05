@@ -6,7 +6,7 @@ import {
   type ComponentType,
   type MutableRefObject
 } from 'react';
-import { FileText, Telescope, Terminal, GitBranch } from 'lucide-react';
+import { FileText, Telescope, Terminal, GitBranch, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { t } from '@/i18n';
 import { getMentionHistory, recordMentionInsertion } from '@/lib/mention-history';
@@ -91,12 +91,20 @@ export const CODEBASE_MENTION = '@codebase' as const;
 export const TERMINAL_MENTION = '@terminal' as const;
 /** Special sentinel — attach the working tree's status + uncommitted diff. */
 export const GIT_MENTION = '@git' as const;
+/** Special sentinel — attach current workspace diagnostics. */
+export const PROBLEMS_MENTION = '@problems' as const;
+
+export type SpecialMention =
+  | typeof CODEBASE_MENTION
+  | typeof TERMINAL_MENTION
+  | typeof GIT_MENTION
+  | typeof PROBLEMS_MENTION;
 
 interface Props {
   open: boolean;
   query: string;
   anchorEl: HTMLElement | null;
-  onSelect(file: FileItem | typeof CODEBASE_MENTION | typeof TERMINAL_MENTION | typeof GIT_MENTION): void;
+  onSelect(file: FileItem | SpecialMention): void;
   onOpenChange(open: boolean): void;
   navRef: MutableRefObject<MentionDropdownNav | null>;
 }
@@ -159,6 +167,8 @@ export function MentionDropdown({
   const showTerminalRow = 'terminal'.startsWith(query.toLowerCase()) || query === '';
   // …and the @git row (working tree status + uncommitted diff).
   const showGitRow = 'git'.startsWith(query.toLowerCase()) || query === '';
+  // …and the @problems row (workspace diagnostics).
+  const showProblemsRow = 'problems'.startsWith(query.toLowerCase()) || query === '';
 
   // Fetch file list once when the dropdown first opens, and learn whether the
   // semantic index has any content (gates the embed calls below).
@@ -240,7 +250,9 @@ export function MentionDropdown({
   // matches + semantic. Order: codebase, terminal, git.
   const terminalIndex = showCodebaseRow ? 1 : 0;
   const gitIndex = terminalIndex + (showTerminalRow ? 1 : 0);
-  const specialRows = (showCodebaseRow ? 1 : 0) + (showTerminalRow ? 1 : 0) + (showGitRow ? 1 : 0);
+  const problemsIndex = gitIndex + (showGitRow ? 1 : 0);
+  const specialRows =
+    (showCodebaseRow ? 1 : 0) + (showTerminalRow ? 1 : 0) + (showGitRow ? 1 : 0) + (showProblemsRow ? 1 : 0);
   const totalRows = specialRows + fileMatches.length + semanticShown.length;
   // File rows start at this list index; semantic rows follow the file rows.
   const fileOffset = specialRows;
@@ -286,6 +298,10 @@ export function MentionDropdown({
           onSelect(GIT_MENTION);
           return;
         }
+        if (showProblemsRow && activeIndex === problemsIndex) {
+          onSelect(PROBLEMS_MENTION);
+          return;
+        }
         const file =
           activeIndex < semanticOffset
             ? fileMatches[activeIndex - fileOffset]
@@ -293,7 +309,7 @@ export function MentionDropdown({
         if (file) { recordMentionInsertion(file.path); onSelect(file); }
       }
     };
-  }, [open, fileMatches, semanticShown, fileOffset, semanticOffset, showCodebaseRow, showTerminalRow, showGitRow, terminalIndex, gitIndex, totalRows, activeIndex, navRef, onSelect]);
+  }, [open, fileMatches, semanticShown, fileOffset, semanticOffset, showCodebaseRow, showTerminalRow, showGitRow, showProblemsRow, terminalIndex, gitIndex, problemsIndex, totalRows, activeIndex, navRef, onSelect]);
 
   return (
     <Popover
@@ -349,6 +365,18 @@ export function MentionDropdown({
               active={activeIndex === gitIndex}
               onMouseEnter={() => setActiveIndex(gitIndex)}
               onClick={() => onSelect(GIT_MENTION)}
+            />
+          )}
+
+          {/* @problems special row — workspace diagnostics */}
+          {showProblemsRow && (
+            <MentionRow
+              icon={AlertTriangle}
+              label="@problems"
+              meta={t('mention.problemsDesc')}
+              active={activeIndex === problemsIndex}
+              onMouseEnter={() => setActiveIndex(problemsIndex)}
+              onClick={() => onSelect(PROBLEMS_MENTION)}
             />
           )}
 

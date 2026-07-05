@@ -490,6 +490,7 @@ export const en = {
   'mention.codebaseDesc': 'Search the entire codebase semantically',
   'mention.terminalDesc': 'Attach recent terminal output',
   'mention.gitDesc': 'Working tree status + uncommitted diff as context',
+  'mention.problemsDesc': 'Current workspace diagnostics as context',
   'mention.semanticSection': 'Related by meaning',
   'mention.loading': 'Loading…',
 

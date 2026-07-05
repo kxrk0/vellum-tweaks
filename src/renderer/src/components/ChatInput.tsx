@@ -30,7 +30,7 @@ import { PermissionModePill } from './chat/PermissionModePill';
 import { HubWorkspacePill } from './hub/HubWorkspacePill';
 import { SlashDropdown } from './SlashDropdown';
 import type { SlashDropdownNav } from './SlashDropdown';
-import { MentionDropdown, CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION } from './MentionDropdown';
+import { MentionDropdown, CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBLEMS_MENTION, type SpecialMention } from './MentionDropdown';
 import { ComposerStatusLine } from './chat/ComposerStatusLine';
 import type { MentionDropdownNav } from './MentionDropdown';
 import { slashCommands } from '@/lib/slash-commands';
@@ -930,18 +930,18 @@ export function ChatInput() {
     []
   );
 
-  const acceptMention = (filePath: string | typeof CODEBASE_MENTION | typeof TERMINAL_MENTION | typeof GIT_MENTION): void => {
+  const SPECIAL_MENTIONS: readonly string[] = [CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBLEMS_MENTION];
+  const acceptMention = (filePath: string | SpecialMention): void => {
     const el = ref.current;
     const triggerIdx = mentionStartRef.current;
     if (triggerIdx === -1) return;
 
     const cursorPos = el?.selectionStart ?? draft.length;
 
-    if (filePath === CODEBASE_MENTION || filePath === TERMINAL_MENTION || filePath === GIT_MENTION) {
+    if (SPECIAL_MENTIONS.includes(filePath)) {
       // Insert the bare token and leave the cursor after it — @codebase takes
-      // a typed query, @terminal/@git stand alone (expanded main-side on send).
-      const token =
-        filePath === CODEBASE_MENTION ? '@codebase ' : filePath === TERMINAL_MENTION ? '@terminal ' : '@git ';
+      // a typed query, the rest stand alone (expanded main-side on send).
+      const token = `${filePath} `;
       const next = draft.slice(0, triggerIdx) + token + draft.slice(cursorPos);
       setDraft(next);
       setMentionOpen(false);
@@ -1548,11 +1548,7 @@ export function ChatInput() {
             query={mentionQuery}
             anchorEl={wrapperRef.current}
             onSelect={(item) => {
-              if (item === CODEBASE_MENTION || item === TERMINAL_MENTION || item === GIT_MENTION) {
-                acceptMention(item);
-              } else {
-                acceptMention(item.path);
-              }
+              acceptMention(typeof item === 'string' ? item : item.path);
             }}
             onOpenChange={(open) => {
               setMentionOpen(open);
