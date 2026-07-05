@@ -74,6 +74,22 @@ if (!sha) {
 const tagRes = await gh('POST', `/repos/${owner}/${repo}/git/refs`, { ref: `refs/tags/${tag}`, sha });
 console.log(tagRes.status === 201 ? `[publish] tag ${tag} created` : `[publish] tag ${tag}: ${tagRes.json.message ?? tagRes.status}`);
 
+// Release body = this version's CHANGELOG section, so the in-app update
+// modal (electron-updater releaseNotes = GitHub release body) shows real
+// notes instead of a bare title.
+function changelogSection(ver) {
+  try {
+    const md = readFileSync('CHANGELOG.md', 'utf8');
+    // Lookahead = next version heading OR true end-of-string ((?![\s\S])) —
+    // a multiline \s*$ would satisfy at the first line break and capture nothing.
+    const re = new RegExp(`^## v${ver.replace(/\./g, '\\.')}[^\\n]*\\n([\\s\\S]*?)(?=^## v|(?![\\s\\S]))`, 'm');
+    const m = re.exec(md);
+    return m?.[1]?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 // Create the published release, or reuse an existing one for this tag.
 let release;
 const create = await gh('POST', `/repos/${owner}/${repo}/releases`, {
@@ -81,7 +97,7 @@ const create = await gh('POST', `/repos/${owner}/${repo}/releases`, {
   name: version,
   draft: false,
   prerelease: false,
-  body: `Vellum Code ${version}`,
+  body: changelogSection(version) ?? `Vellum Code ${version}`,
 });
 if (create.status === 201) {
   release = create.json;
