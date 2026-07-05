@@ -127,9 +127,6 @@ export interface AgentDeps {
    *  mid-session toggle takes effect on the next turn without rebuilding the
    *  agent. Drives both the beta header and the effective context window. */
   anthropic1M?: () => boolean;
-  /** Live read of the reasoning-effort dial (thinking budgets). A thunk so a
-   *  mid-session change applies on the next turn. */
-  reasoningEffort?: () => 'low' | 'medium' | 'high';
   /** Local dev-server URLs sniffed from terminal output — the design loop's
    *  "where does the app live" answer. A thunk; refreshed every turn. */
   devServers?: () => string[];
@@ -915,7 +912,8 @@ export class Agent {
             tools: toolDefs,
             toolChoice: { type: 'auto' },
             beta1M: this.deps.anthropic1M?.() ?? false,
-            effort: this.deps.reasoningEffort?.(),
+            // effort deliberately omitted — reasoning budgets stay on the
+            // provider's own default until per-model agreements exist.
             signal: this.currentAbort!.signal
           },
           this.deps.apiKey

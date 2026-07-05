@@ -621,7 +621,6 @@ export function registerChatHandlers(
       diffQueue: queue,
       terminal,
       anthropic1M: () => loadAppSettingsSync().anthropic1MContext === true,
-      reasoningEffort: () => loadAppSettingsSync().reasoningEffort ?? 'medium',
       devServers: () => terminal.getDevServers?.() ?? [],
       churn: () => {
         const root = workspace.getRoot();

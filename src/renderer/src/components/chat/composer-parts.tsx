@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { Gauge, Plus, FileText, X, Mic, MicOff, Loader2 } from 'lucide-react';
+import { Plus, FileText, X, Mic, MicOff, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
 
@@ -184,42 +184,6 @@ export async function readFileAsAttachment(file: File): Promise<Attachment | 're
 
   return 'rejected';
 }
-
-const EFFORT_ORDER = ['low', 'medium', 'high'] as const;
-type EffortLevel = (typeof EFFORT_ORDER)[number];
-
-export const EffortPill = memo(function EffortPill() {
-  const [effort, setEffort] = useState<EffortLevel>('medium');
-
-  useEffect(() => {
-    void window.api.appSettings
-      .get()
-      .then((s) => {
-        const v = (s as { reasoningEffort?: EffortLevel | null }).reasoningEffort;
-        if (v && EFFORT_ORDER.includes(v)) setEffort(v);
-      })
-      .catch(() => {});
-  }, []);
-
-  const cycle = (): void => {
-    const next = EFFORT_ORDER[(EFFORT_ORDER.indexOf(effort) + 1) % EFFORT_ORDER.length]!;
-    setEffort(next);
-    void window.api.appSettings.set({ reasoningEffort: next }).catch(() => {});
-  };
-
-  return (
-    <button
-      type="button"
-      className="vlm-ctx-pill shrink-0"
-      onClick={cycle}
-      title={`Reasoning effort: ${effort} — click to cycle`}
-      aria-label={`Reasoning effort ${effort}`}
-    >
-      <Gauge size={12} strokeWidth={1.75} aria-hidden />
-      <span className="font-mono text-[10.5px] uppercase">{effort[0]}</span>
-    </button>
-  );
-});
 
 /**
  * Codex-style "+" attach button — single affordance that opens the native

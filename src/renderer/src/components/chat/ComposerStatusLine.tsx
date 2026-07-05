@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GitPullRequest, Workflow, Layers, TriangleAlert } from 'lucide-react';
 import { useChat } from '@/stores/chat';
-import { useSpend } from '@/stores/spend';
 import { useDiff } from '@/stores/diff';
 import { useBackground } from '@/stores/background';
 import { useSubagents } from '@/stores/subagents';
-import { formatSpendCost } from '@/lib/format-cost';
 import type { MCPServerStatus } from '@shared/types';
 import { t, pluralKey } from '@/i18n';
 
@@ -21,10 +19,7 @@ import { t, pluralKey } from '@/i18n';
  *   - background task count  → only when >0 (click = tasks panel)
  *   - live subagent count    → only when >0 (click = scroll to row)
  *   - MCP health             → only when servers are configured (click = settings)
- *   - today's tokens/cost    → whenever spend data exists
  */
-
-const tokenFmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 function ContextPill() {
   const tokenUsage = useChat((s) => s.tokenUsage);
@@ -248,32 +243,6 @@ function McpBadge() {
   );
 }
 
-function CostLabel() {
-  const status = useSpend((s) => s.status);
-  const init = useSpend((s) => s.init);
-
-  useEffect(() => {
-    let unsub: (() => void) | undefined;
-    init().then((fn) => { unsub = fn; }).catch(() => {});
-    return () => { unsub?.(); };
-  }, [init]);
-
-  if (!status) return null;
-  const { input, output, total } = status.usage.today;
-  if (total === 0) return null;
-
-  const costLabel = formatSpendCost(status.usage.todayUsd);
-  const titleText =
-    t('status.costTitle', { input: input.toLocaleString(), output: output.toLocaleString() }) +
-    (status.usage.todayUsd === undefined ? ` · ${t('status.costHint')}` : '');
-
-  return (
-    <span className="vlm-csl-item" title={titleText}>
-      {tokenFmt.format(total)} tok{costLabel ? ` · ${costLabel}` : ''}
-    </span>
-  );
-}
-
 export function ComposerStatusLine() {
   return (
     <div className="vlm-composer-status-line" aria-hidden={false}>
@@ -283,7 +252,6 @@ export function ComposerStatusLine() {
       <TasksBadge />
       <SubagentBadge />
       <McpBadge />
-      <CostLabel />
     </div>
   );
 }

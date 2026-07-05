@@ -13,7 +13,6 @@ import {
   looksLikeDiff,
   useDraftPersistence,
   readFileAsAttachment,
-  EffortPill,
   AttachPlusButton,
   AttachmentChip,
   MicButton,
@@ -1827,7 +1826,6 @@ export function ChatInput() {
                 />
               )}
 
-              <EffortPill />
               <ModelPicker className="min-w-0" />
 
               {!busy && (
