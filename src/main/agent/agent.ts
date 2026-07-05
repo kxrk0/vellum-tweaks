@@ -689,6 +689,40 @@ export class Agent {
     }
   }
 
+  /** Collapse image blocks in all but the newest image-bearing tool_result
+   *  to a text stub. Screenshots earn their tokens once — the model reacts
+   *  in the very next turn; after that they're dead weight re-billed every
+   *  request. Mutates in-memory history only. */
+  private gcHistoryImages(): void {
+    let newestIdx = -1;
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      const msg = this.history[i];
+      if (msg?.role !== 'user' || !Array.isArray(msg.content)) continue;
+      const hasImage = msg.content.some(
+        (b) =>
+          b.type === 'tool_result' &&
+          Array.isArray(b.content) &&
+          b.content.some((c) => c.type === 'image'),
+      );
+      if (hasImage) { newestIdx = i; break; }
+    }
+    if (newestIdx === -1) return;
+
+    for (let i = 0; i < newestIdx; i++) {
+      const msg = this.history[i];
+      if (msg?.role !== 'user' || !Array.isArray(msg.content)) continue;
+      for (const block of msg.content) {
+        if (block.type !== 'tool_result' || !Array.isArray(block.content)) continue;
+        if (!block.content.some((c) => c.type === 'image')) continue;
+        block.content = block.content.map((c) =>
+          c.type === 'image'
+            ? { type: 'text' as const, text: '[older screenshot dropped from context — re-take if you need to see the page again]' }
+            : c,
+        );
+      }
+    }
+  }
+
   private async singleTurn(): Promise<string> {
     this.currentAbort = new AbortController();
     // Merge mode-filtered static tools with live MCP tools each turn so
@@ -712,6 +746,12 @@ export class Agent {
     })) : [];
     const effectiveTools = [...this.deps.tools, ...mcpTools];
     const toolDefs: ToolDefinition[] = effectiveTools.map((t) => t.definition);
+
+    // Screenshot GC — image blocks in old tool_results are a recurring token
+    // tax (re-sent every turn while they sit in history). Keep only the
+    // NEWEST image-bearing tool_result; older ones collapse to a text stub.
+    // In-memory only: persistence already stored the original frame.
+    this.gcHistoryImages();
 
     // Lazily load the memory digest once per session; invalidated after
     // save_to_memory / forget_memory tool calls.
