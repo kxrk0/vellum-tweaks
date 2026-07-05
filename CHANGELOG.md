@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.6 — 2026-07-05
+
+### Fixes
+
+- **updater**: app-level focus re-check + Settings About block
+
+
 ## v0.1.5 — 2026-07-04
 
 ### Features
