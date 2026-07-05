@@ -1308,6 +1308,8 @@ export const en = {
   'changes.peek': 'Peek file',
   'changes.stageFile': 'Stage file',
   'changes.discardHunkBody': 'Undo this hunk in {path} on disk? This cannot be undone.',
+  'changes.hunkPrompt': 'About this change in {path}:',
+  'changes.hunkToChat': 'Send hunk to chat',
   'changes.discardHunkTitle': 'Discard hunk',
   'changes.unstageHunk': 'Unstage hunk',
   'changes.stageHunk': 'Stage hunk',

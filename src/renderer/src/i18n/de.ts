@@ -1301,6 +1301,8 @@ export const de: Record<TranslationKey, string> = {
   'changes.peek': 'Datei ansehen',
   'changes.stageFile': 'Datei stagen',
   'changes.discardHunkBody': 'Diesen Hunk in {path} auf der Festplatte rückgängig machen? Nicht widerrufbar.',
+  'changes.hunkPrompt': 'Zu dieser Änderung in {path}:',
+  'changes.hunkToChat': 'Hunk an Chat senden',
   'changes.discardHunkTitle': 'Hunk verwerfen',
   'changes.unstageHunk': 'Hunk unstagen',
   'changes.stageHunk': 'Hunk stagen',

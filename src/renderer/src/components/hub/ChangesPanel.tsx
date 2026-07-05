@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FileCode, Undo2, Eye, Plus, Minus } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileCode, Undo2, Eye, Plus, Minus, MessageSquarePlus } from 'lucide-react';
 import { useGit } from '@/stores/git';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { peekFile } from '@/lib/file-peek';
@@ -207,6 +207,19 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
                 <span className="vlm-changes-line-hunk min-w-0 flex-1 truncate">
                   {hunk.split('\n', 1)[0]}
                 </span>
+                <button
+                  type="button"
+                  className="vlm-changes-hunk-btn"
+                  title={tt('changes.hunkToChat')}
+                  aria-label={tt('changes.hunkToChat')}
+                  onClick={() => {
+                    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', {
+                      detail: { text: `${tt('changes.hunkPrompt', { path: file.path })}\n\`\`\`diff\n${hunk}\n\`\`\`\n` },
+                    }));
+                  }}
+                >
+                  <MessageSquarePlus size={11} strokeWidth={2} aria-hidden />
+                </button>
                 {kind === 'unstaged' && (
                   <button
                     type="button"

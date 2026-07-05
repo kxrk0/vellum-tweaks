@@ -1301,6 +1301,8 @@ export const ru: Record<TranslationKey, string> = {
   'changes.peek': 'Просмотр файла',
   'changes.stageFile': 'Добавить файл в индекс',
   'changes.discardHunkBody': 'Отменить этот ханк в {path} на диске? Это необратимо.',
+  'changes.hunkPrompt': 'Об этом изменении в {path}:',
+  'changes.hunkToChat': 'Отправить ханк в чат',
   'changes.discardHunkTitle': 'Отменить ханк',
   'changes.unstageHunk': 'Убрать ханк из индекса',
   'changes.stageHunk': 'Добавить ханк в индекс',

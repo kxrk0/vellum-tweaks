@@ -1294,6 +1294,8 @@ export const zh: Record<TranslationKey, string> = {
   'changes.peek': '查看文件',
   'changes.stageFile': '暂存文件',
   'changes.discardHunkBody': '要在磁盘上撤销 {path} 中的此代码块吗？此操作无法撤销。',
+  'changes.hunkPrompt': '关于 {path} 中的此更改:',
+  'changes.hunkToChat': '将代码块发送到聊天',
   'changes.discardHunkTitle': '放弃代码块',
   'changes.unstageHunk': '取消暂存代码块',
   'changes.stageHunk': '暂存代码块',

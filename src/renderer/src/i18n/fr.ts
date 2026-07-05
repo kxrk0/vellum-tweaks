@@ -1301,6 +1301,8 @@ export const fr: Record<TranslationKey, string> = {
   'changes.peek': 'Aperçu du fichier',
   'changes.stageFile': 'Indexer le fichier',
   'changes.discardHunkBody': 'Annuler ce hunk dans {path} sur le disque ? Irréversible.',
+  'changes.hunkPrompt': 'À propos de ce changement dans {path} :',
+  'changes.hunkToChat': 'Envoyer le hunk au chat',
   'changes.discardHunkTitle': 'Abandonner le hunk',
   'changes.unstageHunk': 'Désindexer le hunk',
   'changes.stageHunk': 'Indexer le hunk',
