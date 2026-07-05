@@ -40,6 +40,9 @@ function parseDiff(raw: string): FileDiff[] {
   return files;
 }
 
+const UNTRACKED_MARKER = '@@ new file @@';
+const UNTRACKED_PREVIEW_CAP = 400;
+
 function FileSection({ file, onDiscarded, forceOpen }: { file: FileDiff; onDiscarded(): void; forceOpen: boolean | null }) {
   const tt = useT();
   const [open, setOpen] = useState(false);
@@ -48,6 +51,29 @@ function FileSection({ file, onDiscarded, forceOpen }: { file: FileDiff; onDisca
   useEffect(() => {
     if (forceOpen !== null) setOpen(forceOpen);
   }, [forceOpen]);
+
+  // Untracked files carry no hunks (git diff HEAD omits them) — on first
+  // expand, load the file body and present it as all-added lines.
+  const isUntracked = file.lines.length === 1 && file.lines[0] === UNTRACKED_MARKER;
+  const [untrackedLines, setUntrackedLines] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!open || !isUntracked || untrackedLines !== null) return;
+    let cancelled = false;
+    void window.api.editor.openFile(file.path)
+      .then((res) => {
+        if (cancelled) return;
+        const body = res.content.split('\n');
+        const capped = body.slice(0, UNTRACKED_PREVIEW_CAP).map((l) => `+${l}`);
+        if (body.length > UNTRACKED_PREVIEW_CAP) {
+          capped.push(`@@ … ${body.length - UNTRACKED_PREVIEW_CAP} more lines @@`);
+        }
+        setUntrackedLines(capped);
+      })
+      .catch(() => { if (!cancelled) setUntrackedLines([UNTRACKED_MARKER]); });
+    return () => { cancelled = true; };
+  }, [open, isUntracked, untrackedLines, file.path]);
+
+  const displayLines = isUntracked && untrackedLines ? untrackedLines : file.lines;
 
   const discard = async (e: React.MouseEvent): Promise<void> => {
     e.stopPropagation();
@@ -95,7 +121,7 @@ function FileSection({ file, onDiscarded, forceOpen }: { file: FileDiff; onDisca
       </button>
       {open && (
         <pre className="vlm-changes-diff">
-          {file.lines.map((l, i) => (
+          {displayLines.map((l, i) => (
             <span
               key={i}
               className={
