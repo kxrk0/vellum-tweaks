@@ -7652,7 +7652,8 @@ select.vlm-settings-input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  /* 26px matches .vlm-perm-pill so the composer action row reads as one line. */
+  height: 26px;
   padding: 0 10px;
   border-radius: 999px;
   background: transparent;
