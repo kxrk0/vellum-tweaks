@@ -57,6 +57,7 @@ export const zh: Record<TranslationKey, string> = {
   'chat.placeholder': '向 Vellum 提问。@ 提及文件，/ 使用工作流',
   'chat.placeholderBusy': '智能体工作中 — 按 Enter 将消息加入队列',
   'chat.sentToBackground': '任务已派发给后台队列。',
+  'chat.transcriptNote': '后台任务记录 — 此处消息在主工作区运行，而非任务工作树',
   'chat.sentToBackgroundMany': '已将 {count} 个任务派发给后台队列。',
   'chat.runInBackground': '在后台运行（隔离工作树）',
   'chat.queuedCount': '{count} 条消息在队列中等待运行中的智能体',

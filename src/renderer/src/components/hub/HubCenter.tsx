@@ -13,14 +13,51 @@
  */
 
 import { useEffect, useState } from 'react';
-import { FolderOpen, ArrowUpRight } from 'lucide-react';
+import { FolderOpen, ArrowUpRight, Archive } from 'lucide-react';
 import { useChat } from '@/stores/chat';
+import { useChatSessions } from '@/stores/chat-sessions';
+import { useBackground } from '@/stores/background';
 import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
 import { TerminalPanel } from '../terminal/TerminalPanel';
 import { t } from '@/i18n';
 import type { SuggestedTask } from '@shared/types';
+
+/**
+ * TranscriptBanner — shown when the open chat is a background task's
+ * transcript. Typing here would run the agent in the MAIN workspace, not
+ * the task's worktree — an easy foot-gun. The banner says so and routes
+ * continuation through /follow-up (which adopts the worktree).
+ */
+function TranscriptBanner() {
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const task = useBackground((s) =>
+    activeChatId ? s.tasks.find((bt) => bt.chatId === activeChatId) : undefined
+  );
+  if (!task) return null;
+  return (
+    <div className="mx-auto mb-2 flex w-full max-w-[720px] items-center gap-2 rounded-lg border border-[var(--border-faint)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] text-text-tertiary">
+      <Archive size={12} className="shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{t('chat.transcriptNote')}</span>
+      {task.branch && (
+        <button
+          type="button"
+          className="shrink-0 font-mono text-[11px] text-text-secondary underline decoration-dotted underline-offset-2 hover:text-text-primary"
+          onClick={() =>
+            window.dispatchEvent(
+              new CustomEvent('vlm:fill-chat-input', {
+                detail: { text: `/follow-up ${task.id.slice(0, 8)} ` },
+              })
+            )
+          }
+        >
+          /follow-up
+        </button>
+      )}
+    </div>
+  );
+}
 
 /**
  * One quiet row of workspace-derived task chips under the composer —
@@ -93,6 +130,7 @@ export function HubCenter() {
               <ChatTimeline />
             </div>
             <div className="vlm-hub-input-wrap vlm-hub-input-wrap--conversation">
+              <TranscriptBanner />
               <ChatInput />
             </div>
           </>

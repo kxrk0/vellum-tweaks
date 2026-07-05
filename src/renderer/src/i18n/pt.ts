@@ -58,6 +58,7 @@ export const pt: Record<TranslationKey, string> = {
   'chat.placeholder': 'Pergunte qualquer coisa ao Vellum. @ para arquivos, / para fluxos',
   'chat.placeholderBusy': 'Agente trabalhando — Enter coloca sua mensagem na fila',
   'chat.sentToBackground': 'Tarefa enviada para a frota em segundo plano.',
+  'chat.transcriptNote': 'Transcrição de tarefa em segundo plano — mensagens aqui rodam no workspace PRINCIPAL, não no worktree',
   'chat.sentToBackgroundMany': '{count} tarefas enviadas para a frota em segundo plano.',
   'chat.runInBackground': 'Executar em segundo plano (worktree isolada)',
   'chat.queuedCount': '{count} na fila para o agente em execução',

@@ -1157,11 +1157,15 @@ export function ChatInput() {
     const text = draft.trim();
     if (!text) return;
     const prompts = splitTaskList(text) ?? [text];
+    // Dispatch under the composer's ACTIVE mode — a design-mode draft spawns
+    // a design-mode task (screenshot loop and all), not a generic agent.
+    const activeMode = useChat.getState().mode;
+    const dispatchMode = activeMode === 'design' || activeMode === 'agent' ? activeMode : 'agent';
     try {
       for (const prompt of prompts) {
         await window.api.background.dispatch({
           prompt: applyScope(activeChatId, prompt),
-          mode: 'agent',
+          mode: dispatchMode,
           isolate: true,
           autoPr: false,
         });

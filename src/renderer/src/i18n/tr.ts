@@ -58,6 +58,7 @@ export const tr: Record<TranslationKey, string> = {
   'chat.placeholder': "Vellum'a bir şey sor. Dosya için @, komutlar için /",
   'chat.placeholderBusy': 'Ajan çalışıyor — Enter mesajını sıraya alır',
   'chat.sentToBackground': 'Görev arka plan filosuna gönderildi.',
+  'chat.transcriptNote': 'Arka plan task kaydı — buraya yazılan mesajlar task worktree değil ANA çalışma alanında koşar',
   'chat.sentToBackgroundMany': '{count} görev arka plan filosuna gönderildi.',
   'chat.runInBackground': 'Arka planda çalıştır (izole worktree)',
   'chat.queuedCount': '{count} mesaj çalışan ajan için sırada',

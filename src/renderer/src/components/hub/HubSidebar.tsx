@@ -17,6 +17,7 @@ import { SquarePen, Search, Settings as SettingsIcon, ChevronDown } from 'lucide
 import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
+import { useBackground } from '@/stores/background';
 import { host } from '@/lib/host';
 import { BrandMark } from '@/components/BrandMark';
 import { ProjectsSection, openSession } from './ProjectsSection';
@@ -111,13 +112,15 @@ function ArchivedSection() {
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
   const loadTurns = useChat((s) => s.loadTurns);
 
-  const sessions = useMemo(
-    () =>
-      allSessions
-        .filter((sess) => sess.archived)
-        .sort((a, b) => b.updated - a.updated),
-    [allSessions]
-  );
+  // Task transcripts are created archived so they don't clutter chat lists —
+  // that includes THIS one. They're reachable from their task row instead.
+  const bgTasks = useBackground((s) => s.tasks);
+  const sessions = useMemo(() => {
+    const taskChatIds = new Set(bgTasks.map((t) => t.chatId).filter(Boolean));
+    return allSessions
+      .filter((sess) => sess.archived && !taskChatIds.has(sess.id))
+      .sort((a, b) => b.updated - a.updated);
+  }, [allSessions, bgTasks]);
 
   const handleOpen = useCallback(
     (chatId: string) => void openSession(chatId, loadTurns, setActiveChatId),

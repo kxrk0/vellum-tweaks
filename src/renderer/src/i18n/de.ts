@@ -58,6 +58,7 @@ export const de: Record<TranslationKey, string> = {
   'chat.placeholder': 'Frag Vellum etwas. @ für Dateien, / für Workflows',
   'chat.placeholderBusy': 'Agent arbeitet — Enter stellt deine Nachricht in die Warteschlange',
   'chat.sentToBackground': 'Aufgabe an die Hintergrund-Flotte gesendet.',
+  'chat.transcriptNote': 'Hintergrund-Task-Protokoll — Nachrichten laufen im HAUPT-Workspace, nicht im Task-Worktree',
   'chat.sentToBackgroundMany': '{count} Aufgaben an die Hintergrund-Flotte gesendet.',
   'chat.runInBackground': 'Im Hintergrund ausführen (isolierter Worktree)',
   'chat.queuedCount': '{count} in der Warteschlange für den laufenden Agenten',

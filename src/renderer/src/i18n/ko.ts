@@ -57,6 +57,7 @@ export const ko: Record<TranslationKey, string> = {
   'chat.placeholder': 'Vellum에게 무엇이든 물어보세요. @ 파일 멘션, / 워크플로',
   'chat.placeholderBusy': '에이전트 작업 중 — Enter로 메시지를 대기열에 추가',
   'chat.sentToBackground': '작업을 백그라운드 플릿으로 보냈습니다.',
+  'chat.transcriptNote': '백그라운드 작업 기록 — 여기의 메시지는 작업 워크트리가 아닌 메인 워크스페이스에서 실행됩니다',
   'chat.sentToBackgroundMany': '{count}개 작업을 백그라운드 플릿으로 보냈습니다.',
   'chat.runInBackground': '백그라운드에서 실행(격리된 워크트리)',
   'chat.queuedCount': '실행 중인 에이전트 대기열에 {count}건',
