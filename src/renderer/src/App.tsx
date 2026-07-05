@@ -425,6 +425,27 @@ export function App() {
           return;
         case 'agent-event': {
           const e = msg.event;
+          // Cross-session guard: an event stamped with a chatId that is NOT
+          // the active session must never mutate the visible timeline. Track
+          // its running state for the sidebar dot instead; the full transcript
+          // is persisted and replays on switch. (Unstamped events — legacy
+          // paths — flow through as before.)
+          if (msg.chatId) {
+            const activeId = useChatSessions.getState().activeChatId;
+            if (activeId && msg.chatId !== activeId) {
+              if (e.type === 'turn-started') {
+                useChatSessions.getState().setRunning(msg.chatId, true);
+              } else if ((e.type === 'turn-end' && e.final !== false) || e.type === 'error' || e.type === 'aborted') {
+                useChatSessions.getState().setRunning(msg.chatId, false);
+              }
+              return;
+            }
+            if (e.type === 'turn-started') {
+              useChatSessions.getState().setRunning(msg.chatId, true);
+            } else if ((e.type === 'turn-end' && e.final !== false) || e.type === 'error' || e.type === 'aborted') {
+              useChatSessions.getState().setRunning(msg.chatId, false);
+            }
+          }
           if (isDelta(e)) {
             queueDelta(e);
           } else {

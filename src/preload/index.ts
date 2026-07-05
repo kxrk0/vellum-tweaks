@@ -193,8 +193,12 @@ export const api = {
     changeModel: (provider: ProviderId, model: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Chat.ChangeModel, provider, model),
     /** Subscribe to AgentEvent broadcasts from main. Returns unsubscribe fn. */
-    onAgentEvent: (cb: (event: AgentEvent) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, event: AgentEvent): void => cb(event);
+    onAgentEvent: (cb: (event: AgentEvent, chatId?: string | null) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        event: AgentEvent,
+        chatId?: string | null
+      ): void => cb(event, chatId);
       ipcRenderer.on(IPC.Chat.AgentEvent, handler);
       return () => ipcRenderer.off(IPC.Chat.AgentEvent, handler);
     },

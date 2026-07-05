@@ -51,6 +51,7 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
   const tt = useT();
   const removeSession = useChatSessions((s) => s.removeSession);
   const updateSession = useChatSessions((s) => s.updateSession);
+  const runningIds = useChatSessions((s) => s.runningIds);
   const resetChat = useChat((s) => s.resetChat);
   const pinned = usePinnedChats((s) => s.pinned);
   const togglePin = usePinnedChats((s) => s.toggle);
@@ -161,7 +162,13 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                   }}
                   title={sess.title || tt('hub.untitledChat')}
                 >
-                  {pinned.has(sess.id) ? (
+                  {runningIds.has(sess.id) ? (
+                    <span
+                      aria-hidden
+                      className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full"
+                      style={{ background: 'var(--warning)' }}
+                    />
+                  ) : pinned.has(sess.id) ? (
                     <Pin className="h-3 w-3 shrink-0 text-[var(--text-secondary)]" />
                   ) : (
                     <MessageSquare className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />

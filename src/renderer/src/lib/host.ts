@@ -174,7 +174,7 @@ export interface VellumCodeApi {
     reset(): Promise<void>;
     changeMode(mode: ModeId): Promise<void>;
     changeModel(provider: ProviderId, model: string): Promise<void>;
-    onAgentEvent(cb: (event: AgentEvent) => void): () => void;
+    onAgentEvent(cb: (event: AgentEvent, chatId?: string | null) => void): () => void;
     /** Truncate history at messageIndex, resubmit with newText. */
     editAndResubmit(messageIndex: number, newText: string): Promise<void>;
     /** Fork current chat through messageIndex; returns new chatId or null. */
@@ -694,7 +694,7 @@ export interface VellumCodeApi {
 
 export type HostMessage =
   | { type: 'init'; state: InitState }
-  | { type: 'agent-event'; event: AgentEvent }
+  | { type: 'agent-event'; event: AgentEvent; chatId?: string | null }
   | { type: 'state-patch'; patch: Partial<UiState> }
   | { type: 'configured-providers'; providers: ProviderId[] }
   | { type: 'models-list'; provider: ProviderId; models: ModelMetadataMsg[] }
@@ -736,8 +736,8 @@ class Host {
 
   constructor() {
     if (typeof window !== 'undefined' && window.api) {
-      this.unsubAgentEvents = window.api.chat.onAgentEvent((event) => {
-        this.dispatch({ type: 'agent-event', event });
+      this.unsubAgentEvents = window.api.chat.onAgentEvent((event, chatId) => {
+        this.dispatch({ type: 'agent-event', event, chatId });
       });
     }
   }

@@ -483,9 +483,13 @@ export function registerChatHandlers(
   // → Generate title to refresh).
   const autoTitledSessions = new Set<string>();
 
-  function broadcast(event: AgentEvent): void {
+  function broadcast(event: AgentEvent, chatId?: string | null): void {
     if (!mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(IPC.Chat.AgentEvent, event);
+      // chatId rides as a SECOND IPC argument — an envelope, not a field on
+      // AgentEvent itself, so the hand-mirrored event type (shared/types +
+      // agent.ts + renderer lib/types) stays untouched. Falls back to the
+      // active session for callers that don't stamp it.
+      mainWindow.webContents.send(IPC.Chat.AgentEvent, event, chatId ?? currentChatId);
     }
     // Notify tool-executed listeners so Pulse can tally reads/writes/edits.
     if (event.type === 'tool-execute-end' && !event.isError) {
@@ -499,13 +503,13 @@ export function registerChatHandlers(
     // intermediate one (more tool iterations coming, final===false) fires while
     // the assistant has only emitted a tool_use and no prose, so the title would
     // be drawn from the user prompt alone.
-    if (event.type === 'turn-end' && event.final !== false && currentChatId && chatPersistence) {
-      const chatId = currentChatId;
-      if (!autoTitledSessions.has(chatId)) {
-        autoTitledSessions.add(chatId);
-        const session = chatPersistence.getChat(chatId);
+    const eventChatId = chatId ?? currentChatId;
+    if (event.type === 'turn-end' && event.final !== false && eventChatId && chatPersistence) {
+      if (!autoTitledSessions.has(eventChatId)) {
+        autoTitledSessions.add(eventChatId);
+        const session = chatPersistence.getChat(eventChatId);
         if (session && session.title === 'New chat') {
-          void autoTitleSession(chatId);
+          void autoTitleSession(eventChatId);
         }
       }
     }

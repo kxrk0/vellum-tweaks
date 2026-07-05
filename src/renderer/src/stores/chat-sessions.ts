@@ -6,9 +6,13 @@ interface ChatSessionsState {
   sessions: ChatSession[];
   activeChatId: string | null;
   loading: boolean;
+  /** Sessions with a live agent turn — drives the sidebar running dots.
+   *  Derived from chatId-stamped agent events (turn-started / turn-end). */
+  runningIds: Set<string>;
 
   setSessions(sessions: ChatSession[]): void;
   setActiveChatId(id: string | null): void;
+  setRunning(id: string, running: boolean): void;
   addSession(session: ChatSession): void;
   removeSession(id: string): void;
   updateSession(updated: ChatSession): void;
@@ -26,9 +30,19 @@ export const useChatSessions = create<ChatSessionsState>((set) => ({
   sessions: [],
   activeChatId: null,
   loading: false,
+  runningIds: new Set<string>(),
 
   setSessions: (sessions) => set({ sessions }),
   setActiveChatId: (activeChatId) => set({ activeChatId }),
+
+  setRunning: (id, running) =>
+    set((s) => {
+      if (s.runningIds.has(id) === running) return s;
+      const runningIds = new Set(s.runningIds);
+      if (running) runningIds.add(id);
+      else runningIds.delete(id);
+      return { runningIds };
+    }),
 
   addSession: (session) =>
     set((s) => ({ sessions: [session, ...s.sessions] })),
