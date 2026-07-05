@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.29 — 2026-07-05
+
+### Features
+
+- **onboarding**: mode pill joins the feature tour
+- **diff**: name the requesting chat when a background turn raises the overlay
+- **sessions**: stop a running background chat from its sidebar row
+
+
 ## v0.1.28 — 2026-07-05
 
 ### Features
