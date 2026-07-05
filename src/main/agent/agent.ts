@@ -1023,28 +1023,37 @@ export class Agent {
           eagerStarted.get(tu.id) ?? this.executeTool(tu);
         const batches = partitionToolBatches(toolUses, isEagerSafe);
         for (const batch of batches) {
+          // Seeing-agent channel: a tool that returned images (take_screenshot)
+          // packs them into the tool_result as canonical image blocks so a
+          // vision model actually SEES the rendered page. Text-only providers
+          // drop the image blocks in their own translation layer.
+          const toResultBlock = (
+            tu: { id: string },
+            result: { content: string; isError?: boolean; images?: Array<{ mediaType: string; base64: string }> },
+          ): ContentBlock => ({
+            type: 'tool_result',
+            tool_use_id: tu.id,
+            content:
+              result.images && result.images.length > 0
+                ? [
+                    { type: 'text' as const, text: result.content },
+                    ...result.images.map((img) => ({
+                      type: 'image' as const,
+                      source: { type: 'base64' as const, media_type: img.mediaType, data: img.base64 },
+                    })),
+                  ]
+                : result.content,
+            is_error: result.isError
+          });
+
           if (batch.parallel) {
             const blocks = await Promise.all(
-              batch.calls.map(async (tu): Promise<ContentBlock> => {
-                const result = await runOrReuse(tu);
-                return {
-                  type: 'tool_result',
-                  tool_use_id: tu.id,
-                  content: result.content,
-                  is_error: result.isError
-                };
-              })
+              batch.calls.map(async (tu): Promise<ContentBlock> => toResultBlock(tu, await runOrReuse(tu)))
             );
             resultBlocks.push(...blocks);
           } else {
             for (const tu of batch.calls) {
-              const result = await runOrReuse(tu);
-              resultBlocks.push({
-                type: 'tool_result',
-                tool_use_id: tu.id,
-                content: result.content,
-                is_error: result.isError
-              });
+              resultBlocks.push(toResultBlock(tu, await runOrReuse(tu)));
             }
           }
         }

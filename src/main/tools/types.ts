@@ -230,6 +230,14 @@ export interface ToolResult {
   /** True if the tool encountered an error — model can attempt recovery. */
   isError?: boolean;
   /**
+   * Images the MODEL should see alongside the text (the "seeing agent"
+   * channel — take_screenshot feeds the rendered page back into the loop).
+   * The agent packs these into the tool_result as canonical image blocks;
+   * providers without image-in-tool-result support drop them in their own
+   * translation layer.
+   */
+  images?: Array<{ mediaType: string; base64: string }>;
+  /**
    * Optional structured render payload for the UI. Travels only on the
    * tool-execute-end event — never into the provider-bound tool_result and
    * never into persistence. See ToolDisplay in @shared/types.

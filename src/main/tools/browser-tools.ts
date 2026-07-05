@@ -30,10 +30,25 @@ export const takeScreenshotTool: Tool = {
       required: ['url']
     }
   },
-  async execute(input) {
+  async execute(input, ctx) {
     const url = String(input['url']).trim();
-    // Reject file:// and internal/loopback/metadata targets before load.
-    await assertPublicHttpUrl(url);
+    // Reject file:// and internal/loopback/metadata targets before load —
+    // UNLESS the workspace's .vellum/env.yaml explicitly allowlists the host
+    // (the design-loop case: the agent screenshots the local dev server).
+    // User-committed config, not model-controlled, so it can open this gate.
+    let hostAllowed = false;
+    try {
+      const root = ctx.workspace.getRoot();
+      if (root) {
+        const { loadEnvManifest } = await import('../env-manifest/loader');
+        const manifest = await loadEnvManifest(root);
+        const host = new URL(url).host; // host includes :port
+        hostAllowed =
+          manifest.allowedHosts.includes(host) ||
+          manifest.allowedHosts.includes(new URL(url).hostname);
+      }
+    } catch { /* malformed URL falls through to the assert below */ }
+    if (!hostAllowed) await assertPublicHttpUrl(url);
     const viewportWidth = Math.max(100, Number(input['viewportWidth'] ?? 1280));
     const viewportHeight = Math.max(100, Number(input['viewportHeight'] ?? 800));
 
@@ -83,9 +98,15 @@ export const takeScreenshotTool: Tool = {
       await fs.writeFile(outPath, png);
 
       const { width, height } = image.getSize();
+      // Seeing-agent channel: hand the capture to the MODEL too, downscaled
+      // (≤1200px wide) and JPEG-compressed so a screenshot costs a bounded
+      // number of image tokens instead of a full-res PNG.
+      const forModel = width > 1200 ? image.resize({ width: 1200 }) : image;
+      const jpegBase64 = forModel.toJPEG(80).toString('base64');
       return {
         content:
-          `Captured screenshot of ${url} (${width}x${height}px).\nSaved to: ${outPath}\nFile size: ${png.length} bytes.`
+          `Captured screenshot of ${url} (${width}x${height}px).\nSaved to: ${outPath}\nFile size: ${png.length} bytes.\nThe screenshot is attached — inspect it before claiming the page looks right.`,
+        images: [{ mediaType: 'image/jpeg', base64: jpegBase64 }]
       };
     } catch (err) {
       return {

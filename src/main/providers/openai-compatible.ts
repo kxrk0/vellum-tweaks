@@ -409,7 +409,9 @@ export function buildOpenAiMessages(req: StreamRequest): OpenAI.ChatCompletionMe
         const content =
           typeof tr.content === 'string'
             ? tr.content
-            : tr.content.map((c) => c.text).join('\n');
+            // Image blocks (seeing-agent screenshots) have no text — drop
+            // them here; OpenAI tool messages are text-only.
+            : tr.content.filter((c) => typeof c.text === 'string').map((c) => c.text).join('\n');
         out.push({
           role: 'tool',
           tool_call_id: tr.tool_use_id,
