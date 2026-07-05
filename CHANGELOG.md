@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.19 — 2026-07-05
+
+### Features
+
+- **diff**: reject-with-instruction — steer the retry from the diff overlay
+- **hub**: suggested tasks — workspace-derived chips on the welcome screen
+- **review**: /review-pr — deep agent PR review with confirmed posting
+- **composer**: drop the token counter and the effort dial
+- **context**: @terminal mention — recent terminal output as agent context
+
+
 ## v0.1.18 — 2026-07-05
 
 ### Features
