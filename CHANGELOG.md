@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.18 — 2026-07-05
+
+### Features
+
+- **council**: /council — parallel second opinions from configured models
+- **agent**: high-churn files as risk context in the system prompt
+- **fleet**: dispatch from the composer + live log panel (Fleet v2)
+- **persistence**: evidence replay — verify chips + rich tool displays survive reload
+- **cli**: dual-ABI sqlite — persistence works without `vellum rebuild`
+- **agent**: Design mode — the seeing-agent loop as a first-class mode
+
+
 ## v0.1.17 — 2026-07-05
 
 ### Features
