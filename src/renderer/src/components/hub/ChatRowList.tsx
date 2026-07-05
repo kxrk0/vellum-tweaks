@@ -52,6 +52,7 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
   const removeSession = useChatSessions((s) => s.removeSession);
   const updateSession = useChatSessions((s) => s.updateSession);
   const runningIds = useChatSessions((s) => s.runningIds);
+  const liveTails = useChatSessions((s) => s.liveTails);
   const resetChat = useChat((s) => s.resetChat);
   const pinned = usePinnedChats((s) => s.pinned);
   const togglePin = usePinnedChats((s) => s.toggle);
@@ -160,7 +161,11 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                     e.preventDefault();
                     setMenu({ id: sess.id, x: e.clientX, y: e.clientY });
                   }}
-                  title={sess.title || tt('hub.untitledChat')}
+                  title={
+                    runningIds.has(sess.id) && liveTails[sess.id]
+                      ? `${sess.title || tt('hub.untitledChat')}\n—\n…${liveTails[sess.id]}`
+                      : sess.title || tt('hub.untitledChat')
+                  }
                 >
                   {runningIds.has(sess.id) ? (
                     <span

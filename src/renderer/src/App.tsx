@@ -433,10 +433,16 @@ export function App() {
           if (msg.chatId) {
             const activeId = useChatSessions.getState().activeChatId;
             if (activeId && msg.chatId !== activeId) {
+              const sessions = useChatSessions.getState();
               if (e.type === 'turn-started') {
-                useChatSessions.getState().setRunning(msg.chatId, true);
+                sessions.setRunning(msg.chatId, true);
+                sessions.resetLiveTail(msg.chatId);
               } else if ((e.type === 'turn-end' && e.final !== false) || e.type === 'error' || e.type === 'aborted') {
-                useChatSessions.getState().setRunning(msg.chatId, false);
+                sessions.setRunning(msg.chatId, false);
+              } else if (e.type === 'text-delta') {
+                // Feed the sidebar hover preview — the background chat's
+                // last streamed words, so the dot answers "doing what?".
+                sessions.appendLiveTail(msg.chatId, e.text);
               }
               return;
             }

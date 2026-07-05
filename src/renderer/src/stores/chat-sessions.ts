@@ -13,6 +13,11 @@ interface ChatSessionsState {
   setSessions(sessions: ChatSession[]): void;
   setActiveChatId(id: string | null): void;
   setRunning(id: string, running: boolean): void;
+  /** Rolling tail of a background session's streamed text — the sidebar
+   *  hover preview. Reset on each new turn; capped short. */
+  liveTails: Record<string, string>;
+  appendLiveTail(id: string, text: string): void;
+  resetLiveTail(id: string): void;
   addSession(session: ChatSession): void;
   removeSession(id: string): void;
   updateSession(updated: ChatSession): void;
@@ -42,6 +47,22 @@ export const useChatSessions = create<ChatSessionsState>((set) => ({
       if (running) runningIds.add(id);
       else runningIds.delete(id);
       return { runningIds };
+    }),
+
+  liveTails: {},
+
+  appendLiveTail: (id, text) =>
+    set((s) => {
+      const next = ((s.liveTails[id] ?? '') + text).slice(-160);
+      return { liveTails: { ...s.liveTails, [id]: next } };
+    }),
+
+  resetLiveTail: (id) =>
+    set((s) => {
+      if (!(id in s.liveTails)) return s;
+      const liveTails = { ...s.liveTails };
+      delete liveTails[id];
+      return { liveTails };
     }),
 
   addSession: (session) =>
