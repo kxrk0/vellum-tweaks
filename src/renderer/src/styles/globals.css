@@ -4128,25 +4128,25 @@ select.vlm-settings-input {
 /* ── Inline rewind confirm overlay ──────────────────────────────── */
 /* Appears directly inside the user bubble, below the action row.
    Compact: one-line prompt + two micro buttons. Fades in. */
+/* Calm register: plain sentence, quiet surface; the thin amber edge is the
+   only "destructive" signal — no shouting caps block. */
 .vlm-rewind-confirm {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(245, 166, 35, 0.22);
-  background: rgba(245, 166, 35, 0.05);
+  padding: 9px 12px;
+  border-radius: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--warning) 55%, transparent);
+  background: var(--bg-elevated);
   animation: vlm-tt-fade-in 120ms var(--ease-out-soft) forwards;
 }
 
 .vlm-rewind-confirm-text {
-  font-family: 'Geist Mono Variable', monospace;
-  font-size: 11px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--warning);
+  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
   margin: 0;
 }
 
@@ -4208,11 +4208,9 @@ select.vlm-settings-input {
 }
 
 .vlm-fork-confirm-text {
-  font-family: 'Geist Mono Variable', monospace;
-  font-size: 11px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
+  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
+  font-size: 12.5px;
+  line-height: 1.5;
   color: var(--text-secondary);
   margin: 0;
 }
@@ -10002,11 +10000,9 @@ select.vlm-settings-input {
   animation: vlm-tt-fade-in 120ms var(--ease-out-soft) forwards;
 }
 .vlm-snapshot-confirm-text {
-  font-family: 'Geist Mono Variable', monospace;
-  font-size: 11px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
+  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
+  font-size: 12.5px;
+  line-height: 1.5;
   color: var(--text-secondary);
   margin: 0;
 }
