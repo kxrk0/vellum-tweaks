@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.36 — 2026-07-05
+
+### Fixes
+
+- **fleet**: refuse isolated dispatch without a workspace; hide the fleet button too
+
+
 ## v0.1.35 — 2026-07-05
 
 
