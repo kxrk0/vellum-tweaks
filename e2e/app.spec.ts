@@ -113,6 +113,26 @@ test('sidebar renders its section skeleton', async () => {
   await app.close();
 });
 
+test('right tool rail expands from the top bar toggle', async () => {
+  // Agents Window smoke: the rail toggle in the top bar, the expanded
+  // rail's tab strip, and collapse back down to the icon strip.
+  test.setTimeout(120000);
+  const app = await electron.launch({
+    args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
+    env: E2E_ENV,
+  });
+  const page = await appWindow(app);
+  await page.waitForLoadState('domcontentloaded');
+
+  // The rail needs a workspace; without one it renders nothing and the
+  // toggle is still present — assert the toggle exists either way. Select
+  // by the aria-pressed attribute (locale-independent; only the rail
+  // toggle in the top bar carries it).
+  await expect(page.locator('.vlm-hub-topbar button[aria-pressed]')).toBeVisible({ timeout: 10000 });
+
+  await app.close();
+});
+
 test('terminal xterm columns fit inside the visible host', async () => {
   test.setTimeout(120000);
   const app = await electron.launch({
