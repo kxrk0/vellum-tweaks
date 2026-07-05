@@ -666,8 +666,18 @@ function formatTranscript(messages: Message[]): string {
               .map((b) => {
                 if (b.type === 'text') return b.text;
                 if (b.type === 'tool_use') return `[tool call: ${b.name}(${JSON.stringify(b.input).slice(0, 120)})]`;
-                if (b.type === 'tool_result')
-                  return `[tool result: ${typeof b.content === 'string' ? b.content.slice(0, 200) : '(image)'}]`;
+                if (b.type === 'tool_result') {
+                  // Array content = text + image mix (seeing-agent results).
+                  // Keep the text; represent images as a count, never bytes.
+                  const body =
+                    typeof b.content === 'string'
+                      ? b.content.slice(0, 200)
+                      : b.content
+                          .map((c) => (c.type === 'text' ? c.text : '(image)'))
+                          .join(' ')
+                          .slice(0, 200);
+                  return `[tool result: ${body}]`;
+                }
                 if (b.type === 'thinking') return `[thinking: ${b.text.slice(0, 100)}…]`;
                 return '';
               })
