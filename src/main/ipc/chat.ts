@@ -180,6 +180,51 @@ async function applyCodebaseMentions(
 
 const TERMINAL_MENTION_LINES = 100;
 
+const AUTO_CONTEXT_TOP_K = 3;
+const AUTO_CONTEXT_MIN_SCORE = 0.28;
+const AUTO_CONTEXT_TOKEN_CAP = 1500;
+const AUTO_CONTEXT_QUERY_CHARS = 600;
+
+/**
+ * Implicit retrieval (Cursor register): when the user asked a question with
+ * no @codebase mention, embed the message itself and prepend the strongest
+ * index matches. Relevance-thresholded — top-K alone would attach noise to
+ * "thanks" — and half the @codebase token cap, since nobody asked for it.
+ * Returns a context block or null (disabled path costs nothing).
+ */
+async function applyAutoContext(
+  text: string,
+  vectorStore: import('../index/vector-store').VectorStore | undefined,
+  indexEmbedder: import('../index/embedders/types').EmbeddingProvider | undefined
+): Promise<string | null> {
+  if (!vectorStore || !indexEmbedder || !text.trim()) return null;
+  try {
+    const embeddings = await indexEmbedder.embed([text.slice(0, AUTO_CONTEXT_QUERY_CHARS)]);
+    const embedding = embeddings[0];
+    if (!embedding || embedding.length === 0) return null;
+    const hits = await vectorStore.searchScored(
+      Array.from(embedding),
+      AUTO_CONTEXT_TOP_K,
+      indexEmbedder.modelId
+    );
+    const relevant = hits.filter((h) => h.score >= AUTO_CONTEXT_MIN_SCORE);
+    if (relevant.length === 0) return null;
+
+    const lines: string[] = ['<!-- auto-context — semantically related code (no mention asked for this; ignore if irrelevant) -->'];
+    let budget = AUTO_CONTEXT_TOKEN_CAP;
+    for (const { entry } of relevant) {
+      const chunk = formatChunk(entry);
+      if (approxTokens(chunk) > budget) break;
+      lines.push(chunk);
+      budget -= approxTokens(chunk);
+    }
+    return lines.length > 1 ? lines.join('\n\n') : null;
+  } catch {
+    // Embedder/network hiccup — a convenience feature must never block a send.
+    return null;
+  }
+}
+
 /**
  * Expand `@terminal` tokens: strips the token from the text and returns
  * the tail of the most recently active terminal's output (ANSI-stripped)
@@ -753,9 +798,17 @@ export function registerChatHandlers(
       vectorStore,
       indexPipeline?.getEmbedder()
     );
-    const augmented = term.context
+    // Implicit retrieval — only when the user attached no explicit context
+    // (no @codebase ran, no @terminal) and opted in.
+    const noExplicitContext = !term.context && codebase.augmented === codebase.visible;
+    const autoBlock =
+      noExplicitContext && loadAppSettingsSync().autoContext === true
+        ? await applyAutoContext(codebase.visible, vectorStore, indexPipeline?.getEmbedder())
+        : null;
+    let augmented = term.context
       ? `${term.context}\n\n${codebase.augmented}`
       : codebase.augmented;
+    if (autoBlock) augmented = `${autoBlock}\n\n---\n\n${augmented}`;
     const visible = codebase.visible;
     const hookText = visible || text;
 
@@ -847,6 +900,16 @@ export function registerChatHandlers(
       } else {
         rewrittenBlocks.push(block);
       }
+    }
+
+    // Implicit retrieval on the rich path too — same no-explicit-context gate.
+    if (contextSegments.length === 0 && loadAppSettingsSync().autoContext === true) {
+      const joined = rewrittenBlocks
+        .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+        .map((b) => b.text)
+        .join('\n');
+      const autoBlock = await applyAutoContext(joined, vectorStore, indexPipeline?.getEmbedder());
+      if (autoBlock) contextSegments.push(autoBlock);
     }
 
     // Prepend all retrieved context as the first text block.

@@ -57,6 +57,7 @@ export const ko: Record<TranslationKey, string> = {
   'chat.placeholder': 'Vellum에게 무엇이든 물어보세요. @ 파일 멘션, / 워크플로',
   'chat.placeholderBusy': '에이전트 작업 중 — Enter로 메시지를 대기열에 추가',
   'chat.sentToBackground': '작업을 백그라운드 플릿으로 보냈습니다.',
+  'chat.sentToBackgroundMany': '{count}개 작업을 백그라운드 플릿으로 보냈습니다.',
   'chat.runInBackground': '백그라운드에서 실행(격리된 워크트리)',
   'chat.queuedCount': '실행 중인 에이전트 대기열에 {count}건',
   'chat.queuedCancel': '취소',
@@ -1316,6 +1317,8 @@ export const ko: Record<TranslationKey, string> = {
   'settings.autoUpdate': '자동 업데이트',
   'settings.autoUpdateDesc':
     '업데이트를 백그라운드에서 자동 다운로드하고 다음 종료 시 설치합니다. 끄면 아래에서 수동으로 확인·다운로드합니다.',
+  'settings.autoContextDesc': '가장 관련성 높은 인덱싱된 코드를 각 메시지에 자동 첨부(전송당 임베딩 호출 1회)',
+  'settings.autoContext': '자동 컨텍스트',
   'settings.hwAccel': '하드웨어 가속',
   'settings.hwAccelDesc':
     '렌더링에 GPU 가속 사용. 기본 켜짐. 화면 깨짐이나 끊김이 보이면 끄세요; 앱 재시작 필요.',

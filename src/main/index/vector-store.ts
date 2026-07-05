@@ -196,6 +196,17 @@ export class VectorStore {
    * Acceptable for < 50 K chunks.
    */
   async search(queryEmbedding: number[], k: number, modelId: string): Promise<VectorEntry[]> {
+    return (await this.searchScored(queryEmbedding, k, modelId)).map((s) => s.entry);
+  }
+
+  /** Like search(), but keeps the cosine score — callers that need a
+   *  relevance threshold (auto-context) filter on it instead of trusting
+   *  top-K blindly. */
+  async searchScored(
+    queryEmbedding: number[],
+    k: number,
+    modelId: string
+  ): Promise<Array<{ entry: VectorEntry; score: number }>> {
     const wsId = this.workspaceId ?? '';
     const rows = this.stmtLoadForSearch.all(wsId, modelId) as VecRow[];
 
@@ -208,7 +219,7 @@ export class VectorStore {
     }));
 
     scored.sort((a, b) => b.score - a.score);
-    return scored.slice(0, k).map(({ row }) => rowToEntry(row));
+    return scored.slice(0, k).map(({ row, score }) => ({ entry: rowToEntry(row), score }));
   }
 
   /**

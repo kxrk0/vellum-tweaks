@@ -58,6 +58,7 @@ export const fr: Record<TranslationKey, string> = {
   'chat.placeholder': 'Demandez tout à Vellum. @ pour les fichiers, / pour les workflows',
   'chat.placeholderBusy': 'L\'agent travaille — Entrée met votre message en file',
   'chat.sentToBackground': "Tâche envoyée à la flotte d'arrière-plan.",
+  'chat.sentToBackgroundMany': "{count} tâches envoyées à la flotte d'arrière-plan.",
   'chat.runInBackground': 'Exécuter en arrière-plan (worktree isolé)',
   'chat.queuedCount': '{count} en file pour l\'agent en cours',
   'chat.queuedCancel': 'annuler',
@@ -1320,6 +1321,8 @@ export const fr: Record<TranslationKey, string> = {
   'settings.autoUpdate': 'Mise à jour automatique',
   'settings.autoUpdateDesc':
     'Télécharge les mises à jour en arrière-plan et les installe à la prochaine fermeture. Sinon, vérifiez et téléchargez manuellement ci-dessous.',
+  'settings.autoContextDesc': "Joint silencieusement le code indexé le plus pertinent à chaque message (un appel d'embedding par envoi)",
+  'settings.autoContext': 'Contexte automatique',
   'settings.hwAccel': 'Accélération matérielle',
   'settings.hwAccelDesc':
     'Utiliser l\'accélération GPU pour le rendu. Activé par défaut. Désactivez en cas d\'artefacts graphiques ou de saccades ; nécessite un redémarrage.',

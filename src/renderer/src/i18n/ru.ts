@@ -58,6 +58,7 @@ export const ru: Record<TranslationKey, string> = {
   'chat.placeholder': 'Спросите Vellum о чём угодно. @ — файлы, / — команды',
   'chat.placeholderBusy': 'Агент работает — Enter поставит сообщение в очередь',
   'chat.sentToBackground': 'Задача отправлена фоновому флоту.',
+  'chat.sentToBackgroundMany': '{count} задач отправлено фоновому флоту.',
   'chat.runInBackground': 'Запустить в фоне (изолированное worktree)',
   'chat.queuedCount': '{count} в очереди для работающего агента',
   'chat.queuedCancel': 'отменить',
@@ -1320,6 +1321,8 @@ export const ru: Record<TranslationKey, string> = {
   'settings.autoUpdate': 'Автообновление',
   'settings.autoUpdateDesc':
     'Загружать обновления в фоне и устанавливать при следующем выходе. Если выключено — проверяйте и загружайте вручную ниже.',
+  'settings.autoContextDesc': 'Тихо прикрепляет самый релевантный индексированный код к каждому сообщению (один вызов эмбеддинга на отправку)',
+  'settings.autoContext': 'Автоконтекст',
   'settings.hwAccel': 'Аппаратное ускорение',
   'settings.hwAccelDesc':
     'Использовать GPU для отрисовки. По умолчанию включено. Отключите при графических артефактах или подтормаживании; требуется перезапуск.',

@@ -58,6 +58,7 @@ export const tr: Record<TranslationKey, string> = {
   'chat.placeholder': "Vellum'a bir şey sor. Dosya için @, komutlar için /",
   'chat.placeholderBusy': 'Ajan çalışıyor — Enter mesajını sıraya alır',
   'chat.sentToBackground': 'Görev arka plan filosuna gönderildi.',
+  'chat.sentToBackgroundMany': '{count} görev arka plan filosuna gönderildi.',
   'chat.runInBackground': 'Arka planda çalıştır (izole worktree)',
   'chat.queuedCount': '{count} mesaj çalışan ajan için sırada',
   'chat.queuedCancel': 'iptal',
@@ -1320,6 +1321,8 @@ export const tr: Record<TranslationKey, string> = {
   'settings.autoUpdate': 'Otomatik güncelleme',
   'settings.autoUpdateDesc':
     'Güncellemeleri arka planda indirip bir sonraki kapanışta kurar. Kapalıyken aşağıdan elle kontrol edip indirirsin.',
+  'settings.autoContextDesc': 'En alakalı indeksli kodu her mesaja sessizce ekler (gönderim başına bir embedding çağrısı)',
+  'settings.autoContext': 'Otomatik bağlam',
   'settings.hwAccel': 'Donanım Hızlandırma',
   'settings.hwAccelDesc':
     'Çizim için GPU hızlandırması kullan. Varsayılan açık. Görsel bozulma ya da takılma görürsen kapat; uygulamanın yeniden başlatılması gerekir.',

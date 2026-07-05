@@ -2331,6 +2331,11 @@ export interface AppSettings {
   failoverProvider?: ProviderId | null;
   /** Model id paired with failoverProvider. */
   failoverModel?: string | null;
+  /** Auto-context: when a message carries no @codebase mention, silently
+   *  retrieve the top semantic-index matches for it (relevance-thresholded)
+   *  and prepend them as context — Cursor's implicit retrieval. Costs an
+   *  embedding call per message, so opt-in. Default false. */
+  autoContext?: boolean;
 }
 
 /** Status snapshot for the local HTTP API server. */

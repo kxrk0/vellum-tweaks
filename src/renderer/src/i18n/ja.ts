@@ -57,6 +57,7 @@ export const ja: Record<TranslationKey, string> = {
   'chat.placeholder': 'Vellum に何でも聞いてください。@ でファイル、/ でワークフロー',
   'chat.placeholderBusy': 'エージェント作業中 — Enter でメッセージをキューに追加',
   'chat.sentToBackground': 'タスクをバックグラウンドフリートに送信しました。',
+  'chat.sentToBackgroundMany': '{count}件のタスクをバックグラウンドフリートに送信しました。',
   'chat.runInBackground': 'バックグラウンドで実行（分離ワークツリー）',
   'chat.queuedCount': '実行中のエージェント宛てに {count} 件待機中',
   'chat.queuedCancel': '取消',
@@ -1316,6 +1317,8 @@ export const ja: Record<TranslationKey, string> = {
   'settings.autoUpdate': '自動更新',
   'settings.autoUpdateDesc':
     '更新をバックグラウンドで自動ダウンロードし、次回終了時にインストールします。オフの場合は下で手動確認・ダウンロードします。',
+  'settings.autoContextDesc': '最も関連性の高いインデックス済みコードを各メッセージに自動添付（送信ごとに埋め込み呼び出し1回）',
+  'settings.autoContext': '自動コンテキスト',
   'settings.hwAccel': 'ハードウェアアクセラレーション',
   'settings.hwAccelDesc':
     'レンダリングに GPU を使用。既定はオン。描画の乱れやカクつきがあればオフに；アプリ再起動が必要です。',

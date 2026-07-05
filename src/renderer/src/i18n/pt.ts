@@ -58,6 +58,7 @@ export const pt: Record<TranslationKey, string> = {
   'chat.placeholder': 'Pergunte qualquer coisa ao Vellum. @ para arquivos, / para fluxos',
   'chat.placeholderBusy': 'Agente trabalhando — Enter coloca sua mensagem na fila',
   'chat.sentToBackground': 'Tarefa enviada para a frota em segundo plano.',
+  'chat.sentToBackgroundMany': '{count} tarefas enviadas para a frota em segundo plano.',
   'chat.runInBackground': 'Executar em segundo plano (worktree isolada)',
   'chat.queuedCount': '{count} na fila para o agente em execução',
   'chat.queuedCancel': 'cancelar',
@@ -1320,6 +1321,8 @@ export const pt: Record<TranslationKey, string> = {
   'settings.autoUpdate': 'Atualização automática',
   'settings.autoUpdateDesc':
     'Baixa atualizações em segundo plano e instala no próximo encerramento. Desligado, você verifica e baixa manualmente abaixo.',
+  'settings.autoContextDesc': 'Anexa silenciosamente o código indexado mais relevante a cada mensagem (uma chamada de embedding por envio)',
+  'settings.autoContext': 'Contexto automático',
   'settings.hwAccel': 'Aceleração de hardware',
   'settings.hwAccelDesc':
     'Usar aceleração de GPU na renderização. Padrão ligado. Desligue se vir artefatos gráficos ou travamentos; requer reinício do app.',

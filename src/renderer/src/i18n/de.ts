@@ -58,6 +58,7 @@ export const de: Record<TranslationKey, string> = {
   'chat.placeholder': 'Frag Vellum etwas. @ für Dateien, / für Workflows',
   'chat.placeholderBusy': 'Agent arbeitet — Enter stellt deine Nachricht in die Warteschlange',
   'chat.sentToBackground': 'Aufgabe an die Hintergrund-Flotte gesendet.',
+  'chat.sentToBackgroundMany': '{count} Aufgaben an die Hintergrund-Flotte gesendet.',
   'chat.runInBackground': 'Im Hintergrund ausführen (isolierter Worktree)',
   'chat.queuedCount': '{count} in der Warteschlange für den laufenden Agenten',
   'chat.queuedCancel': 'verwerfen',
@@ -1320,6 +1321,8 @@ export const de: Record<TranslationKey, string> = {
   'settings.autoUpdate': 'Automatische Updates',
   'settings.autoUpdateDesc':
     'Updates im Hintergrund laden und beim nächsten Beenden installieren. Wenn aus, prüfst und lädst du unten manuell.',
+  'settings.autoContextDesc': 'Hängt den relevantesten indizierten Code still an jede Nachricht an (ein Embedding-Aufruf pro Senden)',
+  'settings.autoContext': 'Auto-Kontext',
   'settings.hwAccel': 'Hardwarebeschleunigung',
   'settings.hwAccelDesc':
     'GPU-Beschleunigung fürs Rendern nutzen. Standardmäßig an. Bei Grafikfehlern oder Rucklern ausschalten; erfordert Neustart der App.',

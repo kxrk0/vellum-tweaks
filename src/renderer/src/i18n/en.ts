@@ -65,6 +65,7 @@ export const en = {
   'chat.placeholder': 'Ask Vellum anything. @ to mention files, / for workflows',
   'chat.placeholderBusy': 'Agent is working — Enter queues your message',
   'chat.sentToBackground': 'Task dispatched to the background fleet.',
+  'chat.sentToBackgroundMany': '{count} tasks dispatched to the background fleet.',
   'chat.runInBackground': 'Run in background (isolated worktree)',
   'chat.queuedCount': '{count} queued for the running agent',
   'chat.queuedCancel': 'cancel',
@@ -1327,6 +1328,8 @@ export const en = {
   'settings.autoUpdate': 'Auto-update',
   'settings.autoUpdateDesc':
     'Automatically download updates in the background and install them on the next quit. When off, you check and download manually below.',
+  'settings.autoContextDesc': 'Silently attach the most relevant indexed code to every message (costs one embedding call per send)',
+  'settings.autoContext': 'Auto-context',
   'settings.hwAccel': 'Hardware Acceleration',
   'settings.hwAccelDesc':
     'Use GPU acceleration for rendering. Default on. Disable if you see graphical artifacts or stutter; requires app restart.',

@@ -61,6 +61,7 @@ export function GeneralSection() {
   const [hwAccel, setHwAccel] = useState(true);
   const [hwAccelDirty, setHwAccelDirty] = useState(false);
   const [failoverProvider, setFailoverProvider] = useState('');
+  const [autoContext, setAutoContext] = useState(false);
   const [failoverModel, setFailoverModel] = useState('');
 
   // Feature-tour replay — exposed in Settings so users can re-run the
@@ -185,9 +186,15 @@ export function GeneralSection() {
         setAutoUpdate(s.autoUpdate);
         setFailoverProvider(s.failoverProvider ?? '');
         setFailoverModel(s.failoverModel ?? '');
+        setAutoContext(s.autoContext === true);
       })
       .catch(() => {});
   }, []);
+
+  const handleAutoContext = (v: boolean) => {
+    setAutoContext(v);
+    void window.api.appSettings.set({ autoContext: v });
+  };
 
   const FAILOVER_PROVIDERS = [
     'anthropic',
@@ -350,6 +357,13 @@ export function GeneralSection() {
           description={tt('settings.autoExpandDiffsDesc')}
           checked={expandDiffs}
           onChange={handleExpandDiffs}
+        />
+        <SettingsRow
+          variant="toggle"
+          label={tt('settings.autoContext')}
+          description={tt('settings.autoContextDesc')}
+          checked={autoContext}
+          onChange={handleAutoContext}
         />
         <SettingsRow
           variant="select"

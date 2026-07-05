@@ -1147,18 +1147,32 @@ export function ChatInput() {
   // worktree instead of running it in this chat. The task lands in the
   // sidebar fleet view; the composer is immediately free for the next
   // thought — the Codex "delegate and keep typing" flow.
+  //
+  // Task-queue form: when EVERY non-empty line is a list item ("- x" /
+  // "* x" / "1. x", two or more), each item becomes its own parallel
+  // task — paste a checklist, get a fleet.
   const dispatchToBackground = async (): Promise<void> => {
     const text = draft.trim();
     if (!text) return;
+    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    const LIST_RE = /^(?:[-*]|\d+[.)])\s+(.+)$/;
+    const items = lines.map((l) => LIST_RE.exec(l)?.[1]?.trim()).filter((s): s is string => !!s);
+    const prompts = items.length === lines.length && items.length >= 2 ? items : [text];
     try {
-      await window.api.background.dispatch({
-        prompt: applyScope(activeChatId, text),
-        mode: 'agent',
-        isolate: true,
-        autoPr: false,
-      });
+      for (const prompt of prompts) {
+        await window.api.background.dispatch({
+          prompt: applyScope(activeChatId, prompt),
+          mode: 'agent',
+          isolate: true,
+          autoPr: false,
+        });
+      }
       setDraft('');
-      toast.success(t('chat.sentToBackground'));
+      toast.success(
+        prompts.length > 1
+          ? t('chat.sentToBackgroundMany', { count: prompts.length })
+          : t('chat.sentToBackground')
+      );
       window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));

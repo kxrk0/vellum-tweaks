@@ -57,6 +57,7 @@ export const zh: Record<TranslationKey, string> = {
   'chat.placeholder': '向 Vellum 提问。@ 提及文件，/ 使用工作流',
   'chat.placeholderBusy': '智能体工作中 — 按 Enter 将消息加入队列',
   'chat.sentToBackground': '任务已派发给后台队列。',
+  'chat.sentToBackgroundMany': '已将 {count} 个任务派发给后台队列。',
   'chat.runInBackground': '在后台运行（隔离工作树）',
   'chat.queuedCount': '{count} 条消息在队列中等待运行中的智能体',
   'chat.queuedCancel': '取消',
@@ -1311,6 +1312,8 @@ export const zh: Record<TranslationKey, string> = {
   'settings.autoUpdate': '自动更新',
   'settings.autoUpdateDesc':
     '在后台自动下载更新并在下次退出时安装。关闭后，可在下方手动检查并下载。',
+  'settings.autoContextDesc': '静默将最相关的已索引代码附加到每条消息（每次发送一次嵌入调用）',
+  'settings.autoContext': '自动上下文',
   'settings.hwAccel': '硬件加速',
   'settings.hwAccelDesc':
     '使用 GPU 加速渲染。默认开启。如出现画面异常或卡顿请关闭；需要重启应用。',
