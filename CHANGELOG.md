@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.48 — 2026-07-05
+
+### Features
+
+- **editor-window**: dirty tab markers + touched-files quick list on the empty state
+- **editor-window**: dirty files float to the top of the file list
+- **editor-window**: dirty markers on the file list from the shared git store
+
+### Fixes
+
+- **hub**: cap the whole-file diff carried into the composer at 160 lines
+
+
 ## v0.1.47 — 2026-07-05
 
 ### Features
