@@ -7342,7 +7342,7 @@ select.vlm-settings-input {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 10px 6px 8px;
+  padding: 7px 10px 7px 8px;
   background: transparent;
   border: 0;
   border-radius: 8px;
@@ -7518,7 +7518,8 @@ select.vlm-settings-input {
 
 .vlm-hub-input-wrap {
   width: 100%;
-  max-width: 720px;
+  /* 768px matches the timeline column — Codex-clarity width call. */
+  max-width: 768px;
 }
 
 .vlm-hub-input-wrap--conversation {
@@ -7883,7 +7884,7 @@ select.vlm-settings-input {
 
 .vlm-md-p {
   margin: 0 0 10px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--text-primary);
 }
@@ -7957,7 +7958,7 @@ select.vlm-settings-input {
 .vlm-md-ol {
   margin: 2px 0 12px;
   padding-left: 20px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.62;
   color: var(--text-primary);
 }
