@@ -11,11 +11,29 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
+import { createRequire } from 'node:module';
 import Database from 'better-sqlite3';
 import { ChatPersistence, workspaceIdFromPath } from '../../main/persistence/chat-store';
 import { migrate } from '../../main/persistence/db';
 
 let cached: { db: Database.Database; persistence: ChatPersistence } | null = null;
+
+/** Path of the host-Node-ABI binding the postinstall saves next to the
+ *  Electron one (scripts/rebuild-native.mjs). Loading it via nativeBinding
+ *  is what lets the CLI have persistence without `vellum rebuild` while the
+ *  packaged app keeps its Electron-ABI build. Null when absent — the plain
+ *  constructor then throws on ABI mismatch and callers degrade as before. */
+export function hostBindingPath(): string | null {
+  try {
+    const require = createRequire(import.meta.url);
+    const pkgDir = path.dirname(require.resolve('better-sqlite3/package.json'));
+    // host-prebuild/ lives OUTSIDE build/ so @electron/rebuild can't wipe it.
+    const candidate = path.join(pkgDir, 'host-prebuild', 'better_sqlite3.node');
+    return fs.existsSync(candidate) ? candidate : null;
+  } catch {
+    return null;
+  }
+}
 
 function homeBase(): string {
   return path.join(os.homedir(), '.vellum', 'cli');
@@ -31,7 +49,10 @@ export function getCliPersistence(): ChatPersistence {
   const dir = homeBase();
   fs.mkdirSync(dir, { recursive: true });
 
-  const db = new Database(getCliDbPath());
+  const hostBinding = hostBindingPath();
+  const db = hostBinding
+    ? new Database(getCliDbPath(), { nativeBinding: hostBinding })
+    : new Database(getCliDbPath());
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   migrate(db);

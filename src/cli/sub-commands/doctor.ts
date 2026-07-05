@@ -106,7 +106,14 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
   let sqliteFullMsg = '';
   try {
     const Database = (await import('better-sqlite3')).default;
-    const tmp = new Database(':memory:');
+    // Probe through the same path the CLI persistence uses: prefer the
+    // host-ABI binding the postinstall saves; fall back to the stock
+    // (Electron-ABI) binding, which is what actually mismatches.
+    const { hostBindingPath } = await import('../bridge/persistence');
+    const hostBinding = hostBindingPath();
+    const tmp = hostBinding
+      ? new Database(':memory:', { nativeBinding: hostBinding })
+      : new Database(':memory:');
     tmp.close();
     sqliteOk = true;
   } catch (err) {

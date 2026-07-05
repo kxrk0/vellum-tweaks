@@ -16,6 +16,9 @@ files:
   - out/**/*
   - package.json
   - '!node_modules/**/{CHANGELOG.md,README.md,readme.md,*.flow,*.mk}'
+  # Host-Node-ABI sqlite copy (CLI-only, scripts/rebuild-native.mjs) — the
+  # packaged app uses the Electron-ABI build in build/Release.
+  - '!node_modules/better-sqlite3/host-prebuild/**'
   - '!**/{.DS_Store,.git,.idea,.vscode,*.log}'
 
 extraResources:
