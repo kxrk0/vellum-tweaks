@@ -131,6 +131,9 @@ export interface VellumCodeApi {
     openFolder(): Promise<string | null>;
     openAtPath(absPath: string): Promise<string | null>;
     closeRoot(): Promise<void>;
+    attachRoot(): Promise<{ name: string; path: string } | null>;
+    detachRoot(name: string): Promise<void>;
+    listAttachedRoots(): Promise<Array<{ name: string; path: string }>>;
     getCurrent(): Promise<string | null>;
     recentFolders(): Promise<string[]>;
     listFiles(relPath: string, recursive: boolean): Promise<FileTreeEntry[]>;

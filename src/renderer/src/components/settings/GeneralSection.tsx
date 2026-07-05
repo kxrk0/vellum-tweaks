@@ -101,6 +101,34 @@ export function GeneralSection() {
     }
   };
 
+  // Multi-root — read-only attached folders.
+  const [attachedRoots, setAttachedRoots] = useState<Array<{ name: string; path: string }>>([]);
+
+  useEffect(() => {
+    void window.api.workspace.listAttachedRoots?.().then(setAttachedRoots).catch(() => {});
+  }, []);
+
+  const attachFolder = async (): Promise<void> => {
+    try {
+      const added = await window.api.workspace.attachRoot();
+      if (added) {
+        toast.success(t('settings.attachedAdded', { name: added.name }));
+        setAttachedRoots(await window.api.workspace.listAttachedRoots());
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const detachFolder = async (name: string): Promise<void> => {
+    try {
+      await window.api.workspace.detachRoot(name);
+      setAttachedRoots(await window.api.workspace.listAttachedRoots());
+    } catch {
+      /* non-fatal */
+    }
+  };
+
   // Tool-card auto-expand prefs (localStorage-backed; new cards follow).
   const [expandShell, setExpandShell] = useState(autoExpandShell);
   const [expandDiffs, setExpandDiffs] = useState(autoExpandDiffs);
@@ -386,6 +414,42 @@ export function GeneralSection() {
                 <button
                   type="button"
                   onClick={() => void removeDocsSource(s.url)}
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] text-text-muted transition-colors hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
+                >
+                  {tt('settings.docsRemove')}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <SettingsRow
+          variant="custom"
+          label={tt('settings.attachedRoots')}
+          description={tt('settings.attachedRootsDesc')}
+          control={
+            <button
+              type="button"
+              onClick={() => void attachFolder()}
+              className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary"
+            >
+              {tt('settings.attachedAttach')}
+            </button>
+          }
+        />
+        {attachedRoots.length > 0 && (
+          <div className="flex flex-col gap-1 px-1 pb-1">
+            {attachedRoots.map((r) => (
+              <div
+                key={r.name}
+                className="flex items-center gap-2 rounded-md px-2 py-1 text-[11.5px] text-text-tertiary"
+              >
+                <span className="shrink-0 font-mono text-text-secondary">{`//${r.name}`}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-text-muted" title={r.path}>
+                  {r.path}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void detachFolder(r.name)}
                   className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] text-text-muted transition-colors hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
                 >
                   {tt('settings.docsRemove')}

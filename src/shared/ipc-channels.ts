@@ -12,6 +12,13 @@ export const IPC = {
     OpenAtPath: 'workspace:open-at-path',
     /** invoke(): void — detach from any repo (project-less chat). */
     CloseRoot: 'workspace:close-root',
+    /** invoke(): { name; path } | null — OS folder picker; attaches a
+     *  read-only secondary root (multi-root) and persists the set. */
+    AttachRoot: 'workspace:attach-root',
+    /** invoke(name: string): void — detach one attached root by name. */
+    DetachRoot: 'workspace:detach-root',
+    /** invoke(): Array<{ name; path }> — currently attached read-only roots. */
+    ListAttachedRoots: 'workspace:list-attached-roots',
     GetCurrent: 'workspace:get-current',
     RecentFolders: 'workspace:recent-folders',
     ListFiles: 'workspace:list-files',

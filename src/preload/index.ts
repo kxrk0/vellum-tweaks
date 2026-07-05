@@ -139,6 +139,12 @@ export const api = {
       ipcRenderer.invoke(IPC.Workspace.OpenAtPath, absPath),
     closeRoot: (): Promise<void> =>
       ipcRenderer.invoke(IPC.Workspace.CloseRoot),
+    attachRoot: (): Promise<{ name: string; path: string } | null> =>
+      ipcRenderer.invoke(IPC.Workspace.AttachRoot),
+    detachRoot: (name: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Workspace.DetachRoot, name),
+    listAttachedRoots: (): Promise<Array<{ name: string; path: string }>> =>
+      ipcRenderer.invoke(IPC.Workspace.ListAttachedRoots),
     getCurrent: (): Promise<string | null> =>
       ipcRenderer.invoke(IPC.Workspace.GetCurrent),
     recentFolders: (): Promise<string[]> =>

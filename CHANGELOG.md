@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.1.8 — 2026-07-05
+
+### Features
+
+- **env**: .vellum/env.yaml environment manifest
+- **review**: Ship — one click from diff to draft PR
+- **agent**: best-of-N — parallel worktree attempts, judged and ranked
+- **agent**: reasoning-effort dial — composer pill wired to thinking budgets
+- **index**: @docs UI — manage documentation sources from Settings
+- **index**: @docs sources — ingest library documentation into the vector index
+- **permissions**: loose-star matching for shell command rules
+- **agent**: trusted apply layer — fast-model re-anchor + tsserver pre-flight
+
+
 ## v0.1.7 — 2026-07-05
 
 

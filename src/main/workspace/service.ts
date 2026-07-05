@@ -49,6 +49,11 @@ export interface FlatFileEntry {
  */
 export class WorkspaceService {
   private currentRoot: string | null = null;
+  /** Read-only secondary roots (multi-root, Cursor-style). Reachable through
+   *  `//<name>/<rel>` pseudo-paths via resolveReadPath; write tools resolve
+   *  through resolvePath, which knows nothing about these — so an attached
+   *  root is structurally unwritable. */
+  private attachedRoots: string[] = [];
 
   async openFolder(): Promise<string | null> {
     const result = await dialog.showOpenDialog({
@@ -74,6 +79,52 @@ export class WorkspaceService {
 
   getRoot(): string | null {
     return this.currentRoot;
+  }
+
+  /** Replace the attached (read-only) root set. Canonicalises, drops the
+   *  primary root and basename collisions (the pseudo-path namespace is
+   *  keyed by basename, so two "lib" folders can't both be addressed). */
+  setAttachedRoots(roots: string[]): void {
+    const primary = this.currentRoot ? path.resolve(this.currentRoot) : null;
+    const seen = new Set<string>();
+    const next: string[] = [];
+    for (const r of roots) {
+      const canon = path.resolve(r);
+      if (canon === primary) continue;
+      const name = path.basename(canon);
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      next.push(canon);
+    }
+    this.attachedRoots = next;
+    this.invalidateAllFilesCache();
+  }
+
+  getAttachedRoots(): Array<{ name: string; path: string }> {
+    return this.attachedRoots.map((r) => ({ name: path.basename(r), path: r }));
+  }
+
+  /**
+   * Read-only path resolution: `//<name>/<rel>` addresses an attached root;
+   * anything else falls through to the primary-root resolvePath. Escape
+   * attempts out of the attached root are rejected with the same separator-
+   * boundary check the primary guard uses. NEVER call this from a write
+   * tool — the read/write asymmetry is the security property.
+   */
+  resolveReadPath(relOrAbs: string): string {
+    const ext = /^\/\/([^/\\]+)[/\\](.+)$/.exec(relOrAbs);
+    if (ext) {
+      const name = ext[1]!;
+      const rel = ext[2]!;
+      const root = this.attachedRoots.find((r) => path.basename(r) === name);
+      if (!root) throw new Error(`No attached folder named "${name}".`);
+      const resolved = path.resolve(root, rel);
+      if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+        throw new Error('Path escapes the attached folder.');
+      }
+      return resolved;
+    }
+    return this.resolvePath(relOrAbs);
   }
 
   resolvePath(relOrAbs: string): string {
@@ -150,6 +201,19 @@ export class WorkspaceService {
     const ignoreRules = await loadIgnoreRules(root);
     const files: FlatFileEntry[] = [];
     await this.walkForAllFiles(root, root, ignoreRules, files);
+
+    // Attached roots ride along under their //<name>/ pseudo-prefix so the
+    // mention dropdown + workspace tree can surface them; read_file resolves
+    // the prefix through resolveReadPath.
+    for (const extRoot of this.attachedRoots) {
+      const name = path.basename(extRoot);
+      const extRules = await loadIgnoreRules(extRoot);
+      const extFiles: FlatFileEntry[] = [];
+      await this.walkForAllFiles(extRoot, extRoot, extRules, extFiles);
+      for (const f of extFiles) {
+        files.push({ name: f.name, path: `//${name}/${f.path}` });
+      }
+    }
 
     this.allFilesCache = { files, ts: now, root };
     return files;

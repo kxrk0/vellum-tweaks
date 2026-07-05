@@ -245,7 +245,10 @@ export const readFileTool: Tool = {
     }
   },
   async execute(input, ctx) {
-    const filePath = ctx.workspace.resolvePath(input['path'] as string);
+    // resolveReadPath also understands //<name>/… pseudo-paths into attached
+    // (read-only) roots; write tools keep using resolvePath, so those roots
+    // stay structurally unwritable.
+    const filePath = ctx.workspace.resolveReadPath(input['path'] as string);
     try {
       const text = await fs.readFile(filePath, 'utf-8');
 

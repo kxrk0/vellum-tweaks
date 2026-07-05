@@ -1,4 +1,4 @@
-import { ipcMain, app, shell } from 'electron';
+import { ipcMain, app, shell, dialog } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
 import { IPC } from '@shared/ipc-channels';
@@ -28,7 +28,70 @@ async function saveRecent(folderPath: string): Promise<void> {
   await fs.writeFile(RECENTS_FILE, JSON.stringify(filtered.slice(0, MAX_RECENTS)));
 }
 
+/** Attached-roots persistence — workspace-scoped (.vellum/attached-roots.json). */
+async function attachedRootsFile(workspace: WorkspaceService): Promise<string | null> {
+  const root = workspace.getRoot();
+  if (!root) return null;
+  const dir = path.join(root, '.vellum');
+  await fs.mkdir(dir, { recursive: true }).catch(() => undefined);
+  return path.join(dir, 'attached-roots.json');
+}
+
+export async function loadAttachedRoots(workspace: WorkspaceService): Promise<void> {
+  const root = workspace.getRoot();
+  if (!root) {
+    workspace.setAttachedRoots([]);
+    return;
+  }
+  try {
+    const raw = await fs.readFile(path.join(root, '.vellum', 'attached-roots.json'), 'utf-8');
+    const parsed = JSON.parse(raw) as unknown;
+    const roots = Array.isArray(parsed)
+      ? parsed.filter((p): p is string => typeof p === 'string')
+      : [];
+    workspace.setAttachedRoots(roots);
+  } catch {
+    workspace.setAttachedRoots([]);
+  }
+}
+
+async function saveAttachedRoots(workspace: WorkspaceService): Promise<void> {
+  const file = await attachedRootsFile(workspace);
+  if (!file) return;
+  const roots = workspace.getAttachedRoots().map((r) => r.path);
+  await fs.writeFile(file, JSON.stringify(roots, null, 2), 'utf-8').catch(() => undefined);
+}
+
 export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
+  // ── Multi-root: attach / detach / list read-only secondary folders ─────
+  ipcMain.handle(IPC.Workspace.AttachRoot, async (): Promise<{ name: string; path: string } | null> => {
+    if (!workspace.getRoot()) return null;
+    const result = await dialog.showOpenDialog({
+      properties: ['openDirectory'],
+      title: 'Attach Folder (read-only)',
+    });
+    const chosen = result.canceled ? undefined : result.filePaths[0];
+    if (!chosen) return null;
+    const current = workspace.getAttachedRoots().map((r) => r.path);
+    workspace.setAttachedRoots([...current, chosen]);
+    await saveAttachedRoots(workspace);
+    const added = workspace.getAttachedRoots().find((r) => r.path === path.resolve(chosen));
+    logger.info(`Attached read-only root: ${chosen}`);
+    return added ?? null;
+  });
+
+  ipcMain.handle(IPC.Workspace.DetachRoot, async (_e, name: unknown) => {
+    const n = typeof name === 'string' ? name : '';
+    const remaining = workspace
+      .getAttachedRoots()
+      .filter((r) => r.name !== n)
+      .map((r) => r.path);
+    workspace.setAttachedRoots(remaining);
+    await saveAttachedRoots(workspace);
+  });
+
+  ipcMain.handle(IPC.Workspace.ListAttachedRoots, () => workspace.getAttachedRoots());
+
   ipcMain.handle(IPC.Workspace.OpenFolder, async () => {
     try {
       const chosen = await workspace.openFolder();

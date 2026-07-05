@@ -45,7 +45,7 @@ import { TerminalManager } from './terminal/manager';
 import { ClaudeMdLoader } from './agent/claudemd-loader';
 import { RulesLoader } from './rules/loader';
 import { registerWindowHandlers } from './ipc/window';
-import { registerWorkspaceHandlers } from './ipc/workspace';
+import { registerWorkspaceHandlers, loadAttachedRoots } from './ipc/workspace';
 import { registerSettingsImportHandlers } from './ipc/settings-import';
 import { registerSecretsHandlers } from './ipc/secrets';
 import { registerChatHandlers, getChatDispatcher } from './ipc/chat';
@@ -460,6 +460,7 @@ if (!gotLock) {
       const bootRoot = workspace.getRoot();
       if (bootRoot) {
         void loadEnvManifest(bootRoot).then((m) => privacyManager.setManifestHosts(m.allowedHosts));
+        void loadAttachedRoots(workspace);
       }
     }
 
@@ -577,6 +578,8 @@ if (!gotLock) {
       privacyManager.setWorkspaceRoot(absolutePath);
       // Env manifest — refresh the egress allowlist from .vellum/env.yaml.
       void loadEnvManifest(absolutePath).then((m) => privacyManager.setManifestHosts(m.allowedHosts));
+      // Multi-root — reload this workspace's attached read-only folders.
+      void loadAttachedRoots(workspace);
       lsp.restart().catch((err) => logger.warn('LSP restart (workspace change) failed:', err));
       watchPackageJson(absolutePath);
       // Index pipeline: switch workspace and kick off a fresh reindex.
