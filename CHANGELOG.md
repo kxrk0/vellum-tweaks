@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.43 — 2026-07-05
+
+### Features
+
+- **hub**: Ctrl+B sidebar / Ctrl+Alt+B rail keyboard toggles
+- **hub**: peek icon on Changes rows + instant git-status refresh after checkout/commit
+- **hub**: untracked files preview their body as all-added lines in Changes
+- **hub**: left sidebar collapse from the top bar + v0.1.42 changelog
+
+
 ## v0.1.42 — 2026-07-05
 
 ### Features
