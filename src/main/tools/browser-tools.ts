@@ -369,3 +369,50 @@ export const browserCloseTool: Tool = {
     }
   }
 };
+
+/* ------------------------------------------------------------------ */
+/* browser_screenshot                                                   */
+/* ------------------------------------------------------------------ */
+
+export const browserScreenshotTool: Tool = {
+  capability: 'execute',
+  destructive: false,
+  definition: {
+    name: 'browser_screenshot',
+    description:
+      'Capture the agent browser window AS IT CURRENTLY IS — after your browser_navigate / browser_click / browser_type interactions — and see the screenshot. Use this mid-session to verify interactive state; use take_screenshot for a fresh one-shot capture of a URL.',
+    input_schema: {
+      type: 'object',
+      properties: {},
+      required: []
+    }
+  },
+  async execute(_input, ctx) {
+    // No URL input, no navigation — captures whatever the session window
+    // already shows, so the SSRF gate ran at browser_navigate time.
+    try {
+      const browser = getAgentBrowser(ctx);
+      const shot = await browser.screenshot();
+      const { nativeImage } = await import('electron');
+      const img = nativeImage.createFromBuffer(Buffer.from(shot.base64, 'base64'));
+      const forModel = shot.width > 1200 ? img.resize({ width: 1200 }) : img;
+      const jpegBase64 = forModel.toJPEG(80).toString('base64');
+      return {
+        content:
+          `Captured the agent browser window (${shot.width}x${shot.height}px).\nSaved to: ${shot.path}\nThe screenshot is attached — inspect it before claiming the state is right.`,
+        images: [{ mediaType: 'image/jpeg', base64: jpegBase64 }],
+        display: {
+          kind: 'image',
+          mediaType: 'image/jpeg',
+          base64: jpegBase64,
+          caption: `agent browser · ${shot.width}×${shot.height}`
+        }
+      };
+    } catch (err) {
+      return {
+        content: `browser_screenshot failed: ${err instanceof Error ? err.message : String(err)}`,
+        isError: true
+      };
+    }
+  }
+};

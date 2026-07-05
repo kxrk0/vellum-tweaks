@@ -69,7 +69,8 @@ import {
   browserClickTool,
   browserTypeTool,
   browserGetHtmlTool,
-  browserCloseTool
+  browserCloseTool,
+  browserScreenshotTool
 } from './browser-tools';
 import {
   fetchUrlTool,
@@ -191,6 +192,7 @@ const ALL: Tool[] = [
   browserTypeTool,
   browserGetHtmlTool,
   browserCloseTool,
+  browserScreenshotTool,
   fetchUrlTool,
   postUrlTool,
   webSearchTool,
