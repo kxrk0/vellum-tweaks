@@ -821,11 +821,11 @@ body {
 
 /* === Diff colors — muted hues, never harsh ================== */
 .vlm-diff-added {
-  background: rgba(80, 227, 194, 0.10);
+  background: rgb(var(--success-rgb) / 0.10);
   border-left: 2px solid var(--success);
 }
 .vlm-diff-removed {
-  background: rgba(238, 0, 0, 0.08);
+  background: rgb(var(--danger-rgb) / 0.08);
   border-left: 2px solid var(--danger);
   text-decoration: line-through;
   opacity: 0.7;
@@ -993,10 +993,10 @@ select:focus-visible,
 }
 /* Danger state — border shifts to danger-adjacent tint */
 .vlm-token-meter.is-danger {
-  border-color: rgba(238, 0, 0, 0.38);
+  border-color: rgb(var(--danger-rgb) / 0.38);
 }
 .vlm-token-meter.is-danger:hover {
-  border-color: rgba(238, 0, 0, 0.62);
+  border-color: rgb(var(--danger-rgb) / 0.62);
 }
 /* Empty / no-session state — dim the whole chip */
 .vlm-token-meter.is-empty {
@@ -1061,9 +1061,9 @@ select:focus-visible,
 }
 
 @keyframes vlm-token-meter-border-pulse {
-  0%   { border-color: rgba(238, 0, 0, 0.28); }
-  45%  { border-color: rgba(238, 0, 0, 0.72); }
-  100% { border-color: rgba(238, 0, 0, 0.28); }
+  0%   { border-color: rgb(var(--danger-rgb) / 0.28); }
+  45%  { border-color: rgb(var(--danger-rgb) / 0.72); }
+  100% { border-color: rgb(var(--danger-rgb) / 0.28); }
 }
 
 /* Honor reduced-motion — drop all token meter animations instantly */
@@ -1917,7 +1917,7 @@ select.vlm-settings-input {
   opacity: 1;
 }
 .vlm-session-row-delete:hover {
-  background: rgba(238, 0, 0, 0.12);
+  background: rgb(var(--danger-rgb) / 0.12);
   color: var(--danger);
 }
 
@@ -1984,7 +1984,7 @@ select.vlm-settings-input {
 }
 .vlm-session-context-item.is-danger { color: var(--danger); }
 .vlm-session-context-item.is-danger:hover {
-  background: rgba(238, 0, 0, 0.10);
+  background: rgb(var(--danger-rgb) / 0.10);
   color: var(--danger);
 }
 
@@ -2348,7 +2348,7 @@ select.vlm-settings-input {
   border: 1px solid var(--vlm-soft-border-hover);
 }
 .vlm-hook-outcome-chip.is-error {
-  background: rgba(238, 0, 0, 0.10);
+  background: rgb(var(--danger-rgb) / 0.10);
   color: var(--danger);
 }
 .vlm-hook-outcome-chip.is-noop {
@@ -3150,7 +3150,7 @@ select.vlm-settings-input {
   color: var(--text-secondary);
 }
 .vlm-skill-source-badge.is-workspace {
-  background: rgba(80, 227, 194, 0.08);
+  background: rgb(var(--success-rgb) / 0.08);
   color: var(--success);
 }
 
@@ -3185,8 +3185,8 @@ select.vlm-settings-input {
   display: inline-block;
   padding: 1px 5px;
   border-radius: 6px;
-  background: rgba(80, 227, 194, 0.08);
-  border: 1px solid rgba(80, 227, 194, 0.15);
+  background: rgb(var(--success-rgb) / 0.08);
+  border: 1px solid rgb(var(--success-rgb) / 0.15);
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 9px;
   text-transform: uppercase;
@@ -3250,8 +3250,8 @@ select.vlm-settings-input {
 }
 .vlm-composer-action-chip.is-create {
   color: var(--success);
-  background: rgba(80, 227, 194, 0.08);
-  border-color: rgba(80, 227, 194, 0.2);
+  background: rgb(var(--success-rgb) / 0.08);
+  border-color: rgb(var(--success-rgb) / 0.2);
 }
 .vlm-composer-action-chip.is-modify {
   color: #6699cc;
@@ -3260,8 +3260,8 @@ select.vlm-settings-input {
 }
 .vlm-composer-action-chip.is-delete {
   color: var(--danger);
-  background: rgba(238, 0, 0, 0.08);
-  border-color: rgba(238, 0, 0, 0.2);
+  background: rgb(var(--danger-rgb) / 0.08);
+  border-color: rgb(var(--danger-rgb) / 0.2);
 }
 .vlm-composer-action-chip.is-rename {
   color: var(--warning);
@@ -3363,12 +3363,12 @@ select.vlm-settings-input {
   transition: background 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft);
 }
 .vlm-composer-status-dot.is-full {
-  background: rgba(80, 227, 194, 0.9);
-  box-shadow: 0 0 6px rgba(80, 227, 194, 0.35);
+  background: rgb(var(--success-rgb) / 0.9);
+  box-shadow: 0 0 6px rgb(var(--success-rgb) / 0.35);
 }
 .vlm-composer-status-dot.is-partial {
   background: transparent;
-  border: 1.5px solid rgba(80, 227, 194, 0.55);
+  border: 1.5px solid rgb(var(--success-rgb) / 0.55);
 }
 .vlm-composer-status-dot.is-none {
   background: transparent;
@@ -3786,9 +3786,9 @@ select.vlm-settings-input {
   border-color: var(--border-default);
 }
 .vlm-acc-action-btn.is-danger:hover {
-  background: rgba(238, 0, 0, 0.12);
+  background: rgb(var(--danger-rgb) / 0.12);
   color: var(--danger);
-  border-color: rgba(238, 0, 0, 0.25);
+  border-color: rgb(var(--danger-rgb) / 0.25);
 }
 
 /* Output block */
@@ -4066,8 +4066,8 @@ select.vlm-settings-input {
   color: var(--danger);
   padding: 6px 8px;
   border-radius: 8px;
-  background: rgba(238, 0, 0, 0.08);
-  border: 1px solid rgba(238, 0, 0, 0.18);
+  background: rgb(var(--danger-rgb) / 0.08);
+  border: 1px solid rgb(var(--danger-rgb) / 0.18);
 }
 
 .vlm-acc-modal-footer {
@@ -4630,14 +4630,14 @@ select.vlm-settings-input {
 
 .vlm-verify-stage.is-pass {
   color: var(--success);
-  border-color: rgba(80, 227, 194, 0.25);
-  background: rgba(80, 227, 194, 0.06);
+  border-color: rgb(var(--success-rgb) / 0.25);
+  background: rgb(var(--success-rgb) / 0.06);
 }
 
 .vlm-verify-stage.is-fail {
   color: var(--danger);
-  border-color: rgba(238, 0, 0, 0.25);
-  background: rgba(238, 0, 0, 0.06);
+  border-color: rgb(var(--danger-rgb) / 0.25);
+  background: rgb(var(--danger-rgb) / 0.06);
 }
 
 .vlm-verify-stage.is-error {
@@ -4691,7 +4691,7 @@ select.vlm-settings-input {
 
 .vlm-violation-row.is-error {
   color: var(--danger);
-  background: rgba(238, 0, 0, 0.04);
+  background: rgb(var(--danger-rgb) / 0.04);
 }
 
 .vlm-violation-row.is-warning {
@@ -5601,8 +5601,8 @@ select.vlm-settings-input {
 }
 .vlm-diff-kind-chip.is-create {
   color: var(--success);
-  background: rgba(80, 227, 194, 0.08);
-  border-color: rgba(80, 227, 194, 0.2);
+  background: rgb(var(--success-rgb) / 0.08);
+  border-color: rgb(var(--success-rgb) / 0.2);
 }
 .vlm-diff-kind-chip.is-overwrite {
   color: var(--warning);
@@ -5642,11 +5642,11 @@ select.vlm-settings-input {
 }
 
 .vlm-diff-unified-row.is-add {
-  background: rgba(80, 227, 194, 0.08);
+  background: rgb(var(--success-rgb) / 0.08);
 }
 
 .vlm-diff-unified-row.is-del {
-  background: rgba(238, 0, 0, 0.08);
+  background: rgb(var(--danger-rgb) / 0.08);
 }
 
 .vlm-diff-unified-gutter {
@@ -6103,11 +6103,11 @@ select.vlm-settings-input {
   background: rgba(102, 153, 204, 0.75);
 }
 .vlm-plan-file-status.is-created {
-  background: rgba(80, 227, 194, 0.85);
-  box-shadow: 0 0 5px rgba(80, 227, 194, 0.3);
+  background: rgb(var(--success-rgb) / 0.85);
+  box-shadow: 0 0 5px rgb(var(--success-rgb) / 0.3);
 }
 .vlm-plan-file-status.is-deleted {
-  background: rgba(238, 0, 0, 0.75);
+  background: rgb(var(--danger-rgb) / 0.75);
 }
 
 .vlm-plan-file-path {
@@ -8907,8 +8907,8 @@ select.vlm-settings-input {
   color: var(--text-secondary);
   white-space: pre;
 }
-.vlm-changes-line-add { color: var(--success); background: rgb(80 227 194 / 0.06); display: inline-block; width: 100%; }
-.vlm-changes-line-del { color: var(--danger); background: rgb(238 0 0 / 0.06); display: inline-block; width: 100%; }
+.vlm-changes-line-add { color: var(--success); background: rgb(var(--success-rgb) / 0.06); display: inline-block; width: 100%; }
+.vlm-changes-line-del { color: var(--danger); background: rgb(var(--danger-rgb) / 0.06); display: inline-block; width: 100%; }
 .vlm-changes-line-hunk { color: var(--text-muted); }
 
 /* Browser snapshot panel */
@@ -9626,7 +9626,7 @@ select.vlm-settings-input {
   background: color-mix(in srgb, var(--success) 60%, transparent);
 }
 .vlm-subagent-event[data-status="error"]::before {
-  background: rgba(238, 0, 0, 0.55);
+  background: rgb(var(--danger-rgb) / 0.55);
 }
 .vlm-subagent-event[data-status="aborted"]::before {
   background: rgba(255, 255, 255, 0.18);
@@ -10740,7 +10740,7 @@ select.vlm-settings-input {
 }
 .vlm-diag-sev--error {
   color: #f9b9b9;
-  background: rgba(238, 0, 0, 0.16);
+  background: rgb(var(--danger-rgb) / 0.16);
 }
 .vlm-diag-sev--warning {
   color: #f7d9a6;
