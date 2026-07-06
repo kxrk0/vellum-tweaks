@@ -8277,6 +8277,14 @@ select.vlm-settings-input {
 .vlm-rail-icon:focus-visible .vlm-rail-tip {
   opacity: 1;
   transform: translate(0, -50%);
+  /* Hover intent: sweeping the pointer down the strip must not strobe five
+     pills in a row — the label waits for a settled hover. Disappearance is
+     immediate (delay lives only on the shown state). */
+  transition-delay: 350ms;
+}
+.vlm-rail-icon:focus-visible .vlm-rail-tip {
+  /* Keyboard users asked for the control explicitly — no waiting. */
+  transition-delay: 0ms;
 }
 @media (prefers-reduced-motion: reduce) {
   .vlm-rail-tip { transition: opacity 120ms ease; transform: translate(0, -50%); }
