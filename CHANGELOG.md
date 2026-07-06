@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.51 — 2026-07-06
+
+### Fixes
+
+- **hub**: collapsed rail is icons-only and actually opens; true column alignment
+
+
 ## v0.1.50 — 2026-07-06
 
 ### Fixes
