@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.50 — 2026-07-06
+
+### Fixes
+
+- **hub**: user-reported design repairs + Editor Window removal
+
+
 ## v0.1.49 — 2026-07-06
 
 ### Features
