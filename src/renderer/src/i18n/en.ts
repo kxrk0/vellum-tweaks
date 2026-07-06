@@ -63,6 +63,7 @@ export const en = {
     'Explain what happened in this terminal output and how to fix it:',
 
   'chat.placeholder': 'Plan, build — / for skills, @ for context',
+  'chat.dropToAttach': 'Drop to attach',
   'chat.injectedBadge': 'auto',
   'chat.injectedTitle': 'Injected by the agent loop — click to expand',
   'chat.placeholderBusy': 'Agent is working — Enter queues your message',

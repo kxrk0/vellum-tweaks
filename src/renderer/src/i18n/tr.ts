@@ -56,6 +56,7 @@ export const tr: Record<TranslationKey, string> = {
     'Bu terminal çıktısında ne olduğunu ve nasıl düzeltileceğini açıkla:',
 
   'chat.placeholder': 'Planla, üret — / beceriler, @ bağlam',
+  'chat.dropToAttach': 'Eklemek için bırak',
   'chat.injectedBadge': 'oto',
   'chat.injectedTitle': 'Ajan döngüsü tarafından eklendi — genişletmek için tıkla',
   'chat.placeholderBusy': 'Ajan çalışıyor — Enter mesajını sıraya alır',

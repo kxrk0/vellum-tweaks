@@ -12927,6 +12927,27 @@ select.vlm-settings-input {
     0 0 0 1.5px color-mix(in srgb, var(--accent) 26%, transparent),
     0 0 28px -8px color-mix(in srgb, var(--accent) 40%, transparent);
 }
+/* The hint layered over the composer while a file is dragged — a quiet
+   frosted veil with one mono-caps line saying what a drop does. */
+.vlm-composer-drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-base) 62%, transparent);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+}
+.vlm-composer-drop-hint > span {
+  font-family: var(--font-mono, 'Geist Mono Variable', ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
 
 /* Keyboard focus for the Agents-Window wave's surfaces — every interactive
    element speaks the SAME focus language as vlm-focus-ring (ink outline),

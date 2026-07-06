@@ -1571,6 +1571,12 @@ export function ChatInput() {
             onDragOver={onDragOver}
             onDrop={onDrop}
           >
+            {/* Drop hint — the glow says "target", this says what happens. */}
+            {dragging && (
+              <div className="vlm-composer-drop-hint" aria-hidden>
+                <span>{tt('chat.dropToAttach')}</span>
+              </div>
+            )}
             {/* @codebase retrieval badge */}
             {codebaseActive && (
               <div

@@ -56,6 +56,7 @@ export const ru: Record<TranslationKey, string> = {
     'Объясни, что произошло в этом выводе терминала и как это исправить:',
 
   'chat.placeholder': 'Планируй и строй — / навыки, @ контекст',
+  'chat.dropToAttach': 'Отпустите, чтобы прикрепить',
   'chat.injectedBadge': 'авто',
   'chat.injectedTitle': 'Добавлено циклом агента — нажмите, чтобы развернуть',
   'chat.placeholderBusy': 'Агент работает — Enter поставит сообщение в очередь',

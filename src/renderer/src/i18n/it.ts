@@ -56,6 +56,7 @@ export const it: Record<TranslationKey, string> = {
     'Spiega cosa è successo in questo output del terminale e come risolverlo:',
 
   'chat.placeholder': 'Pianifica, costruisci — / per le skill, @ per il contesto',
+  'chat.dropToAttach': 'Rilascia per allegare',
   'chat.injectedBadge': 'auto',
   'chat.injectedTitle': "Inserito dal loop dell'agente — clic per espandere",
   'chat.placeholderBusy': 'Agente al lavoro — Invio mette il messaggio in coda',
