@@ -41,6 +41,8 @@ const PRESERVE_RECENT_TURNS = 8;
 const RECENT_READ_PROTECTION_MS = 2 * 60 * 60 * 1000;
 /** At what context-fill ratio (0..1) auto-compact fires. */
 const AUTO_COMPACT_THRESHOLD = 0.75;
+/** Tier-1 (LLM-free prune) fires here — well before the summarising tier. */
+const PRUNE_THRESHOLD = 0.6;
 
 export interface CompactDeps {
   agent: Agent;
@@ -90,6 +92,24 @@ export class Compactor {
    * - Summarises the middle block via the fast model.
    * - Replaces history in-place on the agent.
    */
+  /** Tier-1 compaction: at 60% fill, clip stale tool bodies WITHOUT an LLM
+   *  call (the last PRESERVE_RECENT_TURNS messages stay untouched). Cheap,
+   *  loss-minimal, and it defers the summarising tier-2 pass — often past
+   *  the end of the session entirely. Returns true when history shrank. */
+  maybePrunePass(): boolean {
+    if (this.compacting) return false;
+    const b = this.buildBreakdown();
+    if (b.max <= 0) return false;
+    const ratio = b.current / b.max;
+    if (ratio < PRUNE_THRESHOLD || ratio >= AUTO_COMPACT_THRESHOLD) return false;
+    const history = this.deps.agent.getHistory() as Message[];
+    const pruned = pruneToolResults(history, PRESERVE_RECENT_TURNS);
+    const changed = pruned.some((m, i) => m !== history[i]);
+    if (!changed) return false;
+    this.deps.agent.replaceHistory(pruned);
+    return true;
+  }
+
   async compact(req: CompactRequest): Promise<CompactResult> {
     if (this.compacting) {
       throw new Error('A compaction pass is already in flight.');

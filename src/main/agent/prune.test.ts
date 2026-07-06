@@ -57,3 +57,25 @@ describe('pruneToolResults', () => {
     expect(inner[1]!.text).toContain('image');
   });
 });
+
+describe('pruneToolResults skipTail', () => {
+  const bigResult = (id: string) => ({
+    role: 'user' as const,
+    content: [{ type: 'tool_result' as const, tool_use_id: id, content: 'x'.repeat(2000) }],
+  });
+
+  it('leaves the last N messages untouched', () => {
+    const messages = [bigResult('a'), bigResult('b'), bigResult('c')];
+    const out = pruneToolResults(messages, 2);
+    expect(out[0]).not.toBe(messages[0]);
+    expect(out[1]).toBe(messages[1]);
+    expect(out[2]).toBe(messages[2]);
+  });
+
+  it('skipTail 0 keeps the old behaviour (everything prunable)', () => {
+    const messages = [bigResult('a'), bigResult('b')];
+    const out = pruneToolResults(messages);
+    expect(out[0]).not.toBe(messages[0]);
+    expect(out[1]).not.toBe(messages[1]);
+  });
+});

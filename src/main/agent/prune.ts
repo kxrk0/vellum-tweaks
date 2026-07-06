@@ -23,8 +23,16 @@ function pruneText(text: string): string {
   return text.slice(0, KEEP_CHARS) + marker(text.length - KEEP_CHARS);
 }
 
-export function pruneToolResults(messages: readonly Message[]): Message[] {
-  return messages.map((m) => {
+/**
+ * @param skipTail — leave the last N messages untouched. The standalone
+ *   tier-1 prune pass uses this so fresh tool output the model is still
+ *   acting on is never clipped; the in-compaction call passes 0 because
+ *   the tail is already excluded from the middle slice it receives.
+ */
+export function pruneToolResults(messages: readonly Message[], skipTail = 0): Message[] {
+  const cut = skipTail > 0 ? Math.max(0, messages.length - skipTail) : messages.length;
+  return messages.map((m, idx) => {
+    if (idx >= cut) return m;
     if (m.role !== 'user' || typeof m.content === 'string') return m;
     let changed = false;
     const blocks = (m.content as ContentBlock[]).map((b) => {

@@ -591,6 +591,11 @@ export class Agent {
       // Auto-compact fires before the next iteration when context is full.
       // We only compact between turns (never mid-stream) and skip if the
       // stop reason signals we're done looping anyway.
+      // Tier-1 first: an LLM-free prune of stale tool bodies often keeps the
+      // fill under the summarisation threshold entirely.
+      if (stopReason === 'tool_use') {
+        try { this.deps.compactor?.maybePrunePass?.(); } catch { /* best-effort */ }
+      }
       if (stopReason === 'tool_use' && this.deps.compactor?.shouldAutoCompact()) {
         try {
           await this.deps.compactor.compact({ reason: 'auto', threshold: 0.75 });
