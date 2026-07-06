@@ -797,7 +797,7 @@ body {
   color: var(--text-secondary);
 }
 .prose-vellum tbody tr:last-child td { border-bottom: 0; }
-.prose-vellum tbody tr:hover { background: rgba(255, 255, 255, 0.018); }
+.prose-vellum tbody tr:hover { background: var(--vlm-soft-bg); }
 
 /* Images — fluid, clipped to a card so screenshots blend. */
 .prose-vellum img {
@@ -932,13 +932,13 @@ select:focus-visible,
 
 /* Hover */
 .vlm-resize-handle--vertical:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
 }
 .vlm-resize-handle--vertical:hover::before {
   background: var(--border-default);
 }
 .vlm-resize-handle--horizontal:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
 }
 .vlm-resize-handle--horizontal:hover::before {
   background: var(--border-default);
@@ -946,13 +946,13 @@ select:focus-visible,
 
 /* Active drag */
 .vlm-resize-handle--vertical.is-dragging {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--vlm-soft-bg-hover);
 }
 .vlm-resize-handle--vertical.is-dragging::before {
   background: rgba(255, 255, 255, 0.32);
 }
 .vlm-resize-handle--horizontal.is-dragging {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--vlm-soft-bg-hover);
 }
 .vlm-resize-handle--horizontal.is-dragging::before {
   background: rgba(255, 255, 255, 0.32);
@@ -1315,7 +1315,7 @@ select.vlm-settings-input {
     color 120ms var(--ease-out-soft);
 }
 .vlm-settings-rail-item:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--vlm-soft-bg);
   color: var(--text-primary);
 }
 .vlm-settings-rail-item.is-active {
@@ -2292,7 +2292,7 @@ select.vlm-settings-input {
   display: inline-block;
   padding: 2px 6px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--vlm-soft-bg-hover);
   border: 1px solid rgba(255, 255, 255, 0.08);
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 9.5px;
@@ -2310,7 +2310,7 @@ select.vlm-settings-input {
   display: inline-block;
   padding: 2px 6px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   border: 1px solid rgba(255, 255, 255, 0.06);
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 9.5px;
@@ -2339,7 +2339,7 @@ select.vlm-settings-input {
   line-height: 1.4;
 }
 .vlm-hook-outcome-chip.is-allow {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--vlm-soft-bg-hover);
   color: var(--text-secondary);
 }
 .vlm-hook-outcome-chip.is-block {
@@ -2356,7 +2356,7 @@ select.vlm-settings-input {
   color: var(--text-muted);
 }
 .vlm-hook-outcome-chip.is-transform {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   color: var(--text-tertiary);
 }
 
@@ -2485,7 +2485,7 @@ select.vlm-settings-input {
   transition: background-color 160ms var(--ease-out-soft);
 }
 .vlm-quickfile-row:hover {
-  background: rgba(255, 255, 255, 0.028);
+  background: var(--vlm-soft-bg);
 }
 .vlm-quickfile-row.is-active {
   background: var(--bg-elevated);
@@ -3142,7 +3142,7 @@ select.vlm-settings-input {
   flex-shrink: 0;
 }
 .vlm-skill-source-badge.is-builtin {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   color: var(--text-muted);
 }
 .vlm-skill-source-badge.is-user {
@@ -3405,7 +3405,7 @@ select.vlm-settings-input {
   text-align: left;
 }
 .vlm-composer-step-header:hover {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
 }
 
 /* Step number sigil — small mono circle */
@@ -3450,11 +3450,11 @@ select.vlm-settings-input {
   text-align: left;
 }
 .vlm-composer-nav-item:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--vlm-soft-bg);
   color: var(--text-primary);
 }
 .vlm-composer-nav-item.is-active {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   color: var(--text-primary);
   border-left-color: rgba(255, 255, 255, 0.45);
 }
@@ -4244,7 +4244,7 @@ select.vlm-settings-input {
 }
 
 .vlm-fork-confirm-ok {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--vlm-soft-bg-hover);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: var(--text-primary);
 }
@@ -4499,7 +4499,7 @@ select.vlm-settings-input {
   border-color: var(--border-faint);
 }
 .vlm-tt-graph-node.is-active {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   border-color: var(--border-default);
   cursor: default;
 }
@@ -5244,7 +5244,7 @@ select.vlm-settings-input {
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--vlm-soft-bg-hover);
   border: 1px solid var(--border-faint);
   color: var(--text-secondary);
   flex-shrink: 0;
@@ -5292,7 +5292,7 @@ select.vlm-settings-input {
   width: 100%;
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--vlm-soft-bg-hover);
   overflow: hidden;
 }
 .vlm-onboarding-progress-fill {
@@ -5954,7 +5954,7 @@ select.vlm-settings-input {
   transition: background 100ms var(--ease-out-soft);
 }
 .vlm-plan-step-header:hover {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
 }
 
 /* Step number sigil — mono circle, matches vlm-composer-step-sigil */
@@ -6502,7 +6502,7 @@ select.vlm-settings-input {
   padding: 0 10px;
   border-radius: 9px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--vlm-soft-bg-hover);
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
   font-size: 11.5px;
   color: var(--text-secondary);
@@ -7743,7 +7743,7 @@ select.vlm-settings-input {
   min-width: 16px;
   padding: 0 3px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--vlm-soft-bg-hover);
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 9px;
   font-weight: 700;
@@ -9639,7 +9639,7 @@ select.vlm-settings-input {
   color: rgba(255, 255, 255, 0.5);
   padding: 1.5px 5px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--vlm-soft-bg-hover);
   flex-shrink: 0;
 }
 .vlm-subagent-event-time {
@@ -9764,7 +9764,7 @@ select.vlm-settings-input {
 .vlm-streaming-preview-body {
   max-height: 320px;
   overflow: auto;
-  background: rgba(255, 255, 255, 0.018);
+  background: var(--vlm-soft-bg);
   border-radius: 12px;
   border: 1px solid var(--vlm-soft-border);
   padding: 4px 0;
@@ -10057,7 +10057,7 @@ select.vlm-settings-input {
   gap: 8px;
   margin-top: 10px;
   padding: 6px 10px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
   border: 1px solid var(--vlm-soft-border);
   border-radius: 12px;
 }
@@ -10436,7 +10436,7 @@ select.vlm-settings-input {
   padding: 4px 10px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   color: rgba(255, 255, 255, 0.7);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -10582,7 +10582,7 @@ select.vlm-settings-input {
 .vlm-tool-diff-toggle:hover {
   color: var(--text-primary);
   border-color: var(--border-strong);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
 }
 .vlm-tool-diff-block {
   max-height: 240px;
@@ -10659,7 +10659,7 @@ select.vlm-settings-input {
 }
 .vlm-tool-diff-more:hover {
   color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--vlm-soft-bg);
 }
 
 /* === web_search clickable result list ============================== */
@@ -10749,7 +10749,7 @@ select.vlm-settings-input {
 .vlm-diag-sev--info,
 .vlm-diag-sev--hint {
   color: var(--text-tertiary);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--vlm-soft-bg-hover);
 }
 .vlm-diag-body {
   display: flex;
@@ -11151,7 +11151,7 @@ select.vlm-settings-input {
   font-size: 10px;
   font-weight: 500;
   color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   border: 1px solid var(--border-faint);
   border-bottom-width: 2px;
   border-radius: 6px;
@@ -11231,7 +11231,7 @@ select.vlm-settings-input {
   color: var(--text-primary);
 }
 .vlm-snapshot-confirm-yes {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--vlm-soft-bg-hover);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: var(--text-primary);
 }
@@ -11324,7 +11324,7 @@ select.vlm-settings-input {
 }
 .vlm-conv-search-result-row:hover,
 .vlm-conv-search-result-row[data-active='true'] {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   border-left-color: rgba(255, 255, 255, 0.55);
 }
 .vlm-conv-search-session-title {
@@ -11344,7 +11344,7 @@ select.vlm-settings-input {
   letter-spacing: 0.06em;
   padding: 1px 6px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   color: var(--text-muted);
   border: 1px solid var(--border-faint);
 }
@@ -11446,7 +11446,7 @@ select.vlm-settings-input {
 .vlm-tool-rerun-btn:not(:disabled):hover {
   color: var(--text-primary);
   border-color: var(--border-strong);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
 }
 .vlm-tool-rerun-btn:disabled {
   opacity: 0.55;
@@ -11475,7 +11475,7 @@ select.vlm-settings-input {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
   border-bottom: 1px solid var(--border-faint);
 }
 .vlm-tool-rerun-output-body {
@@ -11538,7 +11538,7 @@ select.vlm-settings-input {
   width: 100%;
   margin: 10px 0;
   padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
   border-top: 1px solid var(--border-faint);
   border-bottom: 1px solid var(--border-faint);
   cursor: pointer;
@@ -11546,7 +11546,7 @@ select.vlm-settings-input {
   transition: background 120ms var(--ease-out-soft);
 }
 .vlm-assistant-collapse-fold:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
 }
 .vlm-assistant-collapse-fold__count {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
@@ -11607,7 +11607,7 @@ select.vlm-settings-input {
   font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--text-tertiary);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--vlm-soft-bg);
   border: 1px solid var(--border-faint);
   border-radius: 6px;
   font-variant-numeric: tabular-nums;
@@ -11629,7 +11629,7 @@ select.vlm-settings-input {
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
   border: 1px solid var(--border-faint);
   border-radius: 7px;
   white-space: nowrap;
@@ -11661,7 +11661,7 @@ select.vlm-settings-input {
   width: 100%;
   margin: 8px 0;
   padding: 6px 10px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
   border-top: 1px solid var(--border-faint);
   border-bottom: 1px solid var(--border-faint);
   cursor: pointer;
@@ -11669,7 +11669,7 @@ select.vlm-settings-input {
   transition: background 120ms var(--ease-out-soft);
 }
 .vlm-tool-result-fold:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
 }
 .vlm-tool-result-fold__count {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
@@ -11749,7 +11749,7 @@ select.vlm-settings-input {
 .vlm-tool-copy-btn:hover {
   color: var(--text-primary);
   border-color: var(--border-strong);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
 }
 .vlm-tool-copy-btn--copied,
 .vlm-tool-copy-btn--copied:hover {
@@ -11827,7 +11827,7 @@ select.vlm-settings-input {
 }
 .vlm-changelog-close:hover {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--vlm-soft-bg-hover);
 }
 .vlm-changelog-body {
   flex: 1;
@@ -11876,7 +11876,7 @@ select.vlm-settings-input {
   font-size: 11.5px;
   padding: 1px 5px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--vlm-soft-bg-hover);
   color: var(--text-primary);
 }
 .vlm-changelog-foot {
@@ -11990,10 +11990,10 @@ select.vlm-settings-input {
   transition: background 100ms;
 }
 .vlm-pr-sidebar__row-btn:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--vlm-soft-bg);
 }
 .vlm-pr-sidebar__row--expanded > .vlm-pr-sidebar__row-btn {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
 }
 .vlm-pr-sidebar__row-number {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
@@ -12107,7 +12107,7 @@ select.vlm-settings-input {
 .vlm-pr-sidebar__diff-btn:hover {
   color: var(--text-primary);
   border-color: var(--border-strong);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
 }
 .vlm-pr-sidebar__diff-error {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
@@ -12160,7 +12160,7 @@ select.vlm-settings-input {
 }
 .vlm-pr-sidebar__empty-code {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   padding: 1px 5px;
   border-radius: 6px;
   border: 1px solid var(--border-faint);
@@ -12307,7 +12307,7 @@ select.vlm-settings-input {
 }
 .vlm-quickfile-row:hover,
 .vlm-quickfile-row[data-active='true'] {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   border-left-color: rgba(255, 255, 255, 0.55);
 }
 .vlm-quickfile-name { color: var(--text-primary); font-weight: 500; }
@@ -12469,7 +12469,7 @@ select.vlm-settings-input {
 .vlm-spend-blocked-btn--ghost:hover {
   color: var(--text-primary);
   border-color: var(--border-default);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--vlm-soft-bg);
 }
 
 /* === Image attachment thumbnails ===============================
@@ -12553,7 +12553,7 @@ select.vlm-settings-input {
 }
 .vlm-pr-sidebar__row-external-btn:hover {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
   border-color: var(--border-faint);
 }
 
@@ -13328,7 +13328,7 @@ select.vlm-settings-input {
   border-radius: 7px;
   object-fit: cover;
   flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--vlm-soft-bg-hover);
 }
 .vlm-ext-row-icon--ph {
   display: grid;
@@ -13617,7 +13617,7 @@ select.vlm-settings-input {
   color: var(--text-secondary);
 }
 .vlm-psum-src:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--vlm-soft-bg);
 }
 .vlm-psum-src-dot {
   flex-shrink: 0;
