@@ -35,7 +35,7 @@ export function ActivityCard() {
         <div className="flex flex-col gap-1.5">
           <span className="text-[12px] text-text-tertiary">{t('pulse.noActivity')}</span>
           {/* Hairline */}
-          <div className="h-px w-full bg-white/10" />
+          <div className="h-px w-full bg-[var(--border)]" />
         </div>
       ) : (
         <>

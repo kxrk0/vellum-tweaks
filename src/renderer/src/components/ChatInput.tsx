@@ -1578,7 +1578,7 @@ export function ChatInput() {
                 style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
               >
                 <span
-                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg-hover)] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
                 >
                   <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden>
                     <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.6" />
@@ -1596,7 +1596,7 @@ export function ChatInput() {
                 style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
               >
                 <span
-                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg-hover)] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
                 >
                   <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden className="animate-spin">
                     <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" strokeDasharray="28" strokeDashoffset="10" strokeLinecap="round" />
@@ -1613,7 +1613,7 @@ export function ChatInput() {
                 style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
               >
                 <span
-                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg-hover)] px-2 py-0.5 font-mono text-[10px] font-medium text-text-secondary"
                 >
                   <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden className="animate-spin">
                     <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" strokeDasharray="28" strokeDashoffset="10" strokeLinecap="round" />
@@ -1631,7 +1631,7 @@ export function ChatInput() {
               >
                 <button
                   type="button"
-                  className="vlm-diff-as-spec-chip flex items-center gap-1.5 rounded-[10px] border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-medium text-text-secondary hover:border-white/20 hover:text-text-primary"
+                  className="vlm-diff-as-spec-chip flex items-center gap-1.5 rounded-[10px] border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg)] px-2.5 py-1 text-[10px] font-medium text-text-secondary hover:border-[var(--vlm-soft-border-hover)] hover:text-text-primary"
                   onClick={() => {
                     const body = draft.trim();
                     const wrapped =

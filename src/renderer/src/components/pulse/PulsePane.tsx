@@ -11,9 +11,9 @@ import { ActivityCard } from './cards/ActivityCard';
 function SkeletonCard() {
   return (
     <div className="vlm-surface-card p-[14px] animate-pulse">
-      <div className="mb-3 h-2.5 w-16 rounded bg-white/8" />
-      <div className="h-4 w-3/4 rounded bg-white/6" />
-      <div className="mt-2 h-3 w-1/2 rounded bg-white/4" />
+      <div className="mb-3 h-2.5 w-16 rounded bg-[var(--vlm-soft-bg-hover)]" />
+      <div className="h-4 w-3/4 rounded bg-[var(--vlm-soft-bg-hover)]" />
+      <div className="mt-2 h-3 w-1/2 rounded bg-[var(--vlm-soft-bg)]" />
     </div>
   );
 }
@@ -35,7 +35,7 @@ function SnapshotAge({ ts }: { ts: number }) {
     return () => clearInterval(id);
   }, [ts]);
   return (
-    <span className="ml-auto rounded px-1.5 py-0.5 bg-white/5 font-mono text-[10px] text-text-tertiary tabular-nums">
+    <span className="ml-auto rounded px-1.5 py-0.5 bg-[var(--vlm-soft-bg)] font-mono text-[10px] text-text-tertiary tabular-nums">
       {age}s ago
     </span>
   );

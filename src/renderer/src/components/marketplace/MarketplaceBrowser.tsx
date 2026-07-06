@@ -198,9 +198,9 @@ export function MarketplaceBrowser() {
           <div className="space-y-2">
             {[0, 1, 2].map((i) => (
               <div key={i} className="vlm-surface-card p-3.5">
-                <div className="h-3 w-2/3 animate-pulse rounded bg-white/6" />
-                <div className="mt-2 h-2.5 w-full animate-pulse rounded bg-white/4" />
-                <div className="mt-1.5 h-2.5 w-3/4 animate-pulse rounded bg-white/4" />
+                <div className="h-3 w-2/3 animate-pulse rounded bg-[var(--vlm-soft-bg-hover)]" />
+                <div className="mt-2 h-2.5 w-full animate-pulse rounded bg-[var(--vlm-soft-bg)]" />
+                <div className="mt-1.5 h-2.5 w-3/4 animate-pulse rounded bg-[var(--vlm-soft-bg)]" />
               </div>
             ))}
           </div>

@@ -478,7 +478,7 @@ export function PrSidebar(): ReactElement {
                 className={cn(
                   'vlm-focus-ring vlm-press rounded px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors',
                   isActive
-                    ? 'bg-white/10 text-text-primary'
+                    ? 'bg-bg-elevated text-text-primary'
                     : 'text-text-muted hover:text-text-secondary',
                 )}
               >
