@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.53 — 2026-07-06
+
+### Fixes
+
+- **updater**: near-real-time detection + destroyed-window crash
+
+
 ## v0.1.52 — 2026-07-06
 
 ### Fixes
