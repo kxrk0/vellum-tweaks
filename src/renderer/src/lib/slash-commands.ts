@@ -4307,6 +4307,31 @@ const previewCommand: SlashCommand = {
   },
 };
 
+const initCommand: SlashCommand = {
+  id: 'init',
+  label: '/init',
+  description: 'Analyze the codebase and write AGENTS.md — the agent onboarding file',
+  visible: true,
+  aliases: ['onboard'],
+  handler({ clearDraft }) {
+    if (!useChat.getState().workspaceRoot) {
+      toast('error', 'Open a workspace first — /init writes AGENTS.md at its root.');
+      return;
+    }
+    clearDraft();
+    const prompt = [
+      'Create (or update) AGENTS.md at the workspace root — the onboarding file every agent session reads.',
+      '',
+      '1. If AGENTS.md or CLAUDE.md already exists, read it first; improve and correct rather than overwrite blindly.',
+      '2. Investigate the codebase: package.json scripts, build/test/lint commands, directory layout, frameworks, code conventions (naming, imports, error handling), and any CI config.',
+      '3. Write a CONCISE AGENTS.md (aim well under 150 lines): build/test/lint commands first, then architecture in a few sentences, then the conventions an agent must follow to write code that fits. No marketing prose, no restating what code makes obvious.',
+      '4. Verify every command you document actually exists in package.json or the tooling config — never guess a command into the file.',
+    ].join('\n');
+    useChat.getState().appendUserTurn('Initialize AGENTS.md for this workspace');
+    host.send({ type: 'send-message', text: prompt });
+  },
+};
+
 const undoCommand: SlashCommand = {
   id: 'undo',
   label: '/undo',
@@ -4348,6 +4373,7 @@ const redoCommand: SlashCommand = {
 export const slashCommands: SlashCommand[] = [
   compactCommand,
   previewCommand,
+  initCommand,
   undoCommand,
   redoCommand,
   clearCommand,
