@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.52 — 2026-07-06
+
+### Fixes
+
+- **hub**: context bar without a workspace + pixel-exact column axis
+
+
 ## v0.1.51 — 2026-07-06
 
 ### Fixes
