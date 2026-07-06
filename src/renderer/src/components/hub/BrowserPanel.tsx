@@ -1,5 +1,5 @@
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, RotateCw, Globe } from 'lucide-react';
+import { ArrowLeft, ArrowRight, RotateCw, Globe, TriangleAlert } from 'lucide-react';
 import { useT } from '@/i18n';
 
 /**
@@ -145,6 +145,7 @@ export function BrowserPanel() {
           } as unknown as React.ClassAttributes<HTMLElement> & React.HTMLAttributes<HTMLElement>)}
           {failed && (
             <div className="vlm-preview-fail">
+              <TriangleAlert size={18} strokeWidth={1.5} className="mb-1 opacity-50" aria-hidden />
               <p className="vlm-preview-fail-title">{tt('preview.failTitle')}</p>
               <p className="vlm-preview-fail-msg">{failed}</p>
               <button type="button" className="vlm-preview-go" onClick={() => safe((wv) => wv.reload())}>

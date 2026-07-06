@@ -8545,6 +8545,9 @@ select.vlm-settings-input {
   transition: background 130ms ease, color 130ms ease;
 }
 .vlm-preview-btn:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+/* A dead control must LOOK dead — back/forward with no history read as live. */
+.vlm-preview-btn:disabled { opacity: 0.35; cursor: default; }
+.vlm-preview-btn:disabled:hover { background: transparent; color: var(--text-tertiary); }
 .vlm-preview-menu {
   position: absolute;
   top: calc(100% + 2px);
@@ -8647,7 +8650,7 @@ select.vlm-settings-input {
 .vlm-preview-go:hover { color: var(--text-primary); border-color: var(--border); }
 
 /* Runtime-error tray — captured console errors + failed loads, one click to
-   hand to the agent. */
+   hand to the agent. Rises in on first error so the eye catches it. */
 .vlm-preview-issues {
   flex-shrink: 0;
   margin-top: 8px;
@@ -8655,6 +8658,10 @@ select.vlm-settings-input {
   border-radius: 8px;
   background: var(--vlm-soft-bg);
   overflow: hidden;
+  animation: vlm-rail-panel-in 200ms var(--ease-out-soft) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-preview-issues { animation: none; }
 }
 .vlm-preview-issues-bar {
   display: flex;
