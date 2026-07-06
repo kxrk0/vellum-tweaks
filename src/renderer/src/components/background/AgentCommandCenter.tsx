@@ -11,9 +11,7 @@ import {
   GitBranch,
   ExternalLink,
   StopCircle,
-  GitMerge,
-  ChevronDown,
-  ChevronRight
+  GitMerge,  ChevronRight
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useBackground } from '@/stores/background';

@@ -96,8 +96,7 @@ function CollapseSection({
         <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-text-secondary">
           {title}
         </span>
-        <ChevronRight className={`h-3.5 w-3.5 text-text-muted transition-transform duration-150 motion-reduce:transition-none ${{open ? 'rotate-90' : ''}`} />
-        }
+        <ChevronRight className={`h-3.5 w-3.5 text-text-muted transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
       </button>
       {open && <div className="vlm-settings-divider">{children}</div>}
     </div>

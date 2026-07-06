@@ -192,8 +192,7 @@ function ProjectRow({ project, isActive, onSelect }: {
           aria-label={expanded ? tt('common.collapse') : tt('common.expand')}
           tabIndex={-1}
         >
-          <ChevronRight className={`h-3 w-3 transition-transform duration-150 motion-reduce:transition-none ${{expanded ? 'rotate-90' : ''}`} />
-          }
+          <ChevronRight className={`h-3 w-3 transition-transform duration-150 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`} />
         </button>
         <FolderGit2
           className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-[var(--text-secondary)]' : 'text-[var(--text-muted)]'}`}

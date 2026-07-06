@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, X, GripVertical, ChevronDown, ChevronRight } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, GripVertical, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { t } from '@/i18n';
 import type { Recipe, RecipeArgument, RecipeStep } from '@shared/types';

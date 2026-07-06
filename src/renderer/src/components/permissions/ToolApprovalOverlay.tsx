@@ -166,8 +166,7 @@ export function ToolApprovalOverlay() {
                   'transition-colors duration-200 ease-[var(--ease-out-soft)] text-left'
                 )}
               >
-                <ChevronRight size={11} className={`shrink-0 transition-transform duration-150 motion-reduce:transition-none ${{detailsOpen ? 'rotate-90' : ''}`} />
-                }
+                <ChevronRight size={11} className={`shrink-0 transition-transform duration-150 motion-reduce:transition-none ${detailsOpen ? 'rotate-90' : ''}`} />
                 {tt('approve.details')}
               </button>
               {detailsOpen && (
