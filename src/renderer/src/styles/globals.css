@@ -8407,6 +8407,23 @@ select.vlm-settings-input {
   overflow-y: auto;
   padding: 5px 6px 10px;
 }
+/* Tab switches breathe instead of popping — a short rise on the panel that
+   just mounted. Webview panels (.vlm-preview) and the xterm frame are
+   deliberately excluded: compositing layers dislike transform transitions. */
+@keyframes vlm-rail-panel-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+.vlm-rail-body > .vlm-changes,
+.vlm-rail-body > .vlm-rail-files,
+.vlm-rail-body > .vlm-rail-empty {
+  animation: vlm-rail-panel-in 200ms var(--ease-out-soft) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-rail-body > .vlm-changes,
+  .vlm-rail-body > .vlm-rail-files,
+  .vlm-rail-body > .vlm-rail-empty { animation: none; }
+}
 /* Terminal tab: the xterm surface runs edge-to-edge — padding would leave a
    colour seam around its background. */
 .vlm-rail-body--flush {
