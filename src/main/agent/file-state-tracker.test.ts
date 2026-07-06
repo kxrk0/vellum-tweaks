@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { FileStateTracker } from './file-state-tracker';
+import { FileStateTracker, invalidateAllFileState } from './file-state-tracker';
 
 describe('FileStateTracker — stale-flag extension', () => {
   it('markStale / isStale: tracked path is stale after markStale', () => {
@@ -54,5 +54,31 @@ describe('FileStateTracker — stale-flag extension', () => {
 
     expect(tracker.isStale('/project/x.ts')).toBe(true);
     expect(tracker.isStale('/project/y.ts')).toBe(false);
+  });
+
+  it('markAllStale flags every tracked path but keeps hasBeenRead', () => {
+    const tracker = new FileStateTracker();
+    tracker.recordRead('/project/a.ts', 'a');
+    tracker.recordRead('/project/b.ts', 'b');
+
+    tracker.markAllStale();
+
+    expect(tracker.isStale('/project/a.ts')).toBe(true);
+    expect(tracker.isStale('/project/b.ts')).toBe(true);
+    // Snapshots survive — edits re-read from disk; only the freshness flag flips.
+    expect(tracker.hasBeenRead('/project/a.ts')).toBe(true);
+    expect(tracker.hasChangedSince('/project/a.ts', 'a')).toBe(true);
+  });
+
+  it('invalidateAllFileState reaches every live tracker (snapshot-restore hook)', () => {
+    const t1 = new FileStateTracker();
+    const t2 = new FileStateTracker();
+    t1.recordRead('/p/one.ts', '1');
+    t2.recordRead('/p/two.ts', '2');
+
+    invalidateAllFileState();
+
+    expect(t1.isStale('/p/one.ts')).toBe(true);
+    expect(t2.isStale('/p/two.ts')).toBe(true);
   });
 });

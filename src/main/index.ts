@@ -95,6 +95,7 @@ import { DebateRunner } from './agent/debate';
 import { registerDebateHandlers } from './ipc/debate';
 import { SnapshotStore } from './snapshots/store';
 import { registerSnapshotHandlers } from './ipc/snapshots';
+import { invalidateAllFileState } from './agent/file-state-tracker';
 import { DependencyGraphParser } from './dependency-graph/parser';
 import { DependencyGraphStore } from './dependency-graph/store';
 import { registerGraphHandlers } from './ipc/graph';
@@ -732,6 +733,10 @@ if (!gotLock) {
     const snapshotStore = new SnapshotStore(getDb(), workspace);
     snapshotStore.setWorkspace(workspace.getRoot());
     registerSnapshotHandlers(snapshotStore, () => null);
+    // A restore rewrites the tree under the agent — flag every last-read
+    // snapshot stale so edits route through the external-change guards
+    // instead of acting on pre-restore knowledge.
+    snapshotStore.onRestore(() => invalidateAllFileState());
 
     // Hook snapshot store into workspace changes.
     const _prevOnWorkspaceChangedForSnapshots = onWorkspaceChanged;

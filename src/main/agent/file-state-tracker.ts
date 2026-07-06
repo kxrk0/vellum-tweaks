@@ -16,6 +16,13 @@ export class FileStateTracker {
   >();
   private stale = new Set<string>();
 
+  constructor() {
+    // Long-lived registry (one tracker per registerChatHandlers, not per
+    // chat) — lets snapshot restores invalidate every live tracker without
+    // threading a reference through main/index.
+    trackerRegistry.add(this);
+  }
+
   /** Record that a file was read (or written) with the given content. */
   recordRead(filePath: string, content: string): void {
     this.snapshots.set(filePath, {
@@ -86,11 +93,31 @@ export class FileStateTracker {
     return this.snapshots.has(filePath) && this.stale.has(filePath);
   }
 
+  /**
+   * Mark EVERY known path stale — a snapshot restore rewrote the tree
+   * underneath the agent, so all last-read content is suspect. Snapshots
+   * are kept (edits re-read from disk anyway); the stale flag routes the
+   * change through the external-change guards instead of letting the model
+   * act on pre-restore knowledge silently.
+   */
+  markAllStale(): void {
+    for (const path of this.snapshots.keys()) this.stale.add(path);
+  }
+
   /** Clear all state — called on chat reset. */
   clear(): void {
     this.snapshots.clear();
     this.stale.clear();
   }
+}
+
+/** Every live tracker — see constructor note. */
+const trackerRegistry = new Set<FileStateTracker>();
+
+/** Invalidate every live tracker's read-state (workspace-wide rewrites:
+ *  snapshot restore, /undo, rewind_to_turn). */
+export function invalidateAllFileState(): void {
+  for (const t of trackerRegistry) t.markAllStale();
 }
 
 /** Lightweight non-cryptographic checksum: sum of char codes mod 2^32. */

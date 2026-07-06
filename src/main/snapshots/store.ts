@@ -230,7 +230,21 @@ export class SnapshotStore {
     // Invalidate cache so subsequent reads reflect the restored state.
     this.workspace.invalidateAllFilesCache();
 
+    // Every restore path funnels through here (IPC /undo//restore, the
+    // rewind_to_turn + branch_from_turn tools) — notify listeners so agent
+    // read-state and other caches can invalidate in one place.
+    for (const cb of this.restoreListeners) {
+      try { cb(); } catch { /* a listener must never break the restore */ }
+    }
+
     return { restored, deleted, missing };
+  }
+
+  private restoreListeners: Array<() => void> = [];
+
+  /** Register a callback fired after every successful restore. */
+  onRestore(cb: () => void): void {
+    this.restoreListeners.push(cb);
   }
 
   /** Compare two snapshots, return per-file change list. */
