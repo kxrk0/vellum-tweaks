@@ -74,7 +74,10 @@ export function WatcherToast() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col-reverse items-end gap-2">
+    // Bottom-LEFT: the general ToastOverlay owns bottom-right (z-1100) and
+    // was stamping over these chips. Watcher errors are a monitoring family,
+    // not action feedback — they get their own corner.
+    <div className="fixed bottom-4 left-4 z-50 flex flex-col-reverse items-start gap-2">
       {toasts.map((toast) => (
         <div
           key={toast.toastId}
