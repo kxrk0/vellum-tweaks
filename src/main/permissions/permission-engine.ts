@@ -1,5 +1,6 @@
 import type { OrgPolicy, PermissionMode, ToolCapabilityClass, ToolPermissionDecision } from '../../shared/types';
 import type { PermissionRulesStore } from './rules-store';
+import { classifyDanger } from './danger';
 
 /**
  * PermissionEngine — central authority for tool-execution permission decisions.
@@ -86,8 +87,27 @@ export class PermissionEngine {
   decideForTool(
     toolName: string,
     firstArg: string | null,
-    capability: ToolCapabilityClass
+    capability: ToolCapabilityClass,
+    rawInput?: unknown
   ): ToolPermissionDecision {
+    // Danger gate — catastrophe-class shell commands (rm -rf, force push,
+    // DROP TABLE…) require a one-time confirmation even in bypass mode, and
+    // an Allow-rule must not silence it: the user opted out of routine
+    // prompts, not out of a seatbelt.
+    if (
+      (toolName === 'execute_command' || toolName === 'Bash' || toolName === 'PowerShell') &&
+      rawInput && typeof rawInput === 'object'
+    ) {
+      const cmd = (rawInput as Record<string, unknown>).command;
+      const hazard = typeof cmd === 'string' ? classifyDanger(cmd) : null;
+      if (hazard) {
+        return {
+          outcome: 'ask',
+          reason: `Destructive command detected: ${hazard}. One-time confirmation required.`,
+          source: 'rule',
+        };
+      }
+    }
     // A hard mode-level deny (plan mode on a write/shell tool) is a security
     // invariant — an "Allow & remember" rule must NOT be able to override it.
     // Evaluate the mode first; only when the mode permits the call do we let

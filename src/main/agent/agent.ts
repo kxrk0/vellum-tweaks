@@ -1656,7 +1656,7 @@ export class Agent {
       // deny rule keyed to `Bash` still blocks a call the model emitted as
       // `execute_command`. extractFirstArg + decideForTool must agree on name.
       const firstArg = extractFirstArg(resolvedName, tu.input);
-      const decision = this.deps.permissionEngine.decideForTool(resolvedName, firstArg, capClass);
+      const decision = this.deps.permissionEngine.decideForTool(resolvedName, firstArg, capClass, tu.input);
 
       if (decision.outcome === 'deny') {
         const reason = decision.reason ?? `Tool "${tu.name}" is not allowed in the current permission mode.`;
