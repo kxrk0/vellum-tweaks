@@ -211,6 +211,10 @@ export interface AgentDeps {
  *  low enough that a stubborn failure can't ping-pong the loop. */
 const MAX_AUTO_VERIFY_ATTEMPTS = 2;
 
+/** Auto-continue rounds when a turn is cut off at the output-length limit —
+ *  lets a long file finish across a couple of segments without a runaway. */
+const MAX_TRUNCATION_CONTINUES = 3;
+
 /**
  * Cross-vendor tool-name aliases. Some hosted models (GPT-OSS, Llama
  * variants on OpenRouter, Gemini) emit tool calls using the canonical
@@ -274,6 +278,7 @@ export class Agent {
    *  so a stubborn failure can't ping-pong forever). */
   private wroteFilesThisRun = false;
   private autoVerifyAttempts = 0;
+  private maxTokensContinues = 0;
 
   /** Per-turn signals read by runLoop to detect a reasoning-model dead-end:
    *  the turn streamed a thinking block but produced no visible text and no
@@ -484,6 +489,7 @@ export class Agent {
     this.emptyTurnRetries = 0;
     this.wroteFilesThisRun = false;
     this.autoVerifyAttempts = 0;
+    this.maxTokensContinues = 0;
     this.failoverDone = false;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
     // can't spin the loop forever.
@@ -653,6 +659,27 @@ export class Agent {
             this.emit({ type: 'user-injected', text: failure });
             continue;
           }
+        }
+
+        // Output cut off at the length limit (not a tool call, no steering
+        // waiting) — nudge the model to finish where it left off instead of
+        // leaving a half-written file. Bounded so a model that keeps maxing
+        // out can't loop forever.
+        if (
+          stopReason === 'max_tokens' &&
+          this.maxTokensContinues < MAX_TRUNCATION_CONTINUES &&
+          !this.abortRequested
+        ) {
+          this.maxTokensContinues++;
+          const nudge =
+            'Your previous message was cut off at the output length limit. ' +
+            'Continue exactly where you left off — do not repeat anything you already wrote.';
+          appendSteeringInput(this.history, nudge);
+          if (this.deps.chatPersistence && this.deps.currentChatId) {
+            this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
+          }
+          this.emit({ type: 'user-injected', text: nudge });
+          continue;
         }
 
         return stopReason;

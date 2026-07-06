@@ -164,6 +164,47 @@ describe('Agent.runLoop', () => {
     expect(turnEnd?.stopReason).toBe('end_turn');
   });
 
+  it('auto-continues a turn cut off at the output-length limit', async () => {
+    const { agent, provider, events } = makeAgent([
+      // Turn 1: truncated at the length cap.
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'first half' },
+        { type: 'message-stop', stopReason: 'max_tokens', usage: { inputTokens: 1, outputTokens: 2 } },
+      ],
+      // Turn 2: the continuation finishes cleanly.
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'second half' },
+        { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 2 } },
+      ],
+    ]);
+
+    await agent.sendMessage('write a long file');
+
+    // It re-invoked the provider to finish, and injected a continue nudge.
+    expect(provider.calls).toHaveLength(2);
+    const injected = events.find((e) => e.type === 'user-injected') as
+      | Extract<AgentEvent, { type: 'user-injected' }>
+      | undefined;
+    expect(injected?.text).toMatch(/cut off/i);
+  });
+
+  it('bounds truncation continues so a model that keeps maxing out cannot loop forever', async () => {
+    const truncated: StreamChunk[] = [
+      { type: 'message-start' },
+      { type: 'text-delta', text: 'more…' },
+      { type: 'message-stop', stopReason: 'max_tokens', usage: { inputTokens: 1, outputTokens: 2 } },
+    ];
+    // Five scripted max_tokens turns — more than the continue budget allows.
+    const { agent, provider } = makeAgent([truncated, truncated, truncated, truncated, truncated]);
+
+    await agent.sendMessage('write an enormous file');
+
+    // Initial turn + exactly MAX_TRUNCATION_CONTINUES (3) auto-continues.
+    expect(provider.calls).toHaveLength(4);
+  });
+
   it('on stop_reason=tool_use, runs the tool and continues until end_turn', async () => {
     const readFile = makeStubTool('read_file', 'file body');
     const { agent, provider } = makeAgent(
