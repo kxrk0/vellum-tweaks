@@ -12877,10 +12877,13 @@ select.vlm-settings-input {
 .vlm-preview-issues-send:focus-visible,
 .vlm-injected-note-body:focus-visible,
 .vlm-ws-browse:focus-visible,
-.vlm-ctxbar-pill:focus-visible {
+.vlm-ctxbar-pill:focus-visible,
+.vlm-md-code-copy:focus-visible {
   outline: 1px solid var(--text-primary);
   outline-offset: 1px;
 }
+/* Apply mid-flight: the code-block action fades while its spinner runs. */
+.vlm-md-code-copy:disabled { opacity: 0.45; cursor: default; }
 
 /* Quiet liveliness (no motion): menu-row icons sharpen on hover, and the
    preview address bar's globe inks up while the field holds focus. */
