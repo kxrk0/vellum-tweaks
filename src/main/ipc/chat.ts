@@ -831,6 +831,7 @@ export function registerChatHandlers(
         const root = workspace.getRoot();
         return root ? git.churnSummary(root) : [];
       },
+      coreFiles: () => dependencyGraph?.coreFiles(8) ?? [],
       claudemd,
       rules,
       memory,

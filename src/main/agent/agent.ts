@@ -136,6 +136,9 @@ export interface AgentDeps {
   /** High-churn files from git history ("path (N changes)") — defect-density
    *  risk context for the system prompt. A thunk; cached upstream. */
   churn?: () => string[];
+  /** Most-imported files ("path ← N importers") from the dependency graph —
+   *  the repo's structural centre for the system prompt. A thunk. */
+  coreFiles?: () => string[];
   /** Context compactor — optional; absent until chat handler wires it up. */
   compactor?: Compactor;
   /** CLAUDE.md cascade loader — optional; absent when no workspace is open. */
@@ -877,6 +880,7 @@ export class Agent {
       taste,
       devServers: this.deps.devServers?.(),
       activePreview: this.deps.activePreview?.(),
+      coreFiles: this.deps.coreFiles?.(),
       churn: this.deps.churn?.(),
       fileMap,
       provider: this.deps.provider.id,

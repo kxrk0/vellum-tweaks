@@ -49,6 +49,25 @@ export class DependencyGraphStore {
   }
 
   /**
+   * The workspace's most-imported files — the repo's load-bearing walls.
+   * Cheap centrality (in-degree over the import graph) that gives the agent
+   * an Aider-style "start here" signal without a full symbol map's token
+   * cost. Returns "path ← N importers" lines, highest first.
+   */
+  coreFiles(limit = 8): string[] {
+    if (!this.graph) return [];
+    const inDegree = new Map<string, number>();
+    for (const e of this.graph.edges) {
+      inDegree.set(e.to, (inDegree.get(e.to) ?? 0) + 1);
+    }
+    return [...inDegree.entries()]
+      .filter(([, n]) => n >= 2)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([file, n]) => `${file} ← ${n} importers`);
+  }
+
+  /**
    * All files that depend (import) `relPath`, directly or transitively.
    */
   dependents(relPath: string, transitive = true): string[] {

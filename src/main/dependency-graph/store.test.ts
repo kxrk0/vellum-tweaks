@@ -51,3 +51,42 @@ describe('DependencyGraphStore queries are cycle-safe', () => {
     expect(store.dependents('b.ts', false)).toEqual(['a.ts']);
   });
 });
+
+describe('coreFiles — import-graph centrality', () => {
+  it('ranks by in-degree, filters singletons, formats importer counts', async () => {
+    const g: DependencyGraph = {
+      workspaceRoot: '/r',
+      builtAt: 0,
+      nodes: ['shared.ts', 'util.ts', 'once.ts', 'a.ts', 'b.ts', 'c.ts'].map(node),
+      edges: [
+        edge('a.ts', 'shared.ts'),
+        edge('b.ts', 'shared.ts'),
+        edge('c.ts', 'shared.ts'),
+        edge('a.ts', 'util.ts'),
+        edge('b.ts', 'util.ts'),
+        edge('a.ts', 'once.ts'), // single importer — below the noise floor
+      ],
+    };
+    const parser = { build: async () => g } as unknown as DependencyGraphParser;
+    const win = {
+      isDestroyed: () => false,
+      webContents: { send: () => undefined },
+    } as unknown as import('electron').BrowserWindow;
+    const store = new DependencyGraphStore(parser, win);
+    await store.build('/r');
+
+    expect(store.coreFiles(8)).toEqual(['shared.ts ← 3 importers', 'util.ts ← 2 importers']);
+    // Limit respected.
+    expect(store.coreFiles(1)).toEqual(['shared.ts ← 3 importers']);
+  });
+
+  it('returns [] with no graph built', () => {
+    const parser = { build: async () => cyclicGraph } as unknown as DependencyGraphParser;
+    const win = {
+      isDestroyed: () => false,
+      webContents: { send: () => undefined },
+    } as unknown as import('electron').BrowserWindow;
+    const store = new DependencyGraphStore(parser, win);
+    expect(store.coreFiles()).toEqual([]);
+  });
+});

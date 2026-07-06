@@ -46,6 +46,9 @@ export interface BuildPromptArgs {
   /** High-churn files ("path (N changes)") from the last 90 days of git
    *  history — the defect-density signal the agent should treat as risk. */
   churn?: string[];
+  /** Most-imported files ("path ← N importers") — the repo's structural
+   *  centre from the dependency graph. */
+  coreFiles?: string[];
   /** Compact one-line-per-directory workspace map (prompts/file-map.ts).
    *  Grounds file paths without a list_files round-trip on fresh tasks. */
   fileMap?: string;
@@ -75,7 +78,7 @@ function needsToolNamingNudge(provider?: string, model?: string): boolean {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, devServers, activePreview, churn, fileMap, provider, model } = args;
+  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, devServers, activePreview, churn, coreFiles, fileMap, provider, model } = args;
   const platform = `${os.platform()} ${os.release()}`;
 
   const parts: string[] = [
@@ -299,6 +302,21 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push('');
     parts.push(
       'These files change most often — historically where regressions cluster. When editing one: read more of its surrounding context first, keep the diff minimal, and run verification (typecheck/tests) before declaring the change done. Do not refactor them opportunistically.'
+    );
+  }
+
+  // Structural centre — most-imported files from the dependency graph.
+  // An Aider-style "start here" signal at a fraction of a symbol map's
+  // token cost: the model orients on the load-bearing modules instead of
+  // opening files alphabetically.
+  if (coreFiles && coreFiles.length > 0) {
+    parts.push('');
+    parts.push('## Core files (most imported)');
+    parts.push('');
+    for (const line of coreFiles) parts.push(`- ${line}`);
+    parts.push('');
+    parts.push(
+      'These are the workspace\'s structural centre — shared types, utilities, services. Read the relevant one before building on top of it, and treat edits to them as high-blast-radius.'
     );
   }
 
