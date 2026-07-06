@@ -484,6 +484,7 @@ export const ko: Record<TranslationKey, string> = {
   'mention.problemsDesc': '현재 워크스페이스 진단을 컨텍스트로',
   'ctxbar.noRunners': '설정된 원격 러너 없음',
   'ctxbar.switched': '{branch}(으)로 전환됨',
+  'ctxbar.openWorkspace': '워크스페이스 열기',
   'ctxbar.local': '로컬',
   'mention.semanticSection': '의미상 관련',
   'mention.loading': '불러오는 중…',

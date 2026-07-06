@@ -7529,12 +7529,13 @@ select.vlm-settings-input {
 }
 
 .vlm-hub-input-wrap--conversation {
-  /* Same 768px column as the timeline content, centered — the composer's
-     edges sit exactly under the message column (user call 2026-07-06:
-     the reply text and the input box must share one column). */
+  /* Same 768px column as the timeline content, centered. --vlm-sb is the
+     measured half-gutter of the timeline's symmetric scrollbar (published
+     from ChatTimeline) — padding by the same amount keeps the composer on
+     the message column's exact axis at every window width. */
   margin: 0 auto;
-  padding: 0 16px 16px;
-  max-width: 768px;
+  padding: 0 calc(16px + var(--vlm-sb, 0px)) 16px;
+  max-width: calc(768px + 2 * var(--vlm-sb, 0px));
 }
 
 /* Conversation state */

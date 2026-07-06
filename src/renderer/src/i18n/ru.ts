@@ -486,6 +486,7 @@ export const ru: Record<TranslationKey, string> = {
   'mention.problemsDesc': 'Текущие диагностики workspace как контекст',
   'ctxbar.noRunners': 'Удалённые раннеры не настроены',
   'ctxbar.switched': 'Переключено на {branch}',
+  'ctxbar.openWorkspace': 'Открыть рабочую область',
   'ctxbar.local': 'Локально',
   'mention.semanticSection': 'Связано по смыслу',
   'mention.loading': 'Загрузка…',

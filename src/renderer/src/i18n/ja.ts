@@ -484,6 +484,7 @@ export const ja: Record<TranslationKey, string> = {
   'mention.problemsDesc': '現在のワークスペース診断をコンテキストに',
   'ctxbar.noRunners': 'リモートランナー未設定',
   'ctxbar.switched': '{branch} に切り替えました',
+  'ctxbar.openWorkspace': 'ワークスペースを開く',
   'ctxbar.local': 'ローカル',
   'mention.semanticSection': '意味的に関連',
   'mention.loading': '読み込み中…',

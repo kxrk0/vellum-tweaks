@@ -493,6 +493,7 @@ export const en = {
   'mention.problemsDesc': 'Current workspace diagnostics as context',
   'ctxbar.noRunners': 'No remote runners configured',
   'ctxbar.switched': 'Switched to {branch}',
+  'ctxbar.openWorkspace': 'Open workspace',
   'ctxbar.local': 'Local',
   'mention.semanticSection': 'Related by meaning',
   'mention.loading': 'Loading…',

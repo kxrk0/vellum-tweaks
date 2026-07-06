@@ -480,6 +480,7 @@ export const zh: Record<TranslationKey, string> = {
   'mention.problemsDesc': '当前工作区诊断作为上下文',
   'ctxbar.noRunners': '未配置远程运行器',
   'ctxbar.switched': '已切换到 {branch}',
+  'ctxbar.openWorkspace': '打开工作区',
   'ctxbar.local': '本地',
   'mention.semanticSection': '语义相关',
   'mention.loading': '加载中…',

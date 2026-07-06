@@ -486,6 +486,7 @@ export const es: Record<TranslationKey, string> = {
   'mention.problemsDesc': 'Diagnósticos actuales del workspace como contexto',
   'ctxbar.noRunners': 'Sin runners remotos configurados',
   'ctxbar.switched': 'Cambiado a {branch}',
+  'ctxbar.openWorkspace': 'Abrir workspace',
   'ctxbar.local': 'Local',
   'mention.semanticSection': 'Relacionado por significado',
   'mention.loading': 'Cargando…',

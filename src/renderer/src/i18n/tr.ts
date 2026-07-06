@@ -486,6 +486,7 @@ export const tr: Record<TranslationKey, string> = {
   'mention.problemsDesc': 'Mevcut workspace tanıları bağlam olarak',
   'ctxbar.noRunners': 'Tanımlı uzak çalıştırıcı yok',
   'ctxbar.switched': '{branch} dalına geçildi',
+  'ctxbar.openWorkspace': 'Workspace aç',
   'ctxbar.local': 'Yerel',
   'mention.semanticSection': 'Anlamca ilgili',
   'mention.loading': 'Yükleniyor…',

@@ -63,7 +63,20 @@ export function ContextBar({ className }: { className?: string }) {
     return () => window.removeEventListener('mousedown', close);
   }, [branchMenu, runnerMenu]);
 
-  if (!workspaceRoot) return null;
+  // No workspace: the bar still shows — as the door to opening one. A bare
+  // chat with no context bar read as a broken install next to a friend's
+  // fully-dressed window (user report 2026-07-06).
+  if (!workspaceRoot) {
+    return (
+      <div ref={wrapRef} className={`vlm-ctxbar ${className ?? ''}`}>
+        <Pill
+          icon={FolderGit2}
+          label={tt('ctxbar.openWorkspace')}
+          onClick={() => window.dispatchEvent(new CustomEvent('vellum:open-workspace-switcher'))}
+        />
+      </div>
+    );
+  }
 
   const openBranches = async (): Promise<void> => {
     setRunnerMenu(null);

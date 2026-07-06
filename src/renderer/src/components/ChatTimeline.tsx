@@ -38,6 +38,23 @@ export function ChatTimeline() {
   });
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
+
+  // Publish the real scrollbar-gutter width as --vlm-sb on the hub center so
+  // the composer wrap can pad by the same amount — the message column and
+  // the input box then share ONE axis at every window width (the gutter is
+  // symmetric via scrollbar-gutter: stable both-edges below).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const publish = (): void => {
+      const gutter = Math.max(0, Math.round((el.offsetWidth - el.clientWidth) / 2));
+      el.closest('.vlm-hub-center')?.setAttribute('style', `--vlm-sb: ${gutter}px`);
+    };
+    publish();
+    const ro = new ResizeObserver(publish);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // stickyRef.current === true means "auto-scroll should follow new content".
   // Released only by an active upward user scroll; re-engaged when the user
   // returns near the bottom OR sends a fresh message.
