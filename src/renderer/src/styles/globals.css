@@ -8525,7 +8525,9 @@ select.vlm-settings-input {
   border: 0;
   background: transparent;
   color: var(--text-primary);
-  font-size: 12px;
+  /* URLs are addresses, not prose — mono, like every path in the app. */
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11.5px;
   outline: none;
 }
 .vlm-preview-address::placeholder { color: var(--text-muted); }
@@ -8595,7 +8597,8 @@ select.vlm-settings-input {
   border-radius: 7px;
   background: var(--bg-base);
   color: var(--text-primary);
-  font-size: 12px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11.5px;
   outline: none;
 }
 .vlm-preview-url-input:focus { border-color: var(--border-strong); }
