@@ -619,6 +619,10 @@ export const api = {
      *  Resolves with an empty string when the tree is clean. */
     getDiff: (): Promise<string> =>
       ipcRenderer.invoke(IPC.Git.GetDiff),
+    /** Working-tree diff clustered by intent via the fast model. Null = no
+     *  grouping available — callers fall back to the raw diff. */
+    groupDiffByIntent: (): Promise<import('@shared/types').IntentGroupResult | null> =>
+      ipcRenderer.invoke(IPC.Git.GroupDiffByIntent),
     /** Return a file's content at HEAD (`git show HEAD:<rel>`). Resolves with an
      *  empty string when the file is untracked / new. Seeds the diff editor. */
     getFileAtHead: (filePath: string): Promise<string> =>

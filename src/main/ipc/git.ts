@@ -11,6 +11,7 @@ import type { WorkspaceService } from '../workspace/service';
 import type { BlameLineResult } from '@shared/types';
 import { logger } from '../core/logger';
 import { generateCommitMessage } from '../git/commit-message-generator';
+import { groupDiffByIntent } from '../git/intent-grouper';
 import { scanStagedDiffForSecrets } from '../tools/diff-scan';
 import type { Provider } from '../providers/types';
 
@@ -206,6 +207,17 @@ export function registerGitHandlers(
     // Combine unstaged and staged diffs into one output. `git diff HEAD` covers both.
     const diff = await git.diff(['HEAD']);
     return diff;
+  });
+
+  // Intent-grouped review — degrades to null on any failure so the overlay
+  // always has the raw diff to fall back to.
+  ipcMain.handle(IPC.Git.GroupDiffByIntent, async () => {
+    try {
+      return await groupDiffByIntent({ gitService, workspace, summariser });
+    } catch (err) {
+      logger.warn('GroupDiffByIntent failed (falling back to raw diff):', err);
+      return null;
+    }
   });
 
   // Returns a file's content as it exists at HEAD. Used by the renderer to seed

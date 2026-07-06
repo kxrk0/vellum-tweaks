@@ -10,7 +10,7 @@
  */
 
 import type { ModeId, ProviderId, AgentEvent } from './types';
-import type { DeepLink, ImportCandidate, PermissionMode, PermissionRule, PermissionRuleSet, Project } from '@shared/types';
+import type { DeepLink, ImportCandidate, IntentGroupResult, PermissionMode, PermissionRule, PermissionRuleSet, Project } from '@shared/types';
 import type {
   CrashReport,
   FileTreeEntry,
@@ -311,6 +311,9 @@ export interface VellumCodeApi {
     /** Full `git diff HEAD` for the current workspace. Empty string = clean tree.
      *  Throws when no workspace is open. */
     getDiff(): Promise<string>;
+    /** Working-tree diff clustered by intent (fast model). Null = nothing to
+     *  group, no API key, or model failure — fall back to the raw diff. */
+    groupDiffByIntent(): Promise<IntentGroupResult | null>;
     /** A file's content at HEAD (`git show HEAD:<rel>`). Empty string when the
      *  file is untracked / new. Used to seed the side-by-side diff editor. */
     getFileAtHead(filePath: string): Promise<string>;

@@ -291,6 +291,10 @@ export const IPC = {
     /** invoke(): string — returns the full `git diff` of the workspace (unstaged + staged).
      *  Returns an empty string when the tree is clean. Throws if no workspace is open. */
     GetDiff: 'git:get-diff',
+    /** invoke(): IntentGroupResult | null — clusters the working-tree diff by intent
+     *  via the fast model. Null = nothing to group / no key / model failure —
+     *  callers fall back to the raw diff. */
+    GroupDiffByIntent: 'git:group-diff-by-intent',
     /** invoke(path): string — the file's content at HEAD (`git show HEAD:<rel>`).
      *  Returns an empty string when the file is untracked / new. Used to seed the
      *  side-by-side diff editor (HEAD vs working tree). Throws if no workspace. */

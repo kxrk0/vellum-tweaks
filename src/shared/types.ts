@@ -2517,3 +2517,25 @@ export interface AgentPlan {
   updatedAt: number;
 }
 
+
+/* ── Intent-grouped diff review ─────────────────────────────────────────── */
+
+/** One coherent purpose spanning one or more files in the working-tree diff. */
+export interface IntentGroup {
+  /** One-sentence statement of what this group of changes does. */
+  thesis: string;
+  kind: 'feat' | 'fix' | 'refactor' | 'rename' | 'test' | 'docs' | 'style' | 'chore';
+  /** Repo-relative paths, verbatim from the diff headers. */
+  files: string[];
+  /** True when behaviour meaningfully changes (auth, data, control flow). */
+  loadBearing: boolean;
+  /** The model's own certainty that the thesis matches the diff. */
+  confidence: 'high' | 'medium' | 'low';
+}
+
+/** Result of grouping the workspace diff by intent (fast-model call). */
+export interface IntentGroupResult {
+  groups: IntentGroup[];
+  /** True when the diff was capped before grouping — coverage is partial. */
+  truncated: boolean;
+}

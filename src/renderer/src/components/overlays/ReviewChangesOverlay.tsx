@@ -1,31 +1,110 @@
-import { useCallback, useEffect, useState } from 'react';
-import { X, GitCompareArrows, RefreshCw, GitCommitHorizontal, Rocket } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { X, GitCompareArrows, RefreshCw, GitCommitHorizontal, Rocket, ChevronRight, CircleDot } from 'lucide-react';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { GitDiffText } from '../chat/GitDiffText';
+import { splitDiffByFile, diffForFiles, statsForFiles } from '@/lib/diff-split';
 import { toast } from '@/lib/toast';
 import { t, useT } from '@/i18n';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
-import { useRef } from 'react';
+import type { IntentGroupResult } from '@shared/types';
 
 /**
- * ReviewChangesOverlay — one place to read EVERYTHING the agent changed:
- * the full `git diff HEAD` of the workspace, colourised. Opens on the
- * vlm:review-changes event (TurnFooter's "Review changes" button). This is
- * the Cursor-style "review the agent's work as one diff" surface — the
- * per-card diffs stay for step-by-step reading; this answers "what is the
- * net state of my tree right now".
+ * ReviewChangesOverlay — one place to read EVERYTHING the agent changed.
+ * Two views over the same `git diff HEAD`:
+ *   - Intent view (default): the diff clustered by PURPOSE via the fast
+ *     model — "error handling added (3 files)" instead of 12 file diffs.
+ *     Load-bearing groups sort first; low model-confidence is flagged so
+ *     the reviewer's eyes go where the agent was least sure.
+ *   - Raw view: the classic full colourised diff.
+ * Grouping is best-effort: no key / model failure / clean tree → the raw
+ * view is all there is, and review never breaks on this feature.
  */
 
 export const REVIEW_CHANGES_EVENT = 'vlm:review-changes';
+
+type GroupState = { status: 'loading' } | { status: 'ready'; result: IntentGroupResult } | { status: 'unavailable' };
+
+function ConfidenceMark({ level }: { level: 'high' | 'medium' | 'low' }) {
+  const tt = useT();
+  if (level !== 'low') return null;
+  return <span className="vlm-intent-low-badge">{tt('review.lowConfidence')}</span>;
+}
+
+function IntentGroupCard({
+  index,
+  thesis,
+  kind,
+  files,
+  loadBearing,
+  confidence,
+  blocks,
+}: {
+  index: number;
+  thesis: string;
+  kind: string;
+  files: string[];
+  loadBearing: boolean;
+  confidence: 'high' | 'medium' | 'low';
+  blocks: ReturnType<typeof splitDiffByFile>;
+}) {
+  const tt = useT();
+  // Load-bearing groups open pre-expanded — they are why the reviewer is here.
+  const [open, setOpen] = useState(loadBearing);
+  const stats = useMemo(() => statsForFiles(blocks, files), [blocks, files]);
+  const groupDiff = useMemo(() => (open ? diffForFiles(blocks, files) : ''), [open, blocks, files]);
+
+  return (
+    <div
+      className={`vlm-intent-card vlm-intent-card--${confidence}`}
+      style={{ animationDelay: `${Math.min(index, 6) * 70}ms` }}
+    >
+      <button type="button" className="vlm-intent-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <ChevronRight
+          size={12}
+          className={`shrink-0 text-[var(--text-muted)] transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+          aria-hidden
+        />
+        <span className="vlm-intent-kind">{kind}</span>
+        {loadBearing && (
+          <span className="vlm-intent-core" title={tt('review.coreTitle')}>
+            <CircleDot size={10} strokeWidth={2.25} aria-hidden />
+            {tt('review.coreBadge')}
+          </span>
+        )}
+        <span className="vlm-intent-thesis">{thesis}</span>
+        <ConfidenceMark level={confidence} />
+        <span className="vlm-intent-stats">
+          {tt('review.fileCount', { count: files.length })}
+          <span className="vlm-changes-plus">+{stats.added}</span>
+          <span className="vlm-changes-minus">−{stats.removed}</span>
+        </span>
+      </button>
+      {!open && (
+        <div className="vlm-intent-files" aria-hidden>
+          {files.slice(0, 4).map((f) => (
+            <span key={f} className="vlm-truncate-left vlm-intent-file">{f}</span>
+          ))}
+          {files.length > 4 && <span className="vlm-intent-file-more">+{files.length - 4}</span>}
+        </div>
+      )}
+      {open && (groupDiff ? <GitDiffText text={groupDiff} /> : (
+        <div className="vlm-review-empty">{tt('review.groupDiffMissing')}</div>
+      ))}
+    </div>
+  );
+}
 
 export function ReviewChangesOverlay() {
   const tt = useT();
   const [open, setOpen] = useState(false);
   const [diff, setDiff] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [groupState, setGroupState] = useState<GroupState>({ status: 'loading' });
+  const [view, setView] = useState<'intent' | 'raw'>('intent');
   const [commitMsg, setCommitMsg] = useState('');
   const [committing, setCommitting] = useState(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const loadSeq = useRef(0);
   useRegisterOverlay('review-changes', open);
   useDialogFocus(open, panelRef);
 
@@ -33,18 +112,30 @@ export function ReviewChangesOverlay() {
     setOpen(false);
     setDiff(null);
     setCommitMsg('');
+    setGroupState({ status: 'loading' });
   }, []);
 
   const load = useCallback(() => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     window.api.git
       .getDiff()
-      .then((d) => setDiff(d))
+      .then((d) => { if (seq === loadSeq.current) setDiff(d); })
       .catch((err: unknown) => {
         toast.error(t('review.loadError', { message: err instanceof Error ? err.message : String(err) }));
-        setDiff('');
+        if (seq === loadSeq.current) setDiff('');
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (seq === loadSeq.current) setLoading(false); });
+
+    // Grouping runs in parallel and never blocks the diff. Null = fall back.
+    setGroupState({ status: 'loading' });
+    window.api.git
+      .groupDiffByIntent()
+      .then((result) => {
+        if (seq !== loadSeq.current) return;
+        setGroupState(result && result.groups.length > 0 ? { status: 'ready', result } : { status: 'unavailable' });
+      })
+      .catch(() => { if (seq === loadSeq.current) setGroupState({ status: 'unavailable' }); });
   }, []);
 
   useEffect(() => {
@@ -107,6 +198,11 @@ export function ReviewChangesOverlay() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [open, close]);
 
+  const blocks = useMemo(() => splitDiffByFile(diff ?? ''), [diff]);
+  const hasDiff = Boolean(diff && diff.trim());
+  const intentReady = groupState.status === 'ready';
+  const showIntent = view === 'intent' && hasDiff;
+
   if (!open) return null;
 
   return (
@@ -123,6 +219,28 @@ export function ReviewChangesOverlay() {
         <div className="vlm-filepeek-header">
           <GitCompareArrows size={13} strokeWidth={1.75} className="vlm-filepeek-icon" />
           <span className="vlm-filepeek-path">{tt('review.title')}</span>
+          {hasDiff && (
+            <div className="vlm-intent-toggle" role="tablist" aria-label={tt('review.viewToggleAria')}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === 'intent'}
+                className={`vlm-intent-toggle-btn ${view === 'intent' ? 'is-active' : ''}`}
+                onClick={() => setView('intent')}
+              >
+                {tt('review.viewIntent')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === 'raw'}
+                className={`vlm-intent-toggle-btn ${view === 'raw' ? 'is-active' : ''}`}
+                onClick={() => setView('raw')}
+              >
+                {tt('review.viewRaw')}
+              </button>
+            </div>
+          )}
           <span className="vlm-filepeek-window">{tt('review.badge')}</span>
           <button
             type="button"
@@ -147,13 +265,40 @@ export function ReviewChangesOverlay() {
         <div className="vlm-review-body">
           {loading && diff === null ? (
             <div className="vlm-review-empty">{tt('review.reading')}</div>
-          ) : diff && diff.trim() ? (
-            <GitDiffText text={diff} />
-          ) : (
+          ) : !hasDiff ? (
             <div className="vlm-review-empty">{tt('review.clean')}</div>
+          ) : showIntent ? (
+            intentReady ? (
+              <div className="vlm-intent-list">
+                {groupState.result.truncated && (
+                  <div className="vlm-intent-note">{tt('review.truncatedNote')}</div>
+                )}
+                {groupState.result.groups.map((g, i) => (
+                  <IntentGroupCard
+                    key={`${g.thesis}-${i}`}
+                    index={i}
+                    thesis={g.thesis}
+                    kind={g.kind}
+                    files={g.files}
+                    loadBearing={g.loadBearing}
+                    confidence={g.confidence}
+                    blocks={blocks}
+                  />
+                ))}
+              </div>
+            ) : groupState.status === 'loading' ? (
+              <div className="vlm-review-empty">{tt('review.grouping')}</div>
+            ) : (
+              <>
+                <div className="vlm-intent-note">{tt('review.groupingUnavailable')}</div>
+                <GitDiffText text={diff!} />
+              </>
+            )
+          ) : (
+            <GitDiffText text={diff!} />
           )}
         </div>
-        {diff !== null && diff.trim() !== '' && (
+        {hasDiff && (
           <div className="flex items-center gap-2 border-t border-border-faint px-3 py-2">
             <input
               type="text"
