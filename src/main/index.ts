@@ -54,6 +54,7 @@ import { registerModelsHandlers } from './ipc/models';
 import { registerEditorHandlers } from './ipc/editor';
 import { registerTerminalHandlers } from './ipc/terminal';
 import { registerPreviewHandlers } from './ipc/preview';
+import { registerSnippetApplyHandlers } from './ipc/snippet-apply';
 import { registerClaudeMdHandlers } from './ipc/claudemd';
 import { registerRulesHandlers } from './ipc/rules';
 import { MemoryStore } from './memory/store';
@@ -500,6 +501,8 @@ if (!gotLock) {
     // createWindow() has already run at this point — getWindow() is safe here.
     const diffQueue = new DiffApprovalQueue(getWindow());
     diffQueue.setPermissionEngine(permissionEngine);
+    // Chat code-block "Apply" — rides the same approval queue as agent writes.
+    registerSnippetApplyHandlers(workspace, diffQueue);
     // registerDiffHandlers is called after registerChatHandlers so we can
     // pass the FileStateWatcher for the external-change guard.
 

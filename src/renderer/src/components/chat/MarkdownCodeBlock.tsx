@@ -1,7 +1,8 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Copy, Check } from 'lucide-react';
+import { Copy, Check, Import, Loader2 } from 'lucide-react';
 import { getHighlighter, resolveLang } from '@/lib/shiki-highlighter';
 import { peekFile } from '@/lib/file-peek';
+import { toast } from '@/lib/toast';
 import { MermaidBlock } from './MermaidBlock';
 
 /**
@@ -74,6 +75,24 @@ export function MarkdownCodeBlock({ code, lang, filePath }: Props) {
     });
   }, [code]);
 
+  // Apply — a path-tagged block routes through the diff-approval queue and
+  // lands in the file on accept (ask/plan answers become one-click edits).
+  const [applying, setApplying] = useState(false);
+  const handleApply = useCallback(async () => {
+    if (!filePath || applying) return;
+    setApplying(true);
+    try {
+      const r = await window.api.snippet.apply(filePath, code);
+      if (r.noop) toast.info(`${filePath} already matches this block.`);
+      else if (r.applied) toast.success(`Applied to ${filePath}.`);
+      // Rejected in the overlay — the overlay itself was the feedback.
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setApplying(false);
+    }
+  }, [filePath, code, applying]);
+
   // Render long blocks with a fold control. Cap is high enough that
   // typical 30-50 line snippets render in full; anything bigger gets
   // the disclosure so the timeline doesn't grow unbounded.
@@ -108,6 +127,20 @@ export function MarkdownCodeBlock({ code, lang, filePath }: Props) {
           <span className="font-mono text-[10px] text-text-muted tabular-nums">
             {lineCount}L · {fmtBytes(bytes)}
           </span>
+        )}
+        {filePath && (
+          <button
+            type="button"
+            className="vlm-md-code-copy"
+            onClick={() => void handleApply()}
+            disabled={applying}
+            aria-label={`Apply to ${filePath}`}
+            title={`Apply to ${filePath}`}
+          >
+            {applying
+              ? <Loader2 className="h-3 w-3 animate-spin" />
+              : <Import className="h-3 w-3" />}
+          </button>
         )}
         <button
           type="button"

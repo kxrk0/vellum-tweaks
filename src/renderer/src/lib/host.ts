@@ -671,6 +671,10 @@ export interface VellumCodeApi {
   agentBrowser: {
     snapshot(): Promise<{ base64: string; url: string } | null>;
   };
+  /** Chat code-block "Apply" — routes through the diff-approval queue. */
+  snippet: {
+    apply(path: string, content: string): Promise<{ applied: boolean; noop?: boolean }>;
+  };
   /** Live preview — dev-server URLs for the rail's Preview tab. */
   preview: {
     devServers(): Promise<string[]>;

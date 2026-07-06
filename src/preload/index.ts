@@ -1550,6 +1550,12 @@ export const api = {
       ipcRenderer.invoke(IPC.AgentBrowser.Snapshot),
   },
 
+  snippet: {
+    /** Apply a chat code block to its file via the diff-approval queue. */
+    apply: (path: string, content: string): Promise<{ applied: boolean; noop?: boolean }> =>
+      ipcRenderer.invoke(IPC.Snippet.Apply, path, content),
+  },
+
   preview: {
     /** Dev-server URLs sniffed from terminal output (newest first). */
     devServers: (): Promise<string[]> => ipcRenderer.invoke(IPC.Preview.DevServers),

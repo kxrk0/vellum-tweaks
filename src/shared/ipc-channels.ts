@@ -561,6 +561,13 @@ export const IPC = {
     Snapshot: 'agent-browser:snapshot'
   },
 
+  /** Chat code-block actions. */
+  Snippet: {
+    /** invoke(path, content): { applied, noop? } — route a chat code block
+     *  through the diff-approval queue and write it on accept. */
+    Apply: 'snippet:apply'
+  },
+
   /** Live preview — feeds the rail's Preview tab. */
   Preview: {
     /** invoke(): string[] — dev-server URLs sniffed from terminal output
