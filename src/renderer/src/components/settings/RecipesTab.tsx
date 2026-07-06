@@ -81,7 +81,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
       className="absolute inset-0 z-20 flex items-center justify-center bg-bg-base/80 backdrop-blur-sm"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
     >
-      <div className="relative flex max-h-[90vh] w-full max-w-[620px] flex-col overflow-hidden rounded-[12px] border border-border-default bg-bg-elevated shadow-2xl">
+      <div className="relative flex max-h-[90vh] w-full max-w-[620px] flex-col overflow-hidden rounded-[12px] border border-border-default bg-bg-elevated shadow-[var(--shadow-pop)]">
         {/* Header */}
         <div className="flex items-center gap-2 border-b border-border-faint px-4 py-3">
           <span className="text-[13px] font-semibold text-text-primary">

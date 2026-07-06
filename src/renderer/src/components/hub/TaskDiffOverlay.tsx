@@ -88,7 +88,7 @@ export function TaskDiffOverlay({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[80vh] w-[860px] max-w-[92vw] flex-col rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-2xl"
+        className="flex max-h-[80vh] w-[860px] max-w-[92vw] flex-col rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-[var(--shadow-pop)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-[var(--border-faint)] px-4 py-3">

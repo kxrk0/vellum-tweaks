@@ -112,7 +112,7 @@ function EditModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
       <div
-        className="vlm-surface-card relative w-full max-w-[520px] overflow-hidden rounded-xl p-5 shadow-2xl"
+        className="vlm-surface-card relative w-full max-w-[520px] overflow-hidden rounded-xl p-5 shadow-[var(--shadow-pop)]"
         style={{ border: '1px solid rgba(255,255,255,0.08)' }}
       >
         {/* Header */}

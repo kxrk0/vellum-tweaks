@@ -213,7 +213,7 @@ export function DebateOverlay({ open, onClose }: DebateOverlayProps) {
       onKeyDown={handleKeyDown}
     >
       <div
-        className="relative flex w-full max-w-5xl flex-col rounded-xl border border-border-default bg-bg-base shadow-2xl"
+        className="relative flex w-full max-w-5xl flex-col rounded-xl border border-border-default bg-bg-base shadow-[var(--shadow-pop)]"
         style={{ maxHeight: 'calc(100vh - 3rem)', minHeight: 400 }}
         onClick={(e) => e.stopPropagation()}
       >
