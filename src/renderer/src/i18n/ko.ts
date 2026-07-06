@@ -1223,6 +1223,9 @@ export const ko: Record<TranslationKey, string> = {
   'share.title': '대화 공유',
   'share.closeAria': '공유 패널 닫기',
   'share.download': '다운로드…',
+  'share.gist': '비공개 Gist',
+  'share.gistTitle': 'gh CLI로 비공개 Gist를 만들고 링크 복사',
+  'share.gistDone': 'Gist 생성됨 — 링크 복사됨: {url}',
   'share.copy': '클립보드에 복사',
 
   'upgrade.f1': '백그라운드 에이전트',

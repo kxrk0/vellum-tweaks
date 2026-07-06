@@ -165,6 +165,31 @@ export class GhService {
     }
   }
 
+  /**
+   * Create a SECRET gist from content and return its URL. Backend-free
+   * conversation sharing: unlisted (anyone with the link), deletable by the
+   * user on github.com. Content goes through a temp file — gh reads files,
+   * and argv has length limits a long transcript would blow.
+   */
+  async createGist(content: string, filename: string, description: string): Promise<string> {
+    await this.assertAvailable();
+    const os = await import('node:os');
+    const fs = await import('node:fs/promises');
+    const pathMod = await import('node:path');
+    const tmp = pathMod.join(os.tmpdir(), `vellum-gist-${Date.now()}-${filename}`);
+    await fs.writeFile(tmp, content, 'utf-8');
+    try {
+      const out = await this.run(['gist', 'create', tmp, '--filename', filename, '--desc', description]);
+      const url = out.trim().split('\n').filter(Boolean).pop() ?? '';
+      if (!/^https:\/\/gist\.github\.com\//.test(url)) {
+        throw new Error(`gh gist create returned an unexpected response: ${out.slice(0, 200)}`);
+      }
+      return url;
+    } finally {
+      await fs.rm(tmp, { force: true }).catch(() => undefined);
+    }
+  }
+
   async list(opts?: { state?: 'open' | 'closed' | 'all'; limit?: number }): Promise<GhPR[]> {
     await this.assertAvailable();
     const state = opts?.state ?? 'open';

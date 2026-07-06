@@ -1225,6 +1225,9 @@ export const tr: Record<TranslationKey, string> = {
   'share.title': 'Konuşmayı paylaş',
   'share.closeAria': 'Paylaşım panelini kapat',
   'share.download': 'İndir…',
+  'share.gist': 'Gizli Gist',
+  'share.gistTitle': 'gh CLI ile gizli gist oluştur ve bağlantısını kopyala',
+  'share.gistDone': 'Gist oluşturuldu — bağlantı kopyalandı: {url}',
   'share.copy': 'Panoya kopyala',
 
   'upgrade.f1': 'Arka Plan Ajanları',

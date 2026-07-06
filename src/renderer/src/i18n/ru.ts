@@ -1225,6 +1225,9 @@ export const ru: Record<TranslationKey, string> = {
   'share.title': 'Поделиться разговором',
   'share.closeAria': 'Закрыть панель шаринга',
   'share.download': 'Скачать…',
+  'share.gist': 'Секретный Gist',
+  'share.gistTitle': 'Создать секретный gist через gh CLI и скопировать ссылку',
+  'share.gistDone': 'Gist создан — ссылка скопирована: {url}',
   'share.copy': 'Скопировать в буфер',
 
   'upgrade.f1': 'Фоновые агенты',

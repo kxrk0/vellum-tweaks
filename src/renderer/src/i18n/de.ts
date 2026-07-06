@@ -1225,6 +1225,9 @@ export const de: Record<TranslationKey, string> = {
   'share.title': 'Unterhaltung teilen',
   'share.closeAria': 'Teilen-Overlay schließen',
   'share.download': 'Herunterladen…',
+  'share.gist': 'Geheimer Gist',
+  'share.gistTitle': 'Geheimen Gist über die gh-CLI erstellen und Link kopieren',
+  'share.gistDone': 'Gist erstellt — Link kopiert: {url}',
   'share.copy': 'In die Zwischenablage kopieren',
 
   'upgrade.f1': 'Hintergrund-Agenten',

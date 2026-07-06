@@ -1223,6 +1223,9 @@ export const ja: Record<TranslationKey, string> = {
   'share.title': '会話を共有',
   'share.closeAria': '共有パネルを閉じる',
   'share.download': 'ダウンロード…',
+  'share.gist': 'シークレット Gist',
+  'share.gistTitle': 'gh CLI でシークレット Gist を作成しリンクをコピー',
+  'share.gistDone': 'Gist を作成しました — リンクをコピー: {url}',
   'share.copy': 'クリップボードにコピー',
 
   'upgrade.f1': 'バックグラウンドエージェント',

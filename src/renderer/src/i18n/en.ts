@@ -1232,6 +1232,9 @@ export const en = {
   'share.title': 'Share conversation',
   'share.closeAria': 'Close share overlay',
   'share.download': 'Download…',
+  'share.gist': 'Secret Gist',
+  'share.gistTitle': 'Create a secret gist via the gh CLI and copy its link',
+  'share.gistDone': 'Gist created — link copied: {url}',
   'share.copy': 'Copy to clipboard',
 
   'upgrade.f1': 'Background Agents',

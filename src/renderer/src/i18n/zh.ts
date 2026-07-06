@@ -1218,6 +1218,9 @@ export const zh: Record<TranslationKey, string> = {
   'share.title': '分享对话',
   'share.closeAria': '关闭分享面板',
   'share.download': '下载…',
+  'share.gist': '私密 Gist',
+  'share.gistTitle': '通过 gh CLI 创建私密 Gist 并复制链接',
+  'share.gistDone': 'Gist 已创建 — 链接已复制：{url}',
   'share.copy': '复制到剪贴板',
 
   'upgrade.f1': '后台智能体',

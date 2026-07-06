@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Copy, Check, Download, X } from 'lucide-react';
+import { Copy, Check, Download, Github, Loader2, X } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { toast } from '@/lib/toast';
 import { t } from '@/i18n';
@@ -70,6 +70,28 @@ export function ShareOverlay({ serialize }: Props) {
     });
   };
 
+  // Real sharing without a backend: a SECRET gist through the user's own
+  // gh CLI auth — unlisted link, deletable on github.com.
+  const [gisting, setGisting] = useState(false);
+  const handleGist = async (): Promise<void> => {
+    if (gisting) return;
+    setGisting(true);
+    try {
+      const date = new Date().toISOString().slice(0, 10);
+      const url = await window.api.share.createGist(
+        body,
+        `vellum-chat-${date}.md`,
+        'Vellum Code conversation'
+      );
+      await navigator.clipboard.writeText(url).catch(() => undefined);
+      toast.success(t('share.gistDone', { url }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setGisting(false);
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -110,6 +132,16 @@ export function ShareOverlay({ serialize }: Props) {
 
         {/* Footer actions */}
         <div className="flex items-center justify-end gap-2 border-t border-border-faint px-4 py-3">
+          <button
+            type="button"
+            onClick={() => void handleGist()}
+            disabled={gisting}
+            title={t('share.gistTitle')}
+            className="vlm-focus-ring vlm-press inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[12px] text-text-tertiary transition-colors hover:bg-bg-elevated hover:text-text-primary disabled:opacity-60"
+          >
+            {gisting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Github className="h-3.5 w-3.5" />}
+            {t('share.gist')}
+          </button>
           <button
             type="button"
             onClick={handleDownload}

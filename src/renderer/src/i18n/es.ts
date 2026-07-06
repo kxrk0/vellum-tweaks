@@ -1225,6 +1225,9 @@ export const es: Record<TranslationKey, string> = {
   'share.title': 'Compartir conversación',
   'share.closeAria': 'Cerrar panel de compartir',
   'share.download': 'Descargar…',
+  'share.gist': 'Gist secreto',
+  'share.gistTitle': 'Crear un gist secreto con la CLI de gh y copiar el enlace',
+  'share.gistDone': 'Gist creado — enlace copiado: {url}',
   'share.copy': 'Copiar al portapapeles',
 
   'upgrade.f1': 'Agentes en segundo plano',

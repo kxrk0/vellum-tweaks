@@ -561,6 +561,13 @@ export const IPC = {
     Snapshot: 'agent-browser:snapshot'
   },
 
+  /** Conversation sharing. */
+  Share: {
+    /** invoke(content, filename, description): string — create a SECRET
+     *  gist via the gh CLI and return its URL. */
+    CreateGist: 'share:create-gist'
+  },
+
   /** Chat code-block actions. */
   Snippet: {
     /** invoke(path, content): { applied, noop? } — route a chat code block

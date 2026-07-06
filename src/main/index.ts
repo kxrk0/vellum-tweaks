@@ -109,6 +109,7 @@ import { ArchitectureValidator } from './architecture/validator';
 import { registerArchitectureHandlers } from './ipc/architecture';
 import { GhService } from './gh/service';
 import { registerPrHandlers } from './ipc/pr';
+import { registerShareHandlers } from './ipc/share';
 import { recipeStore } from './recipes/store';
 import { registerRecipeHandlers } from './ipc/recipes';
 import { VoiceTranscriber } from './voice/transcriber';
@@ -824,6 +825,7 @@ if (!gotLock) {
 
     // PR sidebar handlers — Phase 26A.
     registerPrHandlers(ghService, gitService, workspace);
+    registerShareHandlers(ghService);
 
     // Recipe store — Phase 27A.
     recipeStore.setWorkspace(workspace.getRoot());

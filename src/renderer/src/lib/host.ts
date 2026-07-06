@@ -675,6 +675,10 @@ export interface VellumCodeApi {
   snippet: {
     apply(path: string, content: string): Promise<{ applied: boolean; noop?: boolean }>;
   };
+  /** Conversation sharing — secret gist via the user's gh CLI auth. */
+  share: {
+    createGist(content: string, filename: string, description: string): Promise<string>;
+  };
   /** Live preview — dev-server URLs for the rail's Preview tab. */
   preview: {
     devServers(): Promise<string[]>;

@@ -1556,6 +1556,12 @@ export const api = {
       ipcRenderer.invoke(IPC.Snippet.Apply, path, content),
   },
 
+  share: {
+    /** Create a SECRET gist from the serialized transcript; returns its URL. */
+    createGist: (content: string, filename: string, description: string): Promise<string> =>
+      ipcRenderer.invoke(IPC.Share.CreateGist, content, filename, description),
+  },
+
   preview: {
     /** Dev-server URLs sniffed from terminal output (newest first). */
     devServers: (): Promise<string[]> => ipcRenderer.invoke(IPC.Preview.DevServers),
