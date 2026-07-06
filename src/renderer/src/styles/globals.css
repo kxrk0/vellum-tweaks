@@ -8251,6 +8251,14 @@ select.vlm-settings-input {
 }
 .vlm-rail-icon:hover,
 .vlm-rail-icon:focus-visible { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+/* Grouping rule between the tool icons and the « expand — two families,
+   one column. */
+.vlm-rail-strip-rule {
+  width: 16px;
+  height: 1px;
+  margin: 2px 0;
+  background: var(--border-faint);
+}
 
 /* Hover label pill — floats left of the icon (Cursor register). */
 .vlm-rail-tip {

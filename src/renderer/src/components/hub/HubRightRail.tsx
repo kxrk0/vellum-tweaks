@@ -192,6 +192,7 @@ export function HubRightRail() {
                 <span className="vlm-rail-tip">{id === 'terminal' ? terminalLabel : tt(labelKey)}</span>
               </button>
             ))}
+            <span className="vlm-rail-strip-rule" aria-hidden />
             <button
               type="button"
               className="vlm-rail-icon"
