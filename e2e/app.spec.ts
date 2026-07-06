@@ -19,6 +19,24 @@ async function appWindow(app: ElectronApplication): Promise<Page> {
  *  runs even while a developer instance of the app is open. */
 const E2E_ENV = { ...process.env, VELLUM_E2E: '1' } as Record<string, string>;
 
+/** appWindow + loaded, with the onboarding overlay dismissed — a fresh e2e
+ *  profile boots into it and it intercepts EVERY pointer event, so any test
+ *  that clicks would time out. Flags persist in the profile, so the reload
+ *  branch runs once per fresh profile, not once per test. */
+async function readyWindow(app: ElectronApplication): Promise<Page> {
+  const page = await appWindow(app);
+  await page.waitForLoadState('domcontentloaded');
+  if (await page.locator('.vlm-onboarding-overlay').count()) {
+    await page.evaluate(() => {
+      localStorage.setItem('vellum.onboarding.complete', '1');
+      localStorage.setItem('vellum.tour.completed', '1');
+    });
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+  }
+  return page;
+}
+
 test('app launches and shows welcome screen', async () => {
   // Same budget as the terminal test: the FIRST launch pays the cold-start
   // cost (shader/GPU cache, AV scan of the fresh out/ build) and can blow
@@ -28,8 +46,7 @@ test('app launches and shows welcome screen', async () => {
     args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
     env: E2E_ENV,
   });
-  const page = await appWindow(app);
-  await page.waitForLoadState('domcontentloaded');
+  const page = await readyWindow(app);
   // Welcome screen should be visible when no workspace is open
   // Use a permissive selector — exact text may vary
   await expect(page.locator('body')).toBeVisible();
@@ -56,8 +73,7 @@ test('vlm:fill-chat-input reaches the composer', async () => {
     args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
     env: E2E_ENV,
   });
-  const page = await appWindow(app);
-  await page.waitForLoadState('domcontentloaded');
+  const page = await readyWindow(app);
 
   await page.evaluate(() => {
     window.dispatchEvent(
@@ -80,8 +96,7 @@ test('typing / in the composer opens the slash dropdown', async () => {
     args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
     env: E2E_ENV,
   });
-  const page = await appWindow(app);
-  await page.waitForLoadState('domcontentloaded');
+  const page = await readyWindow(app);
 
   const composer = page.locator('[data-composer-input]');
   await composer.click();
@@ -104,8 +119,7 @@ test('sidebar renders its section skeleton', async () => {
     args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
     env: E2E_ENV,
   });
-  const page = await appWindow(app);
-  await page.waitForLoadState('domcontentloaded');
+  const page = await readyWindow(app);
 
   await expect(page.locator('.vlm-hub-sidebar-actions')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('.vlm-hub-section').first()).toBeVisible();
@@ -121,8 +135,7 @@ test('right tool rail expands from the top bar toggle', async () => {
     args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
     env: E2E_ENV,
   });
-  const page = await appWindow(app);
-  await page.waitForLoadState('domcontentloaded');
+  const page = await readyWindow(app);
 
   // The rail needs a workspace; without one it renders nothing and the
   // toggle is still present — assert the toggle exists either way. Select
@@ -149,14 +162,52 @@ test('right tool rail expands from the top bar toggle', async () => {
   await app.close();
 });
 
+test('collapsed rail strip morphs into the overview menu', async () => {
+  // The « button replaces the icon column with the labeled overview menu in
+  // place (Cursor register); Escape morphs it back. Structural selectors
+  // only — labels are localized.
+  test.setTimeout(120000);
+  const app = await electron.launch({
+    args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
+    env: E2E_ENV,
+  });
+  const page = await readyWindow(app);
+
+  // Persisted layout may boot the rail open — collapse it first via the
+  // tab strip's last button (the collapse chevron).
+  const openRail = page.locator('.vlm-rail--open');
+  if (await openRail.count()) {
+    await openRail.locator('.vlm-rail-tabs button').last().click();
+  }
+  const strip = page.locator('.vlm-rail--collapsed');
+  await expect(strip).toBeVisible({ timeout: 10000 });
+
+  // 5 tool icons + the « expand button.
+  const icons = strip.locator('.vlm-rail-icon');
+  await expect(icons).toHaveCount(6);
+
+  // « opens the menu AND hides the icon column (the morph).
+  await icons.last().click();
+  const menu = page.locator('.vlm-rail-xmenu');
+  await expect(menu).toBeVisible();
+  expect(await menu.locator('.vlm-rail-xmenu-item').count()).toBeGreaterThanOrEqual(5);
+  await expect(strip.locator('.vlm-rail-icon')).toHaveCount(0);
+
+  // Escape morphs back to the icon column.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.vlm-rail-xmenu')).toHaveCount(0);
+  await expect(strip.locator('.vlm-rail-icon')).toHaveCount(6);
+
+  await app.close();
+});
+
 test('terminal xterm columns fit inside the visible host', async () => {
   test.setTimeout(120000);
   const app = await electron.launch({
     args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
     env: E2E_ENV,
   });
-  const page = await appWindow(app);
-  await page.waitForLoadState('domcontentloaded');
+  const page = await readyWindow(app);
 
   // The onboarding overlay covers the whole shell on a fresh file:// origin —
   // mark it complete and reload so the terminal bar is interactable. Pin the
