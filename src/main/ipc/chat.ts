@@ -54,6 +54,7 @@ import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
 import type { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { VerificationRunner } from '../verify/runner';
+import type { ToolMetricsStore } from '../telemetry/tool-metrics';
 import type { SpendManager } from '../spend/spend-manager';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import { FileStateWatcher } from '../agent/file-watcher';
@@ -402,7 +403,8 @@ export function registerChatHandlers(
   spendManager?: SpendManager,
   toolApprovalQueue?: ToolApprovalQueue,
   privacy?: PrivacyManager,
-  verify?: VerificationRunner
+  verify?: VerificationRunner,
+  toolMetrics?: ToolMetricsStore
 ): {
   subagentManager: SubagentManager;
   backgroundManager: BackgroundManager;
@@ -832,6 +834,8 @@ export function registerChatHandlers(
         return root ? git.churnSummary(root) : [];
       },
       coreFiles: () => dependencyGraph?.coreFiles(8) ?? [],
+      toolMetrics,
+      toolHints: () => toolMetrics?.hints(workspace.getRoot()) ?? [],
       claudemd,
       rules,
       memory,

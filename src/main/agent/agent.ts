@@ -183,6 +183,10 @@ export interface AgentDeps {
   snapshotStore?: SnapshotStore;
   /** Dependency graph store — import-based codebase map (Phase 23A). */
   dependencyGraph?: DependencyGraphStore;
+  /** Tool reliability recorder — feeds workspace-adaptive prompt hints. */
+  toolMetrics?: { record(workspaceRoot: string | null, tool: string, durationMs: number, isError: boolean): void };
+  /** Adaptive per-workspace tool hints, injected into the system prompt. */
+  toolHints?: () => string[];
   /** Architecture validator — evaluates files against .vellum/architecture.yaml rules. */
   architectureValidator?: ArchitectureValidator;
   /** GitHub CLI service — PR operations via the `gh` CLI (Phase 26A). */
@@ -912,6 +916,7 @@ export class Agent {
       devServers: this.deps.devServers?.(),
       activePreview: this.deps.activePreview?.(),
       coreFiles: this.deps.coreFiles?.(),
+      toolHints: this.deps.toolHints?.(),
       churn: this.deps.churn?.(),
       fileMap,
       provider: this.deps.provider.id,
@@ -1527,6 +1532,7 @@ export class Agent {
     name: string;
     input: Record<string, unknown>;
   }): Promise<{ content: string; isError: boolean }> {
+    const toolStartMs = Date.now();
     // Resolve the tool name with alias fallbacks. Different model families
     // emit slightly different canonical tool names — Anthropic's Claude Code
     // uses `Edit` / `Read` / `Bash`, Cline / Roo align with our snake_case
@@ -1848,6 +1854,7 @@ export class Agent {
         isError: !!r.isError,
       });
 
+      this.deps.toolMetrics?.record(this.deps.workspace.getRoot(), tu.name, Date.now() - toolStartMs, !!r.isError);
       // Track result for the Tier-1/Tier-2 self-correction guard.
       this.recentResults.push({ fp: fingerprint, isError: !!r.isError });
       if (this.recentResults.length > 5) this.recentResults.shift();

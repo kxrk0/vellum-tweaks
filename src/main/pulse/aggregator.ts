@@ -104,7 +104,8 @@ export class PulseAggregator {
     private readonly gitStatusPoller: GitStatusPoller,
     private readonly _gitService: GitService,
     private readonly backgroundManager: BackgroundManager,
-    private readonly _workspace: WorkspaceService
+    private readonly _workspace: WorkspaceService,
+    private readonly toolMetrics?: { snapshot(root: string | null, limit?: number): Array<{ tool: string; calls: number; errorRate: number; avgMs: number }> }
   ) {}
 
   // ── Public API ─────────────────────────────────────────────────────────────
@@ -164,6 +165,7 @@ export class PulseAggregator {
       watcher: [...this.watcherRing],
       agents: this.buildAgents(),
       activity: this.buildActivityFromRecords(recordsLastHour, now),
+      toolStats: this.toolMetrics?.snapshot(this._workspace.getRoot()) ?? [],
     };
 
     this.cachedSnapshot = snapshot;

@@ -1293,6 +1293,7 @@ export const en = {
   'pulse.now': 'now',
   'pulse.noAgents': 'No background agents',
   'pulse.notRepo': 'Not a git repository',
+  'pulse.toolStats': 'Tool reliability',
   'pulse.dirtyNew': '{dirty} dirty + {untracked} new',
   'pulse.noChanges': 'No recent file changes',
 

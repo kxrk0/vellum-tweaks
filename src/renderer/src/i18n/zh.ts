@@ -1279,6 +1279,7 @@ export const zh: Record<TranslationKey, string> = {
   'pulse.now': '现在',
   'pulse.noAgents': '无后台智能体',
   'pulse.notRepo': '不是 git 仓库',
+  'pulse.toolStats': '工具可靠性',
   'pulse.dirtyNew': '{dirty} 已修改 + {untracked} 新增',
   'pulse.noChanges': '最近没有文件更改',
 

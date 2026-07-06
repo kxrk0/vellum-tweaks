@@ -2490,6 +2490,16 @@ export interface PulseSnapshot {
   agents: PulseAgentEntry[];
   /** 12 buckets of 5min each → last 60 minutes. Oldest first. */
   activity: PulseActivityBucket[];
+  /** Busiest tools in this workspace (all-time), max 5. */
+  toolStats: PulseToolStat[];
+}
+
+export interface PulseToolStat {
+  tool: string;
+  calls: number;
+  /** 0..1 fraction of calls that errored. */
+  errorRate: number;
+  avgMs: number;
 }
 
 /* ============================================================

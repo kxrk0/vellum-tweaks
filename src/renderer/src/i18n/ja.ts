@@ -1284,6 +1284,7 @@ export const ja: Record<TranslationKey, string> = {
   'pulse.now': '今',
   'pulse.noAgents': 'バックグラウンドエージェントなし',
   'pulse.notRepo': 'git リポジトリではありません',
+  'pulse.toolStats': 'ツール信頼性',
   'pulse.dirtyNew': '変更 {dirty} + 新規 {untracked}',
   'pulse.noChanges': '最近のファイル変更なし',
 

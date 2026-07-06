@@ -1286,6 +1286,7 @@ export const es: Record<TranslationKey, string> = {
   'pulse.now': 'ahora',
   'pulse.noAgents': 'Sin agentes en segundo plano',
   'pulse.notRepo': 'No es un repositorio git',
+  'pulse.toolStats': 'Fiabilidad de herramientas',
   'pulse.dirtyNew': '{dirty} modificados + {untracked} nuevos',
   'pulse.noChanges': 'Sin cambios de archivos recientes',
 

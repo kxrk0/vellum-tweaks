@@ -1284,6 +1284,7 @@ export const ko: Record<TranslationKey, string> = {
   'pulse.now': '지금',
   'pulse.noAgents': '백그라운드 에이전트 없음',
   'pulse.notRepo': 'git 저장소가 아님',
+  'pulse.toolStats': '도구 신뢰성',
   'pulse.dirtyNew': '수정 {dirty} + 신규 {untracked}',
   'pulse.noChanges': '최근 파일 변경 없음',
 

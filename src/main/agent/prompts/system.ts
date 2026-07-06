@@ -49,6 +49,8 @@ export interface BuildPromptArgs {
   /** Most-imported files ("path ← N importers") — the repo's structural
    *  centre from the dependency graph. */
   coreFiles?: string[];
+  /** Workspace-adaptive tool reliability hints (tool-metrics store). */
+  toolHints?: string[];
   /** Compact one-line-per-directory workspace map (prompts/file-map.ts).
    *  Grounds file paths without a list_files round-trip on fresh tasks. */
   fileMap?: string;
@@ -78,7 +80,7 @@ function needsToolNamingNudge(provider?: string, model?: string): boolean {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, devServers, activePreview, churn, coreFiles, fileMap, provider, model } = args;
+  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, devServers, activePreview, churn, coreFiles, toolHints, fileMap, provider, model } = args;
   const platform = `${os.platform()} ${os.release()}`;
 
   const parts: string[] = [
@@ -325,6 +327,15 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push(
       'These are the workspace\'s structural centre — shared types, utilities, services. Read the relevant one before building on top of it, and treat edits to them as high-blast-radius.'
     );
+  }
+
+  // Workspace-adaptive tool hints — the measured failure texture of THIS
+  // workspace, so the agent stops rediscovering flaky tools every session.
+  if (toolHints && toolHints.length > 0) {
+    parts.push('');
+    parts.push('## Tool reliability in this workspace');
+    parts.push('Measured across previous sessions here — adjust tool choice accordingly:');
+    for (const h of toolHints) parts.push(`- ${h}`);
   }
 
   // Compact workspace map — grounds file paths so the model doesn't guess or

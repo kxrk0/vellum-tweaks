@@ -1286,6 +1286,7 @@ export const tr: Record<TranslationKey, string> = {
   'pulse.now': 'şimdi',
   'pulse.noAgents': 'Arka plan ajanı yok',
   'pulse.notRepo': 'Git deposu değil',
+  'pulse.toolStats': 'Araç güvenilirliği',
   'pulse.dirtyNew': '{dirty} kirli + {untracked} yeni',
   'pulse.noChanges': 'Yakın zamanda dosya değişikliği yok',
 

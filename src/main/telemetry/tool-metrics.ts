@@ -1,0 +1,115 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * ToolMetricsStore — per-workspace tool reliability counters. Every tool
+ * execution records (duration, error?) here; the store answers two questions:
+ *
+ *  1. hints(): adaptive system-prompt lines — "replace_in_file fails 40% of
+ *     the time in this workspace; prefer multi_edit_file". The agent learns
+ *     the workspace's actual failure texture instead of rediscovering it
+ *     every session.
+ *  2. snapshot(): raw rows for the Pulse dashboard.
+ *
+ * Persistence is a single JSON file in userData, keyed by workspace root,
+ * flushed on a debounce — losing the last few seconds on a crash is fine,
+ * these are statistics.
+ */
+
+interface ToolStat {
+  calls: number;
+  errors: number;
+  totalMs: number;
+}
+
+type MetricsFile = Record<string, Record<string, ToolStat>>;
+
+/** A hint needs a real sample size before it may speak. */
+export const MIN_CALLS_FOR_HINT = 8;
+export const ERROR_RATE_FOR_HINT = 0.3;
+const MAX_HINTS = 3;
+const FLUSH_DEBOUNCE_MS = 2000;
+
+/** Known safer alternatives, edit-family only — a hint without a way out is noise. */
+const ALTERNATIVES: Record<string, string> = {
+  replace_in_file: 'multi_edit_file',
+  apply_unified_diff: 'multi_edit_file',
+  delete_lines: 'multi_edit_file',
+};
+
+export class ToolMetricsStore {
+  private data: MetricsFile = {};
+  private flushTimer: NodeJS.Timeout | null = null;
+
+  constructor(private readonly filePath: string) {
+    try {
+      this.data = JSON.parse(fs.readFileSync(filePath, 'utf8')) as MetricsFile;
+    } catch {
+      this.data = {};
+    }
+  }
+
+  record(workspaceRoot: string | null, tool: string, durationMs: number, isError: boolean): void {
+    const ws = workspaceRoot ?? '<no-workspace>';
+    const bucket = (this.data[ws] ??= {});
+    const stat = (bucket[tool] ??= { calls: 0, errors: 0, totalMs: 0 });
+    stat.calls++;
+    if (isError) stat.errors++;
+    stat.totalMs += Math.max(0, durationMs);
+    this.scheduleFlush();
+  }
+
+  /** Adaptive prompt lines for this workspace — empty when nothing has earned one. */
+  hints(workspaceRoot: string | null): string[] {
+    const bucket = this.data[workspaceRoot ?? '<no-workspace>'];
+    if (!bucket) return [];
+    const out: Array<{ rate: number; line: string }> = [];
+    for (const [tool, s] of Object.entries(bucket)) {
+      if (s.calls < MIN_CALLS_FOR_HINT) continue;
+      const rate = s.errors / s.calls;
+      if (rate < ERROR_RATE_FOR_HINT) continue;
+      const pct = Math.round(rate * 100);
+      const alt = ALTERNATIVES[tool];
+      out.push({
+        rate,
+        line: alt
+          ? `\`${tool}\` has failed ${pct}% of its ${s.calls} calls in this workspace — prefer \`${alt}\` here.`
+          : `\`${tool}\` has failed ${pct}% of its ${s.calls} calls in this workspace — double-check inputs before calling it.`,
+      });
+    }
+    return out
+      .sort((a, b) => b.rate - a.rate)
+      .slice(0, MAX_HINTS)
+      .map((h) => h.line);
+  }
+
+  /** Top rows for the Pulse dashboard, busiest first. */
+  snapshot(workspaceRoot: string | null, limit = 5): Array<{ tool: string; calls: number; errorRate: number; avgMs: number }> {
+    const bucket = this.data[workspaceRoot ?? '<no-workspace>'];
+    if (!bucket) return [];
+    return Object.entries(bucket)
+      .map(([tool, s]) => ({
+        tool,
+        calls: s.calls,
+        errorRate: s.calls > 0 ? s.errors / s.calls : 0,
+        avgMs: s.calls > 0 ? Math.round(s.totalMs / s.calls) : 0,
+      }))
+      .sort((a, b) => b.calls - a.calls)
+      .slice(0, limit);
+  }
+
+  private scheduleFlush(): void {
+    if (this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      try {
+        fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+        fs.writeFileSync(this.filePath, JSON.stringify(this.data));
+      } catch {
+        /* statistics — losing them is fine */
+      }
+    }, FLUSH_DEBOUNCE_MS);
+    // Don't hold the process open for a metrics flush.
+    this.flushTimer.unref?.();
+  }
+}

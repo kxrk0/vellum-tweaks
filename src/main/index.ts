@@ -132,6 +132,7 @@ import { PrivacyManager } from './privacy/privacy-manager';
 import { installEgressGate } from './privacy/egress-gate';
 import { registerPrivacyHandlers } from './ipc/privacy';
 import { LLMAuditLog } from './privacy/llm-audit-log';
+import { ToolMetricsStore } from './telemetry/tool-metrics';
 import { registerLLMAuditHandlers } from './ipc/llm-audit';
 import { PluginHost } from './plugins/plugin-host';
 import { setPluginTools } from './tools/registry';
@@ -206,6 +207,7 @@ const store = new SecretStore();
 const workspace = new WorkspaceService();
 const privacyManager = new PrivacyManager();
 const llmAuditLog = new LLMAuditLog();
+  const toolMetrics = new ToolMetricsStore(path.join(app.getPath('userData'), 'tool-metrics.json'));
 const spendManager = new SpendManager(llmAuditLog);
 const permissionEngine = new PermissionEngine();
 const permissionRulesStore = new PermissionRulesStore();
@@ -790,7 +792,7 @@ if (!gotLock) {
 
     let chatResult: ReturnType<typeof registerChatHandlers>;
     try {
-      chatResult = registerChatHandlers(getWindow(), store, workspace, diffQueue, terminalManager, claudeMdLoader, rulesLoader, memoryStore, hookManager, gitService, lsp, chatPersistence, indexPipeline, vecStore, mcpManager, dnaScanner, snapshotStore, depGraphStore, archValidator, ghService, agentBrowser, permissionEngine, llmAuditLog, spendManager, toolApprovalQueue, privacyManager, verificationRunner);
+      chatResult = registerChatHandlers(getWindow(), store, workspace, diffQueue, terminalManager, claudeMdLoader, rulesLoader, memoryStore, hookManager, gitService, lsp, chatPersistence, indexPipeline, vecStore, mcpManager, dnaScanner, snapshotStore, depGraphStore, archValidator, ghService, agentBrowser, permissionEngine, llmAuditLog, spendManager, toolApprovalQueue, privacyManager, verificationRunner, toolMetrics);
     } catch (err) {
       // Boot-time failure here cascades: every handler registered AFTER this
       // line (PR / Recipe / Voice / Subagent / Background / Spend / Pulse /
@@ -864,7 +866,8 @@ if (!gotLock) {
       gitStatusPoller!,  // assigned above; invariant: always set before this line
       gitService,
       backgroundManagerInstance!,  // assigned via chatResult above; invariant holds
-      workspace
+      workspace,
+      toolMetrics
     );
     pulseAggregator.start();
     registerPulseHandlers(pulseAggregator);
