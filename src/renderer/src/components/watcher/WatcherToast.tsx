@@ -84,7 +84,7 @@ export function WatcherToast() {
           className={cn(
             'vlm-watcher-toast',
             'flex max-w-[360px] items-start gap-2 rounded-lg border px-3 py-2.5',
-            'shadow-[0_4px_16px_-4px_rgba(0,0,0,0.6)]',
+            'shadow-[var(--shadow-panel)]',
             'transition-all duration-200',
             toast.visible ? 'translate-x-0 opacity-100' : 'translate-x-4 opacity-0'
           )}

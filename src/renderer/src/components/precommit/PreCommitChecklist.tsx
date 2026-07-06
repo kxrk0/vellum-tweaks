@@ -78,7 +78,7 @@ function PreCommitChecklistInner({ payload, onRespond }: PreCommitChecklistProps
         className={cn(
           'vlm-precommit-overlay vlm-surface-card flex flex-col',
           'w-[480px] max-w-[94vw]',
-          'shadow-[0_32px_80px_-16px_rgba(0,0,0,0.8),0_0_0_1px_rgba(255,255,255,0.04)]',
+          'shadow-[var(--shadow-pop),0_0_0_1px_color-mix(in_srgb,var(--accent)_4%,transparent)]',
           'transition-transform duration-200 ease-[var(--ease-spring)]',
           entering ? 'translate-y-0' : 'translate-y-3'
         )}

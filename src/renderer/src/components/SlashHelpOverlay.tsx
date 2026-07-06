@@ -99,7 +99,7 @@ export function SlashHelpOverlay() {
       role="presentation"
     >
       <div
-        className="vlm-surface-card flex max-h-[70vh] w-[520px] flex-col overflow-hidden shadow-[0_24px_60px_-12px_rgba(0,0,0,0.7)]"
+        className="vlm-surface-card flex max-h-[70vh] w-[520px] flex-col overflow-hidden shadow-[var(--shadow-pop)]"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"

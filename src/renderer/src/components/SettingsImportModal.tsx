@@ -90,7 +90,7 @@ export function SettingsImportModal({ workspaceRoot }: { workspaceRoot: string |
       aria-modal="true"
       aria-label={t('impmodal.title')}
     >
-      <div className="animate-rise w-full max-w-[520px] overflow-hidden rounded-2xl border border-[var(--vlm-soft-border)] bg-bg-elevated shadow-[0_24px_64px_-16px_rgba(0,0,0,0.7)]">
+      <div className="animate-rise w-full max-w-[520px] overflow-hidden rounded-2xl border border-[var(--vlm-soft-border)] bg-bg-elevated shadow-[var(--shadow-pop)]">
         <div className="flex items-start gap-3 px-5 pt-5">
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-text-primary">
