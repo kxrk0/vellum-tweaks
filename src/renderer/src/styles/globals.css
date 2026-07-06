@@ -418,15 +418,6 @@ body {
 /* === Editorial reasoning block ================================
    Italic Newsreader for AI thinking content — gives a literary
    register that workmanlike Geist body text can't reach. */
-.vlm-thinking {
-  font-family: 'Newsreader Variable', Georgia, serif;
-  font-style: italic;
-  font-size: 14.5px;
-  line-height: 1.65;
-  color: var(--text-tertiary);
-  letter-spacing: 0.005em;
-}
-
 /* === CoT (chain-of-thought) — quiet Cursor-style reading experience
    No timeline rail, no dots, no step chips, no cognitive move labels.
    Header: single text row with shimmer label + chevron.
@@ -568,25 +559,6 @@ body {
 /* === Tool drawer transitions ================================== */
 /* === Timeline rail dot ========================================
    The latest dot pulses; older dots are static. Click → jump-to. */
-.vlm-rail-dot {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--bg-elevated);
-  border: 2px solid var(--border-default);
-  cursor: pointer;
-  transition: transform 160ms var(--ease-out-soft);
-}
-.vlm-rail-dot:hover {
-  transform: scale(1.15);
-}
-.vlm-rail-dot.is-latest {
-  background: linear-gradient(135deg, #ffffff 0%, #d4d4d4 100%);
-  border-color: rgba(255, 255, 255, 0.55);
-  animation: rail-pulse 2.4s var(--ease-out-soft) infinite;
-}
-
 /* === Brand mark (V slab) — animated gradient sweep when streaming */
 .vlm-brand-active {
   background-size: 200% 200%;
@@ -1102,49 +1074,7 @@ select:focus-visible,
    Left-rail tab buttons. Active state mirrors the mode-picker
    white-edge slab marker — same idiom, same pixel spec.
    ============================================================ */
-.vlm-settings-tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: 6px 10px 6px 14px;
-  border-radius: 9px;
-  border: none;
-  background: transparent;
-  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  font-size: 12.5px;
-  font-weight: 450;
-  letter-spacing: -0.008em;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  text-align: left;
-  transition:
-    background 120ms var(--ease-out-soft),
-    color 120ms var(--ease-out-soft);
-}
-.vlm-settings-tab:hover {
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-}
-.vlm-settings-tab.is-active {
-  color: var(--text-primary);
-  /* Quiet resting ground - in a 20-tab list the edge slab alone is easy
-     to lose while scanning; hover stays the stronger bg-elevated. */
-  background: var(--vlm-soft-bg);
-}
 /* White left-edge slab — the app-wide active-slab convention. */
-.vlm-settings-tab.is-active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  border-radius: 0 2px 2px 0;
-  background: var(--rail);
-  box-shadow: var(--rail-glow);
-}
-
 /* === Shared settings form input ================================
    Matches the existing provider-row key field. */
 .vlm-settings-input {
@@ -2361,40 +2291,12 @@ select.vlm-settings-input {
   to   { opacity: 1; }
 }
 
-.vlm-quickfile-shell {
-  width: 100%;
-  max-width: 640px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: 14px;
-  box-shadow:
-    0 24px 64px -12px rgba(0, 0, 0, 0.72),
-    0 0 0 1px color-mix(in srgb, var(--accent) 4%, transparent) inset;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  animation: vlm-qf-drop-in 160ms var(--ease-spring);
-}
 @keyframes vlm-qf-drop-in {
   from { transform: translateY(-8px) scale(0.985); opacity: 0; }
   to   { transform: translateY(0) scale(1); opacity: 1; }
 }
 
 /* Header row: icon + input + optional spinner */
-.vlm-quickfile-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 14px;
-  height: 48px;
-  flex-shrink: 0;
-}
-
-.vlm-quickfile-search-icon {
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
 .vlm-quickfile-input {
   flex: 1;
   background: transparent;
@@ -2413,40 +2315,11 @@ select.vlm-settings-input {
 }
 
 /* Minimal spinner: rotating arc */
-.vlm-quickfile-spinner {
-  width: 13px;
-  height: 13px;
-  border: 1.5px solid var(--border-default);
-  border-top-color: var(--text-tertiary);
-  border-radius: 50%;
-  flex-shrink: 0;
-  animation: vlm-qf-spin 600ms linear infinite;
-}
 @keyframes vlm-qf-spin {
   to { transform: rotate(360deg); }
 }
 
-.vlm-quickfile-divider {
-  height: 1px;
-  background: var(--border-faint);
-  flex-shrink: 0;
-}
-
 /* Scrollable file list */
-.vlm-quickfile-list {
-  overflow-y: auto;
-  max-height: 360px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-default) transparent;
-  flex-shrink: 0;
-}
-.vlm-quickfile-list::-webkit-scrollbar { width: 6px; }
-.vlm-quickfile-list::-webkit-scrollbar-track { background: transparent; }
-.vlm-quickfile-list::-webkit-scrollbar-thumb {
-  background: var(--border-default);
-  border-radius: 6px;
-}
-
 .vlm-quickfile-empty {
   padding: 28px 16px;
   text-align: center;
@@ -2469,13 +2342,6 @@ select.vlm-settings-input {
 .vlm-quickfile-row.is-active {
   background: var(--bg-elevated);
   border-left-color: var(--text-primary);
-}
-
-.vlm-quickfile-row-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
 }
 
 /* Persistent "Browse folder…" action at the top of the switcher — a native
@@ -2508,28 +2374,6 @@ select.vlm-settings-input {
   min-width: 0;
 }
 
-.vlm-quickfile-dir {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
-  color: var(--text-tertiary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex-shrink: 2;
-  min-width: 0;
-  text-align: right;
-}
-
-.vlm-quickfile-row-path {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  color: var(--text-muted);
-  margin-top: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Footer: hint row */
 .vlm-quickfile-footer {
   display: flex;
@@ -2540,19 +2384,6 @@ select.vlm-settings-input {
   flex-shrink: 0;
   border-top: 1px solid var(--border-faint);
   background: var(--bg-base);
-}
-
-.vlm-quickfile-hint {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  color: var(--text-muted);
-  letter-spacing: 0.01em;
-}
-
-.vlm-quickfile-count {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  color: var(--text-muted);
 }
 
 @keyframes ctx-appear {
@@ -4456,12 +4287,6 @@ select.vlm-settings-input {
 }
 
 /* Graph edge SVG path (reserved for future SVG tree mode) */
-.vlm-tt-graph-edge {
-  fill: none;
-  stroke: var(--border-faint);
-  stroke-width: 1.5;
-}
-
 /* Reduced motion — drop all Time Machine animations */
 @media (prefers-reduced-motion: reduce) {
   .vlm-tt-overlay,
@@ -4534,51 +4359,6 @@ select.vlm-settings-input {
 }
 
 /* ── Architecture violation strip (Phase 25A) ──────────────────── */
-.vlm-violation-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  border-bottom: 1px solid var(--border-faint);
-  background: var(--bg-surface);
-  flex-shrink: 0;
-  max-height: 140px;
-  overflow-y: auto;
-}
-
-.vlm-violation-row {
-  display: grid;
-  grid-template-columns: 14px auto minmax(0, 180px) 1fr;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 16px;
-  font-size: 11.5px;
-  line-height: 1.4;
-  border-bottom: 1px solid var(--border-faint);
-  transition: background 0.1s;
-}
-
-.vlm-violation-row:last-child {
-  border-bottom: none;
-}
-
-.vlm-violation-row:hover {
-  background: var(--bg-elevated);
-}
-
-.vlm-violation-row.is-error {
-  color: var(--danger);
-  background: rgb(var(--danger-rgb) / 0.04);
-}
-
-.vlm-violation-row.is-warning {
-  color: var(--warning);
-  background: rgb(var(--warning-rgb) / 0.04);
-}
-
-.vlm-violation-row.is-info {
-  color: var(--text-tertiary);
-}
-
 .vlm-violation-kind {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 9.5px;
@@ -4607,9 +4387,6 @@ select.vlm-settings-input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.vlm-violation-row.is-error   .vlm-violation-msg { color: rgba(255,100,100,0.9); }
-.vlm-violation-row.is-warning .vlm-violation-msg { color: rgba(245,166,35,0.9);  }
 
 /* === Pre-Commit Ritual overlay (Phase 24B-A) =============================
    Five-gate checklist shown before git_commit executes. The card sits on
@@ -4650,34 +4427,6 @@ select.vlm-settings-input {
    surface stack with a clear write-affordance (bright border on focus).
    ========================================================================== */
 
-.vlm-plan-editor {
-  background: transparent;
-  border: none;
-  outline: none;
-  color: var(--text-primary);
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 12px;
-  line-height: 1.7;
-  min-height: 80px;
-  overflow: hidden;
-}
-
-.vlm-plan-editor:focus {
-  outline: none;
-}
-
-.vlm-plan-editor-wrapper {
-  /* Bright border on the whole wrapper when the textarea inside is focused. */
-}
-
-.vlm-plan-editor-wrapper:focus-within {
-  border-color: var(--border-strong);
-}
-
-.vlm-plan-editor-actions {
-  /* Handled via Tailwind inline; class provides an integration-test anchor. */
-}
-
 /* === Audit tab session row (Phase 25B) =====================================
    Minimal row inside AuditTab's session list. Hover reveals action buttons
    via the peer/group pattern handled by Tailwind utilities; this class is a
@@ -4695,29 +4444,6 @@ select.vlm-settings-input {
 }
 
 /* ── PR card ─────────────────────────────────────────────────── */
-.vlm-pr-card {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  transition:
-    background 100ms var(--ease-out-soft),
-    border-color 100ms var(--ease-out-soft);
-}
-.vlm-pr-card:hover {
-  background: var(--bg-elevated);
-  border-color: var(--border-faint);
-}
-.vlm-pr-card.is-active {
-  background: var(--bg-overlay);
-  border-color: var(--border-default);
-}
-
 /* ── State chip ──────────────────────────────────────────────── */
 .vlm-pr-state-chip {
   font-size: 9px;
@@ -4748,69 +4474,9 @@ select.vlm-settings-input {
 }
 
 /* ── Checks dot ──────────────────────────────────────────────── */
-.vlm-pr-checks-dot {
-  display: inline-flex;
-  align-items: center;
-}
-.vlm-pr-checks-dot.is-success { color: var(--success); }
-.vlm-pr-checks-dot.is-failure { color: var(--danger); }
-.vlm-pr-checks-dot.is-pending { color: var(--warning); }
-
 /* ── Review chip ─────────────────────────────────────────────── */
-.vlm-pr-review-chip {
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  padding: 1px 5px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-}
-.vlm-pr-review-chip.is-approved {
-  color: var(--success);
-  border-color: color-mix(in srgb, var(--success) 25%, transparent);
-  background: color-mix(in srgb, var(--success) 6%, transparent);
-}
-.vlm-pr-review-chip.is-changes {
-  color: var(--warning);
-  border-color: color-mix(in srgb, var(--warning) 25%, transparent);
-  background: color-mix(in srgb, var(--warning) 6%, transparent);
-}
-
 /* ── Author avatar ───────────────────────────────────────────── */
-.vlm-pr-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--bg-overlay);
-  border: 1px solid var(--border-default);
-  font-size: 9px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  flex-shrink: 0;
-}
-
 /* ── Open-in-browser action ──────────────────────────────────── */
-.vlm-pr-ext-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 7px;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color 100ms, background 100ms;
-}
-.vlm-pr-ext-btn:hover {
-  background: var(--bg-overlay);
-  color: var(--text-primary);
-}
-
 /* ── Detail overlay ──────────────────────────────────────────── */
 .vlm-pr-detail-overlay {
   background: var(--bg-base);
@@ -4955,16 +4621,6 @@ select.vlm-settings-input {
    Localhost dev-server preview embedded via Electron <webview> tag.
    URL bar uses the mono font to match the IDE feel.
    ================================================================= */
-
-.vlm-preview-pane {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.vlm-preview-header {
-  /* flex layout provided by Tailwind utilities in component */
-}
 
 .vlm-preview-url-input {
   height: 28px;
@@ -7442,18 +7098,6 @@ select.vlm-settings-input {
   --vlm-soft-border-hover: rgba(255, 255, 255, 0.26);
 }
 
-.vlm-soft-card {
-  background: var(--vlm-soft-bg);
-  border: 1px solid var(--vlm-soft-border);
-  border-radius: 18px;
-  transition: background 160ms var(--ease-out-soft), border-color 160ms var(--ease-out-soft);
-}
-
-.vlm-soft-card:hover {
-  background: var(--vlm-soft-bg-hover);
-  border-color: var(--vlm-soft-border-hover);
-}
-
 .vlm-soft-card-lg {
   /* Soft TRANSLUCENT surface so it dissolves into --bg-base instead of reading
      as a flat lighter slab. Safe to be translucent: the project row lives
@@ -7467,27 +7111,6 @@ select.vlm-settings-input {
   box-shadow: inset 0 1px 0 var(--hairline-top), var(--shadow-panel);
   /* No focus/hover treatment at all — the border is a constant color and
      never glows or shifts on click (user-requested flat behavior). */
-}
-
-.vlm-soft-pill {
-  background: var(--vlm-soft-bg);
-  border: 1px solid var(--vlm-soft-border);
-  border-radius: 14px;
-  transition:
-    background 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease;
-}
-
-.vlm-soft-pill:hover {
-  background: var(--vlm-soft-bg-hover);
-  border-color: var(--vlm-soft-border-hover);
-}
-
-.vlm-soft-pill[aria-expanded="true"],
-.vlm-soft-pill[data-active="true"] {
-  background: var(--vlm-soft-bg-hover);
-  border-color: var(--vlm-soft-border-hover);
 }
 
 .vlm-soft-icon-btn {
@@ -7617,23 +7240,6 @@ select.vlm-settings-input {
 
 @media (prefers-reduced-motion: reduce) {
   .vlm-popover-card { animation: none; }
-}
-
-.vlm-popover-section-label {
-  display: block;
-  padding: 10px 12px 6px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.vlm-popover-divider {
-  height: 1px;
-  margin: 4px 12px;
-  background: var(--vlm-soft-border);
 }
 
 .vlm-popover-item {
@@ -9806,20 +9412,6 @@ select.vlm-settings-input {
 /* The Agent / Plan / Debug / Ask / Multitask chip moves under the input
    alongside the workspace pill — small + flat so it doesn't compete
    with the primary action row. */
-.vlm-mode-chip-small {
-  height: 22px !important;
-  padding: 0 8px !important;
-  font-size: 11.5px !important;
-  background: transparent !important;
-  border-color: transparent !important;
-  color: var(--text-tertiary) !important;
-}
-
-.vlm-mode-chip-small:hover {
-  background: var(--vlm-soft-bg-hover) !important;
-  color: var(--text-primary) !important;
-}
-
 /* ── Task complete card (attempt_completion final summary) ────────── */
 
 .vlm-task-complete {
@@ -10207,47 +9799,8 @@ select.vlm-settings-input {
   color: var(--text-tertiary);
 }
 
-.vlm-tool-event-json {
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-
-.vlm-tool-event-json.is-partial {
-  color: var(--text-muted);
-}
-
 .vlm-tool-event-result {
   position: relative;
-}
-
-.vlm-tool-event-result-action {
-  position: absolute;
-  top: 2px;
-  right: 0;
-  background: transparent;
-  border: 0;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 130ms ease, color 130ms ease;
-}
-
-.vlm-tool-event-result:hover .vlm-tool-event-result-action {
-  opacity: 1;
-}
-
-.vlm-tool-event-result-action:hover {
-  color: var(--text-secondary);
 }
 
 .vlm-tool-event-output {
@@ -11461,37 +11014,6 @@ select.vlm-settings-input {
    Top-left of ChatTimeline next to ConversationStatusBar.
    Colored dot encodes the current mode; label uses Geist Mono caps.
    ================================================================ */
-.vlm-mode-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 1px 8px;
-  margin-right: 8px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-secondary);
-  background: var(--vlm-soft-bg);
-  border: 1px solid var(--border-faint);
-  border-radius: 7px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.vlm-mode-indicator__dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  box-shadow: 0 0 7px currentColor;
-  flex-shrink: 0;
-  /* backgroundColor set inline per-mode in JSX */
-}
-.vlm-mode-indicator__label {
-  font-variant-numeric: tabular-nums;
-  text-transform: uppercase;
-}
-
 /* === Long tool result auto-collapse ============================
    Mirrors vlm-assistant-collapse-fold styling. Applied inside
    ToolResultPreview when the tool name is in COLLAPSIBLE_TOOLS.
@@ -12461,12 +11983,6 @@ select.vlm-settings-input {
 }
 /* Stagger helpers — apply to children inside a welcome stack so each card
    reveals 50ms after the previous. Apply via class chaining. */
-.vlm-rise-1 { animation-delay: 0ms; }
-.vlm-rise-2 { animation-delay: 50ms; }
-.vlm-rise-3 { animation-delay: 100ms; }
-.vlm-rise-4 { animation-delay: 150ms; }
-.vlm-rise-5 { animation-delay: 200ms; }
-
 /* ── vlm-press — universal click feedback. Apply via class on the trigger ── */
 /* vlm-press used to scale(0.97) on :active — neutralised in the calm-UI pass
    (the class stays in JSX; removing every usage isn't worth the churn). */
@@ -12675,13 +12191,6 @@ select.vlm-settings-input {
   gap: 5px;
   margin-top: 6px;
 }
-.vlm-turn-footer {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
 .vlm-turn-files {
   display: flex;
   flex-wrap: wrap;
@@ -12880,10 +12389,6 @@ select.vlm-settings-input {
   70%  { transform: scale(0.95) rotate(4deg); }
   100% { transform: scale(1) rotate(0); }
 }
-.vlm-star-bounce {
-  animation: vlm-star-bounce 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
 /* ── Toast slide-in / slide-out  ──────────────────────────────────── */
 /* Toast surface — these classes are what ToastOverlay renders; they were
    lost in a refactor and toasts floated as BARE text. Ink language: a
