@@ -49,7 +49,7 @@ const CATEGORY_LABEL: Record<ContextCategory, TranslationKey> = {
 function tokenBarColor(pct: number): string {
   if (pct >= 0.9) return 'var(--danger)';
   if (pct >= 0.75) return 'var(--warning)';
-  return 'rgba(255,255,255,0.55)';
+  return 'color-mix(in srgb, var(--accent) 55%, transparent)';
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
