@@ -8175,19 +8175,23 @@ select.vlm-settings-input {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  border-left: 1px solid var(--border-faint);
-  background: var(--bg-surface);
 }
+/* Collapsed: no bar — just a quiet vertical icon group floating at the
+   window edge (user call 2026-07-06: "boydan boya bar olmasın"). */
 .vlm-rail--collapsed {
-  width: 40px;
+  width: 44px;
   align-items: center;
-  padding: 8px 0;
-  gap: 4px;
+  padding: 10px 0;
+  gap: 6px;
+  background: transparent;
+  border-left: 0;
 }
 .vlm-rail--open {
   position: relative;
   width: 340px; /* overridden inline by the persisted drag width */
   min-width: 0;
+  border-left: 1px solid var(--border-faint);
+  background: var(--bg-surface);
 }
 .vlm-rail-resizer {
   position: absolute;

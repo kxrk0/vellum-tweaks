@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { GitBranch, Globe, SquareTerminal, Files, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { GitBranch, Globe, SquareTerminal, Files, ChevronsRight } from 'lucide-react';
 import { useLayout, type RailTab } from '@/stores/layout';
 import { useChat } from '@/stores/chat';
 import { useProjects } from '@/stores/projects';
@@ -80,21 +80,16 @@ export function HubRightRail() {
             className="vlm-rail-icon"
             title={tt(labelKey)}
             aria-label={tt(labelKey)}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              // Opening the section IS the point of the click — a tab switch
+              // on an invisible panel read as a dead button.
+              setTab(id);
+              setOpen(true);
+            }}
           >
             <Icon size={15} strokeWidth={1.75} />
           </button>
         ))}
-        <div className="flex-1" />
-        <button
-          type="button"
-          className="vlm-rail-icon"
-          title={tt('rail.expand')}
-          aria-label={tt('rail.expand')}
-          onClick={() => setOpen(true)}
-        >
-          <ChevronsLeft size={15} strokeWidth={1.75} />
-        </button>
       </aside>
     );
   }

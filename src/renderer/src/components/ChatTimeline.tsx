@@ -284,7 +284,11 @@ export function ChatTimeline() {
       <div
         ref={scrollRef}
         className="relative flex-1 overflow-y-auto"
-        style={{ contain: 'layout paint' }}
+        // stable both-edges: the scrollbar eats width symmetrically, so the
+        // mx-auto column centers on the same axis as the composer below it
+        // (without this the message column sat half-a-scrollbar left of the
+        // input box — user-reported misalignment).
+        style={{ contain: 'layout paint', scrollbarGutter: 'stable both-edges' }}
       >
         {/*
           Outer track: fixed height equal to total virtual list height so the
