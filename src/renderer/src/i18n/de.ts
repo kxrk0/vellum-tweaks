@@ -56,6 +56,8 @@ export const de: Record<TranslationKey, string> = {
     'Erkläre, was in dieser Terminalausgabe passiert ist und wie man es behebt:',
 
   'chat.placeholder': 'Planen, bauen — / für Skills, @ für Kontext',
+  'chat.injectedBadge': 'auto',
+  'chat.injectedTitle': 'Von der Agent-Schleife eingefügt — zum Erweitern klicken',
   'chat.placeholderBusy': 'Agent arbeitet — Enter stellt deine Nachricht in die Warteschlange',
   'chat.placeholderSpectating': 'Task läuft — live zusehen; steuern über die Task-Zeile oder auf Abschluss warten',
   'chat.sentToBackground': 'Aufgabe an die Hintergrund-Flotte gesendet.',

@@ -104,7 +104,7 @@ export type AgentEvent =
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
   | { type: 'aborted' }
-  | { type: 'user-injected'; text: string }
+  | { type: 'user-injected'; text: string; auto?: boolean }
   | { type: 'failover'; provider: string; providerName: string; model: string }
   /** End-of-turn auto-verify outcome — pass AND fail both flow so the UI can
    *  render proof chips on the finished turn, not just failure nags. */
@@ -659,7 +659,7 @@ export class Agent {
             if (this.deps.chatPersistence && this.deps.currentChatId) {
               this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', failure);
             }
-            this.emit({ type: 'user-injected', text: failure });
+            this.emit({ type: 'user-injected', text: failure, auto: true });
             continue;
           }
         }
@@ -681,7 +681,7 @@ export class Agent {
           if (this.deps.chatPersistence && this.deps.currentChatId) {
             this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
           }
-          this.emit({ type: 'user-injected', text: nudge });
+          this.emit({ type: 'user-injected', text: nudge, auto: true });
           continue;
         }
 

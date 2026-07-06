@@ -55,6 +55,8 @@ export const zh: Record<TranslationKey, string> = {
   'terminal.explainPrompt': '解释这段终端输出发生了什么以及如何修复：',
 
   'chat.placeholder': '规划与构建 — / 技能，@ 上下文',
+  'chat.injectedBadge': '自动',
+  'chat.injectedTitle': '由代理循环注入 — 点击展开',
   'chat.placeholderBusy': '智能体工作中 — 按 Enter 将消息加入队列',
   'chat.placeholderSpectating': '任务运行中 — 实时观看；通过任务行引导，或等待完成',
   'chat.sentToBackground': '任务已派发给后台队列。',

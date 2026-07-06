@@ -355,11 +355,45 @@ function UserTextBody({ text }: { text: string }) {
 }
 
 /**
+ * Harness-authored message (auto-verify fix-it, truncation continue) —
+ * a quiet centred system note instead of a user bubble, so the user never
+ * mistakes an injected nudge for something they typed. No edit/fork/rewind
+ * actions: it isn't theirs to edit.
+ */
+function InjectedNote({ turn }: { turn: UserTurn }) {
+  const tt = useT();
+  const [open, setOpen] = useState(false);
+  const firstLine = turn.text.split('\n')[0] ?? turn.text;
+  const clipped = !open && (firstLine.length > 120 || turn.text.includes('\n'));
+  return (
+    <div className="vlm-injected-note" data-turn-role="injected">
+      <button
+        type="button"
+        className="vlm-injected-note-body"
+        onClick={() => setOpen((v) => !v)}
+        title={tt('chat.injectedTitle')}
+      >
+        <span className="vlm-injected-note-badge">{tt('chat.injectedBadge')}</span>
+        <span className="vlm-injected-note-text">
+          {open ? turn.text : firstLine.slice(0, 120)}
+          {clipped ? '…' : ''}
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function UserMessageOuter(props: { turn: UserTurn; turnIndex: number }) {
+  if (props.turn.injected) return <InjectedNote turn={props.turn} />;
+  return <UserMessageInner {...props} />;
+}
+
+/**
  * UserMessage is memoized: ChatTimeline re-renders on every store update
  * (new chunks arriving, etc), but a stable turn object should NOT cause
  * every prior message to re-render. Compare turn refs + turnIndex.
  */
 export const UserMessage = memo(
-  UserMessageInner,
+  UserMessageOuter,
   (a, b) => a.turn === b.turn && a.turnIndex === b.turnIndex
 );

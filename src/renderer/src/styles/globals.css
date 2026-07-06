@@ -8669,6 +8669,45 @@ select.vlm-settings-input {
   text-overflow: ellipsis;
 }
 
+/* Harness-injected message note — auto-verify fix-its and truncation
+   continues render as a quiet centred system line, not a user bubble. */
+.vlm-injected-note {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0;
+}
+.vlm-injected-note-body {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 560px;
+  padding: 4px 12px;
+  border: 1px dashed var(--border-faint);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 130ms ease;
+}
+.vlm-injected-note-body:hover { border-color: var(--border); }
+.vlm-injected-note-badge {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.vlm-injected-note-text {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-tertiary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* Changes panel */
 .vlm-changes-toolbar {
   display: flex;
