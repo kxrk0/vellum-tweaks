@@ -123,9 +123,10 @@ export function ShareOverlay({ serialize }: Props) {
           </button>
         </div>
 
-        {/* Body — scrollable markdown preview */}
+        {/* Body — scrollable markdown preview, framed like a code surface so
+            the document reads as an artifact, not loose text. */}
         <div className="flex-1 overflow-auto p-4">
-          <pre className="whitespace-pre-wrap font-mono text-[11.5px] leading-snug text-text-secondary">
+          <pre className="whitespace-pre-wrap rounded-lg border border-border-faint bg-bg-elevated p-3 font-mono text-[11.5px] leading-snug text-text-secondary">
             {body}
           </pre>
         </div>
