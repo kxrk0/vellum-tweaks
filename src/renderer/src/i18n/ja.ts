@@ -1338,6 +1338,8 @@ export const ja: Record<TranslationKey, string> = {
   'rail.collapse': 'レールを折りたたむ',
   'rail.expand': 'レールを展開',
   'rail.files': 'ファイル',
+  'watcher.fix': '修正',
+  'watcher.fixTitle': 'このエラーを修正依頼としてコンポーザーに入れる',
   'rail.noFiles': '表示するファイルがありません — ワークスペースが空か、まだスキャン中です。',
   'rail.restartTerminal': 'ターミナルを再起動',
   'browser.back': '戻る',

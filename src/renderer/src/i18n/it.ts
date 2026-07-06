@@ -1340,6 +1340,8 @@ export const it: Record<TranslationKey, string> = {
   'rail.collapse': 'Comprimi barra',
   'rail.expand': 'Espandi barra',
   'rail.files': 'File',
+  'watcher.fix': 'Correggi',
+  'watcher.fixTitle': 'Metti questo errore nel composer come richiesta di correzione',
   'rail.noFiles': 'Nessun file — il workspace è vuoto o ancora in indicizzazione.',
   'rail.restartTerminal': 'Riavvia terminale',
   'browser.back': 'Indietro',

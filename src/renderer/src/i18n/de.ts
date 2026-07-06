@@ -1340,6 +1340,8 @@ export const de: Record<TranslationKey, string> = {
   'rail.collapse': 'Leiste einklappen',
   'rail.expand': 'Leiste erweitern',
   'rail.files': 'Dateien',
+  'watcher.fix': 'Beheben',
+  'watcher.fixTitle': 'Diesen Fehler als Korrekturauftrag in den Composer legen',
   'rail.noFiles': 'Keine Dateien — der Workspace ist leer oder wird noch indiziert.',
   'rail.restartTerminal': 'Terminal neu starten',
   'browser.back': 'Zurück',

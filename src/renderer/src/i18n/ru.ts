@@ -1340,6 +1340,8 @@ export const ru: Record<TranslationKey, string> = {
   'rail.collapse': 'Свернуть панель',
   'rail.expand': 'Развернуть панель',
   'rail.files': 'Файлы',
+  'watcher.fix': 'Исправить',
+  'watcher.fixTitle': 'Поместить эту ошибку в композер как запрос на исправление',
   'rail.noFiles': 'Нет файлов — рабочая область пуста или ещё индексируется.',
   'rail.restartTerminal': 'Перезапустить терминал',
   'browser.back': 'Назад',

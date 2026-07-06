@@ -1340,6 +1340,8 @@ export const es: Record<TranslationKey, string> = {
   'rail.collapse': 'Contraer riel',
   'rail.expand': 'Expandir riel',
   'rail.files': 'Archivos',
+  'watcher.fix': 'Corregir',
+  'watcher.fixTitle': 'Poner este error en el compositor como solicitud de corrección',
   'rail.noFiles': 'Sin archivos — el workspace está vacío o aún se está indexando.',
   'rail.restartTerminal': 'Reiniciar terminal',
   'browser.back': 'Atrás',

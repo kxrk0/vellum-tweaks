@@ -1347,6 +1347,8 @@ export const en = {
   'rail.collapse': 'Collapse rail',
   'rail.expand': 'Expand rail',
   'rail.files': 'Files',
+  'watcher.fix': 'Fix',
+  'watcher.fixTitle': 'Put this error in the composer as a fix request',
   'rail.noFiles': 'No files to show — the workspace is empty or still indexing.',
   'rail.restartTerminal': 'Restart terminal',
   'browser.back': 'Back',

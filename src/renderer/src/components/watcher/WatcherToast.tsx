@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, Wrench, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/i18n';
 import type { WatcherErrorEvent } from '@shared/types';
 
 /* ── single toast entry ───────────────────────────────────────────────────── */
@@ -19,7 +20,21 @@ function nextToastId(): string {
 
 /** Renders a fixed bottom-right stack of amber error chips from the build watcher. */
 export function WatcherToast() {
+  const tt = useT();
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
+
+  // Close the watch → fix loop (Cline register): drop the error into the
+  // composer as a fix request. Fill, don't send — the user stays in charge
+  // of what reaches the agent.
+  const fixWithAgent = useCallback((toast: ToastEntry) => {
+    const text = [
+      'The build watcher caught this error — investigate and fix it:',
+      '',
+      toast.location ? `Location: ${toast.location}` : null,
+      toast.message,
+    ].filter((l): l is string => l !== null).join('\n');
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+  }, []);
 
   useEffect(() => {
     const unsub = window.api.watcher.onErrorDetected((event) => {
@@ -86,6 +101,20 @@ export function WatcherToast() {
             </p>
           </div>
 
+          <button
+            type="button"
+            onClick={() => { fixWithAgent(toast); dismiss(toast.toastId); }}
+            title={tt('watcher.fixTitle')}
+            className={cn(
+              'inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5',
+              'text-[10.5px] font-medium text-[var(--warning)]',
+              'hover:bg-[rgba(245,166,35,0.14)]',
+              'transition-colors duration-120 focus-visible:outline-none'
+            )}
+          >
+            <Wrench size={10} />
+            {tt('watcher.fix')}
+          </button>
           <button
             type="button"
             onClick={() => dismiss(toast.toastId)}

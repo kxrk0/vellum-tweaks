@@ -1340,6 +1340,8 @@ export const pt: Record<TranslationKey, string> = {
   'rail.collapse': 'Recolher trilho',
   'rail.expand': 'Expandir trilho',
   'rail.files': 'Arquivos',
+  'watcher.fix': 'Corrigir',
+  'watcher.fixTitle': 'Colocar este erro no composer como pedido de correção',
   'rail.noFiles': 'Sem arquivos — o workspace está vazio ou ainda sendo indexado.',
   'rail.restartTerminal': 'Reiniciar terminal',
   'browser.back': 'Voltar',
