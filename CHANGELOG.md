@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.59 — 2026-07-06
+
+### Features
+
+- **preview**: /preview accepts an HTML file path too
+- **preview**: remember manual preview URLs across restarts
+- **preview**: /preview [url] slash command
+
+
 ## v0.1.58 — 2026-07-06
 
 ### Features
