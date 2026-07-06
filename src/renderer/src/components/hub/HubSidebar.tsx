@@ -71,8 +71,8 @@ function ChatsSection() {
         <ul className="vlm-hub-chat-list" role="list" aria-busy="true">
           {[0, 1, 2].map((i) => (
             <li key={i} className="px-2 py-1.5">
-              <div className="h-2.5 w-3/4 animate-pulse rounded bg-[var(--vlm-soft-bg-hover)]" />
-              <div className="mt-1 h-2 w-1/3 animate-pulse rounded bg-[var(--vlm-soft-bg)]" />
+              <div className="h-2.5 w-3/4 animate-pulse rounded bg-[var(--vlm-soft-bg-hover)]" style={{ animationDelay: `${i * 90}ms` }} />
+              <div className="mt-1 h-2 w-1/3 animate-pulse rounded bg-[var(--vlm-soft-bg)]" style={{ animationDelay: `${i * 90}ms` }} />
             </li>
           ))}
         </ul>
