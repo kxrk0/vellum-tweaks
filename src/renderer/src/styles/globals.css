@@ -566,11 +566,6 @@ body {
 }
 
 /* === Tool drawer transitions ================================== */
-.vlm-drawer {
-  overflow: hidden;
-  transition: max-height 240ms var(--ease-out-soft);
-}
-
 /* === Timeline rail dot ========================================
    The latest dot pulses; older dots are static. Click → jump-to. */
 .vlm-rail-dot {
@@ -2565,26 +2560,6 @@ select.vlm-settings-input {
   to   { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-.vlm-ctx-icon {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  color: var(--text-muted);
-}
-.vlm-ctx-label {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.vlm-ctx-shortcut {
-  flex-shrink: 0;
-  font-size: 10.5px;
-  color: var(--text-muted);
-  letter-spacing: 0;
-}
-
 /* === User message actions (hover-revealed edit + fork row) ===========
    Positioned top-right outside the bubble. Appears on parent hover via
    CSS; each icon is a borderless ghost button. The wrapper sits above
@@ -3003,79 +2978,13 @@ select.vlm-settings-input {
    ================================================================ */
 
 /* ── DNA tab container ──────────────────────────────────────────── */
-.vlm-dna-tab {}
-
 /* ── Collapsible card ───────────────────────────────────────────── */
-.vlm-dna-card {
-  position: relative;
-  background: var(--bg-surface);
-  border-radius: 18px;
-  overflow: hidden;
-  transition: background 120ms var(--ease-out-soft);
-}
-
 /* Gradient border — same idiom as vlm-memory-card */
-.vlm-dna-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent) 10%, transparent) 0%,
-    color-mix(in srgb, var(--accent) 2%, transparent) 100%
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: 1;
-}
-
 /* Card header row — click to expand/collapse */
-.vlm-dna-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 10px 14px;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-  transition: background 120ms var(--ease-out-soft);
-}
-.vlm-dna-card-header:hover {
-  background: rgba(255, 255, 255, 0.025);
-}
-
-.vlm-dna-card-title {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-  color: var(--text-secondary);
-}
-
 /* ── Stack section 2-col mini grid ─────────────────────────────── */
-.vlm-dna-stack-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0;
-}
 /* Span full width for the first item (language) */
-.vlm-dna-stack-grid > *:first-child {
-  grid-column: 1 / -1;
-}
-
 /* Honor reduced-motion */
 @media (prefers-reduced-motion: reduce) {
-  .vlm-dna-chip-dot {
-    animation: none;
-    opacity: 1;
-  }
 }
 
 /* === Skills tab ==================================================
@@ -3865,24 +3774,6 @@ select.vlm-settings-input {
 }
 
 /* ── Running badge (header indicator) ───────────────────────────── */
-.vlm-acc-running-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--warning);
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 600;
-  color: #0e0e0e;
-  letter-spacing: 0;
-  animation: vlm-acc-pulse 1.6s var(--ease-out-soft) infinite;
-  cursor: pointer;
-}
-
 /* ── Dispatch modal ──────────────────────────────────────────────── */
 .vlm-acc-modal-backdrop {
   position: fixed;
@@ -4793,18 +4684,6 @@ select.vlm-settings-input {
    stable hook for tests and extra theming.
    ========================================================================== */
 
-.vlm-audit-row {
-  transition: background 120ms;
-}
-
-.vlm-audit-row:hover {
-  background: var(--bg-elevated);
-}
-
-.vlm-audit-preview {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-}
-
 /* ============================================================
    Pull Requests sidebar + detail overlay (Phase 26B)
    Charcoal monokrom palette — no colour except semantic status.
@@ -5532,12 +5411,6 @@ select.vlm-settings-input {
 }
 
 /* LLM Audit Log table */
-.vlm-audit-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-family: 'Geist Mono Variable', ui-monospace, monospace; }
-.vlm-audit-table th { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border-faint); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.08em; font-size: 10.5px; font-weight: 500; }
-.vlm-audit-table td { padding: 6px 12px; border-bottom: 1px solid var(--border-faint); color: var(--text-secondary); }
-.vlm-audit-row:hover td { background: var(--bg-elevated); }
-.vlm-audit-row.is-error td { color: #b16161; }
-
 /* ===================================================================
    DiffPreviewOverlay — vlm-diff-* utility namespace (Phase 26A)
    Single-file diff approval card. Mirrors ComposerOverlay structure:
@@ -6379,87 +6252,14 @@ select.vlm-settings-input {
    chrome — just an inline "Read 3 · Wrote 2 · Ran 1 · show ▾" line
    that reads like the agent's own narration.
    ============================================================ */
-.vlm-chat-summary-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 0;
-  background: transparent;
-  border: 0;
-  animation: vlm-chat-summary-in 220ms var(--ease-spring) both;
-}
-
 @keyframes vlm-chat-summary-in {
   from { opacity: 0; transform: translateY(-4px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
-.vlm-chat-summary-chips {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-secondary);
-}
-
-.vlm-chat-summary-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.vlm-chat-summary-chip svg {
-  color: var(--text-muted);
-}
-
-.vlm-chat-summary-sep {
-  margin: 0 8px;
-  color: var(--text-muted);
-  font-size: 11px;
-  opacity: 0.55;
-}
-
-.vlm-chat-summary-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--text-muted);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 7px;
-  transition: color 130ms var(--ease-out-soft);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.vlm-chat-summary-toggle:hover {
-  color: var(--text-secondary);
-  background: transparent;
-}
-
 /* === ThinkingBlock inline preview =============================
    One-line italic first-sentence shown when block is collapsed.
    ============================================================ */
-.vlm-chat-thinking-preview {
-  font-family: 'Newsreader Variable', Georgia, serif;
-  font-style: italic;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text-muted);
-  margin: 0 0 4px;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* === ErrorBlock redesign =======================================
    Rose left edge, mono code body, two action buttons.
    No loud red background — just the marker.
@@ -6553,17 +6353,12 @@ select.vlm-settings-input {
 
 /* Honor reduced-motion — no breathing, no slide-in, no role pulse. */
 @media (prefers-reduced-motion: reduce) {
-  .vlm-chat-role-chip--assistant.is-streaming,
-  .vlm-chat-summary-bar {
+  .vlm-chat-role-chip--assistant.is-streaming {
     animation: none;
   }
 }
 
 /* Word-wrap chip sits 28px to the left of the minimap chip */
-.vlm-editor-wrap-chip {
-  right: 40px;
-}
-
 /* ===================================================================
    Hub mode — vlm-hub-* utility classes (Phase 46)
    Chat-first layout: sidebar + center stage, no editor by default.
@@ -13291,257 +13086,6 @@ select.vlm-settings-input {
   max-height: 60vh;
   border-bottom: 1px solid var(--border-faint);
 }
-.vlm-ext-pane {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.vlm-ext-pane-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px 6px;
-}
-.vlm-ext-pane-title {
-  font-family: var(--app-font-family);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-}
-.vlm-ext-icon-btn {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
-.vlm-ext-icon-btn:hover { background: var(--bg-elevated); color: var(--text-secondary); }
-
-.vlm-ext-search {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 10px 8px;
-  padding: 0 9px;
-  height: 30px;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
-  background: var(--bg-base);
-  transition: border-color 130ms ease, box-shadow 130ms ease;
-}
-.vlm-ext-search:focus-within {
-  border-color: var(--accent-line);
-  box-shadow: 0 0 0 1px var(--accent-soft), 0 0 16px -8px rgb(var(--accent-rgb) / 0.4);
-}
-.vlm-ext-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: var(--app-font-family);
-  font-size: 12px;
-}
-.vlm-ext-search input::placeholder { color: var(--text-muted); }
-
-.vlm-ext-error {
-  margin: 0 10px 8px;
-  padding: 6px 9px;
-  border-radius: 9px;
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
-  color: var(--danger);
-  font-size: 11px;
-}
-
-.vlm-ext-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.vlm-ext-section {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 4px 4px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-.vlm-ext-count {
-  padding: 0 6px;
-  border-radius: 9999px;
-  background: var(--bg-elevated);
-  color: var(--text-tertiary);
-  font-size: 9.5px;
-}
-.vlm-ext-empty {
-  padding: 14px 8px;
-  color: var(--text-muted);
-  font-size: 11.5px;
-  line-height: 1.55;
-}
-
-.vlm-ext-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 8px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  transition: background 120ms ease, border-color 120ms ease;
-}
-.vlm-ext-row:hover { background: var(--bg-elevated); border-color: var(--border-faint); }
-.vlm-ext-row-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  object-fit: cover;
-  flex-shrink: 0;
-  background: var(--vlm-soft-bg-hover);
-}
-.vlm-ext-row-icon--ph {
-  display: grid;
-  place-items: center;
-  color: var(--text-muted);
-}
-.vlm-ext-row-body { min-width: 0; flex: 1; }
-.vlm-ext-row-line1 { display: flex; align-items: center; gap: 7px; }
-.vlm-ext-row-name {
-  font-size: 12.5px;
-  font-weight: 550;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.vlm-ext-row-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  color: var(--text-tertiary);
-  flex-shrink: 0;
-}
-.vlm-ext-row-ver {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  color: var(--text-muted);
-}
-.vlm-ext-row-desc {
-  margin: 2px 0 0;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--text-tertiary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.vlm-ext-row-line2 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  flex-wrap: wrap;
-}
-.vlm-ext-row-pub {
-  font-size: 10px;
-  color: var(--text-muted);
-}
-.vlm-ext-row-badge {
-  padding: 1px 6px;
-  border-radius: 9999px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  border: 1px solid var(--accent-line);
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 8.5px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-.vlm-ext-row-kind {
-  padding: 1px 6px;
-  border-radius: 9999px;
-  background: var(--bg-overlay);
-  color: var(--text-tertiary);
-  font-size: 8.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.vlm-ext-row-kind--err { color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
-.vlm-ext-act { display: inline-flex; align-items: center; gap: 4px; }
-.vlm-ext-act::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.vlm-ext-act--on { color: var(--accent-strong); border: 1px solid var(--accent-line); background: var(--accent-soft); }
-.vlm-ext-act--err { color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
-.vlm-ext-act--pending { color: var(--warning); }
-.vlm-ext-act--idle { color: var(--text-muted); }
-.vlm-ext-row-installed {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  flex-shrink: 0;
-  padding-top: 2px;
-}
-.vlm-ext-install-btn {
-  flex-shrink: 0;
-  height: 26px;
-  padding: 0 12px;
-  border-radius: 7px;
-  border: 1px solid var(--border-default);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
-}
-.vlm-ext-install-btn:hover:not(:disabled) {
-  border-color: var(--accent-line);
-  color: var(--accent-strong);
-  background: var(--accent-soft);
-}
-.vlm-ext-install-btn:disabled { opacity: 0.5; cursor: default; }
-
-.vlm-ext-row-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-.vlm-ext-toggle {
-  position: relative;
-  width: 30px;
-  height: 17px;
-  border-radius: 9999px;
-  border: 0;
-  background: var(--border-strong);
-  cursor: pointer;
-  transition: background 140ms ease;
-  padding: 0;
-}
-.vlm-ext-toggle.is-on { background: var(--accent); }
-.vlm-ext-toggle-knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 13px;
-  height: 13px;
-  border-radius: 9999px;
-  background: #fff;
-  transition: transform 140ms var(--ease-out-soft);
-}
-.vlm-ext-toggle.is-on .vlm-ext-toggle-knob { transform: translateX(13px); }
-
 /* === Find in Files + Run & Debug — sidebar panel wrappers ========== */
 .vlm-hub-find-panel,
 .vlm-hub-debug-panel {
