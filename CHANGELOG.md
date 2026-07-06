@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.57 — 2026-07-06
+
+### Features
+
+- **preview**: sniff https + 0.0.0.0 dev servers, preserve scheme
+- **preview**: grace period for a just-started dev server
+- **preview**: live-reload a file preview when the agent edits its assets
+- **preview**: capture runtime errors → one-click fix request
+
+
 ## v0.1.56 — 2026-07-06
 
 ### Features
