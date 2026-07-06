@@ -9484,6 +9484,10 @@ select.vlm-settings-input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* Truncate from the LEFT (rtl trick) - in a long path the filename is
+     the segment worth keeping visible, not the src/ prefix. */
+  direction: rtl;
+  text-align: left;
   margin-right: 8px;
   padding: 0;
   background: transparent;
