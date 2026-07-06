@@ -8611,6 +8611,8 @@ select.vlm-settings-input {
 .vlm-preview-btn:disabled { opacity: 0.35; cursor: default; }
 .vlm-preview-btn:disabled:hover { background: transparent; color: var(--text-tertiary); }
 .vlm-preview-menu {
+  /* Shared popover entrance - downward-opening. */
+  animation: vlm-slash-drop 100ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
   position: absolute;
   top: calc(100% + 2px);
   left: 2px;
@@ -9219,7 +9221,8 @@ select.vlm-settings-input {
   animation-name: vlm-slash-drop;
 }
 @media (prefers-reduced-motion: reduce) {
-  .vlm-ctxbar-menu { animation: none; }
+  .vlm-ctxbar-menu,
+  .vlm-preview-menu { animation: none; }
 }
 .vlm-ctxbar-menu-item {
   display: flex;
