@@ -171,7 +171,7 @@ export function HubSidebar() {
     const name = chosen.split(/[\\/]/).filter(Boolean).pop() ?? chosen;
     const project = await createProject(name, chosen);
     if (!project) return;
-    await window.api?.workspace?.openAtPath(chosen);
+    // openFolder already set + hot-reloaded the main root; just mirror it.
     setWorkspaceRoot(chosen);
     void window.api?.dna?.run();
   }, [createProject, setWorkspaceRoot]);

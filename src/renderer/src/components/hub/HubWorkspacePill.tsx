@@ -138,8 +138,8 @@ function HubWorkspacePillInner() {
     setOpen(false);
     const chosen = await window.api?.workspace?.openFolder();
     if (!chosen) return;
-    await window.api?.workspace?.openAtPath(chosen);
-    // The App workspace effect calls ensureProjectForRoot → registers + activates.
+    // openFolder already set + hot-reloaded the main root. The App workspace
+    // effect calls ensureProjectForRoot → registers + activates.
     setWorkspaceRoot(chosen);
     if (chosen !== workspaceRoot) freshChat();
   }, [setWorkspaceRoot, workspaceRoot, freshChat]);
