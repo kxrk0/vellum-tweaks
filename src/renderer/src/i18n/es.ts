@@ -1337,6 +1337,8 @@ export const es: Record<TranslationKey, string> = {
   'rail.collapse': 'Contraer riel',
   'rail.expand': 'Expandir riel',
   'rail.files': 'Archivos',
+  'rail.openTabs': 'Pestañas abiertas',
+  'rail.terminals': '{n} Terminal',
   'rail.preview': 'Vista previa',
   'preview.emptyTitle': 'Aún no hay vista previa',
   'preview.emptyHint': 'Ejecuta un servidor de desarrollo o escribe un archivo HTML y aparecerá aquí.',

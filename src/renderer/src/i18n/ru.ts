@@ -1337,6 +1337,8 @@ export const ru: Record<TranslationKey, string> = {
   'rail.collapse': 'Свернуть панель',
   'rail.expand': 'Развернуть панель',
   'rail.files': 'Файлы',
+  'rail.openTabs': 'Открытые вкладки',
+  'rail.terminals': 'Терминалов: {n}',
   'rail.preview': 'Предпросмотр',
   'preview.emptyTitle': 'Пока нет предпросмотра',
   'preview.emptyHint': 'Запустите dev-сервер или создайте HTML-файл — он появится здесь.',

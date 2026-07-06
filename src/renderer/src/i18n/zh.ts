@@ -1330,6 +1330,8 @@ export const zh: Record<TranslationKey, string> = {
   'rail.collapse': '折叠工具栏',
   'rail.expand': '展开工具栏',
   'rail.files': '文件',
+  'rail.openTabs': '打开的标签页',
+  'rail.terminals': '{n} 个终端',
   'rail.preview': '预览',
   'preview.emptyTitle': '暂无预览',
   'preview.emptyHint': '启动开发服务器或编写 HTML 文件，它就会显示在这里。',

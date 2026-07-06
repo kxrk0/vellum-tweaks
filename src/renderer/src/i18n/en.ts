@@ -1344,6 +1344,8 @@ export const en = {
   'rail.collapse': 'Collapse rail',
   'rail.expand': 'Expand rail',
   'rail.files': 'Files',
+  'rail.openTabs': 'Open Tabs',
+  'rail.terminals': '{n} Terminal',
   'rail.preview': 'Preview',
   'preview.emptyTitle': 'No preview yet',
   'preview.emptyHint': 'Run a dev server or write an HTML file, and it shows up here.',

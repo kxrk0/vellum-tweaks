@@ -1337,6 +1337,8 @@ export const de: Record<TranslationKey, string> = {
   'rail.collapse': 'Leiste einklappen',
   'rail.expand': 'Leiste erweitern',
   'rail.files': 'Dateien',
+  'rail.openTabs': 'Offene Tabs',
+  'rail.terminals': '{n} Terminal',
   'rail.preview': 'Vorschau',
   'preview.emptyTitle': 'Noch keine Vorschau',
   'preview.emptyHint': 'Starte einen Dev-Server oder schreibe eine HTML-Datei — sie erscheint hier.',

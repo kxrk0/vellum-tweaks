@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitBranch, MonitorPlay, Globe, SquareTerminal, Files, ChevronsRight } from 'lucide-react';
+import { GitBranch, MonitorPlay, Globe, SquareTerminal, Files, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { useLayout, type RailTab } from '@/stores/layout';
 import { useChat } from '@/stores/chat';
 import { usePreview } from '@/stores/preview';
 import { useProjects } from '@/stores/projects';
+import { useTerminal } from '@/stores/terminal';
+import type { TerminalSessionMeta } from '@shared/types';
 import { ChangesPanel } from './ChangesPanel';
 import { RailFilesPanel } from './RailFilesPanel';
 import { BrowserSnapshotPanel } from './BrowserSnapshotPanel';
@@ -12,10 +14,12 @@ import { useT } from '@/i18n';
 
 /**
  * HubRightRail — the Agents Window tool rail (Cursor register). Collapsed
- * it is a thin icon strip on the right edge; expanded it hosts one tool
- * panel at a time: Changes (working-tree diff review), Browser (agent
- * browser state), Terminal, Files. The chat column's centring is
- * independent of the rail — opening it never shifts message content.
+ * it is a quiet vertical icon group at the window edge: hovering an icon
+ * shows its label pill, the « button opens a compact overview menu (open
+ * terminal tabs + the repo's tools with live diff stats). Expanded it hosts
+ * one tool panel at a time behind a horizontal icon-tab bar where the active
+ * tab carries its label. The chat column's centring is independent of the
+ * rail — opening it never shifts message content.
  */
 
 const TABS: ReadonlyArray<{ id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.preview' | 'rail.browser' | 'rail.terminal' | 'rail.files' }> = [
@@ -33,6 +37,12 @@ const RAIL_MAX = 720;
 // Auto-open target for Preview: comfortable page width without swallowing the
 // whole window.
 const PREVIEW_MIN_W = 480;
+
+/** Open the bottom terminal dock — the rail never embeds a second xterm on
+ *  the same PTY (double-attach splits the output stream). */
+function openTerminalDock(): void {
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: '`', ctrlKey: true, bubbles: true }));
+}
 
 export function HubRightRail() {
   const tt = useT();
@@ -68,6 +78,53 @@ export function HubRightRail() {
   const previewUnseen = usePreview((s) => s.unseen);
   const markPreviewSeen = usePreview((s) => s.markSeen);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const terminalDockOpen = useTerminal((s) => s.open);
+
+  // Live terminal sessions (names + count) for the label pills and the
+  // overview menu. Fetched, not polled — mount, dock open/close, menu open.
+  const [sessions, setSessions] = useState<TerminalSessionMeta[]>([]);
+  const refreshSessions = useCallback(async (): Promise<void> => {
+    try {
+      const list = await window.api.terminal.list();
+      setSessions(list.filter((s) => !s.agent));
+    } catch { /* terminal subsystem not ready — keep the generic label */ }
+  }, []);
+  useEffect(() => { void refreshSessions(); }, [refreshSessions, terminalDockOpen]);
+
+  const terminalLabel = sessions[0]?.title ?? tt('rail.terminal');
+
+  // Overview menu (« on the collapsed strip): open terminal tabs + the
+  // repo's tools with live working-tree stats.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [diffStat, setDiffStat] = useState<{ added: number; removed: number } | null>(null);
+  const stripRef = useRef<HTMLElement>(null);
+
+  const openMenu = useCallback(async (): Promise<void> => {
+    setMenuOpen((v) => !v);
+    void refreshSessions();
+    if (!workspaceRoot) { setDiffStat(null); return; }
+    try {
+      const diff = await window.api.git.getDiff();
+      let added = 0;
+      let removed = 0;
+      for (const line of diff.split('\n')) {
+        if (line.startsWith('+') && !line.startsWith('+++')) added++;
+        else if (line.startsWith('-') && !line.startsWith('---')) removed++;
+      }
+      setDiffStat({ added, removed });
+    } catch {
+      setDiffStat(null);
+    }
+  }, [refreshSessions, workspaceRoot]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent): void => {
+      if (!stripRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [menuOpen]);
 
   // Preview auto-open asks for a comfortable width via this event (fired by
   // PreviewWatcher). Grow, never shrink; persist so the choice sticks.
@@ -94,6 +151,12 @@ export function HubRightRail() {
     projects.find((p) => p.id === activeProjectId)?.name ??
     (workspaceRoot ? workspaceRoot.replace(/\\/g, '/').split('/').filter(Boolean).pop() : null);
 
+  const openTab = useCallback((id: RailTab): void => {
+    setMenuOpen(false);
+    setTab(id);
+    setOpen(true);
+  }, [setTab, setOpen]);
+
   // No workspace: the rail still renders (the user must always SEE the
   // Agents Window shell — an invisible rail reads as a missing feature).
   // Workspace-bound tabs show an empty state instead.
@@ -101,25 +164,87 @@ export function HubRightRail() {
 
   if (!open) {
     return (
-      <aside className="vlm-rail vlm-rail--collapsed" aria-label={tt('rail.aria')}>
+      <aside className="vlm-rail vlm-rail--collapsed" aria-label={tt('rail.aria')} ref={stripRef}>
         {TABS.map(({ id, icon: Icon, labelKey }) => (
           <button
             key={id}
             type="button"
             className="vlm-rail-icon"
-            title={tt(labelKey)}
             aria-label={tt(labelKey)}
-            onClick={() => {
-              // Opening the section IS the point of the click — a tab switch
-              // on an invisible panel read as a dead button.
-              setTab(id);
-              setOpen(true);
-            }}
+            onClick={() => openTab(id)}
           >
-            <Icon size={15} strokeWidth={1.75} />
+            <Icon size={16} strokeWidth={1.75} />
             {id === 'preview' && previewUnseen && <span className="vlm-rail-tab-dot" />}
+            <span className="vlm-rail-tip">{id === 'terminal' ? terminalLabel : tt(labelKey)}</span>
           </button>
         ))}
+        <button
+          type="button"
+          className="vlm-rail-icon"
+          aria-label={tt('rail.expand')}
+          aria-expanded={menuOpen}
+          onClick={() => void openMenu()}
+        >
+          <ChevronsLeft size={16} strokeWidth={1.75} />
+          {!menuOpen && <span className="vlm-rail-tip">{tt('rail.expand')}</span>}
+        </button>
+
+        {menuOpen && (
+          <div className="vlm-rail-xmenu" role="menu">
+            {sessions.length > 0 && (
+              <>
+                <div className="vlm-rail-xmenu-head">{tt('rail.openTabs')}</div>
+                {sessions.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="menuitem"
+                    className="vlm-rail-xmenu-item"
+                    onClick={() => { setMenuOpen(false); openTerminalDock(); }}
+                  >
+                    <SquareTerminal size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
+                    <span className="min-w-0 flex-1 truncate text-left">{s.title}</span>
+                  </button>
+                ))}
+              </>
+            )}
+            {repoName && <div className="vlm-rail-xmenu-head">{tt('rail.onRepo', { repo: repoName })}</div>}
+            <button type="button" role="menuitem" className="vlm-rail-xmenu-item" onClick={() => openTab('git')}>
+              <GitBranch size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
+              <span className="min-w-0 flex-1 truncate text-left">{tt('rail.git')}</span>
+              {diffStat && (diffStat.added > 0 || diffStat.removed > 0) && (
+                <span className="vlm-rail-xmenu-stat">
+                  <span className="vlm-changes-plus">+{diffStat.added}</span>
+                  <span className="vlm-changes-minus">−{diffStat.removed}</span>
+                </span>
+              )}
+            </button>
+            <button type="button" role="menuitem" className="vlm-rail-xmenu-item" onClick={() => openTab('preview')}>
+              <MonitorPlay size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
+              <span className="min-w-0 flex-1 truncate text-left">{tt('rail.preview')}</span>
+              {previewUnseen && <span className="vlm-rail-xmenu-dot" />}
+            </button>
+            <button type="button" role="menuitem" className="vlm-rail-xmenu-item" onClick={() => openTab('browser')}>
+              <Globe size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
+              <span className="min-w-0 flex-1 truncate text-left">{tt('rail.browser')}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="vlm-rail-xmenu-item"
+              onClick={() => { setMenuOpen(false); openTerminalDock(); }}
+            >
+              <SquareTerminal size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
+              <span className="min-w-0 flex-1 truncate text-left">
+                {sessions.length > 0 ? tt('rail.terminals', { n: sessions.length }) : tt('rail.terminal')}
+              </span>
+            </button>
+            <button type="button" role="menuitem" className="vlm-rail-xmenu-item" onClick={() => openTab('files')}>
+              <Files size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
+              <span className="min-w-0 flex-1 truncate text-left">{tt('rail.files')}</span>
+            </button>
+          </div>
+        )}
       </aside>
     );
   }
@@ -138,19 +263,27 @@ export function HubRightRail() {
         aria-label={tt('rail.resize')}
       />
       <div className="vlm-rail-tabs">
-        {TABS.map(({ id, icon: Icon, labelKey }) => (
-          <button
-            key={id}
-            type="button"
-            className={`vlm-rail-tab ${tab === id ? 'is-active' : ''}`}
-            title={tt(labelKey)}
-            aria-label={tt(labelKey)}
-            onClick={() => setTab(id)}
-          >
-            <Icon size={14} strokeWidth={1.75} />
-            {id === 'preview' && previewUnseen && tab !== 'preview' && <span className="vlm-rail-tab-dot" />}
-          </button>
-        ))}
+        {TABS.map(({ id, icon: Icon, labelKey }) => {
+          const active = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className={`vlm-rail-tab ${active ? 'is-active' : ''}`}
+              title={active ? undefined : tt(labelKey)}
+              aria-label={tt(labelKey)}
+              onClick={() => setTab(id)}
+            >
+              <Icon size={14} strokeWidth={1.75} />
+              {active && (
+                <span className="vlm-rail-tab-label">
+                  {id === 'terminal' ? terminalLabel : tt(labelKey)}
+                </span>
+              )}
+              {id === 'preview' && previewUnseen && !active && <span className="vlm-rail-tab-dot" />}
+            </button>
+          );
+        })}
         <div className="flex-1" />
         <button
           type="button"
@@ -162,7 +295,6 @@ export function HubRightRail() {
           <ChevronsRight size={14} strokeWidth={1.75} />
         </button>
       </div>
-      {repoName && <div className="vlm-rail-repo">{tt('rail.onRepo', { repo: repoName })}</div>}
       <div className="vlm-rail-body">
         {noWorkspace && tab !== 'browser' && tab !== 'preview' ? (
           <div className="vlm-rail-empty">{tt('rail.noWorkspace')}</div>
@@ -175,15 +307,7 @@ export function HubRightRail() {
             on the same pty splits its output stream. */}
         {tab === 'terminal' && (
           <div className="vlm-rail-empty">
-            <button
-              type="button"
-              className="vlm-rail-open-btn"
-              onClick={() =>
-                window.dispatchEvent(
-                  new KeyboardEvent('keydown', { key: '`', ctrlKey: true, bubbles: true })
-                )
-              }
-            >
+            <button type="button" className="vlm-rail-open-btn" onClick={openTerminalDock}>
               {tt('rail.openTerminal')}
             </button>
           </div>

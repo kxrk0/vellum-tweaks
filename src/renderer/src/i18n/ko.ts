@@ -1335,6 +1335,8 @@ export const ko: Record<TranslationKey, string> = {
   'rail.collapse': '레일 접기',
   'rail.expand': '레일 펼치기',
   'rail.files': '파일',
+  'rail.openTabs': '열린 탭',
+  'rail.terminals': '터미널 {n}개',
   'rail.preview': '미리보기',
   'preview.emptyTitle': '미리보기 없음',
   'preview.emptyHint': '개발 서버를 실행하거나 HTML 파일을 작성하면 여기에 표시됩니다.',

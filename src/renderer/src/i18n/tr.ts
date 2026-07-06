@@ -1337,6 +1337,8 @@ export const tr: Record<TranslationKey, string> = {
   'rail.collapse': 'Şeridi daralt',
   'rail.expand': 'Şeridi genişlet',
   'rail.files': 'Dosyalar',
+  'rail.openTabs': 'Açık Sekmeler',
+  'rail.terminals': '{n} Terminal',
   'rail.preview': 'Önizleme',
   'preview.emptyTitle': 'Henüz önizleme yok',
   'preview.emptyHint': 'Bir dev sunucusu çalıştır ya da HTML dosyası yaz; burada belirir.',

@@ -1335,6 +1335,8 @@ export const ja: Record<TranslationKey, string> = {
   'rail.collapse': 'レールを折りたたむ',
   'rail.expand': 'レールを展開',
   'rail.files': 'ファイル',
+  'rail.openTabs': '開いているタブ',
+  'rail.terminals': 'ターミナル {n}',
   'rail.preview': 'プレビュー',
   'preview.emptyTitle': 'プレビューはまだありません',
   'preview.emptyHint': '開発サーバーを起動するか HTML ファイルを書くとここに表示されます。',
