@@ -56,11 +56,11 @@ function FileRow({ file, onSelect, selected }: FileRowProps): ReactElement {
       <span className="min-w-0 flex-1 truncate text-[12.5px]">{file.path}</span>
       {/* Mini stat bar */}
       <div className="flex shrink-0 items-center gap-1.5">
-        <span className="text-[11px] text-[#50e3c2]">+{file.additions}</span>
-        <span className="text-[11px] text-[#ee0000]">-{file.deletions}</span>
+        <span className="text-[11px] text-[var(--success)]">+{file.additions}</span>
+        <span className="text-[11px] text-[var(--danger)]">-{file.deletions}</span>
         <div className="h-1.5 w-12 overflow-hidden rounded-full bg-bg-overlay">
           <div
-            className="h-full rounded-full bg-[#50e3c2]"
+            className="h-full rounded-full bg-[var(--success)]"
             style={{ width: `${addPct}%` }}
           />
         </div>
@@ -103,10 +103,10 @@ const SEVERITY_ICON = {
 } as const;
 
 const SEVERITY_CLASS = {
-  error: 'text-[#ee0000]',
-  warning: 'text-[#f5a623]',
+  error: 'text-[var(--danger)]',
+  warning: 'text-[var(--warning)]',
   info: 'text-text-secondary',
-  suggestion: 'text-[#50e3c2]'
+  suggestion: 'text-[var(--success)]'
 } as const;
 
 function AiCommentRow({ comment }: { comment: AiReviewComment }): ReactElement {
@@ -278,7 +278,7 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
 
           {phase === 'error' && (
             <div className="flex flex-col items-center gap-3 py-8 text-center">
-              <AlertTriangle className="h-6 w-6 text-[#f5a623]" />
+              <AlertTriangle className="h-6 w-6 text-[var(--warning)]" />
               <p className="max-w-sm text-[12px] text-text-muted">{errorMsg}</p>
               <button
                 type="button"
@@ -294,7 +294,7 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
             <div className="flex flex-col gap-2">
               {comments.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 py-8 text-center">
-                  <CheckCheck className="h-6 w-6 text-[#50e3c2]" />
+                  <CheckCheck className="h-6 w-6 text-[var(--success)]" />
                   <p className="text-[12px] text-text-secondary">{t('prdetail.noIssues')}</p>
                 </div>
               ) : (
@@ -505,8 +505,8 @@ export function PRDetailOverlay(): ReactElement | null {
                 <div className={cn(
                   'mb-4 flex items-center gap-2 rounded-md border px-3 py-2 text-[12.5px]',
                   active.reviewState === 'approved'
-                    ? 'border-[#50e3c2]/30 bg-[#50e3c2]/5 text-[#50e3c2]'
-                    : 'border-[#f5a623]/30 bg-[#f5a623]/5 text-[#f5a623]'
+                    ? 'border-[rgb(var(--success-rgb)/0.3)] bg-[rgb(var(--success-rgb)/0.05)] text-[var(--success)]'
+                    : 'border-[rgb(var(--warning-rgb)/0.3)] bg-[rgb(var(--warning-rgb)/0.05)] text-[var(--warning)]'
                 )}>
                   {active.reviewState === 'approved'
                     ? <><ThumbsUp className="h-3.5 w-3.5" /> {t('prdetail.approved')}</>
@@ -568,8 +568,8 @@ export function PRDetailOverlay(): ReactElement | null {
                               key={i}
                               className={cn(
                                 'px-1',
-                                line.startsWith('+') && !line.startsWith('+++') && 'bg-[#50e3c2]/8 text-[#50e3c2]',
-                                line.startsWith('-') && !line.startsWith('---') && 'bg-[#ee0000]/8 text-[#ee0000]',
+                                line.startsWith('+') && !line.startsWith('+++') && 'bg-[rgb(var(--success-rgb)/0.08)] text-[var(--success)]',
+                                line.startsWith('-') && !line.startsWith('---') && 'bg-[rgb(var(--danger-rgb)/0.08)] text-[var(--danger)]',
                                 line.startsWith('@@') && 'text-text-muted',
                               )}
                             >

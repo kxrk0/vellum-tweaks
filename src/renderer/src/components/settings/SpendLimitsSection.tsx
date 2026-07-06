@@ -47,7 +47,7 @@ function UsageTile({
       </div>
 
       <div className="flex items-baseline gap-1.5">
-        <span className={`text-[22px] font-semibold tabular-nums tracking-[-0.02em] ${blocked ? 'text-[#e05555]' : warn ? 'text-text-secondary' : 'text-text-primary'}`}>
+        <span className={`text-[22px] font-semibold tabular-nums tracking-[-0.02em] ${blocked ? 'text-[var(--danger)]' : warn ? 'text-text-secondary' : 'text-text-primary'}`}>
           {fmt(used)}
         </span>
         {limit !== null && (
@@ -60,7 +60,7 @@ function UsageTile({
         <div className="h-1 overflow-hidden rounded-full bg-bg-overlay">
           <div
             className={`h-full rounded-full transition-all duration-300 ${
-              blocked ? 'bg-[#e05555]' : warn ? 'bg-text-tertiary' : 'bg-text-primary'
+              blocked ? 'bg-[var(--danger)]' : warn ? 'bg-text-tertiary' : 'bg-text-primary'
             }`}
             style={{ width: `${Math.round(ratio * 100)}%` }}
           />

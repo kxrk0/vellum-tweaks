@@ -50,9 +50,9 @@ function AgentCard({ def, running, lastRun, onRun }: AgentCardProps) {
           className={cn(
             'absolute right-3 top-3 h-2 w-2 rounded-full border',
             hasFindings
-              ? 'border-[#e05555] bg-transparent'
+              ? 'border-[var(--danger)] bg-transparent'
               : isClean
-              ? 'border-[#50e3c2] bg-transparent'
+              ? 'border-[var(--success)] bg-transparent'
               : 'border-border-default bg-transparent'
           )}
         />

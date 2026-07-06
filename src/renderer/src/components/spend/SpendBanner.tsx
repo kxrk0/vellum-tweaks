@@ -47,8 +47,8 @@ export function SpendBanner({ onOpenSpendSettings }: Props) {
         className="flex shrink-0 items-center gap-2 border-b border-[#3a2222] bg-[rgba(180,20,20,0.08)] px-3 py-2"
         role="alert"
       >
-        <XOctagon className="h-3.5 w-3.5 shrink-0 text-[#e05555]" />
-        <span className="min-w-0 flex-1 text-[11.5px] text-[#e05555]">
+        <XOctagon className="h-3.5 w-3.5 shrink-0 text-[var(--danger)]" />
+        <span className="min-w-0 flex-1 text-[11.5px] text-[var(--danger)]">
           {t(blockedReason === 'daily' ? 'spend.bannerBlockedDaily' : 'spend.bannerBlockedMonthly', {
             reset: nextReset(blockedReason),
           })}
@@ -56,7 +56,7 @@ export function SpendBanner({ onOpenSpendSettings }: Props) {
         <button
           type="button"
           onClick={onOpenSpendSettings}
-          className="shrink-0 rounded px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#e05555] transition-colors hover:bg-[rgba(224,85,85,0.12)]"
+          className="shrink-0 rounded px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--danger)] transition-colors hover:bg-[rgba(224,85,85,0.12)]"
         >
           {t('spend.adjustLimits')}
         </button>
