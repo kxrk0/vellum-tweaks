@@ -112,6 +112,11 @@ export interface ModelMetadata {
   id: string;
   displayName: string;
   contextWindow: number;
+  /** Max output tokens the model will emit in one turn. Lifts the OpenAI-compat
+   *  default (4096) for models that support more — without it, long code
+   *  writes truncate mid-file (finish_reason=length). Omit for models capped
+   *  at the conservative default. */
+  maxOutputTokens?: number;
   inputCostPerMTok: number;
   outputCostPerMTok: number;
   cacheHitDiscount?: number;

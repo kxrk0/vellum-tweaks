@@ -155,7 +155,7 @@ export class OpenAICompatibleProvider implements Provider {
         // usage chunk when this flag is set. Without it inputTokens/outputTokens
         // stay 0 and the spend manager + audit log undercount.
         stream_options: { include_usage: true },
-        max_tokens: req.maxTokens ?? 4096,
+        max_tokens: resolveMaxTokens(req.maxTokens, this.models.find((m) => m.id === req.model)),
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {})
       },
       { signal: req.signal }
@@ -354,6 +354,17 @@ export function createThinkTagSplitter(): {
 }
 
 /* === Helpers shared between every OpenAI-compatible provider ======== */
+
+/** Output-token budget for a turn. An explicit request wins; otherwise the
+ *  model's declared cap; otherwise a conservative 4096 (safe even for models
+ *  that reject a higher max_tokens, e.g. gpt-3.5). Model catalogs lift this for
+ *  everything that supports more so long code writes don't truncate. */
+export function resolveMaxTokens(
+  reqMaxTokens: number | undefined,
+  meta: ModelMetadata | undefined
+): number {
+  return reqMaxTokens ?? meta?.maxOutputTokens ?? 4096;
+}
 
 export function buildOpenAiMessages(req: StreamRequest): OpenAI.ChatCompletionMessageParam[] {
   const out: OpenAI.ChatCompletionMessageParam[] = [];
