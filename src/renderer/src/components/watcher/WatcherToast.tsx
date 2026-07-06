@@ -84,7 +84,6 @@ export function WatcherToast() {
           className={cn(
             'vlm-watcher-toast',
             'flex max-w-[360px] items-start gap-2 rounded-lg border px-3 py-2.5',
-            'border-[rgba(245,166,35,0.28)] bg-[rgba(245,166,35,0.08)]',
             'shadow-[0_4px_16px_-4px_rgba(0,0,0,0.6)]',
             'transition-all duration-200',
             toast.visible ? 'translate-x-0 opacity-100' : 'translate-x-4 opacity-0'
@@ -109,9 +108,8 @@ export function WatcherToast() {
             onClick={() => { fixWithAgent(toast); dismiss(toast.toastId); }}
             title={tt('watcher.fixTitle')}
             className={cn(
-              'inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5',
+              'vlm-watcher-fix inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5',
               'text-[10.5px] font-medium text-[var(--warning)]',
-              'hover:bg-[rgba(245,166,35,0.14)]',
               'transition-colors duration-120 focus-visible:outline-none'
             )}
           >

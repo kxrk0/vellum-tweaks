@@ -4756,9 +4756,14 @@ select.vlm-settings-input {
    ======================================================================= */
 
 .vlm-watcher-toast {
-  /* Layout handled via Tailwind inline; this class exists as a stable hook
-     for integration tests and future theming. */
+  /* Layout stays Tailwind-inline; colour comes from the warning token via
+     color-mix instead of the old hardcoded rgba(245,166,35,…) copies. */
   font-family: var(--font-mono, 'Geist Mono Variable', ui-monospace, monospace);
+  border-color: color-mix(in srgb, var(--warning) 28%, transparent);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+}
+.vlm-watcher-fix:hover {
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
 }
 
 /* === Plan Mode editor (Phase 25B) =========================================
