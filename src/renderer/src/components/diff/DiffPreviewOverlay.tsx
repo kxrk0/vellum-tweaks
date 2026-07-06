@@ -132,14 +132,13 @@ function ChangeImpactPanel({ changedPath }: ChangeImpactPanelProps) {
 
       <div className="flex-1 overflow-y-auto px-2 py-1.5">
         {visible.map((dep) => {
-          const display = dep.length > 32 ? `…${dep.slice(-32)}` : dep;
           return (
             <div
               key={dep}
               title={dep}
               className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left"
             >
-              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--text-secondary)]">{display}</span>
+              <span className="vlm-truncate-left min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--text-secondary)]">{dep}</span>
             </div>
           );
         })}
