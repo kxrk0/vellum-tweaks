@@ -1337,6 +1337,7 @@ export const tr: Record<TranslationKey, string> = {
   'rail.collapse': 'Şeridi daralt',
   'rail.expand': 'Şeridi genişlet',
   'rail.files': 'Dosyalar',
+  'rail.noFiles': 'Gösterilecek dosya yok — workspace boş ya da hâlâ taranıyor.',
   'rail.restartTerminal': 'Terminali yeniden başlat',
   'browser.back': 'Geri',
   'browser.forward': 'İleri',

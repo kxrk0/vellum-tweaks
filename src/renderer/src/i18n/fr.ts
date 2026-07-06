@@ -1337,6 +1337,7 @@ export const fr: Record<TranslationKey, string> = {
   'rail.collapse': 'Replier le rail',
   'rail.expand': 'Déplier le rail',
   'rail.files': 'Fichiers',
+  'rail.noFiles': "Aucun fichier — l'espace de travail est vide ou en cours d'indexation.",
   'rail.restartTerminal': 'Redémarrer le terminal',
   'browser.back': 'Retour',
   'browser.forward': 'Suivant',

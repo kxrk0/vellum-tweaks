@@ -1337,6 +1337,7 @@ export const pt: Record<TranslationKey, string> = {
   'rail.collapse': 'Recolher trilho',
   'rail.expand': 'Expandir trilho',
   'rail.files': 'Arquivos',
+  'rail.noFiles': 'Sem arquivos — o workspace está vazio ou ainda sendo indexado.',
   'rail.restartTerminal': 'Reiniciar terminal',
   'browser.back': 'Voltar',
   'browser.forward': 'Avançar',

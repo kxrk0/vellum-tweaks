@@ -1337,6 +1337,7 @@ export const ru: Record<TranslationKey, string> = {
   'rail.collapse': 'Свернуть панель',
   'rail.expand': 'Развернуть панель',
   'rail.files': 'Файлы',
+  'rail.noFiles': 'Нет файлов — рабочая область пуста или ещё индексируется.',
   'rail.restartTerminal': 'Перезапустить терминал',
   'browser.back': 'Назад',
   'browser.forward': 'Вперёд',

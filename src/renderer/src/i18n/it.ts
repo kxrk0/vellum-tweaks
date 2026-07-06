@@ -1337,6 +1337,7 @@ export const it: Record<TranslationKey, string> = {
   'rail.collapse': 'Comprimi barra',
   'rail.expand': 'Espandi barra',
   'rail.files': 'File',
+  'rail.noFiles': 'Nessun file — il workspace è vuoto o ancora in indicizzazione.',
   'rail.restartTerminal': 'Riavvia terminale',
   'browser.back': 'Indietro',
   'browser.forward': 'Avanti',

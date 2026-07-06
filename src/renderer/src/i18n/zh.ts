@@ -1330,6 +1330,7 @@ export const zh: Record<TranslationKey, string> = {
   'rail.collapse': '折叠工具栏',
   'rail.expand': '展开工具栏',
   'rail.files': '文件',
+  'rail.noFiles': '没有可显示的文件 — 工作区为空或仍在扫描中。',
   'rail.restartTerminal': '重启终端',
   'browser.back': '后退',
   'browser.forward': '前进',

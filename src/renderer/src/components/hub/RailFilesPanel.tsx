@@ -117,13 +117,15 @@ function Branch({ node, depth, expanded, onToggle }: {
 export function RailFilesPanel() {
   const tt = useT();
   const [files, setFiles] = useState<Array<{ path: string; name: string }>>([]);
+  const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     void window.api.workspace.getAllFiles()
       .then(setFiles)
-      .catch(() => setFiles([]));
+      .catch(() => setFiles([]))
+      .finally(() => setLoaded(true));
   }, []);
 
   const tree = useMemo(() => buildTree(files), [files]);
@@ -170,6 +172,8 @@ export function RailFilesPanel() {
           ))}
           {flat.length === 0 && <div className="vlm-rail-empty">{tt('quickfile.noMatch', { query })}</div>}
         </>
+      ) : loaded && files.length === 0 ? (
+        <div className="vlm-rail-empty">{tt('rail.noFiles')}</div>
       ) : (
         <Branch node={tree} depth={0} expanded={expanded} onToggle={toggle} />
       )}

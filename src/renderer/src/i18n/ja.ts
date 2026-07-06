@@ -1335,6 +1335,7 @@ export const ja: Record<TranslationKey, string> = {
   'rail.collapse': 'レールを折りたたむ',
   'rail.expand': 'レールを展開',
   'rail.files': 'ファイル',
+  'rail.noFiles': '表示するファイルがありません — ワークスペースが空か、まだスキャン中です。',
   'rail.restartTerminal': 'ターミナルを再起動',
   'browser.back': '戻る',
   'browser.forward': '進む',

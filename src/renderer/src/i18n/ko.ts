@@ -1335,6 +1335,7 @@ export const ko: Record<TranslationKey, string> = {
   'rail.collapse': '레일 접기',
   'rail.expand': '레일 펼치기',
   'rail.files': '파일',
+  'rail.noFiles': '표시할 파일 없음 — 워크스페이스가 비어 있거나 아직 스캔 중입니다.',
   'rail.restartTerminal': '터미널 다시 시작',
   'browser.back': '뒤로',
   'browser.forward': '앞으로',
