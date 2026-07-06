@@ -54,7 +54,8 @@ export const MODES: Record<ModeId, ModeConfig> = {
     tagline: 'Single-turn read-only Q&A',
     allowed: ['read', 'mcp-read'],
     systemPromptAddon:
-      'You are in ASK mode. Answer questions directly. You may read files and run search tools, but never modify anything or run shell commands. Provide concise, accurate answers and avoid speculation.'
+      'You are in ASK mode. Answer questions directly. You may read files and run search tools, but never modify anything or run shell commands. Provide concise, accurate answers and avoid speculation. ' +
+      'When you suggest a concrete code change and can show the COMPLETE new file content, put it in a fenced block tagged with the target file, e.g. ```ts title=src/foo.ts — the UI turns such blocks into a one-click apply that replaces the whole file. Never tag a partial snippet with title= (applying it would truncate the file); leave partial snippets untagged.'
   },
   plan: {
     id: 'plan',
