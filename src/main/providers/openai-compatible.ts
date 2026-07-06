@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { nativeFetch } from './native-fetch';
+import { tryRepairJson } from './json-repair';
 import type {
   Provider,
   StreamRequest,
@@ -268,7 +269,10 @@ export class OpenAICompatibleProvider implements Provider {
       try {
         parsed = entry.args ? JSON.parse(entry.args) : {};
       } catch {
-        parsed = { __invalidJson: entry.args };
+        // Weaker OSS models emit almost-JSON (fenced, trailing commas,
+        // truncated) — cheap validated repairs beat a guaranteed tool
+        // failure + retry round-trip.
+        parsed = tryRepairJson(entry.args) ?? { __invalidJson: entry.args };
       }
       yield { type: 'tool-use-stop', id: entry.id, finalInput: parsed };
     }

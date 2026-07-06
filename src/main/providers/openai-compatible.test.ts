@@ -278,7 +278,7 @@ describe('OpenAI-compatible adapter — tool_use streaming', () => {
     expect(stops.find((s) => s.id === 'c1')?.finalInput).toEqual({ y: 2 });
   });
 
-  it('malformed tool argument JSON surfaces as __invalidJson, never throws', async () => {
+  it('truncated tool argument JSON is repaired (missing brace completed)', async () => {
     scriptedChunks = [
       {
         choices: [
@@ -298,7 +298,29 @@ describe('OpenAI-compatible adapter — tool_use streaming', () => {
     const stop = chunks.find((c) => c.type === 'tool-use-stop') as
       | Extract<StreamChunk, { type: 'tool-use-stop' }>
       | undefined;
-    expect(stop?.finalInput).toEqual({ __invalidJson: '{"a":1' });
+    expect(stop?.finalInput).toEqual({ a: 1 });
+  });
+  it('unrepairable argument garbage falls back to __invalidJson, never throws', async () => {
+    scriptedChunks = [
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                { index: 0, id: 'c', function: { name: 'f', arguments: 'garbage ][ not json' } },
+              ],
+            },
+          },
+        ],
+      },
+      { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+    ];
+
+    const chunks = await drain();
+    const stop = chunks.find((c) => c.type === 'tool-use-stop') as
+      | Extract<StreamChunk, { type: 'tool-use-stop' }>
+      | undefined;
+    expect(stop?.finalInput).toEqual({ __invalidJson: 'garbage ][ not json' });
   });
 });
 
