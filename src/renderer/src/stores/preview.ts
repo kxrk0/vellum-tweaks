@@ -21,6 +21,35 @@ export interface PreviewSource {
 }
 
 const MAX_SOURCES = 12;
+const MANUAL_LS = 'vlm-preview-manual';
+
+/** Manual URLs are user intent (a deployed site, a specific route) — they
+ *  survive a restart. Dev servers + file sources are session-specific and
+ *  re-discovered, so they're never persisted. */
+function loadManualSources(): PreviewSource[] {
+  try {
+    const raw = localStorage.getItem(MANUAL_LS);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as Array<{ url?: string; label?: string }>;
+    return arr
+      .filter((x): x is { url: string; label?: string } => !!x && typeof x.url === 'string')
+      .slice(0, MAX_SOURCES)
+      .map((x) => ({ id: x.url, kind: 'manual' as const, url: x.url, label: x.label || x.url }));
+  } catch {
+    return [];
+  }
+}
+
+function saveManualSources(sources: PreviewSource[]): void {
+  try {
+    const manual = sources
+      .filter((s) => s.kind === 'manual')
+      .map((s) => ({ url: s.url, label: s.label }));
+    localStorage.setItem(MANUAL_LS, JSON.stringify(manual));
+  } catch {
+    /* private mode / quota — a session-only list is an acceptable degrade */
+  }
+}
 
 interface PreviewState {
   sources: PreviewSource[];
@@ -62,9 +91,13 @@ export const usePreview = create<PreviewState>((set, get) => {
     return true;
   };
 
+  const restored = loadManualSources();
+
   return {
-    sources: [],
-    activeId: null,
+    sources: restored,
+    // Show the last manual URL straight away when the tab opens, but don't
+    // flag it unseen — the user didn't just create it this session.
+    activeId: restored[0]?.id ?? null,
     unseen: false,
     reloadNonce: 0,
 
@@ -81,16 +114,22 @@ export const usePreview = create<PreviewState>((set, get) => {
 
     addFileSource: (url, label) => upsert({ id: url, kind: 'file', url, label }),
 
-    addManual: (url) => upsert({ id: url, kind: 'manual', url, label: labelForUrl(url) }),
+    addManual: (url) => {
+      const added = upsert({ id: url, kind: 'manual', url, label: labelForUrl(url) });
+      saveManualSources(get().sources);
+      return added;
+    },
 
     setActive: (id) => set({ activeId: id }),
 
-    remove: (id) =>
+    remove: (id) => {
       set((s) => {
         const sources = s.sources.filter((x) => x.id !== id);
         const activeId = s.activeId === id ? (sources[0]?.id ?? null) : s.activeId;
         return { sources, activeId };
-      }),
+      });
+      saveManualSources(get().sources);
+    },
 
     requestReload: () => set((s) => ({ reloadNonce: s.reloadNonce + 1 })),
 
