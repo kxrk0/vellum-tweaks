@@ -1564,8 +1564,7 @@ export function ChatInput() {
           <div
             className={cn(
               'vlm-soft-card-lg relative flex flex-col overflow-hidden',
-              dragging &&
-                'shadow-[0_0_0_1.5px_rgba(255,255,255,0.22),0_0_28px_-8px_rgba(255,255,255,0.4)]'
+              dragging && 'vlm-composer-dragover'
             )}
             onDragEnter={onDragEnter}
             onDragLeave={onDragLeave}

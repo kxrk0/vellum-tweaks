@@ -12919,6 +12919,15 @@ select.vlm-settings-input {
   border-radius: 9px;
 }
 
+/* Drag-over target glow on the composer — theme ink, not hardcoded white
+   (a white glow on the light theme's white ground made the drop target
+   invisible). */
+.vlm-composer-dragover {
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--accent) 26%, transparent),
+    0 0 28px -8px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
 /* Keyboard focus for the Agents-Window wave's surfaces — every interactive
    element speaks the SAME focus language as vlm-focus-ring (ink outline),
    without threading a utility class through each JSX site. */
