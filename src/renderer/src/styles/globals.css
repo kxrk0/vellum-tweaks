@@ -949,13 +949,13 @@ select:focus-visible,
   background: var(--vlm-soft-bg-hover);
 }
 .vlm-resize-handle--vertical.is-dragging::before {
-  background: rgba(255, 255, 255, 0.32);
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 .vlm-resize-handle--horizontal.is-dragging {
   background: var(--vlm-soft-bg-hover);
 }
 .vlm-resize-handle--horizontal.is-dragging::before {
-  background: rgba(255, 255, 255, 0.32);
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
 /* === Token meter chip ============================================
@@ -1436,7 +1436,7 @@ select.vlm-settings-input {
   height: 20px;
   border-radius: 14px;
   border: none;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   outline: none;
   cursor: pointer;
   transition: background 180ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -2390,7 +2390,7 @@ select.vlm-settings-input {
   border-radius: 14px;
   box-shadow:
     0 24px 64px -12px rgba(0, 0, 0, 0.72),
-    0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    0 0 0 1px color-mix(in srgb, var(--accent) 4%, transparent) inset;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3146,7 +3146,7 @@ select.vlm-settings-input {
   color: var(--text-muted);
 }
 .vlm-skill-source-badge.is-user {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--text-secondary);
 }
 .vlm-skill-source-badge.is-workspace {
@@ -4315,7 +4315,7 @@ select.vlm-settings-input {
   border-radius: 16px;
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.6),
-    0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    0 0 0 1px color-mix(in srgb, var(--accent) 4%, transparent) inset;
   overflow: hidden;
   animation: vlm-tt-panel-in 180ms var(--ease-spring) forwards;
 }
@@ -10450,7 +10450,7 @@ select.vlm-settings-input {
 
 .vlm-verify-fix-btn:hover {
   border-color: rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: rgba(255, 255, 255, 0.95);
 }
 
@@ -12032,7 +12032,7 @@ select.vlm-settings-input {
 }
 .vlm-pr-sidebar__row-external-btn:hover {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .vlm-pr-sidebar__check-dot {
   width: 7px;
@@ -12453,7 +12453,7 @@ select.vlm-settings-input {
     border-color 120ms var(--ease-out-soft);
 }
 .vlm-spend-blocked-btn--primary {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: var(--text-primary);
 }
