@@ -52,9 +52,19 @@ function MentionRow({
       className={cn(
         'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left',
         'transition-colors duration-150 ease-[var(--ease-out-soft)] focus:outline-none',
-        active ? 'bg-bg-elevated' : 'hover:bg-bg-elevated/60'
+        active ? 'bg-bg-elevated' : 'hover:bg-bg-elevated/60',
+        'relative'
       )}
     >
+      {/* Active edge marker — same ink line as the slash dropdown; the two
+          popovers open in the same spot and must speak one language. */}
+      {active && (
+        <span
+          aria-hidden
+          className="absolute left-0 inset-y-[6px] w-[2px] rounded-r-full"
+          style={{ background: 'var(--accent)', boxShadow: '0 0 6px color-mix(in srgb, var(--accent) 25%, transparent)' }}
+        />
+      )}
       <Icon
         className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-text-secondary' : 'text-text-muted')}
         strokeWidth={1.6}
