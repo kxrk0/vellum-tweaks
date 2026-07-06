@@ -13124,3 +13124,28 @@ select.vlm-settings-input {
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
 }
+
+/* Structured tool-error card — headline first, detail folded. */
+.vlm-tool-error-card {
+  margin: 4px 0 2px;
+  border: 1px solid rgb(var(--danger-rgb) / 0.28);
+  border-radius: 8px;
+  background: rgb(var(--danger-rgb) / 0.04);
+  padding: 7px 9px;
+}
+.vlm-tool-error-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--danger);
+}
+.vlm-tool-error-head > svg { margin-top: 2px; }
+.vlm-tool-error-headline {
+  min-width: 0;
+  font-family: var(--font-mono, 'Geist Mono Variable', ui-monospace, monospace);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.vlm-tool-error-card .vlm-tool-event-output { margin-top: 6px; }

@@ -477,12 +477,20 @@ function ToolCallCardInner({ toolId }: Props) {
   // already tell the story, so those cards drop the disclosure entirely and
   // keep it only for errors and verify-fix follow-ups (opencode's
   // single-toggle edit card).
+  // One-line confirmations ("Deleted index.html.") say everything in the
+  // header already — a disclosure that reveals the same sentence is noise.
+  // Errors keep their body (the message matters there).
+  const trivialConfirmSuccess =
+    TRIVIAL_CONFIRM_TOOLS.has(tool.name) &&
+    !isError &&
+    tool.result !== undefined &&
+    tool.result.length < 200;
   const boringEditSuccess =
     DIFF_TOOLS.has(tool.name) &&
     !isError &&
     tool.result !== undefined &&
     !tool.result.includes('<!--vlm:verify-fix');
-  const hasBody = (tool.result !== undefined || !!fileDiff) && !boringEditSuccess;
+  const hasBody = (tool.result !== undefined || !!fileDiff) && !boringEditSuccess && !trivialConfirmSuccess;
   // Generic / MCP calls get key=value chips in the header instead of a JSON
   // body dump — same register as opencode's GenericTool.
   const inputChips = KNOWN_VERB_TOOLS.has(tool.name) ? [] : genericInputChips(tool.finalInput);
@@ -1263,6 +1271,22 @@ function FileTreeView({ text }: { text: string }) {
 // Tools whose plain-text output should be auto-collapsed when long.
 // Excluded: write_to_file, replace_in_file, multi_edit_file (StreamingFilePreview),
 // ask_followup_question, attempt_completion (custom card), open_terminal (short ack).
+// Tools whose success result is a one-line confirmation — no body, no
+// chevron. (Errors still expand.)
+const TRIVIAL_CONFIRM_TOOLS = new Set([
+  'delete_file',
+  'delete_directory',
+  'create_directory',
+  'rename_file',
+  'copy_file',
+  'create_file',
+  'show_file_to_user',
+  'save_to_memory',
+  'forget_memory',
+  'current_time',
+  'watch_file',
+]);
+
 const COLLAPSIBLE_TOOLS = new Set([
   'execute_command',
   'read_file',
@@ -1335,12 +1359,43 @@ interface ToolResultBodyProps {
   isError: boolean | undefined;
 }
 
+/** Structured error rendering: the first line is the headline (what broke),
+ *  the rest folds behind the standard show-full-output trigger. Replaces the
+ *  old undifferentiated red text dump. */
+function ToolErrorBody({ text }: { text: string }) {
+  const tt = useT();
+  const [showRest, setShowRest] = useState(false);
+  const lines = text.split(String.fromCharCode(10));
+  const headline = (lines[0] ?? '').trim() || text.slice(0, 160);
+  const rest = lines.slice(1).join(String.fromCharCode(10)).trim();
+  return (
+    <div className="vlm-tool-error-card" role="alert">
+      <div className="vlm-tool-error-head">
+        <AlertCircle size={12} strokeWidth={2} aria-hidden className="shrink-0" />
+        <span className="vlm-tool-error-headline">{headline}</span>
+      </div>
+      {rest && !showRest && (
+        <button type="button" onClick={() => setShowRest(true)} className="vlm-tool-result-trigger">
+          {tt('card.showFullOutput')}
+        </button>
+      )}
+      {rest && showRest && (
+        <pre className="vlm-tool-event-output is-error">{renderTerminalText(rest)}</pre>
+      )}
+    </div>
+  );
+}
+
 function ToolResultBody({ text, isError }: ToolResultBodyProps) {
   const tt = useT();
   const [expanded, setExpanded] = useState(false);
 
   const lines = useMemo(() => text.split('\n'), [text]);
   const shouldFold = lines.length > FOLD_THRESHOLD;
+
+  // After every hook — a conditional return above useMemo would break the
+  // rules of hooks when isError flips.
+  if (isError) return <ToolErrorBody text={text} />;
 
   if (!shouldFold || expanded) {
     return (
