@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.1.62 — 2026-07-06
+
+### Features
+
+- **review**: Intent-Diff — the agent's changes grouped by purpose
+- **watcher**: Fix action on build-error toasts
+- **share**: real conversation sharing — secret gist via the gh CLI
+- **agent**: core-files signal — import-graph centrality in the prompt
+- **providers**: repair almost-JSON tool arguments from weaker models
+- **modes**: teach ASK mode to emit apply-ready code blocks
+- **chat**: Apply button on path-tagged code blocks
+- **agent**: salvage mid-stream connection drops and auto-continue
+- **session**: /init — agent writes the workspace's AGENTS.md
+- **session**: /undo and /redo — the coding agent's safety net
+- **rail**: panel parity wave — morphing menu, file tree, embedded terminal, real browser
+- **rail**: Cursor-register strip — label pills, overview menu, labeled tabs
+
+### Fixes
+
+- **style**: repair the chevron-rotation sweep's broken sites
+- **toast**: restore the lost toast surface
+- **watcher**: build-error chips move to their own corner
+- **share**: scrub secrets before a transcript leaves the machine
+- **rail**: Files tree empty state instead of silent blankness
+- **agent**: unrepairable tool-arg JSON gets a precise error, not a tool crash
+- **rail**: two rail-terminal session routing gaps from self-review
+- **chat**: harness-injected messages stop impersonating the user
+- **snapshots**: a restore invalidates the agent's read-state
+- **hub**: centre the welcome cluster — composer was floating high
+
+
 ## v0.1.61 — 2026-07-06
 
 ### Fixes
