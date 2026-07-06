@@ -20,6 +20,7 @@ import { IPC } from '@shared/ipc-channels';
 import type { TerminalCreateOpts, TerminalProfile, TerminalSessionMeta } from '@shared/types';
 import { logger } from '../core/logger';
 import { portableGitBashPath } from '../setup/portable-git';
+import { parseDevServerUrls } from './dev-server-parse';
 
 /* ------------------------------------------------------------------ */
 /* PTY import with fallback                                             */
@@ -119,9 +120,6 @@ export function withShellIntegration(
 
 const OUTPUT_CAP = 256 * 1024; // 256 KB absolute cap per run()
 const BUFFER_TAIL = 64 * 1024; // rolling tail for session buffer
-// Local dev-server URLs in terminal output (Vite "Local: http://localhost:5173/",
-// Next "url: http://localhost:3000", CRA, etc.). Port captured for dedupe.
-const DEV_SERVER_RE = /https?:\/\/(?:localhost|127\.0\.0\.1):(\d{2,5})/gi;
 const OUTPUT_FLUSH_MS = 8; // coalesce PTY output into one IPC message per ~8ms
 const KILL_ESCALATE_MS = 2000; // SIGTERM grace before escalating to SIGKILL (POSIX)
 
@@ -538,12 +536,8 @@ export class TerminalManager {
   private devServers = new Map<string, number>();
 
   private sniffDevServers(chunk: string): void {
-    DEV_SERVER_RE.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = DEV_SERVER_RE.exec(chunk)) !== null) {
-      const port = Number(m[1]);
-      if (port < 1024 || port > 65535) continue;
-      this.devServers.set(`http://localhost:${port}`, Date.now());
+    for (const url of parseDevServerUrls(chunk)) {
+      this.devServers.set(url, Date.now());
     }
   }
 
