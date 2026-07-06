@@ -1152,6 +1152,9 @@ select:focus-visible,
 }
 .vlm-settings-tab.is-active {
   color: var(--text-primary);
+  /* Quiet resting ground - in a 20-tab list the edge slab alone is easy
+     to lose while scanning; hover stays the stronger bg-elevated. */
+  background: var(--vlm-soft-bg);
 }
 /* White left-edge slab — matches .vlm-mode-item.is-active exactly. */
 .vlm-settings-tab.is-active::before {
