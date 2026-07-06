@@ -39,9 +39,15 @@ function ContextPill() {
       type="button"
       onClick={() => { void window.api?.context?.compactNow({ reason: 'manual' }); }}
       title={t('status.compactTitle', { pct, auto: Math.round((tokenUsage.autoCompactAt ?? 0.85) * 100) })}
-      className="vlm-csl-item vlm-csl-btn"
+      className="vlm-csl-item vlm-csl-btn inline-flex items-center gap-1"
       style={danger ? { color: 'var(--warning)' } : loud ? undefined : { color: 'var(--text-muted)' }}
     >
+      {/* Mini fill ring — the gauge shows the ratio before the number is read;
+          currentColor inherits the tier ink (muted → normal → warning). */}
+      <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden className="shrink-0">
+        <circle cx="6" cy="6" r="4.6" fill="none" stroke="var(--vlm-soft-border-hover)" strokeWidth="1.6" />
+        <circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeDasharray={`${Math.max(0.6, ratio * 28.9)} 28.9`} strokeLinecap="round" transform="rotate(-90 6 6)" />
+      </svg>
       {loud ? t('status.compact', { pct }) : `${pct}%`}
     </button>
   );
