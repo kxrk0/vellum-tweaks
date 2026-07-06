@@ -22,37 +22,6 @@ import { toast } from '@/lib/toast';
  *   - MCP health             → only when servers are configured (click = settings)
  */
 
-function ContextPill() {
-  const tokenUsage = useChat((s) => s.tokenUsage);
-  const busy = useChat((s) => s.busy);
-  if (!tokenUsage || tokenUsage.max <= 0 || busy) return null;
-  const ratio = tokenUsage.current / tokenUsage.max;
-  // Always-on mini gauge (Agents Window register): a quiet N% that answers
-  // "how full is this conversation" at a glance; it only speaks up (warning
-  // ink + compact affordance copy) as auto-compact approaches.
-  const pct = Math.round(ratio * 100);
-  if (pct < 1) return null;
-  const danger = ratio >= (tokenUsage.autoCompactAt ?? 0.85);
-  const loud = ratio >= 0.7;
-  return (
-    <button
-      type="button"
-      onClick={() => { void window.api?.context?.compactNow({ reason: 'manual' }); }}
-      title={t('status.compactTitle', { pct, auto: Math.round((tokenUsage.autoCompactAt ?? 0.85) * 100) })}
-      className="vlm-csl-item vlm-csl-btn inline-flex items-center gap-1"
-      style={danger ? { color: 'var(--warning)' } : loud ? undefined : { color: 'var(--text-muted)' }}
-    >
-      {/* Mini fill ring — the gauge shows the ratio before the number is read;
-          currentColor inherits the tier ink (muted → normal → warning). */}
-      <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden className="shrink-0">
-        <circle cx="6" cy="6" r="4.6" fill="none" stroke="var(--vlm-soft-border-hover)" strokeWidth="1.6" />
-        <circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeDasharray={`${Math.max(0.6, ratio * 28.9)} 28.9`} strokeLinecap="round" transform="rotate(-90 6 6)" />
-      </svg>
-      {loud ? t('status.compact', { pct }) : `${pct}%`}
-    </button>
-  );
-}
-
 /**
  * DiagChip — new TypeScript errors the agent's edits introduced, fed by the
  * LSP pre-flight broadcast (Cursor's lint-loop register). Accumulates per
@@ -310,7 +279,6 @@ function MemoryChip() {
 export function ComposerStatusLine() {
   return (
     <div className="vlm-composer-status-line" aria-hidden={false}>
-      <ContextPill />
       <DiagChip />
       <MemoryChip />
       <DiffBadge />

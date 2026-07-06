@@ -208,6 +208,8 @@ export const it: Record<TranslationKey, string> = {
   'status.compact': 'compatta {pct}%',
   'status.compactTitle':
     'Contesto pieno al ~{pct}% — compatta ora per liberare spazio. La compattazione automatica scatta al {auto}%.',
+  'status.ctxGaugeTitle': 'Finestra di contesto: {pct}% usata ({left}% libera) — {current} / {max} token · auto-compattazione al {auto}%. Clic per compattare ora.',
+  'status.ctxGaugeAria': 'Finestra di contesto al {pct} per cento',
   'status.memorySaved': 'Preferenza salvata in memoria.',
   'status.memorySuggestion': 'Salvare la preferenza?',
   'status.cancelAria': 'Annulla la richiesta corrente',

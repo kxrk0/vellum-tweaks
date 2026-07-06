@@ -13102,3 +13102,25 @@ select.vlm-settings-input {
   background: var(--bg-elevated);
   color: var(--text-primary);
 }
+
+/* Context gauge — permanent window meter left of the model picker. */
+.vlm-ctx-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 130ms ease, background 130ms ease;
+}
+.vlm-ctx-gauge:hover { background: var(--vlm-soft-bg); color: var(--text-secondary); }
+.vlm-ctx-gauge-num {
+  font-family: var(--font-mono, 'Geist Mono Variable', ui-monospace, monospace);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}

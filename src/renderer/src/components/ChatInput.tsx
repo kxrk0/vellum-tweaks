@@ -32,6 +32,7 @@ import { SlashDropdown } from './SlashDropdown';
 import type { SlashDropdownNav } from './SlashDropdown';
 import { MentionDropdown, CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBLEMS_MENTION, type SpecialMention } from './MentionDropdown';
 import { ComposerStatusLine } from './chat/ComposerStatusLine';
+import { ContextGauge } from './chat/ContextGauge';
 import type { MentionDropdownNav } from './MentionDropdown';
 import { slashCommands } from '@/lib/slash-commands';
 import type { SlashCommand } from '@/lib/slash-commands';
@@ -1865,6 +1866,7 @@ export function ChatInput() {
                 />
               )}
 
+              <ContextGauge />
               <ModelPicker className="min-w-0" />
 
               {/* Fleet dispatch needs a workspace (worktree isolation) —

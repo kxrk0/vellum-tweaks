@@ -208,6 +208,8 @@ export const de: Record<TranslationKey, string> = {
   'status.compact': 'komprimieren {pct} %',
   'status.compactTitle':
     'Kontext zu ~{pct} % voll — jetzt komprimieren, um Platz zu schaffen. Auto-Komprimierung greift bei {auto} %.',
+  'status.ctxGaugeTitle': 'Kontextfenster: {pct}% belegt ({left}% frei) — {current} / {max} Tokens · Auto-Kompaktierung bei {auto}%. Klick: jetzt kompaktieren.',
+  'status.ctxGaugeAria': 'Kontextfenster zu {pct} Prozent belegt',
   'status.memorySaved': 'Präferenz im Speicher abgelegt.',
   'status.memorySuggestion': 'Präferenz speichern?',
   'status.cancelAria': 'Aktuelle Anfrage abbrechen',

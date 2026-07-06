@@ -207,6 +207,8 @@ export const ko: Record<TranslationKey, string> = {
   'status.compact': '압축 {pct}%',
   'status.compactTitle':
     '컨텍스트 약 {pct}% 사용 — 지금 압축해 공간을 확보하세요. 자동 압축은 {auto}%에서 발동합니다.',
+  'status.ctxGaugeTitle': '컨텍스트 창: {pct}% 사용 ({left}% 남음) — {current} / {max} 토큰 · {auto}%에서 자동 압축. 클릭하면 지금 압축.',
+  'status.ctxGaugeAria': '컨텍스트 창 {pct} 퍼센트 사용됨',
   'status.memorySaved': '기본 설정을 메모리에 저장했습니다.',
   'status.memorySuggestion': '기본 설정 저장?',
   'status.cancelAria': '현재 요청 취소',

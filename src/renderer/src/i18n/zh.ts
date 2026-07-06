@@ -207,6 +207,8 @@ export const zh: Record<TranslationKey, string> = {
   'status.compact': '压缩 {pct}%',
   'status.compactTitle':
     '上下文已用 ~{pct}% — 立即压缩以腾出空间。自动压缩将在 {auto}% 时触发。',
+  'status.ctxGaugeTitle': '上下文窗口：已用 {pct}%（剩余 {left}%）— {current} / {max} 令牌 · {auto}% 时自动压缩。点击立即压缩。',
+  'status.ctxGaugeAria': '上下文窗口已使用 {pct}%',
   'status.memorySaved': '偏好已保存到记忆。',
   'status.memorySuggestion': '保存偏好？',
   'status.cancelAria': '取消当前请求',

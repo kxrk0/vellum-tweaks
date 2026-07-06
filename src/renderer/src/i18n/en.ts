@@ -215,6 +215,8 @@ export const en = {
   'status.compact': 'compact {pct}%',
   'status.compactTitle':
     'Context ~{pct}% full — compact now to free up room. Auto-compact will trigger at {auto}%.',
+  'status.ctxGaugeTitle': 'Context window: {pct}% used ({left}% left) — {current} / {max} tokens · auto-compact at {auto}%. Click to compact now.',
+  'status.ctxGaugeAria': 'Context window {pct} percent used',
   'status.memorySaved': 'Preference saved to memory.',
   'status.memorySuggestion': 'Save preference?',
   'status.cancelAria': 'Cancel current request',

@@ -208,6 +208,8 @@ export const fr: Record<TranslationKey, string> = {
   'status.compact': 'compacter {pct} %',
   'status.compactTitle':
     'Contexte rempli à ~{pct} % — compactez maintenant pour libérer de la place. Le compactage auto se déclenche à {auto} %.',
+  'status.ctxGaugeTitle': 'Fenêtre de contexte : {pct}% utilisée ({left}% libre) — {current} / {max} tokens · auto-compactage à {auto}%. Cliquer pour compacter.',
+  'status.ctxGaugeAria': 'Fenêtre de contexte utilisée à {pct} pour cent',
   'status.memorySaved': 'Préférence enregistrée en mémoire.',
   'status.memorySuggestion': 'Enregistrer la préférence ?',
   'status.cancelAria': 'Annuler la requête en cours',

@@ -207,6 +207,8 @@ export const ja: Record<TranslationKey, string> = {
   'status.compact': '圧縮 {pct}%',
   'status.compactTitle':
     'コンテキストが約 {pct}% 使用中 — 今すぐ圧縮して空きを確保。自動圧縮は {auto}% で発動します。',
+  'status.ctxGaugeTitle': 'コンテキストウィンドウ: {pct}% 使用（残り {left}%）— {current} / {max} トークン · {auto}% で自動圧縮。クリックで今すぐ圧縮。',
+  'status.ctxGaugeAria': 'コンテキストウィンドウ {pct} パーセント使用',
   'status.memorySaved': '設定をメモリに保存しました。',
   'status.memorySuggestion': '設定を保存？',
   'status.cancelAria': '現在のリクエストをキャンセル',

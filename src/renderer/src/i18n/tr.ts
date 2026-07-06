@@ -208,6 +208,8 @@ export const tr: Record<TranslationKey, string> = {
   'status.compact': 'sıkıştır %{pct}',
   'status.compactTitle':
     'Bağlam ~%{pct} dolu — yer açmak için şimdi sıkıştır. Otomatik sıkıştırma %{auto} seviyesinde tetiklenir.',
+  'status.ctxGaugeTitle': 'Bağlam penceresi: %{pct} dolu (%{left} boş) — {current} / {max} token · otomatik sıkıştırma %{auto}. Tıkla: şimdi sıkıştır.',
+  'status.ctxGaugeAria': 'Bağlam penceresi yüzde {pct} dolu',
   'status.memorySaved': 'Tercih hafızaya kaydedildi.',
   'status.memorySuggestion': 'Tercihi kaydet?',
   'status.cancelAria': 'Geçerli isteği iptal et',

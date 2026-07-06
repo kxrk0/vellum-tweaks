@@ -208,6 +208,8 @@ export const ru: Record<TranslationKey, string> = {
   'status.compact': 'сжать {pct}%',
   'status.compactTitle':
     'Контекст заполнен на ~{pct}% — сожмите сейчас, чтобы освободить место. Автосжатие сработает при {auto}%.',
+  'status.ctxGaugeTitle': 'Контекстное окно: {pct}% занято ({left}% свободно) — {current} / {max} токенов · авто-сжатие при {auto}%. Клик — сжать сейчас.',
+  'status.ctxGaugeAria': 'Контекстное окно занято на {pct} процентов',
   'status.memorySaved': 'Предпочтение сохранено в памяти.',
   'status.memorySuggestion': 'Сохранить предпочтение?',
   'status.cancelAria': 'Отменить текущий запрос',
