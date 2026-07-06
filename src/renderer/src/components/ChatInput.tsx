@@ -1571,6 +1571,9 @@ export function ChatInput() {
             onDragOver={onDragOver}
             onDrop={onDrop}
           >
+            {/* Thinking line — a 1px ink glint drifting along the top edge
+                while the agent works; the composer breathes without a spinner. */}
+            {busy && <div className="vlm-composer-busy-line" aria-hidden />}
             {/* Drop hint — the glow says "target", this says what happens. */}
             {dragging && (
               <div className="vlm-composer-drop-hint" aria-hidden>

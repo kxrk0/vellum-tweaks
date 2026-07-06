@@ -12930,6 +12930,39 @@ select.vlm-settings-input {
     0 0 0 1.5px color-mix(in srgb, var(--accent) 26%, transparent),
     0 0 28px -8px color-mix(in srgb, var(--accent) 40%, transparent);
 }
+/* Thinking line — while the agent works, a soft ink glint drifts along the
+   composer's top edge. Quieter than a spinner; the surface itself breathes. */
+.vlm-composer-busy-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.vlm-composer-busy-line::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -30%;
+  width: 30%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 55%, transparent),
+    transparent
+  );
+  animation: vlm-busy-drift 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+@keyframes vlm-busy-drift {
+  to { left: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-composer-busy-line::after { animation: none; opacity: 0; }
+}
+
 /* The hint layered over the composer while a file is dragged — a quiet
    frosted veil with one mono-caps line saying what a drop does. */
 .vlm-composer-drop-hint {
