@@ -8680,6 +8680,7 @@ select.vlm-settings-input {
   font-size: 12px;
   cursor: pointer;
   white-space: nowrap;
+  transition: color 130ms ease, border-color 130ms ease;
 }
 .vlm-preview-go:hover { color: var(--text-primary); border-color: var(--border); }
 
