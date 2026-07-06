@@ -328,7 +328,7 @@ body {
   background: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0.02) 100%
+    color-mix(in srgb, var(--accent) 2%, transparent) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -1485,8 +1485,8 @@ select.vlm-settings-input {
   padding: 1px;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.10) 0%,
-    rgba(255, 255, 255, 0.02) 100%
+    color-mix(in srgb, var(--accent) 10%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 2%, transparent) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -1560,8 +1560,8 @@ select.vlm-settings-input {
   padding: 1px;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.10) 0%,
-    rgba(255, 255, 255, 0.02) 100%
+    color-mix(in srgb, var(--accent) 10%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 2%, transparent) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -2275,8 +2275,8 @@ select.vlm-settings-input {
   padding: 1px;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.10) 0%,
-    rgba(255, 255, 255, 0.02) 100%
+    color-mix(in srgb, var(--accent) 10%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 2%, transparent) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -2293,7 +2293,7 @@ select.vlm-settings-input {
   padding: 2px 6px;
   border-radius: 7px;
   background: var(--vlm-soft-bg-hover);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--vlm-soft-border-hover);
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 9.5px;
   font-weight: 500;
@@ -2311,7 +2311,7 @@ select.vlm-settings-input {
   padding: 2px 6px;
   border-radius: 7px;
   background: var(--vlm-soft-bg-hover);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--vlm-soft-border);
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 9.5px;
   font-weight: 500;
@@ -2345,7 +2345,7 @@ select.vlm-settings-input {
 .vlm-hook-outcome-chip.is-block {
   background: var(--bg-overlay);
   color: var(--text-primary);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--vlm-soft-border-hover);
 }
 .vlm-hook-outcome-chip.is-error {
   background: rgba(238, 0, 0, 0.10);
@@ -3039,8 +3039,8 @@ select.vlm-settings-input {
   padding: 1px;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.10) 0%,
-    rgba(255, 255, 255, 0.02) 100%
+    color-mix(in srgb, var(--accent) 10%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 2%, transparent) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -3115,8 +3115,8 @@ select.vlm-settings-input {
   padding: 1px;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.10) 0%,
-    rgba(255, 255, 255, 0.02) 100%
+    color-mix(in srgb, var(--accent) 10%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 2%, transparent) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -3385,7 +3385,7 @@ select.vlm-settings-input {
   transition: background 140ms var(--ease-out-soft);
 }
 .vlm-composer-step.is-active {
-  background: rgba(255, 255, 255, 0.012);
+  background: var(--vlm-soft-bg);
 }
 
 /* Step header row (collapsible button) */
@@ -3479,7 +3479,7 @@ select.vlm-settings-input {
   border-bottom: none;
 }
 .vlm-composer-file-row:hover {
-  background: rgba(255, 255, 255, 0.012);
+  background: var(--vlm-soft-bg);
 }
 
 /* Diff toggle button */
@@ -5925,7 +5925,7 @@ select.vlm-settings-input {
   border-bottom: none;
 }
 .vlm-plan-step.is-open {
-  background: rgba(255, 255, 255, 0.012);
+  background: var(--vlm-soft-bg);
 }
 /* Active-step rail — a soft white spine at the card's left edge marking the
    open step. Replaces the old 38px body indent: it signals "this body belongs
@@ -6501,7 +6501,7 @@ select.vlm-settings-input {
   height: 26px;
   padding: 0 10px;
   border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--vlm-soft-border-hover);
   background: var(--vlm-soft-bg-hover);
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
   font-size: 11.5px;
@@ -9691,7 +9691,7 @@ select.vlm-settings-input {
 .vlm-subagent-tr-text > :last-child { margin-bottom: 0; }
 .vlm-subagent-tr-text pre {
   background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--vlm-soft-border);
   border-radius: 8px;
   padding: 7px 9px;
   overflow-x: auto;
@@ -10435,7 +10435,7 @@ select.vlm-settings-input {
   margin-top: 8px;
   padding: 4px 10px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--vlm-soft-border-hover);
   background: var(--vlm-soft-bg-hover);
   color: rgba(255, 255, 255, 0.7);
   font-family: var(--font-mono);
@@ -12491,7 +12491,7 @@ select.vlm-settings-input {
   width: 60px;
   height: 60px;
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.10);
+  border: 1px solid var(--vlm-soft-border-hover);
   border-radius: 7px;
   overflow: hidden;
   background: rgba(0, 0, 0, 0.30);
@@ -13163,7 +13163,7 @@ select.vlm-settings-input {
    that the blanket strip removed, without re-bordering cards/inputs/nav
    (those have border-width:0, so a colour alone stays invisible). */
 .vlm-settings-modal button {
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: var(--vlm-soft-border-hover);
 }
 .vlm-settings-modal :is(input, select, button) {
   border-radius: 999px;
