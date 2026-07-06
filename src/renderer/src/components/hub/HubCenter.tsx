@@ -191,8 +191,8 @@ export function HubCenter() {
             </h1>
 
             <div className="vlm-hub-input-wrap">
-              <ContextBar className="vlm-ctxbar--above" />
               <ChatInput />
+              <ContextBar className="vlm-ctxbar--below" />
             </div>
 
             <SuggestedTasks workspaceRoot={workspaceRoot} />

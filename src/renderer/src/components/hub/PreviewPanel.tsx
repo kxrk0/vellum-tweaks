@@ -263,6 +263,7 @@ export function PreviewPanel() {
             value={address}
             onChange={(e) => { setAddress(e.target.value); if (addressErr) setAddressErr(false); }}
             onKeyDown={(e) => { if (e.key === 'Enter') commitAddress(); }}
+            onFocus={(e) => e.currentTarget.select()}
             placeholder={tt('preview.urlPlaceholder')}
             aria-label={tt('preview.addressLabel')}
             spellCheck={false}
