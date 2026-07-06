@@ -5154,14 +5154,19 @@ select.vlm-settings-input {
    a giant panel floating behind the step content ("panel inside a panel"). */
 .vlm-onboarding-shell {
   width: 100%;
-  max-width: 720px;
+  /* Tight column — the step CONTENT keeps its sizes; only the frame shrank
+     (user call: "pencere boyutunu küçült, iç elementler aynı kalsın"). */
+  max-width: 560px;
   height: auto;
-  min-height: 560px;
-  max-height: 90vh;
+  /* Low floor keeps short steps from ballooning while stopping the frame
+     from jumping between steps of different length. */
+  min-height: 380px;
+  max-height: 85vh;
   display: flex;
   flex-direction: column;
-  padding: 30px 36px;
-  overflow: hidden;
+  padding: 24px 28px;
+  /* Scroll instead of clip — the providers step can outgrow a short frame. */
+  overflow-y: auto;
 }
 
 .vlm-onboarding-progress {
