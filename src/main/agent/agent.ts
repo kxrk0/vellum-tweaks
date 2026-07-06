@@ -205,6 +205,7 @@ export interface AgentDeps {
   verify?: {
     run(files?: string[], opts?: { stages?: VerifyStage[] }): Promise<VerifyResult[]>;
     getAutoStages(): VerifyStage[];
+    runTargetedTests(testFiles: string[]): Promise<VerifyResult | null>;
   };
   /** Provider failover — resolves the configured fallback provider+model+key
    *  at failure time (returns null when unconfigured, unresolvable, or the
@@ -283,6 +284,8 @@ export class Agent {
    *  as a fix-it message and the loop extends (bounded by the attempt cap
    *  so a stubborn failure can't ping-pong forever). */
   private wroteFilesThisRun = false;
+  /** Repo-relative paths written this run — feeds targeted test verify. */
+  private turnTouchedFiles = new Set<string>();
   private autoVerifyAttempts = 0;
   private maxTokensContinues = 0;
 
@@ -494,6 +497,7 @@ export class Agent {
     this.abortRequested = false;
     this.emptyTurnRetries = 0;
     this.wroteFilesThisRun = false;
+    this.turnTouchedFiles.clear();
     this.autoVerifyAttempts = 0;
     this.maxTokensContinues = 0;
     this.failoverDone = false;
@@ -735,6 +739,28 @@ export class Agent {
       const stages = this.deps.verify!.getAutoStages();
       if (stages.length === 0) return null;
       const results = await this.deps.verify!.run(undefined, { stages });
+      // Targeted tests — run the seconds-long slice of tests that import the
+      // files this turn touched. Only when the full tests stage is not part
+      // of the auto run (no double execution); null = not applicable (no
+      // runner / stage disabled / nothing mapped).
+      if (!stages.includes('tests') && this.turnTouchedFiles.size > 0) {
+        try {
+          const { findTargetedTests } = await import('../verify/targeted');
+          const { existsSync } = await import('node:fs');
+          const pathMod = await import('node:path');
+          const root = this.deps.workspace.getRoot();
+          if (root) {
+            const targets = findTargetedTests([...this.turnTouchedFiles], {
+              dependents: (p) => this.deps.dependencyGraph?.dependents(p) ?? [],
+              fileExists: (p) => existsSync(pathMod.join(root, p)),
+            });
+            if (targets.length > 0) {
+              const targeted = await this.deps.verify!.runTargetedTests(targets);
+              if (targeted) results.push(targeted);
+            }
+          }
+        } catch { /* targeted verify is best-effort */ }
+      }
       // Proof chips: the UI hears about every outcome, pass included — an
       // edit that verified clean should LOOK verified, not just not-nagged.
       this.emit({ type: 'verify-results', results });

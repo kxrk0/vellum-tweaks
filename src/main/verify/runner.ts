@@ -239,6 +239,65 @@ export class VerificationRunner {
     return DEFAULT_COMMANDS[stageCfg.stage] ?? '';
   }
 
+  /**
+   * Run ONLY the given test files (targeted end-of-turn verify). Detects the
+   * workspace runner from package.json (vitest or jest); returns null when
+   * neither is present, when the tests stage is globally disabled, or when
+   * no workspace is open — callers treat null as "not applicable".
+   */
+  async runTargetedTests(testFiles: string[]): Promise<VerifyResult | null> {
+    if (!this.config.enabled || testFiles.length === 0) return null;
+    const stageEnabled = this.config.stages.some((s) => s.stage === 'tests' && s.enabled);
+    if (!stageEnabled) return null;
+    const cwd = this.workspace.getRoot();
+    if (!cwd) return null;
+
+    let runnerCmd: string | null = null;
+    try {
+      const pkg = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf-8')) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+      };
+      const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+      const quoted = testFiles.map((t) => JSON.stringify(t)).join(' ');
+      if (deps['vitest']) runnerCmd = `npx vitest run ${quoted}`;
+      else if (deps['jest']) runnerCmd = `npx jest ${quoted}`;
+    } catch {
+      return null;
+    }
+    if (!runnerCmd) return null;
+
+    this.abortController?.abort();
+    this.abortController = new AbortController();
+    const { signal } = this.abortController;
+
+    const running: VerifyResult = { stage: 'tests', status: 'running' };
+    this.broadcast(running);
+    const startMs = Date.now();
+    let result: VerifyResult;
+    try {
+      const { code, output } = await this.execWithAbort(runnerCmd, cwd, signal);
+      const clean = stripAnsi(output);
+      const passed = code === 0;
+      result = {
+        stage: 'tests',
+        status: passed ? 'pass' : 'fail',
+        output: clean,
+        durationMs: Date.now() - startMs,
+        errorCount: passed ? 0 : parseErrorCount('tests', clean),
+      };
+    } catch (err) {
+      result = {
+        stage: 'tests',
+        status: 'error',
+        output: err instanceof Error ? err.message : String(err),
+        durationMs: Date.now() - startMs,
+      };
+    }
+    this.broadcast(result);
+    return result;
+  }
+
   private broadcast(result: VerifyResult): void {
     if (!this.mainWindow.isDestroyed()) {
       this.mainWindow.webContents.send(IPC.Verify.StageUpdate, result);
