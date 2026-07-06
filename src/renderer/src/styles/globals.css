@@ -8419,6 +8419,9 @@ select.vlm-settings-input {
   height: 100%;
   min-height: 0;
   background: var(--bg-base);
+  /* Same seam language as the bottom dock: a hairline where the terminal
+     floor is cut into the panel surface. */
+  border-top: 1px solid var(--border-faint);
   /* Padding lives on this frame, NOT on the host — FitAddon measures the
      host, and host padding skews its column math (same rule as the dock). */
   padding: 6px 2px 4px 8px;
@@ -8561,7 +8564,10 @@ select.vlm-settings-input {
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--border-faint);
-  background: #ffffff;
+  /* Theme surface, not white — a dark session showed a white FLASH while
+     the page loaded. The webview paints its own page background once the
+     document arrives; until then the stage stays quiet. */
+  background: var(--bg-base);
 }
 .vlm-preview-webview {
   position: absolute;
