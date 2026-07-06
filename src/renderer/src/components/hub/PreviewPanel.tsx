@@ -1,5 +1,5 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCw, ExternalLink, ChevronDown, Camera, Globe, FileCode2, Link2, TriangleAlert, MessageSquarePlus } from 'lucide-react';
+import { RotateCw, ExternalLink, Check, ChevronDown, Camera, Globe, FileCode2, Link2, TriangleAlert, MessageSquarePlus } from 'lucide-react';
 import { usePreview, type PreviewSource } from '@/stores/preview';
 import { useT } from '@/i18n';
 
@@ -325,6 +325,7 @@ export function PreviewPanel() {
                 >
                   <Icon size={12} strokeWidth={1.75} className="shrink-0 opacity-70" />
                   <span className="min-w-0 flex-1 truncate text-left">{s.label}</span>
+                  {s.id === active.id && <Check size={11} strokeWidth={2} aria-hidden />}
                 </button>
               );
             })}
