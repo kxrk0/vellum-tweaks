@@ -264,9 +264,8 @@ export function FeatureTour({ open, onClose }: Props) {
             rx={10}
             ry={10}
             fill="none"
-            stroke="rgba(255,255,255,0.35)"
             strokeWidth="1.5"
-            style={{ pointerEvents: 'none' }}
+            style={{ pointerEvents: 'none', stroke: 'color-mix(in srgb, var(--accent) 40%, transparent)' }}
           />
         )}
       </svg>
