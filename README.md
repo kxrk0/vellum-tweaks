@@ -9,6 +9,17 @@ monochrome ink aesthetic on warm graphite.
 A chat-first agent that reads your project, makes the change, verifies it,
 and reports back — with the whole operation visible:
 
+- **Agents Window layout** — Cursor-style shell: collapsible left sidebar,
+  centered chat column, and a right tool rail (Changes / Browser / Terminal
+  / Files) that collapses to a 40px icon strip. A context bar pins
+  workspace, branch (guarded checkout), and remote runners at the composer.
+- **Changes panel** — the working tree as a reviewable surface: staged /
+  unstaged groups, per-hunk stage · unstage · discard, untracked previews,
+  hunk-or-file "send to chat" as a diff block, and a deterministic Create
+  Branch & Commit that respects your staged selection.
+- **Editor Window** — a second OS window, read-only by design (the agent
+  edits, the human reads): tabs re-read themselves the moment the agent
+  touches a file, changed lines flash, dirty files float to the top.
 - **Parallel sessions** — switching chats never kills a running turn; it
   keeps streaming in the background with an amber dot + live-tail hover on
   its sidebar row. `/tell` steers it without switching; returning catches
@@ -27,7 +38,8 @@ and reports back — with the whole operation visible:
   (every task gets a real archived chat), persistent history across
   restarts, live log + diff overlays, follow-up runs that adopt the same
   worktree, mode-aware dispatch, `/bestof` N-attempt judge, remote runners,
-  Ship (one click from reviewed diff to draft PR).
+  and PRs end-to-end: review the diff, then merge or Create PR (push-first,
+  `gh`-backed) from the task row or the diff overlay.
 - **Cockpit extras** — model council (`/council`), deep PR review
   (`/review-pr` with a confirmed-post gate), `/fix-tests` greening loop,
   welcome-screen suggested tasks from churn + git status, OS notifications

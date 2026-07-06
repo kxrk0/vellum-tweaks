@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.49 — 2026-07-06
+
+### Features
+
+- **hub**: Create PR from the task diff overlay - review then merge or PR
+- **hub**: fleet PR surface - manual Create PR on finished tasks + PR link on the row
+
+### Fixes
+
+- **background**: push the task branch before gh pr create - manual PR works on unpushed worktrees
+
+
 ## v0.1.48 — 2026-07-05
 
 ### Features
