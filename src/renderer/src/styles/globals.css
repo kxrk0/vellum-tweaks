@@ -3635,10 +3635,11 @@ select.vlm-settings-input {
 .vlm-acc-empty-state {
   padding: 20px 8px;
   text-align: center;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
+  /* Joins the app-wide whisper voice - empty states are one register. */
+  font-family: 'Newsreader Variable', Georgia, serif;
+  font-style: italic;
+  font-size: 12px;
   color: var(--text-muted);
-  letter-spacing: 0.03em;
 }
 
 /* ── Task card ───────────────────────────────────────────────────── */
