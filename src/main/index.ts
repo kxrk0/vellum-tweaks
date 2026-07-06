@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, ipcMain, session, dialog, clipboard } from 'electron';
+import { app, BrowserWindow, shell, ipcMain, session, dialog, clipboard, powerMonitor } from 'electron';
 import { isWorkspaceTrusted, setWorkspaceTrusted } from './core/workspace-trust';
 import path from 'node:path';
 import chokidar from 'chokidar';
@@ -895,21 +895,24 @@ if (!gotLock) {
 
     // Auto-updater — electron-updater bridge.
     const updaterService = new AutoUpdaterService();
-    updaterService.init(getWindow());
+    updaterService.init(getWindow);
     registerUpdaterHandlers(updaterService);
     // Record the running version on first-ever launch so the post-update
     // changelog only surfaces after a genuine update, never on fresh install.
     seedFirstRunVersion();
-    // Auto-update checks: shortly after launch, every 30 min while open, AND
-    // whenever the window regains focus (throttled). The old cadence was a
-    // single 30 s launch check + a 6 h interval, so a version published while
-    // the app was already open went unseen for up to 6 h — the user only found
-    // it via a manual /check-update. Re-checking on focus surfaces it as soon
-    // as they come back to the app.
-    const AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000;
-    const FOCUS_CHECK_THROTTLE_MS = 5 * 60 * 1000;
+    // Update detection is near-real-time by user call ("update geldiği gibi
+    // boştayken aktifleşip tetiklemesi lazım"): a 5-minute poll while open
+    // (the check is one small latest.yml GET against the release CDN — no
+    // API rate-limit exposure), plus wake-style triggers so an idle machine
+    // notices the moment it comes back: system resume, session unlock, and
+    // window focus (throttled). update-downloaded fires an OS notification
+    // when the window isn't focused, so an idle user still sees it land.
+    const AUTO_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+    const FOCUS_CHECK_THROTTLE_MS = 2 * 60 * 1000;
     setTimeout(() => { void updaterService.checkNow(); }, 10_000);
     setInterval(() => { void updaterService.checkNow(); }, AUTO_CHECK_INTERVAL_MS);
+    powerMonitor.on('resume', () => { void updaterService.checkNow(); });
+    powerMonitor.on('unlock-screen', () => { void updaterService.checkNow(); });
     // App-level focus event — a window-instance 'focus' listener silently
     // never fires if the window is recreated (or getWindow() was momentarily
     // null at wiring time); browser-window-focus survives both.

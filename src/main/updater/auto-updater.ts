@@ -4,6 +4,7 @@ import { BrowserWindow, app } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
 import type { UpdateState } from '../../shared/types';
 import { loadAppSettingsSync } from '../settings/app-settings';
+import { notifyUser } from '../core/notify';
 import { logger } from '../core/logger';
 
 /**
@@ -22,10 +23,13 @@ function isNoFeedError(message: string): boolean {
 
 export class AutoUpdaterService {
   private state: UpdateState = { status: 'idle' };
-  private window: BrowserWindow | null = null;
+  // A GETTER, not a captured instance — a captured window dies on recreate
+  // and every later send throws "Object has been destroyed" (user-reported
+  // via /check-update).
+  private getWindow: () => BrowserWindow | null = () => null;
 
-  init(window: BrowserWindow): void {
-    this.window = window;
+  init(getWindow: () => BrowserWindow | null): void {
+    this.getWindow = getWindow;
     autoUpdater.autoDownload = loadAppSettingsSync().autoUpdate;
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.allowPrerelease = false;
@@ -77,6 +81,9 @@ export class AutoUpdaterService {
             : undefined
         }
       });
+      // The user is often away when a release lands — surface "ready" as an
+      // OS notification (notifyUser no-ops while the window is focused).
+      notifyUser(this.getWindow(), 'Vellum Code update ready', `v${info.version} — restart to install`);
     });
 
     autoUpdater.on('error', (err: Error) => {
@@ -91,7 +98,10 @@ export class AutoUpdaterService {
 
   private set(state: UpdateState): void {
     this.state = state;
-    this.window?.webContents.send(IPC.Updater.StateChanged, state);
+    const win = this.getWindow();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(IPC.Updater.StateChanged, state);
+    }
   }
 
   getState(): UpdateState {
