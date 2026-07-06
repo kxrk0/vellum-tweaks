@@ -8589,10 +8589,6 @@ select.vlm-settings-input {
   border-radius: 10px;
   box-shadow: var(--shadow-panel);
 }
-.vlm-ctxbar--above .vlm-ctxbar-menu {
-  bottom: auto;
-  top: calc(100% + 6px);
-}
 /* Same 100ms popover entrance as slash/mention/menubar - mirrored for an
    upward-opening menu; the --above variant reuses the downward keyframe. */
 @keyframes vlm-pop-up {
@@ -8601,9 +8597,6 @@ select.vlm-settings-input {
 }
 .vlm-ctxbar-menu {
   animation: vlm-pop-up 100ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-.vlm-ctxbar--above .vlm-ctxbar-menu {
-  animation-name: vlm-slash-drop;
 }
 @media (prefers-reduced-motion: reduce) {
   .vlm-ctxbar-menu,
