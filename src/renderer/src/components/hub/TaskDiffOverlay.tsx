@@ -1,5 +1,5 @@
-import { useEffect, useMemo } from 'react';
-import { X, GitMerge } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { X, GitMerge, GitPullRequest } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { useT } from '@/i18n';
 
@@ -68,6 +68,20 @@ export function TaskDiffOverlay({
     }
   };
 
+  const [prBusy, setPrBusy] = useState(false);
+  const openPR = async (): Promise<void> => {
+    setPrBusy(true);
+    try {
+      const url = await window.api.background.openPR(data.taskId);
+      toast.success(url);
+      window.open(url, '_blank');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPrBusy(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
@@ -86,6 +100,17 @@ export function TaskDiffOverlay({
               {data.branch} · {data.shortstat}
             </div>
           </div>
+          {data.mergeable && (
+            <button
+              type="button"
+              disabled={prBusy}
+              onClick={() => void openPR()}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+            >
+              <GitPullRequest size={13} aria-hidden />
+              {tt('hub.taskPrCreate')}
+            </button>
+          )}
           {data.mergeable && (
             <button
               type="button"
