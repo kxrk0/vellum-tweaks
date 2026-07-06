@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.60 — 2026-07-06
+
+### Fixes
+
+- **preview**: dom-ready crash + editable address bar + agent awareness
+
+
 ## v0.1.59 — 2026-07-06
 
 ### Features
