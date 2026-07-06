@@ -61,7 +61,7 @@ export function PulsePane() {
         </span>
         <span
           className="h-1.5 w-1.5 rounded-full shrink-0"
-          style={{ backgroundColor: hydrated ? '#4ade80' : 'var(--text-tertiary)' }}
+          style={{ backgroundColor: hydrated ? 'var(--success)' : 'var(--text-tertiary)' }}
           aria-label={hydrated ? 'Live' : 'Loading'}
         />
         {snapshot && <SnapshotAge ts={snapshot.ts} />}

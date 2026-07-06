@@ -24,12 +24,12 @@ export function GitCard() {
             {git.branch || '(detached)'}
           </span>
           <div className="flex items-center gap-2 text-[11.5px]">
-            <span style={{ color: git.ahead > 0 ? '#4ade80' : undefined }}
+            <span style={{ color: git.ahead > 0 ? 'var(--success)' : undefined }}
               className={git.ahead === 0 ? 'text-text-tertiary' : undefined}>
               ↑ {git.ahead}
             </span>
             <span className="text-text-tertiary">·</span>
-            <span style={{ color: git.behind > 0 ? '#f59e0b' : undefined }}
+            <span style={{ color: git.behind > 0 ? 'var(--warning)' : undefined }}
               className={git.behind === 0 ? 'text-text-tertiary' : undefined}>
               ↓ {git.behind}
             </span>

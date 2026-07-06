@@ -130,8 +130,8 @@ export function ModelStep({ configuredProviders, onNext, onBack }: Props) {
                     <span
                       className="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em]"
                       style={{
-                        background: 'linear-gradient(135deg, #ffffff 0%, #d4d4d4 100%)',
-                        color: '#0a0a0a'
+                        background: 'var(--accent)',
+                        color: 'var(--bg-base)'
                       }}
                     >
                       Recommended

@@ -115,9 +115,9 @@ export function OnboardingFlow() {
                     <span
                       className="rounded px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.14em] tabular-nums"
                       style={{
-                        background: 'linear-gradient(135deg, #ffffff 0%, #d4d4d4 100%)',
-                        color: '#0a0a0a',
-                        boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.55)'
+                        background: 'var(--accent)',
+                        color: 'var(--bg-base)',
+                        boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--bg-base) 25%, transparent)'
                       }}
                     >
                       {t('picker.free')}
