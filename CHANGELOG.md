@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.56 — 2026-07-06
+
+### Features
+
+- **preview**: live Preview tab — see a coded site in the rail
+
+
 ## v0.1.55 — 2026-07-06
 
 ### Fixes
