@@ -8460,9 +8460,15 @@ select.vlm-settings-input {
   flex: 1;
   min-height: 0;
 }
+/* Empty states speak in the app's editorial voice — the same quiet
+   Newsreader italic the thinking blocks use. A system whisper, not a
+   UI label. */
 .vlm-rail-empty {
-  padding: 18px 8px;
-  font-size: 12px;
+  padding: 22px 12px;
+  font-family: 'Newsreader Variable', Georgia, serif;
+  font-style: italic;
+  font-size: 13.5px;
+  line-height: 1.55;
   color: var(--text-muted);
   text-align: center;
 }
@@ -8471,6 +8477,10 @@ select.vlm-settings-input {
   background: var(--vlm-soft-bg);
   border: 1px solid var(--vlm-soft-border);
   border-radius: 999px;
+  /* Controls stay sans — the empty state's editorial italic must not leak
+     into an actionable button. */
+  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
+  font-style: normal;
   font-size: 12px;
   color: var(--text-secondary);
   cursor: pointer;
@@ -8634,7 +8644,14 @@ select.vlm-settings-input {
   text-align: center;
 }
 .vlm-preview-empty-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
-.vlm-preview-empty-hint { font-size: 11.5px; color: var(--text-muted); line-height: 1.5; max-width: 240px; }
+.vlm-preview-empty-hint {
+  font-family: 'Newsreader Variable', Georgia, serif;
+  font-style: italic;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.55;
+  max-width: 250px;
+}
 .vlm-preview-manual { display: flex; gap: 6px; width: 100%; max-width: 260px; margin-top: 8px; }
 .vlm-preview-go {
   padding: 0 12px;
