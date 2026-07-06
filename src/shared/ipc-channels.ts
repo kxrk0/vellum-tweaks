@@ -554,15 +554,6 @@ export const IPC = {
     /** invoke(): SuggestedTask[] */
     Get: 'suggestions:get'
   },
-  /** The standalone Editor Window (second BrowserWindow, #/editor route). */
-  EditorWindow: {
-    /** invoke(path?): void — open (or focus) the editor window; optionally
-     *  focus a file in it once loaded. */
-    Open: 'editor-window:open',
-    /** Main → editor window broadcast: workspace-relative path whose content
-     *  changed on disk (FileStateWatcher) — open tabs re-read themselves. */
-    FileChanged: 'editor-window:file-changed'
-  },
   /** The hidden agent browser — passive views for the tool rail. */
   AgentBrowser: {
     /** invoke(): { base64, url } | null — current page snapshot, or null

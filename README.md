@@ -17,9 +17,6 @@ and reports back — with the whole operation visible:
   unstaged groups, per-hunk stage · unstage · discard, untracked previews,
   hunk-or-file "send to chat" as a diff block, and a deterministic Create
   Branch & Commit that respects your staged selection.
-- **Editor Window** — a second OS window, read-only by design (the agent
-  edits, the human reads): tabs re-read themselves the moment the agent
-  touches a file, changed lines flash, dirty files float to the top.
 - **Parallel sessions** — switching chats never kills a running turn; it
   keeps streaming in the background with an amber dot + live-tail hover on
   its sidebar row. `/tell` steers it without switching; returning catches

@@ -149,30 +149,6 @@ test('right tool rail expands from the top bar toggle', async () => {
   await app.close();
 });
 
-test('Editor Window opens as a second window on #/editor', async () => {
-  test.setTimeout(120000);
-  const app = await electron.launch({
-    args: [path.join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: E2E_ENV,
-  });
-  const page = await appWindow(app);
-  await page.waitForLoadState('domcontentloaded');
-
-  await page.locator('.vlm-topbar-editorwin').click();
-
-  // Wait for the second renderer window carrying the #/editor hash.
-  let editorPage: Page | null = null;
-  for (let i = 0; i < 40 && !editorPage; i++) {
-    editorPage = app.windows().find((w) => w.url().includes('#/editor')) ?? null;
-    if (!editorPage) await new Promise((r) => setTimeout(r, 250));
-  }
-  expect(editorPage, 'editor window did not appear').toBeTruthy();
-  await editorPage!.waitForLoadState('domcontentloaded');
-  await expect(editorPage!.locator('.vlm-editorwin-root')).toBeVisible({ timeout: 10000 });
-
-  await app.close();
-});
-
 test('terminal xterm columns fit inside the visible host', async () => {
   test.setTimeout(120000);
   const app = await electron.launch({

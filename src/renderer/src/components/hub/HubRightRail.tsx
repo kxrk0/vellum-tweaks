@@ -65,7 +65,10 @@ export function HubRightRail() {
     projects.find((p) => p.id === activeProjectId)?.name ??
     (workspaceRoot ? workspaceRoot.replace(/\\/g, '/').split('/').filter(Boolean).pop() : null);
 
-  if (!workspaceRoot) return null;
+  // No workspace: the rail still renders (the user must always SEE the
+  // Agents Window shell — an invisible rail reads as a missing feature).
+  // Workspace-bound tabs show an empty state instead.
+  const noWorkspace = !workspaceRoot;
 
   if (!open) {
     return (
@@ -135,6 +138,10 @@ export function HubRightRail() {
       </div>
       {repoName && <div className="vlm-rail-repo">{tt('rail.onRepo', { repo: repoName })}</div>}
       <div className="vlm-rail-body">
+        {noWorkspace && tab !== 'browser' ? (
+          <div className="vlm-rail-empty">{tt('rail.noWorkspace')}</div>
+        ) : (
+          <>
         {tab === 'git' && <ChangesPanel />}
         {/* Bridge, not embed — PTY sessions live in one main-side pool and
             TerminalPanel reattaches ALL survivors on mount; a second xterm
@@ -156,6 +163,8 @@ export function HubRightRail() {
         )}
         {tab === 'files' && <RailFilesPanel />}
         {tab === 'browser' && <BrowserSnapshotPanel />}
+          </>
+        )}
       </div>
     </aside>
   );

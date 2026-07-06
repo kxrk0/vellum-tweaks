@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, MessageSquare, PanelRight, PanelLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MessageSquare, PanelRight, PanelLeft } from 'lucide-react';
 import { WindowControls } from '../WindowControls';
 import { BrandMark } from '../BrandMark';
 import { MenuBar } from './MenuBar';
@@ -130,16 +130,6 @@ export function HubTopBar() {
 
       {/* Drag region fills the gap */}
       <div className="flex-1" />
-
-      <button
-        type="button"
-        className="vlm-topbar-editorwin app-region-no-drag mr-1"
-        onClick={() => void window.api.editorWindow.open()}
-        title={tt('topbar.editorWindow')}
-      >
-        {tt('topbar.editorWindow')}
-        <ArrowUpRight size={11} strokeWidth={2} aria-hidden />
-      </button>
 
       <button
         type="button"

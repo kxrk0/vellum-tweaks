@@ -83,7 +83,6 @@ import { registerRemoteHandlers } from './ipc/remote';
 import { registerCouncilHandlers } from './ipc/council';
 import { registerSuggestionsHandlers } from './ipc/suggestions';
 import { registerAgentBrowserHandlers } from './ipc/agent-browser';
-import { openEditorWindow, getEditorWindow } from './editor-window';
 import { loadEnvManifest } from './env-manifest/loader';
 import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
@@ -797,21 +796,6 @@ if (!gotLock) {
     // Wire diff handlers with watcher now that chatResult is available.
     // The FileStateWatcher enables the external-change guard in the overlay.
     registerDiffHandlers(diffQueue, getWindow(), chatResult.getFileStateWatcher());
-    // The Editor Window is a per-workspace context — a root change makes
-    // its file list and tabs meaningless, so it simply closes.
-    workspace.onRootChanged(() => {
-      getEditorWindow()?.close();
-    });
-    // …and feeds the Editor Window's live-refresh: open tabs re-read when
-    // the agent (or anything else) touches a tracked file.
-    chatResult.getFileStateWatcher()?.onChange((absPath) => {
-      const win = getEditorWindow();
-      const root = workspace.getRoot();
-      if (!win || !root) return;
-      const rel = path.relative(root, absPath).replace(/\\/g, '/');
-      if (rel.startsWith('..')) return;
-      win.webContents.send(IPC.EditorWindow.FileChanged, rel);
-    });
 
     // Git IPC handlers — registered here (after chatResult) so we can pass the
     // resolveFastModel closure for commit-message generation.
@@ -847,17 +831,6 @@ if (!gotLock) {
     registerCouncilHandlers(store, workspace);
     registerSuggestionsHandlers(gitService, workspace);
     registerAgentBrowserHandlers(agentBrowser);
-    ipcMain.handle(IPC.EditorWindow.Open, (_e, relPath?: string) => {
-      const win = openEditorWindow(hardenWebContents);
-      if (relPath) {
-        // Focus the file once the window's renderer is ready to listen.
-        const send = (): void => {
-          if (!win.isDestroyed()) win.webContents.send(IPC.Editor.Focus, { path: relPath });
-        };
-        if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send);
-        else send();
-      }
-    });
 
     // Terminal AI — Phase 38. NL-to-shell command + error explainer.
     registerTerminalAIHandlers({
