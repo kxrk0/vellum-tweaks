@@ -32,6 +32,25 @@ export function RailTerminalPane() {
     setNonce((n) => n + 1);
   }, [workspaceRoot]);
 
+  // The workspace may have changed while this pane was UNMOUNTED (another
+  // tab open, rail collapsed) — the stored session then belongs to the old
+  // cwd. Verify on mount; a stale one is disposed before the view attaches.
+  useEffect(() => {
+    const stored = getRailTerminalSessionId();
+    if (!stored || !workspaceRoot) return;
+    void window.api.terminal.list().then((sessions) => {
+      const meta = sessions.find((s) => s.id === stored);
+      if (meta && meta.cwd.replace(/\\/g, '/') !== workspaceRoot.replace(/\\/g, '/')) {
+        void window.api.terminal.dispose(stored);
+        setRailTerminalSessionId(null);
+        setSessionId(null);
+        setNonce((n) => n + 1);
+      }
+    }).catch(() => undefined);
+    // Mount-only: later workspace changes are handled by the effect above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (dead) {
     return (
       <div className="vlm-rail-empty">

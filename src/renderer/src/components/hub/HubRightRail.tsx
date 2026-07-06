@@ -11,6 +11,7 @@ import { RailFilesPanel } from './RailFilesPanel';
 import { BrowserPanel } from './BrowserPanel';
 import { PreviewPanel } from './PreviewPanel';
 import { RailTerminalPane } from './RailTerminalPane';
+import { getRailTerminalSessionId } from '@/lib/rail-terminal-session';
 import { useT } from '@/i18n';
 
 /**
@@ -209,18 +210,28 @@ export function HubRightRail() {
             {sessions.length > 0 && (
               <>
                 <div className="vlm-rail-xmenu-head">{tt('rail.openTabs')}</div>
-                {sessions.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="menuitem"
-                    className="vlm-rail-xmenu-item"
-                    onClick={() => { setMenuOpen(false); openTerminalDock(); }}
-                  >
-                    <SquareTerminal size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
-                    <span className="min-w-0 flex-1 truncate text-left">{s.title}</span>
-                  </button>
-                ))}
+                {sessions.map((s) => {
+                  // The rail's own terminal lives in the rail tab; the dock
+                  // filters that session out of its reattach sweep, so
+                  // routing it to the dock would open an empty panel.
+                  const isRail = s.id === getRailTerminalSessionId();
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="menuitem"
+                      className="vlm-rail-xmenu-item"
+                      onClick={() => {
+                        if (isRail) { openTab('terminal'); return; }
+                        setMenuOpen(false);
+                        openTerminalDock();
+                      }}
+                    >
+                      <SquareTerminal size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
+                      <span className="min-w-0 flex-1 truncate text-left">{s.title}</span>
+                    </button>
+                  );
+                })}
               </>
             )}
             {repoName && <div className="vlm-rail-xmenu-head">{tt('rail.onRepo', { repo: repoName })}</div>}
