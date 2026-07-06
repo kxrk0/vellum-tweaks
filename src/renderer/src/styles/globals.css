@@ -6654,6 +6654,12 @@ select.vlm-settings-input {
   border: 1px solid var(--vlm-soft-border);
   border-radius: 12px;
   box-shadow: var(--shadow-pop);
+  /* Same 100ms entrance as the slash/mention popovers - one family. */
+  animation: vlm-slash-drop 100ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  transform-origin: top left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-menubar-dropdown { animation: none; }
 }
 .vlm-menubar-dropdown::after {
   content: '';
