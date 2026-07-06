@@ -183,10 +183,10 @@ export function FilePeekOverlay() {
       >
         <div className="vlm-filepeek-header">
           <FileText size={13} strokeWidth={1.75} className="vlm-filepeek-icon" />
-          <span className="vlm-filepeek-path" title={peek.path}>
+          <span className="vlm-filepeek-path vlm-truncate-left" title={peek.path}>
             {peek.path}
+          </span>{/* Line ref sits OUTSIDE the rtl-truncated span - bidi would reorder it. */}
             {peek.targetLine != null && <span className="vlm-filepeek-line">:{peek.targetLine}</span>}
-          </span>
           {windowed && (
             <span className="vlm-filepeek-window">
               {tt('peek.window', {
