@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FileCode, GitBranch, Undo2, Eye, Plus, Minus, MessageSquarePlus } from 'lucide-react';
+import { ChevronRight, FileCode, GitBranch, Undo2, Eye, Plus, Minus, MessageSquarePlus } from 'lucide-react';
 import { useGit } from '@/stores/git';
 import { CommitAction } from '../chat/CommitAction';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
@@ -153,7 +153,7 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
   return (
     <div className="vlm-changes-file">
       <button type="button" className="vlm-changes-file-head" onClick={() => setOpen((o) => !o)}>
-        {open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
+        {<ChevronRight size={12} className={`transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} aria-hidden />}
         <FileCode size={12} className="shrink-0 text-[var(--text-muted)]" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-left">{file.path}</span>
         <span className="vlm-changes-plus">+{file.added}</span>
@@ -407,7 +407,7 @@ export function ChangesPanel() {
           aria-label={tt('changes.foldAll')}
           title={tt('changes.foldAll')}
         >
-          {bulkOpen === true ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
+          {<ChevronRight size={12} className={`transition-transform duration-150 motion-reduce:transition-none ${bulkOpen === true ? 'rotate-90' : ''}`} aria-hidden />}
         </button>
         <span className="min-w-0 flex-1 truncate">
           {tt('rail.uncommitted', { count: changeCount })}
