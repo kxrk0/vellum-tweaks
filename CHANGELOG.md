@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.54 — 2026-07-06
+
+### Fixes
+
+- **hub**: one column for messages, composer, and context bar
+
+
 ## v0.1.53 — 2026-07-06
 
 ### Fixes
