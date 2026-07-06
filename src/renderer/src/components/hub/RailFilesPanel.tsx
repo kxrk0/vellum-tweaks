@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, FileText, Folder, Search } from 'lucide-react';
 import { peekFile } from '@/lib/file-peek';
 import { useGit } from '@/stores/git';
+import { useChat } from '@/stores/chat';
 import { useT } from '@/i18n';
 
 /**
@@ -126,12 +127,25 @@ export function RailFilesPanel() {
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
+  // Live signals: refetch when the git file set changes (created/deleted/
+  // renamed paths surface in the 5s status poll) or the workspace root
+  // flips. Mount-once left the tree stale — an agent-created file never
+  // appeared until the panel was reopened.
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const gitFileSig = useGit((s) => {
+    const f = s.status?.files;
+    if (!f) return '';
+    return f.map((e) => e.path).sort().join('\n');
+  });
+
   useEffect(() => {
+    let cancelled = false;
     void window.api.workspace.getAllFiles()
-      .then(setFiles)
-      .catch(() => setFiles([]))
-      .finally(() => setLoaded(true));
-  }, []);
+      .then((f) => { if (!cancelled) setFiles(f); })
+      .catch(() => { if (!cancelled) setFiles([]); })
+      .finally(() => { if (!cancelled) setLoaded(true); });
+    return () => { cancelled = true; };
+  }, [workspaceRoot, gitFileSig]);
 
   const tree = useMemo(() => buildTree(files), [files]);
 
