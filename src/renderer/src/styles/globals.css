@@ -8932,6 +8932,13 @@ select.vlm-settings-input {
 .vlm-changes-line-hunk { color: var(--text-muted); }
 
 /* Browser snapshot panel */
+/* Left-truncation utility (rtl trick) - for path labels where the tail
+   (the filename) matters more than the src/ prefix. */
+.vlm-truncate-left {
+  direction: rtl;
+  text-align: left;
+}
+
 /* Snapshot section scrolls inside the panel column — a full-page capture
    is taller than the rail and used to overflow the flex column. */
 .vlm-rail-browser {

@@ -172,7 +172,7 @@ export function RailFilesPanel() {
               title={f.path}
             >
               <FileText size={12} className="shrink-0 text-[var(--text-muted)]" aria-hidden />
-              <span className="min-w-0 flex-1 truncate text-left">{f.path}</span>
+              <span className="vlm-truncate-left min-w-0 flex-1 truncate">{f.path}</span>
             </button>
           ))}
           {flat.length === 0 && <div className="vlm-rail-empty">{tt('quickfile.noMatch', { query })}</div>}

@@ -155,7 +155,7 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
       <button type="button" className="vlm-changes-file-head" onClick={() => setOpen((o) => !o)}>
         {<ChevronRight size={12} className={`transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} aria-hidden />}
         <FileCode size={12} className="shrink-0 text-[var(--text-muted)]" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-left">{file.path}</span>
+        <span className="vlm-truncate-left min-w-0 flex-1 truncate">{file.path}</span>
         <span className="vlm-changes-plus">+{file.added}</span>
         <span className="vlm-changes-minus">−{file.removed}</span>
         {!isUntracked && (
