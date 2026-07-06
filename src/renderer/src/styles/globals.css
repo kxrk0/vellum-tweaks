@@ -12952,7 +12952,8 @@ select.vlm-settings-input {
 }
 /* Thinking line — while the agent works, a soft ink glint drifts along the
    composer's top edge. Quieter than a spinner; the surface itself breathes. */
-.vlm-composer-busy-line {
+.vlm-composer-busy-line,
+.vlm-busy-line {
   position: absolute;
   top: 0;
   left: 0;
@@ -12961,7 +12962,8 @@ select.vlm-settings-input {
   overflow: hidden;
   pointer-events: none;
 }
-.vlm-composer-busy-line::after {
+.vlm-composer-busy-line::after,
+.vlm-busy-line::after {
   content: '';
   position: absolute;
   top: 0;
@@ -12980,7 +12982,8 @@ select.vlm-settings-input {
   to { left: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vlm-composer-busy-line::after { animation: none; opacity: 0; }
+  .vlm-composer-busy-line::after,
+  .vlm-busy-line::after { animation: none; opacity: 0; }
 }
 
 /* The hint layered over the composer while a file is dragged — a quiet
