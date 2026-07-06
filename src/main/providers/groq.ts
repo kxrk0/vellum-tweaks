@@ -23,6 +23,7 @@ const STATIC_MODELS: ModelMetadata[] = [
     supportsFunctionCalling: true,
     supportsParallelToolUse: true,
     supportsStreaming: true,
+    maxOutputTokens: 8192,
     freeTier: true
   },
   {
@@ -34,6 +35,7 @@ const STATIC_MODELS: ModelMetadata[] = [
     supportsFunctionCalling: true,
     supportsParallelToolUse: true,
     supportsStreaming: true,
+    maxOutputTokens: 8192,
     freeTier: true
   },
   {
@@ -45,6 +47,7 @@ const STATIC_MODELS: ModelMetadata[] = [
     supportsFunctionCalling: true,
     supportsParallelToolUse: true,
     supportsStreaming: true,
+    maxOutputTokens: 8192,
     freeTier: true
   },
   {
@@ -56,6 +59,7 @@ const STATIC_MODELS: ModelMetadata[] = [
     supportsFunctionCalling: true,
     supportsParallelToolUse: true,
     supportsStreaming: true,
+    maxOutputTokens: 8192,
     freeTier: true
   },
   {
@@ -68,6 +72,7 @@ const STATIC_MODELS: ModelMetadata[] = [
     supportsParallelToolUse: false,
     supportsStreaming: true,
     supportsExtendedThinking: true,
+    maxOutputTokens: 8192,
     freeTier: true
   },
   {
@@ -79,6 +84,7 @@ const STATIC_MODELS: ModelMetadata[] = [
     supportsFunctionCalling: true,
     supportsParallelToolUse: true,
     supportsStreaming: true,
+    maxOutputTokens: 8192,
     freeTier: true
   }
 ];
