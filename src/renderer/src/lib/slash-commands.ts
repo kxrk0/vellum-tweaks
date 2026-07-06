@@ -18,6 +18,7 @@ import { useStarred } from '../stores/starred';
 import { usePreview } from '../stores/preview';
 import { useLayout } from '../stores/layout';
 import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
+import { undoOnce, redoOnce } from './undo-redo';
 import { classifyPromptForMode } from './auto-mode';
 import { estimateTokens, estimateInputCostUsd, formatUsd } from './token-estimate';
 import { sparkline } from './sparkline';
@@ -4306,9 +4307,49 @@ const previewCommand: SlashCommand = {
   },
 };
 
+const undoCommand: SlashCommand = {
+  id: 'undo',
+  label: '/undo',
+  description: "Revert the workspace to the state before the last agent turn",
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    const chatId = useChatSessions.getState().activeChatId;
+    if (!chatId) { toast('error', 'No active chat session'); return; }
+    try {
+      const r = await undoOnce(chatId);
+      if (r.ok) toast('success', `Undid last turn — ${r.restored} file${r.restored === 1 ? '' : 's'} restored (depth ${r.depth}). /redo to bring it back.`);
+      else toast('info', 'Nothing to undo — no earlier snapshot in this session.');
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
+const redoCommand: SlashCommand = {
+  id: 'redo',
+  label: '/redo',
+  description: 'Restore the changes the last /undo reverted',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    const chatId = useChatSessions.getState().activeChatId;
+    if (!chatId) { toast('error', 'No active chat session'); return; }
+    try {
+      const r = await redoOnce(chatId);
+      if (r.ok) toast('success', `Redone — ${r.restored} file${r.restored === 1 ? '' : 's'} restored.`);
+      else toast('info', 'Nothing to redo.');
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : String(err));
+    }
+  },
+};
+
 export const slashCommands: SlashCommand[] = [
   compactCommand,
   previewCommand,
+  undoCommand,
+  redoCommand,
   clearCommand,
   memoryCommand,
   exportMarkdownCommand,

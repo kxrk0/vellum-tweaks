@@ -1,0 +1,77 @@
+import type { SnapshotSummary } from '@shared/types';
+
+/**
+ * /undo · /redo — the coding agent's safety net (opencode parity), layered
+ * on the existing per-turn SnapshotStore.
+ *
+ * Semantics: a snapshot is captured after EVERY assistant turn, so the
+ * newest snapshot ≈ the current tree and "undo" means "restore the state
+ * after the PREVIOUS turn" — timeline[pos + 1]. Before each undo the
+ * current tree is captured as the redo target; those redo captures are
+ * filtered out of the timeline so repeated undos keep walking backwards
+ * instead of bouncing off their own checkpoints.
+ *
+ * A new agent turn (new newest snapshot) invalidates the walk: the state
+ * resets and the redo stack drops — linear history, no branches.
+ */
+
+interface UndoState {
+  chatId: string;
+  /** Newest non-redo snapshot id at the time the walk started. */
+  baseline: string | null;
+  /** How many undos deep we are (0 = at the tip). */
+  pos: number;
+  redoStack: string[];
+  redoIds: Set<string>;
+}
+
+let state: UndoState | null = null;
+
+/** Test hook — a fresh module state between cases. */
+export function resetUndoState(): void {
+  state = null;
+}
+
+async function timeline(chatId: string): Promise<SnapshotSummary[]> {
+  const snaps = await window.api.snapshots.list(chatId);
+  const redoIds = state?.chatId === chatId ? state.redoIds : null;
+  return snaps
+    .filter((s) => !redoIds?.has(s.id))
+    .sort((a, b) => b.ts - a.ts);
+}
+
+function ensureState(chatId: string, baseline: string | null): UndoState {
+  if (!state || state.chatId !== chatId || state.baseline !== baseline) {
+    state = { chatId, baseline, pos: 0, redoStack: [], redoIds: new Set() };
+  }
+  return state;
+}
+
+export type UndoResult =
+  | { ok: true; restored: number; depth: number }
+  | { ok: false; reason: 'nothing-to-undo' | 'nothing-to-redo' };
+
+export async function undoOnce(chatId: string): Promise<UndoResult> {
+  const line = await timeline(chatId);
+  const s = ensureState(chatId, line[0]?.id ?? null);
+  const target = line[s.pos + 1];
+  if (!target) return { ok: false, reason: 'nothing-to-undo' };
+  // Capture the CURRENT tree first — the redo target. Registered as a redo
+  // id so the next timeline read skips it.
+  const redo = await window.api.snapshots.capture(chatId);
+  s.redoIds.add(redo.id);
+  s.redoStack.push(redo.id);
+  const { restored } = await window.api.snapshots.restore(target.id);
+  s.pos += 1;
+  return { ok: true, restored, depth: s.pos };
+}
+
+export async function redoOnce(chatId: string): Promise<UndoResult> {
+  if (!state || state.chatId !== chatId || state.redoStack.length === 0) {
+    return { ok: false, reason: 'nothing-to-redo' };
+  }
+  const id = state.redoStack.pop()!;
+  const { restored } = await window.api.snapshots.restore(id);
+  state.pos = Math.max(0, state.pos - 1);
+  return { ok: true, restored, depth: state.pos };
+}
