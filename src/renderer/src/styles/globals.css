@@ -8352,7 +8352,9 @@ select.vlm-settings-input {
   border-radius: 50%;
   background: var(--accent);
 }
-/* Notification dot for the Preview tab — "a preview appeared elsewhere". */
+/* Notification dot for the Preview tab — "a preview appeared elsewhere".
+   The halo must match the surface it sits on: bg-base under the collapsed
+   strip, bg-surface inside the expanded panel's tab bar. */
 .vlm-rail-tab-dot {
   position: absolute;
   top: 4px;
@@ -8362,6 +8364,9 @@ select.vlm-settings-input {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 2px var(--bg-base);
+}
+.vlm-rail-tab .vlm-rail-tab-dot {
+  box-shadow: 0 0 0 2px var(--bg-surface);
 }
 .vlm-rail-tabs {
   display: flex;
@@ -8740,7 +8745,11 @@ select.vlm-settings-input {
 .vlm-changes-toolbar {
   display: flex;
   align-items: center;
+  /* Narrow rail (280px floor): the commit button wraps under the branch
+     row instead of overflowing the panel edge. */
+  flex-wrap: wrap;
   gap: 6px;
+  row-gap: 6px;
   padding: 4px 4px 8px;
   border-bottom: 1px solid var(--border-faint);
   margin-bottom: 6px;
