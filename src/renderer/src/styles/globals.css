@@ -8961,12 +8961,16 @@ select.vlm-settings-input {
 .vlm-rail-file-row:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
 
 /* Empty-state slash tip line — one muted rotating hint under the chips. */
+/* The rotating tip is the welcome screen's whisper — same editorial voice
+   as the empty states and thinking blocks. */
 .vlm-hub-tipline {
   margin-top: 10px;
   padding: 0;
   background: transparent;
   border: 0;
-  font-size: 12px;
+  font-family: 'Newsreader Variable', Georgia, serif;
+  font-style: italic;
+  font-size: 13.5px;
   color: var(--text-muted);
   cursor: pointer;
   transition: color 130ms ease;
