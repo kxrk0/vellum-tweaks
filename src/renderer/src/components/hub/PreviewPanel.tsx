@@ -21,6 +21,10 @@ interface WebviewTag extends HTMLElement {
   capturePage(): Promise<{ toDataURL(): string }>;
 }
 
+// ~6s of grace for a just-started dev server to bind before we call it failed.
+const MAX_DEV_RETRIES = 10;
+const DEV_RETRY_MS = 600;
+
 function iconFor(kind: PreviewSource['kind']): typeof Globe {
   if (kind === 'dev') return Globe;
   if (kind === 'file') return FileCode2;
@@ -39,6 +43,14 @@ export function PreviewPanel() {
   const active = useMemo(() => sources.find((s) => s.id === activeId) ?? null, [sources, activeId]);
 
   const webviewRef = useRef<WebviewTag | null>(null);
+  // A freshly-sniffed dev server is often not accepting connections yet — the
+  // URL surfaces in terminal output a beat before the server binds. Retry the
+  // load a few times before giving up, so "agent starts dev server" doesn't
+  // flash CONNECTION_REFUSED. Reset on a clean load or a source switch.
+  const retryRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeKindRef = useRef<PreviewSource['kind'] | undefined>(active?.kind);
+  activeKindRef.current = active?.kind;
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -63,6 +75,9 @@ export function PreviewPanel() {
     if (!el) return;
     el.addEventListener('did-start-loading', () => { setLoading(true); setFailed(null); });
     el.addEventListener('did-stop-loading', () => setLoading(false));
+    // Only a clean finish clears the retry budget — did-stop-loading fires on
+    // failures too, so it can't be the success signal.
+    el.addEventListener('did-finish-load', () => { retryRef.current = 0; });
     el.addEventListener('did-fail-load', (e: Event) => {
       const ev = e as unknown as {
         errorCode?: number; errorDescription?: string; validatedURL?: string; isMainFrame?: boolean;
@@ -73,6 +88,15 @@ export function PreviewPanel() {
       // log it as an issue but keep the page rendered.
       if (ev.isMainFrame === false) {
         pushIssue(`Failed to load ${ev.validatedURL ?? 'resource'} — ${ev.errorDescription ?? 'error'}`);
+        return;
+      }
+      // Dev server not up yet — keep the spinner and retry a few times before
+      // surfacing the failure.
+      if (activeKindRef.current === 'dev' && retryRef.current < MAX_DEV_RETRIES) {
+        retryRef.current += 1;
+        setLoading(true);
+        if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = setTimeout(() => webviewRef.current?.reload(), DEV_RETRY_MS);
         return;
       }
       setLoading(false);
@@ -93,9 +117,17 @@ export function PreviewPanel() {
   }, [reloadNonce]);
 
   // Switching source is a fresh page too — clear issues so they always reflect
-  // what's on screen.
+  // what's on screen, and reset the dev-retry budget for the new target.
   const activeUrl = active?.url;
-  useEffect(() => { setIssues([]); setIssuesOpen(false); }, [activeUrl]);
+  useEffect(() => {
+    setIssues([]);
+    setIssuesOpen(false);
+    retryRef.current = 0;
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
+  }, [activeUrl]);
+
+  // Cancel a pending retry on unmount.
+  useEffect(() => () => { if (retryTimerRef.current) clearTimeout(retryTimerRef.current); }, []);
 
   // Close the source menu on any outside click.
   useEffect(() => {
