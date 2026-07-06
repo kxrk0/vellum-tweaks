@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.61 — 2026-07-06
+
+### Fixes
+
+- **hub**: welcome context bar below the composer + preview address select-all
+
+
 ## v0.1.60 — 2026-07-06
 
 ### Fixes
