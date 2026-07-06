@@ -10,6 +10,7 @@ import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
+import { getRailTerminalSessionId } from '@/lib/rail-terminal-session';
 import { t, useT } from '@/i18n';
 
 /**
@@ -108,7 +109,10 @@ export function TerminalPanel() {
     let cancelled = false;
     void window.api.terminal.list().then((sessions) => {
       if (cancelled) return;
-      const user = sessions.filter((s) => !s.agent);
+      // The rail's embedded terminal owns its session — adopting it here
+      // would attach the same PTY to two xterms and split the output.
+      const railId = getRailTerminalSessionId();
+      const user = sessions.filter((s) => !s.agent && s.id !== railId);
       const initial: Tab[] =
         user.length > 0
           ? user.map((s) => ({ key: `t${nextTabKey++}`, sessionId: s.id, dead: false }))
@@ -422,7 +426,8 @@ interface TerminalViewProps {
   onDead: () => void;
 }
 
-function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSession, onDead }: TerminalViewProps) {
+/** Exported for the rail's embedded terminal — same wiring, dedicated session. */
+export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSession, onDead }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);

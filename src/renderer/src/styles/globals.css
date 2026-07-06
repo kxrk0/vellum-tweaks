@@ -8277,11 +8277,13 @@ select.vlm-settings-input {
   .vlm-rail-tip { transition: opacity 120ms ease; transform: translate(0, -50%); }
 }
 
-/* « overview menu — open terminal tabs + the repo's tools at a glance. */
+/* « overview menu — open terminal tabs + the repo's tools at a glance.
+   Not a detached popover: it appears where the icon strip was, so the
+   column reads as morphing into the labeled list (Cursor register). */
 .vlm-rail-xmenu {
   position: absolute;
-  top: 8px;
-  right: calc(100% + 8px);
+  top: 6px;
+  right: 6px;
   min-width: 216px;
   padding: 5px;
   border: 1px solid var(--border);
@@ -8289,6 +8291,30 @@ select.vlm-settings-input {
   background: var(--bg-overlay);
   box-shadow: var(--shadow-panel);
   z-index: 50;
+  transform-origin: top right;
+  animation: vlm-xmenu-morph 190ms var(--ease-out-soft) both;
+}
+@keyframes vlm-xmenu-morph {
+  from { opacity: 0; transform: scale(0.9) translateX(8px); }
+  to   { opacity: 1; transform: none; }
+}
+.vlm-rail-xmenu > * {
+  animation: vlm-xmenu-row 240ms var(--ease-out-soft) both;
+}
+.vlm-rail-xmenu > :nth-child(1) { animation-delay: 30ms; }
+.vlm-rail-xmenu > :nth-child(2) { animation-delay: 55ms; }
+.vlm-rail-xmenu > :nth-child(3) { animation-delay: 80ms; }
+.vlm-rail-xmenu > :nth-child(4) { animation-delay: 105ms; }
+.vlm-rail-xmenu > :nth-child(5) { animation-delay: 130ms; }
+.vlm-rail-xmenu > :nth-child(6) { animation-delay: 155ms; }
+.vlm-rail-xmenu > :nth-child(7) { animation-delay: 180ms; }
+.vlm-rail-xmenu > :nth-child(8) { animation-delay: 205ms; }
+@keyframes vlm-xmenu-row {
+  from { opacity: 0; transform: translateX(6px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-rail-xmenu, .vlm-rail-xmenu > * { animation: none; }
 }
 .vlm-rail-xmenu-head {
   padding: 6px 9px 3px;
@@ -8375,6 +8401,26 @@ select.vlm-settings-input {
   min-height: 0;
   overflow-y: auto;
   padding: 5px 6px 10px;
+}
+/* Terminal tab: the xterm surface runs edge-to-edge — padding would leave a
+   colour seam around its background. */
+.vlm-rail-body--flush {
+  padding: 0;
+  overflow: hidden;
+}
+.vlm-rail-terminal {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-base);
+  /* Padding lives on this frame, NOT on the host — FitAddon measures the
+     host, and host padding skews its column math (same rule as the dock). */
+  padding: 6px 2px 4px 8px;
+}
+.vlm-rail-terminal .vlm-terminal-host {
+  flex: 1;
+  min-height: 0;
 }
 .vlm-rail-empty {
   padding: 18px 8px;
@@ -8624,6 +8670,22 @@ select.vlm-settings-input {
 }
 
 /* Changes panel */
+.vlm-changes-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 8px;
+  border-bottom: 1px solid var(--border-faint);
+  margin-bottom: 6px;
+}
+.vlm-changes-toolbar-branch {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .vlm-changes-summary {
   display: flex;
   align-items: center;
@@ -8769,13 +8831,24 @@ select.vlm-settings-input {
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 4px;
+  padding: 3px 6px 3px 4px;
   background: transparent;
   border: 0;
   border-radius: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-tertiary);
   cursor: pointer;
+}
+/* Directory rows read one step stronger — they're structure, not leaves. */
+.vlm-rail-file-row--dir { color: var(--text-secondary); font-weight: 500; }
+/* Git-dirty marker on tree rows. */
+.vlm-rail-file-dot {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--warning);
+  opacity: 0.85;
 }
 .vlm-rail-file-row:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
 

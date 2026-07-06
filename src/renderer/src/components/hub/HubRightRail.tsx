@@ -8,8 +8,9 @@ import { useTerminal } from '@/stores/terminal';
 import type { TerminalSessionMeta } from '@shared/types';
 import { ChangesPanel } from './ChangesPanel';
 import { RailFilesPanel } from './RailFilesPanel';
-import { BrowserSnapshotPanel } from './BrowserSnapshotPanel';
+import { BrowserPanel } from './BrowserPanel';
 import { PreviewPanel } from './PreviewPanel';
+import { RailTerminalPane } from './RailTerminalPane';
 import { useT } from '@/i18n';
 
 /**
@@ -122,8 +123,15 @@ export function HubRightRail() {
     const close = (e: MouseEvent): void => {
       if (!stripRef.current?.contains(e.target as Node)) setMenuOpen(false);
     };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
     window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [menuOpen]);
 
   // Preview auto-open asks for a comfortable width via this event (fired by
@@ -165,29 +173,36 @@ export function HubRightRail() {
   if (!open) {
     return (
       <aside className="vlm-rail vlm-rail--collapsed" aria-label={tt('rail.aria')} ref={stripRef}>
-        {TABS.map(({ id, icon: Icon, labelKey }) => (
-          <button
-            key={id}
-            type="button"
-            className="vlm-rail-icon"
-            aria-label={tt(labelKey)}
-            onClick={() => openTab(id)}
-          >
-            <Icon size={16} strokeWidth={1.75} />
-            {id === 'preview' && previewUnseen && <span className="vlm-rail-tab-dot" />}
-            <span className="vlm-rail-tip">{id === 'terminal' ? terminalLabel : tt(labelKey)}</span>
-          </button>
-        ))}
-        <button
-          type="button"
-          className="vlm-rail-icon"
-          aria-label={tt('rail.expand')}
-          aria-expanded={menuOpen}
-          onClick={() => void openMenu()}
-        >
-          <ChevronsLeft size={16} strokeWidth={1.75} />
-          {!menuOpen && <span className="vlm-rail-tip">{tt('rail.expand')}</span>}
-        </button>
+        {/* The strip and the overview menu are the same surface in two forms —
+            opening the menu morphs the icon column into the labeled list in
+            place (Cursor register), so the icons hide rather than coexist. */}
+        {!menuOpen && (
+          <>
+            {TABS.map(({ id, icon: Icon, labelKey }) => (
+              <button
+                key={id}
+                type="button"
+                className="vlm-rail-icon"
+                aria-label={tt(labelKey)}
+                onClick={() => openTab(id)}
+              >
+                <Icon size={16} strokeWidth={1.75} />
+                {id === 'preview' && previewUnseen && <span className="vlm-rail-tab-dot" />}
+                <span className="vlm-rail-tip">{id === 'terminal' ? terminalLabel : tt(labelKey)}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className="vlm-rail-icon"
+              aria-label={tt('rail.expand')}
+              aria-expanded={menuOpen}
+              onClick={() => void openMenu()}
+            >
+              <ChevronsLeft size={16} strokeWidth={1.75} />
+              <span className="vlm-rail-tip">{tt('rail.expand')}</span>
+            </button>
+          </>
+        )}
 
         {menuOpen && (
           <div className="vlm-rail-xmenu" role="menu">
@@ -232,7 +247,7 @@ export function HubRightRail() {
               type="button"
               role="menuitem"
               className="vlm-rail-xmenu-item"
-              onClick={() => { setMenuOpen(false); openTerminalDock(); }}
+              onClick={() => openTab('terminal')}
             >
               <SquareTerminal size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
               <span className="min-w-0 flex-1 truncate text-left">
@@ -295,25 +310,18 @@ export function HubRightRail() {
           <ChevronsRight size={14} strokeWidth={1.75} />
         </button>
       </div>
-      <div className="vlm-rail-body">
+      <div className={`vlm-rail-body ${tab === 'terminal' ? 'vlm-rail-body--flush' : ''}`}>
         {noWorkspace && tab !== 'browser' && tab !== 'preview' ? (
           <div className="vlm-rail-empty">{tt('rail.noWorkspace')}</div>
         ) : (
           <>
         {tab === 'git' && <ChangesPanel />}
         {tab === 'preview' && <PreviewPanel />}
-        {/* Bridge, not embed — PTY sessions live in one main-side pool and
-            TerminalPanel reattaches ALL survivors on mount; a second xterm
-            on the same pty splits its output stream. */}
-        {tab === 'terminal' && (
-          <div className="vlm-rail-empty">
-            <button type="button" className="vlm-rail-open-btn" onClick={openTerminalDock}>
-              {tt('rail.openTerminal')}
-            </button>
-          </div>
-        )}
+        {/* A DEDICATED session — the dock filters its id out of the reattach
+            sweep, so the one-PTY-two-xterms output split can't happen. */}
+        {tab === 'terminal' && <RailTerminalPane />}
         {tab === 'files' && <RailFilesPanel />}
-        {tab === 'browser' && <BrowserSnapshotPanel />}
+        {tab === 'browser' && <BrowserPanel />}
           </>
         )}
       </div>

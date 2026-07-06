@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FileCode, Undo2, Eye, Plus, Minus, MessageSquarePlus } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileCode, GitBranch, Undo2, Eye, Plus, Minus, MessageSquarePlus } from 'lucide-react';
 import { useGit } from '@/stores/git';
+import { CommitAction } from '../chat/CommitAction';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { peekFile } from '@/lib/file-peek';
 import { splitHunks } from '@shared/hunk-split';
@@ -390,6 +391,14 @@ export function ChangesPanel() {
 
   return (
     <div className="vlm-changes">
+      {/* Toolbar — branch context + the in-panel Create Branch & Commit
+          (Cursor #38). CommitAction hides itself while the tree is clean. */}
+      <div className="vlm-changes-toolbar">
+        <GitBranch size={12} strokeWidth={1.75} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
+        <span className="vlm-changes-toolbar-branch">{status?.branch ?? 'HEAD'}</span>
+        <div className="flex-1" />
+        <CommitAction />
+      </div>
       <div className="vlm-changes-summary">
         <button
           type="button"
