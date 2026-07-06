@@ -1502,6 +1502,21 @@ export class Agent {
     // (`replace_in_file`, `read_file`, `execute_command`). We accept both.
     const resolvedName = TOOL_ALIASES[tu.name] ?? tu.name;
 
+    // Unparseable arguments that even the JSON-repair pass refused — tell
+    // the model exactly what went wrong instead of letting the tool throw a
+    // misleading "missing required field" error. new_task is exempt: it
+    // parses __invalidJson itself (parallel dispatches arrive as
+    // concatenated JSON objects by design).
+    if ('__invalidJson' in tu.input && resolvedName !== 'new_task') {
+      const raw = String(tu.input['__invalidJson']).slice(0, 500);
+      return {
+        content:
+          `Your arguments for "${resolvedName}" were not valid JSON and could not be repaired. ` +
+          `Re-issue the tool call with a single well-formed JSON object. Received: ${raw}`,
+        isError: true,
+      };
+    }
+
     // Two-tier self-correction guard.
     //   Tier 1 — SOFT: last 2 same fp → 3rd identical call returns hint.
     //   Tier 2 — HARD: last 3 same fp + all isError → sets `stuck`, runLoop

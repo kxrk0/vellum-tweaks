@@ -311,6 +311,37 @@ describe('Agent.runLoop', () => {
     expect(toolResult?.type).toBe('tool_result');
   });
 
+  it('unrepairable tool-arg JSON returns a clear error without invoking the tool', async () => {
+    const readFile = makeStubTool('read_file', 'file body');
+    const { agent, provider } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'tu_1', name: 'read_file' },
+          { type: 'tool-use-stop', id: 'tu_1', finalInput: { __invalidJson: '{"path": broken' } },
+          { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'retrying' },
+          { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+      ],
+      { tools: [readFile] },
+    );
+
+    await agent.sendMessage('oku');
+
+    // The tool body never ran — the guard answered instead.
+    expect(readFile.calls).toHaveLength(0);
+    expect(provider.calls).toHaveLength(2);
+    const history = agent.getHistory();
+    const resultBlock = (history[2]!.content as Array<{ type: string; content?: string; is_error?: boolean }>)[0]!;
+    expect(resultBlock.type).toBe('tool_result');
+    expect(resultBlock.is_error).toBe(true);
+    expect(String(resultBlock.content)).toMatch(/not valid JSON/i);
+  });
+
   it('parallel new_task dispatches run concurrently (Promise.all path)', async () => {
     let inflight = 0;
     let maxInflight = 0;
