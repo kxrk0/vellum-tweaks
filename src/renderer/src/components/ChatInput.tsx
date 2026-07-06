@@ -211,7 +211,7 @@ export function ChatInput() {
     return () => window.removeEventListener('vlm:fill-chat-input', onFill);
   }, [setDraft]);
 
-  // ── vlm:preview-capture — PreviewPane screenshots land as attachments ──
+  // ── vlm:preview-capture — Preview tab screenshots land as attachments ──
   useEffect(() => {
     const onCapture = (e: Event): void => {
       const dataUrl = (e as CustomEvent<{ dataUrl?: string }>).detail?.dataUrl;

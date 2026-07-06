@@ -671,6 +671,10 @@ export interface VellumCodeApi {
   agentBrowser: {
     snapshot(): Promise<{ base64: string; url: string } | null>;
   };
+  /** Live preview — dev-server URLs for the rail's Preview tab. */
+  preview: {
+    devServers(): Promise<string[]>;
+  };
   /** UI shell controls. setZoomFactor scales the whole interface (Font Size). */
   ui: {
     setZoomFactor(factor: number): void;

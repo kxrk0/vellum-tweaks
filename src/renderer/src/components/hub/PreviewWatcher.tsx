@@ -1,0 +1,99 @@
+import { useEffect } from 'react';
+import { usePreview } from '@/stores/preview';
+import { useChat } from '@/stores/chat';
+import { useLayout } from '@/stores/layout';
+
+/**
+ * PreviewWatcher — headless feed for the Preview tab. Two signals surface a
+ * running site the way Codex does:
+ *   1. dev servers sniffed from terminal output (polled), and
+ *   2. HTML files the agent just wrote (from the tool-call stream).
+ * A genuinely new source opens the rail to Preview — but only if the rail is
+ * closed or already on Preview, so it never yanks the user off another tab.
+ * Re-writing an HTML file that's already the active source reloads it, so the
+ * preview tracks the agent's edits live.
+ */
+
+const WRITE_TOOLS = new Set([
+  'write_to_file',
+  'replace_in_file',
+  'multi_edit_file',
+  'apply_unified_diff',
+]);
+
+const POLL_MS = 4000;
+
+/** Windows/POSIX path → `file:///…` URL, resolving workspace-relative paths. */
+function toFileUrl(rawPath: string, root: string | null): string {
+  let abs = rawPath.replace(/\\/g, '/');
+  const isAbsolute = /^[a-zA-Z]:\//.test(abs) || abs.startsWith('/');
+  if (!isAbsolute && root) {
+    const base = root.replace(/\\/g, '/').replace(/\/+$/, '');
+    abs = `${base}/${abs.replace(/^\.?\//, '')}`;
+  }
+  const withSlash = abs.startsWith('/') ? abs : `/${abs}`;
+  return `file://${encodeURI(withSlash)}`;
+}
+
+function basename(p: string): string {
+  const parts = p.replace(/\\/g, '/').split('/').filter(Boolean);
+  return parts[parts.length - 1] ?? p;
+}
+
+/** Open the rail to Preview unless the user is actively on a different tab. */
+function surfacePreview(): void {
+  const { railOpen, railTab, setRailOpen, setRailTab } = useLayout.getState();
+  if (!railOpen || railTab === 'preview') {
+    setRailTab('preview');
+    setRailOpen(true);
+    window.dispatchEvent(new CustomEvent('vlm:preview-ensure-width'));
+  }
+}
+
+export function PreviewWatcher() {
+  // Dev-server poll.
+  useEffect(() => {
+    let stopped = false;
+    const poll = async (): Promise<void> => {
+      try {
+        const urls = await window.api.preview.devServers();
+        if (stopped) return;
+        if (usePreview.getState().setDevServers(urls)) surfacePreview();
+      } catch {
+        /* transient IPC failure — next tick retries */
+      }
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), POLL_MS);
+    return () => { stopped = true; clearInterval(timer); };
+  }, []);
+
+  // HTML writes from the tool-call stream.
+  useEffect(() => {
+    const seen = new Set<string>();
+    // Prime with whatever is already present so a session switch doesn't
+    // replay old writes as "new".
+    for (const tc of Object.values(useChat.getState().toolCalls)) seen.add(tc.id);
+
+    return useChat.subscribe((state) => {
+      const root = state.workspaceRoot;
+      for (const tc of Object.values(state.toolCalls)) {
+        if (seen.has(tc.id)) continue;
+        if (tc.status !== 'success' || tc.isError) continue;
+        if (!WRITE_TOOLS.has(tc.name)) continue;
+        const p = tc.finalInput?.['path'];
+        if (typeof p !== 'string' || !/\.html?$/i.test(p)) continue;
+        seen.add(tc.id);
+        const url = toFileUrl(p, root);
+        if (usePreview.getState().addFileSource(url, basename(p))) {
+          surfacePreview();
+        } else {
+          // Same file re-written — refresh the live view to show the edit.
+          usePreview.getState().requestReload();
+        }
+      }
+    });
+  }, []);
+
+  return null;
+}

@@ -1550,6 +1550,11 @@ export const api = {
       ipcRenderer.invoke(IPC.AgentBrowser.Snapshot),
   },
 
+  preview: {
+    /** Dev-server URLs sniffed from terminal output (newest first). */
+    devServers: (): Promise<string[]> => ipcRenderer.invoke(IPC.Preview.DevServers),
+  },
+
   appSettings: {
     get: (): Promise<AppSettings> => ipcRenderer.invoke(IPC.AppSettings.Get),
     set: (patch: Partial<AppSettings>): Promise<AppSettings> =>

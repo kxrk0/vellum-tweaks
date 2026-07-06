@@ -8222,6 +8222,7 @@ select.vlm-settings-input {
 }
 .vlm-rail-resizer:hover { background: rgb(var(--accent-rgb) / 0.08); }
 .vlm-rail-icon {
+  position: relative;
   display: grid;
   place-items: center;
   width: 28px;
@@ -8234,6 +8235,17 @@ select.vlm-settings-input {
   transition: background 130ms ease, color 130ms ease;
 }
 .vlm-rail-icon:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+/* Notification dot for the Preview tab — "a preview appeared elsewhere". */
+.vlm-rail-tab-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-base);
+}
 .vlm-rail-tabs {
   display: flex;
   align-items: center;
@@ -8242,6 +8254,7 @@ select.vlm-settings-input {
   border-bottom: 1px solid var(--border-faint);
 }
 .vlm-rail-tab {
+  position: relative;
   display: grid;
   place-items: center;
   width: 26px;
@@ -8283,6 +8296,148 @@ select.vlm-settings-input {
   cursor: pointer;
 }
 .vlm-rail-open-btn:hover { color: var(--text-primary); border-color: var(--border); }
+
+/* ── Preview tab — live <webview> of a dev server / HTML file ─────────── */
+.vlm-preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.vlm-preview-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 2px 8px;
+}
+.vlm-preview-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 8px;
+  background: var(--vlm-soft-bg);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 130ms ease, color 130ms ease;
+}
+.vlm-preview-source:hover { color: var(--text-primary); border-color: var(--vlm-soft-border-hover); }
+.vlm-preview-btn {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  width: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+.vlm-preview-btn:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-preview-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 2px;
+  right: 2px;
+  z-index: 40;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--bg-overlay);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-panel);
+}
+.vlm-preview-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.vlm-preview-menu-item:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-preview-menu-item.is-active { color: var(--text-primary); background: var(--bg-elevated); }
+.vlm-preview-menu-manual { margin-top: 4px; padding: 4px 2px 2px; border-top: 1px solid var(--border-faint); }
+.vlm-preview-url-input {
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 7px;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+.vlm-preview-url-input:focus { border-color: var(--border-strong); }
+.vlm-preview-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-faint);
+  background: #ffffff;
+}
+.vlm-preview-webview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.vlm-preview-fail {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px;
+  background: var(--bg-surface);
+  text-align: center;
+}
+.vlm-preview-fail-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.vlm-preview-fail-msg { font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); word-break: break-word; }
+.vlm-preview-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px 16px;
+  text-align: center;
+}
+.vlm-preview-empty-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.vlm-preview-empty-hint { font-size: 11.5px; color: var(--text-muted); line-height: 1.5; max-width: 240px; }
+.vlm-preview-manual { display: flex; gap: 6px; width: 100%; max-width: 260px; margin-top: 8px; }
+.vlm-preview-go {
+  padding: 0 12px;
+  height: 26px;
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 7px;
+  background: var(--vlm-soft-bg);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vlm-preview-go:hover { color: var(--text-primary); border-color: var(--border); }
 
 /* Changes panel */
 .vlm-changes-summary {

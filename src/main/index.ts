@@ -53,6 +53,7 @@ import { registerDiffHandlers } from './ipc/diff';
 import { registerModelsHandlers } from './ipc/models';
 import { registerEditorHandlers } from './ipc/editor';
 import { registerTerminalHandlers } from './ipc/terminal';
+import { registerPreviewHandlers } from './ipc/preview';
 import { registerClaudeMdHandlers } from './ipc/claudemd';
 import { registerRulesHandlers } from './ipc/rules';
 import { MemoryStore } from './memory/store';
@@ -519,6 +520,7 @@ if (!gotLock) {
 
     terminalManager = new TerminalManager(getWindow());
     registerTerminalHandlers(terminalManager);
+    registerPreviewHandlers(terminalManager);
 
     // Portable Git auto-installer (Windows only). Fire-and-forget on
     // first launch when no system Git Bash is found; agent commands

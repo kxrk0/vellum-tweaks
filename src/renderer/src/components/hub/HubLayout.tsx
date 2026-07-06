@@ -20,6 +20,7 @@ import { HubTopBar } from './HubTopBar';
 import { HubSidebar } from './HubSidebar';
 import { HubCenter } from './HubCenter';
 import { HubRightRail } from './HubRightRail';
+import { PreviewWatcher } from './PreviewWatcher';
 import { useLayout } from '@/stores/layout';
 
 interface Props {
@@ -49,6 +50,7 @@ export function HubLayout({ overlays }: Props) {
         <HubCenter />
         <HubRightRail />
       </div>
+      <PreviewWatcher />
       {overlays}
     </div>
   );

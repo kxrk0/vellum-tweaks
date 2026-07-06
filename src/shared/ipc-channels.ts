@@ -561,6 +561,13 @@ export const IPC = {
     Snapshot: 'agent-browser:snapshot'
   },
 
+  /** Live preview — feeds the rail's Preview tab. */
+  Preview: {
+    /** invoke(): string[] — dev-server URLs sniffed from terminal output
+     *  (http://localhost:PORT), newest first, 30-min TTL. */
+    DevServers: 'preview:dev-servers'
+  },
+
   /**
    * Model council — the same prompt answered by up to three configured
    * models in parallel, compared side by side before the main agent acts.
