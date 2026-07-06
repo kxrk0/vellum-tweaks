@@ -134,7 +134,7 @@ function SuggestedTasks({ workspaceRoot }: { workspaceRoot: string | null }) {
               new CustomEvent('vlm:fill-chat-input', { detail: { text: task.prompt } })
             )
           }
-          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-faint)] px-3 py-1.5 text-[12px] text-text-tertiary transition-colors duration-300 hover:border-[var(--border)] hover:text-text-secondary"
+          className="vlm-focus-ring inline-flex items-center gap-1.5 rounded-full border border-[var(--border-faint)] px-3 py-1.5 text-[12px] text-text-tertiary transition-colors duration-300 hover:border-[var(--border)] hover:text-text-secondary"
         >
           {task.label}
           <ArrowUpRight size={11} strokeWidth={1.75} aria-hidden />
