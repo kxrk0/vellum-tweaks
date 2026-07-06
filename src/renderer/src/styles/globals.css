@@ -9616,11 +9616,11 @@ select.vlm-settings-input {
 }
 .vlm-subagent-event[data-status="running"]::before,
 .vlm-subagent-event[data-status="pending"]::before {
-  background: linear-gradient(180deg, #ffffff 0%, rgba(255,255,255,0.4) 100%);
+  background: linear-gradient(180deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 40%, transparent) 100%);
   animation: vlm-subagent-running-pulse 1.4s ease-in-out infinite;
 }
 .vlm-subagent-event[data-status="completed"]::before {
-  background: rgba(74, 222, 160, 0.6);
+  background: color-mix(in srgb, var(--success) 60%, transparent);
 }
 .vlm-subagent-event[data-status="error"]::before {
   background: rgba(238, 0, 0, 0.55);

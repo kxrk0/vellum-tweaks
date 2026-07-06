@@ -546,8 +546,8 @@ function ProviderRow({
           aria-hidden
           className="absolute inset-y-3 left-0 w-[2px] rounded-r-full"
           style={{
-            background: 'linear-gradient(180deg, #ffffff 0%, #d4d4d4 100%)',
-            boxShadow: '0 0 8px rgba(255, 255, 255, 0.32)'
+            background: 'var(--accent)',
+            boxShadow: '0 0 8px color-mix(in srgb, var(--accent) 30%, transparent)'
           }}
         />
       )}

@@ -197,8 +197,8 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
                   aria-hidden
                   className="absolute left-0 inset-y-[6px] w-[2px] rounded-r-full"
                   style={{
-                    background: 'linear-gradient(180deg, #ffffff 0%, #d4d4d4 100%)',
-                    boxShadow: '0 0 6px rgba(255,255,255,0.25)'
+                    background: 'var(--accent)',
+                    boxShadow: '0 0 6px color-mix(in srgb, var(--accent) 25%, transparent)'
                   }}
                 />
               )}
