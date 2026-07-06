@@ -8311,23 +8311,47 @@ select.vlm-settings-input {
   gap: 4px;
   padding: 2px 2px 8px;
 }
-.vlm-preview-source {
+/* Editable browser-style address bar — the single URL section. */
+.vlm-preview-address-wrap {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
   flex: 1;
   height: 26px;
-  padding: 0 8px;
+  padding: 0 6px 0 8px;
   border: 1px solid var(--vlm-soft-border);
   border-radius: 8px;
   background: var(--vlm-soft-bg);
-  color: var(--text-secondary);
-  font-size: 12px;
-  cursor: pointer;
-  transition: border-color 130ms ease, color 130ms ease;
+  color: var(--text-tertiary);
+  transition: border-color 130ms ease;
 }
-.vlm-preview-source:hover { color: var(--text-primary); border-color: var(--vlm-soft-border-hover); }
+.vlm-preview-address-wrap:focus-within { border-color: var(--border-strong); }
+.vlm-preview-address-wrap.is-error { border-color: var(--danger); }
+.vlm-preview-address {
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+.vlm-preview-address::placeholder { color: var(--text-muted); }
+.vlm-preview-chevron {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  width: 18px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.vlm-preview-chevron:hover { color: var(--text-primary); background: var(--vlm-soft-bg-hover); }
 .vlm-preview-btn {
   display: grid;
   place-items: center;

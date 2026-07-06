@@ -674,6 +674,7 @@ export interface VellumCodeApi {
   /** Live preview — dev-server URLs for the rail's Preview tab. */
   preview: {
     devServers(): Promise<string[]>;
+    reportState(state: { url: string | null; errors: string[] }): void;
   };
   /** UI shell controls. setZoomFactor scales the whole interface (Font Size). */
   ui: {

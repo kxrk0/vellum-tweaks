@@ -58,6 +58,7 @@ import type { SpendManager } from '../spend/spend-manager';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import { FileStateWatcher } from '../agent/file-watcher';
 import { WorkspaceSettingsLoader } from '../settings/workspace-settings';
+import { getActivePreview } from './preview';
 
 // ── @codebase mention retrieval ───────────────────────────────────────────────
 
@@ -825,6 +826,7 @@ export function registerChatHandlers(
       terminal,
       anthropic1M: () => loadAppSettingsSync().anthropic1MContext === true,
       devServers: () => terminal.getDevServers?.() ?? [],
+      activePreview: () => getActivePreview(),
       churn: () => {
         const root = workspace.getRoot();
         return root ? git.churnSummary(root) : [];

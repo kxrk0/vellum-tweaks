@@ -130,6 +130,9 @@ export interface AgentDeps {
   /** Local dev-server URLs sniffed from terminal output — the design loop's
    *  "where does the app live" answer. A thunk; refreshed every turn. */
   devServers?: () => string[];
+  /** The live preview the user has open (URL + captured console errors) — lets
+   *  the agent act on what's on screen. A thunk; refreshed every turn. */
+  activePreview?: () => { url: string | null; errors: string[] };
   /** High-churn files from git history ("path (N changes)") — defect-density
    *  risk context for the system prompt. A thunk; cached upstream. */
   churn?: () => string[];
@@ -848,6 +851,7 @@ export class Agent {
       dna: dna ?? undefined,
       taste,
       devServers: this.deps.devServers?.(),
+      activePreview: this.deps.activePreview?.(),
       churn: this.deps.churn?.(),
       fileMap,
       provider: this.deps.provider.id,

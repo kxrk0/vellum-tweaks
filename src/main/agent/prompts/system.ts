@@ -41,6 +41,8 @@ export interface BuildPromptArgs {
   taste?: string;
   /** Local dev-server URLs sniffed from live terminal output, newest first. */
   devServers?: string[];
+  /** The preview the user has open (URL + captured console errors). */
+  activePreview?: { url: string | null; errors: string[] };
   /** High-churn files ("path (N changes)") from the last 90 days of git
    *  history — the defect-density signal the agent should treat as risk. */
   churn?: string[];
@@ -73,7 +75,7 @@ function needsToolNamingNudge(provider?: string, model?: string): boolean {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, devServers, churn, fileMap, provider, model } = args;
+  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, devServers, activePreview, churn, fileMap, provider, model } = args;
   const platform = `${os.platform()} ${os.release()}`;
 
   const parts: string[] = [
@@ -269,6 +271,21 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push(
       'After UI changes, use take_screenshot on the relevant URL to SEE the result before declaring it done. If the screenshot is blocked as loopback, tell the user to add the host to .vellum/env.yaml allowedHosts.'
     );
+  }
+
+  // Live preview — what the user actually has on screen right now, plus any
+  // console errors the preview captured. Lets the model act on the running app
+  // ("the preview shows X and logs Y") instead of guessing.
+  if (activePreview?.url) {
+    parts.push('');
+    parts.push('## Live preview (open on the user\'s screen)');
+    parts.push('');
+    parts.push(`- URL: ${activePreview.url}`);
+    if (activePreview.errors.length > 0) {
+      parts.push(`- Console errors (${activePreview.errors.length}):`);
+      for (const err of activePreview.errors.slice(0, 5)) parts.push(`  - ${err}`);
+      parts.push('If the user asks about the preview or these errors, address them directly — you can see them here.');
+    }
   }
 
   // High-churn files — defect-density proxy from git history. Risk context

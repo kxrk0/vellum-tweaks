@@ -1553,6 +1553,9 @@ export const api = {
   preview: {
     /** Dev-server URLs sniffed from terminal output (newest first). */
     devServers: (): Promise<string[]> => ipcRenderer.invoke(IPC.Preview.DevServers),
+    /** Report the active preview (URL + console errors) to the agent context. */
+    reportState: (state: { url: string | null; errors: string[] }): void =>
+      ipcRenderer.send(IPC.Preview.ReportState, state),
   },
 
   appSettings: {

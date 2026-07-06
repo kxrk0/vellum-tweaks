@@ -565,7 +565,10 @@ export const IPC = {
   Preview: {
     /** invoke(): string[] — dev-server URLs sniffed from terminal output
      *  (http://localhost:PORT), newest first, 30-min TTL. */
-    DevServers: 'preview:dev-servers'
+    DevServers: 'preview:dev-servers',
+    /** send({ url, errors }) — the renderer reports the active preview so the
+     *  agent's system prompt knows what's on screen + its console errors. */
+    ReportState: 'preview:report-state'
   },
 
   /**

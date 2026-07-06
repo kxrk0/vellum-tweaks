@@ -43,6 +43,11 @@ export function PreviewPanel() {
   const active = useMemo(() => sources.find((s) => s.id === activeId) ?? null, [sources, activeId]);
 
   const webviewRef = useRef<WebviewTag | null>(null);
+  // reload()/getWebContentsId() throw until the guest is attached to the DOM
+  // and 'dom-ready' has fired — a reload request arriving before then (a fast
+  // dev-server poll, an asset write) used to crash the panel. Gate every
+  // imperative call on this.
+  const readyRef = useRef(false);
   // A freshly-sniffed dev server is often not accepting connections yet — the
   // URL surfaces in terminal output a beat before the server binds. Retry the
   // load a few times before giving up, so "agent starts dev server" doesn't
@@ -55,6 +60,10 @@ export function PreviewPanel() {
   const [failed, setFailed] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [manualUrl, setManualUrl] = useState('');
+  // The address bar is a live, editable URL — it mirrors the active source but
+  // the user can retype it (and navigate on Enter) like a browser bar.
+  const [address, setAddress] = useState('');
+  const [addressErr, setAddressErr] = useState(false);
   // Runtime errors captured from the guest — console errors + failed
   // sub-resource loads — so the user can hand them straight to the agent.
   const [issues, setIssues] = useState<string[]>([]);
@@ -67,12 +76,22 @@ export function PreviewPanel() {
     setIssues((prev) => (prev.includes(text) ? prev : [...prev, text].slice(-50)));
   }, []);
 
+  /** reload() only once the guest is attached + dom-ready; a no-op (never a
+   *  throw) otherwise — a pending src change will load the fresh page anyway. */
+  const safeReload = useCallback(() => {
+    const wv = webviewRef.current;
+    if (!wv || !readyRef.current) return;
+    try { wv.reload(); } catch { /* raced past dom-ready teardown */ }
+  }, []);
+
   // Loading / failure lifecycle + runtime-error capture. Bound once; the
   // listeners read fresh state through their own event payloads and setState
   // updaters, so no stale-closure hazard.
   const attach = useCallback((el: WebviewTag | null) => {
     webviewRef.current = el;
+    readyRef.current = false;
     if (!el) return;
+    el.addEventListener('dom-ready', () => { readyRef.current = true; });
     el.addEventListener('did-start-loading', () => { setLoading(true); setFailed(null); });
     el.addEventListener('did-stop-loading', () => setLoading(false));
     // Only a clean finish clears the retry budget — did-stop-loading fires on
@@ -96,7 +115,7 @@ export function PreviewPanel() {
         retryRef.current += 1;
         setLoading(true);
         if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-        retryTimerRef.current = setTimeout(() => webviewRef.current?.reload(), DEV_RETRY_MS);
+        retryTimerRef.current = setTimeout(safeReload, DEV_RETRY_MS);
         return;
       }
       setLoading(false);
@@ -107,14 +126,14 @@ export function PreviewPanel() {
       // Electron reports level 3 (or 'error' on newer builds) for console.error.
       if ((ev.level === 3 || ev.level === 'error') && ev.message) pushIssue(ev.message);
     });
-  }, [pushIssue]);
+  }, [pushIssue, safeReload]);
 
   // Imperative reload when the refresh button bumps the nonce (src is
   // unchanged, so React won't re-navigate on its own). A reload starts a fresh
   // page — drop stale issues.
   useEffect(() => {
-    if (reloadNonce > 0) { webviewRef.current?.reload(); setIssues([]); }
-  }, [reloadNonce]);
+    if (reloadNonce > 0) { safeReload(); setIssues([]); }
+  }, [reloadNonce, safeReload]);
 
   // Switching source is a fresh page too — clear issues so they always reflect
   // what's on screen, and reset the dev-retry budget for the new target.
@@ -122,12 +141,27 @@ export function PreviewPanel() {
   useEffect(() => {
     setIssues([]);
     setIssuesOpen(false);
+    setAddress(activeUrl ?? '');
+    setAddressErr(false);
     retryRef.current = 0;
     if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
   }, [activeUrl]);
 
   // Cancel a pending retry on unmount.
   useEffect(() => () => { if (retryTimerRef.current) clearTimeout(retryTimerRef.current); }, []);
+
+  // Report the active preview (URL + console errors) to the agent so a live
+  // preview becomes context the model can act on. Debounced — console errors
+  // can stream in bursts.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      window.api?.preview?.reportState({ url: activeUrl ?? null, errors: issues.slice(0, 10) });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [activeUrl, issues]);
+
+  // Panel gone (tab switched away) → no preview is on screen anymore.
+  useEffect(() => () => { window.api?.preview?.reportState({ url: null, errors: [] }); }, []);
 
   // Close the source menu on any outside click.
   useEffect(() => {
@@ -147,6 +181,20 @@ export function PreviewPanel() {
     setManualUrl('');
     setMenuOpen(false);
   }, [manualUrl, addManual]);
+
+  // Address bar committed (Enter). Empty is an explicit error — the user asked
+  // to see one rather than a silent stale page. A bare host gets http://.
+  const commitAddress = useCallback(() => {
+    const raw = address.trim();
+    if (!raw) {
+      setAddressErr(true);
+      setFailed(tt('preview.emptyUrl'));
+      return;
+    }
+    setAddressErr(false);
+    const url = /^[a-z]+:\/\//i.test(raw) ? raw : `http://${raw}`;
+    addManual(url);
+  }, [address, addManual, tt]);
 
   const openExternal = useCallback(() => {
     // The main window's setWindowOpenHandler routes http/https to the OS
@@ -208,16 +256,30 @@ export function PreviewPanel() {
   return (
     <div className="vlm-preview" ref={wrapRef}>
       <div className="vlm-preview-bar">
-        <button
-          type="button"
-          className="vlm-preview-source"
-          onClick={() => setMenuOpen((v) => !v)}
-          title={active.url}
-        >
-          <ActiveIcon size={13} strokeWidth={1.75} className="shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-left">{active.label}</span>
-          <ChevronDown size={12} strokeWidth={2} className="shrink-0 opacity-60" />
-        </button>
+        <div className={`vlm-preview-address-wrap ${addressErr ? 'is-error' : ''}`}>
+          <ActiveIcon size={13} strokeWidth={1.75} className="shrink-0 opacity-70" />
+          <input
+            className="vlm-preview-address"
+            value={address}
+            onChange={(e) => { setAddress(e.target.value); if (addressErr) setAddressErr(false); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') commitAddress(); }}
+            placeholder={tt('preview.urlPlaceholder')}
+            aria-label={tt('preview.addressLabel')}
+            spellCheck={false}
+            autoComplete="off"
+          />
+          {sources.length > 1 && (
+            <button
+              type="button"
+              className="vlm-preview-chevron"
+              onClick={() => setMenuOpen((v) => !v)}
+              title={tt('preview.switchSource')}
+              aria-label={tt('preview.switchSource')}
+            >
+              <ChevronDown size={12} strokeWidth={2} className="opacity-60" />
+            </button>
+          )}
+        </div>
 
         <button
           type="button"
@@ -265,19 +327,6 @@ export function PreviewPanel() {
                 </button>
               );
             })}
-            <form
-              className="vlm-preview-menu-manual"
-              onSubmit={(e) => { e.preventDefault(); submitManual(); }}
-            >
-              <input
-                className="vlm-preview-url-input"
-                placeholder={tt('preview.urlPlaceholder')}
-                value={manualUrl}
-                onChange={(e) => setManualUrl(e.target.value)}
-                spellCheck={false}
-                autoComplete="off"
-              />
-            </form>
           </div>
         )}
       </div>
