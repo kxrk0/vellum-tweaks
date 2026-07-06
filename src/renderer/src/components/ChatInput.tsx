@@ -1488,7 +1488,7 @@ export function ChatInput() {
 
   return (
     <div ref={panelRef} className="bg-transparent">
-      <div className="mx-auto w-full max-w-[720px] px-3 pb-3 pt-2">
+      <div className="w-full pb-3 pt-2">
         {resumeSuggested && !busy && (
           <div className="mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg)] px-3 py-1.5">
             <span className="vlm-mono-caps text-text-tertiary">{tt('chat.resumeBanner')}</span>

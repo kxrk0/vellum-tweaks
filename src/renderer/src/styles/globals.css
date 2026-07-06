@@ -8547,7 +8547,10 @@ select.vlm-settings-input {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 4px;
+  /* Left inset lands the first pill's icon on the composer's placeholder text
+     (textarea px-[20px]; pill has its own 8px lead), so the context row shares
+     one vertical axis with the composer content above/below it. */
+  padding: 0 12px;
 }
 .vlm-ctxbar--above { margin-bottom: 8px; }
 .vlm-ctxbar--below { margin-top: 8px; }
