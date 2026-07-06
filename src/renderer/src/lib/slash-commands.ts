@@ -17,6 +17,7 @@ import { useScope } from '../stores/scope';
 import { useStarred } from '../stores/starred';
 import { usePreview } from '../stores/preview';
 import { useLayout } from '../stores/layout';
+import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
 import { classifyPromptForMode } from './auto-mode';
 import { estimateTokens, estimateInputCostUsd, formatUsd } from './token-estimate';
 import { sparkline } from './sparkline';
@@ -4282,16 +4283,21 @@ const cleanArchivedCommand: SlashCommand = {
 const previewCommand: SlashCommand = {
   id: 'preview',
   label: '/preview',
-  description: 'Open the live preview — optionally at a URL',
-  args: [{ name: 'url', description: 'URL or host, e.g. localhost:3000 (optional)' }],
+  description: 'Open the live preview — a URL or an HTML file',
+  args: [{ name: 'target', description: 'URL (localhost:3000) or file (index.html) — optional' }],
   visible: true,
   aliases: ['serve', 'view'],
   handler({ rawArgs, clearDraft }) {
     clearDraft();
     const raw = rawArgs.trim();
     if (raw) {
-      const url = /^[a-z]+:\/\//i.test(raw) ? raw : `http://${raw}`;
-      usePreview.getState().addManual(url);
+      if (looksLikeHtmlPath(raw)) {
+        const root = useChat.getState().workspaceRoot;
+        usePreview.getState().addFileSource(toFileUrl(raw, root), basename(raw));
+      } else {
+        const url = /^[a-z]+:\/\//i.test(raw) ? raw : `http://${raw}`;
+        usePreview.getState().addManual(url);
+      }
     }
     const layout = useLayout.getState();
     layout.setRailTab('preview');

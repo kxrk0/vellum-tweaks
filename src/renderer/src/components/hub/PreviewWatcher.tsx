@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { usePreview } from '@/stores/preview';
 import { useChat } from '@/stores/chat';
 import { useLayout } from '@/stores/layout';
+import { toFileUrl, basename } from '@/lib/preview-url';
 
 /**
  * PreviewWatcher — headless feed for the Preview tab. Two signals surface a
@@ -22,23 +23,6 @@ const WRITE_TOOLS = new Set([
 ]);
 
 const POLL_MS = 4000;
-
-/** Windows/POSIX path → `file:///…` URL, resolving workspace-relative paths. */
-function toFileUrl(rawPath: string, root: string | null): string {
-  let abs = rawPath.replace(/\\/g, '/');
-  const isAbsolute = /^[a-zA-Z]:\//.test(abs) || abs.startsWith('/');
-  if (!isAbsolute && root) {
-    const base = root.replace(/\\/g, '/').replace(/\/+$/, '');
-    abs = `${base}/${abs.replace(/^\.?\//, '')}`;
-  }
-  const withSlash = abs.startsWith('/') ? abs : `/${abs}`;
-  return `file://${encodeURI(withSlash)}`;
-}
-
-function basename(p: string): string {
-  const parts = p.replace(/\\/g, '/').split('/').filter(Boolean);
-  return parts[parts.length - 1] ?? p;
-}
 
 /** Open the rail to Preview unless the user is actively on a different tab. */
 function surfacePreview(): void {
