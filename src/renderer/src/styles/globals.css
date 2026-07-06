@@ -3265,8 +3265,8 @@ select.vlm-settings-input {
 }
 .vlm-composer-action-chip.is-rename {
   color: var(--warning);
-  background: rgba(245, 166, 35, 0.08);
-  border-color: rgba(245, 166, 35, 0.2);
+  background: rgb(var(--warning-rgb) / 0.08);
+  border-color: rgb(var(--warning-rgb) / 0.2);
 }
 
 /* Minimal markdown render inside plan panes */
@@ -3837,7 +3837,7 @@ select.vlm-settings-input {
 .vlm-acc-status-dot.is-running {
   background: var(--warning);
   /* Radial pulse — attention without being jarring */
-  box-shadow: 0 0 0 0 rgba(245, 166, 35, 0.4);
+  box-shadow: 0 0 0 0 rgb(var(--warning-rgb) / 0.4);
   animation: vlm-acc-pulse 1.6s var(--ease-out-soft) infinite;
 }
 .vlm-acc-status-dot.is-completed {
@@ -3848,9 +3848,9 @@ select.vlm-settings-input {
 }
 
 @keyframes vlm-acc-pulse {
-  0%   { box-shadow: 0 0 0 0 rgba(245, 166, 35, 0.45); }
-  60%  { box-shadow: 0 0 0 5px rgba(245, 166, 35, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(245, 166, 35, 0); }
+  0%   { box-shadow: 0 0 0 0 rgb(var(--warning-rgb) / 0.45); }
+  60%  { box-shadow: 0 0 0 5px rgb(var(--warning-rgb) / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(var(--warning-rgb) / 0); }
 }
 
 /* ── Header "New" button ─────────────────────────────────────────── */
@@ -4118,7 +4118,7 @@ select.vlm-settings-input {
    subtle amber tint on hover to signal "destructive but recoverable". */
 .vlm-rewind-btn:hover {
   color: var(--warning) !important;
-  background: rgba(245, 166, 35, 0.08) !important;
+  background: rgb(var(--warning-rgb) / 0.08) !important;
 }
 
 /* ── Inline rewind confirm overlay ──────────────────────────────── */
@@ -4179,13 +4179,13 @@ select.vlm-settings-input {
 }
 
 .vlm-rewind-confirm-ok {
-  background: rgba(245, 166, 35, 0.12);
-  border: 1px solid rgba(245, 166, 35, 0.32);
+  background: rgb(var(--warning-rgb) / 0.12);
+  border: 1px solid rgb(var(--warning-rgb) / 0.32);
   color: var(--warning);
 }
 .vlm-rewind-confirm-ok:not(:disabled):hover {
-  background: rgba(245, 166, 35, 0.2);
-  border-color: rgba(245, 166, 35, 0.5);
+  background: rgb(var(--warning-rgb) / 0.2);
+  border-color: rgb(var(--warning-rgb) / 0.5);
 }
 
 /* ── Inline fork confirm overlay ────────────────────────────────── */
@@ -4642,8 +4642,8 @@ select.vlm-settings-input {
 
 .vlm-verify-stage.is-error {
   color: var(--warning);
-  border-color: rgba(245, 166, 35, 0.25);
-  background: rgba(245, 166, 35, 0.06);
+  border-color: rgb(var(--warning-rgb) / 0.25);
+  background: rgb(var(--warning-rgb) / 0.06);
 }
 
 .vlm-verify-stage.is-running {
@@ -4696,7 +4696,7 @@ select.vlm-settings-input {
 
 .vlm-violation-row.is-warning {
   color: var(--warning);
-  background: rgba(245, 166, 35, 0.04);
+  background: rgb(var(--warning-rgb) / 0.04);
 }
 
 .vlm-violation-row.is-info {
@@ -5606,8 +5606,8 @@ select.vlm-settings-input {
 }
 .vlm-diff-kind-chip.is-overwrite {
   color: var(--warning);
-  background: rgba(245, 166, 35, 0.08);
-  border-color: rgba(245, 166, 35, 0.2);
+  background: rgb(var(--warning-rgb) / 0.08);
+  border-color: rgb(var(--warning-rgb) / 0.2);
 }
 .vlm-diff-kind-chip.is-patch {
   color: var(--text-secondary);
@@ -5703,7 +5703,7 @@ select.vlm-settings-input {
   display: flex;
   flex-direction: column;
   border-bottom: 1px solid var(--border-faint);
-  background: rgba(245, 166, 35, 0.04);
+  background: rgb(var(--warning-rgb) / 0.04);
   flex-shrink: 0;
   max-height: 140px;
   overflow-y: auto;
@@ -5714,7 +5714,7 @@ select.vlm-settings-input {
   align-items: center;
   gap: 6px;
   padding: 5px 16px;
-  border-bottom: 1px solid rgba(245, 166, 35, 0.12);
+  border-bottom: 1px solid rgb(var(--warning-rgb) / 0.12);
 }
 
 .vlm-diff-violation-list {
@@ -5730,20 +5730,20 @@ select.vlm-settings-input {
   padding: 5px 16px;
   font-size: 11.5px;
   line-height: 1.4;
-  border-bottom: 1px solid rgba(245, 166, 35, 0.08);
+  border-bottom: 1px solid rgb(var(--warning-rgb) / 0.08);
   transition: background 160ms var(--ease-out-soft);
 }
 .vlm-diff-violation-row:last-child {
   border-bottom: none;
 }
 .vlm-diff-violation-row:hover {
-  background: rgba(245, 166, 35, 0.05);
+  background: rgb(var(--warning-rgb) / 0.05);
 }
 .vlm-diff-violation-row.is-error {
-  color: rgba(245, 166, 35, 0.9);
+  color: rgb(var(--warning-rgb) / 0.9);
 }
 .vlm-diff-violation-row.is-warning {
-  color: rgba(245, 166, 35, 0.75);
+  color: rgb(var(--warning-rgb) / 0.75);
 }
 .vlm-diff-violation-row.is-info {
   color: var(--text-tertiary);
@@ -10744,7 +10744,7 @@ select.vlm-settings-input {
 }
 .vlm-diag-sev--warning {
   color: #f7d9a6;
-  background: rgba(245, 166, 35, 0.16);
+  background: rgb(var(--warning-rgb) / 0.16);
 }
 .vlm-diag-sev--info,
 .vlm-diag-sev--hint {
@@ -10777,7 +10777,7 @@ select.vlm-settings-input {
   font-size: 10px;
   color: var(--text-muted);
 }
-.vlm-diag-stat-warn { color: rgba(245, 166, 35, 0.9); }
+.vlm-diag-stat-warn { color: rgb(var(--warning-rgb) / 0.9); }
 
 /* === git_log commit list =========================================== */
 .vlm-gitlog-list {
@@ -10871,7 +10871,7 @@ select.vlm-settings-input {
   font-size: 10.5px;
   line-height: 1.45;
   color: var(--warning);
-  background: rgba(245, 166, 35, 0.07);
+  background: rgb(var(--warning-rgb) / 0.07);
   border-bottom: 1px solid var(--border-faint);
 }
 .vlm-tool-codelist-trailer {
