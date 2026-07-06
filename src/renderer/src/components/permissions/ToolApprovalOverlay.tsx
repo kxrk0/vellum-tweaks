@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useState } from 'react';
-import { Terminal, Globe, Cpu, ShieldAlert, ChevronDown, ChevronRight } from 'lucide-react';
+import { Terminal, Globe, Cpu, ShieldAlert, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import type { ToolApprovalRequest } from '@shared/types';
@@ -166,9 +166,7 @@ export function ToolApprovalOverlay() {
                   'transition-colors duration-200 ease-[var(--ease-out-soft)] text-left'
                 )}
               >
-                {detailsOpen
-                  ? <ChevronDown size={11} className="shrink-0" />
-                  : <ChevronRight size={11} className="shrink-0" />
+                <ChevronRight size={11} className={`shrink-0 transition-transform duration-150 motion-reduce:transition-none ${{detailsOpen ? 'rotate-90' : ''}`} />
                 }
                 {tt('approve.details')}
               </button>

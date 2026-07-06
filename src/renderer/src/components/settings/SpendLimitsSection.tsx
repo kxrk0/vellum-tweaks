@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { SettingsSection } from './SettingsSection';
 import { useSpend } from '@/stores/spend';
 import { t } from '@/i18n';
@@ -96,9 +96,7 @@ function CollapseSection({
         <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-text-secondary">
           {title}
         </span>
-        {open
-          ? <ChevronDown className="h-3.5 w-3.5 text-text-muted" />
-          : <ChevronRight className="h-3.5 w-3.5 text-text-muted" />
+        <ChevronRight className={`h-3.5 w-3.5 text-text-muted transition-transform duration-150 motion-reduce:transition-none ${{open ? 'rotate-90' : ''}`} />
         }
       </button>
       {open && <div className="vlm-settings-divider">{children}</div>}

@@ -110,7 +110,7 @@ function TaskCard({ task }: TaskCardProps): ReactElement {
         <span className="vlm-acc-card-elapsed">{elapsedLabel(task)}</span>
         {hasOutput && (
           <span className="vlm-acc-card-chevron">
-            {expanded ? <ChevronDown className="h-2.5 w-2.5" /> : <ChevronRight className="h-2.5 w-2.5" />}
+            {<ChevronRight className={`h-2.5 w-2.5 transition-transform duration-150 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`} />}
           </span>
         )}
       </button>

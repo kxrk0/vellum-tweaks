@@ -144,7 +144,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                 onClick={() => setArgsOpen((o) => !o)}
                 className="flex items-center gap-1 text-[11px] font-medium text-text-secondary hover:text-text-primary"
               >
-                {argsOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                {<ChevronRight className={`h-3 w-3 transition-transform duration-150 motion-reduce:transition-none ${argsOpen ? 'rotate-90' : ''}`} />}
                 {t('skillstab.arguments')} ({draft.arguments.length})
               </button>
               {argsOpen && (
@@ -203,7 +203,7 @@ function EditModal({ initial, onSave, onCancel }: EditModalProps) {
                 onClick={() => setStepsOpen((o) => !o)}
                 className="flex items-center gap-1 text-[11px] font-medium text-text-secondary hover:text-text-primary"
               >
-                {stepsOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                {<ChevronRight className={`h-3 w-3 transition-transform duration-150 motion-reduce:transition-none ${stepsOpen ? 'rotate-90' : ''}`} />}
                 {t('recipestab.steps')} ({draft.steps.length})
               </button>
               {stepsOpen && (
