@@ -7439,7 +7439,11 @@ select.vlm-settings-input {
   align-items: center;
   justify-content: center;
   flex: 1;
-  padding: 56px 28px 110px;
+  /* Slightly top-heavy padding: the cluster is composer-above-centre by
+     nature (headline above, hints below), so a gentle downward bias lands the
+     composer near the true vertical centre instead of floating high (user
+     call: "composer çok yukarda, tam ortala"). */
+  padding: 68px 28px 40px;
   gap: 22px;
   overflow-y: auto;
 }
