@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.55 — 2026-07-06
+
+### Fixes
+
+- **workspace**: Open workspace actually activates the folder
+
+
 ## v0.1.54 — 2026-07-06
 
 ### Fixes
