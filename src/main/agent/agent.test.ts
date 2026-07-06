@@ -190,6 +190,67 @@ describe('Agent.runLoop', () => {
     expect(injected?.text).toMatch(/cut off/i);
   });
 
+  it('salvages a mid-stream connection drop and auto-continues', async () => {
+    const { MidStreamError } = await import('../providers/retry');
+    let call = 0;
+    const provider: Provider & { calls: StreamRequest[] } = {
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [],
+      calls: [],
+      stream(req: StreamRequest) {
+        this.calls.push(req);
+        call++;
+        if (call === 1) {
+          // First turn: some visible text, then the connection dies.
+          return {
+            async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+              yield { type: 'message-start' };
+              yield { type: 'text-delta', text: 'first half' };
+              throw new MidStreamError(new Error('socket hang up'));
+            },
+          };
+        }
+        return streamFrom([
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'second half' },
+          { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+        ]);
+      },
+    };
+    const agent = new Agent({
+      provider,
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES['agent'],
+      tools: [],
+      workspace: workspaceStub,
+      mainWindow: null,
+      diffQueue: diffQueueStub,
+      terminal: terminalStub,
+    });
+    const events: AgentEvent[] = [];
+    agent.on((e) => events.push(e));
+
+    await agent.sendMessage('write something long');
+
+    // Salvaged partial + re-stream, no dead turn.
+    expect(provider.calls).toHaveLength(2);
+    const history = agent.getHistory();
+    const texts = history
+      .filter((m) => m.role === 'assistant')
+      .flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+      .filter((b): b is { type: 'text'; text: string } => (b as { type: string }).type === 'text')
+      .map((b) => b.text);
+    expect(texts.join('|')).toContain('first half');
+    expect(texts.join('|')).toContain('second half');
+    const injected = events.find((e) => e.type === 'user-injected') as
+      | Extract<AgentEvent, { type: 'user-injected' }>
+      | undefined;
+    expect(injected?.auto).toBe(true);
+    expect(injected?.text).toMatch(/connection drop/i);
+  });
+
   it('bounds truncation continues so a model that keeps maxing out cannot loop forever', async () => {
     const truncated: StreamChunk[] = [
       { type: 'message-start' },

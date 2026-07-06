@@ -551,6 +551,31 @@ export class Agent {
       // iteration re-streams with the new instruction in context.
       if (stopReason === 'steer-interrupt') continue;
 
+      // Mid-stream connection drop — the partial answer is already salvaged
+      // into history; nudge the model to finish. Shares the truncation-
+      // continue budget so a flapping connection can't loop forever.
+      if (stopReason === 'mid-stream-drop') {
+        if (this.maxTokensContinues < MAX_TRUNCATION_CONTINUES && !this.abortRequested) {
+          this.maxTokensContinues++;
+          const nudge =
+            'Your previous message was cut off by a connection drop. ' +
+            'Continue exactly where you left off — do not repeat anything you already wrote; ' +
+            'if you were about to call a tool, call it now.';
+          appendSteeringInput(this.history, nudge);
+          if (this.deps.chatPersistence && this.deps.currentChatId) {
+            this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
+          }
+          this.emit({ type: 'user-injected', text: nudge, auto: true });
+          continue;
+        }
+        this.emit({
+          type: 'error',
+          message:
+            'The connection kept dropping mid-response. The partial answer is kept — send "continue" to resume.',
+        });
+        return 'mid-stream-drop';
+      }
+
       // Provider failover — the failed turn never got a first chunk, so the
       // history is untouched; re-streaming against the swapped provider is a
       // clean retry of the same turn.
@@ -1244,6 +1269,29 @@ export class Agent {
       }
       if (this.currentAbort?.signal.aborted) {
         return 'aborted';
+      }
+      // Mid-stream connection drop AFTER visible output began — salvage the
+      // partial into history (same shape as the hard-steer salvage above) and
+      // let runLoop nudge the model to continue instead of killing the turn.
+      // Streamed-but-unexecuted tool_use blocks are dropped: without matching
+      // results they'd poison the history; the nudge tells the model to
+      // re-issue the call.
+      if (err instanceof MidStreamError && textParts.length > 0) {
+        const salvage: ContentBlock[] = [];
+        if (thinkingParts.length > 0) {
+          salvage.push({
+            type: 'thinking',
+            text: thinkingParts.join(''),
+            ...(thinkingSignature.value ? { signature: thinkingSignature.value } : {})
+          });
+        }
+        salvage.push({ type: 'text', text: textParts.join('') });
+        this.history.push({ role: 'assistant', content: salvage });
+        if (this.deps.chatPersistence && this.deps.currentChatId) {
+          this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'assistant', salvage);
+        }
+        this.lastTurnVisibleOutput = true;
+        return 'mid-stream-drop';
       }
       // Provider failover — a transient error (429/5xx/network) survived every
       // retry and the stream never started (MidStreamError means output already
