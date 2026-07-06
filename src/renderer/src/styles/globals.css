@@ -12947,6 +12947,24 @@ select.vlm-settings-input {
 }
 
 /* ── Toast slide-in / slide-out  ──────────────────────────────────── */
+/* Toast surface — these classes are what ToastOverlay renders; they were
+   lost in a refactor and toasts floated as BARE text. Ink language: a
+   neutral overlay card, the tone speaks only through the edge + icon. */
+.vlm-toast {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-panel);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.vlm-toast-success { border-color: color-mix(in srgb, var(--success) 35%, var(--border)); }
+.vlm-toast-success > svg { color: var(--success); }
+.vlm-toast-error { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.vlm-toast-error > svg { color: var(--danger); }
+.vlm-toast-info > svg { color: var(--text-tertiary); }
+
 @keyframes vlm-toast-in {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
