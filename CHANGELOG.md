@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.58 — 2026-07-06
+
+### Features
+
+- **providers**: lift output caps for Groq + DeepSeek models too
+- **agent**: auto-continue a turn truncated at the length limit
+
+### Fixes
+
+- **providers**: model-aware output cap — no more 4096 truncation
+
+
 ## v0.1.57 — 2026-07-06
 
 ### Features
