@@ -68,31 +68,44 @@ export function PreviewWatcher() {
     return () => { stopped = true; clearInterval(timer); };
   }, []);
 
-  // HTML writes from the tool-call stream.
+  // Writes from the tool-call stream: HTML writes register/refresh a source;
+  // any other write refreshes an active file preview (its CSS/JS/assets may
+  // have changed). Reloads are trailing-debounced so a multi-file turn yields
+  // one refresh, not one per file.
   useEffect(() => {
     const seen = new Set<string>();
     // Prime with whatever is already present so a session switch doesn't
     // replay old writes as "new".
     for (const tc of Object.values(useChat.getState().toolCalls)) seen.add(tc.id);
 
-    return useChat.subscribe((state) => {
+    let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = (): void => {
+      if (reloadTimer) clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => usePreview.getState().requestReload(), 350);
+    };
+
+    const unsub = useChat.subscribe((state) => {
       const root = state.workspaceRoot;
       for (const tc of Object.values(state.toolCalls)) {
         if (seen.has(tc.id)) continue;
         if (tc.status !== 'success' || tc.isError) continue;
         if (!WRITE_TOOLS.has(tc.name)) continue;
         const p = tc.finalInput?.['path'];
-        if (typeof p !== 'string' || !/\.html?$/i.test(p)) continue;
+        if (typeof p !== 'string') continue;
         seen.add(tc.id);
-        const url = toFileUrl(p, root);
-        if (usePreview.getState().addFileSource(url, basename(p))) {
-          surfacePreview();
+        if (/\.html?$/i.test(p)) {
+          const url = toFileUrl(p, root);
+          if (usePreview.getState().addFileSource(url, basename(p))) surfacePreview();
+          else scheduleReload();
         } else {
-          // Same file re-written — refresh the live view to show the edit.
-          usePreview.getState().requestReload();
+          // A non-HTML edit only matters if a static file preview is live —
+          // a dev server hot-reloads itself.
+          const st = usePreview.getState();
+          if (st.sources.find((s) => s.id === st.activeId)?.kind === 'file') scheduleReload();
         }
       }
     });
+    return () => { if (reloadTimer) clearTimeout(reloadTimer); unsub(); };
   }, []);
 
   return null;
