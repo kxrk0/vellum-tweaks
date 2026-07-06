@@ -547,6 +547,7 @@ export const ko: Record<TranslationKey, string> = {
   'ws.loading': '최근 항목 불러오는 중…',
   'ws.noMatch': '"{query}"와 일치하는 최근 워크스페이스가 없습니다',
   'ws.noneYet': '아직 최근 워크스페이스가 없습니다 — Hub나 파일 메뉴에서 열어보세요.',
+  'ws.browse': '폴더 찾아보기…',
   'ws.resultsAria': '최근 워크스페이스',
   'ws.switch': '전환',
   'ws.countOf': '{total} 중 {shown}',

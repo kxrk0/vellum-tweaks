@@ -549,6 +549,7 @@ export const it: Record<TranslationKey, string> = {
   'ws.loading': 'Caricamento recenti…',
   'ws.noMatch': 'Nessun workspace recente corrisponde a "{query}"',
   'ws.noneYet': 'Ancora nessun workspace recente — aprine uno dal Hub o dal menu File.',
+  'ws.browse': 'Sfoglia cartella…',
   'ws.resultsAria': 'Workspace recenti',
   'ws.switch': 'cambia',
   'ws.countOf': '{shown} di {total}',

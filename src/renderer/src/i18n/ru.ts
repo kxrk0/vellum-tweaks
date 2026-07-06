@@ -549,6 +549,7 @@ export const ru: Record<TranslationKey, string> = {
   'ws.loading': 'Загрузка недавних…',
   'ws.noMatch': 'Нет недавних областей по запросу «{query}»',
   'ws.noneYet': 'Недавних областей пока нет — откройте через Hub или меню «Файл».',
+  'ws.browse': 'Выбрать папку…',
   'ws.resultsAria': 'Недавние рабочие области',
   'ws.switch': 'сменить',
   'ws.countOf': '{shown} из {total}',

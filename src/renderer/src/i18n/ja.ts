@@ -547,6 +547,7 @@ export const ja: Record<TranslationKey, string> = {
   'ws.loading': '最近の項目を読み込み中…',
   'ws.noMatch': '「{query}」に一致する最近のワークスペースはありません',
   'ws.noneYet': '最近のワークスペースはまだありません — Hub かファイルメニューから開いてください。',
+  'ws.browse': 'フォルダーを選択…',
   'ws.resultsAria': '最近のワークスペース',
   'ws.switch': '切替',
   'ws.countOf': '{total} 中 {shown}',

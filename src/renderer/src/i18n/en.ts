@@ -556,6 +556,7 @@ export const en = {
   'ws.loading': 'Loading recents…',
   'ws.noMatch': 'No recent workspaces match "{query}"',
   'ws.noneYet': 'No recent workspaces yet — open one from Hub or File menu.',
+  'ws.browse': 'Browse folder…',
   'ws.resultsAria': 'Recent workspaces',
   'ws.switch': 'switch',
   'ws.countOf': '{shown} of {total}',

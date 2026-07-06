@@ -543,6 +543,7 @@ export const zh: Record<TranslationKey, string> = {
   'ws.loading': '正在加载最近项…',
   'ws.noMatch': '没有匹配"{query}"的最近工作区',
   'ws.noneYet': '还没有最近的工作区 — 从 Hub 或文件菜单打开一个。',
+  'ws.browse': '浏览文件夹…',
   'ws.resultsAria': '最近的工作区',
   'ws.switch': '切换',
   'ws.countOf': '{shown} / {total}',

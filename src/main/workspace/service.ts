@@ -63,7 +63,11 @@ export class WorkspaceService {
     if (result.canceled || result.filePaths.length === 0) return null;
     const chosen = result.filePaths[0];
     if (!chosen) return null;
-    this.currentRoot = chosen;
+    // Route through setRoot (monkey-patched in main/index.ts) so opening a
+    // folder rewires every subsystem — git poller, LSP, index, CLAUDE.md,
+    // rules, memory. A raw assignment left the workspace half-activated: the
+    // path changed but nothing bound to it (user report 2026-07-06).
+    this.setRoot(chosen);
     return chosen;
   }
 

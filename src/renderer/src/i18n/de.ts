@@ -549,6 +549,7 @@ export const de: Record<TranslationKey, string> = {
   'ws.loading': 'Zuletzt verwendete werden geladen…',
   'ws.noMatch': 'Keine zuletzt verwendeten Arbeitsbereiche passen zu „{query}“',
   'ws.noneYet': 'Noch keine Arbeitsbereiche — über Hub oder Dateimenü öffnen.',
+  'ws.browse': 'Ordner durchsuchen…',
   'ws.resultsAria': 'Zuletzt verwendete Arbeitsbereiche',
   'ws.switch': 'wechseln',
   'ws.countOf': '{shown} von {total}',

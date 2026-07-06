@@ -38,6 +38,7 @@ function Pill({
 export function ContextBar({ className }: { className?: string }) {
   const tt = useT();
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
   const projects = useProjects((s) => s.projects);
   const activeProjectId = useProjects((s) => s.activeProjectId);
   const projectName =
@@ -63,16 +64,23 @@ export function ContextBar({ className }: { className?: string }) {
     return () => window.removeEventListener('mousedown', close);
   }, [branchMenu, runnerMenu]);
 
+  const openFolder = async (): Promise<void> => {
+    const chosen = await window.api?.workspace?.openFolder();
+    if (chosen) setWorkspaceRoot(chosen);
+  };
+
   // No workspace: the bar still shows — as the door to opening one. A bare
   // chat with no context bar read as a broken install next to a friend's
-  // fully-dressed window (user report 2026-07-06).
+  // fully-dressed window (user report 2026-07-06). The pill opens the native
+  // folder picker directly — the recent-list switcher is useless on a fresh
+  // install with nothing recent (user report 2026-07-06).
   if (!workspaceRoot) {
     return (
       <div ref={wrapRef} className={`vlm-ctxbar ${className ?? ''}`}>
         <Pill
           icon={FolderGit2}
           label={tt('ctxbar.openWorkspace')}
-          onClick={() => window.dispatchEvent(new CustomEvent('vellum:open-workspace-switcher'))}
+          onClick={() => void openFolder()}
         />
       </div>
     );

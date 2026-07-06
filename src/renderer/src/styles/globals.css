@@ -2497,6 +2497,23 @@ select.vlm-settings-input {
   gap: 8px;
 }
 
+/* Persistent "Browse folder…" action at the top of the switcher — a native
+   picker escape hatch so an empty recent list is never a dead end. */
+.vlm-ws-browse {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-bottom: 1px solid var(--border-faint);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+}
+.vlm-ws-browse:hover { color: var(--text-primary); }
+.vlm-ws-browse svg { color: var(--text-tertiary); flex-shrink: 0; }
+.vlm-ws-browse:hover svg { color: var(--text-primary); }
+
 .vlm-quickfile-name {
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
   font-size: 13px;

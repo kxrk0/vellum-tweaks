@@ -549,6 +549,7 @@ export const tr: Record<TranslationKey, string> = {
   'ws.loading': 'Son kullanılanlar yükleniyor…',
   'ws.noMatch': '"{query}" ile eşleşen çalışma alanı yok',
   'ws.noneYet': "Henüz çalışma alanı yok — Hub'dan ya da Dosya menüsünden aç.",
+  'ws.browse': 'Klasör seç…',
   'ws.resultsAria': 'Son çalışma alanları',
   'ws.switch': 'geç',
   'ws.countOf': '{total} içinde {shown}',

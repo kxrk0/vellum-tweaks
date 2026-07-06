@@ -549,6 +549,7 @@ export const es: Record<TranslationKey, string> = {
   'ws.loading': 'Cargando recientes…',
   'ws.noMatch': 'Ningún espacio reciente coincide con «{query}»',
   'ws.noneYet': 'Aún no hay espacios recientes — abre uno desde el Hub o el menú Archivo.',
+  'ws.browse': 'Buscar carpeta…',
   'ws.resultsAria': 'Espacios de trabajo recientes',
   'ws.switch': 'cambiar',
   'ws.countOf': '{shown} de {total}',

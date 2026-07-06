@@ -15,6 +15,8 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { FolderOpen } from 'lucide-react';
+import { useChat } from '@/stores/chat';
 import { useT } from '@/i18n';
 
 // ── Fuzzy filter ────────────────────────────────────────────────────────────
@@ -115,6 +117,17 @@ export function WorkspaceSwitcherOverlay() {
     [close]
   );
 
+  // Always-available escape hatch — the recent list is empty on a fresh
+  // install, so the switcher must be able to reach the native picker or it's
+  // a dead end (user report 2026-07-06).
+  const browse = useCallback(async () => {
+    try {
+      const chosen = await window.api.workspace.openFolder();
+      if (chosen) useChat.getState().setWorkspaceRoot(chosen);
+    } catch { /* dialog cancelled — leave the overlay as-is */ }
+    close();
+  }, [close]);
+
   const onPanelKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === 'ArrowDown') {
@@ -172,6 +185,15 @@ export function WorkspaceSwitcherOverlay() {
           spellCheck={false}
           autoComplete="off"
         />
+
+        <button
+          type="button"
+          className="vlm-quickfile-row vlm-ws-browse"
+          onClick={() => void browse()}
+        >
+          <FolderOpen size={13} strokeWidth={1.75} aria-hidden />
+          <span className="vlm-quickfile-name">{tt('ws.browse')}</span>
+        </button>
 
         {loading ? (
           <div className="vlm-quickfile-empty">{tt('ws.loading')}</div>
