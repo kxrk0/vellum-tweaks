@@ -12815,6 +12815,31 @@ select.vlm-settings-input {
   border-radius: 9px;
 }
 
+/* Keyboard focus for the Agents-Window wave's surfaces — every interactive
+   element speaks the SAME focus language as vlm-focus-ring (ink outline),
+   without threading a utility class through each JSX site. */
+.vlm-rail-icon:focus-visible,
+.vlm-rail-tab:focus-visible,
+.vlm-rail-xmenu-item:focus-visible,
+.vlm-rail-file-row:focus-visible,
+.vlm-preview-btn:focus-visible,
+.vlm-preview-chevron:focus-visible,
+.vlm-preview-go:focus-visible,
+.vlm-preview-menu-item:focus-visible,
+.vlm-preview-issues-toggle:focus-visible,
+.vlm-preview-issues-send:focus-visible,
+.vlm-injected-note-body:focus-visible,
+.vlm-ws-browse:focus-visible,
+.vlm-ctxbar-pill:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
+}
+
+/* Quiet liveliness (no motion): menu-row icons sharpen on hover, and the
+   preview address bar's globe inks up while the field holds focus. */
+.vlm-rail-xmenu-item:hover svg { opacity: 1; }
+.vlm-preview-address-wrap:focus-within > svg { opacity: 1; color: var(--text-secondary); }
+
 /* Auto-apply the same ring to common pill / icon-button classes so the
    majority of the renderer's interactive surfaces get keyboard-visible
    focus without each one having to opt in individually. */
