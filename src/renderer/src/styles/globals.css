@@ -8904,6 +8904,13 @@ select.vlm-settings-input {
 .vlm-changes-line-hunk { color: var(--text-muted); }
 
 /* Browser snapshot panel */
+/* Snapshot section scrolls inside the panel column — a full-page capture
+   is taller than the rail and used to overflow the flex column. */
+.vlm-rail-browser {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
 .vlm-rail-browser-url {
   display: flex;
   align-items: center;
