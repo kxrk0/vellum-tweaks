@@ -7539,7 +7539,13 @@ select.vlm-settings-input {
 }
 
 .vlm-hub-headline-project {
-  color: var(--text-secondary);
+ /* The one word that matters most in the headline was DIMMER than its
+    surroundings. It now carries the editorial whisper voice: primary ink,
+    Newsreader italic (slightly upsized - italics read optically smaller). */
+  font-family: 'Newsreader Variable', Georgia, serif;
+  font-style: italic;
+  font-size: 1.06em;
+  color: var(--text-primary);
 }
 
 /* Projects skeleton — shown while the first project list loads so a returning
