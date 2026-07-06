@@ -9493,6 +9493,20 @@ select.vlm-settings-input {
   line-height: 1.55;
   color: var(--text-primary);
 }
+/* Folded long block: the cut must be VISIBLE — a fade into the block's own
+   surface says "there is more" where a hard clip said nothing. (The class
+   existed in JSX with no definition; max-height comes inline.) */
+.vlm-md-code-body--folded { position: relative; }
+.vlm-md-code-body--folded::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44px;
+  background: linear-gradient(to bottom, transparent, var(--bg-elevated));
+  pointer-events: none;
+}
 
 /* Shiki dual-theme selection — the highlighter emits every token with
    --shiki-dark/--shiki-light custom props (defaultColor: false); these
