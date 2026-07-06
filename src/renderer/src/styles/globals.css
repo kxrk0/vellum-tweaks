@@ -592,25 +592,6 @@ body {
   animation: rail-pulse 2.4s var(--ease-out-soft) infinite;
 }
 
-/* === Mode picker active indicator =============================
-   Thin white edge marker on the active mode item — same convention
-   as Vellum Tweaks' sidebar active state. */
-.vlm-mode-item {
-  position: relative;
-  padding-left: 14px;
-}
-.vlm-mode-item.is-active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  border-radius: 0 2px 2px 0;
-  background: var(--rail);
-  box-shadow: var(--rail-glow);
-}
-
 /* === Brand mark (V slab) — animated gradient sweep when streaming */
 .vlm-brand-active {
   background-size: 200% 200%;
@@ -1156,7 +1137,7 @@ select:focus-visible,
      to lose while scanning; hover stays the stronger bg-elevated. */
   background: var(--vlm-soft-bg);
 }
-/* White left-edge slab — matches .vlm-mode-item.is-active exactly. */
+/* White left-edge slab — the app-wide active-slab convention. */
 .vlm-settings-tab.is-active::before {
   content: '';
   position: absolute;
@@ -2367,7 +2348,7 @@ select.vlm-settings-input {
    Centered modal: max-w-640, positioned at 20vh from top.
    Reuses the charcoal surface stack and border ramp from the
    rest of the design system; the active-row slab is the same
-   white-edge convention used throughout (.vlm-mode-item.is-active).
+   white-edge convention used throughout the app.
    ============================================================== */
 .vlm-quickfile-backdrop {
   position: fixed;
