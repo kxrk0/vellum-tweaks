@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FileText, Folder, Search } from 'lucide-react';
+import { ChevronRight, FileText, Folder, Search } from 'lucide-react';
 import { peekFile } from '@/lib/file-peek';
 import { useGit } from '@/stores/git';
 import { useT } from '@/i18n';
@@ -58,7 +58,6 @@ function DirRow({ node, depth, open, onToggle }: {
   node: TreeDir; depth: number; open: boolean; onToggle(): void;
 }) {
   const dirty = useGit((s) => s.dirHasChanges(node.path));
-  const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <button
       type="button"
@@ -67,7 +66,13 @@ function DirRow({ node, depth, open, onToggle }: {
       onClick={onToggle}
       title={node.path}
     >
-      <Chevron size={12} className="shrink-0 text-[var(--text-muted)]" aria-hidden />
+      {/* One glyph rotating beats two glyphs swapping — the fold reads as
+          motion, not replacement. */}
+      <ChevronRight
+        size={12}
+        className={`shrink-0 text-[var(--text-muted)] transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+        aria-hidden
+      />
       <Folder size={12} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
       <span className="min-w-0 flex-1 truncate text-left">{node.name}</span>
       {dirty && <span className="vlm-rail-file-dot" />}
