@@ -1,5 +1,5 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCw, ExternalLink, ChevronDown, Camera, Globe, FileCode2, Link2 } from 'lucide-react';
+import { RotateCw, ExternalLink, ChevronDown, Camera, Globe, FileCode2, Link2, TriangleAlert, MessageSquarePlus } from 'lucide-react';
 import { usePreview, type PreviewSource } from '@/stores/preview';
 import { useT } from '@/i18n';
 
@@ -43,29 +43,59 @@ export function PreviewPanel() {
   const [failed, setFailed] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [manualUrl, setManualUrl] = useState('');
+  // Runtime errors captured from the guest — console errors + failed
+  // sub-resource loads — so the user can hand them straight to the agent.
+  const [issues, setIssues] = useState<string[]>([]);
+  const [issuesOpen, setIssuesOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  // Loading / failure lifecycle. Bound once; the listeners read fresh state
-  // through their own event payloads so no stale-closure hazard.
+  const pushIssue = useCallback((msg: string) => {
+    const text = msg.trim();
+    if (!text) return;
+    setIssues((prev) => (prev.includes(text) ? prev : [...prev, text].slice(-50)));
+  }, []);
+
+  // Loading / failure lifecycle + runtime-error capture. Bound once; the
+  // listeners read fresh state through their own event payloads and setState
+  // updaters, so no stale-closure hazard.
   const attach = useCallback((el: WebviewTag | null) => {
     webviewRef.current = el;
     if (!el) return;
     el.addEventListener('did-start-loading', () => { setLoading(true); setFailed(null); });
     el.addEventListener('did-stop-loading', () => setLoading(false));
     el.addEventListener('did-fail-load', (e: Event) => {
+      const ev = e as unknown as {
+        errorCode?: number; errorDescription?: string; validatedURL?: string; isMainFrame?: boolean;
+      };
       // -3 is ERR_ABORTED — fired on every normal navigation/redirect; benign.
-      const code = (e as unknown as { errorCode?: number }).errorCode;
-      if (code === -3) return;
+      if (ev.errorCode === -3) return;
+      // A broken asset (script/image) fails without the main frame failing —
+      // log it as an issue but keep the page rendered.
+      if (ev.isMainFrame === false) {
+        pushIssue(`Failed to load ${ev.validatedURL ?? 'resource'} — ${ev.errorDescription ?? 'error'}`);
+        return;
+      }
       setLoading(false);
-      setFailed(String((e as unknown as { errorDescription?: string }).errorDescription ?? 'load failed'));
+      setFailed(String(ev.errorDescription ?? 'load failed'));
     });
-  }, []);
+    el.addEventListener('console-message', (e: Event) => {
+      const ev = e as unknown as { level?: number | string; message?: string };
+      // Electron reports level 3 (or 'error' on newer builds) for console.error.
+      if ((ev.level === 3 || ev.level === 'error') && ev.message) pushIssue(ev.message);
+    });
+  }, [pushIssue]);
 
   // Imperative reload when the refresh button bumps the nonce (src is
-  // unchanged, so React won't re-navigate on its own).
+  // unchanged, so React won't re-navigate on its own). A reload starts a fresh
+  // page — drop stale issues.
   useEffect(() => {
-    if (reloadNonce > 0) webviewRef.current?.reload();
+    if (reloadNonce > 0) { webviewRef.current?.reload(); setIssues([]); }
   }, [reloadNonce]);
+
+  // Switching source is a fresh page too — clear issues so they always reflect
+  // what's on screen.
+  const activeUrl = active?.url;
+  useEffect(() => { setIssues([]); setIssuesOpen(false); }, [activeUrl]);
 
   // Close the source menu on any outside click.
   useEffect(() => {
@@ -107,6 +137,15 @@ export function PreviewPanel() {
       /* capturePage only works once the guest has painted — ignore early clicks */
     }
   }, []);
+
+  // Hand the captured runtime errors to the composer as a fix request — the
+  // agent build → preview → error → fix loop, closed by one click.
+  const sendIssues = useCallback(() => {
+    if (issues.length === 0 || !active) return;
+    const body = issues.map((m) => `- ${m}`).join('\n');
+    const text = `${tt('preview.fixPrompt', { label: active.label })}\n\n${body}`;
+    window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
+  }, [issues, active, tt]);
 
   if (!active) {
     return (
@@ -229,6 +268,37 @@ export function PreviewPanel() {
           </div>
         )}
       </div>
+
+      {issues.length > 0 && (
+        <div className="vlm-preview-issues">
+          <div className="vlm-preview-issues-bar">
+            <button
+              type="button"
+              className="vlm-preview-issues-toggle"
+              onClick={() => setIssuesOpen((v) => !v)}
+            >
+              <TriangleAlert size={12} strokeWidth={2} className="shrink-0" />
+              <span>{tt('preview.issues', { n: issues.length })}</span>
+              <ChevronDown
+                size={11}
+                strokeWidth={2}
+                className={`shrink-0 opacity-60 transition-transform ${issuesOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            <button type="button" className="vlm-preview-issues-send" onClick={sendIssues}>
+              <MessageSquarePlus size={12} strokeWidth={1.75} />
+              <span>{tt('preview.sendToChat')}</span>
+            </button>
+          </div>
+          {issuesOpen && (
+            <ul className="vlm-preview-issues-list">
+              {issues.map((m, i) => (
+                <li key={i} title={m}>{m}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }

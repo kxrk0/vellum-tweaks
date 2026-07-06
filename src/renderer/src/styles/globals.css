@@ -8439,6 +8439,70 @@ select.vlm-settings-input {
 }
 .vlm-preview-go:hover { color: var(--text-primary); border-color: var(--border); }
 
+/* Runtime-error tray — captured console errors + failed loads, one click to
+   hand to the agent. */
+.vlm-preview-issues {
+  flex-shrink: 0;
+  margin-top: 8px;
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 8px;
+  background: var(--vlm-soft-bg);
+  overflow: hidden;
+}
+.vlm-preview-issues-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 8px;
+}
+.vlm-preview-issues-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--warning);
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.vlm-preview-issues-send {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 6px;
+  background: var(--bg-base);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 130ms ease, border-color 130ms ease;
+}
+.vlm-preview-issues-send:hover { color: var(--text-primary); border-color: var(--border); }
+.vlm-preview-issues-list {
+  max-height: 128px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 8px 8px;
+  border-top: 1px solid var(--border-faint);
+  list-style: none;
+}
+.vlm-preview-issues-list li {
+  padding: 3px 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Changes panel */
 .vlm-changes-summary {
   display: flex;
