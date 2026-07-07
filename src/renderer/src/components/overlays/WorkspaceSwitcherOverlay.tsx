@@ -106,7 +106,18 @@ export function WorkspaceSwitcherOverlay() {
   const select = useCallback(
     async (path: string) => {
       try {
-        await window.api.workspace.openAtPath(path);
+        // Main sets the root + recents and echoes the path back (null =
+        // vanished directory). The renderer store must mirror it — the
+        // browse() path below always did, this one didn't, so picking a
+        // recent workspace never actually switched (user report 2026-07-07).
+        const opened = await window.api.workspace.openAtPath(path);
+        if (opened) {
+          useChat.getState().setWorkspaceRoot(opened);
+        } else {
+          window.dispatchEvent(new CustomEvent('vlm:toast', {
+            detail: { tone: 'error', message: `Could not open ${path}` },
+          }));
+        }
       } catch {
         window.dispatchEvent(new CustomEvent('vlm:toast', {
           detail: { tone: 'error', message: `Could not open ${path}` },
