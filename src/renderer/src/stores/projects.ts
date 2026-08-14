@@ -14,6 +14,11 @@
 
 import { create } from 'zustand';
 import type { Project } from '@shared/types';
+import { useChat } from './chat';
+import { useChatSessions } from './chat-sessions';
+import { host } from '@/lib/host';
+import { toast } from '@/lib/toast';
+import { t } from '@/i18n';
 
 const ACTIVE_STORAGE_KEY = 'vellum.hub.activeProjectId';
 
@@ -137,14 +142,36 @@ export const useProjects = create<ProjectsState>((set, get) => ({
 
   deleteProject: async (id) => {
     if (!window.api?.projects) return;
+    const removed = get().projects.find((p) => p.id === id) ?? null;
+    const wasActive = get().activeProjectId === id;
     await window.api.projects.delete(id);
     set((s) => {
       const next = s.projects.filter((p) => p.id !== id);
-      const nextActive = s.activeProjectId === id
-        ? (next[0]?.id ?? null)
-        : s.activeProjectId;
+      // Deleting the ACTIVE project used to leave its folder bound: the agent
+      // kept editing a repo that no longer had a row in the sidebar and the
+      // context bar still named it. Detaching is the honest end state — the
+      // user picks where to go next rather than being dropped into whichever
+      // project happened to be first in the list.
+      const nextActive = wasActive ? null : s.activeProjectId;
       saveActiveProjectId(nextActive);
       return { projects: next, activeProjectId: nextActive };
     });
+    if (wasActive) {
+      await window.api.workspace?.closeRoot?.().catch(() => {});
+      useChat.getState().setWorkspaceRoot(null);
+      // The open conversation belonged to the project that just went away —
+      // land on the welcome screen instead of a transcript with no repo.
+      useChat.getState().resetChat();
+      useChatSessions.getState().setActiveChatId(null);
+      host.send({ type: 'reset-chat' });
+    }
+    if (removed) {
+      toast.success(t('hub.projectDeleted', { name: removed.name }), {
+        label: t('common.undo'),
+        onClick: () => {
+          void get().createProject(removed.name, removed.workspaceRoot ?? null);
+        }
+      });
+    }
   },
 }));

@@ -4,6 +4,8 @@ import type { TranslationKey } from './en';
  *  is a compile error. */
 export const es: Record<TranslationKey, string> = {
   'common.cancel': 'Cancelar',
+  'hub.projectDeleted': '“{name}” eliminado de la barra lateral: la carpeta no se tocó',
+  'common.undo': 'Deshacer',
   'common.close': 'Cerrar',
   'common.copied': 'Copiado',
   'common.refresh': 'Actualizar',

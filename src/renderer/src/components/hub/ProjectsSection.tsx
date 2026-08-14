@@ -19,6 +19,7 @@ import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
 import { RenameInput } from '@/components/chat/ChatSessionStrip';
 import type { Project } from '@shared/types';
 import { useT } from '@/i18n';
+import { host } from '@/lib/host';
 
 export async function openSession(
   chatId: string,
@@ -138,11 +139,28 @@ function ProjectRow({ project, isActive, onSelect }: {
     if (root) setWorkspaceRoot(root);
   }, [project.workspaceRoot, workspaceRoot, setWorkspaceRoot]);
 
+  // Entering a project moves the CONVERSATION too. Binding the folder alone
+  // left the previous project's transcript on screen while the agent worked
+  // in the new tree — the next message then landed in a chat belonging to a
+  // repo it was no longer about. Open this project's most recent chat, or
+  // start clean when it has none.
   const handleSelectProject = useCallback(() => {
-    void bindProjectRoot();
-    onSelect(project.id);
-    setExpanded(true);
-  }, [project.id, onSelect, bindProjectRoot]);
+    void (async () => {
+      await bindProjectRoot();
+      onSelect(project.id);
+      setExpanded(true);
+      const current = useChatSessions.getState().activeChatId;
+      if (current && sessions.some((s) => s.id === current)) return;
+      const latest = sessions[0];
+      if (latest) {
+        await openSession(latest.id, loadTurns, setActiveChatId);
+      } else {
+        useChat.getState().resetChat();
+        setActiveChatId(null);
+        host.send({ type: 'reset-chat' });
+      }
+    })();
+  }, [project.id, onSelect, bindProjectRoot, sessions, loadTurns, setActiveChatId]);
 
   const handleToggleExpand = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();

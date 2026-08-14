@@ -4,6 +4,8 @@ import type { TranslationKey } from './en';
  *  is a compile error. */
 export const ja: Record<TranslationKey, string> = {
   'common.cancel': 'キャンセル',
+  'hub.projectDeleted': '「{name}」をサイドバーから削除しました — フォルダーはそのままです',
+  'common.undo': '元に戻す',
   'common.close': '閉じる',
   'common.copied': 'コピーしました',
   'common.refresh': '更新',

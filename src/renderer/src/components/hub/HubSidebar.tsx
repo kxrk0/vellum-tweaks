@@ -15,6 +15,7 @@
 import { useEffect, useCallback, useMemo, useState } from 'react';
 import { SquarePen, Search, Settings as SettingsIcon, ChevronDown, Workflow, SlidersHorizontal } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
+import { standaloneSessions } from '@/lib/session-visibility';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { useBackground } from '@/stores/background';
@@ -47,14 +48,18 @@ function ChatsSection() {
   const loadTurns = useChat((s) => s.loadTurns);
   const [collapsed, setCollapsed] = useState(false);
 
-  // Every standalone (project-less) chat, full history — this is the
-  // catch-all branch where auto-titled chats land when no project is bound.
+  // Every chat no project section will render: the project-less ones, plus
+  // any whose project row is gone (deleting a project used to make its whole
+  // history invisible — the rows were filtered out here AND had no project to
+  // nest under, while still sitting in the database).
+  const projects = useProjects((s) => s.projects);
+  const knownWorkspaceIds = useMemo(
+    () => new Set(projects.map((p) => p.workspaceId).filter((w): w is string => !!w)),
+    [projects]
+  );
   const sessions = useMemo(
-    () =>
-      allSessions
-        .filter((sess) => !sess.workspaceId && !sess.archived)
-        .sort((a, b) => b.updated - a.updated),
-    [allSessions]
+    () => standaloneSessions(allSessions, knownWorkspaceIds),
+    [allSessions, knownWorkspaceIds]
   );
 
   const handleOpen = useCallback(

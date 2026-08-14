@@ -4,6 +4,8 @@ import type { TranslationKey } from './en';
  *  key here is a compile error. */
 export const zh: Record<TranslationKey, string> = {
   'common.cancel': '取消',
+  'hub.projectDeleted': '已从侧栏移除“{name}” — 文件夹未改动',
+  'common.undo': '撤销',
   'common.close': '关闭',
   'common.copied': '已复制',
   'common.refresh': '刷新',

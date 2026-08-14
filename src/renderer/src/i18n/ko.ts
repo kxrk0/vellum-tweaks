@@ -4,6 +4,8 @@ import type { TranslationKey } from './en';
  *  is a compile error. */
 export const ko: Record<TranslationKey, string> = {
   'common.cancel': '취소',
+  'hub.projectDeleted': '“{name}”을(를) 사이드바에서 제거했습니다 — 폴더는 그대로입니다',
+  'common.undo': '실행 취소',
   'common.close': '닫기',
   'common.copied': '복사됨',
   'common.refresh': '새로고침',

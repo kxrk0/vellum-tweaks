@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { ChatSession } from '@shared/types';
-import { cleanupOrphanDrafts } from './chat';
+import { cleanupOrphanDrafts, useChat } from './chat';
 
 // appendLiveTail's flush buffer — module scope, see the action's comment.
 const tailBuffer = new Map<string, string>();
@@ -35,7 +35,7 @@ interface ChatSessionsState {
   bootstrap(workspaceId: string | null): () => void;
 }
 
-export const useChatSessions = create<ChatSessionsState>((set) => ({
+export const useChatSessions = create<ChatSessionsState>((set, get) => ({
   sessions: [],
   activeChatId: null,
   loading: false,
@@ -143,10 +143,16 @@ export const useChatSessions = create<ChatSessionsState>((set) => ({
     const unsubRemoved =
       typeof window.api.chatSessions.onRemoved === 'function'
         ? window.api.chatSessions.onRemoved((chatId: string) => {
+            const wasActive = get().activeChatId === chatId;
             set((s) => ({
               sessions: s.sessions.filter((sess) => sess.id !== chatId),
-              activeChatId: s.activeChatId === chatId ? null : s.activeChatId
+              activeChatId: wasActive ? null : s.activeChatId
             }));
+            // Clearing the highlight alone left the deleted conversation on
+            // screen — main had already dropped the session, so the next
+            // message would have opened a brand-new chat while the user was
+            // still reading the old transcript.
+            if (wasActive) useChat.getState().resetChat();
           })
         : () => {};
 

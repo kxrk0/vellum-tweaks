@@ -11,6 +11,8 @@
  */
 export const en = {
   'common.cancel': 'Cancel',
+  'hub.projectDeleted': 'Removed “{name}” from the sidebar — the folder is untouched',
+  'common.undo': 'Undo',
   'common.close': 'Close',
   'common.copied': 'Copied',
   'common.refresh': 'Refresh',
