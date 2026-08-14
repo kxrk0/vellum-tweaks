@@ -195,11 +195,11 @@ export function HubSidebar() {
       <div className="vlm-hub-sidebar-top">
         <div className="vlm-hub-sidebar-actions">
           <button type="button" className="vlm-hub-side-action" onClick={handleNewChat}>
-            <SquarePen className="h-[15px] w-[15px] shrink-0" strokeWidth={1.75} />
+            <SquarePen className="h-[14px] w-[14px] shrink-0" strokeWidth={1.75} />
             <span className="vlm-hub-side-action-label">{tt('hub.newChat')}</span>
           </button>
           <button type="button" className="vlm-hub-side-action" onClick={openConversationSearch}>
-            <Search className="h-[15px] w-[15px] shrink-0" strokeWidth={1.75} />
+            <Search className="h-[14px] w-[14px] shrink-0" strokeWidth={1.75} />
             <span className="vlm-hub-side-action-label">{tt('hub.search')}</span>
           </button>
           <button
@@ -207,11 +207,11 @@ export function HubSidebar() {
             className="vlm-hub-side-action"
             onClick={() => window.dispatchEvent(new CustomEvent('vellum:open-automations'))}
           >
-            <Workflow className="h-[15px] w-[15px] shrink-0" strokeWidth={1.75} />
+            <Workflow className="h-[14px] w-[14px] shrink-0" strokeWidth={1.75} />
             <span className="vlm-hub-side-action-label">{tt('hub.automations')}</span>
           </button>
           <button type="button" className="vlm-hub-side-action" onClick={openSettings}>
-            <SlidersHorizontal className="h-[15px] w-[15px] shrink-0" strokeWidth={1.75} />
+            <SlidersHorizontal className="h-[14px] w-[14px] shrink-0" strokeWidth={1.75} />
             <span className="vlm-hub-side-action-label">{tt('hub.customize')}</span>
           </button>
         </div>
@@ -242,7 +242,7 @@ export function HubSidebar() {
             aria-label={tt('common.settings')}
             title={tt('hub.settingsTitle')}
           >
-            <SettingsIcon className="h-[15px] w-[15px]" strokeWidth={1.75} />
+            <SettingsIcon className="h-[14px] w-[14px]" strokeWidth={1.75} />
           </button>
         </div>
       </div>

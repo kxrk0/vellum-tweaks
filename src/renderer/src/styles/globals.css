@@ -276,8 +276,11 @@ html, body, #root {
 
 body {
   font-family: var(--app-font-family);
-  font-size: 14px;
-  line-height: 1.6;
+  /* Compact register — the app's chrome reads one step down from a document's
+     body copy so controls stay dense (Cursor/Codex density). Prose surfaces
+     that need to breathe set their own size. */
+  font-size: 13px;
+  line-height: 1.55;
   letter-spacing: -0.005em;
   color: var(--text-primary);
   background: var(--bg-base);
@@ -378,13 +381,13 @@ body {
 .vlm-cta {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 12px;
+  gap: 0.4rem;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
   font-weight: 500;
-  font-size: 13px;
+  font-size: 12px;
   letter-spacing: -0.01em;
   color: var(--text-primary);
   background: transparent;
@@ -6414,12 +6417,12 @@ select.vlm-settings-input {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 8px 12px;
+  padding: 6px 10px;
   border: 1px solid var(--border-default);
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
@@ -6443,13 +6446,13 @@ select.vlm-settings-input {
 .vlm-hub-side-action {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: 8px;
+  padding: 6px 10px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: 12.5px;
   cursor: pointer;
   transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
   text-align: left;
@@ -6468,7 +6471,7 @@ select.vlm-settings-input {
 }
 
 .vlm-hub-side-action-label {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 450;
   letter-spacing: 0.005em;
 }
@@ -6511,7 +6514,7 @@ select.vlm-settings-input {
   line-height: 1.25;
 }
 .vlm-hub-account-name {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -6642,7 +6645,7 @@ select.vlm-settings-input {
 }
 
 .vlm-hub-section-label {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.10em;
   text-transform: uppercase;
@@ -6758,7 +6761,7 @@ select.vlm-settings-input {
   border-radius: 8px;
   margin: 0 4px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12.5px;
   transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
   outline: none;
   user-select: none;
@@ -6796,7 +6799,7 @@ select.vlm-settings-input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 450;
 }
 
@@ -6829,7 +6832,7 @@ select.vlm-settings-input {
   border: 0;
   border-radius: 8px;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
   transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
   text-align: left;
