@@ -220,6 +220,32 @@ describeIfSqlite('ChatPersistence', () => {
     });
   });
 
+  describe('messageIdBeforeUserTurn', () => {
+    it('returns the row before the addressed user turn', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'user', [{ type: 'text', text: 'first' }]);
+      store.appendMessage(chat.id, 'assistant', [{ type: 'text', text: 'answer' }]);
+      store.appendMessage(chat.id, 'user', [{ type: 'text', text: 'second' }]);
+      const rows = db
+        .prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id')
+        .all(chat.id) as Array<{ id: number }>;
+      expect(store.messageIdBeforeUserTurn(chat.id, 1)).toBe(rows[1]!.id);
+    });
+
+    it('returns 0 for the first turn — nothing precedes it', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'user', [{ type: 'text', text: 'first' }]);
+      expect(store.messageIdBeforeUserTurn(chat.id, 0)).toBe(0);
+    });
+
+    it('returns null for a turn the chat does not have', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'user', [{ type: 'text', text: 'only' }]);
+      expect(store.messageIdBeforeUserTurn(chat.id, 5)).toBeNull();
+      expect(store.messageIdBeforeUserTurn(chat.id, -1)).toBeNull();
+    });
+  });
+
   describe('truncateFromUserTurn', () => {
     it('drops the addressed user turn and everything after it', () => {
       const chat = store.createChat('ws-1');
@@ -342,25 +368,6 @@ describeIfSqlite('ChatPersistence', () => {
     });
   });
 
-  describe('messageIdAtTurn', () => {
-    it('maps a 1-based turn position to its message rowid; out-of-range → null', () => {
-      const src = store.createChat('ws-1', 'orig');
-      store.appendMessage(src.id, 'user', [{ type: 'text', text: 'm1' }]);
-      store.appendMessage(src.id, 'assistant', [{ type: 'text', text: 'm2' }]);
-      store.appendMessage(src.id, 'user', [{ type: 'text', text: 'm3' }]);
-
-      const rows = db
-        .prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id')
-        .all(src.id) as Array<{ id: number }>;
-
-      expect(store.messageIdAtTurn(src.id, 1)).toBe(rows[0]!.id);
-      expect(store.messageIdAtTurn(src.id, 2)).toBe(rows[1]!.id);
-      expect(store.messageIdAtTurn(src.id, 3)).toBe(rows[2]!.id);
-      // Out of range / non-positive → null (caller forks the whole chat).
-      expect(store.messageIdAtTurn(src.id, 4)).toBeNull();
-      expect(store.messageIdAtTurn(src.id, 0)).toBeNull();
-    });
-  });
 
   describe('getAIAuthorshipForFile', () => {
     it('finds write_to_file tool uses across sessions', () => {

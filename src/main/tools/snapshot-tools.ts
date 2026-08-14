@@ -19,7 +19,10 @@ export const rewindToTurnTool: Tool = {
       properties: {
         turnIndex: {
           type: 'number',
-          description: 'The turn number (0-based) to rewind the workspace to.'
+          description:
+            'Which user message to rewind to, 0-based (the first message in this ' +
+            'conversation is 0). The workspace returns to the state it was in ' +
+            'before that message was acted on.'
         }
       },
       required: ['turnIndex']
@@ -39,10 +42,12 @@ export const rewindToTurnTool: Tool = {
       };
     }
 
-    const snapshot = snapshotStore.getByTurn(currentChatId, turnIndex);
+    // Checkpoints are the user-turn-indexed captures; the per-iteration ones
+    // are indexed by agent-history length, which no caller can address.
+    const snapshot = snapshotStore.getByTurn(currentChatId, turnIndex, 'checkpoint');
     if (!snapshot) {
       return {
-        content: `rewind_to_turn: no snapshot found for turn ${turnIndex}.`,
+        content: `rewind_to_turn: no checkpoint found for turn ${turnIndex}.`,
         isError: true
       };
     }
@@ -102,10 +107,10 @@ export const branchFromTurnTool: Tool = {
       };
     }
 
-    const snapshot = snapshotStore.getByTurn(currentChatId, turnIndex);
+    const snapshot = snapshotStore.getByTurn(currentChatId, turnIndex, 'checkpoint');
     if (!snapshot) {
       return {
-        content: `branch_from_turn: no snapshot found for turn ${turnIndex}.`,
+        content: `branch_from_turn: no checkpoint found for turn ${turnIndex}.`,
         isError: true
       };
     }
@@ -113,9 +118,10 @@ export const branchFromTurnTool: Tool = {
     // Fork the chat THROUGH this turn — not the whole history. Passing
     // MAX_SAFE_INTEGER copied every later turn into the branch while the
     // workspace below gets rolled back to `turnIndex`, leaving the new chat's
-    // transcript ahead of its files. Map the turn to its message rowid; forkChat
-    // is pair-safe so a tool-use boundary still pulls in its tool_result.
-    const cutId = chatPersistence.messageIdAtTurn(currentChatId, turnIndex);
+    // transcript ahead of its files. The cut is the message before that user
+    // turn, matching what the checkpoint restored; forkChat is pair-safe so a
+    // tool-use boundary still pulls in its tool_result.
+    const cutId = chatPersistence.messageIdBeforeUserTurn(currentChatId, turnIndex);
     const forked = chatPersistence.forkChat(
       currentChatId,
       cutId ?? Number.MAX_SAFE_INTEGER,

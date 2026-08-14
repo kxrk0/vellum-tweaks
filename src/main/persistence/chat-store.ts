@@ -461,21 +461,6 @@ export class ChatPersistence {
     return { ...newChat, messageCount: rows.length };
   }
 
-  /**
-   * Translate a 1-based message position (a snapshot's `turnIndex`, which is
-   * `agent.history.length` at capture) into the rowid of that message, so a
-   * caller can fork *through that turn* instead of forking the whole chat.
-   * Returns null when the chat has fewer than `position` messages — the caller
-   * should then fork everything. (Post-compaction histories are shorter than
-   * the stored message list, so the mapping is exact only when no compaction
-   * happened before the branch; it degrades to a coherent earlier prefix.)
-   */
-  messageIdAtTurn(chatId: string, position: number): number | null {
-    if (position <= 0) return null;
-    const rows = this.stmtLoadHistory.all(chatId) as MessageRow[];
-    const row = rows[position - 1];
-    return row ? row.id : null;
-  }
 
   truncateAfter(chatId: string, messageId: number): void {
     this.stmtTruncateAfter.run(chatId, messageId);
@@ -493,7 +478,24 @@ export class ChatPersistence {
    * isn't in this chat.
    */
   truncateFromUserTurn(chatId: string, userTurnIndex: number): boolean {
-    if (userTurnIndex < 0) return false;
+    const boundary = this.messageIdBeforeUserTurn(chatId, userTurnIndex);
+    if (boundary === null) return false;
+    this.truncateAfter(chatId, boundary);
+    return true;
+  }
+
+  /**
+   * Row id of the last message BEFORE the Nth authored user message — the cut
+   * line for "everything up to that turn". Returns 0 when that turn is the
+   * first message (truncateAfter is exclusive and every real rowid is > 0),
+   * null when the chat has no such turn.
+   *
+   * Counts authored user messages only: tool_result frames are stored with
+   * role 'user' and would otherwise shift the index away from the one the
+   * timeline (and the checkpoint snapshots) use.
+   */
+  messageIdBeforeUserTurn(chatId: string, userTurnIndex: number): number | null {
+    if (userTurnIndex < 0) return null;
     const rows = this.stmtLoadHistory.all(chatId) as MessageRow[];
     let seen = -1;
     for (let i = 0; i < rows.length; i++) {
@@ -502,12 +504,9 @@ export class ChatPersistence {
       seen++;
       if (seen !== userTurnIndex) continue;
       const prev = rows[i - 1];
-      // No preceding message → clear the chat (truncateAfter is exclusive, and
-      // every real rowid is > 0).
-      this.truncateAfter(chatId, prev ? prev.id : 0);
-      return true;
+      return prev ? prev.id : 0;
     }
-    return false;
+    return null;
   }
 
   /**
