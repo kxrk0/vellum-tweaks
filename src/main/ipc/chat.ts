@@ -1332,7 +1332,7 @@ export function registerChatHandlers(
       const base = { ok: false, restored: 0, deleted: 0, truncated: false } as const;
       if (!currentChatId || !chatPersistence) return { ...base, reason: 'no-chat' };
       if (agent?.isRunning()) return { ...base, reason: 'busy' };
-      const snapshot = snapshotStore?.getByTurn(currentChatId, userTurnIndex);
+      const snapshot = snapshotStore?.getByTurn(currentChatId, userTurnIndex, 'checkpoint');
       if (!snapshot) return { ...base, reason: 'no-snapshot' };
       try {
         const restored = await snapshotStore!.restore(snapshot.id);

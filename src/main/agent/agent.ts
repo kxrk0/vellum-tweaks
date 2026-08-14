@@ -464,8 +464,32 @@ export class Agent {
     return meta?.contextWindow ?? 128_000;
   }
 
+  /**
+   * Capture the workspace as it stands BEFORE this user message runs, indexed
+   * by the message's position in the timeline. This is what "rewind to this
+   * point" restores; the per-iteration captures use agent-history length and
+   * live in a different index space, which is why they can't serve this.
+   * Fire-and-forget — a failed checkpoint must not block the turn.
+   */
+  private captureCheckpoint(): void {
+    const store = this.deps.snapshotStore;
+    const chatId = this.deps.currentChatId;
+    if (!store || !chatId) return;
+    // The message being sent is not in history yet, so the count of authored
+    // user messages so far IS its 0-based index.
+    const index = this.history.filter(
+      (m) =>
+        m.role === 'user' &&
+        (typeof m.content === 'string' || !m.content.some((b) => b.type === 'tool_result'))
+    ).length;
+    void store.capture(chatId, index, 'checkpoint').catch((err: unknown) => {
+      console.warn('[snapshots] checkpoint capture failed (non-fatal):', err);
+    });
+  }
+
   /** Send a user message and run the agentic loop until end_turn. */
   async sendMessage(userText: string): Promise<void> {
+    this.captureCheckpoint();
     this.history.push({ role: 'user', content: userText });
     if (this.deps.chatPersistence && this.deps.currentChatId) {
       this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', userText);
@@ -486,6 +510,7 @@ export class Agent {
    * providers/types.ts — image blocks accepted by all vision-capable models.
    */
   async sendRichMessage(blocks: ContentBlock[]): Promise<void> {
+    this.captureCheckpoint();
     this.history.push({ role: 'user', content: blocks });
     // Persist the multimodal user turn exactly like sendMessage does —
     // without this a reloaded session loses the text+image message and the

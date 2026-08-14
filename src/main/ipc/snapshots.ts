@@ -8,6 +8,7 @@ function toSummary(s: import('../snapshots/store').Snapshot): SnapshotSummary {
     id: s.id,
     chatId: s.chatId,
     turnIndex: s.turnIndex,
+    kind: s.kind,
     ts: s.ts,
     fileCount: Object.keys(s.manifest).length,
     size: s.size

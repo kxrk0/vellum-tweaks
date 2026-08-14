@@ -1316,6 +1316,10 @@ export interface SnapshotSummary {
   id: string;
   chatId: string;
   turnIndex: number;
+  /** 'turn' = post-iteration capture (agent-history indexed, backs undo/redo);
+   *  'checkpoint' = pre-message capture indexed by the timeline's user-turn
+   *  position, which is what "rewind to this point" restores. */
+  kind: 'turn' | 'checkpoint';
   ts: number;
   /** Number of files captured in the manifest. */
   fileCount: number;

@@ -76,8 +76,10 @@ export const useSnapshots = create<SnapshotsState>((set, get) => ({
   getSnapshotForTurn(chatId, turnIndex) {
     const list = get().byChat[chatId];
     if (!list || list.length === 0) return undefined;
-    // Find the snapshot with the highest turnIndex that is <= the requested turn.
-    const candidates = list.filter((s) => s.turnIndex <= turnIndex);
+    // Checkpoints only: per-turn captures are indexed by agent-history length,
+    // a different space entirely, and mixing them made this return snapshots
+    // from unrelated points in the conversation.
+    const candidates = list.filter((s) => s.kind === 'checkpoint' && s.turnIndex <= turnIndex);
     if (candidates.length === 0) return undefined;
     return candidates.reduce((best, s) =>
       s.turnIndex > best.turnIndex ? s : best

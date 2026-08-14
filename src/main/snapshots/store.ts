@@ -6,10 +6,25 @@ import { app } from 'electron';
 import type { WorkspaceService } from '../workspace/service';
 import { orphanedHashes } from './blob-gc';
 
+/**
+ * What a snapshot marks.
+ *  - 'turn'       — the per-iteration capture the agent takes after every
+ *                   assistant turn. Indexed by agent-history length; backs
+ *                   /undo, /redo and the conversation graph.
+ *  - 'checkpoint' — taken just BEFORE a user message is processed and indexed
+ *                   by that message's position in the timeline, so the UI can
+ *                   offer "rewind to this point" against the exact state the
+ *                   turn started from. The two index spaces are different and
+ *                   must never be mixed — that mismatch is why the rewind
+ *                   marker used to find nothing.
+ */
+export type SnapshotKind = 'turn' | 'checkpoint';
+
 export interface Snapshot {
   id: string;
   chatId: string;
   turnIndex: number;
+  kind: SnapshotKind;
   ts: number;
   /** Map of relative path → content hash (sha256). */
   manifest: Record<string, string>;
@@ -19,6 +34,7 @@ export interface Snapshot {
 
 interface SnapshotRow {
   id: string;
+  kind?: string;
   chat_id: string;
   turn_index: number;
   ts: number;
@@ -31,6 +47,7 @@ function rowToSnapshot(row: SnapshotRow): Snapshot {
     id: row.id,
     chatId: row.chat_id,
     turnIndex: row.turn_index,
+    kind: row.kind === 'checkpoint' ? 'checkpoint' : 'turn',
     ts: row.ts,
     manifest: JSON.parse(row.manifest) as Record<string, string>,
     size: row.size
@@ -69,9 +86,15 @@ export class SnapshotStore {
       CREATE INDEX IF NOT EXISTS snapshots_chat_turn ON snapshots(chat_id, turn_index);
     `);
 
+    // Idempotent migration — existing rows are per-turn captures.
+    const cols = db.prepare(`PRAGMA table_info(snapshots)`).all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === 'kind')) {
+      db.exec(`ALTER TABLE snapshots ADD COLUMN kind TEXT NOT NULL DEFAULT 'turn'`);
+    }
+
     this.stmtInsert = db.prepare(`
-      INSERT INTO snapshots (id, chat_id, turn_index, ts, manifest, size)
-      VALUES (@id, @chatId, @turnIndex, @ts, @manifest, @size)
+      INSERT INTO snapshots (id, chat_id, turn_index, kind, ts, manifest, size)
+      VALUES (@id, @chatId, @turnIndex, @kind, @ts, @manifest, @size)
     `);
 
     this.stmtListByChat = db.prepare(
@@ -81,7 +104,7 @@ export class SnapshotStore {
     this.stmtGetById = db.prepare(`SELECT * FROM snapshots WHERE id = ?`);
 
     this.stmtGetByChatTurn = db.prepare(
-      `SELECT * FROM snapshots WHERE chat_id = ? AND turn_index = ? LIMIT 1`
+      `SELECT * FROM snapshots WHERE chat_id = ? AND turn_index = ? AND kind = ? LIMIT 1`
     );
 
     this.stmtCountByChat = db.prepare(
@@ -102,7 +125,7 @@ export class SnapshotStore {
   }
 
   /** Capture current workspace state, write blobs (CAS), record manifest. */
-  async capture(chatId: string, turnIndex: number): Promise<Snapshot> {
+  async capture(chatId: string, turnIndex: number, kind: SnapshotKind = 'turn'): Promise<Snapshot> {
     const root = this.workspaceRoot;
     if (!root) {
       throw new Error('SnapshotStore: no workspace root set');
@@ -143,12 +166,13 @@ export class SnapshotStore {
       id,
       chatId,
       turnIndex,
+      kind,
       ts,
       manifest: JSON.stringify(manifest),
       size
     });
 
-    return { id, chatId, turnIndex, ts, manifest, size };
+    return { id, chatId, turnIndex, kind, ts, manifest, size };
   }
 
   list(chatId: string): Snapshot[] {
@@ -161,8 +185,8 @@ export class SnapshotStore {
     return row ? rowToSnapshot(row) : null;
   }
 
-  getByTurn(chatId: string, turnIndex: number): Snapshot | null {
-    const row = this.stmtGetByChatTurn.get(chatId, turnIndex) as SnapshotRow | undefined;
+  getByTurn(chatId: string, turnIndex: number, kind: SnapshotKind = 'turn'): Snapshot | null {
+    const row = this.stmtGetByChatTurn.get(chatId, turnIndex, kind) as SnapshotRow | undefined;
     return row ? rowToSnapshot(row) : null;
   }
 

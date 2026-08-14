@@ -45,7 +45,9 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
   // Exact-match: only show the snapshot marker when this turn has its own snapshot.
   const snapshotByChat = useSnapshots((s) => s.byChat);
   const exactSnapshot = activeChatId
-    ? (snapshotByChat[activeChatId] ?? []).find((snap) => snap.turnIndex === turnIndex) ?? null
+    ? (snapshotByChat[activeChatId] ?? []).find(
+        (snap) => snap.kind === 'checkpoint' && snap.turnIndex === turnIndex
+      ) ?? null
     : null;
 
   // Auto-size textarea on mount + content change.
