@@ -372,6 +372,12 @@ export class Agent {
    * safely abandoned mid-write). Returns false when no turn is running —
    * the caller should send normally instead.
    */
+  /** True while a turn is streaming or executing tools. Callers that rewrite
+   *  history (checkpoint rewind) must refuse while this holds. */
+  isRunning(): boolean {
+    return this.turnInFlight;
+  }
+
   enqueueUserInput(input: SteeringInput): boolean {
     if (!this.turnInFlight) return false;
     this.pendingUserInputs.push(input);

@@ -7,12 +7,12 @@ import {
   RotateCcw,
   History
 } from 'lucide-react';
-import { cn } from '@/lib/cn';
 import type { UserTurn } from '@/stores/chat';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { openSession } from '../hub/ProjectsSection';
 import { useSnapshots } from '@/stores/snapshots';
+import { historyToTurns } from '@/lib/history';
 import { toast } from '@/lib/toast';
 import { t, useT, pluralKey } from '@/i18n';
 
@@ -40,8 +40,8 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
   const loadTurns = useChat((s) => s.loadTurns);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
   const activeChatId = useChatSessions((s) => s.activeChatId);
-  const getSnapshotForTurn = useSnapshots((s) => s.getSnapshotForTurn);
   const bootstrapSnapshots = useSnapshots((s) => s.bootstrap);
+  const refreshSnapshots = useSnapshots((s) => s.refresh);
   // Exact-match: only show the snapshot marker when this turn has its own snapshot.
   const snapshotByChat = useSnapshots((s) => s.byChat);
   const exactSnapshot = activeChatId
@@ -112,21 +112,37 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
     if (activeChatId) void bootstrapSnapshots(activeChatId);
   }, [activeChatId, bootstrapSnapshots]);
 
+  // Checkpoint rewind — files AND transcript. Restoring files alone left the
+  // conversation (and the agent's own memory) describing edits that no longer
+  // existed, so the next turn reasoned from a tree that had moved underneath
+  // it. Main rolls all three back together; the timeline reloads to match.
   const handleRewindConfirm = useCallback(async () => {
     if (!activeChatId) return;
-    const snapshot = getSnapshotForTurn(activeChatId, turnIndex);
-    if (!snapshot) {
-      setRewindConfirm(false);
-      return;
-    }
     setRewinding(true);
     try {
-      await window.api.snapshots?.restore(snapshot.id);
+      const result = await window.api.chat.rewindTo(turnIndex);
+      if (!result.ok) {
+        toast.error(
+          result.reason === 'busy'
+            ? t('msg.rewindBusy')
+            : result.reason === 'no-snapshot'
+              ? t('msg.rewindNoSnapshot')
+              : t('msg.rewindFailed')
+        );
+        return;
+      }
+      const history = await window.api.chatSessions.getHistory(activeChatId);
+      const { turns, toolCalls } = historyToTurns(history);
+      loadTurns(turns, toolCalls);
+      await refreshSnapshots(activeChatId);
+      toast.success(t('msg.rewound', { count: result.restored, deleted: result.deleted }));
+    } catch {
+      toast.error(t('msg.rewindFailed'));
     } finally {
       setRewinding(false);
       setRewindConfirm(false);
     }
-  }, [activeChatId, getSnapshotForTurn, turnIndex]);
+  }, [activeChatId, turnIndex, loadTurns, refreshSnapshots]);
 
   const handleSnapshotRestore = useCallback(async () => {
     if (!exactSnapshot) {
@@ -156,7 +172,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
     // User call 2026-07-06 (reversing the earlier left-pill call): the user's
     // message reads as YOURS — right-aligned pill, assistant text on the left.
     <div className="vlm-user-message-wrapper flex justify-end">
-      <div className="vlm-user-message-bubble max-w-[85%] px-4 py-2 text-[14px] leading-[1.6] text-text-primary">
+      <div className="vlm-user-message-bubble max-w-[85%] px-3.5 py-2 text-[13.5px] leading-[1.55] text-text-primary">
         {/* Hover action row */}
         <div className="vlm-user-message-actions" aria-hidden="true">
           <button

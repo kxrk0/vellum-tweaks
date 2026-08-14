@@ -483,6 +483,34 @@ export class ChatPersistence {
   }
 
   /**
+   * Drop the Nth authored user message and everything after it — the stored
+   * half of a checkpoint rewind, where the transcript must end up matching the
+   * restored files instead of describing work that no longer exists.
+   *
+   * `userTurnIndex` counts AUTHORED user messages only (0-based), the same
+   * index the renderer's timeline uses; tool_result frames are stored with
+   * role 'user' too and must not be counted. Returns false when that turn
+   * isn't in this chat.
+   */
+  truncateFromUserTurn(chatId: string, userTurnIndex: number): boolean {
+    if (userTurnIndex < 0) return false;
+    const rows = this.stmtLoadHistory.all(chatId) as MessageRow[];
+    let seen = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!;
+      if (row.role !== 'user' || blocksAreAllToolResult(row.content_blocks)) continue;
+      seen++;
+      if (seen !== userTurnIndex) continue;
+      const prev = rows[i - 1];
+      // No preceding message → clear the chat (truncateAfter is exclusive, and
+      // every real rowid is > 0).
+      this.truncateAfter(chatId, prev ? prev.id : 0);
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * Walk all messages across all sessions to find tool calls that touched
    * the given file path. Recognises write_to_file, replace_in_file, and
    * compose_changes tool uses. Returns one entry per line mentioned; when

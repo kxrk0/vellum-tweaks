@@ -220,6 +220,55 @@ describeIfSqlite('ChatPersistence', () => {
     });
   });
 
+  describe('truncateFromUserTurn', () => {
+    it('drops the addressed user turn and everything after it', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'user', [{ type: 'text', text: 'first' }]);
+      store.appendMessage(chat.id, 'assistant', [{ type: 'text', text: 'answer 1' }]);
+      store.appendMessage(chat.id, 'user', [{ type: 'text', text: 'second' }]);
+      store.appendMessage(chat.id, 'assistant', [{ type: 'text', text: 'answer 2' }]);
+
+      expect(store.truncateFromUserTurn(chat.id, 1)).toBe(true);
+      const remaining = store.loadHistory(chat.id);
+      expect(remaining).toHaveLength(2);
+      expect((remaining[0]!.content as Array<{ text: string }>)[0]!.text).toBe('first');
+    });
+
+    it('does not count tool_result frames as user turns', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'user', [{ type: 'text', text: 'first' }]);
+      store.appendMessage(chat.id, 'assistant', [
+        { type: 'tool_use', id: 't1', name: 'read_file', input: {} },
+      ]);
+      store.appendMessage(chat.id, 'user', [
+        { type: 'tool_result', tool_use_id: 't1', content: 'ok' },
+      ]);
+      store.appendMessage(chat.id, 'assistant', [{ type: 'text', text: 'done' }]);
+      store.appendMessage(chat.id, 'user', [{ type: 'text', text: 'second' }]);
+
+      expect(store.truncateFromUserTurn(chat.id, 1)).toBe(true);
+      // Everything up to and including 'done' survives; only 'second' goes.
+      expect(store.loadHistory(chat.id)).toHaveLength(4);
+    });
+
+    it('clears the chat when the first user turn is the target', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'user', [{ type: 'text', text: 'first' }]);
+      store.appendMessage(chat.id, 'assistant', [{ type: 'text', text: 'answer' }]);
+
+      expect(store.truncateFromUserTurn(chat.id, 0)).toBe(true);
+      expect(store.loadHistory(chat.id)).toHaveLength(0);
+    });
+
+    it('reports false for a turn index the chat does not have', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'user', [{ type: 'text', text: 'only' }]);
+      expect(store.truncateFromUserTurn(chat.id, 3)).toBe(false);
+      expect(store.truncateFromUserTurn(chat.id, -1)).toBe(false);
+      expect(store.loadHistory(chat.id)).toHaveLength(1);
+    });
+  });
+
   describe('forkChat', () => {
     it('copies messages up to and including the given id into a new session', () => {
       const src = store.createChat('ws-1', 'original');

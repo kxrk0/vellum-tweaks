@@ -51,6 +51,9 @@ export const IPC = {
     EditAndResubmit: 'chat:edit-and-resubmit',
     /** invoke: fork current chat through messageIndex; returns new chatId string. */
     Fork: 'chat:fork',
+    /** invoke(userTurnIndex: number): CheckpointRewindResult — restore the
+     *  workspace to that turn's snapshot AND cut the transcript back to it. */
+    RewindTo: 'chat:rewind-to',
     /** invoke(filePath: string): AIAuthorshipEntry[] */
     GetAIAuthorshipForFile: 'chat:get-ai-authorship-for-file'
   },

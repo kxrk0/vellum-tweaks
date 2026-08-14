@@ -1386,6 +1386,19 @@ export interface VerifyResult {
   errorCount?: number;
 }
 
+/** Outcome of a checkpoint rewind (files + transcript back to one turn). */
+export interface CheckpointRewindResult {
+  ok: boolean;
+  /** Files rewritten from the snapshot. */
+  restored: number;
+  /** Files deleted because they did not exist at that turn. */
+  deleted: number;
+  /** True when the transcript was cut back to the turn as well. */
+  truncated: boolean;
+  /** Present when nothing could be done — no snapshot for that turn, etc. */
+  reason?: 'no-snapshot' | 'no-chat' | 'busy' | 'error';
+}
+
 /* ── Self-review — the agent's read of its own diff ───────────────── */
 
 export interface ReviewFinding {

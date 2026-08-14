@@ -1285,6 +1285,59 @@ export function registerChatHandlers(
   );
 
   // -------------------------------------------------------------------------
+  // Checkpoint rewind — files AND transcript back to one turn
+  // -------------------------------------------------------------------------
+
+  /**
+   * Restoring files alone left the conversation describing work that no
+   * longer exists on disk: the agent's own history still claimed the edits,
+   * so its next turn reasoned from a tree that had been rolled out from under
+   * it. A checkpoint rewind moves all three together — snapshot, stored
+   * transcript, and the live agent's in-memory history.
+   */
+  ipcMain.handle(
+    IPC.Chat.RewindTo,
+    async (_e, userTurnIndex: number): Promise<import('@shared/types').CheckpointRewindResult> => {
+      const base = { ok: false, restored: 0, deleted: 0, truncated: false } as const;
+      if (!currentChatId || !chatPersistence) return { ...base, reason: 'no-chat' };
+      if (agent?.isRunning()) return { ...base, reason: 'busy' };
+      const snapshot = snapshotStore?.getByTurn(currentChatId, userTurnIndex);
+      if (!snapshot) return { ...base, reason: 'no-snapshot' };
+      try {
+        const restored = await snapshotStore!.restore(snapshot.id);
+        const truncated = chatPersistence.truncateFromUserTurn(currentChatId, userTurnIndex);
+        if (agent) {
+          // Same walk the edit-and-resubmit path uses: authored user messages
+          // only, so tool_result frames don't shift the index.
+          const history = [...agent.getHistory()];
+          let userCount = -1;
+          let sliceEnd = history.length;
+          for (let i = 0; i < history.length; i++) {
+            const msg = history[i]!;
+            if (msg.role === 'user' && !isToolResultFrame(msg.content)) {
+              userCount++;
+              if (userCount === userTurnIndex) {
+                sliceEnd = i;
+                break;
+              }
+            }
+          }
+          agent.replaceHistory(history.slice(0, sliceEnd));
+        }
+        return {
+          ok: true,
+          restored: restored.restored,
+          deleted: restored.deleted,
+          truncated
+        };
+      } catch (err) {
+        logger.error('rewindTo failed:', err);
+        return { ...base, reason: 'error' };
+      }
+    }
+  );
+
+  // -------------------------------------------------------------------------
   // Fork — duplicate the current chat up through a given turn index
   // -------------------------------------------------------------------------
 

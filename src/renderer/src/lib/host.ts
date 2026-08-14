@@ -179,6 +179,8 @@ export interface VellumCodeApi {
     editAndResubmit(messageIndex: number, newText: string): Promise<void>;
     /** Fork current chat through messageIndex; returns new chatId or null. */
     fork(throughMessageIndex: number): Promise<string | null>;
+    /** Checkpoint rewind: restore files to a turn AND cut the transcript there. */
+    rewindTo(userTurnIndex: number): Promise<import('@shared/types').CheckpointRewindResult>;
     /** Walk all persisted sessions for AI tool calls that touched filePath. */
     getAIAuthorshipForFile(filePath: string): Promise<AIAuthorshipEntry[]>;
   };

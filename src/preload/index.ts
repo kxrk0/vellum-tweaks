@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type {
   AgentEvent,
+  CheckpointRewindResult,
   ImportCandidate,
   CrashReport,
   DeepLink,
@@ -208,6 +209,9 @@ export const api = {
     /** Fork current chat through messageIndex; returns new chatId or null. */
     fork: (throughMessageIndex: number): Promise<string | null> =>
       ipcRenderer.invoke(IPC.Chat.Fork, throughMessageIndex),
+    /** Checkpoint rewind: restore files to a turn AND cut the transcript there. */
+    rewindTo: (userTurnIndex: number): Promise<CheckpointRewindResult> =>
+      ipcRenderer.invoke(IPC.Chat.RewindTo, userTurnIndex),
     /** Walk all persisted sessions for AI tool calls that touched filePath. */
     getAIAuthorshipForFile: (filePath: string): Promise<AIAuthorshipEntry[]> =>
       ipcRenderer.invoke(IPC.Chat.GetAIAuthorshipForFile, filePath)
