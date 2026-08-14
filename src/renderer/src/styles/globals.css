@@ -5197,6 +5197,123 @@ select.vlm-settings-input {
 .is-add .vlm-diff-unified-text,
 .is-del .vlm-diff-unified-text { color: var(--text-primary); }
 
+/* ── Inline review notes on a diff line ───────────────────────────── */
+.vlm-diff-note-add {
+  margin-left: 8px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: opacity 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+}
+.vlm-tool-diff-block pre > div > div:hover .vlm-diff-note-add {
+  opacity: 1;
+}
+.vlm-diff-note-add:hover,
+.vlm-diff-note-add:focus-visible {
+  opacity: 1;
+  color: var(--text-primary);
+  outline: none;
+}
+.vlm-diff-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 2px 24px;
+  padding: 3px 8px;
+  border-left: 2px solid var(--accent);
+  background: var(--bg-elevated);
+  border-radius: 0 6px 6px 0;
+}
+.vlm-diff-note-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.vlm-diff-note-remove {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 160ms var(--ease-out-soft), background 160ms var(--ease-out-soft);
+}
+.vlm-diff-note-remove:hover {
+  color: var(--text-primary);
+  background: var(--bg-overlay);
+}
+.vlm-diff-note-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  outline: none;
+}
+.vlm-diff-note-input::placeholder {
+  color: var(--text-muted);
+}
+
+/* Notes tray — appears only once the reviewer has written something. */
+.vlm-review-notes-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border-faint);
+  background: color-mix(in srgb, var(--bg-surface) 60%, transparent);
+}
+.vlm-review-notes-count {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+.vlm-review-notes-clear,
+.vlm-review-notes-send {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-faint);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 160ms var(--ease-out-soft), border-color 160ms var(--ease-out-soft),
+    background 160ms var(--ease-out-soft);
+}
+.vlm-review-notes-clear {
+  margin-left: auto;
+}
+.vlm-review-notes-clear:hover {
+  color: var(--text-secondary);
+  border-color: var(--border-default);
+}
+.vlm-review-notes-send {
+  color: var(--text-primary);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.vlm-review-notes-send:hover {
+  background: var(--bg-elevated);
+}
+.vlm-review-notes-clear:focus-visible,
+.vlm-review-notes-send:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
+}
+
 /* ── Hunk review — per-change include/skip, Cursor register ────────── */
 .vlm-diff-hunk-head {
   display: flex;

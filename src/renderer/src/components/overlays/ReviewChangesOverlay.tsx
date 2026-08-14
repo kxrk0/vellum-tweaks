@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, GitCompareArrows, RefreshCw, GitCommitHorizontal, Rocket, ChevronRight, CircleDot } from 'lucide-react';
+import { X, GitCompareArrows, RefreshCw, GitCommitHorizontal, Rocket, ChevronRight, CircleDot, MessageSquarePlus } from 'lucide-react';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
-import { GitDiffText } from '../chat/GitDiffText';
+import { GitDiffText, type DiffNote, type DiffReviewNotes } from '../chat/GitDiffText';
+import { buildReviewMessage } from '@/lib/review-notes';
+import { useChat } from '@/stores/chat';
+import { host } from '@/lib/host';
 import { splitDiffByFile, diffForFiles, statsForFiles } from '@/lib/diff-split';
 import { toast } from '@/lib/toast';
 import { t, useT } from '@/i18n';
@@ -38,6 +41,7 @@ function IntentGroupCard({
   loadBearing,
   confidence,
   blocks,
+  review,
 }: {
   index: number;
   thesis: string;
@@ -46,6 +50,7 @@ function IntentGroupCard({
   loadBearing: boolean;
   confidence: 'high' | 'medium' | 'low';
   blocks: ReturnType<typeof splitDiffByFile>;
+  review: DiffReviewNotes;
 }) {
   const tt = useT();
   // Load-bearing groups open pre-expanded — they are why the reviewer is here.
@@ -87,7 +92,7 @@ function IntentGroupCard({
           {files.length > 4 && <span className="vlm-intent-file-more">+{files.length - 4}</span>}
         </div>
       )}
-      {open && (groupDiff ? <GitDiffText text={groupDiff} /> : (
+      {open && (groupDiff ? <GitDiffText text={groupDiff} review={review} /> : (
         <div className="vlm-review-empty">{tt('review.groupDiffMissing')}</div>
       ))}
     </div>
@@ -108,12 +113,49 @@ export function ReviewChangesOverlay() {
   useRegisterOverlay('review-changes', open);
   useDialogFocus(open, panelRef);
 
+  // Line-anchored review notes, keyed file:±line so a refresh keeps them
+  // attached to the code they were written about.
+  const [notes, setNotes] = useState<ReadonlyMap<string, DiffNote>>(new Map());
+
   const close = useCallback(() => {
     setOpen(false);
     setDiff(null);
     setCommitMsg('');
+    setNotes(new Map());
     setGroupState({ status: 'loading' });
   }, []);
+
+  const review = useMemo<DiffReviewNotes>(
+    () => ({
+      notes,
+      onSave: (key, note) => setNotes((prev) => new Map(prev).set(key, note)),
+      onRemove: (key) =>
+        setNotes((prev) => {
+          const next = new Map(prev);
+          next.delete(key);
+          return next;
+        })
+    }),
+    [notes]
+  );
+
+  // Hand the notes to the agent as one review. While a turn is running they
+  // join the steering queue instead of racing it.
+  const sendNotes = useCallback(() => {
+    const message = buildReviewMessage([...notes.values()]);
+    if (!message) return;
+    if (useChat.getState().busy) {
+      void window.api.chat.queueUserMessage(message).then(({ queued }) => {
+        toast.success(queued ? t('review.notesQueued') : t('review.notesSent'));
+      });
+    } else {
+      useChat.getState().appendUserTurn(message);
+      host.send({ type: 'send-message', text: message });
+      toast.success(t('review.notesSent'));
+    }
+    setNotes(new Map());
+    close();
+  }, [notes, close]);
 
   const load = useCallback(() => {
     const seq = ++loadSeq.current;
@@ -283,6 +325,7 @@ export function ReviewChangesOverlay() {
                     loadBearing={g.loadBearing}
                     confidence={g.confidence}
                     blocks={blocks}
+                    review={review}
                   />
                 ))}
               </div>
@@ -291,13 +334,25 @@ export function ReviewChangesOverlay() {
             ) : (
               <>
                 <div className="vlm-intent-note">{tt('review.groupingUnavailable')}</div>
-                <GitDiffText text={diff!} />
+                <GitDiffText text={diff!} review={review} />
               </>
             )
           ) : (
-            <GitDiffText text={diff!} />
+            <GitDiffText text={diff!} review={review} />
           )}
         </div>
+        {hasDiff && notes.size > 0 && (
+          <div className="vlm-review-notes-bar">
+            <MessageSquarePlus size={12} strokeWidth={1.75} className="shrink-0 text-[var(--text-muted)]" />
+            <span className="vlm-review-notes-count">{tt('review.noteCount', { count: notes.size })}</span>
+            <button type="button" className="vlm-review-notes-clear" onClick={() => setNotes(new Map())}>
+              {tt('review.clearNotes')}
+            </button>
+            <button type="button" className="vlm-review-notes-send" onClick={sendNotes}>
+              {tt('review.sendNotes')}
+            </button>
+          </div>
+        )}
         {hasDiff && (
           <div className="flex items-center gap-2 border-t border-border-faint px-3 py-2">
             <input
