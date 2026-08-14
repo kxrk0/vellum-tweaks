@@ -149,6 +149,9 @@ export const tr: Record<TranslationKey, string> = {
   'turn.workedPlain': 'Çalıştı',
   'turn.filesChangedTitle': 'Bu turda yapılan değişiklikleri incele',
   'turn.verifyFixTitle': '{stage} başarısız — düzeltme istemi için tıkla',
+  'turn.reviewCleanTitle': 'Ajan kendi diffini inceledi, düzeltilecek bir şey bulmadı',
+  'turn.reviewNotesTitle': 'Öz-inceleme notları — composer’a aktarmak için tıkla',
+  'turn.reviewNotesPrompt': 'Son turdaki kendi incelemenden — bunları ele al:',
   'turn.shotAfter': 'Sonra',
   'turn.shotBefore': 'Önce',
   'turn.filesChanged.many': '{count} dosya değişti',
@@ -1463,6 +1466,8 @@ export const tr: Record<TranslationKey, string> = {
   'settings.autoContextDesc': 'En alakalı indeksli kodu her mesaja sessizce ekler (gönderim başına bir embedding çağrısı)',
   'settings.osNotificationsDesc': 'Pencere odakta değilken görev bitince ya da ajan onay beklerken bildir',
   'settings.osNotifications': 'Sistem bildirimleri',
+  'settings.selfReview': 'Bitirmeden önce öz-inceleme',
+  'settings.selfReviewDesc': 'Kendi kontrolleri geçtikten sonra ucuz bir model turun diffini okur, ajan bulunanları düzeltir.',
   'settings.autoContext': 'Otomatik bağlam',
   'settings.hwAccel': 'Donanım Hızlandırma',
   'settings.hwAccelDesc':

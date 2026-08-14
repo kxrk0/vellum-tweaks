@@ -842,6 +842,8 @@ export function registerChatHandlers(
       hooks,
       diagnostics: diagnosticsBridge,
       git,
+      reviewModel: () =>
+        loadAppSettingsSync().selfReview === false ? Promise.resolve(null) : resolveFastModel(),
       lsp,
       chatPersistence: chatPersistence ?? undefined,
       currentChatId: currentChatId ?? undefined,
@@ -1650,10 +1652,21 @@ export function registerChatHandlers(
       // verify chips keyed by assistant row ordinal.
       const toolDisplays = new Map<string, import('@shared/types').ToolDisplay>();
       const verifyByRow = new Map<number, import('@shared/types').VerifyResult[]>();
+      const reviewByRow = new Map<number, import('@shared/types').SelfReviewResult>();
       for (const m of chatPersistence.loadUiMeta(chatId)) {
         if (m.scope === 'tool') {
           toolDisplays.set(m.key, m.payload as import('@shared/types').ToolDisplay);
         } else if (m.scope === 'turn') {
+          // Two payload kinds share the 'turn' scope, told apart by a key
+          // suffix: `<row>` = verify chips, `<row>:review` = self-review.
+          const reviewMatch = /^(\d+):review$/.exec(m.key);
+          if (reviewMatch) {
+            reviewByRow.set(
+              Number(reviewMatch[1]),
+              m.payload as import('@shared/types').SelfReviewResult
+            );
+            continue;
+          }
           const row = Number(m.key);
           if (Number.isInteger(row)) {
             verifyByRow.set(row, m.payload as import('@shared/types').VerifyResult[]);
@@ -1743,6 +1756,7 @@ export function registerChatHandlers(
           // same single activity block instead of N split think/tool rows.
           assistantRow++;
           const verify = verifyByRow.get(assistantRow);
+          const selfReview = reviewByRow.get(assistantRow);
           const prev = turns[turns.length - 1];
           if (prev && prev.kind === 'assistant') {
             if (text) prev.text = prev.text ? `${prev.text}\n${text}` : text;
@@ -1752,6 +1766,7 @@ export function registerChatHandlers(
             // when iteration rows merge, the later round wins (same rule as
             // the live reducer's replace-on-new-results).
             if (verify) prev.verify = verify;
+            if (selfReview) prev.selfReview = selfReview;
             // Fold this message's blocks into the running body so tool groups
             // coalesce across the iteration boundary exactly like live.
             const body = (prev.body ??= []);
@@ -1768,6 +1783,7 @@ export function registerChatHandlers(
               toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
               body: msgBody.length > 0 ? msgBody : undefined,
               ...(verify ? { verify } : {}),
+              ...(selfReview ? { selfReview } : {}),
             };
             turns.push(turn);
             lastAssistant = turn;

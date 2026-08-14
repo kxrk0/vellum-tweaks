@@ -333,6 +333,53 @@ function AssistantMessageInner({
             );
           });
 
+        // Self-review chip — the agent read its own diff before finishing.
+        // Blockers were already fixed in-loop, so what's left to act on are
+        // the advisory notes: clicking hands them to the composer.
+        const reviewChip = (() => {
+          const review = turn.selfReview;
+          if (!review || review.skipped) return null;
+          const notes = review.findings.filter((f) => f.severity === 'note');
+          const clean = review.findings.length === 0;
+          const fillNotes = (): void => {
+            const body = notes
+              .map((f) => `- ${f.file ? (f.line != null ? `${f.file}:${f.line}` : f.file) + ' — ' : ''}${f.note}`)
+              .join('\n');
+            window.dispatchEvent(
+              new CustomEvent('vlm:fill-chat-input', {
+                detail: { text: `${tt('turn.reviewNotesPrompt')}\n\n${body}` },
+              })
+            );
+          };
+          return (
+            <span
+              key="self-review"
+              role={notes.length > 0 ? 'button' : undefined}
+              tabIndex={notes.length > 0 ? 0 : undefined}
+              className={cn(
+                'ml-2 inline-flex items-center gap-1 font-mono text-[10.5px]',
+                notes.length > 0 && 'cursor-pointer underline decoration-dotted underline-offset-2'
+              )}
+              style={{ color: 'var(--text-muted)' }}
+              title={clean ? tt('turn.reviewCleanTitle') : tt('turn.reviewNotesTitle')}
+              onClick={notes.length > 0 ? (e) => { e.stopPropagation(); fillNotes(); } : undefined}
+              onKeyDown={
+                notes.length > 0
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        fillNotes();
+                      }
+                    }
+                  : undefined
+              }
+            >
+              {clean ? '✓ review' : `⌁ review ${notes.length}`}
+            </span>
+          );
+        })();
+
         // Before/after receipt — when the turn captured 2+ screenshots
         // (the design loop's edit→look→judge cycle), show the first and
         // last frame side by side under the fold header.
@@ -386,6 +433,7 @@ function AssistantMessageInner({
                   ` · ${tt(pluralKey('turn.tools', toolCount), { count: toolCount })}`}
               </span>
               {verifyChips}
+              {reviewChip}
               {changedFileCount > 0 && (
                 <span
                   role="button"

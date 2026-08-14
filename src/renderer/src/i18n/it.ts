@@ -149,6 +149,9 @@ export const it: Record<TranslationKey, string> = {
   'turn.workedPlain': 'Ha lavorato',
   'turn.filesChangedTitle': 'Rivedi le modifiche di questo turno',
   'turn.verifyFixTitle': '{stage} fallito — clic per preparare un prompt di correzione',
+  'turn.reviewCleanTitle': "L'agente ha revisionato il proprio diff senza trovare problemi",
+  'turn.reviewNotesTitle': 'Note di auto-revisione — clicca per passarle al compositore',
+  'turn.reviewNotesPrompt': 'Dalla tua revisione dell’ultimo turno — occupati di questi:',
   'turn.shotAfter': 'Dopo',
   'turn.shotBefore': 'Prima',
   'turn.filesChanged.many': '{count} file modificati',
@@ -1463,6 +1466,8 @@ export const it: Record<TranslationKey, string> = {
   'settings.autoContextDesc': 'Allega silenziosamente il codice indicizzato più rilevante a ogni messaggio (una chiamata di embedding per invio)',
   'settings.osNotificationsDesc': "Notifica quando un'attività termina o l'agente attende approvazione con la finestra non attiva",
   'settings.osNotifications': 'Notifiche di sistema',
+  'settings.selfReview': 'Auto-revisione prima di finire',
+  'settings.selfReviewDesc': 'Superati i propri controlli, un modello economico legge il diff del turno e l’agente corregge quanto trovato.',
   'settings.autoContext': 'Contesto automatico',
   'settings.hwAccel': 'Accelerazione hardware',
   'settings.hwAccelDesc':

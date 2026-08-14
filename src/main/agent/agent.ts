@@ -16,7 +16,15 @@ import type { ClaudeMdLoader } from './claudemd-loader';
 import type { RulesLoader } from '../rules/loader';
 import type { MemoryStore } from '../memory/store';
 import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
-import type { ProviderId, VerifyResult, VerifyStage } from '@shared/types';
+import type { ProviderId, VerifyResult, VerifyStage, SelfReviewResult } from '@shared/types';
+import {
+  SELF_REVIEW_SYSTEM,
+  buildSelfReviewPrompt,
+  parseFindings,
+  blockers,
+  buildFixMessage
+} from './self-review';
+import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { buildSystemPrompt } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
 import { partitionToolBatches } from './tool-batching';
@@ -108,7 +116,8 @@ export type AgentEvent =
   | { type: 'failover'; provider: string; providerName: string; model: string }
   /** End-of-turn auto-verify outcome — pass AND fail both flow so the UI can
    *  render proof chips on the finished turn, not just failure nags. */
-  | { type: 'verify-results'; results: VerifyResult[] };
+  | { type: 'verify-results'; results: VerifyResult[] }
+  | { type: 'self-review'; result: SelfReviewResult };
 
 export interface AgentDeps {
   provider: Provider;
@@ -153,6 +162,14 @@ export interface AgentDeps {
   diagnostics?: DiagnosticsBridge;
   /** Git service — optional; absent when no workspace is open. */
   git?: GitService;
+  /** Cheap-model handle for end-of-turn self-review. A thunk so the model is
+   *  resolved at review time (keys and provider can change mid-session);
+   *  null / absent = the review is skipped, never an error. */
+  reviewModel?: () => Promise<{
+    fastProvider: Provider;
+    fastModel: string;
+    fastApiKey: string;
+  } | null>;
   /** Language-intelligence facade — routes by extension to tsserver or
    *  any registered standard-LSP server (Pyright / gopls / rust-analyzer / …).
    *  Optional; absent when no server is reachable. */
@@ -221,6 +238,9 @@ export interface AgentDeps {
 /** Auto-verify fix-it rounds per user message — enough to fix honest slips,
  *  low enough that a stubborn failure can't ping-pong the loop. */
 const MAX_AUTO_VERIFY_ATTEMPTS = 2;
+/** One self-review round per turn — a second pass on the same diff mostly
+ *  re-litigates the first, and the user is the next reviewer either way. */
+const MAX_SELF_REVIEW_ROUNDS = 1;
 
 /** Auto-continue rounds when a turn is cut off at the output-length limit —
  *  lets a long file finish across a couple of segments without a runaway. */
@@ -291,6 +311,7 @@ export class Agent {
   /** Repo-relative paths written this run — feeds targeted test verify. */
   private turnTouchedFiles = new Set<string>();
   private autoVerifyAttempts = 0;
+  private selfReviewRounds = 0;
   private maxTokensContinues = 0;
 
   /** Per-turn signals read by runLoop to detect a reasoning-model dead-end:
@@ -503,6 +524,7 @@ export class Agent {
     this.wroteFilesThisRun = false;
     this.turnTouchedFiles.clear();
     this.autoVerifyAttempts = 0;
+    this.selfReviewRounds = 0;
     this.maxTokensContinues = 0;
     this.failoverDone = false;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
@@ -705,6 +727,27 @@ export class Agent {
           }
         }
 
+        // Self-review: compiling is not the same as correct. Once the code
+        // passes its own gates, a cheap reviewer reads the turn's diff and
+        // the agent fixes what it finds before the user ever sees it.
+        if (
+          stopReason === 'end_turn' &&
+          this.turnTouchedFiles.size > 0 &&
+          this.selfReviewRounds < MAX_SELF_REVIEW_ROUNDS &&
+          !this.abortRequested
+        ) {
+          this.selfReviewRounds++;
+          const fix = await this.runSelfReview();
+          if (fix) {
+            appendSteeringInput(this.history, fix);
+            if (this.deps.chatPersistence && this.deps.currentChatId) {
+              this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', fix);
+            }
+            this.emit({ type: 'user-injected', text: fix, auto: true });
+            continue;
+          }
+        }
+
         // Output cut off at the length limit (not a tool call, no steering
         // waiting) — nudge the model to finish where it left off instead of
         // leaving a half-written file. Bounded so a model that keeps maxing
@@ -736,6 +779,60 @@ export class Agent {
         'send "continue" to keep going, or break the task into smaller steps.'
     });
     return 'max_iter';
+  }
+
+  /**
+   * Review the turn's own diff with the cheap model. Returns a fix-it message
+   * when blockers were found, null otherwise. Every failure path returns null:
+   * a review that cannot run must never hold up the turn.
+   */
+  private async runSelfReview(): Promise<string | null> {
+    const emitSkipped = (): void => this.emit({ type: 'self-review', result: { findings: [], skipped: true } });
+    try {
+      const resolveModel = this.deps.reviewModel;
+      const root = this.deps.workspace.getRoot();
+      if (!resolveModel || !this.deps.git || !root) return null;
+
+      const files = [...this.turnTouchedFiles];
+      const diff = await this.deps.git.for(root).diff(['HEAD', '--', ...files]);
+      if (!diff.trim()) return null;
+
+      const fast = await resolveModel();
+      if (!fast) {
+        emitSkipped();
+        return null;
+      }
+
+      const stream = streamWithRetry(() =>
+        fast.fastProvider.stream(
+          {
+            model: fast.fastModel,
+            system: SELF_REVIEW_SYSTEM,
+            messages: [{ role: 'user', content: buildSelfReviewPrompt(diff) }],
+            tools: [],
+            toolChoice: { type: 'none' },
+            maxTokens: 700
+          },
+          fast.fastApiKey
+        )
+      );
+      const parts: string[] = [];
+      for await (const chunk of stream) {
+        if (chunk.type === 'text-delta') parts.push(chunk.text);
+      }
+      const result: SelfReviewResult = { findings: parseFindings(parts.join('')) };
+      this.emit({ type: 'self-review', result });
+      if (this.deps.chatPersistence && this.deps.currentChatId) {
+        const row = this.deps.chatPersistence.countAssistantRows(this.deps.currentChatId) - 1;
+        if (row >= 0) {
+          this.deps.chatPersistence.saveUiMeta(this.deps.currentChatId, 'turn', `${row}:review`, result);
+        }
+      }
+      return blockers(result).length > 0 ? buildFixMessage(result) : null;
+    } catch {
+      emitSkipped();
+      return null;
+    }
   }
 
   /** Run the configured auto-verify stages (typecheck by default; the user
@@ -1859,9 +1956,21 @@ export class Agent {
       this.recentResults.push({ fp: fingerprint, isError: !!r.isError });
       if (this.recentResults.length > 5) this.recentResults.shift();
 
-      // A successful write-class tool arms the end-of-turn auto-verify.
+      // A successful write-class tool arms the end-of-turn auto-verify and
+      // contributes its target to the turn's file list — the input is the only
+      // record of what was touched, and both targeted tests and self-review
+      // are built on that list.
       if (!r.isError && tool && tool.capability === 'write') {
         this.wroteFilesThisRun = true;
+        for (const rel of touchedPathsFromInput(tu.input as Record<string, unknown>, (raw) => {
+          try {
+            return repoRelative(this.deps.workspace.getRoot(), this.deps.workspace.resolvePath(raw));
+          } catch {
+            return null; // outside the workspace — resolvePath already refused it
+          }
+        })) {
+          this.turnTouchedFiles.add(rel);
+        }
       }
 
       return { content: finalContent, isError: !!r.isError };

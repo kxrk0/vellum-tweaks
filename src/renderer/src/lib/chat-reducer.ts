@@ -283,6 +283,12 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
         verify: event.results,
       }));
 
+    case 'self-review':
+      return mutateLastAssistant(state, (a) => ({
+        ...a,
+        selfReview: event.result,
+      }));
+
     default:
       return {};
   }

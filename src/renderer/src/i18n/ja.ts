@@ -148,6 +148,9 @@ export const ja: Record<TranslationKey, string> = {
   'turn.workedPlain': '作業しました',
   'turn.filesChangedTitle': 'このターンの変更をレビュー',
   'turn.verifyFixTitle': '{stage} 失敗 — クリックで修正プロンプトを作成',
+  'turn.reviewCleanTitle': 'エージェントが自身の差分を確認し、修正点はありませんでした',
+  'turn.reviewNotesTitle': 'セルフレビューのメモ — クリックで入力欄に渡します',
+  'turn.reviewNotesPrompt': '前ターンの自己レビューより — 次に対応してください:',
   'turn.shotAfter': '変更後',
   'turn.shotBefore': '変更前',
   'turn.filesChanged.many': '{count}件のファイルを変更',
@@ -1459,6 +1462,8 @@ export const ja: Record<TranslationKey, string> = {
   'settings.autoContextDesc': '最も関連性の高いインデックス済みコードを各メッセージに自動添付（送信ごとに埋め込み呼び出し1回）',
   'settings.osNotificationsDesc': 'ウィンドウが非アクティブのとき、タスク完了や承認待ちを通知',
   'settings.osNotifications': 'システム通知',
+  'settings.selfReview': '完了前にセルフレビュー',
+  'settings.selfReviewDesc': '自身のチェック通過後、安価なモデルがターンの差分を読み、エージェントが指摘を修正します。',
   'settings.autoContext': '自動コンテキスト',
   'settings.hwAccel': 'ハードウェアアクセラレーション',
   'settings.hwAccelDesc':

@@ -394,7 +394,8 @@ export type AgentEvent =
   | { type: 'failover'; provider: string; providerName: string; model: string }
   /** End-of-turn auto-verify outcome — pass AND fail both flow so the UI can
    *  render proof chips on the finished turn, not just failure nags. */
-  | { type: 'verify-results'; results: VerifyResult[] };
+  | { type: 'verify-results'; results: VerifyResult[] }
+  | { type: 'self-review'; result: SelfReviewResult };
 
 export interface ModelMetadataMsg {
   id: string;
@@ -1091,6 +1092,9 @@ export interface HistoryTurn {
   /** Auto-verify outcome persisted for this turn — restores the worked-fold
    *  proof chips on replay. Absent on user turns and unverified turns. */
   verify?: VerifyResult[];
+  /** Self-review outcome persisted for this turn — restores the review chip
+   *  on replay. Absent when the review never ran. */
+  selfReview?: SelfReviewResult;
 }
 
 /** One welcome-screen suggested task chip (churn/git-status derived). */
@@ -1380,6 +1384,24 @@ export interface VerifyResult {
   output?: string;
   durationMs?: number;
   errorCount?: number;
+}
+
+/* ── Self-review — the agent's read of its own diff ───────────────── */
+
+export interface ReviewFinding {
+  /** blocker = wrong or unsafe as written; note = worth knowing, stands. */
+  severity: 'blocker' | 'note';
+  /** Repo-relative path, '' when the reviewer named no file. */
+  file: string;
+  line?: number;
+  note: string;
+}
+
+export interface SelfReviewResult {
+  findings: ReviewFinding[];
+  /** Set when the review could not run (no cheap model, no diff, error) —
+   *  the UI stays quiet rather than claiming a clean review. */
+  skipped?: boolean;
 }
 
 export interface VerifyStageConfig {
@@ -2351,6 +2373,10 @@ export interface AppSettings {
   /** OS notifications for agent milestones (task finished, approval
    *  waiting, long turn done) while the window is unfocused. Default true. */
   osNotifications?: boolean;
+  /** End-of-turn self-review: after its own gates pass, the agent has a cheap
+   *  model read the turn's diff and fixes the blockers it finds before
+   *  finishing. Needs a configured provider; default on. */
+  selfReview?: boolean;
 }
 
 /** Status snapshot for the local HTTP API server. */

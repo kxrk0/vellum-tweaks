@@ -76,6 +76,24 @@ export function loadAppSettingsSync(): AppSettings {
         typeof parsed.anthropic1MContext === 'boolean'
           ? parsed.anthropic1MContext
           : DEFAULTS.anthropic1MContext,
+      // Optional settings are read back verbatim. They used to be dropped
+      // here, which meant the Get handler never reported them AND the next
+      // saveAppSettings (which merges onto this result) erased them from the
+      // file — a saved auto-context / failover / notification preference
+      // silently reverted the next time any other setting changed.
+      ...(typeof parsed.apiServerEnabled === 'boolean'
+        ? { apiServerEnabled: parsed.apiServerEnabled }
+        : {}),
+      ...(typeof parsed.apiServerPort === 'number' ? { apiServerPort: parsed.apiServerPort } : {}),
+      ...(sanitizeProvider(parsed.failoverProvider)
+        ? { failoverProvider: sanitizeProvider(parsed.failoverProvider) }
+        : {}),
+      ...(typeof parsed.failoverModel === 'string' ? { failoverModel: parsed.failoverModel } : {}),
+      ...(typeof parsed.autoContext === 'boolean' ? { autoContext: parsed.autoContext } : {}),
+      ...(typeof parsed.osNotifications === 'boolean'
+        ? { osNotifications: parsed.osNotifications }
+        : {}),
+      ...(typeof parsed.selfReview === 'boolean' ? { selfReview: parsed.selfReview } : {}),
     };
   } catch {
     return { ...DEFAULTS };
