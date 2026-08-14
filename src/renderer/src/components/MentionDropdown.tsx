@@ -6,7 +6,7 @@ import {
   type ComponentType,
   type MutableRefObject
 } from 'react';
-import { FileText, Telescope, Terminal, GitBranch, AlertTriangle } from 'lucide-react';
+import { FileText, Telescope, Terminal, GitBranch, AlertTriangle, BookText, Package } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { t } from '@/i18n';
 import { getMentionHistory, recordMentionInsertion } from '@/lib/mention-history';
@@ -103,12 +103,23 @@ export const TERMINAL_MENTION = '@terminal' as const;
 export const GIT_MENTION = '@git' as const;
 /** Special sentinel — attach current workspace diagnostics. */
 export const PROBLEMS_MENTION = '@problems' as const;
+/** Special sentinel — attach an installed package's README as context. */
+export const DOCS_MENTION = '@docs' as const;
 
 export type SpecialMention =
   | typeof CODEBASE_MENTION
   | typeof TERMINAL_MENTION
   | typeof GIT_MENTION
-  | typeof PROBLEMS_MENTION;
+  | typeof PROBLEMS_MENTION
+  | typeof DOCS_MENTION;
+
+/** `@docs <partial>` — once the token has a package argument the dropdown
+ *  becomes a dependency picker, so the user never has to remember the exact
+ *  package id. Returns the partial name, or null when not in that mode. */
+function docsQueryOf(query: string): string | null {
+  const m = /^docs[\s:]+(.*)$/i.exec(query);
+  return m ? m[1]!.trim() : null;
+}
 
 interface Props {
   open: boolean;
@@ -171,14 +182,34 @@ export function MentionDropdown({
   const [semanticAvailable, setSemanticAvailable] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
+  // Dependency picker mode — `@docs <partial>`.
+  const docsPartial = docsQueryOf(query);
+  const [dependencies, setDependencies] = useState<string[]>([]);
+  useEffect(() => {
+    if (!open || docsPartial === null || dependencies.length > 0) return;
+    void window.api.workspace
+      .dependencies()
+      .then(setDependencies)
+      .catch(() => setDependencies([]));
+  }, [open, docsPartial, dependencies.length]);
+  const depMatches = useMemo(() => {
+    if (docsPartial === null) return [];
+    const q = docsPartial.toLowerCase();
+    const hits = q ? dependencies.filter((d) => d.toLowerCase().includes(q)) : dependencies;
+    return hits.slice(0, 30);
+  }, [docsPartial, dependencies]);
+
   // Show @codebase row when query is empty or the partial matches "codebase".
-  const showCodebaseRow = 'codebase'.startsWith(query.toLowerCase()) || query === '';
+  const inDocsPicker = docsPartial !== null;
+  const showCodebaseRow = !inDocsPicker && ('codebase'.startsWith(query.toLowerCase()) || query === '');
   // Same rule for the @terminal row (recent terminal output as context).
-  const showTerminalRow = 'terminal'.startsWith(query.toLowerCase()) || query === '';
+  const showTerminalRow = !inDocsPicker && ('terminal'.startsWith(query.toLowerCase()) || query === '');
   // …and the @git row (working tree status + uncommitted diff).
-  const showGitRow = 'git'.startsWith(query.toLowerCase()) || query === '';
+  const showGitRow = !inDocsPicker && ('git'.startsWith(query.toLowerCase()) || query === '');
   // …and the @problems row (workspace diagnostics).
-  const showProblemsRow = 'problems'.startsWith(query.toLowerCase()) || query === '';
+  const showProblemsRow = !inDocsPicker && ('problems'.startsWith(query.toLowerCase()) || query === '');
+  // …and the @docs row itself (bare token; the picker replaces it once typed).
+  const showDocsRow = !inDocsPicker && ('docs'.startsWith(query.toLowerCase()) || query === '');
 
   // Fetch file list once when the dropdown first opens, and learn whether the
   // semantic index has any content (gates the embed calls below).
@@ -261,9 +292,14 @@ export function MentionDropdown({
   const terminalIndex = showCodebaseRow ? 1 : 0;
   const gitIndex = terminalIndex + (showTerminalRow ? 1 : 0);
   const problemsIndex = gitIndex + (showGitRow ? 1 : 0);
+  const docsIndex = problemsIndex + (showProblemsRow ? 1 : 0);
   const specialRows =
-    (showCodebaseRow ? 1 : 0) + (showTerminalRow ? 1 : 0) + (showGitRow ? 1 : 0) + (showProblemsRow ? 1 : 0);
-  const totalRows = specialRows + fileMatches.length + semanticShown.length;
+    (showCodebaseRow ? 1 : 0) + (showTerminalRow ? 1 : 0) + (showGitRow ? 1 : 0) +
+    (showProblemsRow ? 1 : 0) + (showDocsRow ? 1 : 0);
+  // The dependency picker owns the whole list when active.
+  const totalRows = inDocsPicker
+    ? depMatches.length
+    : specialRows + fileMatches.length + semanticShown.length;
   // File rows start at this list index; semantic rows follow the file rows.
   const fileOffset = specialRows;
   const semanticOffset = fileOffset + fileMatches.length;
@@ -296,6 +332,17 @@ export function MentionDropdown({
         });
       },
       confirm() {
+        if (inDocsPicker) {
+          const pkg = depMatches[activeIndex];
+          // The file branch of acceptMention re-adds the '@', so the payload
+          // is the token body: `docs react` → `@docs react `.
+          if (pkg) onSelect({ path: `docs ${pkg}`, name: pkg });
+          return;
+        }
+        if (showDocsRow && activeIndex === docsIndex) {
+          onSelect(DOCS_MENTION);
+          return;
+        }
         if (showCodebaseRow && activeIndex === 0) {
           onSelect(CODEBASE_MENTION);
           return;
@@ -319,7 +366,7 @@ export function MentionDropdown({
         if (file) { recordMentionInsertion(file.path); onSelect(file); }
       }
     };
-  }, [open, fileMatches, semanticShown, fileOffset, semanticOffset, showCodebaseRow, showTerminalRow, showGitRow, showProblemsRow, terminalIndex, gitIndex, problemsIndex, totalRows, activeIndex, navRef, onSelect]);
+  }, [open, fileMatches, semanticShown, fileOffset, semanticOffset, showCodebaseRow, showTerminalRow, showGitRow, showProblemsRow, showDocsRow, inDocsPicker, depMatches, terminalIndex, gitIndex, problemsIndex, docsIndex, totalRows, activeIndex, navRef, onSelect]);
 
   return (
     <Popover
@@ -390,18 +437,50 @@ export function MentionDropdown({
             />
           )}
 
+          {/* @docs special row — an installed package's README as context */}
+          {showDocsRow && (
+            <MentionRow
+              icon={BookText}
+              label="@docs"
+              meta={t('mention.docsDesc')}
+              active={activeIndex === docsIndex}
+              onMouseEnter={() => setActiveIndex(docsIndex)}
+              onClick={() => onSelect(DOCS_MENTION)}
+            />
+          )}
+
+          {/* Dependency picker — `@docs <partial>` lists what package.json
+             actually declares, so the agent gets the installed version's
+             docs instead of a guessed package id. */}
+          {inDocsPicker && depMatches.length === 0 && (
+            <div className="px-2.5 py-4 text-center text-[12px] text-text-tertiary">
+              {dependencies.length === 0 ? t('mention.docsNoDeps') : t('quickfile.noMatch', { query: docsPartial ?? '' })}
+            </div>
+          )}
+          {inDocsPicker &&
+            depMatches.map((dep, i) => (
+              <MentionRow
+                key={dep}
+                icon={Package}
+                label={dep}
+                active={i === activeIndex}
+                onMouseEnter={() => setActiveIndex(i)}
+                onClick={() => onSelect({ path: `docs ${dep}`, name: dep })}
+              />
+            ))}
+
           {/* File list */}
-          {allFiles.length === 0 && open && !showCodebaseRow && (
+          {!inDocsPicker && allFiles.length === 0 && open && !showCodebaseRow && (
             <div className="px-2.5 py-4 text-center text-[12px] text-text-tertiary">
               {t('mention.loading')}
             </div>
           )}
-          {allFiles.length > 0 && fileMatches.length === 0 && !showCodebaseRow && (
+          {!inDocsPicker && allFiles.length > 0 && fileMatches.length === 0 && !showCodebaseRow && (
             <div className="px-2.5 py-4 text-center text-[12px] text-text-tertiary">
               {t('quickfile.noMatch', { query })}
             </div>
           )}
-          {fileMatches.map((file, i) => {
+          {!inDocsPicker && fileMatches.map((file, i) => {
             const rowIdx = fileOffset + i;
             return (
               <MentionRow
@@ -418,12 +497,12 @@ export function MentionDropdown({
 
           {/* Semantic matches — files the index judged relevant to the query's
              meaning, that filename matching didn't already surface. */}
-          {semanticShown.length > 0 && (
+          {!inDocsPicker && semanticShown.length > 0 && (
             <div className="px-2.5 pb-0.5 pt-2">
               <span className="vlm-mono-caps text-[9px]">{t('mention.semanticSection')}</span>
             </div>
           )}
-          {semanticShown.map((file, i) => {
+          {!inDocsPicker && semanticShown.map((file, i) => {
             const rowIdx = semanticOffset + i;
             return (
               <MentionRow

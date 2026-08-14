@@ -513,6 +513,8 @@ export const ko: Record<TranslationKey, string> = {
   'mention.terminalDesc': '최근 터미널 출력 첨부',
   'mention.gitDesc': '작업 트리 상태 + 커밋되지 않은 diff를 컨텍스트로',
   'mention.problemsDesc': '현재 워크스페이스 진단을 컨텍스트로',
+  'mention.docsDesc': '설치된 패키지의 README',
+  'mention.docsNoDeps': 'package.json에 의존성이 없습니다',
   'ctxbar.noRunners': '설정된 원격 러너 없음',
   'ctxbar.switched': '{branch}(으)로 전환됨',
   'ctxbar.openWorkspace': '워크스페이스 열기',

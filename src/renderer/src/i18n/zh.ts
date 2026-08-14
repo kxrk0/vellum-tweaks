@@ -509,6 +509,8 @@ export const zh: Record<TranslationKey, string> = {
   'mention.terminalDesc': '附加最近的终端输出',
   'mention.gitDesc': '工作树状态 + 未提交的差异作为上下文',
   'mention.problemsDesc': '当前工作区诊断作为上下文',
+  'mention.docsDesc': '已安装依赖的 README',
+  'mention.docsNoDeps': 'package.json 中未找到依赖',
   'ctxbar.noRunners': '未配置远程运行器',
   'ctxbar.switched': '已切换到 {branch}',
   'ctxbar.openWorkspace': '打开工作区',

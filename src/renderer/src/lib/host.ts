@@ -138,6 +138,8 @@ export interface VellumCodeApi {
     getCurrent(): Promise<string | null>;
     recentFolders(): Promise<string[]>;
     listFiles(relPath: string, recursive: boolean): Promise<FileTreeEntry[]>;
+    /** Dependency names from the workspace package.json (@docs list). */
+    dependencies(): Promise<string[]>;
     getAllFiles(): Promise<{ path: string; name: string }[]>;
     search(opts: SearchOpts): Promise<SearchMatch[]>;
     getSettings(workspacePath: string): Promise<WorkspaceSettings>;

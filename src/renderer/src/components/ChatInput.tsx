@@ -30,7 +30,7 @@ import { PermissionModePill } from './chat/PermissionModePill';
 import { HubWorkspacePill } from './hub/HubWorkspacePill';
 import { SlashDropdown } from './SlashDropdown';
 import type { SlashDropdownNav } from './SlashDropdown';
-import { MentionDropdown, CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBLEMS_MENTION, type SpecialMention } from './MentionDropdown';
+import { MentionDropdown, CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBLEMS_MENTION, DOCS_MENTION, type SpecialMention } from './MentionDropdown';
 import { ComposerStatusLine } from './chat/ComposerStatusLine';
 import { ContextGauge } from './chat/ContextGauge';
 import type { MentionDropdownNav } from './MentionDropdown';
@@ -931,7 +931,7 @@ export function ChatInput() {
     []
   );
 
-  const SPECIAL_MENTIONS: readonly string[] = [CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBLEMS_MENTION];
+  const SPECIAL_MENTIONS: readonly string[] = [CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBLEMS_MENTION, DOCS_MENTION];
   const acceptMention = (filePath: string | SpecialMention): void => {
     const el = ref.current;
     const triggerIdx = mentionStartRef.current;

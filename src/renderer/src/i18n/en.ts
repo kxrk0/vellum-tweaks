@@ -522,6 +522,8 @@ export const en = {
   'mention.terminalDesc': 'Attach recent terminal output',
   'mention.gitDesc': 'Working tree status + uncommitted diff as context',
   'mention.problemsDesc': 'Current workspace diagnostics as context',
+  'mention.docsDesc': "an installed package's README",
+  'mention.docsNoDeps': 'No dependencies found in package.json',
   'ctxbar.noRunners': 'No remote runners configured',
   'ctxbar.switched': 'Switched to {branch}',
   'ctxbar.openWorkspace': 'Open workspace',

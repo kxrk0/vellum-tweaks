@@ -515,6 +515,8 @@ export const ru: Record<TranslationKey, string> = {
   'mention.terminalDesc': 'Прикрепить недавний вывод терминала',
   'mention.gitDesc': 'Состояние рабочего дерева + незакоммиченный diff как контекст',
   'mention.problemsDesc': 'Текущие диагностики workspace как контекст',
+  'mention.docsDesc': 'README установленного пакета',
+  'mention.docsNoDeps': 'В package.json нет зависимостей',
   'ctxbar.noRunners': 'Удалённые раннеры не настроены',
   'ctxbar.switched': 'Переключено на {branch}',
   'ctxbar.openWorkspace': 'Открыть рабочую область',

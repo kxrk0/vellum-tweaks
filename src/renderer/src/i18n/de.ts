@@ -515,6 +515,8 @@ export const de: Record<TranslationKey, string> = {
   'mention.terminalDesc': 'Letzte Terminalausgabe anhängen',
   'mention.gitDesc': 'Working-Tree-Status + nicht committeter Diff als Kontext',
   'mention.problemsDesc': 'Aktuelle Workspace-Diagnosen als Kontext',
+  'mention.docsDesc': 'README eines installierten Pakets',
+  'mention.docsNoDeps': 'Keine Abhängigkeiten in package.json gefunden',
   'ctxbar.noRunners': 'Keine Remote-Runner konfiguriert',
   'ctxbar.switched': 'Zu {branch} gewechselt',
   'ctxbar.openWorkspace': 'Workspace öffnen',

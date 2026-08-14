@@ -515,6 +515,8 @@ export const tr: Record<TranslationKey, string> = {
   'mention.terminalDesc': 'Son terminal çıktısını ekle',
   'mention.gitDesc': 'Working tree durumu + commit edilmemiş diff bağlam olarak',
   'mention.problemsDesc': 'Mevcut workspace tanıları bağlam olarak',
+  'mention.docsDesc': 'kurulu paketin README dosyası',
+  'mention.docsNoDeps': "package.json'da bağımlılık bulunamadı",
   'ctxbar.noRunners': 'Tanımlı uzak çalıştırıcı yok',
   'ctxbar.switched': '{branch} dalına geçildi',
   'ctxbar.openWorkspace': 'Workspace aç',

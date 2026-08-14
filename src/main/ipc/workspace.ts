@@ -6,6 +6,7 @@ import { WorkspaceService, type SearchOpts } from '../workspace/service';
 import { WorkspaceSettingsLoader } from '../settings/workspace-settings';
 import { saveAppSettings } from '../settings/app-settings';
 import { logger } from '../core/logger';
+import { listDependencies } from '../context/package-docs';
 
 const workspaceSettingsLoader = new WorkspaceSettingsLoader();
 
@@ -157,6 +158,11 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
       logger.error('GetAllFiles failed:', err);
       return [];
     }
+  });
+
+  ipcMain.handle(IPC.Workspace.Dependencies, async (): Promise<string[]> => {
+    const root = workspace.getRoot();
+    return root ? listDependencies(root) : [];
   });
 
   ipcMain.handle(IPC.Workspace.Search, async (_e, opts: SearchOpts) => {

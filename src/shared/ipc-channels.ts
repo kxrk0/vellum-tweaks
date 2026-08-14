@@ -23,6 +23,9 @@ export const IPC = {
     RecentFolders: 'workspace:recent-folders',
     ListFiles: 'workspace:list-files',
     GetAllFiles: 'workspace:get-all-files',
+    /** invoke(): string[] — dependency names from the workspace package.json
+     *  (all four dependency fields, sorted). Backs the @docs mention list. */
+    Dependencies: 'workspace:dependencies',
     Search: 'workspace:search',
     /** invoke(workspacePath: string): WorkspaceSettings — loads .vellum/settings.json. */
     GetSettings: 'workspace:get-settings',

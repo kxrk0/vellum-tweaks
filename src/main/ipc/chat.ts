@@ -6,6 +6,12 @@ import { Agent } from '../agent/agent';
 import { MODES } from '../agent/modes';
 import { getProvider } from '../providers/registry';
 import { resolveFastModel as resolveCheapModel } from '../providers/fast-model';
+import {
+  parseDocsMentions,
+  stripDocsMentions,
+  loadPackageDoc,
+  renderPackageDoc
+} from '../context/package-docs';
 import type { Provider } from '../providers/types';
 import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
@@ -248,6 +254,30 @@ function applyTerminalMention(
     ? `<!-- @terminal — last ${TERMINAL_MENTION_LINES} lines of terminal output -->\n\`\`\`\n${tail}\n\`\`\``
     : '<!-- @terminal — no terminal output captured this session -->';
   return { context, visible };
+}
+
+/**
+ * `@docs <package>` — the installed package's own README. Same compose
+ * contract as @terminal/@git: returns the context block plus the text with
+ * the token stripped, and degrades to an honest note when the package isn't
+ * installed (a silent miss would let the model keep inventing the API).
+ */
+async function applyDocsMentions(
+  text: string,
+  root: string | null
+): Promise<{ context: string | null; visible: string }> {
+  const names = parseDocsMentions(text);
+  if (names.length === 0) return { context: null, visible: text };
+  const visible = stripDocsMentions(text);
+  if (!root) {
+    return { context: '<!-- @docs — no workspace open, cannot read node_modules -->', visible };
+  }
+  const blocks: string[] = [];
+  for (const name of names) {
+    const doc = await loadPackageDoc(root, name).catch(() => null);
+    blocks.push(renderPackageDoc(name, doc));
+  }
+  return { context: blocks.join('\n\n'), visible };
 }
 
 const GIT_MENTION_DIFF_CAP = 60 * 1024;
@@ -977,21 +1007,22 @@ export function registerChatHandlers(
     const term = applyTerminalMention(text, terminal);
     const gitCtx = await applyGitMention(term.visible, git, workspace.getRoot());
     const problems = await applyProblemsMention(gitCtx.visible, diagnosticsBridge);
+    const docs = await applyDocsMentions(problems.visible, workspace.getRoot());
     const codebase = await applyCodebaseMentions(
-      problems.visible,
+      docs.visible,
       vectorStore,
       indexPipeline?.getEmbedder()
     );
     // Implicit retrieval — only when the user attached no explicit context
     // (no @codebase ran, no @terminal/@git/@problems) and opted in.
     const noExplicitContext =
-      !term.context && !gitCtx.context && !problems.context &&
+      !term.context && !gitCtx.context && !problems.context && !docs.context &&
       codebase.augmented === codebase.visible;
     const autoBlock =
       noExplicitContext && loadAppSettingsSync().autoContext === true
         ? await applyAutoContext(codebase.visible, vectorStore, indexPipeline?.getEmbedder())
         : null;
-    const contextBlocks = [term.context, gitCtx.context, problems.context].filter(Boolean);
+    const contextBlocks = [term.context, gitCtx.context, problems.context, docs.context].filter(Boolean);
     let augmented = contextBlocks.length
       ? `${contextBlocks.join('\n\n')}\n\n${codebase.augmented}`
       : codebase.augmented;

@@ -152,6 +152,7 @@ export const api = {
       ipcRenderer.invoke(IPC.Workspace.RecentFolders),
     listFiles: (relPath: string, recursive: boolean): Promise<FileTreeEntry[]> =>
       ipcRenderer.invoke(IPC.Workspace.ListFiles, relPath, recursive),
+    dependencies: (): Promise<string[]> => ipcRenderer.invoke(IPC.Workspace.Dependencies),
     getAllFiles: (): Promise<{ path: string; name: string }[]> =>
       ipcRenderer.invoke(IPC.Workspace.GetAllFiles),
     search: (opts: SearchOpts): Promise<SearchMatch[]> =>
