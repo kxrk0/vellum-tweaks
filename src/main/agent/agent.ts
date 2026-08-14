@@ -25,6 +25,8 @@ import {
   buildFixMessage
 } from './self-review';
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
+import { planStallNudge, type PlanProgress } from './plan-stall';
+import { parsePlanSteps } from '../tools/plan-tool';
 import { buildSystemPrompt } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
 import { partitionToolBatches } from './tool-batching';
@@ -241,6 +243,9 @@ const MAX_AUTO_VERIFY_ATTEMPTS = 2;
 /** One self-review round per turn — a second pass on the same diff mostly
  *  re-litigates the first, and the user is the next reviewer either way. */
 const MAX_SELF_REVIEW_ROUNDS = 1;
+/** One plan-stall nudge per turn. A model that ignores the second one is not
+ *  going to obey a third, and the user can steer from there. */
+const MAX_PLAN_STALL_NUDGES = 1;
 
 /** Auto-continue rounds when a turn is cut off at the output-length limit —
  *  lets a long file finish across a couple of segments without a runaway. */
@@ -312,6 +317,11 @@ export class Agent {
   private turnTouchedFiles = new Set<string>();
   private autoVerifyAttempts = 0;
   private selfReviewRounds = 0;
+  /** Latest plan this turn wrote (via update_plan) and whether any real work
+   *  followed it — the plan-stall guard's two inputs. */
+  private turnPlan: PlanProgress | null = null;
+  private workedSincePlan = false;
+  private planStallNudges = 0;
   private maxTokensContinues = 0;
 
   /** Per-turn signals read by runLoop to detect a reasoning-model dead-end:
@@ -531,6 +541,9 @@ export class Agent {
     this.turnTouchedFiles.clear();
     this.autoVerifyAttempts = 0;
     this.selfReviewRounds = 0;
+    this.turnPlan = null;
+    this.workedSincePlan = false;
+    this.planStallNudges = 0;
     this.maxTokensContinues = 0;
     this.failoverDone = false;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
@@ -729,6 +742,25 @@ export class Agent {
               this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', failure);
             }
             this.emit({ type: 'user-injected', text: failure, auto: true });
+            continue;
+          }
+        }
+
+        // Plan stall: the model laid out a plan and stopped without doing any
+        // of it. Checked before self-review — there is no diff to review yet.
+        if (
+          stopReason === 'end_turn' &&
+          this.planStallNudges < MAX_PLAN_STALL_NUDGES &&
+          !this.abortRequested
+        ) {
+          const nudge = planStallNudge(this.turnPlan, this.workedSincePlan);
+          if (nudge) {
+            this.planStallNudges++;
+            appendSteeringInput(this.history, nudge);
+            if (this.deps.chatPersistence && this.deps.currentChatId) {
+              this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
+            }
+            this.emit({ type: 'user-injected', text: nudge, auto: true });
             continue;
           }
         }
@@ -1961,6 +1993,23 @@ export class Agent {
       // Track result for the Tier-1/Tier-2 self-correction guard.
       this.recentResults.push({ fp: fingerprint, isError: !!r.isError });
       if (this.recentResults.length > 5) this.recentResults.shift();
+
+      // Plan bookkeeping: remember the plan this turn wrote, and whether any
+      // real work followed it. A plan written and then abandoned is the stall
+      // the end-of-turn guard catches.
+      if (!r.isError && tu.name === 'update_plan') {
+        const steps = parsePlanSteps((tu.input as Record<string, unknown>)['steps']);
+        this.turnPlan = steps
+          ? {
+              total: steps.length,
+              completed: steps.filter((s) => s.status === 'completed').length,
+              inProgress: steps.filter((s) => s.status === 'in_progress').length
+            }
+          : null;
+        this.workedSincePlan = false;
+      } else if (!r.isError && tool && (tool.capability === 'write' || tool.capability === 'execute')) {
+        this.workedSincePlan = true;
+      }
 
       // A successful write-class tool arms the end-of-turn auto-verify and
       // contributes its target to the turn's file list — the input is the only

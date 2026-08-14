@@ -1,0 +1,56 @@
+import { describe, it, expect } from 'vitest';
+import { healSplitWords } from './turn-body';
+import type { TurnBlock } from '@/stores/chat';
+
+const text = (t: string): TurnBlock => ({ kind: 'text', text: t });
+const tools = (...ids: string[]): TurnBlock => ({ kind: 'tools', ids });
+
+describe('healSplitWords', () => {
+  it('joins a word the tool call cut in half and moves the card after it', () => {
+    const out = healSplitWords([
+      text('Önce genel yapıya bakıp ardından kritik dosyaları inceleye'),
+      tools('t1'),
+      text('ceğim.')
+    ]);
+    expect(out).toEqual([
+      text('Önce genel yapıya bakıp ardından kritik dosyaları inceleyeceğim.'),
+      tools('t1')
+    ]);
+  });
+
+  it('leaves a genuine new sentence alone', () => {
+    const body = [text('Reading the config first.'), tools('t1'), text('It sets the port.')];
+    expect(healSplitWords(body)).toEqual(body);
+  });
+
+  it('leaves a clean word boundary alone', () => {
+    const body = [text('Checking the '), tools('t1'), text('config now.')];
+    expect(healSplitWords(body)).toEqual(body);
+  });
+
+  it('does not join when the continuation starts uppercase', () => {
+    const body = [text('Looking at src'), tools('t1'), text('Then I will patch it.')];
+    expect(healSplitWords(body)).toEqual(body);
+  });
+
+  it('heals repeatedly across a chain of interruptions', () => {
+    const out = healSplitWords([
+      text('inceleye'),
+      tools('t1'),
+      text('ceğim ve düzelte'),
+      tools('t2'),
+      text('ceğim.')
+    ]);
+    expect(out).toEqual([
+      text('inceleyeceğim ve düzelteceğim.'),
+      tools('t1'),
+      tools('t2')
+    ]);
+  });
+
+  it('passes through bodies with nothing to heal', () => {
+    expect(healSplitWords([])).toEqual([]);
+    expect(healSplitWords([tools('t1')])).toEqual([tools('t1')]);
+    expect(healSplitWords([text('done.')])).toEqual([text('done.')]);
+  });
+});

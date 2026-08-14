@@ -12,6 +12,7 @@ import {
 import { cn } from '@/lib/cn';
 import type { AssistantTurn } from '@/stores/chat';
 import { useChat } from '@/stores/chat';
+import { healSplitWords } from '@/lib/turn-body';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
@@ -232,8 +233,10 @@ function AssistantMessageInner({
           </div>
         ) : null;
         // Ordered body — text runs and tool activity in the exact order the
-        // model produced them. Consecutive explore-class calls coalesce into
-        // one counted ExploreGroup row; everything else is its own card.
+        // model produced them, with sentences a mid-stream tool call cut in
+        // half joined back together. Consecutive explore-class calls coalesce
+        // into one counted ExploreGroup row; everything else is its own card.
+        const body = healSplitWords(turn.body);
         const renderBlock = (block: AssistantTurn['body'][number], i: number) => {
           if (block.kind === 'tools') {
             return <ToolActivity key={`b${i}`} ids={block.ids} />;
@@ -251,20 +254,20 @@ function AssistantMessageInner({
             <AssistantText
               key={`b${i}`}
               text={block.text}
-              streaming={turn.streaming && i === turn.body.length - 1}
+              streaming={turn.streaming && i === body.length - 1}
             />
           );
         };
 
         // The fold splits the body at the final answer: the last text block
         // stays visible, everything before it is "activity".
-        const lastBlock = turn.body[turn.body.length - 1];
+        const lastBlock = body[body.length - 1];
         const finalTextIdx =
           lastBlock && lastBlock.kind === 'text' && lastBlock.text
-            ? turn.body.length - 1
+            ? body.length - 1
             : -1;
         const activityBlocks =
-          finalTextIdx === -1 ? turn.body : turn.body.slice(0, finalTextIdx);
+          finalTextIdx === -1 ? body : body.slice(0, finalTextIdx);
         const hasActivity =
           !!turn.thinking ||
           turnSubagents.length > 0 ||
@@ -276,7 +279,7 @@ function AssistantMessageInner({
             <>
               {thinkingEl}
               {failoverEl}
-              {turn.body.map(renderBlock)}
+              {body.map(renderBlock)}
               {subagentsEl}
             </>
           );
@@ -466,7 +469,7 @@ function AssistantMessageInner({
                 {subagentsEl}
               </div>
             </div>
-            {finalTextIdx !== -1 && renderBlock(turn.body[finalTextIdx]!, finalTextIdx)}
+            {finalTextIdx !== -1 && renderBlock(body[finalTextIdx]!, finalTextIdx)}
           </>
         );
       })()}
