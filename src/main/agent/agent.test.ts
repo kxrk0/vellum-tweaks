@@ -134,6 +134,64 @@ function makeStubTool(
 // Tests
 // --------------------------------------------------------------------------
 
+describe('workspace ground check', () => {
+  const toolUseTurn = [
+    { type: 'message-start' },
+    { type: 'tool-use-start', id: 'tu_1', name: 'read_file' },
+    { type: 'tool-use-stop', id: 'tu_1', finalInput: { path: 'a.ts' } },
+    { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+  ] as unknown as StreamChunk[];
+  const endTurn = [
+    { type: 'message-start' },
+    { type: 'text-delta', text: 'done' },
+    { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+  ] as unknown as StreamChunk[];
+
+  it('refuses a tool call once the bound repo changed mid-turn', async () => {
+    // One WorkspaceService is shared by every session, so binding another
+    // project while a turn runs used to redirect its writes to that repo.
+    // The first read is the turn capturing its ground; every later read is
+    // the world after the user bound another project mid-run.
+    let reads = 0;
+    const movingWorkspace = {
+      getRoot: () => (reads++ === 0 ? 'C:/work/alpha' : 'C:/work/beta'),
+      resolvePath: (p: string) => p,
+      getAllFiles: async () => [],
+    } as unknown as import('../workspace/service').WorkspaceService;
+
+    const tool = makeStubTool('read_file', 'contents');
+    const provider = stubProvider([toolUseTurn, endTurn]);
+    const agent = new Agent({
+      provider,
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [tool],
+      workspace: movingWorkspace,
+      mainWindow: null,
+      diffQueue: diffQueueStub,
+      terminal: terminalStub,
+    });
+    const events: AgentEvent[] = [];
+    agent.on((e) => events.push(e));
+
+    await agent.sendMessage('read something');
+
+    expect(tool.calls).toHaveLength(0);
+    const failed = events.find(
+      (e) => e.type === 'tool-execute-end' && e.isError
+    ) as Extract<AgentEvent, { type: 'tool-execute-end' }> | undefined;
+    expect(failed?.result).toContain('workspace changed');
+  });
+
+  it('runs the tool normally while the repo stays put', async () => {
+    const tool = makeStubTool('read_file', 'contents');
+    const { agent } = makeAgent([toolUseTurn, endTurn], { tools: [tool] });
+    await agent.sendMessage('read something');
+    expect(tool.calls).toEqual([{ path: 'a.ts' }]);
+  });
+});
+
 describe('Agent.runLoop', () => {
   it('terminates after one turn on a plain text response', async () => {
     const { agent, provider, events } = makeAgent([

@@ -322,6 +322,11 @@ export class Agent {
   private turnPlan: PlanProgress | null = null;
   private workedSincePlan = false;
   private planStallNudges = 0;
+  /** Workspace root this turn started in. Every agent instance shares ONE
+   *  WorkspaceService, so binding another project mid-run silently moves the
+   *  ground under a running turn — its next write would land in the new repo.
+   *  The turn refuses to continue instead. */
+  private turnRoot: string | null = null;
   private maxTokensContinues = 0;
 
   /** Per-turn signals read by runLoop to detect a reasoning-model dead-end:
@@ -569,6 +574,7 @@ export class Agent {
     this.turnPlan = null;
     this.workedSincePlan = false;
     this.planStallNudges = 0;
+    this.turnRoot = this.deps.workspace.getRoot();
     this.maxTokensContinues = 0;
     this.failoverDone = false;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
@@ -1693,6 +1699,22 @@ export class Agent {
     input: Record<string, unknown>;
   }): Promise<{ content: string; isError: boolean }> {
     const toolStartMs = Date.now();
+    // Ground check: the workspace this turn started in must still be bound.
+    // Every session shares one WorkspaceService, so switching projects while a
+    // turn runs would otherwise point its next write at a repo the
+    // conversation was never about.
+    const rootNow = this.deps.workspace.getRoot();
+    if (this.turnRoot !== null && rootNow !== this.turnRoot) {
+      this.abortRequested = true;
+      const message =
+        `The workspace changed while this turn was running (was ${this.turnRoot}, now ${rootNow ?? 'none'}). ` +
+        'Stopping before this tool call so nothing is written to the wrong repository. ' +
+        'Re-open the original project and resend the request.';
+      // Surface it as a failed call, not a silent stop — the user needs to see
+      // WHY the turn ended where it did.
+      this.emit({ type: 'tool-execute-end', id: tu.id, name: tu.name, result: message, isError: true });
+      return { content: message, isError: true };
+    }
     // Resolve the tool name with alias fallbacks. Different model families
     // emit slightly different canonical tool names — Anthropic's Claude Code
     // uses `Edit` / `Read` / `Bash`, Cline / Roo align with our snake_case
