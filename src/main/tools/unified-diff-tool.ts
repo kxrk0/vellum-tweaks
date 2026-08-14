@@ -1,5 +1,6 @@
 import * as fs from 'node:fs/promises';
 import type { Tool, ToolContext, ToolResult } from './types';
+import { rejectionContent, editedApplyNote } from './types';
 
 /**
  * apply_unified_diff — apply a `git diff` / unified-diff patch to one
@@ -107,10 +108,10 @@ export const applyUnifiedDiffTool: Tool = {
         const edited = response.edited ?? proposed;
         await fs.writeFile(filePath, edited, 'utf-8');
         ctx.fileStateTracker?.recordRead(filePath, edited);
-        return { content: `Applied unified diff to ${relPath} with user edits.` };
+        return { content: `Applied unified diff to ${relPath} with user edits.${editedApplyNote(response.instruction)}` };
       }
       case 'reject':
-        return { content: 'User rejected the patch.', isError: true };
+        return { content: rejectionContent('User rejected the patch.', response.instruction), isError: true };
     }
   },
 };

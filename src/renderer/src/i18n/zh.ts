@@ -175,6 +175,10 @@ export const zh: Record<TranslationKey, string> = {
   'diff.verifying': '验证中',
   'diff.apply': '应用',
   'diff.applyEdit': '应用编辑',
+  'diff.hunkInclude': '采用',
+  'diff.hunkSkip': '跳过',
+  'diff.hunkOf': '区块 {n}/{total}',
+  'diff.applyPartial': '应用 {total} 个中的 {n} 个',
   'diff.bypassHint': 'Shift+点击以绕过验证',
 
   'quickfile.aria': '快速文件选择器',

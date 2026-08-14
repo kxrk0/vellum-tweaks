@@ -5197,6 +5197,74 @@ select.vlm-settings-input {
 .is-add .vlm-diff-unified-text,
 .is-del .vlm-diff-unified-text { color: var(--text-primary); }
 
+/* ── Hunk review — per-change include/skip, Cursor register ────────── */
+.vlm-diff-hunk-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  padding: 0 12px 0 44px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border-faint);
+  background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
+  user-select: none;
+}
+.vlm-diff-hunk-head.is-skipped {
+  background: transparent;
+}
+.vlm-diff-hunk-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 15px;
+  padding: 0 6px;
+  border: 1px solid var(--border-faint);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 160ms var(--ease-out-soft), border-color 160ms var(--ease-out-soft),
+    background 160ms var(--ease-out-soft);
+}
+.vlm-diff-hunk-toggle[aria-pressed='true'] {
+  color: var(--success);
+  border-color: rgb(var(--success-rgb) / 0.32);
+}
+.vlm-diff-hunk-toggle:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+.vlm-diff-hunk-toggle:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
+}
+.vlm-diff-hunk-label {
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.vlm-diff-hunk-stat {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 6px;
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.vlm-diff-hunk-stat .is-add { color: var(--success); }
+.vlm-diff-hunk-stat .is-del { color: #ff6b6b; }
+
+/* A skipped hunk stays readable but stops claiming it is landing. */
+.vlm-diff-unified-row.is-skipped {
+  opacity: 0.34;
+  background: transparent;
+}
+
 /* Inline edit-the-diff textarea (replaces the old editable Monaco editor) */
 .vlm-diff-edit-textarea {
   width: 100%;

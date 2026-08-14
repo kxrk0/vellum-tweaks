@@ -11,3 +11,6 @@ webview-ui/dist/
 .env
 .env.*
 !.env.example
+
+# scratch commit-message files
+.commitmsg.tmp

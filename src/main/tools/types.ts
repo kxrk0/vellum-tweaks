@@ -57,6 +57,16 @@ export function rejectionContent(base: string, instruction?: string): string {
 }
 
 /**
+ * Note appended when the user applied an edited version of the proposal —
+ * carries the reviewer's account of WHAT they changed (a partial hunk apply
+ * says which hunks were dropped). Without it a half-applied write reads as a
+ * clean success and the next turn re-sends the declined code.
+ */
+export function editedApplyNote(instruction?: string): string {
+  return instruction && instruction.trim() ? `\n\n${instruction.trim()}` : '';
+}
+
+/**
  * Tool implementation contract. The model sees `definition` (the JSON
  * Schema) at request time, calls it by name with input, and gets back
  * `ToolResult.content` formatted as the message that's stitched into

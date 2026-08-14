@@ -176,6 +176,10 @@ export const it: Record<TranslationKey, string> = {
   'diff.verifying': 'Verifica in corso',
   'diff.apply': 'Applica',
   'diff.applyEdit': 'Applica modifica',
+  'diff.hunkInclude': 'Includi',
+  'diff.hunkSkip': 'Salta',
+  'diff.hunkOf': 'Blocco {n}/{total}',
+  'diff.applyPartial': 'Applica {n} di {total}',
   'diff.bypassHint': 'Shift+clic per ignorare la verifica',
 
   'quickfile.aria': 'Selettore rapido di file',

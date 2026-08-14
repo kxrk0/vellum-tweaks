@@ -176,6 +176,10 @@ export const ru: Record<TranslationKey, string> = {
   'diff.verifying': 'Проверяется',
   'diff.apply': 'Применить',
   'diff.applyEdit': 'Применить правку',
+  'diff.hunkInclude': 'Взять',
+  'diff.hunkSkip': 'Пропустить',
+  'diff.hunkOf': 'Фрагмент {n}/{total}',
+  'diff.applyPartial': 'Применить {n} из {total}',
   'diff.bypassHint': 'Shift+клик, чтобы обойти проверку',
 
   'quickfile.aria': 'Быстрый выбор файла',

@@ -183,6 +183,10 @@ export const en = {
   'diff.verifying': 'Verifying',
   'diff.apply': 'Apply',
   'diff.applyEdit': 'Apply Edit',
+  'diff.hunkInclude': 'Include',
+  'diff.hunkSkip': 'Skip',
+  'diff.hunkOf': 'Hunk {n}/{total}',
+  'diff.applyPartial': 'Apply {n} of {total}',
   'diff.bypassHint': 'Shift+click to bypass verification',
 
   'quickfile.aria': 'Quick file picker',

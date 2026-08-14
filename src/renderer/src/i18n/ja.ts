@@ -175,6 +175,10 @@ export const ja: Record<TranslationKey, string> = {
   'diff.verifying': '検証中',
   'diff.apply': '適用',
   'diff.applyEdit': '編集を適用',
+  'diff.hunkInclude': '適用',
+  'diff.hunkSkip': 'スキップ',
+  'diff.hunkOf': 'ハンク {n}/{total}',
+  'diff.applyPartial': '{total} 件中 {n} 件を適用',
   'diff.bypassHint': 'Shift+クリックで検証をスキップ',
 
   'quickfile.aria': 'クイックファイルピッカー',

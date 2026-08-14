@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises';
 import type { Tool, ToolContext, ToolResult } from './types';
-import { rejectionContent } from './types';
+import { rejectionContent, editedApplyNote } from './types';
 
 /**
  * delete_lines — remove a contiguous range of lines from a file by 1-based
@@ -97,7 +97,7 @@ export const deleteLinesTool: Tool = {
         const edited = response.edited ?? proposed;
         await fs.writeFile(filePath, edited, 'utf-8');
         ctx.fileStateTracker?.recordRead(filePath, edited);
-        return { content: `Deleted lines from ${relPath} (with user edits).` };
+        return { content: `Deleted lines from ${relPath} (with user edits).${editedApplyNote(response.instruction)}` };
       }
       case 'reject':
         return { content: rejectionContent('User rejected the deletion.', response.instruction), isError: true };

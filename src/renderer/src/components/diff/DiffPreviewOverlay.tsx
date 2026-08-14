@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { X, FileDiff, Pencil, Check, GitFork, ShieldCheck, Loader2, AlertTriangle, AlertCircle, Info, FileCode, RefreshCw, Layers } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useDiff } from '@/stores/diff';
@@ -6,6 +6,8 @@ import { useChatSessions } from '@/stores/chat-sessions';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import { usePermissions } from '@/stores/permissions';
 import { UnifiedDiffView } from './UnifiedDiffView';
+import { computeLineDiff } from '@/lib/line-diff';
+import { splitHunks, composeSelected, rejectionSummary } from '@/lib/diff-hunks';
 import type { VerifyConfig, VerifyResult, VerifyStage, VerifyStatus, ArchRuleViolation, ArchRuleKind } from '@shared/types';
 import type { DiffRequestPayload, DependencyGraph } from '@shared/types';
 import { useT } from '@/i18n';
@@ -447,6 +449,20 @@ export function DiffPreviewOverlay() {
 
   const [editMode, setEditMode] = useState(false);
   const [editText, setEditText] = useState('');
+  // Hunk review — ids the reviewer has skipped. Empty = the whole proposal
+  // lands (the common case, and the one that keeps the plain 'apply' path).
+  const [rejectedHunks, setRejectedHunks] = useState<ReadonlySet<number>>(new Set());
+  useEffect(() => {
+    setRejectedHunks(new Set());
+  }, [active?.id]);
+  const toggleHunk = useCallback((hunkId: number) => {
+    setRejectedHunks((prev) => {
+      const next = new Set(prev);
+      if (next.has(hunkId)) next.delete(hunkId);
+      else next.add(hunkId);
+      return next;
+    });
+  }, []);
   // Redirect note — optional steering text that rides back with a Reject so
   // the agent's retry follows the user's instruction instead of guessing.
   const [redirectNote, setRedirectNote] = useState('');
@@ -543,17 +559,50 @@ export function DiffPreviewOverlay() {
     return unsub;
   }, [markExternalChange]);
 
+  // Hunks of the active proposal — the review unit. Recomputed only when the
+  // blobs change; the overlay renders one file at a time so this is cheap.
+  const hunks = useMemo(
+    () => (active ? splitHunks(computeLineDiff(active.current, active.proposed)) : []),
+    [active?.current, active?.proposed] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const acceptedCount = hunks.length - rejectedHunks.size;
+  const partialReview = !editMode && hunks.length > 1 && rejectedHunks.size > 0;
+  // What actually lands on disk — the footer counter must not keep promising
+  // the full proposal once hunks are skipped.
+  const outgoingLength = useMemo(() => {
+    if (editMode) return editText.length;
+    if (!active || !partialReview) return active?.proposed.length ?? 0;
+    return composeSelected(computeLineDiff(active.current, active.proposed), rejectedHunks).length;
+  }, [active, editMode, editText, partialReview, rejectedHunks]);
+
   const doApply = useCallback((opts?: { forceOverride?: boolean }) => {
     if (!active) return;
     const externalChangeOverride = opts?.forceOverride === true || forceAppliedRef.current;
     if (editMode) {
       window.api.diff.respond({ id: active.id, decision: 'edit', edited: editText, externalChangeOverride });
+    } else if (rejectedHunks.size > 0 && hunks.length > 0) {
+      const summary = rejectionSummary(hunks, rejectedHunks);
+      if (rejectedHunks.size === hunks.length) {
+        // Nothing left to write — a partial apply that keeps every original
+        // line is a rejection, and writing the file unchanged would falsely
+        // record the agent's read state as fresh.
+        window.api.diff.respond({ id: active.id, decision: 'reject', instruction: summary });
+      } else {
+        const rows = computeLineDiff(active.current, active.proposed);
+        window.api.diff.respond({
+          id: active.id,
+          decision: 'edit',
+          edited: composeSelected(rows, rejectedHunks),
+          instruction: summary,
+          externalChangeOverride
+        });
+      }
     } else {
       window.api.diff.respond({ id: active.id, decision: 'apply', externalChangeOverride });
     }
     window.api.verify.cancel().catch(() => null);
     clear();
-  }, [active, editMode, editText, clear]);
+  }, [active, editMode, editText, clear, rejectedHunks, hunks]);
 
   const anyBlockingIssue = anyFail || anyArchError;
 
@@ -763,7 +812,13 @@ export function DiffPreviewOverlay() {
                 aria-label={tt('diff.editAria')}
               />
             ) : (
-              <UnifiedDiffView original={active.current} modified={active.proposed} />
+              <UnifiedDiffView
+                original={active.current}
+                modified={active.proposed}
+                {...(hunks.length > 1
+                  ? { review: { rejected: rejectedHunks, onToggle: toggleHunk } }
+                  : {})}
+              />
             )}
           </div>
 
@@ -794,9 +849,9 @@ export function DiffPreviewOverlay() {
         <footer className="vlm-diff-action-bar">
           {/* File size hint */}
           <span className="mr-auto font-mono text-[10.5px] tabular-nums text-[var(--text-muted)]">
-            {active.current.length === 0
+            {active.current.length === 0 && !partialReview
               ? `+${active.proposed.length} chars`
-              : `${active.current.length} → ${editMode ? editText.length : active.proposed.length} chars`}
+              : `${active.current.length} → ${outgoingLength} chars`}
           </span>
 
           {/* Keyboard hints */}
@@ -872,6 +927,8 @@ export function DiffPreviewOverlay() {
                 <Loader2 size={11} className="animate-spin" />
                 {tt('diff.verifying')}
               </span>
+            ) : partialReview ? (
+              tt('diff.applyPartial', { n: String(acceptedCount), total: String(hunks.length) })
             ) : (
               editMode ? tt('diff.applyEdit') : tt('diff.apply')
             )}

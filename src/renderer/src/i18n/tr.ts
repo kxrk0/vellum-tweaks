@@ -176,6 +176,10 @@ export const tr: Record<TranslationKey, string> = {
   'diff.verifying': 'Doğrulanıyor',
   'diff.apply': 'Uygula',
   'diff.applyEdit': 'Düzenlemeyi Uygula',
+  'diff.hunkInclude': 'Dahil',
+  'diff.hunkSkip': 'Atla',
+  'diff.hunkOf': 'Parça {n}/{total}',
+  'diff.applyPartial': '{total} parçadan {n} tanesini uygula',
   'diff.bypassHint': 'Doğrulamayı atlamak için Shift+tık',
 
   'quickfile.aria': 'Hızlı dosya seçici',

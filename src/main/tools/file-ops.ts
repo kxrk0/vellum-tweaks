@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises';
 import { execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Tool, ToolContext } from './types';
-import { rejectionContent } from './types';
+import { rejectionContent, editedApplyNote } from './types';
 import type { VerifyStage } from '@shared/types';
 import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
 
@@ -386,7 +386,7 @@ export const writeToFileTool: Tool = {
           ctx.fileStateTracker?.recordRead(ctx.workspace.resolvePath(relPath), edited);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           return {
-            content: `Wrote ${ctx.workspace.resolvePath(relPath)} with user edits (${edited.length} chars).${externalNote}${preflightNote}${verifyMarker}`
+            content: `Wrote ${ctx.workspace.resolvePath(relPath)} with user edits (${edited.length} chars).${externalNote}${preflightNote}${verifyMarker}${editedApplyNote(response.instruction)}`
           };
         } catch (err) {
           return {
@@ -524,7 +524,7 @@ export const replaceInFileTool: Tool = {
           await fs.writeFile(filePath, edited, 'utf-8');
           ctx.fileStateTracker?.recordRead(filePath, edited);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-          return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}` };
+          return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}${editedApplyNote(response.instruction)}` };
         }
         case 'reject':
           return { content: rejectionContent('User rejected the patch.', response.instruction), isError: true };
@@ -680,7 +680,7 @@ export const multiEditFileTool: Tool = {
         await fs.writeFile(filePath, edited, 'utf-8');
         ctx.fileStateTracker?.recordRead(filePath, edited);
         const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-        return { content: `Applied ${edits.length} edit(s) to ${relPath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}` };
+        return { content: `Applied ${edits.length} edit(s) to ${relPath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}${editedApplyNote(response.instruction)}` };
       }
       case 'reject':
         return { content: rejectionContent('User rejected the patch.', response.instruction), isError: true };

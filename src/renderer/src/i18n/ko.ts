@@ -175,6 +175,10 @@ export const ko: Record<TranslationKey, string> = {
   'diff.verifying': '검증 중',
   'diff.apply': '적용',
   'diff.applyEdit': '편집 적용',
+  'diff.hunkInclude': '포함',
+  'diff.hunkSkip': '건너뜀',
+  'diff.hunkOf': '헝크 {n}/{total}',
+  'diff.applyPartial': '{total}개 중 {n}개 적용',
   'diff.bypassHint': 'Shift+클릭으로 검증 건너뛰기',
 
   'quickfile.aria': '빠른 파일 선택기',
