@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { FolderOpen, ArrowUpRight, Archive } from 'lucide-react';
+import { ArrowUpRight, Archive } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useBackground } from '@/stores/background';
@@ -148,18 +148,11 @@ export function HubCenter() {
   const turns = useChat((s) => s.turns);
   const hasMessages = turns.length > 0;
   const workspaceRoot = useChat((s) => s.workspaceRoot);
-  const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
 
   const projects = useProjects((s) => s.projects);
   const activeProjectId = useProjects((s) => s.activeProjectId);
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
-  const handleOpenFolder = async (): Promise<void> => {
-    // openFolder sets the main root + returns the path; mirror into the store
-    // so the App effect registers the project and the pill updates.
-    const chosen = await window.api?.workspace?.openFolder();
-    if (chosen) setWorkspaceRoot(chosen);
-  };
 
   return (
     <main className="vlm-hub-center">
