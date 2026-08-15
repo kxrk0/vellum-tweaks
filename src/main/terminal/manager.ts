@@ -483,6 +483,10 @@ export class TerminalManager {
     this.pendingOutput.set(id, (this.pendingOutput.get(id) ?? '') + data);
     if (this.outputFlushTimer) return;
     this.outputFlushTimer = setTimeout(() => this.flushOutput(), OUTPUT_FLUSH_MS);
+    // Nothing should wait on a UI coalescing tick: an un-unref'd one keeps the
+    // event loop alive after everything else is done, which is how a finished
+    // test run ends up as a process nobody notices.
+    this.outputFlushTimer.unref?.();
   }
 
   /** Send all queued output as one IPC message per session, then clear. */

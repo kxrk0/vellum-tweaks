@@ -7,6 +7,12 @@ export default defineConfig({
     globals: false,
     setupFiles: ['./vitest.setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    // Pinned, not left to defaults: these are what turn "a test is stuck" into
+    // a failure instead of a run that sits there. The whole-run wall clock
+    // lives in scripts/run-tests.mjs — vitest has no setting for it.
+    testTimeout: 15_000,
+    hookTimeout: 20_000,
+    teardownTimeout: 10_000,
     // Renderer tests need jsdom (localStorage, DOM, window). They run under
     // `npm run test:web` via vitest.web.config.ts. Exclude here so plain
     // `npm test` doesn't trip on `localStorage is not defined`.

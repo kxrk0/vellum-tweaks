@@ -14,6 +14,9 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/renderer/src/test-setup.ts'],
     include: ['src/renderer/**/*.{test,spec}.{ts,tsx}'],
+    testTimeout: 15_000,
+    hookTimeout: 20_000,
+    teardownTimeout: 10_000,
     exclude: ['node_modules', 'dist', 'out', 'e2e'],
   },
   resolve: {

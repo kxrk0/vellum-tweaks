@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 /**
  * TerminalManager.run() — integration-style regression tests using REAL
@@ -42,13 +42,23 @@ vi.mock('../setup/portable-git', () => ({
 // Late import so mocks apply.
 const { TerminalManager } = await import('./manager');
 
+// Every manager here spawns real OS processes. Track them so each test hands
+// back what it opened instead of trusting the run to end tidily.
+const liveManagers: import('./manager').TerminalManager[] = [];
+
 function makeManager(): import('./manager').TerminalManager {
   const win = {
     isDestroyed: () => true,
     webContents: { send: vi.fn() },
   } as unknown as import('electron').BrowserWindow;
-  return new TerminalManager(win);
+  const manager = new TerminalManager(win);
+  liveManagers.push(manager);
+  return manager;
 }
+
+afterEach(() => {
+  for (const manager of liveManagers.splice(0)) manager.disposeAll();
+});
 
 // `node -e "<expr>"` wrapped so the bash / pwsh shell quoting works on
 // both POSIX and Windows. Single quotes around the expression are safe

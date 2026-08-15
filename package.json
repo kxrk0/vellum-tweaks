@@ -27,12 +27,13 @@
     "check:contract": "tsc --noEmit -p tsconfig.contract.json",
     "changelog": "node scripts/generate-changelog.mjs",
     "postinstall": "node scripts/rebuild-native.mjs",
-    "test": "vitest run",
+    "test": "node scripts/run-tests.mjs",
     "test:watch": "vitest",
-    "test:web": "vitest run --config vitest.web.config.ts",
+    "test:web": "node scripts/run-tests.mjs --config vitest.web.config.ts",
     "test:e2e": "playwright test",
-    "test:coverage": "vitest run --coverage",
-    "check:deps": "node scripts/check-main-deps.mjs"
+    "test:coverage": "node scripts/run-tests.mjs --coverage",
+    "check:deps": "node scripts/check-main-deps.mjs",
+    "test:guardrail": "node scripts/verify-guardrail.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

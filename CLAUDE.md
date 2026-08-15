@@ -23,8 +23,9 @@ sub-commands. See the **CLI** section at the bottom.
 | `npm run dev` | electron-vite dev — renderer on `:5173`, devtools detached |
 | `npm run typecheck` | `tsc --noEmit` × 2 (`tsconfig.node.json` then `tsconfig.web.json`) — authoritative correctness check |
 | `npm run lint` / `lint:fix` | ESLint on `.ts,.tsx` (working `.eslintrc.cjs`) |
-| `npm test` | Vitest node env — picks up `src/main/**` + `src/shared/**` tests |
+| `npm test` | Vitest node env — picks up `src/main/**` + `src/shared/**` tests. Goes through `scripts/run-tests.mjs` (hard wall clock + survivor sweep, see below) |
 | `npm run test:web` | Vitest jsdom — `src/renderer/**` tests (the node config doesn't have `localStorage`) |
+| `npm run test:guardrail` | Proves the wrapper still catches a hung run and an orphaned process, using the deliberately broken fixtures in `scripts/guardrail/` |
 | `npm run test:e2e` | Playwright (`e2e/app.spec.ts`) |
 | `npm run build` | typecheck → `electron-vite build` → `out/` |
 | `npm run build:win` / `:mac` / `:linux` / `:all` | electron-builder installers into `release/` |
@@ -420,6 +421,15 @@ Dev shell is PowerShell. Bash tool uses `/usr/bin/bash` from Git Bash; many of i
 - `vitest.config.ts` — node env, picks `src/main/**` + `src/shared/**`
 - `vitest.web.config.ts` — jsdom env, picks `src/renderer/**`
 - Running renderer tests under the default config fails (no `localStorage`)
+- Both configs pin `testTimeout` / `hookTimeout` / `teardownTimeout`. Vitest has
+  no setting that bounds a WHOLE run, so `scripts/run-tests.mjs` adds one
+  (`VLM_TEST_TIMEOUT_MS`, default 10 min) plus a survivor sweep: it samples the
+  process tree while the run is alive and, after it exits, kills and reports
+  anything still standing — including orphans whose intermediate parent is gone,
+  which a live parent-chain walk cannot find. Four vitest runs once sat burning a
+  core each for fourteen hours; the wrapper is why that fails loudly now.
+- A test that spawns anything (PTY, shell, server) closes it in `afterEach` /
+  `afterAll`. `npm run test:guardrail` is the proof the sweep still works.
 
 ### Memory feedbacks in scope here
 - `feedback_velocity` — ship continuously, no per-step approval

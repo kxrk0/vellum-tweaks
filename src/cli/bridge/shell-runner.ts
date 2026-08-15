@@ -112,9 +112,21 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
             killEscalateTimer.unref?.();
           }
           // A tree-killed process can still fail to emit 'close' (a detached
-          // grandchild that ignores signals). Guarantee the promise settles.
+          // grandchild that ignores signals). Guarantee the promise settles —
+          // but take one more swing at the tree on the way out rather than
+          // resolving and walking away from a process that is still running.
           if (!forceResolveTimer) {
             forceResolveTimer = setTimeout(() => {
+              if (isWin && child.pid) {
+                try {
+                  spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], {
+                    windowsHide: true,
+                    stdio: 'ignore',
+                  }).on('error', () => { /* taskkill missing — best effort */ });
+                } catch { /* spawn failed — best effort */ }
+              } else if (child.pid) {
+                try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already dead */ }
+              }
               settle({ id: 'cli-exec', code: 1, output, timedOut });
             }, POSIX_KILL_ESCALATE_MS + FORCE_RESOLVE_MS);
             forceResolveTimer.unref?.();
