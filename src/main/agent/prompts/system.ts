@@ -2,6 +2,7 @@ import type { ModeConfig } from '../modes';
 import type { ToolDefinition } from '../../providers/types';
 import type { ClaudeMdLoaded, RuleEntry } from '@shared/types';
 import type { ProjectDNA } from '../../dna/scanner';
+import { examplesForHints } from '../tool-examples';
 import * as os from 'node:os';
 
 /**
@@ -370,6 +371,18 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push('## Tool reliability in this workspace');
     parts.push('Measured across previous sessions here — adjust tool choice accordingly:');
     for (const h of toolHints) parts.push(`- ${h}`);
+    // Naming a better tool helps a model that already knows the shapes. A tool
+    // usually fails because the SHAPE was wrong, so show the working one — but
+    // only for the tools actually failing, so this costs nothing in a healthy
+    // workspace.
+    const examples = examplesForHints(toolHints);
+    if (examples.length > 0) {
+      parts.push('');
+      for (const ex of examples) {
+        parts.push(ex);
+        parts.push('');
+      }
+    }
   }
 
   // Compact workspace map — grounds file paths so the model doesn't guess or

@@ -1,0 +1,84 @@
+import type { Message } from '../providers/types';
+
+/**
+ * A short "here is where you are" note injected into a long turn.
+ *
+ * Fifty iterations is a lot of context to hold. What degrades first is not
+ * knowledge of the codebase — that is in the history — but the thread of the
+ * task: which files are already done, what the last command said, what is left.
+ * Compaction addresses size; this addresses orientation, and it is cheap
+ * enough to run while the history still fits comfortably.
+ *
+ * Deterministic — no model call. It reports facts the loop already tracked.
+ */
+
+/** Iterations between recaps. Short enough to help, rare enough to stay quiet. */
+export const RECAP_EVERY = 12;
+/** Files named before the rest are counted. */
+const MAX_FILES = 8;
+
+export interface RecapInput {
+  /** Iteration number within the current turn (1-based). */
+  iteration: number;
+  /** The user's request that started this turn, already trimmed. */
+  goal: string;
+  /** Repo-relative paths written this turn. */
+  filesWritten: readonly string[];
+  /** Ordered trail of files read or written. */
+  trail: readonly string[];
+  /** Plan progress, when the turn wrote a plan. */
+  plan?: { total: number; completed: number; nextStep?: string } | undefined;
+}
+
+/** The recap text, or null when there is nothing worth saying yet. */
+export function buildRecap(input: RecapInput): string | null {
+  if (input.filesWritten.length === 0 && input.trail.length === 0 && !input.plan) return null;
+
+  const lines: string[] = [
+    `[recap] Step ${input.iteration} of this turn. The request was: ${input.goal}`,
+  ];
+
+  if (input.filesWritten.length > 0) {
+    const shown = input.filesWritten.slice(0, MAX_FILES);
+    const rest = input.filesWritten.length - shown.length;
+    lines.push(`Changed so far: ${shown.join(', ')}${rest > 0 ? ` +${rest} more` : ''}.`);
+  } else {
+    lines.push('Nothing has been written yet — you have only been reading.');
+  }
+
+  if (input.plan) {
+    lines.push(
+      `Plan: ${input.plan.completed}/${input.plan.total} steps done` +
+        (input.plan.nextStep ? `; next is "${input.plan.nextStep}".` : '.')
+    );
+  }
+
+  lines.push(
+    'Re-read the request above and continue toward it. If it is already satisfied, finish; ' +
+      'if you are repeating yourself, change approach instead of retrying.'
+  );
+  return lines.join('\n');
+}
+
+/** The user text that opened this turn — the goal a long run drifts away from. */
+export function goalFromHistory(history: readonly Message[], maxChars = 400): string {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const msg = history[i]!;
+    if (msg.role !== 'user') continue;
+    const text =
+      typeof msg.content === 'string'
+        ? msg.content
+        : msg.content
+            .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')
+            .map((b) => b.text)
+            .join(' ');
+    const trimmed = text.trim();
+    // Skip the harness's own injections — they are not the user's goal.
+    if (!trimmed || trimmed.startsWith('[auto-verify]') || trimmed.startsWith('[self-review]') ||
+        trimmed.startsWith('[plan]') || trimmed.startsWith('[recap]')) {
+      continue;
+    }
+    return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars)}…` : trimmed;
+  }
+  return '(the original request is no longer in history)';
+}

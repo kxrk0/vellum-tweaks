@@ -28,6 +28,7 @@ import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel } from '../providers/model-profile';
 import { selectToolsForBudget } from '../tools/tool-budget';
 import { buildWorkingSet } from './working-set';
+import { buildRecap, goalFromHistory, RECAP_EVERY } from './turn-recap';
 import { planStallNudge, MAX_PLAN_ADVANCES, type PlanProgress } from './plan-stall';
 import { parsePlanSteps } from '../tools/plan-tool';
 import { buildSystemPrompt } from './prompts/system';
@@ -398,6 +399,13 @@ export class Agent {
    * safely abandoned mid-write). Returns false when no turn is running —
    * the caller should send normally instead.
    */
+  /** The plan this turn wrote, if any. An accessor rather than a field read
+   *  because runLoop's own reset assignment narrows the field for the whole
+   *  function body. */
+  private currentPlan(): PlanProgress | null {
+    return this.turnPlan;
+  }
+
   /** True while a turn is streaming or executing tools. Callers that rewrite
    *  history (checkpoint rewind) must refuse while this holds. */
   isRunning(): boolean {
@@ -629,6 +637,33 @@ export class Agent {
       // Mid-run steering: inject anything the user typed during the previous
       // iteration so the model sees it alongside the tool results.
       this.drainPendingInputs();
+
+      // Orientation recap on a long run. What degrades across fifty steps is
+      // not knowledge — that is in the history — but the thread of the task:
+      // which files are done, what remains, what was actually asked. Cheap and
+      // deterministic; no model call.
+      if (iter > 0 && iter % RECAP_EVERY === 0) {
+        // Read through the accessor: the loop's own reset assignment narrows
+        // the field to null for the rest of this function body.
+        const plan = this.currentPlan();
+        const recap = buildRecap({
+          iteration: iter,
+          goal: goalFromHistory(this.history),
+          filesWritten: [...this.turnTouchedFiles],
+          trail: this.turnTrail,
+          plan: plan
+            ? {
+                total: plan.total,
+                completed: plan.completed,
+                ...(plan.nextStep ? { nextStep: plan.nextStep } : {})
+              }
+            : undefined,
+        });
+        if (recap) {
+          appendSteeringInput(this.history, recap);
+          this.emit({ type: 'user-injected', text: recap, auto: true });
+        }
+      }
       if (Date.now() - loopStart > MAX_WALLCLOCK_MS) {
         this.abort();
         this.emit({
