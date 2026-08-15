@@ -12,7 +12,7 @@ import {
 import { cn } from '@/lib/cn';
 import type { AssistantTurn } from '@/stores/chat';
 import { useChat } from '@/stores/chat';
-import { healSplitWords } from '@/lib/turn-body';
+import { healSplitWords, turnHasActivity } from '@/lib/turn-body';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
@@ -274,10 +274,9 @@ function AssistantMessageInner({
         // came AFTER it, which belong in the fold rather than below the reply.
         const activityBlocks =
           finalTextIdx === -1 ? body : body.filter((_, i) => i !== finalTextIdx);
-        const hasActivity =
-          !!turn.thinking ||
-          turnSubagents.length > 0 ||
-          activityBlocks.some((b) => (b.kind === 'tools' ? b.ids.length > 0 : !!b.text));
+        // Thinking alone is NOT activity: it has its own collapsible block, so
+        // folding on it stacked two disclosures over a one-line reply.
+        const hasActivity = turnHasActivity(activityBlocks, turnSubagents.length);
         const folded = !turn.streaming && hasActivity && !isPlanTurn;
 
         if (!folded) {

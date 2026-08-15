@@ -452,8 +452,25 @@ export class TerminalManager {
   /* ---------------------------------------------------------------- */
 
   /** Resolve the effective working directory for a new session. */
+  /**
+   * Where a session starts when the caller names no directory.
+   *
+   * This used to fall straight to the home directory, so anything that ran
+   * WITHOUT an explicit cwd — the "Run again" button on a command card, an
+   * ad-hoc session — executed somewhere the project wasn't. `python
+   * snake_game.py` failed on a file that existed, one directory over.
+   */
+  private workspaceRootProvider: (() => string | null) | null = null;
+
+  /** Wire the bound workspace in as the default cwd for new sessions. */
+  setWorkspaceRootProvider(fn: () => string | null): void {
+    this.workspaceRootProvider = fn;
+  }
+
   private resolveCwd(requested?: string): string {
     if (requested) return requested;
+    const root = this.workspaceRootProvider?.() ?? null;
+    if (root) return root;
     try {
       return app.getPath('home');
     } catch {

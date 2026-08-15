@@ -56,3 +56,23 @@ export function healSplitWords(body: readonly TurnBlock[]): TurnBlock[] {
   }
   return out;
 }
+
+/**
+ * Whether a finished turn earns the "Worked for X" fold.
+ *
+ * The fold exists to get tool activity out of the way of the answer. A turn
+ * that only thought before replying has no activity to hide — and thinking is
+ * already its own collapsible block, so folding it produced two nested
+ * disclosures over a one-line reply, under a "Worked 47s" header that made a
+ * greeting look like a job.
+ *
+ * @param activityBlocks the body minus the answer block
+ * @param subagentCount  child agents this turn spawned
+ */
+export function turnHasActivity(
+  activityBlocks: readonly TurnBlock[],
+  subagentCount: number
+): boolean {
+  if (subagentCount > 0) return true;
+  return activityBlocks.some((b) => (b.kind === 'tools' ? b.ids.length > 0 : !!b.text));
+}

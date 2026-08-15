@@ -66,6 +66,9 @@ function stubProvider(
 const workspaceStub = {
   getRoot: () => null,
   resolvePath: (p: string) => p,
+  // File tools adopt a default working folder when nothing is bound; the stub
+  // stays rootless so the tests keep exercising the no-workspace paths.
+  adoptScratchRoot: async () => null,
 } as unknown as import('../workspace/service').WorkspaceService;
 
 /** Stubs for deps that are required by type but invoked only inside tools. */

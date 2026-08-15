@@ -2065,6 +2065,25 @@ export class Agent {
       return { content: validationError, isError: true };
     }
 
+    // A file tool with no folder bound: adopt the default working folder
+    // before running it. The write path did this on its own, but an agent's
+    // FIRST move is almost always a read — `list_files` answered "No workspace
+    // folder open" and the run was over before it started.
+    if (
+      tool &&
+      (tool.capability === 'read' || tool.capability === 'write') &&
+      !this.deps.workspace.getRoot()
+    ) {
+      // Adoption is a convenience, never a precondition: a workspace that
+      // cannot provide one (a stub, a restricted host) must fall through to
+      // the tool's own "no workspace" handling rather than failing the turn.
+      try {
+        await this.deps.workspace.adoptScratchRoot?.();
+      } catch {
+        /* fall through — the tool reports the missing workspace itself */
+      }
+    }
+
     try {
       const ctx: ToolContext = {
         workspace: this.deps.workspace,

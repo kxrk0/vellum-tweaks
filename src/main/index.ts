@@ -526,6 +526,9 @@ if (!gotLock) {
     registerPermissionRulesHandlers(permissionRulesStore, () => mainWindow);
 
     terminalManager = new TerminalManager(getWindow());
+    // Sessions with no explicit cwd start in the bound project — "Run again"
+    // on a command card used to execute in the home directory instead.
+    terminalManager.setWorkspaceRootProvider(() => workspace.getRoot());
     registerTerminalHandlers(terminalManager);
     registerPreviewHandlers(terminalManager);
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { healSplitWords } from './turn-body';
+import { healSplitWords, turnHasActivity } from './turn-body';
 import type { TurnBlock } from '@/stores/chat';
 
 const text = (t: string): TurnBlock => ({ kind: 'text', text: t });
@@ -52,5 +52,29 @@ describe('healSplitWords', () => {
     expect(healSplitWords([])).toEqual([]);
     expect(healSplitWords([tools('t1')])).toEqual([tools('t1')]);
     expect(healSplitWords([text('done.')])).toEqual([text('done.')]);
+  });
+});
+
+describe('turnHasActivity', () => {
+  it('folds a turn that ran tools', () => {
+    expect(turnHasActivity([tools('t1')], 0)).toBe(true);
+  });
+
+  it('folds a turn that spawned subagents', () => {
+    expect(turnHasActivity([], 2)).toBe(true);
+  });
+
+  it('does NOT fold a turn that only thought before replying', () => {
+    // The reported case: a greeting rendered under "Worked 47s" with the
+    // thinking block nested inside it — two disclosures over one line.
+    expect(turnHasActivity([], 0)).toBe(false);
+  });
+
+  it('ignores an empty tool group — a fold with nothing in it is noise', () => {
+    expect(turnHasActivity([tools()], 0)).toBe(false);
+  });
+
+  it('folds interim narration that a tool call split off from the answer', () => {
+    expect(turnHasActivity([text('Reading the config first.')], 0)).toBe(true);
   });
 });
