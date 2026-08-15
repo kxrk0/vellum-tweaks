@@ -27,6 +27,7 @@ import {
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel } from '../providers/model-profile';
 import { selectToolsForBudget } from '../tools/tool-budget';
+import { buildWorkingSet } from './working-set';
 import { planStallNudge, type PlanProgress } from './plan-stall';
 import { parsePlanSteps } from '../tools/plan-tool';
 import { buildSystemPrompt } from './prompts/system';
@@ -248,6 +249,8 @@ const MAX_SELF_REVIEW_ROUNDS = 1;
 /** One plan-stall nudge per turn. A model that ignores the second one is not
  *  going to obey a third, and the user can steer from there. */
 const MAX_PLAN_STALL_NUDGES = 1;
+/** Trail entries kept — the working set shows fewer, this bounds the memory. */
+const TRAIL_CAP = 40;
 
 /** Auto-continue rounds when a turn is cut off at the output-length limit —
  *  lets a long file finish across a couple of segments without a runaway. */
@@ -321,6 +324,8 @@ export class Agent {
   private selfReviewRounds = 0;
   /** Latest plan this turn wrote (via update_plan) and whether any real work
    *  followed it — the plan-stall guard's two inputs. */
+  /** Ordered trail of files this turn read or wrote — feeds the working set. */
+  private turnTrail: string[] = [];
   private turnPlan: PlanProgress | null = null;
   private workedSincePlan = false;
   private planStallNudges = 0;
@@ -603,6 +608,7 @@ export class Agent {
     this.turnTouchedFiles.clear();
     this.autoVerifyAttempts = 0;
     this.selfReviewRounds = 0;
+    this.turnTrail = [];
     this.turnPlan = null;
     this.workedSincePlan = false;
     this.planStallNudges = 0;
@@ -1114,6 +1120,10 @@ export class Agent {
       workspaceRoot: workspaceRoot ?? undefined,
       toolNames: toolDefs.map((t) => t.name),
       withheldTools: this.withheldTools,
+      workingSet: buildWorkingSet(this.turnTrail, {
+        dependents: (p) => this.deps.dependencyGraph?.dependents(p) ?? [],
+      }),
+      tightContext: profile.tier === 'compact',
       claudemd: this.deps.claudemd?.getCached(),
       rules: this.deps.rules?.active(),
       memoryDigest: this.memoryDigest || undefined,
@@ -2081,6 +2091,25 @@ export class Agent {
       // Track result for the Tier-1/Tier-2 self-correction guard.
       this.recentResults.push({ fp: fingerprint, isError: !!r.isError });
       if (this.recentResults.length > 5) this.recentResults.shift();
+
+      // Trail of files this turn engaged with, in order. Writes already feed
+      // turnTouchedFiles (targeted verify, self-review); reads belong here too
+      // because reading a file is how a task declares what it is about.
+      if (!r.isError && tool && (tool.capability === 'read' || tool.capability === 'write')) {
+        for (const rel of touchedPathsFromInput(tu.input as Record<string, unknown>, (raw) => {
+          try {
+            return repoRelative(this.deps.workspace.getRoot(), this.deps.workspace.resolvePath(raw));
+          } catch {
+            return null;
+          }
+        })) {
+          // Re-touching moves a file back to the front of the trail.
+          const at = this.turnTrail.indexOf(rel);
+          if (at !== -1) this.turnTrail.splice(at, 1);
+          this.turnTrail.push(rel);
+          if (this.turnTrail.length > TRAIL_CAP) this.turnTrail.shift();
+        }
+      }
 
       // Plan bookkeeping: remember the plan this turn wrote, and whether any
       // real work followed it. A plan written and then abandoned is the stall

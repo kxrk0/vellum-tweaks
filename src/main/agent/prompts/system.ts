@@ -36,6 +36,19 @@ export interface BuildPromptArgs {
   /** Auto-loaded memory digest for the current workspace. Optional —
    *  omitted when the memory store is empty or not wired. */
   memoryDigest?: string;
+  /**
+   * Files this task is actually about — what the turn has read or written,
+   * plus their direct dependents. When present it leads the workspace
+   * section, and on a tight context budget it REPLACES the repo-wide
+   * signals (churn, core files, the map), which are orientation aids for a
+   * task that has not found its footing yet.
+   */
+  workingSet?: string[];
+  /**
+   * Trim the repo-wide orientation signals. Set for models whose context is
+   * better spent on the task than on a survey of the repository.
+   */
+  tightContext?: boolean;
   /** Auto-detected project conventions from .vellum/dna.json. Optional —
    *  omitted when no scan has been run yet. */
   dna?: ProjectDNA;
@@ -83,8 +96,12 @@ function needsToolNamingNudge(provider?: string, model?: string): boolean {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, workspaceRoot, toolNames, withheldTools, claudemd, rules, memoryDigest, dna, taste, devServers, activePreview, churn, coreFiles, toolHints, fileMap, provider, model } = args;
+  const { mode, workspaceRoot, toolNames, withheldTools, workingSet, tightContext, claudemd, rules, memoryDigest, dna, taste, devServers, activePreview, churn, coreFiles, toolHints, fileMap, provider, model } = args;
   const platform = `${os.platform()} ${os.release()}`;
+  // Repo-wide orientation (churn, core files, the map) earns its tokens while
+  // a task is still finding its footing. Once there IS a working set, or when
+  // the model's context is better spent on the task itself, it stops paying.
+  const suppressRepoSignals = tightContext === true && (workingSet?.length ?? 0) > 0;
 
   const parts: string[] = [
     `# Vellum Code`,
@@ -306,7 +323,7 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
   // High-churn files — defect-density proxy from git history. Risk context
   // for the agent, not a viewer feature: it changes how carefully the model
   // treats an edit, not what the user sees.
-  if (churn && churn.length > 0) {
+  if (!suppressRepoSignals && churn && churn.length > 0) {
     parts.push('');
     parts.push('## High-churn files (last 90 days)');
     parts.push('');
@@ -317,11 +334,25 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     );
   }
 
+  // Working set — the files this task has actually touched. Once the task has
+  // one, it is worth more than any repo-wide survey: it is the model's own
+  // trail through the codebase.
+  if (workingSet && workingSet.length > 0) {
+    parts.push('');
+    parts.push('## Working set (this task)');
+    parts.push('');
+    for (const line of workingSet) parts.push(`- ${line}`);
+    parts.push('');
+    parts.push(
+      'These are the files this task has read or changed, with what imports them. Prefer them over re-discovering the repository; re-read one before editing it again if you changed it earlier in the turn.'
+    );
+  }
+
   // Structural centre — most-imported files from the dependency graph.
   // An Aider-style "start here" signal at a fraction of a symbol map's
   // token cost: the model orients on the load-bearing modules instead of
   // opening files alphabetically.
-  if (coreFiles && coreFiles.length > 0) {
+  if (!suppressRepoSignals && coreFiles && coreFiles.length > 0) {
     parts.push('');
     parts.push('## Core files (most imported)');
     parts.push('');
@@ -343,7 +374,7 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
 
   // Compact workspace map — grounds file paths so the model doesn't guess or
   // burn a discovery call on every fresh task.
-  if (fileMap) {
+  if (fileMap && !suppressRepoSignals) {
     parts.push('');
     parts.push('## Workspace map');
     parts.push('');
