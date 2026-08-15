@@ -34,7 +34,7 @@ interface LayoutState {
   setSidebarOpen: (open: boolean) => void;
 }
 
-export type RailTab = 'git' | 'preview' | 'browser' | 'terminal' | 'files';
+export type RailTab = 'git' | 'preview' | 'browser' | 'terminal' | 'files' | 'editor';
 
 const RAIL_LS = 'vlm-rail';
 

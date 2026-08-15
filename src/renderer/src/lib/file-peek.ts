@@ -1,7 +1,11 @@
 /**
- * File-peek event bus — lets any component (tool cards, diagnostics rows,
- * search results) request a read-only file preview without importing the
- * overlay. FilePeekOverlay listens for the event at the app root.
+ * Open a file from anywhere — tool cards, diagnostics rows, search results —
+ * without importing the editor.
+ *
+ * This used to raise a read-only modal in the middle of the conversation: it
+ * covered the message you opened the file FOR, and any edit had to go back
+ * through the agent. Requests now land in the rail editor, beside the chat,
+ * in a tab that can be edited and saved.
  *
  * Absolute paths are normalised against the workspace root before dispatch
  * so callers can pass whatever the tool output carried (eslint reports

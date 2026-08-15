@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitBranch, MonitorPlay, Globe, SquareTerminal, Files, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { GitBranch, MonitorPlay, Globe, SquareTerminal, Files, FileCode2, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { useLayout, type RailTab } from '@/stores/layout';
 import { useChat } from '@/stores/chat';
 import { usePreview } from '@/stores/preview';
@@ -8,6 +8,7 @@ import { useTerminal } from '@/stores/terminal';
 import type { TerminalSessionMeta } from '@shared/types';
 import { ChangesPanel } from './ChangesPanel';
 import { RailFilesPanel } from './RailFilesPanel';
+import { RailEditorPane } from './RailEditorPane';
 import { BrowserPanel } from './BrowserPanel';
 import { PreviewPanel } from './PreviewPanel';
 import { RailTerminalPane } from './RailTerminalPane';
@@ -24,12 +25,13 @@ import { useT } from '@/i18n';
  * rail — opening it never shifts message content.
  */
 
-const TABS: ReadonlyArray<{ id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.preview' | 'rail.browser' | 'rail.terminal' | 'rail.files' }> = [
+const TABS: ReadonlyArray<{ id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.preview' | 'rail.browser' | 'rail.terminal' | 'rail.files' | 'rail.editor' }> = [
   { id: 'git', icon: GitBranch, labelKey: 'rail.git' },
   { id: 'preview', icon: MonitorPlay, labelKey: 'rail.preview' },
   { id: 'browser', icon: Globe, labelKey: 'rail.browser' },
   { id: 'terminal', icon: SquareTerminal, labelKey: 'rail.terminal' },
   { id: 'files', icon: Files, labelKey: 'rail.files' },
+  { id: 'editor', icon: FileCode2, labelKey: 'rail.editor' },
 ];
 
 const RAIL_W_LS = 'vlm-rail-width';
@@ -333,6 +335,7 @@ export function HubRightRail() {
             sweep, so the one-PTY-two-xterms output split can't happen. */}
         {tab === 'terminal' && <RailTerminalPane />}
         {tab === 'files' && <RailFilesPanel />}
+        {tab === 'editor' && <RailEditorPane />}
         {tab === 'browser' && <BrowserPanel />}
           </>
         )}

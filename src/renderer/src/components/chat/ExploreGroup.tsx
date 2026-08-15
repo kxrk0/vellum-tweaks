@@ -71,10 +71,36 @@ function resultMeta(
   return null;
 }
 
+/**
+ * Tools whose `path` argument names a FILE. The rest take a directory
+ * (list_files ".", search_files "src/") and used to render as clickable rows
+ * that could only fail — clicking "Listed ." asked the previewer to open a
+ * directory and stacked a "Couldn't open ." toast for every attempt.
+ */
+const FILE_PATH_TOOLS = new Set([
+  'read_file',
+  'write_to_file',
+  'replace_in_file',
+  'multi_edit_file',
+  'apply_unified_diff',
+  'delete_lines',
+  'get_file_metadata',
+  'format_file',
+  'show_file_to_user',
+]);
+
 function rowPath(tool: ToolCallView): string | null {
+  if (!FILE_PATH_TOOLS.has(tool.name)) return null;
   const p = tool.finalInput?.['path'];
-  return typeof p === 'string' && p.length > 0 ? p : null;
+  if (typeof p !== 'string' || p.length === 0) return null;
+  // A file tool can still be handed a directory by a confused model; a path
+  // with no extension in its last segment is not worth opening.
+  const base = p.split(/[\\/]/).filter(Boolean).pop() ?? '';
+  return base.includes('.') && base !== '.' && base !== '..' ? p : null;
 }
+
+/** Test hook — the linking rule is the part worth locking. */
+export const rowPathForTest = rowPath;
 
 function errorExcerpt(tool: ToolCallView): string | null {
   if (!(tool.isError || tool.status === 'error') || !tool.result) return null;
