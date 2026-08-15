@@ -7299,7 +7299,9 @@ select.vlm-settings-input {
      .vlm-soft-* surface. */
   background: var(--vlm-soft-bg);
   border: 1px solid var(--vlm-soft-border);
-  border-radius: 28px;
+  /* 28px suited the taller card that carried a project row inside it; at the
+     shorter height that radius read as a pill. */
+  border-radius: 20px;
   box-shadow: inset 0 1px 0 var(--hairline-top), var(--shadow-panel);
   /* No focus/hover treatment at all — the border is a constant color and
      never glows or shifts on click (user-requested flat behavior). */
@@ -8739,7 +8741,7 @@ select.vlm-settings-input {
      one vertical axis with the composer content above/below it. */
   padding: 0 12px;
 }
-.vlm-ctxbar--below { margin-top: 8px; }
+.vlm-ctxbar--above { margin-bottom: 6px; }
 
 .vlm-ctxbar-pill {
   display: inline-flex;

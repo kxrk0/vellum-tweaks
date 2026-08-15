@@ -27,7 +27,6 @@ import { toast } from '@/lib/toast';
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
-import { HubWorkspacePill } from './hub/HubWorkspacePill';
 import { SlashDropdown } from './SlashDropdown';
 import type { SlashDropdownNav } from './SlashDropdown';
 import { MentionDropdown, CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBLEMS_MENTION, DOCS_MENTION, type SpecialMention } from './MentionDropdown';
@@ -1814,7 +1813,7 @@ export function ChatInput() {
               }}
               onKeyDown={onKey}
               onPaste={onPaste}
-              rows={3}
+              rows={2}
               placeholder={
                 spectatingRunningTask
                   ? tt('chat.placeholderSpectating')
@@ -1824,7 +1823,7 @@ export function ChatInput() {
               }
               disabled={spectatingRunningTask}
               className="block w-full resize-none bg-transparent px-[16px] pt-[12px] pb-2 text-[13.5px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
-              style={{ maxHeight: '280px' }}
+              style={{ maxHeight: '220px' }}
             />
 
             {/* Action row (Codex register). Left: + (attach) + agent mode.
@@ -1938,9 +1937,6 @@ export function ChatInput() {
                 </button>
               )}
             </div>
-
-            {/* Bound-folder row — internal bottom section of the composer card. */}
-            <HubWorkspacePill />
           </div>{/* /composer surface */}
         </div>{/* /wrapperRef */}
 

@@ -21,7 +21,6 @@ import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
 import { ContextBar } from '../chat/ContextBar';
-import { CommitAction } from '../chat/CommitAction';
 import { TerminalPanel } from '../terminal/TerminalPanel';
 import { t } from '@/i18n';
 import type { SuggestedTask } from '@shared/types';
@@ -172,9 +171,13 @@ export function HubCenter() {
             </div>
             <div className="vlm-hub-input-wrap vlm-hub-input-wrap--conversation">
               <TranscriptBanner />
-              <CommitAction />
+              {/* One context row, above the composer (Cursor register). It used
+                  to sit below AND repeat inside the composer card, with a
+                  standing commit button on top — three rows of chrome around
+                  one input. Committing lives in Review Changes, which the
+                  turn's "N files changed" chip opens. */}
+              <ContextBar className="vlm-ctxbar--above" />
               <ChatInput />
-              <ContextBar className="vlm-ctxbar--below" />
             </div>
           </>
         ) : (
@@ -192,8 +195,8 @@ export function HubCenter() {
             </h1>
 
             <div className="vlm-hub-input-wrap">
+              <ContextBar className="vlm-ctxbar--above" />
               <ChatInput />
-              <ContextBar className="vlm-ctxbar--below" />
             </div>
 
             <SuggestedTasks workspaceRoot={workspaceRoot} />
