@@ -27,15 +27,15 @@
      neutral axis so a warning stops shouting. */
 
   /* Surface stack — cool graphite */
-  --bg-base: #0E0F10;
-  --bg-surface: #141517;
-  --bg-elevated: #1A1C1E;
-  --bg-overlay: #212326;
+  --bg-base: #0A0B0C;
+  --bg-surface: #101113;
+  --bg-elevated: #16181A;
+  --bg-overlay: #1D1F22;
 
   /* Borders — a graduated cool 3-step ramp */
-  --border-faint: #1E2022;
-  --border-default: #2A2D30;
-  --border-strong: #3C4045;
+  --border-faint: #191B1D;
+  --border-default: #24272A;
+  --border-strong: #363A3E;
 
   /* Text — cool off-white headline + 4-step neutral grey */
   --text-primary: #E6E8EA;
@@ -75,13 +75,13 @@
      colors through these (rgb(var(--x-rgb) / <alpha-value>)) so opacity
      modifiers keep working AND the whole app re-themes when a [data-theme]
      block redefines them. The hex vars above stay for raw var() consumers. */
-  --bg-base-rgb: 14 15 16;
-  --bg-surface-rgb: 20 21 23;
-  --bg-elevated-rgb: 26 28 30;
-  --bg-overlay-rgb: 33 35 38;
-  --border-faint-rgb: 30 32 34;
-  --border-default-rgb: 42 45 48;
-  --border-strong-rgb: 60 64 69;
+  --bg-base-rgb: 10 11 12;
+  --bg-surface-rgb: 16 17 19;
+  --bg-elevated-rgb: 22 24 26;
+  --bg-overlay-rgb: 29 31 34;
+  --border-faint-rgb: 25 27 29;
+  --border-default-rgb: 36 39 42;
+  --border-strong-rgb: 54 58 62;
   --text-primary-rgb: 230 232 234;
   --text-secondary-rgb: 160 165 171;
   --text-tertiary-rgb: 111 117 124;
