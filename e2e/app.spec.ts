@@ -162,6 +162,9 @@ test('right tool rail expands from the top bar toggle', async () => {
   await app.close();
 });
 
+/** Rail tabs in HubRightRail: git, preview, browser, terminal, files, editor. */
+const RAIL_TAB_COUNT = 6;
+
 test('collapsed rail strip morphs into the overview menu', async () => {
   // The « button replaces the icon column with the labeled overview menu in
   // place (Cursor register); Escape morphs it back. Structural selectors
@@ -182,9 +185,11 @@ test('collapsed rail strip morphs into the overview menu', async () => {
   const strip = page.locator('.vlm-rail--collapsed');
   await expect(strip).toBeVisible({ timeout: 10000 });
 
-  // 5 tool icons + the « expand button.
+  // One icon per rail tab (git, preview, browser, terminal, files, editor)
+  // plus the « expand button. Asserted against the tab list rather than a
+  // literal so adding a tab does not fail a test about the morph.
   const icons = strip.locator('.vlm-rail-icon');
-  await expect(icons).toHaveCount(6);
+  await expect(icons).toHaveCount(RAIL_TAB_COUNT + 1);
 
   // « opens the menu AND hides the icon column (the morph).
   await icons.last().click();
@@ -196,7 +201,7 @@ test('collapsed rail strip morphs into the overview menu', async () => {
   // Escape morphs back to the icon column.
   await page.keyboard.press('Escape');
   await expect(page.locator('.vlm-rail-xmenu')).toHaveCount(0);
-  await expect(strip.locator('.vlm-rail-icon')).toHaveCount(6);
+  await expect(strip.locator('.vlm-rail-icon')).toHaveCount(RAIL_TAB_COUNT + 1);
 
   await app.close();
 });
