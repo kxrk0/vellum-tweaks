@@ -39,3 +39,34 @@ describe('validateToolInput', () => {
     expect(err).toContain('"path"');
   });
 });
+
+describe('validateToolInput — near miss and structural mismatch', () => {
+  const writeSchema = {
+    type: 'object',
+    properties: { path: { type: 'string' }, content: { type: 'string' } },
+    required: ['path', 'content'],
+  };
+
+  it('names the key the model probably meant', () => {
+    // `contents` for `content` is the classic weak-model slip; "missing
+    // field: content" alone does not tell it what it did wrong.
+    const msg = validateToolInput(writeSchema, { path: 'a.ts', contents: 'x' });
+    expect(msg).toContain('you passed "contents" instead of "content"');
+  });
+
+  it('stays quiet about near misses when nothing resembles the key', () => {
+    const msg = validateToolInput(writeSchema, { path: 'a.ts', zzz: 1 });
+    expect(msg).toContain('"content"');
+    expect(msg).not.toContain('Note:');
+  });
+
+  it('refuses an object where a string parameter is declared', () => {
+    const msg = validateToolInput(writeSchema, { path: { file: 'a.ts' }, content: 'x' });
+    expect(msg).toContain('"path" must be a string');
+    expect(msg).toContain('object was passed');
+  });
+
+  it('still allows a coercible mismatch — tools coerce their own inputs', () => {
+    expect(validateToolInput(writeSchema, { path: 42, content: 'x' })).toBeNull();
+  });
+});
