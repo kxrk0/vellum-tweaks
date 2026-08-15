@@ -326,3 +326,35 @@ describe('multi_edit_file', () => {
     expect(onDisk).toBe(original);
   });
 });
+
+describe('write_to_file without a workspace folder', () => {
+  it('writes to the resolved scratch target instead of failing on resolvePath', async () => {
+    const scratchDir = path.join(tmpRoot, 'scratch');
+    await fs.mkdir(scratchDir, { recursive: true });
+    const rootless = {
+      getRoot: () => null,
+      resolvePath: () => {
+        // Exactly what the real service does with no folder bound.
+        throw new Error('No workspace folder open.');
+      },
+      readFile: () => Promise.reject(new Error('No workspace folder open.')),
+      resolveWriteTarget: (p: string) => ({
+        abs: path.join(scratchDir, p),
+        scope: 'scratch' as const,
+      }),
+      writeResolved: (t: { abs: string }, c: string) => fs.writeFile(t.abs, c, 'utf-8'),
+      searchFiles: async () => [],
+    } as unknown as import('../workspace/service').WorkspaceService;
+
+    const ctx = { ...makeCtx(), workspace: rootless };
+    const result = await writeToFileTool.execute(
+      { path: 'snake.py', content: 'print("hi")\n' },
+      ctx,
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(await fs.readFile(path.join(scratchDir, 'snake.py'), 'utf-8')).toBe('print("hi")\n');
+    // The result names the real location so the user can find the file.
+    expect(result.content).toContain(path.join(scratchDir, 'snake.py'));
+  });
+});

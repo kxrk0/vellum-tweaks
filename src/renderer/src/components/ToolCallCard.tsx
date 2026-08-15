@@ -402,19 +402,14 @@ function ToolCallCardInner({ toolId }: Props) {
   );
   const toggleDiff = useCallback(() => setDiffOpen((o) => !o), []);
 
-  // Live-writing view (the Cursor register): while a write-class call is
-  // still streaming its input, pop the diff open so the file visibly grows
-  // line by line — regardless of the auto-expand preference; watching the
-  // agent type is the point. One-shot: the user can collapse it after.
+  // A streaming write reports itself through the header's live +/− counter,
+  // which ticks up as the content arrives. The diff body used to pop open on
+  // its own for the same reason — but a file being written is hundreds of
+  // green lines unrolling over the conversation, and the counter says the same
+  // thing in two characters. The body stays behind its toggle (or the
+  // auto-expand preference, for users who want it every time).
   const isStreamingWrite =
     !!tool && DIFF_TOOLS.has(tool.name) && !!tool.partialJson && !tool.finalInput;
-  const streamOpenedRef = useRef(false);
-  useEffect(() => {
-    if (isStreamingWrite && !streamOpenedRef.current) {
-      streamOpenedRef.current = true;
-      setDiffOpen(true);
-    }
-  }, [isStreamingWrite]);
 
   // A file write often streams the whole tool call AND completes the write
   // inside a single React commit, so the "Creating x …" frame would never

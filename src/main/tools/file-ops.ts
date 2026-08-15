@@ -375,11 +375,17 @@ export const writeToFileTool: Tool = {
       return { content: 'No changes — file already matches.' };
     }
 
-    // Validate proposed content against architectural rules before surfacing the diff.
+    // Validate proposed content against architectural rules before surfacing the
+    // diff. The path comes from the resolved target, not resolvePath: with no
+    // folder open resolvePath THROWS, and because the throw is synchronous the
+    // trailing .catch never saw it — every scratch write died here with "No
+    // workspace folder open" after the scope work had already allowed it.
     const violations = ctx.architectureValidator
-      ? await ctx.architectureValidator.validateProposed(ctx.workspace.resolvePath(relPath), proposed).catch(() => [])
+      ? await ctx.architectureValidator.validateProposed(target.abs, proposed).catch(() => [])
       : [];
-    const preflightNote = await lspPreflight(relPath, current, proposed, ctx);
+    const preflightNote = target.scope === 'inside'
+      ? await lspPreflight(relPath, current, proposed, ctx)
+      : '';
 
     const response = await ctx.requestDiffApproval({
       // Outside the root the full path IS the identity — a bare filename would
