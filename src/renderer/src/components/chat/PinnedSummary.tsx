@@ -16,7 +16,8 @@ const EASE = [0.4, 0, 0.2, 1] as const;
  * session: the current Plan (title + rationale + steps from `update_plan`) and
  * the Sources (files the agent read or edited). Stays pinned open until the
  * toggle is pressed again — no outside-click close. Hidden until a conversation
- * exists; clears on chat switch.
+ * exists. Switching chats loads THAT chat's stored plan, so a long job still
+ * shows where it stands after a session switch or a restart.
  */
 export const PinnedSummary = memo(function PinnedSummary() {
   const plan = usePlan((s) => s.plan);
@@ -29,20 +30,26 @@ export const PinnedSummary = memo(function PinnedSummary() {
 
   const sources = useMemo(() => collectSources(toolCalls), [toolCalls]);
 
-  // The summary belongs to one conversation — drop the plan + close on a real
-  // chat switch. Skip the first run so mounting doesn't wipe a live plan.
+  // The summary belongs to one conversation. Switching used to CLEAR the plan,
+  // which meant coming back to a long job showed nothing — so load that chat's
+  // stored plan instead. Skip the first run so mounting doesn't race a live one.
   useEffect(() => {
     if (mountedFor.current === activeChatId) return;
     mountedFor.current = activeChatId;
-    usePlan.getState().clear();
+    void usePlan.getState().loadFor(activeChatId);
     setOpen(false);
   }, [activeChatId]);
 
+  // A background session's plan broadcast carries its own chat id; showing it
+  // here would describe work the user isn't looking at.
+  const planChatId = usePlan((s) => s.chatId);
+  const visiblePlan = planChatId && activeChatId && planChatId !== activeChatId ? null : plan;
+
   if (turns.length === 0) return null;
 
-  const { done, total } = planProgress(plan);
-  const active = plan?.steps.find((s) => s.status === 'in_progress') ?? null;
-  const title = plan?.title?.trim() || t('psum.taskPlan');
+  const { done, total } = planProgress(visiblePlan);
+  const active = visiblePlan?.steps.find((s) => s.status === 'in_progress') ?? null;
+  const title = visiblePlan?.title?.trim() || t('psum.taskPlan');
 
   return (
     <div className="vlm-psum-row">
@@ -56,7 +63,7 @@ export const PinnedSummary = memo(function PinnedSummary() {
           title={t('psum.toggle')}
         >
           <PanelRightOpen size={14} strokeWidth={1.75} aria-hidden="true" />
-          {plan && (
+          {visiblePlan && (
             <span className="vlm-psum-count">
               {done}<span className="vlm-plan-count-sep">/</span>{total}
             </span>
@@ -79,23 +86,23 @@ export const PinnedSummary = memo(function PinnedSummary() {
                 <div className="vlm-psum-secthead">
                   <ListChecks size={13} strokeWidth={1.75} aria-hidden="true" />
                   <span className="vlm-mono-caps vlm-psum-eyebrow">{t('psum.plan')}</span>
-                  {plan && <span className="vlm-psum-tally">{done}/{total}</span>}
+                  {visiblePlan && <span className="vlm-psum-tally">{done}/{total}</span>}
                 </div>
-                {plan ? (
+                {visiblePlan ? (
                   <>
                     <div className="vlm-psum-title">{title}</div>
-                    {plan.summary && <p className="vlm-psum-summary">{plan.summary}</p>}
+                    {visiblePlan.summary && <p className="vlm-psum-summary">{visiblePlan.summary}</p>}
                     <span className="vlm-planpin-rail" aria-hidden="true">
-                      {plan.steps.map((s, i) => (
+                      {visiblePlan.steps.map((s, i) => (
                         <span key={i} className={`vlm-plan-seg vlm-plan-seg--${s.status}`} />
                       ))}
                     </span>
                     <ol className="vlm-plan-steps">
-                      {plan.steps.map((step, i) => (
+                      {visiblePlan.steps.map((step, i) => (
                         <StepRow key={i} step={step} index={i} reduce={!!reduce} />
                       ))}
                     </ol>
-                    {plan.explanation && <p className="vlm-plan-note">{plan.explanation}</p>}
+                    {visiblePlan.explanation && <p className="vlm-plan-note">{visiblePlan.explanation}</p>}
                   </>
                 ) : (
                   <p className="vlm-psum-empty">{t('psum.noPlan')}</p>

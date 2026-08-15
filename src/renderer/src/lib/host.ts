@@ -278,7 +278,8 @@ export interface VellumCodeApi {
     onPreflight(cb: (finding: { path: string; count: number; preview: string[] }) => void): () => void;
   };
   plan: {
-    onUpdate(cb: (plan: AgentPlan) => void): () => void;
+    onUpdate(cb: (plan: AgentPlan, chatId: string | null) => void): () => void;
+    get(chatId: string): Promise<AgentPlan | null>;
   };
   git: {
     getStatus(): Promise<GitStatusSummary | null>;

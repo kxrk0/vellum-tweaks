@@ -553,14 +553,20 @@ export const api = {
   },
 
   /**
-   * Agent task plan — PlanTracker subscribes to `update_plan` broadcasts.
+   * Agent task plan — the composer's plan chip subscribes to `update_plan`
+   * broadcasts and reads the stored plan back on a session switch.
    */
   plan: {
-    onUpdate: (cb: (plan: AgentPlan) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, plan: AgentPlan): void => cb(plan);
+    onUpdate: (cb: (plan: AgentPlan, chatId: string | null) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        plan: AgentPlan,
+        chatId: string | null
+      ): void => cb(plan, chatId);
       ipcRenderer.on(IPC.Plan.Update, handler);
       return () => ipcRenderer.off(IPC.Plan.Update, handler);
     },
+    get: (chatId: string): Promise<AgentPlan | null> => ipcRenderer.invoke(IPC.Plan.Get, chatId),
   },
 
   /**

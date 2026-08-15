@@ -3,6 +3,7 @@ import { render, cleanup, fireEvent } from '@testing-library/react';
 import { PinnedSummary } from './PinnedSummary';
 import { usePlan } from '@/stores/plan';
 import { useChat } from '@/stores/chat';
+import { useChatSessions } from '@/stores/chat-sessions';
 import type { ToolCallView } from '@/stores/chat';
 import type { AgentPlan } from '@shared/types';
 
@@ -25,7 +26,7 @@ function tc(name: string, finalInput: Record<string, unknown>): ToolCallView {
 }
 
 beforeEach(() => {
-  usePlan.setState({ plan: null });
+  usePlan.setState({ plan: null, chatId: null });
   useChat.setState({ turns: [], toolCalls: {} });
 });
 afterEach(() => {
@@ -77,5 +78,69 @@ describe('PinnedSummary', () => {
     fireEvent.click(container.querySelector('.vlm-psum-trigger') as HTMLElement);
     expect(getByText('No plan yet')).toBeInTheDocument();
     expect(getByText('No sources yet')).toBeInTheDocument();
+  });
+});
+
+describe('PinnedSummary — plan belongs to a chat', () => {
+  it('hides a plan broadcast by a different chat', () => {
+    // A background session writing its own plan must not describe work the
+    // user is not looking at.
+    useChatSessions.setState({ activeChatId: 'chat-A' } as never);
+    usePlan.setState({ plan: PLAN, chatId: 'chat-B' });
+    useChat.setState({ turns: [USER_TURN] });
+
+    const { container } = render(<PinnedSummary />);
+    expect(container.querySelector('.vlm-psum-count')).toBeNull();
+  });
+
+  it('shows a plan broadcast by the active chat', () => {
+    useChatSessions.setState({ activeChatId: 'chat-A' } as never);
+    usePlan.setState({ plan: PLAN, chatId: 'chat-A' });
+    useChat.setState({ turns: [USER_TURN] });
+
+    const { container } = render(<PinnedSummary />);
+    expect(container.querySelector('.vlm-psum-count')?.textContent).toContain('1');
+  });
+
+  it('shows a plan that arrived without a chat id', () => {
+    // CLI and api-server paths broadcast without one; the plan is still the
+    // only plan there is.
+    useChatSessions.setState({ activeChatId: 'chat-A' } as never);
+    usePlan.setState({ plan: PLAN, chatId: null });
+    useChat.setState({ turns: [USER_TURN] });
+
+    const { container } = render(<PinnedSummary />);
+    expect(container.querySelector('.vlm-psum-count')).not.toBeNull();
+  });
+});
+
+describe('usePlan.loadFor', () => {
+  it('keeps the newest chat when a slower read lands late', async () => {
+    // Switch A → B while A's read is still in flight: B must win.
+    const resolvers: Record<string, (p: AgentPlan | null) => void> = {};
+    (window as unknown as { api: unknown }).api = {
+      plan: {
+        get: (id: string) =>
+          new Promise<AgentPlan | null>((resolve) => {
+            resolvers[id] = resolve;
+          }),
+      },
+    };
+
+    const slow = usePlan.getState().loadFor('chat-A');
+    const fast = usePlan.getState().loadFor('chat-B');
+    resolvers['chat-B']!({ ...PLAN, title: 'B plan' });
+    await fast;
+    resolvers['chat-A']!({ ...PLAN, title: 'A plan' });
+    await slow;
+
+    expect(usePlan.getState().chatId).toBe('chat-B');
+    expect(usePlan.getState().plan?.title).toBe('B plan');
+  });
+
+  it('clears when there is no chat', async () => {
+    usePlan.setState({ plan: PLAN, chatId: 'chat-A' });
+    await usePlan.getState().loadFor(null);
+    expect(usePlan.getState().plan).toBeNull();
   });
 });

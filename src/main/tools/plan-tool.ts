@@ -157,19 +157,28 @@ export const updatePlanTool: Tool = {
       };
     }
 
-    // Broadcast the structured plan so the pinned summary can surface it. The
-    // markdown return still renders inline via the tool-result card, so the
-    // feature works even without a renderer listening (CLI, api-server).
+    const plan: AgentPlan = {
+      steps,
+      title: title || undefined,
+      summary: summary || undefined,
+      explanation: explanation || undefined,
+      updatedAt: Date.now(),
+    };
+
+    // The tool is stateless — the model resends the whole plan every call — but
+    // the PLAN is not: it has to survive a session switch and a restart, or the
+    // user loses track of where a long job stands. Last write wins, which is
+    // exactly the tool's own contract.
+    if (ctx.chatPersistence && ctx.currentChatId) {
+      ctx.chatPersistence.saveUiMeta(ctx.currentChatId, 'plan', 'current', plan);
+    }
+
+    // Broadcast so the composer's plan chip updates live. The markdown return
+    // still renders inline via the tool-result card, so the feature works even
+    // without a renderer listening (CLI, api-server).
     const win = ctx.mainWindow;
     if (win && !win.isDestroyed()) {
-      const plan: AgentPlan = {
-        steps,
-        title: title || undefined,
-        summary: summary || undefined,
-        explanation: explanation || undefined,
-        updatedAt: Date.now(),
-      };
-      win.webContents.send(IPC.Plan.Update, plan);
+      win.webContents.send(IPC.Plan.Update, plan, ctx.currentChatId ?? null);
     }
 
     return { content: renderPlan(steps, explanation || undefined, title || undefined, summary || undefined) };

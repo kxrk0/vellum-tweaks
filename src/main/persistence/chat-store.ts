@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import * as crypto from 'node:crypto';
 import type { Message } from '../providers/types';
+import type { AgentPlan } from '@shared/types';
 import { extractTextFromBlocks } from './db';
 
 /**
@@ -293,7 +294,7 @@ export class ChatPersistence {
   /** Persist a renderer-only replay payload (proof chips, tool displays).
    *  INSERT OR REPLACE so later rounds overwrite earlier ones — matching
    *  the live reducer, where a newer verify pass replaces the chips. */
-  saveUiMeta(chatId: string, scope: 'tool' | 'turn', key: string, payload: unknown): void {
+  saveUiMeta(chatId: string, scope: 'tool' | 'turn' | 'plan', key: string, payload: unknown): void {
     try {
       this.stmtUiMetaUpsert.run(chatId, scope, key, JSON.stringify(payload));
     } catch {
@@ -320,6 +321,22 @@ export class ChatPersistence {
     } catch {
       return [];
     }
+  }
+
+  /**
+   * The chat's current task plan, or null if it never had one.
+   *
+   * A plan outlives the turn that wrote it: the model resends the whole thing
+   * on every `update_plan` call, so the last write is the truth, and the user
+   * should still see where the work stands after switching sessions or
+   * restarting. Stored under the ui_meta `plan` scope — one row per chat,
+   * overwritten in place.
+   */
+  loadPlan(chatId: string): AgentPlan | null {
+    for (const row of this.loadUiMeta(chatId)) {
+      if (row.scope === 'plan' && row.key === 'current') return row.payload as AgentPlan;
+    }
+    return null;
   }
 
   /** Number of assistant rows stored for a chat — the ordinal key the
