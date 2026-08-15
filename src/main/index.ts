@@ -40,6 +40,7 @@ if (is.dev && process.env.VELLUM_E2E !== '1') {
 // full hardware acceleration. Leave the GPU policy to Chromium's defaults.
 import { SecretStore } from './secrets';
 import { WorkspaceService } from './workspace/service';
+import { ToolOutputStore, MOUNT as TOOL_OUTPUT_MOUNT } from './tools/output-store';
 import { DiffApprovalQueue } from './diff/queue';
 import { TerminalManager } from './terminal/manager';
 import { ClaudeMdLoader } from './agent/claudemd-loader';
@@ -205,6 +206,10 @@ const lsp = new LspHost();
 // Singletons — live for the app lifetime.
 const store = new SecretStore();
 const workspace = new WorkspaceService();
+// Overflowed tool output lands here and stays readable through the narrow
+// `//tool-output/<file>` mount, so a trimmed result is recoverable.
+const toolOutputStore = ToolOutputStore.default();
+workspace.setManagedReadDir(TOOL_OUTPUT_MOUNT, toolOutputStore.directory);
 const privacyManager = new PrivacyManager();
 const llmAuditLog = new LLMAuditLog();
   const toolMetrics = new ToolMetricsStore(path.join(app.getPath('userData'), 'tool-metrics.json'));
@@ -801,7 +806,7 @@ if (!gotLock) {
 
     let chatResult: ReturnType<typeof registerChatHandlers>;
     try {
-      chatResult = registerChatHandlers(getWindow(), store, workspace, diffQueue, terminalManager, claudeMdLoader, rulesLoader, memoryStore, hookManager, gitService, lsp, chatPersistence, indexPipeline, vecStore, mcpManager, dnaScanner, snapshotStore, depGraphStore, archValidator, ghService, agentBrowser, permissionEngine, llmAuditLog, spendManager, toolApprovalQueue, privacyManager, verificationRunner, toolMetrics);
+      chatResult = registerChatHandlers(getWindow(), store, workspace, diffQueue, terminalManager, claudeMdLoader, rulesLoader, memoryStore, hookManager, gitService, lsp, chatPersistence, indexPipeline, vecStore, mcpManager, dnaScanner, snapshotStore, depGraphStore, archValidator, ghService, agentBrowser, permissionEngine, llmAuditLog, spendManager, toolApprovalQueue, privacyManager, verificationRunner, toolMetrics, toolOutputStore);
     } catch (err) {
       // Boot-time failure here cascades: every handler registered AFTER this
       // line (PR / Recipe / Voice / Subagent / Background / Spend / Pulse /
@@ -1074,6 +1079,17 @@ if (!gotLock) {
     skillLoader.watch();
     // From here on the agent can reach the catalogue through `run_skill`.
     setSkillLoader(skillLoader);
+
+    // Saved tool output is a cache, not a record — sweep the expired files on
+    // boot and hourly after that. Unref'd so it never holds the app open.
+    const sweepToolOutput = (): void => {
+      toolOutputStore
+        .sweep()
+        .then((n) => { if (n > 0) logger.info(`[tool-output] swept ${n} expired file(s)`); })
+        .catch(() => { /* best-effort */ });
+    };
+    sweepToolOutput();
+    setInterval(sweepToolOutput, 60 * 60 * 1000).unref();
 
     const skillExecutor = new SkillExecutor(
       skillLoader,

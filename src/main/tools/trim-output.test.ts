@@ -40,7 +40,8 @@ describe('truncateToolOutput', () => {
     expect(out).toContain('hidden');
     expect(out).toContain('Showing lines 1–');
     expect(out).toContain('of 500');
-    expect(out).toContain('offset+limit');
+    // Names the tool's real parameters, so the model can act on the advice.
+    expect(out).toContain('start_line/end_line');
   });
 
   it('falls back to a character slice for a single giant line (no line structure)', () => {

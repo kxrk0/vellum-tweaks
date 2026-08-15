@@ -130,3 +130,50 @@ describe('WorkspaceService.writeFile cache invalidation', () => {
     }
   });
 });
+
+describe('WorkspaceService managed read mount', () => {
+  const root = path.resolve('/tmp/vellum-managed-test');
+  const managed = path.resolve('/tmp/vellum-tool-output');
+
+  function mkService(): WorkspaceService {
+    const s = new WorkspaceService();
+    s.setRoot(root);
+    s.setManagedReadDir('tool-output', managed);
+    return s;
+  }
+
+  it('resolves a saved tool-output file the agent was told to read', () => {
+    const s = mkService();
+    expect(s.resolveReadPath('//tool-output/tool_abc.txt')).toBe(
+      path.join(managed, 'tool_abc.txt')
+    );
+  });
+
+  it('works with no workspace open — the mount is independent of the root', () => {
+    // A folder-less session still trims output, so it still has to read it back.
+    const s = new WorkspaceService();
+    s.setManagedReadDir('tool-output', managed);
+    expect(s.resolveReadPath('//tool-output/tool_abc.txt')).toBe(
+      path.join(managed, 'tool_abc.txt')
+    );
+  });
+
+  it('refuses a nested path — the mount is one flat directory', () => {
+    const s = mkService();
+    // Anything with a separator falls through to the normal resolver, which
+    // treats it as an attached-root pseudo-path and rejects the unknown name.
+    expect(() => s.resolveReadPath('//tool-output/../../etc/passwd')).toThrow();
+    expect(() => s.resolveReadPath('//tool-output/sub/file.txt')).toThrow();
+  });
+
+  it('does not make the mount writable', () => {
+    const s = mkService();
+    expect(() => s.resolvePath('//tool-output/tool_abc.txt')).toThrow();
+  });
+
+  it('ignores the mount syntax when no managed dir is registered', () => {
+    const s = new WorkspaceService();
+    s.setRoot(root);
+    expect(() => s.resolveReadPath('//tool-output/tool_abc.txt')).toThrow();
+  });
+});

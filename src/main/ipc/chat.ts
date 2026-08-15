@@ -62,6 +62,7 @@ import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { VerificationRunner } from '../verify/runner';
 import type { ToolMetricsStore } from '../telemetry/tool-metrics';
 import type { SkillLoader } from '../skills/loader';
+import type { ToolOutputStore } from '../tools/output-store';
 import type { SpendManager } from '../spend/spend-manager';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import { FileStateWatcher } from '../agent/file-watcher';
@@ -449,7 +450,8 @@ export function registerChatHandlers(
   toolApprovalQueue?: ToolApprovalQueue,
   privacy?: PrivacyManager,
   verify?: VerificationRunner,
-  toolMetrics?: ToolMetricsStore
+  toolMetrics?: ToolMetricsStore,
+  toolOutputStore?: ToolOutputStore
 ): {
   subagentManager: SubagentManager;
   backgroundManager: BackgroundManager;
@@ -872,6 +874,7 @@ export function registerChatHandlers(
       diffQueue: queue,
       terminal,
       skillLoader: () => _skillLoader ?? undefined,
+      toolOutputStore,
       anthropic1M: () => loadAppSettingsSync().anthropic1MContext === true,
       devServers: () => terminal.getDevServers?.() ?? [],
       activePreview: () => getActivePreview(),

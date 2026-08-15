@@ -62,6 +62,7 @@ import { TOOL_ALIASES } from './tool-aliases';
 import { getTool as registryGetTool } from '../tools/registry';
 import { isToolParallelSafe, isToolIdempotent } from '../tools/tool-traits';
 import { truncateToolOutput } from '../tools/trim-output';
+import type { ToolOutputStore } from '../tools/output-store';
 import { validateToolInput } from '../tools/validate-input';
 import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError, isRetryableProviderError } from '../providers/retry';
@@ -166,6 +167,9 @@ export interface AgentDeps {
   hooks?: HookManager;
   /** Diagnostics bridge — optional; fetches Monaco markers from renderer. */
   diagnostics?: DiagnosticsBridge;
+  /** Managed store for tool output that overflows the context budget. When
+   *  absent the loop falls back to trimming without saving. */
+  toolOutputStore?: ToolOutputStore;
   /** Skill catalogue — backs `run_skill` and the prompt's skill listing.
    *  A getter: the loader boots well after the chat handlers register. */
   skillLoader?: () => SkillLoader | undefined;
@@ -2114,13 +2118,18 @@ export class Agent {
         }
       }
 
-      // Truncate huge results centrally so the agent's history doesn't
-      // balloon past the model's context window after a single `read_file`
-      // on a 500KB log. Tools that own short, structured outputs opt out
-      // via TOOL_NO_TRUNCATE — they don't risk context blow-up.
-      const finalContent = TOOL_NO_TRUNCATE.has(resolvedName)
-        ? r.content
-        : truncateToolOutput(r.content);
+      // Bound huge results centrally so the agent's history doesn't balloon
+      // past the model's context window after a single `read_file` on a 500 KB
+      // log. The full text is saved first and the preview names the file, so
+      // the hidden middle is recoverable rather than lost. Tools that own
+      // short, structured outputs opt out via TOOL_NO_TRUNCATE.
+      let finalContent = r.content;
+      if (!TOOL_NO_TRUNCATE.has(resolvedName)) {
+        const store = this.deps.toolOutputStore;
+        finalContent = store
+          ? (await store.bound(r.content, tu.id)).content
+          : truncateToolOutput(r.content);
+      }
 
       this.emit({
         type: 'tool-execute-end',

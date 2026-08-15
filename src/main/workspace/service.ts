@@ -130,6 +130,29 @@ export class WorkspaceService {
   }
 
   /**
+   * Register the one directory holding overflowed tool output.
+   *
+   * Deliberately NOT an attached root: those are user folders, they show up in
+   * `getAllFiles`, and the model can browse them. This is a single fixed
+   * directory reachable only by an exact `//<mount>/<file>` read — no listing,
+   * no writes, no traversal (the filename may not contain a separator).
+   */
+  setManagedReadDir(mount: string, dir: string): void {
+    this.managedRead = { mount, dir: path.resolve(dir) };
+  }
+
+  private managedRead: { mount: string; dir: string } | null = null;
+
+  /** Resolve `//<mount>/<file>` against the managed dir, or null if not one. */
+  private resolveManagedRead(relOrAbs: string): string | null {
+    const managed = this.managedRead;
+    if (!managed) return null;
+    const m = new RegExp(`^//${managed.mount}/([^/\\\\]+)$`).exec(relOrAbs);
+    if (!m) return null;
+    return path.join(managed.dir, m[1]!);
+  }
+
+  /**
    * Read-only path resolution: `//<name>/<rel>` addresses an attached root;
    * anything else falls through to the primary-root resolvePath. Escape
    * attempts out of the attached root are rejected with the same separator-
@@ -137,6 +160,8 @@ export class WorkspaceService {
    * tool — the read/write asymmetry is the security property.
    */
   resolveReadPath(relOrAbs: string): string {
+    const managed = this.resolveManagedRead(relOrAbs);
+    if (managed) return managed;
     const ext = /^\/\/([^/\\]+)[/\\](.+)$/.exec(relOrAbs);
     if (ext) {
       const name = ext[1]!;
