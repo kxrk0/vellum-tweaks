@@ -2,241 +2,63 @@ import type { Tool } from './types';
 import type { ModeConfig, ToolCapability } from '../agent/modes';
 import type { MCPManager } from '../mcp/manager';
 import { mcpToolsAsVellumTools } from './mcp-bridge';
-import { readFileTool, writeToFileTool, replaceInFileTool, multiEditFileTool } from './file-ops';
+import { readFileTool, writeToFileTool, replaceInFileTool } from './file-ops';
 import { listFilesTool, searchFilesTool } from './search';
 import { executeCommandTool } from './exec';
 import { askFollowupQuestionTool, attemptCompletionTool } from './interaction';
-import { compactNowTool, getContextBreakdownTool } from './compact-tools';
-import {
-  saveToMemoryTool,
-  listMemoryTool,
-  readMemoryTool,
-  forgetMemoryTool
-} from './memory-tools';
-import { getDiagnosticsTool } from './diagnostics-tool';
-import {
-  createDirectoryTool,
-  deleteFileTool,
-  deleteDirectoryTool,
-  renameFileTool,
-  copyFileTool,
-  getFileMetadataTool,
-  watchFileTool
-} from './fs-tools';
-import {
-  gitStatusTool,
-  gitDiffTool,
-  gitLogTool,
-  gitBlameTool,
-  gitBranchTool,
-  gitCommitTool,
-  gitPushTool,
-  gitPullTool,
-  gitFetchTool,
-  gitStashTool,
-  gitResetTool,
-  gitRevertTool,
-  gitShowTool,
-  gitRemoteTool,
-  gitTagTool,
-  gitCherryPickTool
-} from './git-tools';
-import { formatFileTool, formatSelectionTool } from './format-tools';
-import { runTscTool, runEslintTool } from './run-tools';
-import {
-  getOutlineTool,
-  findSymbolTool,
-  goToDefinitionTool,
-  findReferencesTool,
-  getHoverTool,
-  renameSymbolTool,
-  getCallHierarchyTool,
-  getTypeHierarchyTool
-} from './lsp-tools';
-import { semanticSearchTool, findSimilarCodeTool } from './index-tools';
-import { newTaskTool, listSubagentsTool, abortSubagentTool } from './subagent-tools';
-import {
-  dispatchBackgroundTaskTool,
-  listBackgroundTasksTool,
-  abortBackgroundTaskTool,
-  mergeBackgroundBranchTool
-} from './background-tools';
-import { npmSearchTool, npmInstallTool, npmUninstallTool, runNpmScriptTool } from './npm-tools';
-import {
-  takeScreenshotTool,
-  openInBrowserTool,
-  browserNavigateTool,
-  browserClickTool,
-  browserTypeTool,
-  browserGetHtmlTool,
-  browserCloseTool,
-  browserScreenshotTool
-} from './browser-tools';
-import {
-  fetchUrlTool,
-  postUrlTool,
-  webSearchTool,
-  webFetchMarkdownTool,
-  checkUrlStatusTool
-} from './web-tools';
-import { analyzeProjectTool, updateDnaTool } from './dna-tools';
-import { composeChangesTool } from './composer-tool';
-import { handoffTool } from './handoff-tool';
-import { rewindToTurnTool, branchFromTurnTool, compareTurnsTool } from './snapshot-tools';
-import { queryDependencyGraphTool } from './graph-tool';
-import { coverageReportTool } from './coverage-tool';
-import { mutationTestTool } from './mutation-tool';
-import { exportSessionAuditTool } from './audit-tool';
-import { validateAgainstRulesTool } from './architecture-tool';
-import {
-  ghPrListTool,
-  ghPrViewTool,
-  ghPrCreateTool,
-  ghPrReviewTool,
-  ghPrCommentTool,
-  ghPrMergeTool,
-  ghPrCloseTool,
-  ghPrDiffTool,
-  prSplitTool
-} from './gh-tools';
-import { applyRecipeTool } from './recipe-tool';
-import { codemodRunTool } from './codemod-tool';
-import { searchChatHistoryTool, readChatTool } from './chat-search-tool';
-import { readRecentLogsTool } from './logs-tool';
-import { getSessionInfoTool, listRecentChatsTool } from './context-tools';
-import { showFileToUserTool } from './show-file-tool';
-import { applyUnifiedDiffTool } from './unified-diff-tool';
-import { listCapabilitiesTool } from './list-capabilities-tool';
-import { getWorkspaceTreeTool } from './workspace-tree-tool';
-import { readPackageJsonTool } from './package-json-tool';
-import { deleteLinesTool } from './delete-lines-tool';
-import { countMatchesTool } from './count-matches-tool';
-import { currentTimeTool } from './current-time-tool';
+import { newTaskTool } from './subagent-tools';
+import { takeScreenshotTool, browserNavigateTool, browserScreenshotTool } from './browser-tools';
+import { webSearchTool, webFetchMarkdownTool } from './web-tools';
 import { updatePlanTool } from './plan-tool';
-import { requestToolTool } from './request-tool';
+import { runSkillTool } from './skill-tool';
 
 /**
- * Central tool registry. Day 1: 8 native tools + 2 context-engineering tools.
- * The mode-filter walks this map and emits only tools whose capability
- * matches the active mode.
+ * Central tool registry.
+ *
+ * Sixteen tools, deliberately. The registry once held 118, on the theory that
+ * a capability the model might want should be a tool it can call. That theory
+ * is wrong: a long tool list does not sit quietly in the context, it competes
+ * for the model's attention. Past roughly twenty definitions, selection
+ * accuracy falls — a plausible-looking wrong tool gets picked, or a name gets
+ * invented outright. Comparable agents ship 12–15 (opencode 12, Cursor ~15).
+ *
+ * What went is not capability, only surface. `git diff`, `gh pr list`,
+ * `npx tsc --noEmit`, `npm test`, `mkdir`, `mv` are all one `execute_command`
+ * away, and the shell is a tool the model already knows how to drive from its
+ * training — unlike sixteen bespoke `git_*` wrappers it has to learn from
+ * their descriptions. The subsystems behind the removed tools (GitService,
+ * SnapshotStore, VectorStore, BackgroundManager) are untouched; they serve the
+ * UI and the main process as before.
+ *
+ * Adding a tool here should be hard. The bar: the model cannot do it with the
+ * shell, and it is needed often enough to be worth the attention it costs
+ * every other tool in the list.
  */
 
 const ALL: Tool[] = [
+  // Read the world.
   readFileTool,
   listFilesTool,
   searchFilesTool,
+  // Change it.
   writeToFileTool,
   replaceInFileTool,
-  multiEditFileTool,
+  // Run anything else.
   executeCommandTool,
-  askFollowupQuestionTool,
-  attemptCompletionTool,
-  compactNowTool,
-  getContextBreakdownTool,
-  saveToMemoryTool,
-  listMemoryTool,
-  readMemoryTool,
-  forgetMemoryTool,
-  getDiagnosticsTool,
-  createDirectoryTool,
-  deleteFileTool,
-  deleteDirectoryTool,
-  renameFileTool,
-  copyFileTool,
-  getFileMetadataTool,
-  watchFileTool,
-  gitStatusTool,
-  gitDiffTool,
-  gitLogTool,
-  gitBlameTool,
-  gitBranchTool,
-  gitCommitTool,
-  gitPushTool,
-  gitPullTool,
-  gitFetchTool,
-  gitStashTool,
-  gitResetTool,
-  gitRevertTool,
-  gitShowTool,
-  gitRemoteTool,
-  gitTagTool,
-  gitCherryPickTool,
-  formatFileTool,
-  formatSelectionTool,
-  runTscTool,
-  runEslintTool,
-  getOutlineTool,
-  findSymbolTool,
-  goToDefinitionTool,
-  findReferencesTool,
-  getHoverTool,
-  renameSymbolTool,
-  getCallHierarchyTool,
-  getTypeHierarchyTool,
-  semanticSearchTool,
-  findSimilarCodeTool,
+  // Structure a long job, and hand parts of it off.
+  updatePlanTool,
   newTaskTool,
-  listSubagentsTool,
-  abortSubagentTool,
-  dispatchBackgroundTaskTool,
-  listBackgroundTasksTool,
-  abortBackgroundTaskTool,
-  mergeBackgroundBranchTool,
-  npmSearchTool,
-  npmInstallTool,
-  npmUninstallTool,
-  runNpmScriptTool,
-  takeScreenshotTool,
-  openInBrowserTool,
-  browserNavigateTool,
-  browserClickTool,
-  browserTypeTool,
-  browserGetHtmlTool,
-  browserCloseTool,
-  browserScreenshotTool,
-  fetchUrlTool,
-  postUrlTool,
+  runSkillTool,
+  // Reach outside the workspace.
   webSearchTool,
   webFetchMarkdownTool,
-  checkUrlStatusTool,
-  analyzeProjectTool,
-  updateDnaTool,
-  composeChangesTool,
-  handoffTool,
-  rewindToTurnTool,
-  branchFromTurnTool,
-  compareTurnsTool,
-  queryDependencyGraphTool,
-  coverageReportTool,
-  mutationTestTool,
-  exportSessionAuditTool,
-  validateAgainstRulesTool,
-  ghPrListTool,
-  ghPrViewTool,
-  ghPrCreateTool,
-  ghPrReviewTool,
-  ghPrCommentTool,
-  ghPrMergeTool,
-  ghPrCloseTool,
-  ghPrDiffTool,
-  prSplitTool,
-  applyRecipeTool,
-  codemodRunTool,
-  searchChatHistoryTool,
-  readChatTool,
-  readRecentLogsTool,
-  getSessionInfoTool,
-  listRecentChatsTool,
-  showFileToUserTool,
-  applyUnifiedDiffTool,
-  listCapabilitiesTool,
-  getWorkspaceTreeTool,
-  readPackageJsonTool,
-  deleteLinesTool,
-  countMatchesTool,
-  requestToolTool,
-  currentTimeTool,
-  updatePlanTool
+  // See what was built — the design loop's eyes.
+  takeScreenshotTool,
+  browserNavigateTool,
+  browserScreenshotTool,
+  // Talk to the user.
+  askFollowupQuestionTool,
+  attemptCompletionTool,
 ];
 
 /** Plugin-contributed tools (v1.5 SDK). Set by main/index.ts after the

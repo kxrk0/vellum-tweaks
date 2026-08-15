@@ -24,7 +24,12 @@ export const TOOL_ALIASES: Record<string, string> = {
   Grep: 'search_files',
   WebFetch: 'web_fetch_markdown',
   WebSearch: 'web_search',
-  TodoWrite: 'save_to_memory',
+  // TodoWrite is the task plan, not a memory write — it pointed at
+  // save_to_memory, so a model following Claude Code's naming silently filed
+  // its plan as a memory entry and the plan surface stayed empty.
+  TodoWrite: 'update_plan',
+  Task: 'new_task',
+  Skill: 'run_skill',
   // OpenAI / generic shell-style aliases
   shell: 'execute_command',
   file_read: 'read_file',

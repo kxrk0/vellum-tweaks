@@ -26,7 +26,7 @@ import {
 } from './self-review';
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel } from '../providers/model-profile';
-import { selectToolsForBudget } from '../tools/tool-budget';
+import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { buildRecap, goalFromHistory, RECAP_EVERY } from './turn-recap';
 import { planStallNudge, MAX_PLAN_ADVANCES, type PlanProgress } from './plan-stall';
@@ -166,6 +166,9 @@ export interface AgentDeps {
   hooks?: HookManager;
   /** Diagnostics bridge — optional; fetches Monaco markers from renderer. */
   diagnostics?: DiagnosticsBridge;
+  /** Skill catalogue — backs `run_skill` and the prompt's skill listing.
+   *  A getter: the loader boots well after the chat handlers register. */
+  skillLoader?: () => SkillLoader | undefined;
   /** Git service — optional; absent when no workspace is open. */
   git?: GitService;
   /** Cheap-model handle for end-of-turn self-review. A thunk so the model is
@@ -333,12 +336,6 @@ export class Agent {
    *  ground under a running turn — its next write would land in the new repo.
    *  The turn refuses to continue instead. */
   private turnRoot: string | null = null;
-  /** Tools the model pulled in with `request_tool` — they survive the budget
-   *  for the rest of the session. */
-  private requestedTools = new Set<string>();
-  /** Names the budget withheld this turn, so the prompt can name the escape
-   *  hatch honestly and `request_tool` can spell-check against them. */
-  private withheldTools: string[] = [];
   private maxTokensContinues = 0;
 
   /** Per-turn signals read by runLoop to detect a reasoning-model dead-end:
@@ -509,30 +506,6 @@ export class Agent {
     void store.capture(chatId, index, 'checkpoint').catch((err: unknown) => {
       console.warn('[snapshots] checkpoint capture failed (non-fatal):', err);
     });
-  }
-
-  /**
-   * Back `request_tool`: promote a withheld tool into this session's set. The
-   * name must be one the mode actually allows — a typo gets the closest match
-   * rather than a silent no-op that would leave the model waiting for a tool
-   * that never appears.
-   */
-  private enableTool(name: string): { ok: boolean; suggestion?: string } {
-    const known = this.deps.tools.map((t) => t.definition.name);
-    if (known.includes(name)) {
-      this.requestedTools.add(name);
-      return { ok: true };
-    }
-    const lower = name.toLowerCase();
-    const suggestion =
-      known.find((n) => n.toLowerCase() === lower) ??
-      known.find((n) => n.toLowerCase().includes(lower) || lower.includes(n.toLowerCase()));
-    if (suggestion) {
-      // A near-miss is almost always the tool they meant; enable it and say so.
-      this.requestedTools.add(suggestion);
-      return { ok: true, suggestion };
-    }
-    return { ok: false };
   }
 
   /** Send a user message and run the agentic loop until end_turn. */
@@ -1137,14 +1110,12 @@ export class Agent {
       execute: async (input: Record<string, unknown>) =>
         this.deps.mcp!.callTool(meta.serverName, meta.toolName, input)
     })) : [];
-    // Tool budget — a long definition list costs accuracy on smaller models
-    // (wrong pick, invented name), so the loop exposes a core set sized to the
-    // model and keeps the rest one `request_tool` away.
-    const allTools = [...this.deps.tools, ...mcpTools];
+    // The registry is now sized so that every tool it holds is worth its place
+    // in the model's attention — there is nothing to budget away. MCP servers
+    // can still push the list long; that is the user's own configuration and
+    // theirs to trim.
+    const effectiveTools = [...this.deps.tools, ...mcpTools];
     const profile = profileForModel(this.deps.provider.id, this.deps.model);
-    const budgeted = selectToolsForBudget(allTools, profile.toolBudget, this.requestedTools);
-    const effectiveTools = budgeted.tools;
-    this.withheldTools = budgeted.withheld;
     const toolDefs: ToolDefinition[] = effectiveTools.map((t) => t.definition);
 
     // Screenshot GC — image blocks in old tool_results are a recurring token
@@ -1193,7 +1164,6 @@ export class Agent {
       mode: this.deps.mode,
       workspaceRoot: workspaceRoot ?? undefined,
       toolNames: toolDefs.map((t) => t.name),
-      withheldTools: this.withheldTools,
       workingSet: buildWorkingSet(this.turnTrail, {
         dependents: (p) => this.deps.dependencyGraph?.dependents(p) ?? [],
       }),
@@ -2096,7 +2066,7 @@ export class Agent {
         compactor: this.deps.compactor,
         memory: this.deps.memory,
         diagnostics: this.deps.diagnostics,
-        enableTool: (name) => this.enableTool(name),
+        skillLoader: this.deps.skillLoader?.(),
         git: this.deps.git,
         lsp: this.deps.lsp,
         indexEmbedder: this.deps.indexEmbedder,

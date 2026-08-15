@@ -48,7 +48,7 @@ import { registerWindowHandlers } from './ipc/window';
 import { registerWorkspaceHandlers, loadAttachedRoots } from './ipc/workspace';
 import { registerSettingsImportHandlers } from './ipc/settings-import';
 import { registerSecretsHandlers } from './ipc/secrets';
-import { registerChatHandlers, getChatDispatcher } from './ipc/chat';
+import { registerChatHandlers, getChatDispatcher, setSkillLoader } from './ipc/chat';
 import { registerDiffHandlers } from './ipc/diff';
 import { registerModelsHandlers } from './ipc/models';
 import { registerEditorHandlers } from './ipc/editor';
@@ -1072,6 +1072,8 @@ if (!gotLock) {
 
     await skillLoader.loadAll();
     skillLoader.watch();
+    // From here on the agent can reach the catalogue through `run_skill`.
+    setSkillLoader(skillLoader);
 
     const skillExecutor = new SkillExecutor(
       skillLoader,

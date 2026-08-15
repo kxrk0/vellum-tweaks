@@ -61,6 +61,7 @@ import type { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { VerificationRunner } from '../verify/runner';
 import type { ToolMetricsStore } from '../telemetry/tool-metrics';
+import type { SkillLoader } from '../skills/loader';
 import type { SpendManager } from '../spend/spend-manager';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import { FileStateWatcher } from '../agent/file-watcher';
@@ -399,6 +400,20 @@ let _chatDispatcher: ((text: string) => Promise<void>) | null = null;
  *  haven't registered yet. */
 export function getChatDispatcher(): ((text: string) => Promise<void>) | null {
   return _chatDispatcher;
+}
+
+/**
+ * The skill catalogue, set once it exists.
+ *
+ * Skills load after the plugin host, which is long after the chat handlers
+ * register — so this cannot be a constructor argument. Agents read it through
+ * a getter, which also means a skill added at runtime is visible to the next
+ * tool call rather than the next session.
+ */
+let _skillLoader: SkillLoader | null = null;
+
+export function setSkillLoader(loader: SkillLoader): void {
+  _skillLoader = loader;
 }
 
 /**
@@ -856,6 +871,7 @@ export function registerChatHandlers(
       mainWindow,
       diffQueue: queue,
       terminal,
+      skillLoader: () => _skillLoader ?? undefined,
       anthropic1M: () => loadAppSettingsSync().anthropic1MContext === true,
       devServers: () => terminal.getDevServers?.() ?? [],
       activePreview: () => getActivePreview(),

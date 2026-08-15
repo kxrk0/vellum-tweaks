@@ -23,22 +23,6 @@ const HTTP_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   'read_file',
   'list_files',
   'search_files',
-  'get_diagnostics',
-  'get_file_metadata',
-  'search_chat_history',
-  'read_chat',
-  'list_recent_chats',
-  'get_session_info',
-  'list_capabilities',
-  'get_workspace_tree',
-  'read_package_json',
-  'count_matches',
-  'current_time',
-  'read_recent_logs',
-  'git_status',
-  'git_log',
-  'git_diff',
-  'git_blame',
 ]);
 
 export interface HttpToolRunner {

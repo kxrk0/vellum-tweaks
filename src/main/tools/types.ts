@@ -22,6 +22,7 @@ import type { ArchitectureValidator } from '../architecture/validator';
 import type { GhService } from '../gh/service';
 import type { AgentBrowser } from '../browser/agent-browser';
 import type { MCPManager } from '../mcp/manager';
+import type { SkillLoader } from '../skills/loader';
 
 /**
  * Minimal terminal interface exposed to tools — prevents tools from
@@ -150,11 +151,10 @@ export interface ToolContext {
    */
   diagnostics?: { collect: (pathFilter?: string) => Promise<Diagnostic[]> };
   /**
-   * Enable a tool the current turn's budget withheld (see tool-budget.ts).
-   * Present only when the agent is budgeting; `request_tool` says so plainly
-   * when it is absent rather than pretending to have done something.
+   * Skill catalogue — packaged procedures from ~/.vellum/skills,
+   * .vellum/skills, and plugin skill dirs. `run_skill` resolves through it.
    */
-  enableTool?: (name: string) => { ok: boolean; suggestion?: string };
+  skillLoader?: SkillLoader;
   /**
    * Git service — vends SimpleGit instances keyed by workspace root.
    * Present when a workspace is open and GitService has been wired in.

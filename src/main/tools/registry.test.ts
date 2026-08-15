@@ -6,8 +6,16 @@ import { MODES, listModes } from '../agent/modes';
 const names = (tools: ReturnType<typeof allTools>) => tools.map((t) => t.definition.name);
 
 describe('allTools', () => {
-  it('returns at least 30 static tools without an mcpManager', () => {
-    expect(allTools(undefined).length).toBeGreaterThanOrEqual(30);
+  // The registry is capped on purpose: past roughly twenty definitions a model
+  // starts picking a plausible wrong tool or inventing a name. Comparable
+  // agents ship 12-15. If this number climbs, the cost lands on every other
+  // tool in the list — so growing it is a decision, not a side effect.
+  const CEILING = 20;
+
+  it(`stays under ${CEILING} static tools`, () => {
+    const count = allTools(undefined).length;
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThanOrEqual(CEILING);
   });
 
   it('every tool has a non-empty name and capability', () => {
@@ -15,6 +23,21 @@ describe('allTools', () => {
       expect(tool.definition.name.length).toBeGreaterThan(0);
       expect(tool.capability.length).toBeGreaterThan(0);
     }
+  });
+
+  it('registers each name exactly once', () => {
+    const all = names(allTools(undefined));
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('has no shell wrapper tools — those go through execute_command', () => {
+    // `git diff`, `npm test`, `gh pr list`, `npx tsc` are one shell call away,
+    // and the model drives a shell better than sixteen bespoke wrappers it has
+    // to learn from their descriptions.
+    const wrappers = names(allTools(undefined)).filter((n) =>
+      /^(git|gh|npm|format)_|^run_(tsc|eslint|npm_script)$/.test(n)
+    );
+    expect(wrappers).toEqual([]);
   });
 });
 
