@@ -202,11 +202,32 @@ export function registerGitHandlers(
 
   ipcMain.handle(IPC.Git.GetDiff, async (): Promise<string> => {
     const root = workspace.getRoot();
-    if (!root) throw new Error('No workspace open.');
+    // No folder, or a folder that is not a repository: there is nothing to
+    // review, which is a normal state — not an error. Throwing here surfaced
+    // as "Couldn't read the diff: No workspace open" in the UI.
+    if (!root) return '';
     const git = gitService.for(root);
-    // Combine unstaged and staged diffs into one output. `git diff HEAD` covers both.
-    const diff = await git.diff(['HEAD']);
-    return diff;
+    try {
+      if (!(await git.checkIsRepo())) return '';
+    } catch {
+      return '';
+    }
+    try {
+      // Intent-to-add makes NEW files visible to `git diff`. Without it the
+      // agent's first file in a fresh project produced an empty review — the
+      // work was all untracked. It stages an intent, never content.
+      await git.raw(['add', '-N', '--', '.']).catch(() => undefined);
+      // Before the first commit there is no HEAD to diff against; the plain
+      // diff against the index covers exactly the same ground there.
+      const hasHead = await git
+        .raw(['rev-parse', '--verify', 'HEAD'])
+        .then(() => true)
+        .catch(() => false);
+      return await git.diff(hasHead ? ['HEAD'] : []);
+    } catch (err) {
+      logger.warn('GetDiff failed:', err);
+      return '';
+    }
   });
 
   // Intent-grouped review — degrades to null on any failure so the overlay

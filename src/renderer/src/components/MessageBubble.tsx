@@ -23,7 +23,7 @@ import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
 import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
-import { openReviewChanges } from './overlays/ReviewChangesOverlay';
+import { openReviewChanges } from '@/lib/open-changes';
 import { computePlanView } from '@/lib/plan-turn';
 import { t, useT, pluralKey } from '@/i18n';
 import { ThinkingBlock, AssistantText, ThinkingDots } from './message/AssistantBody';

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, FileCode, GitBranch, Undo2, Eye, Plus, Minus, MessageSquarePlus } from 'lucide-react';
+import { ChevronRight, FileCode, GitBranch, Undo2, Eye, Plus, Minus, Layers, MessageSquarePlus } from 'lucide-react';
 import { useGit } from '@/stores/git';
 import { CommitAction } from '../chat/CommitAction';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
@@ -7,6 +7,7 @@ import { peekFile } from '@/lib/file-peek';
 import { splitHunks } from '@shared/hunk-split';
 import { toast } from '@/lib/toast';
 import { useT } from '@/i18n';
+import type { IntentGroupResult } from '@shared/types';
 
 type SectionKind = 'staged' | 'unstaged' | 'untracked';
 
@@ -325,6 +326,13 @@ export function ChangesPanel() {
   const [refreshTick, setRefreshTick] = useState(0);
   // Bulk fold override: null = files keep their own state; true/false = all.
   const [bulkOpen, setBulkOpen] = useState<boolean | null>(null);
+  // Intent grouping — the one thing the removed Review-changes modal did that
+  // this panel did not: the fast model clusters the diff by PURPOSE, so a
+  // twelve-file change reads as three theses instead of twelve file headers.
+  // Best-effort: no key / model failure leaves the plain file list alone.
+  const [byIntent, setByIntent] = useState(false);
+  const [groups, setGroups] = useState<IntentGroupResult | null>(null);
+  const [grouping, setGrouping] = useState(false);
 
   // Re-fetch both diff sides whenever the 5s status poller reports movement
   // (or a local action bumps refreshTick).
@@ -352,6 +360,18 @@ export function ChangesPanel() {
     return [...fromDiff, ...untracked];
   }, [raw, status]);
   const stagedFiles = useMemo(() => parseDiff(stagedRaw), [stagedRaw]);
+
+  useEffect(() => {
+    if (!byIntent) return;
+    let cancelled = false;
+    setGrouping(true);
+    void window.api.git
+      .groupDiffByIntent()
+      .then((r) => { if (!cancelled) setGroups(r); })
+      .catch(() => { if (!cancelled) setGroups(null); })
+      .finally(() => { if (!cancelled) setGrouping(false); });
+    return () => { cancelled = true; };
+  }, [byIntent, statusKey]);
 
   const allFiles = [...stagedFiles, ...unstagedFiles];
   const totalAdded = allFiles.reduce((n, f) => n + f.added, 0);
@@ -397,6 +417,15 @@ export function ChangesPanel() {
         <GitBranch size={12} strokeWidth={1.75} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
         <span className="vlm-changes-toolbar-branch">{status?.branch ?? 'HEAD'}</span>
         <div className="flex-1" />
+        <button
+          type="button"
+          className={`vlm-changes-hunk-btn ${byIntent ? 'is-active' : ''}`}
+          onClick={() => setByIntent((v) => !v)}
+          title={tt('review.viewIntent')}
+          aria-pressed={byIntent}
+        >
+          <Layers size={11} strokeWidth={2} aria-hidden />
+        </button>
         <CommitAction />
       </div>
       <div className="vlm-changes-summary">
@@ -428,7 +457,35 @@ export function ChangesPanel() {
           <Undo2 size={11} strokeWidth={2} aria-hidden />
         </span>
       </div>
-      {stagedFiles.length > 0 && (
+      {byIntent && (
+        grouping ? (
+          <div className="vlm-changes-group">{tt('review.grouping')}</div>
+        ) : groups && groups.groups.length > 0 ? (
+          groups.groups.map((g, i) => {
+            const inGroup = unstagedFiles.filter((f) => g.files.includes(f.path));
+            return (
+              <div key={`${g.thesis}-${i}`}>
+                <div className="vlm-changes-group vlm-changes-group--row">
+                  <span className="min-w-0 flex-1 truncate" title={g.thesis}>{g.thesis}</span>
+                  <span className="vlm-changes-plus">{g.files.length}</span>
+                </div>
+                {inGroup.map((f) => (
+                  <FileSection
+                    key={`g:${g.thesis}:${f.path}`}
+                    file={f}
+                    kind={f.lines.length === 1 && f.lines[0] === UNTRACKED_MARKER ? 'untracked' : 'unstaged'}
+                    forceOpen={bulkOpen}
+                    onChanged={() => setRefreshTick((n) => n + 1)}
+                  />
+                ))}
+              </div>
+            );
+          })
+        ) : (
+          <div className="vlm-changes-group">{tt('review.groupingUnavailable')}</div>
+        )
+      )}
+      {!byIntent && stagedFiles.length > 0 && (
         <>
           <div className="vlm-changes-group vlm-changes-group--row">
             <span className="min-w-0 flex-1 truncate">{tt('changes.stagedGroup', { count: stagedFiles.length })}</span>
@@ -458,7 +515,7 @@ export function ChangesPanel() {
           <div className="vlm-changes-group">{tt('changes.unstagedGroup')}</div>
         </>
       )}
-      {unstagedFiles.map((f) => (
+      {!byIntent && unstagedFiles.map((f) => (
         <FileSection
           key={`u:${f.path}`}
           file={f}

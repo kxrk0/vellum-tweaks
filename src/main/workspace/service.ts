@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises';
 import * as fsSync from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { spawn } from 'node:child_process';
 import type { SearchOpts, SearchMatch } from '@shared/types';
 import { classifyWriteTarget, type WriteTarget } from './write-scope';
 
@@ -342,6 +343,19 @@ export class WorkspaceService {
   async adoptScratchRoot(): Promise<string> {
     const root = this.scratchRoot();
     await fs.mkdir(root, { recursive: true });
+    // Make it a repository. Everything Vellum offers about CHANGE — the diff
+    // review, commits, the changed-files chip — is built on git, so a working
+    // folder without one is a second-class project where half the app reports
+    // errors instead of results. Best-effort: no git on PATH is not fatal.
+    try {
+      await fs.access(path.join(root, '.git'));
+    } catch {
+      await new Promise<void>((resolve) => {
+        const child = spawn('git', ['init'], { cwd: root, stdio: 'ignore', shell: false });
+        child.on('error', () => resolve());
+        child.on('close', () => resolve());
+      });
+    }
     if (this.currentRoot !== root) this.setRoot(root);
     return root;
   }
