@@ -95,6 +95,18 @@ function findSurvivors() {
   }
 }
 
+// Ctrl+C is how a human ends a run that looks stuck — and the default handler
+// kills only this process, leaving vitest and its workers behind. That is the
+// same orphan the guardrail exists to prevent, so take the tree with us.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    console.error(`\n[guardrail] ${signal} — killing the test tree before leaving.`);
+    killTree(child.pid);
+    for (const p of findSurvivors()) killTree(p.pid);
+    process.exit(1);
+  });
+}
+
 let timedOut = false;
 const deadline = setTimeout(() => {
   timedOut = true;

@@ -13,6 +13,7 @@ export default defineConfig({
     // test-setup.ts uses bare `beforeEach` (no import) — needs globals on.
     globals: true,
     setupFiles: ['./src/renderer/src/test-setup.ts'],
+    globalSetup: ['./vitest.globalsetup.ts'],
     include: ['src/renderer/**/*.{test,spec}.{ts,tsx}'],
     testTimeout: 15_000,
     hookTimeout: 20_000,

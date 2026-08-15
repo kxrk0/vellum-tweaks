@@ -47,6 +47,12 @@ jobs:
       - run: npm run test
       - name: Renderer tests (jsdom)
         run: npm run test:web
+      - name: Test guardrail still catches a broken run
+        # Deliberately broken fixtures: a run that hangs, a run that passes
+        # while leaking a process, and a bare `vitest run` with no wrapper.
+        # If this goes green by accident the guardrail has stopped guarding.
+        run: npm run test:guardrail
+        timeout-minutes: 5
 
   e2e:
     # Electron needs a display server on Linux — xvfb provides one.

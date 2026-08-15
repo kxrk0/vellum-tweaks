@@ -6,6 +6,7 @@ export default defineConfig({
     environment: 'node', // override per-suite via comment marker if needed
     globals: false,
     setupFiles: ['./vitest.setup.ts'],
+    globalSetup: ['./vitest.globalsetup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     // Pinned, not left to defaults: these are what turn "a test is stuck" into
     // a failure instead of a run that sits there. The whole-run wall clock
