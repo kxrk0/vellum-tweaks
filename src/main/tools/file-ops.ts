@@ -336,6 +336,15 @@ export const writeToFileTool: Tool = {
     let target: { abs: string; scope: 'inside' | 'scratch' | 'outside' };
     try {
       target = ctx.workspace.resolveWriteTarget(relPath);
+      // First write with no project open: adopt the default working folder as
+      // the workspace before writing. Otherwise the file lands somewhere the
+      // terminal, the editor and git know nothing about — the agent would
+      // report success and then `python snake_game.py` would fail on a file
+      // that exists.
+      if (target.scope === 'scratch') {
+        await ctx.workspace.adoptScratchRoot();
+        target = ctx.workspace.resolveWriteTarget(relPath);
+      }
     } catch (err) {
       return { content: err instanceof Error ? err.message : String(err), isError: true };
     }

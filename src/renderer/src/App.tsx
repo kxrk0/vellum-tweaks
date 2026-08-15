@@ -83,6 +83,16 @@ export function App() {
   const setModel = useChat((s) => s.setModel);
   const setConfiguredProviders = useChat((s) => s.setConfiguredProviders);
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
+
+  // Main can bind a workspace on its own: the first time the agent writes with
+  // no project open it adopts the default working folder. Without this the UI
+  // would keep offering "Choose a project" while the work happened elsewhere.
+  useEffect(() => {
+    const unsub = window.api?.workspace?.onRootChanged?.((root) => {
+      setWorkspaceRoot(root);
+    });
+    return unsub;
+  }, [setWorkspaceRoot]);
   const setModels = useChat((s) => s.setModels);
   const applyAgentEvent = useChat((s) => s.applyAgentEvent);
   const workspaceRoot = useChat((s) => s.workspaceRoot);

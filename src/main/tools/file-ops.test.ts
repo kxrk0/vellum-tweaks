@@ -342,6 +342,12 @@ describe('write_to_file without a workspace folder', () => {
         abs: path.join(scratchDir, p),
         scope: 'scratch' as const,
       }),
+      // The real service creates the default working folder and binds it as
+      // the workspace; the stub just has to exist and resolve.
+      adoptScratchRoot: async () => {
+        await fs.mkdir(scratchDir, { recursive: true });
+        return scratchDir;
+      },
       writeResolved: (t: { abs: string }, c: string) => fs.writeFile(t.abs, c, 'utf-8'),
       searchFiles: async () => [],
     } as unknown as import('../workspace/service').WorkspaceService;

@@ -153,6 +153,12 @@ export const api = {
     listFiles: (relPath: string, recursive: boolean): Promise<FileTreeEntry[]> =>
       ipcRenderer.invoke(IPC.Workspace.ListFiles, relPath, recursive),
     dependencies: (): Promise<string[]> => ipcRenderer.invoke(IPC.Workspace.Dependencies),
+    /** Root changed in main (e.g. the agent adopted the default folder). */
+    onRootChanged: (cb: (root: string | null) => void): (() => void) => {
+      const handler = (_e: unknown, root: string | null): void => cb(root);
+      ipcRenderer.on(IPC.Workspace.RootChanged, handler);
+      return () => ipcRenderer.removeListener(IPC.Workspace.RootChanged, handler);
+    },
     getAllFiles: (): Promise<{ path: string; name: string }[]> =>
       ipcRenderer.invoke(IPC.Workspace.GetAllFiles),
     search: (opts: SearchOpts): Promise<SearchMatch[]> =>

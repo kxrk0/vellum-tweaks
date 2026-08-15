@@ -626,6 +626,12 @@ if (!gotLock) {
       // closure — the assignment below captures the local variables defined
       // later in this function. We use a late-binding helper instead.
       onWorkspaceChanged(absolutePath);
+      // Tell the renderer. The agent can adopt the default working folder on
+      // its own (first write with no project open), and without this the UI
+      // would keep showing "Choose a project" while the work happened in a
+      // folder it had never heard of.
+      const win = getWindow();
+      if (win && !win.isDestroyed()) win.webContents.send(IPC.Workspace.RootChanged, absolutePath);
     };
 
     // Closure-safe callback used by workspace.setRoot override above.

@@ -319,11 +319,31 @@ export class WorkspaceService {
   }
 
   /**
-   * Where writes land with no folder bound. App-owned, so an agent asked to
-   * "write snake.html" produces a real file instead of refusing.
+   * The default working folder — where the agent builds when the user has not
+   * opened a project.
+   *
+   * It used to be a directory inside userData: the file was written, but the
+   * user could not find it, the terminal ran somewhere else entirely (so
+   * `python snake_game.py` failed on a file that existed), and the editor
+   * could not open it. A visible folder in the user's home fixes all three,
+   * because it can be ADOPTED as the workspace — the same way a coding agent
+   * always has a working directory.
    */
   scratchRoot(): string {
-    return path.join(app.getPath('userData'), 'scratch');
+    return path.join(app.getPath('home'), 'VellumCode');
+  }
+
+  /**
+   * Make the default working folder the bound workspace, creating it if
+   * needed. Called the first time an agent writes with no project open, so
+   * everything downstream — terminal cwd, the editor, git, the file tree —
+   * agrees on where the work is.
+   */
+  async adoptScratchRoot(): Promise<string> {
+    const root = this.scratchRoot();
+    await fs.mkdir(root, { recursive: true });
+    if (this.currentRoot !== root) this.setRoot(root);
+    return root;
   }
 
   /**

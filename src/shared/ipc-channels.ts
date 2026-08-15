@@ -20,6 +20,9 @@ export const IPC = {
     /** invoke(): Array<{ name; path }> — currently attached read-only roots. */
     ListAttachedRoots: 'workspace:list-attached-roots',
     GetCurrent: 'workspace:get-current',
+    /** Main → renderer broadcast: string | null — the bound root changed
+     *  without the renderer asking (the agent adopted the default folder). */
+    RootChanged: 'workspace:root-changed',
     RecentFolders: 'workspace:recent-folders',
     ListFiles: 'workspace:list-files',
     GetAllFiles: 'workspace:get-all-files',
