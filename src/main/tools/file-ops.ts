@@ -34,6 +34,12 @@ interface VerifyFixPayload {
  * Only typecheck and lint are run (not tests) — tests are too slow for an
  * inline post-write check. The agent can run tests explicitly via run_tests.
  */
+/** Current contents of an absolute path, or '' when it does not exist yet —
+ *  the out-of-root equivalent of workspace.readFile for the diff baseline. */
+async function readFileIfExists(abs: string): Promise<string> {
+  return fs.readFile(abs, 'utf-8');
+}
+
 async function fileExists(p: string): Promise<boolean> {
   try {
     await fs.access(p);
@@ -322,11 +328,26 @@ export const writeToFileTool: Tool = {
     const proposed = String(input['content'] ?? '');
     const reason = input['reason'] as string | undefined;
 
+    // Where is this allowed to land? Inside the bound root is the normal case;
+    // with no folder open a relative path goes to the app scratch directory
+    // (so the agent can actually produce a file); an absolute path elsewhere
+    // is permitted only through an approval no permission mode auto-accepts.
+    // Forbidden system/credential locations throw here with their reason.
+    let target: { abs: string; scope: 'inside' | 'scratch' | 'outside' };
+    try {
+      target = ctx.workspace.resolveWriteTarget(relPath);
+    } catch (err) {
+      return { content: err instanceof Error ? err.message : String(err), isError: true };
+    }
+
     // Determine current on-disk content and whether this is a create or overwrite.
     let current = '';
     let kind: 'create' | 'overwrite' = 'create';
     try {
-      current = await ctx.workspace.readFile(relPath);
+      current =
+        target.scope === 'inside'
+          ? await ctx.workspace.readFile(relPath)
+          : await readFileIfExists(target.abs);
       kind = 'overwrite';
     } catch {
       // File doesn't exist — treat as create.
@@ -337,6 +358,7 @@ export const writeToFileTool: Tool = {
     // (Create kind is exempt — there's nothing to clobber.)
     if (
       kind === 'overwrite' &&
+      target.scope === 'inside' &&
       ctx.fileStateTracker &&
       !ctx.fileStateTracker.hasBeenRead(ctx.workspace.resolvePath(relPath))
     ) {
@@ -359,7 +381,17 @@ export const writeToFileTool: Tool = {
       : [];
     const preflightNote = await lspPreflight(relPath, current, proposed, ctx);
 
-    const response = await ctx.requestDiffApproval({ path: relPath, current, proposed, kind, reason, violations: violations.length > 0 ? violations : undefined });
+    const response = await ctx.requestDiffApproval({
+      // Outside the root the full path IS the identity — a bare filename would
+      // hide where the write actually lands.
+      path: target.scope === 'inside' ? relPath : target.abs,
+      current,
+      proposed,
+      kind,
+      reason,
+      violations: violations.length > 0 ? violations : undefined,
+      ...(target.scope !== 'inside' ? { scope: target.scope } : {}),
+    });
 
     const externalNote = response.externalChangeOverride
       ? '\n\nNote: applied despite an external change to this file — the external edit was overwritten.'
@@ -368,10 +400,15 @@ export const writeToFileTool: Tool = {
     switch (response.decision) {
       case 'apply': {
         try {
-          await ctx.workspace.writeFile(relPath, proposed);
-          ctx.fileStateTracker?.recordRead(ctx.workspace.resolvePath(relPath), proposed);
-          const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-          return { content: `Wrote ${ctx.workspace.resolvePath(relPath)} (${proposed.length} chars).${externalNote}${preflightNote}${verifyMarker}` };
+          if (target.scope === 'inside') {
+            await ctx.workspace.writeFile(relPath, proposed);
+            ctx.fileStateTracker?.recordRead(ctx.workspace.resolvePath(relPath), proposed);
+          } else {
+            await ctx.workspace.writeResolved(target, proposed);
+            ctx.fileStateTracker?.recordRead(target.abs, proposed);
+          }
+          const verifyMarker = target.scope === 'inside' ? await autoVerifyAfterWrite(relPath, ctx) : '';
+          return { content: `Wrote ${target.abs} (${proposed.length} chars).${externalNote}${preflightNote}${verifyMarker}` };
         } catch (err) {
           return {
             content: `Failed to write ${relPath}: ${err instanceof Error ? err.message : String(err)}`,
@@ -382,11 +419,16 @@ export const writeToFileTool: Tool = {
       case 'edit': {
         const edited = response.edited ?? proposed;
         try {
-          await ctx.workspace.writeFile(relPath, edited);
-          ctx.fileStateTracker?.recordRead(ctx.workspace.resolvePath(relPath), edited);
-          const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
+          if (target.scope === 'inside') {
+            await ctx.workspace.writeFile(relPath, edited);
+            ctx.fileStateTracker?.recordRead(ctx.workspace.resolvePath(relPath), edited);
+          } else {
+            await ctx.workspace.writeResolved(target, edited);
+            ctx.fileStateTracker?.recordRead(target.abs, edited);
+          }
+          const verifyMarker = target.scope === 'inside' ? await autoVerifyAfterWrite(relPath, ctx) : '';
           return {
-            content: `Wrote ${ctx.workspace.resolvePath(relPath)} with user edits (${edited.length} chars).${externalNote}${preflightNote}${verifyMarker}${editedApplyNote(response.instruction)}`
+            content: `Wrote ${target.abs} with user edits (${edited.length} chars).${externalNote}${preflightNote}${verifyMarker}${editedApplyNote(response.instruction)}`
           };
         } catch (err) {
           return {

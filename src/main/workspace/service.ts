@@ -1,8 +1,10 @@
-import { dialog } from 'electron';
+import { app, dialog } from 'electron';
 import * as fs from 'node:fs/promises';
 import * as fsSync from 'node:fs';
 import * as path from 'node:path';
+import * as os from 'node:os';
 import type { SearchOpts, SearchMatch } from '@shared/types';
+import { classifyWriteTarget, type WriteTarget } from './write-scope';
 
 function safeRealpath(p: string): string | null {
   try {
@@ -316,6 +318,24 @@ export class WorkspaceService {
     return fs.readFile(absPath, 'utf-8');
   }
 
+  /**
+   * Where writes land with no folder bound. App-owned, so an agent asked to
+   * "write snake.html" produces a real file instead of refusing.
+   */
+  scratchRoot(): string {
+    return path.join(app.getPath('userData'), 'scratch');
+  }
+
+  /**
+   * Resolve a write target and say WHICH scope it falls in, instead of
+   * throwing for everything outside the root. Callers decide what an
+   * out-of-root write requires (it needs explicit approval); forbidden
+   * locations still throw.
+   */
+  resolveWriteTarget(relOrAbs: string): WriteTarget {
+    return classifyWriteTarget(relOrAbs, this.currentRoot, this.scratchRoot(), os.homedir());
+  }
+
   async writeFile(relPath: string, content: string): Promise<void> {
     const absPath = this.resolvePath(relPath);
     await fs.mkdir(path.dirname(absPath), { recursive: true });
@@ -331,6 +351,17 @@ export class WorkspaceService {
     const isNew = !this.allFilesCache?.files.some((f) => f.path === relPath);
     await fs.writeFile(absPath, content, 'utf-8');
     if (isNew) this.invalidateAllFilesCache();
+  }
+
+  /**
+   * Write to an already-classified absolute target. Used for scratch and
+   * approved out-of-root writes, which by definition can't go through
+   * resolvePath's in-root guard.
+   */
+  async writeResolved(target: WriteTarget, content: string): Promise<void> {
+    await fs.mkdir(path.dirname(target.abs), { recursive: true });
+    await fs.writeFile(target.abs, content, 'utf-8');
+    if (target.scope === 'inside') this.invalidateAllFilesCache();
   }
 
   // ── UI-driven FS ops (context menu / drag-drop) ───────────────────────────

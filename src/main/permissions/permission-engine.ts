@@ -131,7 +131,16 @@ export class PermissionEngine {
     return modeDecision;
   }
 
-  shouldAutoApproveDiff(): boolean {
+  /**
+   * @param scope where the write lands. A write OUTSIDE the bound workspace is
+   *   never auto-approved — not in accept-edits, not in bypass-permissions.
+   *   The whole reason out-of-root writes are allowed at all is that the user
+   *   sees and confirms each one; a mode that skipped that would turn a coding
+   *   agent into an unrestricted filesystem writer. Scratch writes land in the
+   *   app's own directory and follow the normal mode rules.
+   */
+  shouldAutoApproveDiff(scope?: 'scratch' | 'outside'): boolean {
+    if (scope === 'outside') return false;
     return this.mode === 'accept-edits' || this.mode === 'bypass-permissions';
   }
 }

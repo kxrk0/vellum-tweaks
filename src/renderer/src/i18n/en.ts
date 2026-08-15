@@ -195,6 +195,8 @@ export const en = {
   'diff.applyAllTitle': 'Apply this and auto-approve the agent\'s remaining edits this session',
   'diff.verifying': 'Verifying',
   'diff.apply': 'Apply',
+  'diff.scopeOutside': 'Outside the project folder — this write needs your explicit approval',
+  'diff.scopeScratch': "No folder open — saving to Vellum's scratch directory",
   'diff.applyEdit': 'Apply Edit',
   'diff.hunkInclude': 'Include',
   'diff.hunkSkip': 'Skip',

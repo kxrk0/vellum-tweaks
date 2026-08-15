@@ -188,6 +188,8 @@ export const tr: Record<TranslationKey, string> = {
   'diff.applyAllTitle': 'Bunu uygula ve ajanın bu oturumdaki kalan düzenlemelerini otomatik onayla',
   'diff.verifying': 'Doğrulanıyor',
   'diff.apply': 'Uygula',
+  'diff.scopeOutside': 'Proje klasörünün dışında — bu yazma açık onayını gerektiriyor',
+  'diff.scopeScratch': 'Açık klasör yok — Vellum çalışma dizinine kaydediliyor',
   'diff.applyEdit': 'Düzenlemeyi Uygula',
   'diff.hunkInclude': 'Dahil',
   'diff.hunkSkip': 'Atla',

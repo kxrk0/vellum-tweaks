@@ -187,6 +187,8 @@ export const ja: Record<TranslationKey, string> = {
   'diff.applyAllTitle': 'これを適用し、このセッションのエージェントの残りの編集を自動承認します',
   'diff.verifying': '検証中',
   'diff.apply': '適用',
+  'diff.scopeOutside': 'プロジェクトフォルダーの外です — この書き込みには明示的な承認が必要です',
+  'diff.scopeScratch': 'フォルダー未オープン — Vellum のスクラッチ領域に保存します',
   'diff.applyEdit': '編集を適用',
   'diff.hunkInclude': '適用',
   'diff.hunkSkip': 'スキップ',

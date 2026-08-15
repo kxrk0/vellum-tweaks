@@ -188,6 +188,8 @@ export const de: Record<TranslationKey, string> = {
   'diff.applyAllTitle': 'Dies anwenden und die restlichen Änderungen des Agenten in dieser Sitzung automatisch genehmigen',
   'diff.verifying': 'Prüft',
   'diff.apply': 'Anwenden',
+  'diff.scopeOutside': 'Außerhalb des Projektordners — dieser Schreibvorgang braucht deine ausdrückliche Zustimmung',
+  'diff.scopeScratch': 'Kein Ordner geöffnet — wird in Vellums Scratch-Verzeichnis gespeichert',
   'diff.applyEdit': 'Bearbeitung anwenden',
   'diff.hunkInclude': 'Übernehmen',
   'diff.hunkSkip': 'Auslassen',

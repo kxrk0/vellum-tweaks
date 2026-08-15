@@ -187,6 +187,8 @@ export const ko: Record<TranslationKey, string> = {
   'diff.applyAllTitle': '이것을 적용하고 이 세션의 나머지 에이전트 편집을 자동 승인합니다',
   'diff.verifying': '검증 중',
   'diff.apply': '적용',
+  'diff.scopeOutside': '프로젝트 폴더 밖입니다 — 이 쓰기에는 명시적 승인이 필요합니다',
+  'diff.scopeScratch': '열린 폴더 없음 — Vellum 스크래치 디렉터리에 저장합니다',
   'diff.applyEdit': '편집 적용',
   'diff.hunkInclude': '포함',
   'diff.hunkSkip': '건너뜀',

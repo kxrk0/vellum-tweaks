@@ -26,6 +26,12 @@ function makeWorkspace(): import('../workspace/service').WorkspaceService {
   return {
     getRoot: () => tmpRoot,
     resolvePath: (p: string) => (path.isAbsolute(p) ? p : path.join(tmpRoot, p)),
+    // Mirrors the real service: everything under tmpRoot is 'inside'.
+    resolveWriteTarget: (p: string) => ({
+      abs: path.isAbsolute(p) ? p : path.join(tmpRoot, p),
+      scope: 'inside' as const,
+    }),
+    writeResolved: (t: { abs: string }, c: string) => fs.writeFile(t.abs, c, 'utf-8'),
     readFile: (p: string) => fs.readFile(path.isAbsolute(p) ? p : path.join(tmpRoot, p), 'utf-8'),
     writeFile: (p: string, c: string) =>
       fs.writeFile(path.isAbsolute(p) ? p : path.join(tmpRoot, p), c, 'utf-8'),

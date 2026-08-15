@@ -188,6 +188,8 @@ export const es: Record<TranslationKey, string> = {
   'diff.applyAllTitle': 'Aplicar esto y aprobar automáticamente las ediciones restantes del agente en esta sesión',
   'diff.verifying': 'Verificando',
   'diff.apply': 'Aplicar',
+  'diff.scopeOutside': 'Fuera de la carpeta del proyecto: esta escritura requiere tu aprobación explícita',
+  'diff.scopeScratch': 'Sin carpeta abierta: se guarda en el directorio scratch de Vellum',
   'diff.applyEdit': 'Aplicar edición',
   'diff.hunkInclude': 'Incluir',
   'diff.hunkSkip': 'Omitir',

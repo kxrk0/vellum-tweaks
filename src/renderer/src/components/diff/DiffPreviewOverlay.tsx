@@ -757,6 +757,14 @@ export function DiffPreviewOverlay() {
               </p>
             )}
             <SourceChatLine sourceChatId={active.sourceChatId} />
+            {active.scope && (
+              <p
+                className="truncate font-mono text-[11px] leading-snug"
+                style={{ color: active.scope === 'outside' ? 'var(--warning)' : 'var(--text-tertiary)' }}
+              >
+                {active.scope === 'outside' ? tt('diff.scopeOutside') : tt('diff.scopeScratch')}
+              </p>
+            )}
           </div>
 
           {/* Kind chip */}

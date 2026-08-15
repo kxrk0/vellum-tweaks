@@ -187,6 +187,8 @@ export const zh: Record<TranslationKey, string> = {
   'diff.applyAllTitle': '应用此更改并自动批准智能体在本会话中的其余编辑',
   'diff.verifying': '验证中',
   'diff.apply': '应用',
+  'diff.scopeOutside': '位于项目文件夹之外 — 此写入需要你明确批准',
+  'diff.scopeScratch': '未打开文件夹 — 保存到 Vellum 的暂存目录',
   'diff.applyEdit': '应用编辑',
   'diff.hunkInclude': '采用',
   'diff.hunkSkip': '跳过',

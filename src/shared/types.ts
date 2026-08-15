@@ -563,6 +563,11 @@ export interface DiffRequestPayload {
    *  BACKGROUND turn can raise the overlay; this tells the user whose
    *  diff they are looking at. */
   sourceChatId?: string;
+  /** Where this write lands when it is NOT inside the bound workspace:
+   *  'scratch' = the app's own directory (no folder open), 'outside' = a path
+   *  elsewhere on disk. Absent for ordinary in-root writes. An 'outside' write
+   *  is never auto-approved, whatever the permission mode. */
+  scope?: 'scratch' | 'outside';
 }
 
 export type DiffDecision = 'apply' | 'reject' | 'edit';

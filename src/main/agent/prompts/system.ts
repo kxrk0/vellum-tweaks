@@ -103,7 +103,7 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     `## Workspace`,
     workspaceRoot
       ? `- Root: \`${workspaceRoot}\``
-      : `- No workspace folder is open. File operations will fail until the user opens a folder. Tell the user this before attempting a write.`,
+      : `- No workspace folder is open. You can still WRITE: a relative path saves into Vellum's scratch directory and the result tells the user the full path. Do that instead of printing a file's contents and asking the user to save it by hand. An absolute path outside a project (the user's Desktop, say) also works — it surfaces an approval the user must accept.`,
     `- Platform: ${platform}`,
     ``,
     `## Tools available this turn`,

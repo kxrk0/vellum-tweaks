@@ -188,6 +188,8 @@ export const ru: Record<TranslationKey, string> = {
   'diff.applyAllTitle': 'Применить это и автоматически одобрять остальные правки агента в этой сессии',
   'diff.verifying': 'Проверяется',
   'diff.apply': 'Применить',
+  'diff.scopeOutside': 'Вне папки проекта — запись требует явного подтверждения',
+  'diff.scopeScratch': 'Папка не открыта — сохраняем во временный каталог Vellum',
   'diff.applyEdit': 'Применить правку',
   'diff.hunkInclude': 'Взять',
   'diff.hunkSkip': 'Пропустить',

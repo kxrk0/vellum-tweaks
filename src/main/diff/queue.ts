@@ -98,8 +98,9 @@ export class DiffApprovalQueue {
   request(payload: Omit<DiffRequestPayload, 'id'>): Promise<DiffResponsePayload> {
     const id = randomUUID();
 
-    // Short-circuit: auto-approve when mode allows it.
-    if (this.permissionEngine?.shouldAutoApproveDiff()) {
+    // Short-circuit: auto-approve when mode allows it. An out-of-root write
+    // never qualifies — see shouldAutoApproveDiff.
+    if (this.permissionEngine?.shouldAutoApproveDiff(payload.scope)) {
       return Promise.resolve({ id, decision: 'apply' });
     }
 
