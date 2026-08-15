@@ -28,7 +28,7 @@ import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel } from '../providers/model-profile';
 import { selectToolsForBudget } from '../tools/tool-budget';
 import { buildWorkingSet } from './working-set';
-import { planStallNudge, type PlanProgress } from './plan-stall';
+import { planStallNudge, MAX_PLAN_ADVANCES, type PlanProgress } from './plan-stall';
 import { parsePlanSteps } from '../tools/plan-tool';
 import { buildSystemPrompt } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
@@ -246,9 +246,7 @@ const MAX_AUTO_VERIFY_ATTEMPTS = 2;
 /** One self-review round per turn — a second pass on the same diff mostly
  *  re-litigates the first, and the user is the next reviewer either way. */
 const MAX_SELF_REVIEW_ROUNDS = 1;
-/** One plan-stall nudge per turn. A model that ignores the second one is not
- *  going to obey a third, and the user can steer from there. */
-const MAX_PLAN_STALL_NUDGES = 1;
+
 /** Trail entries kept — the working set shows fewer, this bounds the memory. */
 const TRAIL_CAP = 40;
 
@@ -819,7 +817,7 @@ export class Agent {
         // of it. Checked before self-review — there is no diff to review yet.
         if (
           stopReason === 'end_turn' &&
-          this.planStallNudges < MAX_PLAN_STALL_NUDGES &&
+          this.planStallNudges < MAX_PLAN_ADVANCES &&
           !this.abortRequested
         ) {
           const nudge = planStallNudge(this.turnPlan, this.workedSincePlan);
@@ -2116,11 +2114,13 @@ export class Agent {
       // the end-of-turn guard catches.
       if (!r.isError && tu.name === 'update_plan') {
         const steps = parsePlanSteps((tu.input as Record<string, unknown>)['steps']);
+        const nextOpen = steps?.find((s) => s.status !== 'completed');
         this.turnPlan = steps
           ? {
               total: steps.length,
               completed: steps.filter((s) => s.status === 'completed').length,
-              inProgress: steps.filter((s) => s.status === 'in_progress').length
+              inProgress: steps.filter((s) => s.status === 'in_progress').length,
+              ...(nextOpen ? { nextStep: nextOpen.title } : {})
             }
           : null;
         this.workedSincePlan = false;

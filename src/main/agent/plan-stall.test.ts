@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { planStallNudge } from './plan-stall';
 
-const plan = (total: number, completed = 0, inProgress = 0) => ({ total, completed, inProgress });
+const plan = (total: number, completed = 0, inProgress = 0, nextStep?: string) => ({
+  total,
+  completed,
+  inProgress,
+  ...(nextStep ? { nextStep } : {}),
+});
 
 describe('planStallNudge', () => {
   it('fires when a plan was written and nothing was done', () => {
@@ -10,13 +15,27 @@ describe('planStallNudge', () => {
     expect(out).toContain('update_plan');
   });
 
-  it('stays quiet when a step already completed', () => {
-    expect(planStallNudge(plan(5, 1), false)).toBeNull();
+  it('pushes an unfinished plan forward instead of accepting a partial run', () => {
+    const out = planStallNudge(plan(5, 1), false);
+    expect(out).toContain('1 of 5 steps are done');
+    expect(out).toContain('4 still open');
   });
 
-  it('stays quiet when real work followed the plan', () => {
-    // A turn can legitimately end mid-step — the guard is about doing nothing.
-    expect(planStallNudge(plan(5, 0, 1), true)).toBeNull();
+  it('names the next open step when the plan gave it a title', () => {
+    expect(planStallNudge(plan(3, 1, 0, 'Wire the IPC handler'), true)).toContain(
+      'Next step: Wire the IPC handler'
+    );
+  });
+
+  it('stops once every step is completed', () => {
+    expect(planStallNudge(plan(5, 5), true)).toBeNull();
+  });
+
+  it('still reports the never-started case distinctly', () => {
+    expect(planStallNudge(plan(5, 0), false)).toContain('without executing any of it');
+    // Work happened but no step closed — that is a mid-plan stall, not an
+    // abandoned one, so the message differs.
+    expect(planStallNudge(plan(5, 0, 1), true)).toContain('0 of 5 steps are done');
   });
 
   it('stays quiet when the turn wrote no plan at all', () => {
