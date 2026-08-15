@@ -38,13 +38,20 @@ import { t, useT, pluralKey } from '@/i18n';
 
 // ── CountUp — animated integer that ticks 0 → value on first paint ────────────
 // Used for the diff +/- stat so a change "lands" visibly. Respects reduced motion.
-function CountUp({ value, durationMs }: { value: number; durationMs?: number }) {
+/**
+ * @param instant skip the animation and track the value exactly. Set while a
+ *   write is STREAMING: the counter is reporting real progress, and an eased
+ *   climb of ~9ms per line restarts on every chunk, so the badge finished its
+ *   run long after the model had — the number stopped meaning "written so far"
+ *   and started meaning "animating toward a number from a while ago".
+ */
+function CountUp({ value, durationMs, instant }: { value: number; durationMs?: number; instant?: boolean }) {
   const [shown, setShown] = useState(value <= 0 ? value : 0);
   const shownRef = useRef(shown);
   shownRef.current = shown;
   useEffect(() => {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) { setShown(value); return; }
+    if (reduce || instant) { setShown(value); return; }
     const from = shownRef.current;
     if (from === value) return;
     // Climb from the currently-shown number (not always 0) so the badge
@@ -64,7 +71,7 @@ function CountUp({ value, durationMs }: { value: number; durationMs?: number }) 
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [value, durationMs]);
+  }, [value, durationMs, instant]);
   return <>{shown}</>;
 }
 
@@ -516,8 +523,12 @@ function ToolCallCardInner({ toolId }: Props) {
             className="vlm-tool-event-diffstat"
             aria-label={tt('card.diffstatAria', { added: diffStat.added, removed: diffStat.removed })}
           >
-            {diffStat.added > 0 && <span className="vlm-diff-stat-add">+<CountUp value={diffStat.added} /></span>}
-            {diffStat.removed > 0 && <span className="vlm-diff-stat-del">-<CountUp value={diffStat.removed} /></span>}
+            {diffStat.added > 0 && (
+              <span className="vlm-diff-stat-add">+<CountUp value={diffStat.added} instant={isStreamingWrite} /></span>
+            )}
+            {diffStat.removed > 0 && (
+              <span className="vlm-diff-stat-del">-<CountUp value={diffStat.removed} instant={isStreamingWrite} /></span>
+            )}
           </span>
         )}
         {diagStat && (

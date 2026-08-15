@@ -975,6 +975,40 @@ export class Agent {
     }
   }
 
+  /**
+   * Narrow the configured auto-verify stages to the ones that mean something
+   * here: the project must be set up for the stage, and the turn must have
+   * touched files it applies to.
+   */
+  private async applicableAutoStages(stages: VerifyStage[]): Promise<VerifyStage[]> {
+    const root = this.deps.workspace.getRoot();
+    // No folder bound — a write went to scratch and there is no project to
+    // verify against.
+    if (!root) return [];
+    const { applicableStages } = await import('../verify/applicability');
+    const { existsSync, readFileSync } = await import('node:fs');
+    const pathMod = await import('node:path');
+    const has = (name: string): boolean => existsSync(pathMod.join(root, name));
+    let hasTestScript = false;
+    try {
+      const pkg = JSON.parse(readFileSync(pathMod.join(root, 'package.json'), 'utf8')) as {
+        scripts?: Record<string, unknown>;
+      };
+      hasTestScript = typeof pkg.scripts?.['test'] === 'string';
+    } catch {
+      hasTestScript = false;
+    }
+    return applicableStages(stages, {
+      hasTsConfig: has('tsconfig.json'),
+      hasEslintConfig: [
+        'eslint.config.js', 'eslint.config.mjs', 'eslint.config.cjs', 'eslint.config.ts',
+        '.eslintrc.js', '.eslintrc.cjs', '.eslintrc.json', '.eslintrc',
+      ].some(has),
+      hasTestScript,
+      touched: [...this.turnTouchedFiles],
+    });
+  }
+
   /** Run the configured auto-verify stages (typecheck by default; the user
    *  can opt into lint/tests for a real fix loop). Returns a fix-it message on
    *  the first genuine failure; null on pass, skip, no configured stages,
@@ -982,7 +1016,14 @@ export class Agent {
    *  never break the agent loop). */
   private async runAutoVerify(): Promise<string | null> {
     try {
-      const stages = this.deps.verify!.getAutoStages();
+      const configured = this.deps.verify!.getAutoStages();
+      if (configured.length === 0) return null;
+      // Only stages this workspace is actually set up for. Running `tsc` after
+      // a Python edit in a folder with no tsconfig produced a red ✕ chip and a
+      // "[auto-verify] the typecheck failed — fix these before finishing"
+      // message, and the agent burned a turn explaining that TypeScript was
+      // never involved.
+      const stages = await this.applicableAutoStages(configured);
       if (stages.length === 0) return null;
       const results = await this.deps.verify!.run(undefined, { stages });
       // Targeted tests — run the seconds-long slice of tests that import the
