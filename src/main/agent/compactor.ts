@@ -21,6 +21,7 @@ import type {
 } from '@shared/types';
 import { IPC } from '@shared/ipc-channels';
 import { buildSystemPrompt } from './prompts/system';
+import { COMPACTION_SYSTEM, buildCompactionPrompt } from './prompts/tasks';
 import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
 import { tokenizerFor, estimateMessageTokens, estimateContentBlockTokens } from './tokenize';
@@ -534,22 +535,7 @@ export class Compactor {
   private async summarise(messages: Message[], focus?: string): Promise<string> {
     const transcript = formatTranscript(messages);
 
-    const userPrompt = [
-      'Summarise the following conversation transcript in 200–400 words, preserving:',
-      '(a) the original user requests,',
-      '(b) any code changes made,',
-      '(c) decisions taken,',
-      '(d) the current status of each task.',
-      '',
-      focus ? `Pay particular attention to: ${focus}` : '',
-      '',
-      'Output ONLY the summary, no preamble.',
-      '',
-      '---',
-      transcript
-    ]
-      .filter((l) => l !== undefined)
-      .join('\n');
+    const userPrompt = buildCompactionPrompt(transcript, focus);
 
     const resolved = await this.deps.summariser();
     if (!resolved) {
@@ -566,6 +552,7 @@ export class Compactor {
       () => resolved.provider.stream(
         {
           model: resolved.model,
+          system: COMPACTION_SYSTEM,
           messages: [{ role: 'user', content: userPrompt }],
           toolChoice: { type: 'none' }
         },

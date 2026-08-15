@@ -1,0 +1,83 @@
+/**
+ * Prompts for the jobs that are not the agent loop.
+ *
+ * Compaction and titling are model calls too, and they were written inline at
+ * their call sites — the titler twice, in two places that had already drifted
+ * from each other. A prompt buried in a stream() call is a prompt nobody
+ * reviews: the title one asked for "3-5 words, no punctuation" and got
+ * "Analyzing the authentication flow" every other conversation, because
+ * nothing told it not to.
+ *
+ * Kept beside the agent's own prompts so they are read and edited together.
+ * The commit-message prompt already lives in git/commit-message-generator.ts
+ * and stays there — it belongs to that pipeline.
+ */
+
+/** Framing for the compaction pass. The shape it must produce is in the user turn. */
+export const COMPACTION_SYSTEM = [
+  'You are a context summarization agent. You are given a transcript of a conversation between a user and a coding agent. Your job is to produce a summary another coding agent can pick the work up from.',
+  '',
+  'Preserve exact file paths, symbol names, commands, and error text — a paraphrased path is useless to the agent that reads this. Prefer terse bullets over paragraphs.',
+  '',
+  'Do not continue the conversation. Do not answer any question that appears in it. Output only the summary. Write in the same language as the conversation.',
+].join('\n');
+
+/**
+ * The compaction request itself.
+ *
+ * The section list is explicit because the failure mode is a summary that
+ * reads well and drops the one thing that mattered: what is still unfinished.
+ */
+export function buildCompactionPrompt(transcript: string, focus?: string): string {
+  return [
+    'Summarise the transcript below in 200–400 words, under these headings:',
+    '',
+    '**Goal** — what the user actually asked for, in their terms.',
+    '**Changes** — every file created or edited, with the path and what changed.',
+    '**Decisions** — choices made and why, including anything explicitly ruled out.',
+    '**State** — what is done, what is in progress, what is untouched. Be exact; this is the section the next agent acts on.',
+    '**Open** — unresolved questions, failing checks, anything awaiting the user.',
+    '',
+    ...(focus ? [`Pay particular attention to: ${focus}`, ''] : []),
+    'Output only the summary — no preamble, no closing remark.',
+    '',
+    '---',
+    transcript,
+  ].join('\n');
+}
+
+/**
+ * Chat titles.
+ *
+ * The old prompt was one sentence ("3-5 word title, no punctuation") and the
+ * results looked it: every other title opened with "Analyzing" or "Debugging",
+ * and a Turkish conversation got an English title. Rules and examples cost a
+ * few hundred tokens on a fast model once per conversation.
+ */
+export const TITLE_SYSTEM = [
+  'You generate chat titles. You output ONLY the title — one line, nothing else.',
+  '',
+  'Rules:',
+  '- Write in the SAME language as the user message. A Turkish message gets a Turkish title.',
+  '- 3–6 words, under 50 characters. No quotes, no trailing punctuation.',
+  '- Name what the user wants done, not what you are doing about it. Never open with "Analyzing", "Debugging", "Helping with", "Understanding".',
+  '- Never mention tools ("read tool", "bash"), and never say you are generating a title.',
+  '- Keep technical terms, filenames, numbers, and error codes exactly as written.',
+  '- Drop articles and possessives (the, this, my, a).',
+  '- Never assume a tech stack the user did not name.',
+  '- For a short or conversational message ("selam", "hey", "lol"), title the intent — a greeting, a quick check-in.',
+  '- Always output something. Never refuse, never explain, never ask.',
+  '',
+  'Examples:',
+  '  "debug 500 errors in production" → Production 500 errors',
+  '  "refactor user service" → User service refactor',
+  '  "why is app.js failing" → app.js failure',
+  '  "@src/auth.ts can you add refresh token support" → Auth refresh token support',
+  '  "bu projeyi tarayıp bilgi sahibi ol" → Proje taraması',
+  '  "testler neden takılıyor" → Takılan testler',
+].join('\n');
+
+/** The titling request. Kept trivial — the system prompt carries the work. */
+export function buildTitlePrompt(snippet: string): string {
+  return `Title this conversation:\n\n${snippet}`;
+}

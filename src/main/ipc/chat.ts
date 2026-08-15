@@ -62,6 +62,7 @@ import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { VerificationRunner } from '../verify/runner';
 import type { ToolMetricsStore } from '../telemetry/tool-metrics';
 import type { SkillLoader } from '../skills/loader';
+import { TITLE_SYSTEM, buildTitlePrompt } from '../agent/prompts/tasks';
 import type { ToolOutputStore } from '../tools/output-store';
 import type { SpendManager } from '../spend/spend-manager';
 import { FileStateTracker } from '../agent/file-state-tracker';
@@ -801,9 +802,9 @@ export function registerChatHandlers(
         {
           model: fast.fastModel,
           system:
-            'You produce short chat titles. Respond with only a 3-5 word title, no punctuation, no quotes.',
+            TITLE_SYSTEM,
           messages: [
-            { role: 'user', content: `Generate a 3-5 word title for this conversation:\n\n${snippet}` },
+            { role: 'user', content: buildTitlePrompt(snippet) },
           ],
           tools: [],
           toolChoice: { type: 'none' },
@@ -1933,11 +1934,11 @@ export function registerChatHandlers(
           {
             model: fast.fastModel,
             system:
-              'You produce short chat titles. Respond with only a 3-5 word title, no punctuation, no quotes.',
+              TITLE_SYSTEM,
             messages: [
               {
                 role: 'user',
-                content: `Generate a 3-5 word title for this conversation:\n\n${snippet}`
+                content: buildTitlePrompt(snippet)
               }
             ],
             tools: [],
