@@ -301,7 +301,6 @@ export class Compactor {
     const systemText = buildSystemPrompt({
       mode,
       workspaceRoot: this.deps.workspace.getRoot() ?? undefined,
-      toolNames: toolsForMode(mode).map((t) => t.definition.name)
     });
     const systemTokens = tokenize(systemText);
     const now = Date.now();

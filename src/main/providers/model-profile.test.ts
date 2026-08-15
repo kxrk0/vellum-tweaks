@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tierForModel, profileForModel } from './model-profile';
+import { tierForModel, profileForModel, familyForModel } from './model-profile';
 
 describe('tierForModel', () => {
   it('puts the frontier families on the unrestricted tier', () => {
@@ -29,16 +29,38 @@ describe('tierForModel', () => {
 });
 
 describe('profileForModel', () => {
-  it('gives frontier models no practical tool budget', () => {
+  it('trusts a frontier model to shape its own tool arguments', () => {
     const p = profileForModel('anthropic', 'claude-opus-4-8');
-    expect(p.toolBudget).toBe(Number.POSITIVE_INFINITY);
+    expect(p.jsonReliability).toBe('high');
     expect(p.needsExamples).toBe(false);
   });
 
-  it('tightens the budget and flags fragile JSON on compact models', () => {
+  it('flags fragile JSON on compact models', () => {
     const p = profileForModel('ollama', 'gemma4:31b');
-    expect(p.toolBudget).toBeLessThanOrEqual(16);
     expect(p.jsonReliability).toBe('low');
     expect(p.needsExamples).toBe(true);
+  });
+});
+
+describe('familyForModel', () => {
+  it('routes Claude to the Anthropic contract whoever serves it', () => {
+    expect(familyForModel('anthropic', 'claude-opus-4-8')).toBe('anthropic');
+    // Through a router the id still names the model — that is what matters.
+    expect(familyForModel('openrouter', 'anthropic/claude-sonnet-4')).toBe('anthropic');
+  });
+
+  it('routes real GPTs to the OpenAI contract', () => {
+    expect(familyForModel('openai', 'gpt-5')).toBe('openai');
+    expect(familyForModel('openai', 'o3-mini')).toBe('openai');
+  });
+
+  it('treats gpt-oss as generic — it wears the name, not the behaviour', () => {
+    expect(familyForModel('openai', 'gpt-oss-120b')).toBe('generic');
+    expect(familyForModel('ollama', 'gpt-oss:20b')).toBe('generic');
+  });
+
+  it('falls back to generic for an unrecognised model', () => {
+    expect(familyForModel('groq', 'llama-3.3-70b-versatile')).toBe('generic');
+    expect(familyForModel('deepseek', 'deepseek-chat')).toBe('generic');
   });
 });

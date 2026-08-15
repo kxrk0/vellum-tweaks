@@ -1,8 +1,7 @@
 /**
  * Correct-usage examples for the tools a workspace keeps failing on.
  *
- * The metrics store already knows which tools fail here and says so ("prefer
- * multi_edit_file"). Naming a better tool helps a strong model; a compact one
+ * The metrics store already knows which tools fail here and says so. A model
  * usually failed because it got the SHAPE wrong — a SEARCH block that doesn't
  * match byte-for-byte, a diff without a header, a command wrapped in quotes it
  * added itself. One worked example fixes more of those than any amount of
@@ -23,23 +22,6 @@ const EXAMPLES: Record<string, string> = {
     'Read the file first and copy the lines out of it — do not retype them from memory.',
   ].join('\n'),
 
-  multi_edit_file: [
-    'multi_edit_file — `edits` is an array of {old, new} pairs, each `old` unique in the file:',
-    '```json',
-    '{ "path": "src/a.ts", "edits": [{ "old": "const a = 1;", "new": "const a = 2;" }] }',
-    '```',
-  ].join('\n'),
-
-  apply_unified_diff: [
-    'apply_unified_diff — the patch needs real hunk headers with correct line numbers:',
-    '```',
-    '@@ -12,3 +12,3 @@',
-    '-  const timeout = 1000;',
-    '+  const timeout = 5000;',
-    '```',
-    'If the line numbers are uncertain, use replace_in_file or multi_edit_file instead.',
-  ].join('\n'),
-
   execute_command: [
     'execute_command — pass the command exactly as a shell would receive it, unquoted as a whole:',
     '```json',
@@ -52,13 +34,6 @@ const EXAMPLES: Record<string, string> = {
     'write_to_file — `content` is the COMPLETE new file, never a fragment or a diff:',
     '```json',
     '{ "path": "src/a.ts", "content": "export const a = 1;\\n" }',
-    '```',
-  ].join('\n'),
-
-  delete_lines: [
-    'delete_lines — 1-based, inclusive, and the range must exist in the file as it is NOW:',
-    '```json',
-    '{ "path": "src/a.ts", "startLine": 10, "endLine": 12 }',
     '```',
   ].join('\n'),
 };

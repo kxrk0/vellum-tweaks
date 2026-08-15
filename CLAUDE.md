@@ -83,7 +83,9 @@ know where to look.
 - `agent/file-watcher.ts` — `FileStateWatcher` for the external-change guard in the diff overlay.
 - `agent/modes.ts` — the `MODES` map, 13 modes: core `agent` / `design` / `plan` / `debug` / `multitask` / `ask` + personas (`architect`/`reviewer`/`tester`/`investigator`/`implementer`) + tones (`slow`/`story`). `design` = the seeing-agent loop as a hard protocol (screenshot after every UI change, judge vs taste.md, iterate). `toolsForMode()` capability filter. **ModeId is hand-mirrored in THREE places**: modes.ts + shared/types.ts + renderer lib/types.ts.
 - `agent/subagent-manager.ts` — multitask-mode parallel child agents. `new_task` tool spawns them; `SubagentRow` renders inline in timeline.
-- `agent/prompts/system.ts` — `buildSystemPrompt(args)` — composes mode-aware base + workspace path + DNA + CLAUDE.md/AGENTS.md fragments + active rules + memory + taste.md + dev servers + live preview (URL + console errors via `getActivePreview`) + high-churn files (`GitService.churnSummary`, 90d/top-8/30-min cache — risk context) + core files (`DependencyGraphStore.coreFiles` — import-graph in-degree top 8, "path ← N importers", structural-centre signal) + plugin context.
+- `agent/prompts/families.ts` — the behaviour contract, written THREE ways. `familyForModel()` (providers/model-profile.ts) picks `anthropic` (terse, no worked examples, no tool-name warnings — Claude degrades when over-specified), `openai` (explicit step order, shown output shape), or `generic` (everything spelled out + exact tool names + one call per message — the open-weights tier). Keyed on the MODEL id first so `anthropic/claude-*` over OpenRouter still gets the Anthropic contract; unknown → `generic`.
+- `agent/prompts/base.ts` — blocks every family shares verbatim so they cannot drift: identity, shell-is-a-tool, read-before-edit, honesty contract, completion discipline, stop conditions, explore delegation, and durable memory via `AGENTS.md`.
+- `agent/prompts/system.ts` — `buildSystemPrompt(args)` — family contract + mode addon + workspace path + installed skills + DNA + CLAUDE.md/AGENTS.md fragments + active rules + memory digest + taste.md + dev servers + live preview (URL + console errors via `getActivePreview`) + high-churn files (`GitService.churnSummary`, 90d/top-8/30-min cache — risk context) + core files (`DependencyGraphStore.coreFiles` — import-graph in-degree top 8, "path ← N importers"). It does NOT restate the tool list — those travel in the API's `tools` field, and reprinting them every turn bought nothing.
 - Turn-recovery ladder in `agent.ts` runLoop: `max_tokens` cutoff → auto-continue nudge; `MidStreamError` after visible output → partial salvaged into history (hard-steer salvage shape) + continue nudge — both share `MAX_TRUNCATION_CONTINUES = 3` and emit `user-injected {auto: true}` (rendered as a centred "auto" system note, never a user bubble; live-session only). `executeTool` intercepts `__invalidJson` args (post-repair failures) with a precise re-issue error before the tool body runs (`new_task` exempt — parses concatenated JSON itself).
 
 ### Providers
@@ -107,54 +109,44 @@ know where to look.
 - `editor/diagnostics-bridge.ts` — Monaco markers ↔ main. Round-trips via the renderer because LSP markers live in Monaco state.
 
 ### Diff approval
-- `diff/queue.ts` — `DiffApprovalQueue`. Every `write_to_file`/`replace_in_file`/`multi_edit_file`/`apply_unified_diff`/`delete_lines`/etc. pauses here. Permission-engine-gated (mode `accept-edits` auto-approves edits, `ask` confirms). Surfaces `IPC.Diff.Request` to renderer; response decision drives apply / edit / reject.
+- `diff/queue.ts` — `DiffApprovalQueue`. Every `write_to_file` / `replace_in_file` pauses here. Permission-engine-gated (mode `accept-edits` auto-approves edits, `ask` confirms). Surfaces `IPC.Diff.Request` to renderer; response decision drives apply / edit / reject.
 
-### Tools
-- `tools/registry.ts` — central `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin tools + MCP-bridged tools. `toolsForMode(mode)` filters by capability.
-- `tools/types.ts` — `Tool` contract + `ToolContext` (≥20 optional fields: `workspace`, `signal`, `mainWindow`, `terminal`, `requestDiffApproval`, `git`, `lsp`, `chatPersistence`, `currentChatId`, `compactor`, `memory`, `mcpManager`, `subagentManager`, `backgroundManager`, `fileStateTracker`, `dnaScanner`, `composerQueue`, `snapshotStore`, `dependencyGraph`, `architectureValidator`, `vectorStore`, `indexEmbedder`, `secrets`, `diagnostics`).
-- `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file` (SEARCH/REPLACE blocks), `multi_edit_file` (old/new pairs).
-- `tools/fs-tools.ts` — `create_directory`, `delete_file`, `delete_directory`, `rename_file`, `copy_file`, `get_file_metadata`, `watch_file` (stub).
+### Tools — sixteen, on purpose
+
+The registry once held 118. A long tool list does not sit quietly in the
+context; it competes for attention, and past ~20 definitions selection accuracy
+falls (a plausible-looking wrong pick, or an invented name). opencode ships 12,
+Cursor ~15. Thirty-four of ours were shell wrappers — `git diff` and
+`npx tsc --noEmit` are one `execute_command` away, and a model drives a shell
+from training rather than from sixteen tool descriptions it must read first.
+**Adding one back is a decision, not a side effect:** `registry.test.ts` fails
+above 20 tools and on any `git_*` / `gh_*` / `npm_*` / `format_*` name.
+
+- `tools/registry.ts` — the 16-entry `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin + MCP-bridged. `toolsForMode(mode)` filters by capability.
+- `tools/types.ts` — `Tool` contract + `ToolContext`. Optional deps: `workspace`, `signal`, `terminal`, `requestDiffApproval`, `skillLoader`, `subagentManager`, `agentBrowser`, `fileStateTracker`, `secrets`, `mcpManager`, and others that outlived their tools (main-process callers still use them).
+- `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file` (SEARCH/REPLACE blocks).
 - `tools/search.ts` — `list_files`, `search_files`.
-- `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min timeout).
-- `tools/git-tools.ts` — `git_status/diff/log/blame/branch/commit/push/pull/fetch/stash/reset/revert/show/remote/tag/cherry_pick`.
-- `tools/gh-tools.ts` — `gh_pr_list/view/create/review/comment/merge/close/diff`, `pr_split`.
-- `tools/lsp-tools.ts` — `get_outline`, `find_symbol`, `go_to_definition`, `find_references`, `get_hover`, `rename_symbol`, `get_call_hierarchy`, `get_type_hierarchy`.
-- `tools/web-tools.ts` — `fetch_url`, `post_url`, `web_search` (DDG HTML, **no API key**), `web_fetch_markdown` (Readability), `check_url_status`.
-- `tools/browser-tools.ts` — `take_screenshot`, `open_in_browser`, `browser_navigate/click/type/get_html/close` (hidden BrowserWindow).
-- `tools/run-tools.ts` — `run_tsc`, `run_eslint`.
-- `tools/format-tools.ts` — `format_file`, `format_selection` (Prettier).
-- `tools/memory-tools.ts` — `save_to_memory`, `list_memory`, `read_memory`, `forget_memory`.
-- `tools/diagnostics-tool.ts` — `get_diagnostics` (Monaco markers).
-- `tools/compact-tools.ts` — `compact_now`, `get_context_breakdown`.
-- `tools/index-tools.ts` — `semantic_search`, `find_similar_code` (vector store).
-- `tools/dna-tools.ts` — `analyze_project`, `update_dna`.
-- `tools/snapshot-tools.ts` — `rewind_to_turn`, `branch_from_turn`, `compare_turns`.
-- `tools/subagent-tools.ts` — `new_task`, `list_subagents`, `abort_subagent`.
-- `tools/background-tools.ts` — `dispatch_background_task`, `list_background_tasks`, `abort_background_task`, `merge_background_branch`.
-- `tools/npm-tools.ts` — `npm_search`, `npm_install`, `npm_uninstall`, `run_npm_script`.
-- `tools/coverage-tool.ts` — `coverage_report`.
-- `tools/mutation-tool.ts` — `mutation_test`.
-- `tools/graph-tool.ts` — `query_dependency_graph`.
-- `tools/architecture-tool.ts` — `validate_against_rules`.
-- `tools/recipe-tool.ts` — `apply_recipe`.
-- `tools/codemod-tool.ts` — `codemod_run`.
-- `tools/handoff-tool.ts` — `handoff` (defers to a different mode/model).
-- `tools/composer-tool.ts` — `compose_changes` (multi-file plan, queued for review).
+- `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min timeout). **The replacement for every removed wrapper.**
+- `tools/plan-tool.ts` — `update_plan`, the TodoWrite register. Stateless: the model resends the whole plan (summary included) every call.
+- `tools/subagent-tools.ts` — `new_task`. Dispatches `explore` (read-only survey) or `general-purpose`. Every prompt family tells the model to delegate repo-wide questions here so the file dumps land in a child's context, not the parent's.
+- `tools/skill-tool.ts` — `run_skill`. RETURNS the resolved skill text; it does not execute it. `SkillExecutor`'s inline path starts a fresh turn, and calling that from inside a tool would re-enter the loop already running.
+- `tools/web-tools.ts` — `web_search` (DDG HTML, no API key), `web_fetch_markdown` (Readability).
+- `tools/browser-tools.ts` — `take_screenshot`, `browser_navigate`, `browser_screenshot`. The design loop's eyes; kept when the rest of the browser surface went.
 - `tools/interaction.ts` — `ask_followup_question`, `attempt_completion` (terminal — they stop the loop).
-- `tools/audit-tool.ts` — `export_session_audit`.
-- `tools/chat-search-tool.ts` — `search_chat_history`, `read_chat`.
-- `tools/context-tools.ts` — `get_session_info`, `list_recent_chats`.
-- `tools/logs-tool.ts` — `read_recent_logs` (main.log tail).
-- `tools/show-file-tool.ts` — `show_file_to_user` (broadcasts `editor:focus`).
-- `tools/unified-diff-tool.ts` — `apply_unified_diff`.
-- `tools/delete-lines-tool.ts` — `delete_lines`.
-- `tools/count-matches-tool.ts` — `count_matches`.
-- `tools/current-time-tool.ts` — `current_time`.
-- `tools/list-capabilities-tool.ts` — `list_capabilities` (self-introspection).
-- `tools/workspace-tree-tool.ts` — `get_workspace_tree`.
-- `tools/package-json-tool.ts` — `read_package_json`.
 - `tools/plugin-tool-builder.ts` — wraps plugin `contributes.tools` into native Tool objects (shell template + worker_threads JS).
-- `tools/mcp-bridge.ts` — `mcpToolsAsVellumTools(mcpManager)` — adapts MCP tools to the Vellum Tool shape on demand.
+- `tools/mcp-bridge.ts` — `mcpToolsAsVellumTools(mcpManager)` — adapts MCP tools on demand. **The one place the list can still grow long**, and that is the user's own config to trim.
+
+**Removed, subsystems intact.** Gone from the model's reach: the git / gh / npm
+/ tsc / eslint / format wrappers, LSP tools, fs-tools, memory tools, snapshot
+tools, background-task tools, index tools, DNA / graph / coverage / mutation /
+audit / architecture / recipe / codemod / handoff / composer tools, and the
+tool-budget + `request_tool` machinery. `GitService`, `SnapshotStore`,
+`VectorStore`, `BackgroundManager`, `MemoryStore` and the rest still serve the
+UI and the main process exactly as before — only the tool surface shrank.
+
+**Renderer tool-name sets are not dead code.** `ToolCallCard`, `ExploreGroup`,
+`MessageBubble` and friends still name removed tools; archived transcripts
+replay through those sets, so a chat from before this change still renders.
 
 ### LSP
 - `lsp/lsp-host.ts` — `LspHost`. Owns either a TypeScript tsserver (legacy fast path) or an LSP client over stdio depending on the language. Public API: `start(root)`, `stop()`, `openFile(path)`, `definition/references/hover/rename/workspaceSymbol/navTree`, `onMissingServer(cb)`.
@@ -395,7 +387,7 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 - Stuck-detector: 3 identical-input tool failures in a row → abort with `'tool-stuck'` error.
 
 ### Read-before-edit invariant
-Every write tool (`write_to_file`, `replace_in_file`, `multi_edit_file`, `apply_unified_diff`, `delete_lines`) calls `ctx.fileStateTracker.hasBeenRead(path)`; if the file wasn't read first, returns `isError: true` with a refusal message. This stops the model from guessing at file contents.
+Both write tools (`write_to_file`, `replace_in_file`) call `ctx.fileStateTracker.hasBeenRead(path)`; if the file wasn't read first, returns `isError: true` with a refusal message. This stops the model from guessing at file contents.
 
 ### Path traversal hardening
 `workspace.resolvePath()` normalises + checks the canonical resolved path stays inside `currentRoot` (with separator boundary so `/work` and `/workspace-extra` don't both pass). **Every file tool funnels through this** — closes the traversal vector at the chokepoint.
@@ -480,10 +472,11 @@ loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
 
 ## Quick reference — when you're working on a feature
 
-- Adding an **agent tool**? File in `src/main/tools/`, register in
-  `tools/registry.ts`, optionally add to HTTP allowlist in
-  `api-server/tool-runner.ts`, optionally add to ToolCallCard
-  `COLLAPSIBLE_TOOLS`/`COPYABLE_TOOLS` if it can return long output.
+- Adding an **agent tool**? First answer why the shell can't do it — that is
+  the bar now, and `registry.test.ts` enforces the ceiling. If it clears:
+  file in `src/main/tools/`, register in `tools/registry.ts`, optionally add
+  to the HTTP allowlist in `api-server/tool-runner.ts`, optionally add to
+  ToolCallCard `COLLAPSIBLE_TOOLS`/`COPYABLE_TOOLS` for long output.
 - Adding a **slash command**? Definition in
   `src/renderer/src/lib/slash-commands.ts`, push into the `slashCommands`
   array. Aliases via the `aliases?: string[]` field. Optional auto-complete

@@ -25,7 +25,7 @@ import {
   buildFixMessage
 } from './self-review';
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
-import { profileForModel } from '../providers/model-profile';
+import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { buildRecap, goalFromHistory, RECAP_EVERY } from './turn-recap';
@@ -1162,8 +1162,12 @@ export class Agent {
 
     let system = buildSystemPrompt({
       mode: this.deps.mode,
+      family: familyForModel(this.deps.provider.id, this.deps.model),
       workspaceRoot: workspaceRoot ?? undefined,
-      toolNames: toolDefs.map((t) => t.name),
+      skills: this.deps.skillLoader?.()?.list().map((s) => ({
+        id: s.id,
+        description: s.description || s.name,
+      })),
       workingSet: buildWorkingSet(this.turnTrail, {
         dependents: (p) => this.deps.dependencyGraph?.dependents(p) ?? [],
       }),
@@ -1179,8 +1183,6 @@ export class Agent {
       toolHints: this.deps.toolHints?.(),
       churn: this.deps.churn?.(),
       fileMap,
-      provider: this.deps.provider.id,
-      model: this.deps.model,
     });
 
     // Plan mode — append hard directive so the model does not attempt to call
@@ -2089,11 +2091,6 @@ export class Agent {
       };
       const r = await this.execWithTransientRetry(tool, tu.input, ctx);
 
-      // Invalidate the cached memory digest so the next turn re-fetches it.
-      if (tu.name === 'save_to_memory' || tu.name === 'forget_memory') {
-        this.memoryDigest = '';
-      }
-
       // Notify the rules engine about any file the agent touched so
       // path-scoped rules can activate for subsequent turns.
       if (this.deps.rules) {
@@ -2244,23 +2241,16 @@ export class Agent {
  */
 /**
  * Tools that own short, structured output and must never be trimmed — their
- * results are already context-budget-safe (terminal/interaction tools, memory,
- * DNA, composer, audit, …). Everything else funnels through the line-aware
+ * results are already context-budget-safe. `run_skill` is here because a skill
+ * body is an instruction the model has to receive whole; a truncated procedure
+ * is worse than none. Everything else funnels through the line-aware
  * truncateToolOutput (../tools/trim-output).
  */
 const TOOL_NO_TRUNCATE: Set<string> = new Set([
   'attempt_completion',
   'ask_followup_question',
-  'save_to_memory',
-  'list_memory',
-  'read_memory',
-  'forget_memory',
-  'analyze_project',
-  'update_dna',
-  'compose_changes',
-  'get_context_breakdown',
-  'export_session_audit',
-  'validate_against_rules',
+  'update_plan',
+  'run_skill',
 ]);
 
 /**
