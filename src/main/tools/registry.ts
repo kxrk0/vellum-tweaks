@@ -113,6 +113,7 @@ import { deleteLinesTool } from './delete-lines-tool';
 import { countMatchesTool } from './count-matches-tool';
 import { currentTimeTool } from './current-time-tool';
 import { updatePlanTool } from './plan-tool';
+import { requestToolTool } from './request-tool';
 
 /**
  * Central tool registry. Day 1: 8 native tools + 2 context-engineering tools.
@@ -233,6 +234,7 @@ const ALL: Tool[] = [
   readPackageJsonTool,
   deleteLinesTool,
   countMatchesTool,
+  requestToolTool,
   currentTimeTool,
   updatePlanTool
 ];

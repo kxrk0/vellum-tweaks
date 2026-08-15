@@ -150,6 +150,12 @@ export interface ToolContext {
    */
   diagnostics?: { collect: (pathFilter?: string) => Promise<Diagnostic[]> };
   /**
+   * Enable a tool the current turn's budget withheld (see tool-budget.ts).
+   * Present only when the agent is budgeting; `request_tool` says so plainly
+   * when it is absent rather than pretending to have done something.
+   */
+  enableTool?: (name: string) => { ok: boolean; suggestion?: string };
+  /**
    * Git service — vends SimpleGit instances keyed by workspace root.
    * Present when a workspace is open and GitService has been wired in.
    */

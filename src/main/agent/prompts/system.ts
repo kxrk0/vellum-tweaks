@@ -24,6 +24,9 @@ export interface BuildPromptArgs {
   mode: ModeConfig;
   workspaceRoot: string | undefined;
   toolNames: string[];
+  /** Tools the turn's budget withheld — named so the model knows they exist
+   *  and can pull one in with `request_tool` instead of inventing a call. */
+  withheldTools?: string[];
   /** Merged CLAUDE.md cascade for the current workspace. Optional —
    *  omitted when no CLAUDE.md files exist. */
   claudemd?: ClaudeMdLoaded;
@@ -80,7 +83,7 @@ function needsToolNamingNudge(provider?: string, model?: string): boolean {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, workspaceRoot, toolNames, claudemd, rules, memoryDigest, dna, taste, devServers, activePreview, churn, coreFiles, toolHints, fileMap, provider, model } = args;
+  const { mode, workspaceRoot, toolNames, withheldTools, claudemd, rules, memoryDigest, dna, taste, devServers, activePreview, churn, coreFiles, toolHints, fileMap, provider, model } = args;
   const platform = `${os.platform()} ${os.release()}`;
 
   const parts: string[] = [
