@@ -49,39 +49,75 @@ export function ContextBar({ className }: { className?: string }) {
 
   const [branchMenu, setBranchMenu] = useState<{ current: string; branches: string[] } | null>(null);
   const [runnerMenu, setRunnerMenu] = useState<string[] | null>(null);
+  const [projectMenu, setProjectMenu] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   // Any click outside closes whichever dropdown is open.
   useEffect(() => {
-    if (!branchMenu && !runnerMenu) return;
+    if (!branchMenu && !runnerMenu && !projectMenu) return;
     const close = (e: MouseEvent): void => {
       if (!wrapRef.current?.contains(e.target as Node)) {
         setBranchMenu(null);
         setRunnerMenu(null);
+        setProjectMenu(false);
       }
     };
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
-  }, [branchMenu, runnerMenu]);
+  }, [branchMenu, runnerMenu, projectMenu]);
 
   const openFolder = async (): Promise<void> => {
     const chosen = await window.api?.workspace?.openFolder();
     if (chosen) setWorkspaceRoot(chosen);
   };
 
-  // No workspace: the bar still shows — as the door to opening one. A bare
-  // chat with no context bar read as a broken install next to a friend's
-  // fully-dressed window (user report 2026-07-06). The pill opens the native
-  // folder picker directly — the recent-list switcher is useless on a fresh
-  // install with nothing recent (user report 2026-07-06).
+  // Bind this chat to a known project without leaving the conversation.
+  const bindProject = async (root: string | null): Promise<void> => {
+    setProjectMenu(false);
+    if (!root) return void openFolder();
+    const bound = await window.api?.workspace?.openAtPath(root);
+    if (bound) setWorkspaceRoot(bound);
+  };
+
+  // No workspace: the bar is the door to picking one. It used to open the
+  // native folder picker directly, which meant a project the user already has
+  // could only be reached from the sidebar — and the welcome screen carried a
+  // second "Open a folder" button saying the same thing. Now it lists the
+  // known projects first, with the picker as the last entry.
   if (!workspaceRoot) {
+    const withRoot = projects.filter((p) => !!p.workspaceRoot);
     return (
       <div ref={wrapRef} className={`vlm-ctxbar ${className ?? ''}`}>
-        <Pill
-          icon={FolderGit2}
-          label={tt('ctxbar.openWorkspace')}
-          onClick={() => void openFolder()}
-        />
+        <div className="relative">
+          <Pill
+            icon={FolderGit2}
+            label={tt('ctxbar.chooseProject')}
+            onClick={() => setProjectMenu((o) => !o)}
+          />
+          {projectMenu && (
+            <div className="vlm-ctxbar-menu" role="menu">
+              {withRoot.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="menuitem"
+                  className="vlm-ctxbar-menu-item"
+                  onClick={() => void bindProject(p.workspaceRoot ?? null)}
+                >
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                role="menuitem"
+                className="vlm-ctxbar-menu-item"
+                onClick={() => void bindProject(null)}
+              >
+                <span className="min-w-0 flex-1 truncate">{tt('ctxbar.openWorkspace')}…</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     );
   }

@@ -6983,6 +6983,34 @@ select.vlm-settings-input {
   background: var(--bg-overlay);
 }
 
+.vlm-hub-project-newchat {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 140ms var(--ease-out-soft), color 140ms var(--ease-out-soft),
+    background 140ms var(--ease-out-soft);
+}
+.vlm-hub-project-row:hover .vlm-hub-project-newchat,
+.vlm-hub-project-newchat:focus-visible {
+  opacity: 1;
+}
+.vlm-hub-project-newchat:hover {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+.vlm-hub-project-newchat:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
+}
+
 .vlm-hub-project-name {
   flex: 1;
   overflow: hidden;

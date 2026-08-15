@@ -183,7 +183,7 @@ export function HubCenter() {
         ) : (
           <div className="vlm-hub-welcome">
             <h1 className="vlm-hub-headline">
-              {activeProject ? (
+              {activeProject && workspaceRoot ? (
                 <>
                   {t('hubc.headlineIn')}
                   <span className="vlm-hub-headline-project">{activeProject.name}</span>
@@ -202,16 +202,6 @@ export function HubCenter() {
             <SuggestedTasks workspaceRoot={workspaceRoot} />
             <SlashTipLine />
 
-            {!workspaceRoot && (
-              <button
-                type="button"
-                className="vlm-hub-open-cta"
-                onClick={() => void handleOpenFolder()}
-              >
-                <FolderOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                {t('hubc.openFolderCta')}
-              </button>
-            )}
           </div>
         )}
         {/* Terminal is always reachable — a collapsed bar docks at the bottom on

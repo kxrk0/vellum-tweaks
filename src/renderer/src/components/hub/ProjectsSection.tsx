@@ -162,6 +162,20 @@ function ProjectRow({ project, isActive, onSelect }: {
     })();
   }, [project.id, onSelect, bindProjectRoot, sessions, loadTurns, setActiveChatId]);
 
+  // Start a chat already bound to THIS project. New Agent is deliberately a
+  // clean slate now, so this row is where a project-scoped chat begins.
+  const handleNewChatHere = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    void (async () => {
+      await bindProjectRoot();
+      onSelect(project.id);
+      setExpanded(true);
+      useChat.getState().resetChat();
+      setActiveChatId(null);
+      host.send({ type: 'reset-chat' });
+    })();
+  }, [bindProjectRoot, onSelect, project.id, setActiveChatId]);
+
   const handleToggleExpand = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     setExpanded((v) => !v);
@@ -228,6 +242,18 @@ function ProjectRow({ project, isActive, onSelect }: {
         )}
         {!renaming && isPinned && (
           <span className="vlm-hub-project-pin-dot" aria-label={tt('hub.pinned')} />
+        )}
+        {!renaming && (
+          <button
+            type="button"
+            className="vlm-hub-project-newchat"
+            onClick={handleNewChatHere}
+            title={tt('hub.newChatHere', { name: project.name })}
+            aria-label={tt('hub.newChatHere', { name: project.name })}
+            tabIndex={-1}
+          >
+            <Plus className="h-3 w-3" strokeWidth={2} />
+          </button>
         )}
       </div>
 

@@ -154,6 +154,7 @@ export function HubSidebar() {
   const licenseTier = useLicenseStore((s) => s.status.tier);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
   const createProject = useProjects((s) => s.createProject);
+  const setActiveProjectId = useProjects((s) => s.setActiveProjectId);
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
 
   const openConversationSearch = useCallback(() => {
@@ -181,11 +182,19 @@ export function HubSidebar() {
     void window.api?.dna?.run();
   }, [createProject, setWorkspaceRoot]);
 
+  // New Agent is a CLEAN slate: it used to keep whatever repo was bound, so a
+  // fresh chat silently inherited the last project and there was no way to
+  // start one without a project at all. Picking a repo now happens where the
+  // work does — the context row above the composer, or a project row in this
+  // sidebar (its + starts a chat already bound to it).
   const handleNewChat = useCallback(() => {
+    void window.api?.workspace?.closeRoot?.().catch(() => {});
+    setWorkspaceRoot(null);
+    setActiveProjectId(null);
     resetChat();
     setActiveChatId(null);
     host.send({ type: 'reset-chat' });
-  }, [resetChat, setActiveChatId]);
+  }, [resetChat, setActiveChatId, setWorkspaceRoot, setActiveProjectId]);
 
   // Hub lists chats across every project, so bootstrap with null — the
   // chat-sessions store treats null as "accept any workspaceId".
