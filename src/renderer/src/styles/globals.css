@@ -16,51 +16,53 @@
    the body — only the brand mark and the inverted CTA buttons.
    ================================================================= */
 :root {
-  /* ── Vellum "Ink & Gilt" dark identity ───────────────────────────────
-     Warm graphite neutrals (not pure-neutral grey — a few % of warmth so the
-     surface reads like ink-on-vellum, cohesive with the parchment light
-     theme), a warm ink-white for text (never pure #fff — cuts the glare and
-     the generic look), and a fully monochrome accent (the strongest ink of
-     each theme) used only for active state, focus, selection and the agent
-     caret. Semantics are desaturated per house rules. */
+  /* ── Vellum dark identity — cool neutral graphite ───────────────────
+     The surface stack was warm (a few % of yellow in every neutral) with an
+     amber warning on top; together they read as toy-bright rather than as a
+     tool. It is now a COOL neutral ramp — a 2–3% blue cast, never a pure grey,
+     because flat #1a1a1a reads cheap under a bright editor. Text is a cool
+     off-white (never #fff — the glare is what makes an interface look
+     generic), the accent stays fully monochrome (the strongest ink of the
+     theme; user call 2026-07-05), and the status hues are pulled toward the
+     neutral axis so a warning stops shouting. */
 
-  /* Surface stack — warm graphite */
-  --bg-base: #0d0d0c;
-  --bg-surface: #151412;
-  --bg-elevated: #1c1b18;
-  --bg-overlay: #232120;
+  /* Surface stack — cool graphite */
+  --bg-base: #0E0F10;
+  --bg-surface: #141517;
+  --bg-elevated: #1A1C1E;
+  --bg-overlay: #212326;
 
-  /* Borders — a graduated warm 3-step ramp */
-  --border-faint: #211f1c;
-  --border-default: #302d29;
-  --border-strong: #46423b;
+  /* Borders — a graduated cool 3-step ramp */
+  --border-faint: #1E2022;
+  --border-default: #2A2D30;
+  --border-strong: #3C4045;
 
-  /* Text — warm ink-white headline + 4-step warm grey */
-  --text-primary: #ECE7DC;
-  --text-secondary: #A39C8E;
-  --text-tertiary: #767064;
-  --text-muted: #514C44;
+  /* Text — cool off-white headline + 4-step neutral grey */
+  --text-primary: #E6E8EA;
+  --text-secondary: #A0A5AB;
+  --text-tertiary: #6F757C;
+  --text-muted: #4C5157;
 
   /* Brand accent — monochrome (user call 2026-07-05: full Codex-style
      monochrome; the accent is simply the strongest ink of each theme) */
-  --accent: #ECE7DC;
+  --accent: #E6E8EA;
   --accent-strong: #FFFFFF;
-  --accent-soft: rgba(236, 231, 220, 0.10);
-  --accent-line: rgba(236, 231, 220, 0.45);
+  --accent-soft: rgba(230, 232, 234, 0.10);
+  --accent-line: rgba(230, 232, 234, 0.45);
 
-  /* Status — desaturated, used sparingly */
-  --success: #7FB39B;
-  --warning: #D98E4A;
-  --danger: #C2615A;
+  /* Status — desaturated toward the neutral axis, used sparingly */
+  --success: #74A08C;
+  --warning: #C2A36B;
+  --danger: #BE6660;
 
-  /* Elevation — layered-vellum depth: a warm top hairline + soft shadow */
-  --hairline-top: rgba(236, 231, 220, 0.05);
+  /* Elevation — cool top hairline + soft shadow */
+  --hairline-top: rgba(230, 232, 234, 0.05);
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.55);
   --shadow-pop: 0 2px 4px rgba(0, 0, 0, 0.45), 0 18px 48px -16px rgba(0, 0, 0, 0.7);
 
   /* Illuminated rail — the signature active-state marker (ink + glow) */
-  --rail: linear-gradient(180deg, #FFFFFF 0%, #A39C8E 100%);
-  --rail-glow: 0 0 8px rgba(236, 231, 220, 0.35);
+  --rail: linear-gradient(180deg, #FFFFFF 0%, #9AA0A6 100%);
+  --rail-glow: 0 0 8px rgba(230, 232, 234, 0.30);
 
   /* Motion */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -73,21 +75,21 @@
      colors through these (rgb(var(--x-rgb) / <alpha-value>)) so opacity
      modifiers keep working AND the whole app re-themes when a [data-theme]
      block redefines them. The hex vars above stay for raw var() consumers. */
-  --bg-base-rgb: 13 13 12;
-  --bg-surface-rgb: 21 20 18;
-  --bg-elevated-rgb: 28 27 24;
-  --bg-overlay-rgb: 35 33 32;
-  --border-faint-rgb: 33 31 28;
-  --border-default-rgb: 48 45 41;
-  --border-strong-rgb: 70 66 59;
-  --text-primary-rgb: 236 231 220;
-  --text-secondary-rgb: 163 156 142;
-  --text-tertiary-rgb: 118 112 100;
-  --text-muted-rgb: 81 76 68;
-  --accent-rgb: 236 231 220;
-  --success-rgb: 127 179 155;
-  --warning-rgb: 217 142 74;
-  --danger-rgb: 194 97 90;
+  --bg-base-rgb: 14 15 16;
+  --bg-surface-rgb: 20 21 23;
+  --bg-elevated-rgb: 26 28 30;
+  --bg-overlay-rgb: 33 35 38;
+  --border-faint-rgb: 30 32 34;
+  --border-default-rgb: 42 45 48;
+  --border-strong-rgb: 60 64 69;
+  --text-primary-rgb: 230 232 234;
+  --text-secondary-rgb: 160 165 171;
+  --text-tertiary-rgb: 111 117 124;
+  --text-muted-rgb: 76 81 87;
+  --accent-rgb: 230 232 234;
+  --success-rgb: 116 160 140;
+  --warning-rgb: 194 163 107;
+  --danger-rgb: 190 102 96;
 }
 
 /* === Light theme ====================================================
@@ -2608,7 +2610,9 @@ select.vlm-settings-input {
   border-top-width: 0;
 }
 .vlm-terminal-panel.is-open {
-  background: #0c0b0b;
+  /* Matches the xterm canvas beneath it — a literal here would drift from the
+     palette the next time the theme moves. */
+  background: var(--bg-base);
   box-shadow: 0 -12px 32px -16px rgba(0, 0, 0, 0.6);
 }
 .vlm-terminal-panel.is-focused {
@@ -5184,7 +5188,7 @@ select.vlm-settings-input {
 }
 
 .is-add .vlm-diff-unified-sign { color: var(--success); }
-.is-del .vlm-diff-unified-sign { color: #ff6b6b; }
+.is-del .vlm-diff-unified-sign { color: var(--danger); }
 .is-context .vlm-diff-unified-sign { color: var(--text-muted); }
 
 .vlm-diff-unified-text {
@@ -5374,7 +5378,7 @@ select.vlm-settings-input {
   color: var(--text-muted);
 }
 .vlm-diff-hunk-stat .is-add { color: var(--success); }
-.vlm-diff-hunk-stat .is-del { color: #ff6b6b; }
+.vlm-diff-hunk-stat .is-del { color: var(--danger); }
 
 /* A skipped hunk stays readable but stops claiming it is landing. */
 .vlm-diff-unified-row.is-skipped {

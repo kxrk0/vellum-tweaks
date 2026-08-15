@@ -293,7 +293,7 @@ function ViolationPanel({ violations }: ViolationPanelProps) {
       <div className="vlm-diff-violation-header">
         <AlertTriangle size={10} className="shrink-0 text-[var(--warning)]" />
         <span className="vlm-mono-caps text-[9px] text-[var(--warning)]">Architecture</span>
-        <span className="ml-auto font-mono text-[10px] tabular-nums text-[rgba(245,166,35,0.6)]">
+        <span className="ml-auto font-mono text-[10px] tabular-nums text-[color-mix(in_srgb,var(--warning)_60%,transparent)]">
           {violations.length} issue{violations.length !== 1 ? 's' : ''}
         </span>
       </div>
@@ -336,8 +336,8 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
   const tt = useT();
   return (
     <div
-      className="flex shrink-0 items-center gap-2.5 px-3 py-2 border-b border-[rgba(245,166,35,0.25)]"
-      style={{ background: 'rgba(245,166,35,0.07)' }}
+      className="flex shrink-0 items-center gap-2.5 px-3 py-2 border-b border-[color-mix(in_srgb,var(--warning)_25%,transparent)]"
+      style={{ background: 'color-mix(in srgb, var(--warning) 7%, transparent)' }}
     >
       <AlertTriangle size={11} className="shrink-0 text-[var(--warning)]" />
       <span className="flex-1 font-mono text-[11px] text-[var(--warning)] leading-snug">
@@ -350,7 +350,7 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
           disabled={reloadInProgress}
           className={cn(
             'flex h-6 items-center gap-1 rounded-md px-2 font-mono text-[10.5px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
-            'border border-[rgba(245,166,35,0.35)] text-[var(--warning)] hover:bg-[rgba(245,166,35,0.12)]',
+            'border border-[color-mix(in_srgb,var(--warning)_35%,transparent)] text-[var(--warning)] hover:bg-[color-mix(in_srgb,var(--warning)_12%,transparent)]',
             'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--warning)] focus-visible:outline-offset-1',
             reloadInProgress && 'opacity-50 cursor-not-allowed'
           )}
@@ -367,7 +367,7 @@ function ExternalChangeBanner({ reloadInProgress, onReload, onForceApply, onReje
           onClick={onForceApply}
           className={cn(
             'flex h-6 items-center gap-1 rounded-md px-2 font-mono text-[10.5px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
-            'border border-[rgba(245,166,35,0.35)] text-[var(--warning)] hover:bg-[rgba(245,166,35,0.12)]',
+            'border border-[color-mix(in_srgb,var(--warning)_35%,transparent)] text-[var(--warning)] hover:bg-[color-mix(in_srgb,var(--warning)_12%,transparent)]',
             'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--warning)] focus-visible:outline-offset-1'
           )}
         >

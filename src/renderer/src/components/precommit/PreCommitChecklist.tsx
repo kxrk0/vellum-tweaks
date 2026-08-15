@@ -168,7 +168,7 @@ function PreCommitChecklistInner({ payload, onRespond }: PreCommitChecklistProps
             className={cn(
               'h-8 rounded-md px-3 text-[12.5px] font-medium transition-colors duration-120',
               'border border-[var(--border-faint)]',
-              'text-[var(--text-tertiary)] hover:text-[var(--warning)] hover:bg-[rgba(245,166,35,0.08)] hover:border-[rgba(245,166,35,0.2)]',
+              'text-[var(--text-tertiary)] hover:text-[var(--warning)] hover:bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] hover:border-[color-mix(in_srgb,var(--warning)_20%,transparent)]',
               'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--warning)] focus-visible:outline-offset-2'
             )}
           >

@@ -24,31 +24,31 @@ import { t, useT } from '@/i18n';
  * change disposes sessions wholesale.
  */
 
-// Monochrome xterm theme — warm graphite surface, ink caret, a
-// desaturated/warm ANSI 16 (not the default garish set). The old gilt
-// selection tint was retired with the 2026-07-05 monochrome call.
+// Monochrome xterm theme — the app's cool graphite surface, ink caret, and a
+// desaturated ANSI 16 (not the default garish set) pulled toward the same
+// neutral axis as the rest of the palette.
 const INK_GILT_THEME = {
-  background: '#0c0b0b',
-  foreground: '#ECE7DC',
-  cursor: '#ECE7DC',
-  cursorAccent: '#0c0b0b',
-  selectionBackground: 'rgba(236,231,220,0.18)',
-  black: '#3A3733',
-  red: '#C2615A',
-  green: '#7FB39B',
-  yellow: '#D2A24F',
+  background: '#0E0F10',
+  foreground: '#E6E8EA',
+  cursor: '#E6E8EA',
+  cursorAccent: '#0E0F10',
+  selectionBackground: 'rgba(230,232,234,0.18)',
+  black: '#33373A',
+  red: '#BE6660',
+  green: '#74A08C',
+  yellow: '#C2A36B',
   blue: '#6E8CA8',
-  magenta: '#A87CA0',
-  cyan: '#6FA8A0',
-  white: '#A39C8E',
-  brightBlack: '#514C44',
-  brightRed: '#D4746C',
-  brightGreen: '#93C4AD',
-  brightYellow: '#E4B76A',
+  magenta: '#A07C9E',
+  cyan: '#6FA0A8',
+  white: '#A0A5AB',
+  brightBlack: '#4C5157',
+  brightRed: '#CE7A74',
+  brightGreen: '#8DB8A4',
+  brightYellow: '#D3B77F',
   brightBlue: '#87A2BC',
-  brightMagenta: '#BE93B6',
-  brightCyan: '#84BDB4',
-  brightWhite: '#ECE7DC',
+  brightMagenta: '#B893B6',
+  brightCyan: '#84B4BD',
+  brightWhite: '#E6E8EA',
 } as const;
 
 const MAX_HEIGHT_RATIO = 0.7;

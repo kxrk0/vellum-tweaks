@@ -75,7 +75,7 @@ export function AccountSection(): React.ReactElement {
 
         {/* Grace period warning */}
         {gracePeriod && (
-          <div className="flex items-start gap-2.5 rounded-md border border-[var(--warning)] bg-[rgba(245,166,35,0.06)] px-3 py-2.5">
+          <div className="flex items-start gap-2.5 rounded-md border border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_6%,transparent)] px-3 py-2.5">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
             <p className="text-[12px] leading-relaxed text-[var(--warning)]">
               {t('account.grace')}
