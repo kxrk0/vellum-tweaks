@@ -8894,20 +8894,35 @@ select.vlm-settings-input {
 }
 .vlm-ctxbar--above { margin-bottom: 6px; }
 
-/* === Open question — a branch off the composer ======================
+/* === Open question — the composer's upper half ======================
    The agent's question used to be a bordered card in the timeline: eyebrow,
    heading, chips wrapping horizontally. That read as an island, separate from
-   the input the answer actually goes into. This sits directly above the
-   composer on a single hairline rule — one vertical list, one column, the
-   numbers doing double duty as the keyboard shortcut they already were.
-   The rule stays 1px and monochrome; a thicker or coloured edge would turn a
-   quiet continuation back into a callout. */
+   the input the answer actually goes into.
+   It is now the top of the composer body itself — same surface, same border,
+   same radius, no seam between them. One vertical numbered list, one column,
+   the numbers doing double duty as the keyboard shortcut they already were. */
 .vlm-askbranch {
   display: flex;
   flex-direction: column;
-  padding-left: 12px;
-  margin-bottom: 8px;
-  border-left: 1px solid var(--border);
+  /* The UPPER HALF of the composer body, not a separate card. Same surface
+     tokens, same radius, and no bottom edge — the composer's own top border
+     becomes the single hairline dividing question from input, and the pair
+     reads as one shape. A detached rule made it an island one gap away from
+     the field the answer is typed into, which was the whole problem. */
+  padding: 12px 16px 10px;
+  background: var(--vlm-soft-bg);
+  border: 1px solid var(--vlm-soft-border);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  box-shadow: inset 0 1px 0 var(--hairline-top);
+}
+
+/* Square off the composer's top so the two halves meet, and drop its inner
+   top highlight — a glint in the middle of one body reads as a seam. */
+.vlm-hub-input-wrap:has(.vlm-askbranch) .vlm-soft-card-lg {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  box-shadow: var(--shadow-panel);
 }
 
 .vlm-askbranch-q {
