@@ -151,9 +151,6 @@ export const ru: Record<TranslationKey, string> = {
   'status.words': 'Копает, Плетёт, Мыслит, Собирает, Распутывает, Осматривает',
   'turn.filesChangedTitle': 'Просмотреть изменения этого хода',
   'turn.verifyFixTitle': '{stage} не прошёл — клик создаст промпт исправления',
-  'turn.reviewCleanTitle': 'Агент проверил свой дифф и не нашёл, что исправить',
-  'turn.reviewNotesTitle': 'Заметки самопроверки — нажмите, чтобы перенести их в поле ввода',
-  'turn.reviewNotesPrompt': 'Из твоей самопроверки прошлого хода — займись этим:',
   'turn.shotAfter': 'После',
   'turn.shotBefore': 'До',
   'turn.filesChanged.many': 'изменено файлов: {count}',
@@ -1470,8 +1467,6 @@ export const ru: Record<TranslationKey, string> = {
   'settings.autoContextDesc': 'Тихо прикрепляет самый релевантный индексированный код к каждому сообщению (один вызов эмбеддинга на отправку)',
   'settings.osNotificationsDesc': 'Уведомлять о завершении задачи или ожидании подтверждения, когда окно не в фокусе',
   'settings.osNotifications': 'Системные уведомления',
-  'settings.selfReview': 'Самопроверка перед завершением',
-  'settings.selfReviewDesc': 'После своих проверок дешёвая модель читает дифф хода, и агент исправляет найденное.',
   'settings.autoContext': 'Автоконтекст',
   'settings.hwAccel': 'Аппаратное ускорение',
   'settings.hwAccelDesc':

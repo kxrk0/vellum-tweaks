@@ -93,7 +93,6 @@ export function loadAppSettingsSync(): AppSettings {
       ...(typeof parsed.osNotifications === 'boolean'
         ? { osNotifications: parsed.osNotifications }
         : {}),
-      ...(typeof parsed.selfReview === 'boolean' ? { selfReview: parsed.selfReview } : {}),
     };
   } catch {
     return { ...DEFAULTS };

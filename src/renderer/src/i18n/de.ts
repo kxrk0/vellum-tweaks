@@ -151,9 +151,6 @@ export const de: Record<TranslationKey, string> = {
   'status.words': 'Grabend, Webend, Sinnend, Fügend, Lösend, Sichtend',
   'turn.filesChangedTitle': 'Änderungen dieses Turns prüfen',
   'turn.verifyFixTitle': '{stage} fehlgeschlagen — Klick erstellt einen Fix-Prompt',
-  'turn.reviewCleanTitle': 'Der Agent hat sein eigenes Diff geprüft und nichts gefunden',
-  'turn.reviewNotesTitle': 'Selbstreview-Notizen — klicken, um sie in den Composer zu übernehmen',
-  'turn.reviewNotesPrompt': 'Aus deiner eigenen Review des letzten Turns — kümmere dich darum:',
   'turn.shotAfter': 'Nachher',
   'turn.shotBefore': 'Vorher',
   'turn.filesChanged.many': '{count} Dateien geändert',
@@ -1470,8 +1467,6 @@ export const de: Record<TranslationKey, string> = {
   'settings.autoContextDesc': 'Hängt den relevantesten indizierten Code still an jede Nachricht an (ein Embedding-Aufruf pro Senden)',
   'settings.osNotificationsDesc': 'Benachrichtigen, wenn eine Aufgabe endet oder der Agent auf Freigabe wartet, während das Fenster unfokussiert ist',
   'settings.osNotifications': 'Systembenachrichtigungen',
-  'settings.selfReview': 'Selbstreview vor dem Abschluss',
-  'settings.selfReviewDesc': 'Nach den eigenen Checks liest ein günstiges Modell das Diff des Turns; der Agent behebt die Funde.',
   'settings.autoContext': 'Auto-Kontext',
   'settings.hwAccel': 'Hardwarebeschleunigung',
   'settings.hwAccelDesc':

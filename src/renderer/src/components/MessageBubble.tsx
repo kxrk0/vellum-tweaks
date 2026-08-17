@@ -26,7 +26,7 @@ import { openReviewChanges } from '@/lib/open-changes';
 import { computePlanView } from '@/lib/plan-turn';
 import { useT, pluralKey } from '@/i18n';
 import { ThinkingBlock, AssistantText, StatusLine } from './message/AssistantBody';
-import { PlanReviewCard, PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
+import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
 import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
 import { BeforeAfterCard } from './message/BeforeAfterCard';
 export { UserMessage } from './message/UserMessage';
@@ -99,7 +99,7 @@ function AssistantMessageInner({
   // A plan is produced ONE way only: in plan mode (entered via /plan). The
   // approval card therefore renders ONLY when permission mode is 'plan'; a
   // stray [PLAN_READY] in normal mode is not a plan and the marker is stripped.
-  const { isPlanTurn, isApprovedPlanTurn, planText, visibleText } = computePlanView(
+  const { isPlanTurn, isApprovedPlanTurn, planText } = computePlanView(
     turn.text ?? '',
     permissionMode === 'plan',
     turn.streaming
@@ -241,104 +241,6 @@ function AssistantMessageInner({
           );
         }
 
-        // Proof chips — auto-verify outcomes on the finished turn. Quiet by
-        // design: muted check for pass, warning ✕ + count for fail. A failed
-        // chip is a one-click fix: it pre-fills a repair prompt.
-        const verifyChips = (turn.verify ?? [])
-          .filter((v) => v.status === 'pass' || v.status === 'fail')
-          .map((v) => {
-            const label = v.stage === 'typecheck' ? 'tsc' : v.stage === 'tests' ? 'test' : v.stage;
-            const failed = v.status === 'fail';
-            const fillFix = (): void => {
-              const count =
-                v.errorCount != null
-                  ? ` (${v.errorCount} error${v.errorCount === 1 ? '' : 's'})`
-                  : '';
-              window.dispatchEvent(
-                new CustomEvent('vlm:fill-chat-input', {
-                  detail: {
-                    text: `The ${v.stage} verification failed on your last turn${count}. Run it, read the errors, and fix them.`,
-                  },
-                })
-              );
-            };
-            return (
-              <span
-                key={v.stage}
-                role={failed ? 'button' : undefined}
-                tabIndex={failed ? 0 : undefined}
-                className={cn(
-                  'ml-2 inline-flex items-center gap-1 font-mono text-[10.5px]',
-                  failed && 'cursor-pointer underline decoration-dotted underline-offset-2'
-                )}
-                style={{ color: failed ? 'var(--warning)' : 'var(--text-muted)' }}
-                title={failed ? tt('turn.verifyFixTitle', { stage: label }) : label}
-                onClick={failed ? (e) => { e.stopPropagation(); fillFix(); } : undefined}
-                onKeyDown={
-                  failed
-                    ? (e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          fillFix();
-                        }
-                      }
-                    : undefined
-                }
-              >
-                {failed ? '✕' : '✓'} {label}
-                {failed && v.errorCount != null ? ` ${v.errorCount}` : ''}
-              </span>
-            );
-          });
-
-        // Self-review chip — the agent read its own diff before finishing.
-        // Blockers were already fixed in-loop, so what's left to act on are
-        // the advisory notes: clicking hands them to the composer.
-        const reviewChip = (() => {
-          const review = turn.selfReview;
-          if (!review || review.skipped) return null;
-          const notes = review.findings.filter((f) => f.severity === 'note');
-          const clean = review.findings.length === 0;
-          const fillNotes = (): void => {
-            const body = notes
-              .map((f) => `- ${f.file ? (f.line != null ? `${f.file}:${f.line}` : f.file) + ' — ' : ''}${f.note}`)
-              .join('\n');
-            window.dispatchEvent(
-              new CustomEvent('vlm:fill-chat-input', {
-                detail: { text: `${tt('turn.reviewNotesPrompt')}\n\n${body}` },
-              })
-            );
-          };
-          return (
-            <span
-              key="self-review"
-              role={notes.length > 0 ? 'button' : undefined}
-              tabIndex={notes.length > 0 ? 0 : undefined}
-              className={cn(
-                'ml-2 inline-flex items-center gap-1 font-mono text-[10.5px]',
-                notes.length > 0 && 'cursor-pointer underline decoration-dotted underline-offset-2'
-              )}
-              style={{ color: 'var(--text-muted)' }}
-              title={clean ? tt('turn.reviewCleanTitle') : tt('turn.reviewNotesTitle')}
-              onClick={notes.length > 0 ? (e) => { e.stopPropagation(); fillNotes(); } : undefined}
-              onKeyDown={
-                notes.length > 0
-                  ? (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        fillNotes();
-                      }
-                    }
-                  : undefined
-              }
-            >
-              {clean ? '✓ review' : `⌁ review ${notes.length}`}
-            </span>
-          );
-        })();
-
         // Before/after receipt — when the turn captured 2+ screenshots
         // (the design loop's edit→look→judge cycle), show the first and
         // last frame side by side under the fold header.
@@ -394,8 +296,6 @@ function AssistantMessageInner({
                 {toolCount > 0 &&
                   ` · ${tt(pluralKey('turn.tools', toolCount), { count: toolCount })}`}
               </span>
-              {verifyChips}
-              {reviewChip}
               {changedFileCount > 0 && (
                 <span
                   role="button"

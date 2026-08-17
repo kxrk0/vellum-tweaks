@@ -141,12 +141,6 @@ export interface AssistantTurn {
   /** Set when the run failed over to the fallback provider mid-turn —
    *  renders an inline notice row so the switch is visible in the timeline. */
   failover?: { providerName: string; model: string };
-  /** End-of-turn auto-verify outcome — proof chips in the worked-fold
-   *  header. Absent when verify never ran for this turn. */
-  verify?: import('@shared/types').VerifyResult[];
-  /** End-of-turn self-review of the turn's own diff. Absent when it never
-   *  ran; `skipped` when it could not (no cheap model / error). */
-  selfReview?: import('@shared/types').SelfReviewResult;
 }
 
 export interface UserTurn {

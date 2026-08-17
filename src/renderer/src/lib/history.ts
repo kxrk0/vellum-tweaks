@@ -78,10 +78,6 @@ export function historyToTurns(history: HistoryTurn[]): {
         toolCallIds,
         body,
         streaming: false,
-        // Persisted proof chips — same field the live verify-results event
-        // sets, so the worked-fold header renders identically on replay.
-        verify: h.verify,
-        selfReview: h.selfReview,
       },
     });
   });

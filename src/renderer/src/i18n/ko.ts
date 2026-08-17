@@ -150,9 +150,6 @@ export const ko: Record<TranslationKey, string> = {
   'status.words': '탐색 중, 엮는 중, 궁리 중, 조립 중, 푸는 중, 살피는 중',
   'turn.filesChangedTitle': '이 턴의 변경 사항 검토',
   'turn.verifyFixTitle': '{stage} 실패 — 클릭하여 수정 프롬프트 작성',
-  'turn.reviewCleanTitle': '에이전트가 자체 diff를 검토했고 고칠 점이 없었습니다',
-  'turn.reviewNotesTitle': '셀프 리뷰 메모 — 클릭하면 입력창으로 전달됩니다',
-  'turn.reviewNotesPrompt': '직전 턴의 셀프 리뷰에서 — 다음을 처리하세요:',
   'turn.shotAfter': '이후',
   'turn.shotBefore': '이전',
   'turn.filesChanged.many': '파일 {count}개 변경됨',
@@ -1466,8 +1463,6 @@ export const ko: Record<TranslationKey, string> = {
   'settings.autoContextDesc': '가장 관련성 높은 인덱싱된 코드를 각 메시지에 자동 첨부(전송당 임베딩 호출 1회)',
   'settings.osNotificationsDesc': '창이 비활성일 때 작업 완료나 승인 대기를 알림',
   'settings.osNotifications': '시스템 알림',
-  'settings.selfReview': '완료 전 셀프 리뷰',
-  'settings.selfReviewDesc': '자체 검사를 통과하면 저렴한 모델이 턴의 diff를 읽고 에이전트가 지적 사항을 고칩니다.',
   'settings.autoContext': '자동 컨텍스트',
   'settings.hwAccel': '하드웨어 가속',
   'settings.hwAccelDesc':

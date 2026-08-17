@@ -158,9 +158,6 @@ export const en = {
   'status.words': 'Spelunking, Weaving, Pondering, Assembling, Untangling, Surveying',
   'turn.filesChangedTitle': 'Review the changes this turn made',
   'turn.verifyFixTitle': '{stage} failed — click to draft a fix prompt',
-  'turn.reviewCleanTitle': 'The agent reviewed its own diff and found nothing to fix',
-  'turn.reviewNotesTitle': 'Self-review notes — click to hand them to the composer',
-  'turn.reviewNotesPrompt': 'From your own review of the last turn — address these:',
   'turn.shotAfter': 'After',
   'turn.shotBefore': 'Before',
   'turn.filesChanged.many': '{count} files changed',
@@ -1477,8 +1474,6 @@ export const en = {
   'settings.autoContextDesc': 'Silently attach the most relevant indexed code to every message (costs one embedding call per send)',
   'settings.osNotificationsDesc': 'Notify when a task finishes or the agent waits for approval while the window is unfocused',
   'settings.osNotifications': 'System notifications',
-  'settings.selfReview': 'Self-review before finishing',
-  'settings.selfReviewDesc': 'After its own checks pass, a cheap model reads the turn’s diff and the agent fixes what it finds.',
   'settings.autoContext': 'Auto-context',
   'settings.hwAccel': 'Hardware Acceleration',
   'settings.hwAccelDesc':

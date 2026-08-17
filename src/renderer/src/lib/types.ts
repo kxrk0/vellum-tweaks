@@ -62,10 +62,7 @@ export type AgentEvent =
   | { type: 'error'; message: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
-  | { type: 'failover'; provider: string; providerName: string; model: string }
-  /** End-of-turn auto-verify outcome — drives the worked-fold proof chips. */
-  | { type: 'verify-results'; results: import('@shared/types').VerifyResult[] }
-  | { type: 'self-review'; result: import('@shared/types').SelfReviewResult };
+  | { type: 'failover'; provider: string; providerName: string; model: string };
 
 // Agent mode is locked to 'agent' (GUI-first — full autonomy). The former
 // mode catalogue (MODES/ModeMeta/ModeGroup) and its picker were removed; the

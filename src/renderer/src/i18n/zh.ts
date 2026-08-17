@@ -150,9 +150,6 @@ export const zh: Record<TranslationKey, string> = {
   'status.words': '探查中, 编织中, 思索中, 组装中, 解开中, 巡查中',
   'turn.filesChangedTitle': '查看本轮的更改',
   'turn.verifyFixTitle': '{stage} 失败 — 点击生成修复提示',
-  'turn.reviewCleanTitle': '智能体已复查自己的改动，未发现需要修复的问题',
-  'turn.reviewNotesTitle': '自查备注 — 点击可填入输入框',
-  'turn.reviewNotesPrompt': '来自你对上一回合的自查 — 请处理以下问题：',
   'turn.shotAfter': '之后',
   'turn.shotBefore': '之前',
   'turn.filesChanged.many': '更改了 {count} 个文件',
@@ -1461,8 +1458,6 @@ export const zh: Record<TranslationKey, string> = {
   'settings.autoContextDesc': '静默将最相关的已索引代码附加到每条消息（每次发送一次嵌入调用）',
   'settings.osNotificationsDesc': '窗口未聚焦时，任务完成或代理等待批准时发送通知',
   'settings.osNotifications': '系统通知',
-  'settings.selfReview': '完成前自查',
-  'settings.selfReviewDesc': '自身检查通过后，由低成本模型复查本回合改动，智能体修复发现的问题。',
   'settings.autoContext': '自动上下文',
   'settings.hwAccel': '硬件加速',
   'settings.hwAccelDesc':

@@ -63,7 +63,6 @@ export function GeneralSection() {
   const [hwAccelDirty, setHwAccelDirty] = useState(false);
   const [failoverProvider, setFailoverProvider] = useState('');
   const [autoContext, setAutoContext] = useState(false);
-  const [selfReview, setSelfReview] = useState(true);
   const [osNotifications, setOsNotifications] = useState(true);
   const [failoverModel, setFailoverModel] = useState('');
 
@@ -190,7 +189,6 @@ export function GeneralSection() {
         setFailoverProvider(s.failoverProvider ?? '');
         setFailoverModel(s.failoverModel ?? '');
         setAutoContext(s.autoContext === true);
-        setSelfReview(s.selfReview !== false);
         setOsNotifications(s.osNotifications !== false);
       })
       .catch(() => {});
@@ -199,11 +197,6 @@ export function GeneralSection() {
   const handleAutoContext = (v: boolean) => {
     setAutoContext(v);
     void window.api.appSettings.set({ autoContext: v });
-  };
-
-  const handleSelfReview = (v: boolean) => {
-    setSelfReview(v);
-    void window.api.appSettings.set({ selfReview: v });
   };
 
   const handleOsNotifications = (v: boolean) => {
@@ -379,13 +372,6 @@ export function GeneralSection() {
           description={tt('settings.autoContextDesc')}
           checked={autoContext}
           onChange={handleAutoContext}
-        />
-        <SettingsRow
-          variant="toggle"
-          label={tt('settings.selfReview')}
-          description={tt('settings.selfReviewDesc')}
-          checked={selfReview}
-          onChange={handleSelfReview}
         />
         <SettingsRow
           variant="toggle"

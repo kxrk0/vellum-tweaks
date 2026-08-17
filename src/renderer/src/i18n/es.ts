@@ -151,9 +151,6 @@ export const es: Record<TranslationKey, string> = {
   'status.words': 'Explorando, Tejiendo, Meditando, Ensamblando, Desenredando, Inspeccionando',
   'turn.filesChangedTitle': 'Revisar los cambios de este turno',
   'turn.verifyFixTitle': '{stage} falló — clic para redactar un prompt de arreglo',
-  'turn.reviewCleanTitle': 'El agente revisó su propio diff y no encontró nada que corregir',
-  'turn.reviewNotesTitle': 'Notas de autorrevisión: haz clic para pasarlas al compositor',
-  'turn.reviewNotesPrompt': 'De tu propia revisión del último turno: atiende esto:',
   'turn.shotAfter': 'Después',
   'turn.shotBefore': 'Antes',
   'turn.filesChanged.many': '{count} archivos cambiados',
@@ -1470,8 +1467,6 @@ export const es: Record<TranslationKey, string> = {
   'settings.autoContextDesc': 'Adjunta silenciosamente el código indexado más relevante a cada mensaje (una llamada de embedding por envío)',
   'settings.osNotificationsDesc': 'Notificar cuando termina una tarea o el agente espera aprobación con la ventana sin foco',
   'settings.osNotifications': 'Notificaciones del sistema',
-  'settings.selfReview': 'Autorrevisión antes de terminar',
-  'settings.selfReviewDesc': 'Tras pasar sus propias comprobaciones, un modelo barato lee el diff del turno y el agente corrige lo hallado.',
   'settings.autoContext': 'Contexto automático',
   'settings.hwAccel': 'Aceleración por hardware',
   'settings.hwAccelDesc':

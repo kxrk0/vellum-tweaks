@@ -64,33 +64,3 @@ describe('text-replace-tail', () => {
     expect(lastAssistant(state).text).toBe('Something else entirely.');
   });
 });
-
-describe('self-review', () => {
-  it('pins the review outcome to the assistant turn that produced it', () => {
-    const state = run([
-      { type: 'turn-started' },
-      { type: 'text-delta', text: 'Done.' },
-      {
-        type: 'self-review',
-        result: { findings: [{ severity: 'note', file: 'a.ts', note: 'stray log' }] },
-      },
-    ]);
-    expect(lastAssistant(state).selfReview?.findings).toHaveLength(1);
-  });
-
-  it('records a skipped review distinctly from a clean one', () => {
-    const skipped = run([
-      { type: 'turn-started' },
-      { type: 'text-delta', text: 'Done.' },
-      { type: 'self-review', result: { findings: [], skipped: true } },
-    ]);
-    expect(lastAssistant(skipped).selfReview).toEqual({ findings: [], skipped: true });
-
-    const clean = run([
-      { type: 'turn-started' },
-      { type: 'text-delta', text: 'Done.' },
-      { type: 'self-review', result: { findings: [] } },
-    ]);
-    expect(lastAssistant(clean).selfReview?.skipped).toBeUndefined();
-  });
-})

@@ -16,20 +16,13 @@ import type { ClaudeMdLoader } from './claudemd-loader';
 import type { RulesLoader } from '../rules/loader';
 import type { MemoryStore } from '../memory/store';
 import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
-import type { ProviderId, VerifyResult, VerifyStage, SelfReviewResult } from '@shared/types';
-import {
-  SELF_REVIEW_SYSTEM,
-  buildSelfReviewPrompt,
-  parseFindings,
-  blockers,
-  buildFixMessage
-} from './self-review';
+import type { ProviderId, VerifyResult, VerifyStage } from '@shared/types';
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { buildRecap, goalFromHistory, RECAP_EVERY } from './turn-recap';
-import { planStallNudge, batchCompletionNote, MAX_PLAN_ADVANCES, type PlanProgress } from './plan-stall';
+import { batchCompletionNote, type PlanProgress } from './plan-stall';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
 import { logger } from '../core/logger';
 import { parsePlanSteps } from '../tools/plan-tool';
@@ -122,11 +115,7 @@ export type AgentEvent =
   | { type: 'error'; message: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
-  | { type: 'failover'; provider: string; providerName: string; model: string }
-  /** End-of-turn auto-verify outcome — pass AND fail both flow so the UI can
-   *  render proof chips on the finished turn, not just failure nags. */
-  | { type: 'verify-results'; results: VerifyResult[] }
-  | { type: 'self-review'; result: SelfReviewResult };
+  | { type: 'failover'; provider: string; providerName: string; model: string };
 
 export interface AgentDeps {
   provider: Provider;
@@ -177,14 +166,6 @@ export interface AgentDeps {
   skillLoader?: () => SkillLoader | undefined;
   /** Git service — optional; absent when no workspace is open. */
   git?: GitService;
-  /** Cheap-model handle for end-of-turn self-review. A thunk so the model is
-   *  resolved at review time (keys and provider can change mid-session);
-   *  null / absent = the review is skipped, never an error. */
-  reviewModel?: () => Promise<{
-    fastProvider: Provider;
-    fastModel: string;
-    fastApiKey: string;
-  } | null>;
   /** Language-intelligence facade — routes by extension to tsserver or
    *  any registered standard-LSP server (Pyright / gopls / rust-analyzer / …).
    *  Optional; absent when no server is reachable. */
@@ -235,27 +216,12 @@ export interface AgentDeps {
   spendManager?: SpendManager;
   /** Privacy manager — redacts secrets/PII/paths from outbound requests. */
   privacy?: PrivacyManager;
-  /** End-of-turn auto-verify — narrowed VerificationRunner surface. When the
-   *  model finishes a turn that wrote files, the agent runs the configured
-   *  auto-stages and feeds failures back as a fix-it message. */
-  verify?: {
-    run(files?: string[], opts?: { stages?: VerifyStage[] }): Promise<VerifyResult[]>;
-    getAutoStages(): VerifyStage[];
-    runTargetedTests(testFiles: string[]): Promise<VerifyResult | null>;
-  };
   /** Provider failover — resolves the configured fallback provider+model+key
    *  at failure time (returns null when unconfigured, unresolvable, or the
    *  same as the current handle). Consulted once per run when a turn dies on
    *  a transient pre-stream error after every retry. */
   failover?: () => Promise<{ provider: Provider; apiKey: string; model: string } | null>;
 }
-
-/** Auto-verify fix-it rounds per user message — enough to fix honest slips,
- *  low enough that a stubborn failure can't ping-pong the loop. */
-const MAX_AUTO_VERIFY_ATTEMPTS = 2;
-/** One self-review round per turn — a second pass on the same diff mostly
- *  re-litigates the first, and the user is the next reviewer either way. */
-const MAX_SELF_REVIEW_ROUNDS = 1;
 
 /** Trail entries kept — the working set shows fewer, this bounds the memory. */
 const TRAIL_CAP = 40;
@@ -321,22 +287,12 @@ export class Agent {
    *  isn't silently swallowed until some future turn. */
   private turnInFlight = false;
 
-  /** End-of-turn auto-verify state — armed by a successful edit-class tool,
-   *  consumed when the model ends its turn: a failing typecheck is fed back
-   *  as a fix-it message and the loop extends (bounded by the attempt cap
-   *  so a stubborn failure can't ping-pong forever). */
-  private wroteFilesThisRun = false;
-  /** Repo-relative paths written this run — feeds targeted test verify. */
+  /** Repo-relative paths written this run — feeds the turn recap. */
   private turnTouchedFiles = new Set<string>();
-  private autoVerifyAttempts = 0;
-  private selfReviewRounds = 0;
-  /** Latest plan this turn wrote (via update_plan) and whether any real work
-   *  followed it — the plan-stall guard's two inputs. */
   /** Ordered trail of files this turn read or wrote — feeds the working set. */
   private turnTrail: string[] = [];
+  /** Latest plan this turn wrote, via update_plan. */
   private turnPlan: PlanProgress | null = null;
-  private workedSincePlan = false;
-  private planStallNudges = 0;
   /** Workspace root this turn started in. Every agent instance shares ONE
    *  WorkspaceService, so binding another project mid-run silently moves the
    *  ground under a running turn — its next write would land in the new repo.
@@ -525,10 +481,6 @@ export class Agent {
     this.turnInFlight = true;
     try {
       const stopReason = await this.runLoop();
-      // mayNudgeAfter is deliberately optimistic, so a turn it held open can
-      // reach here still streaming when no nudge actually came. Idempotent:
-      // a turn already finalised keeps its endedAt.
-      this.emit({ type: 'turn-end', stopReason, final: true });
       void this.deps.hooks?.fire('Stop', { stopReason });
     } finally {
       this.turnInFlight = false;
@@ -553,10 +505,6 @@ export class Agent {
     this.turnInFlight = true;
     try {
       const stopReason = await this.runLoop();
-      // mayNudgeAfter is deliberately optimistic, so a turn it held open can
-      // reach here still streaming when no nudge actually came. Idempotent:
-      // a turn already finalised keeps its endedAt.
-      this.emit({ type: 'turn-end', stopReason, final: true });
       void this.deps.hooks?.fire('Stop', { stopReason });
     } finally {
       this.turnInFlight = false;
@@ -597,14 +545,9 @@ export class Agent {
     this.stuck = false;
     this.abortRequested = false;
     this.emptyTurnRetries = 0;
-    this.wroteFilesThisRun = false;
     this.turnTouchedFiles.clear();
-    this.autoVerifyAttempts = 0;
-    this.selfReviewRounds = 0;
     this.turnTrail = [];
     this.turnPlan = null;
-    this.workedSincePlan = false;
-    this.planStallNudges = 0;
     this.turnRoot = this.deps.workspace.getRoot();
     this.maxTokensContinues = 0;
     this.failoverDone = false;
@@ -807,69 +750,6 @@ export class Agent {
           continue;
         }
 
-        // End-of-turn auto-verify: the model wrote files and now claims to be
-        // done — run the configured auto-stages (typecheck by default) before
-        // letting that stand. A failure goes back as a fix-it message and the
-        // loop extends; the attempt cap stops a stubborn failure from
-        // ping-ponging. Runs only when the Verify feature is enabled (runner
-        // returns [] otherwise).
-        if (
-          stopReason === 'end_turn' &&
-          this.wroteFilesThisRun &&
-          this.deps.verify &&
-          this.autoVerifyAttempts < MAX_AUTO_VERIFY_ATTEMPTS &&
-          !this.abortRequested
-        ) {
-          this.wroteFilesThisRun = false;
-          const failure = await this.runAutoVerify();
-          if (failure) {
-            this.autoVerifyAttempts++;
-            appendSteeringInput(this.history, failure);
-            if (this.deps.chatPersistence && this.deps.currentChatId) {
-              this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', failure);
-            }
-            continue;
-          }
-        }
-
-        // Plan stall: the model laid out a plan and stopped without doing any
-        // of it. Checked before self-review — there is no diff to review yet.
-        if (
-          stopReason === 'end_turn' &&
-          this.planStallNudges < MAX_PLAN_ADVANCES &&
-          !this.abortRequested
-        ) {
-          const nudge = planStallNudge(this.turnPlan, this.workedSincePlan);
-          if (nudge) {
-            this.planStallNudges++;
-            appendSteeringInput(this.history, nudge);
-            if (this.deps.chatPersistence && this.deps.currentChatId) {
-              this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
-            }
-            continue;
-          }
-        }
-
-        // Self-review: compiling is not the same as correct. Once the code
-        // passes its own gates, a cheap reviewer reads the turn's diff and
-        // the agent fixes what it finds before the user ever sees it.
-        if (
-          stopReason === 'end_turn' &&
-          this.turnTouchedFiles.size > 0 &&
-          this.selfReviewRounds < MAX_SELF_REVIEW_ROUNDS &&
-          !this.abortRequested
-        ) {
-          this.selfReviewRounds++;
-          const fix = await this.runSelfReview();
-          if (fix) {
-            appendSteeringInput(this.history, fix);
-            if (this.deps.chatPersistence && this.deps.currentChatId) {
-              this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', fix);
-            }
-            continue;
-          }
-        }
-
         // Output cut off at the length limit (not a tool call, no steering
         // waiting) — nudge the model to finish where it left off instead of
         // leaving a half-written file. Bounded so a model that keeps maxing
@@ -900,196 +780,6 @@ export class Agent {
         'send "continue" to keep going, or break the task into smaller steps.'
     });
     return 'max_iter';
-  }
-
-  /**
-   * Review the turn's own diff with the cheap model. Returns a fix-it message
-   * when blockers were found, null otherwise. Every failure path returns null:
-   * a review that cannot run must never hold up the turn.
-   */
-  private async runSelfReview(): Promise<string | null> {
-    const emitSkipped = (): void => this.emit({ type: 'self-review', result: { findings: [], skipped: true } });
-    try {
-      const resolveModel = this.deps.reviewModel;
-      const root = this.deps.workspace.getRoot();
-      if (!resolveModel || !this.deps.git || !root) return null;
-
-      const files = [...this.turnTouchedFiles];
-      const diff = await this.deps.git.for(root).diff(['HEAD', '--', ...files]);
-      if (!diff.trim()) return null;
-
-      const fast = await resolveModel();
-      if (!fast) {
-        emitSkipped();
-        return null;
-      }
-
-      const stream = streamWithRetry(() =>
-        fast.fastProvider.stream(
-          {
-            model: fast.fastModel,
-            system: SELF_REVIEW_SYSTEM,
-            messages: [{ role: 'user', content: buildSelfReviewPrompt(diff) }],
-            tools: [],
-            toolChoice: { type: 'none' },
-            maxTokens: 700
-          },
-          fast.fastApiKey
-        )
-      );
-      const parts: string[] = [];
-      for await (const chunk of stream) {
-        if (chunk.type === 'text-delta') parts.push(chunk.text);
-      }
-      const result: SelfReviewResult = { findings: parseFindings(parts.join('')) };
-      this.emit({ type: 'self-review', result });
-      if (this.deps.chatPersistence && this.deps.currentChatId) {
-        const row = this.deps.chatPersistence.countAssistantRows(this.deps.currentChatId) - 1;
-        if (row >= 0) {
-          this.deps.chatPersistence.saveUiMeta(this.deps.currentChatId, 'turn', `${row}:review`, result);
-        }
-      }
-      return blockers(result).length > 0 ? buildFixMessage(result) : null;
-    } catch {
-      emitSkipped();
-      return null;
-    }
-  }
-
-  /**
-   * Narrow the configured auto-verify stages to the ones that mean something
-   * here: the project must be set up for the stage, and the turn must have
-   * touched files it applies to.
-   */
-  private async applicableAutoStages(stages: VerifyStage[]): Promise<VerifyStage[]> {
-    const root = this.deps.workspace.getRoot();
-    // No folder bound — a write went to scratch and there is no project to
-    // verify against.
-    if (!root) return [];
-    const { applicableStages } = await import('../verify/applicability');
-    const { existsSync, readFileSync } = await import('node:fs');
-    const pathMod = await import('node:path');
-    const has = (name: string): boolean => existsSync(pathMod.join(root, name));
-    let hasTestScript = false;
-    try {
-      const pkg = JSON.parse(readFileSync(pathMod.join(root, 'package.json'), 'utf8')) as {
-        scripts?: Record<string, unknown>;
-      };
-      hasTestScript = typeof pkg.scripts?.['test'] === 'string';
-    } catch {
-      hasTestScript = false;
-    }
-    return applicableStages(stages, {
-      hasTsConfig: has('tsconfig.json'),
-      hasEslintConfig: [
-        'eslint.config.js', 'eslint.config.mjs', 'eslint.config.cjs', 'eslint.config.ts',
-        '.eslintrc.js', '.eslintrc.cjs', '.eslintrc.json', '.eslintrc',
-      ].some(has),
-      hasTestScript,
-      touched: [...this.turnTouchedFiles],
-    });
-  }
-
-  /** Run the configured auto-verify stages (typecheck by default; the user
-   *  can opt into lint/tests for a real fix loop). Returns a fix-it message on
-   *  the first genuine failure; null on pass, skip, no configured stages,
-   *  disabled runner, or infrastructure error (verification breaking must
-   *  never break the agent loop). */
-  /**
-   * Whether runLoop may still steer the model after this stop reason.
-   *
-   * An `end_turn` is not the end of the turn: auto-verify, the plan-stall
-   * nudge and self-review all run afterwards and any of them can put the
-   * model back to work. The renderer closes a turn on `final: true` and opens
-   * a fresh one at the next `message-start`, so declaring the turn final here
-   * and then continuing produced a SECOND "Worked" block — with the model
-   * writing its whole summary over again inside it.
-   *
-   * Deliberately optimistic: it answers "could a nudge come", not "will one".
-   * A wrong `true` leaves the turn open a moment longer until runLoop's own
-   * close; a wrong `false` splits the turn in two, which is the failure this
-   * exists to prevent.
-   */
-  private mayNudgeAfter(stopReason: string): boolean {
-    if (stopReason !== 'end_turn' || this.abortRequested) return false;
-    const verifyPossible =
-      this.wroteFilesThisRun &&
-      !!this.deps.verify &&
-      this.autoVerifyAttempts < MAX_AUTO_VERIFY_ATTEMPTS;
-    const planPossible =
-      this.planStallNudges < MAX_PLAN_ADVANCES &&
-      planStallNudge(this.turnPlan, this.workedSincePlan) !== null;
-    const reviewPossible =
-      this.turnTouchedFiles.size > 0 && this.selfReviewRounds < MAX_SELF_REVIEW_ROUNDS;
-    return verifyPossible || planPossible || reviewPossible;
-  }
-
-  private async runAutoVerify(): Promise<string | null> {
-    try {
-      const configured = this.deps.verify!.getAutoStages();
-      if (configured.length === 0) return null;
-      // Only stages this workspace is actually set up for. Running `tsc` after
-      // a Python edit in a folder with no tsconfig produced a red ✕ chip and a
-      // "[auto-verify] the typecheck failed — fix these before finishing"
-      // message, and the agent burned a turn explaining that TypeScript was
-      // never involved.
-      const stages = await this.applicableAutoStages(configured);
-      if (stages.length === 0) return null;
-      const results = await this.deps.verify!.run(undefined, { stages });
-      // Targeted tests — run the seconds-long slice of tests that import the
-      // files this turn touched. Only when the full tests stage is not part
-      // of the auto run (no double execution); null = not applicable (no
-      // runner / stage disabled / nothing mapped).
-      if (!stages.includes('tests') && this.turnTouchedFiles.size > 0) {
-        try {
-          const { findTargetedTests } = await import('../verify/targeted');
-          const { existsSync } = await import('node:fs');
-          const pathMod = await import('node:path');
-          const root = this.deps.workspace.getRoot();
-          if (root) {
-            const targets = findTargetedTests([...this.turnTouchedFiles], {
-              dependents: (p) => this.deps.dependencyGraph?.dependents(p) ?? [],
-              fileExists: (p) => existsSync(pathMod.join(root, p)),
-            });
-            if (targets.length > 0) {
-              const targeted = await this.deps.verify!.runTargetedTests(targets);
-              if (targeted) results.push(targeted);
-            }
-          }
-        } catch { /* targeted verify is best-effort */ }
-      }
-      // Proof chips: the UI hears about every outcome, pass included — an
-      // edit that verified clean should LOOK verified, not just not-nagged.
-      this.emit({ type: 'verify-results', results });
-      // Pin the chips to the assistant row they verified (the latest one)
-      // so a reloaded session shows them on the same turn. Keyed by row
-      // ordinal; INSERT OR REPLACE keeps only the newest round per turn.
-      if (this.deps.chatPersistence && this.deps.currentChatId) {
-        const row = this.deps.chatPersistence.countAssistantRows(this.deps.currentChatId) - 1;
-        if (row >= 0) {
-          this.deps.chatPersistence.saveUiMeta(this.deps.currentChatId, 'turn', String(row), results);
-        }
-      }
-      const failed = results.find((r) => r.status === 'fail');
-      if (!failed) return null;
-      const count =
-        failed.errorCount != null
-          ? `${failed.errorCount} error${failed.errorCount === 1 ? '' : 's'}`
-          : 'errors';
-      const stageLabel: Record<VerifyStage, string> = {
-        typecheck: 'typecheck',
-        lint: 'lint',
-        tests: 'tests',
-        custom: 'the custom check',
-      };
-      const output = (failed.output ?? '').slice(0, 4000);
-      return (
-        `[auto-verify] The ${stageLabel[failed.stage]} failed after your edits (${count}). ` +
-        `Fix these before finishing:\n\n${output}`
-      );
-    } catch {
-      return null;
-    }
   }
 
   /** Collapse image blocks in all but the newest image-bearing tool_result
@@ -1455,16 +1145,12 @@ export class Agent {
       // ask_followup_question, or no tools) finalises this assistant turn. The
       // renderer keeps non-final turns open and groups every iteration into one
       // activity block, so this flag must mirror the loop's real continuation.
-      const signedOff = toolUses.some((tu) => tu.name === 'attempt_completion');
-      const awaitingUser = toolUses.some((tu) => tu.name === 'ask_followup_question');
-      // What runLoop will act on, which is not the raw stop reason: a turn
-      // that called attempt_completion is returned as 'end_turn' however it
-      // actually stopped, and 'end_turn' is exactly what the nudge checks
-      // below key on.
-      const effectiveStop = signedOff ? 'end_turn' : lastStopReason;
       const willContinue =
-        (lastStopReason === 'tool_use' && toolUses.length > 0 && !signedOff && !awaitingUser) ||
-        (!awaitingUser && this.mayNudgeAfter(effectiveStop));
+        lastStopReason === 'tool_use' &&
+        toolUses.length > 0 &&
+        !toolUses.some(
+          (tu) => tu.name === 'ask_followup_question' || tu.name === 'attempt_completion'
+        );
       this.emit({ type: 'turn-end', stopReason: lastStopReason, final: !willContinue });
 
       // Fire-and-forget audit record — never blocks the agent loop.
@@ -2250,17 +1936,12 @@ export class Agent {
               ...(nextOpen ? { nextStep: nextOpen.title } : {})
             }
           : null;
-        this.workedSincePlan = false;
-      } else if (!r.isError && tool && (tool.capability === 'write' || tool.capability === 'execute')) {
-        this.workedSincePlan = true;
       }
 
-      // A successful write-class tool arms the end-of-turn auto-verify and
-      // contributes its target to the turn's file list — the input is the only
-      // record of what was touched, and both targeted tests and self-review
-      // are built on that list.
+      // A successful write-class tool contributes its target to the turn's
+      // file list — the input is the only record of what was touched, and the
+      // turn recap is built on it.
       if (!r.isError && tool && tool.capability === 'write') {
-        this.wroteFilesThisRun = true;
         for (const rel of touchedPathsFromInput(tu.input as Record<string, unknown>, (raw) => {
           try {
             return repoRelative(this.deps.workspace.getRoot(), this.deps.workspace.resolvePath(raw));

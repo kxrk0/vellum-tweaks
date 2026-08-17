@@ -272,20 +272,6 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
         failover: { providerName: event.providerName, model: event.model },
       }));
 
-    // Auto-verify outcome — later rounds replace earlier ones so the chips
-    // reflect the FINAL state after any fix-it loop.
-    case 'verify-results':
-      return mutateLastAssistant(state, (a) => ({
-        ...a,
-        verify: event.results,
-      }));
-
-    case 'self-review':
-      return mutateLastAssistant(state, (a) => ({
-        ...a,
-        selfReview: event.result,
-      }));
-
     default:
       return {};
   }
