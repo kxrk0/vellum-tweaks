@@ -26,7 +26,7 @@ import { splitMarkdownStable } from '@/lib/markdown-stream';
  * `inline code` are preserved verbatim — that's where a real `\n` literal
  * can be intentional (regex patterns, language source code, etc.).
  */
-function unescapeOutsideCode(text: string): string {
+export function unescapeOutsideCode(text: string): string {
   if (!text || text.indexOf('\\') < 0) return text;
   let out = '';
   let i = 0;
@@ -41,6 +41,19 @@ function unescapeOutsideCode(text: string): string {
       }
       out += text.slice(i);
       break;
+    }
+    // Inline math ($ … $) — verbatim when it carries a backslash. Every LaTeX
+    // command is a backslash followed by letters, so the unescaping below ate
+    // the head of each one: `$\rightarrow$` reached the page as `$ightarrow$`
+    // (\r read as a carriage return), and \neq, \theta, \times went the
+    // same way. Requiring a backslash inside keeps a bare "$5 … $10" out of it.
+    if (text[i] === '$') {
+      const close = text.indexOf('$', i + 1);
+      if (close > i + 1 && text.slice(i + 1, close).includes('\\')) {
+        out += text.slice(i, close + 1);
+        i = close + 1;
+        continue;
+      }
     }
     // Inline code (` … `) — verbatim until closing tick.
     if (text[i] === '`') {
