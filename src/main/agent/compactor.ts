@@ -21,7 +21,7 @@ import type {
 } from '@shared/types';
 import { IPC } from '@shared/ipc-channels';
 import { buildSystemPrompt } from './prompts/system';
-import { COMPACTION_SYSTEM, buildCompactionPrompt } from './prompts/tasks';
+import { COMPACTION_SYSTEM, COMPACTION_MARKER, buildCompactionPrompt } from './prompts/tasks';
 import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
 import { tokenizerFor, estimateMessageTokens, estimateContentBlockTokens } from './tokenize';
@@ -256,7 +256,7 @@ export class Compactor {
         newHistory.push({
           role: 'user',
           content:
-            `[Compacted summary of earlier conversation, replacing ${middleToSummarise.length} turns]` +
+            `${COMPACTION_MARKER}, replacing ${middleToSummarise.length} turns]` +
             `\n\n${summary}`
         });
       }
@@ -533,9 +533,14 @@ export class Compactor {
   }
 
   private async summarise(messages: Message[], focus?: string): Promise<string> {
-    const transcript = formatTranscript(messages);
+    // A previous summary sits in the history as an ordinary message, so it
+    // would be summarised AGAIN here — and a summary of a summary loses the
+    // original goal a little more every pass. Lift it out and hand it over
+    // separately, with instructions to carry it forward.
+    const { prior, rest } = splitPriorSummary(messages);
+    const transcript = formatTranscript(rest);
 
-    const userPrompt = buildCompactionPrompt(transcript, focus);
+    const userPrompt = buildCompactionPrompt(transcript, focus, prior ?? undefined);
 
     const resolved = await this.deps.summariser();
     if (!resolved) {
@@ -659,6 +664,37 @@ function splitProtectedReads(
   }
 
   return { stale, protectedPairs };
+}
+
+/**
+ * Separate a previous compaction summary from the messages around it.
+ *
+ * The summary is stored as a plain user message so providers accept it in the
+ * history, which also means the NEXT compaction sees it as just another turn
+ * and compresses it again. Several passes in, the user's original goal and
+ * constraints have been paraphrased away — quietly, and worst on exactly the
+ * long sessions that compact most often.
+ *
+ * More than one can be present if a pass was interrupted; they are joined in
+ * order so nothing is dropped.
+ */
+export function splitPriorSummary(messages: Message[]): {
+  prior: string | null;
+  rest: Message[];
+} {
+  const summaries: string[] = [];
+  const rest: Message[] = [];
+  for (const m of messages) {
+    const text = typeof m.content === 'string' ? m.content : null;
+    if (m.role === 'user' && text?.startsWith(COMPACTION_MARKER)) {
+      // Drop the "[Compacted summary …]" header line; the prompt frames it.
+      const body = text.slice(text.indexOf('\n') + 1).trim();
+      if (body) summaries.push(body);
+      continue;
+    }
+    rest.push(m);
+  }
+  return { prior: summaries.length > 0 ? summaries.join('\n\n') : null, rest };
 }
 
 function formatTranscript(messages: Message[]): string {

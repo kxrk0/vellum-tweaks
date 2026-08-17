@@ -23,14 +23,28 @@ export const COMPACTION_SYSTEM = [
 ].join('\n');
 
 /**
+ * The prefix every compaction summary is stored under.
+ *
+ * Both the compactor (which writes it) and the next compaction (which has to
+ * recognise it) key off this, so the two cannot drift apart.
+ */
+export const COMPACTION_MARKER = '[Compacted summary of earlier conversation';
+
+/**
  * The compaction request itself.
  *
  * The section list is explicit because the failure mode is a summary that
  * reads well and drops the one thing that mattered: what is still unfinished.
+ *
+ * `prior` is the summary a PREVIOUS compaction produced. It must be passed
+ * separately rather than left in the transcript: as an ordinary message it got
+ * summarised again on the next pass, and a summary of a summary loses the
+ * original goal and constraints a little more each time — silently, and worst
+ * exactly on the long sessions that compact most often.
  */
-export function buildCompactionPrompt(transcript: string, focus?: string): string {
+export function buildCompactionPrompt(transcript: string, focus?: string, prior?: string): string {
   return [
-    'Summarise the transcript below in 200–400 words, under these headings:',
+    'Summarise the conversation below in 200–400 words, under these headings:',
     '',
     '**Goal** — what the user actually asked for, in their terms.',
     '**Changes** — every file created or edited, with the path and what changed.',
@@ -38,11 +52,27 @@ export function buildCompactionPrompt(transcript: string, focus?: string): strin
     '**State** — what is done, what is in progress, what is untouched. Be exact; this is the section the next agent acts on.',
     '**Open** — unresolved questions, failing checks, anything awaiting the user.',
     '',
+    ...(prior
+      ? [
+          'A previous summary covers everything before the transcript. Produce ONE summary combining both.',
+          '',
+          'The previous summary is DISCARDED after this — anything you do not carry into the new one is lost forever. So:',
+          '- Carry forward the goal, constraints, user directives and decisions even when the transcript never mentions them again. Drop only what is finished and no longer needed.',
+          '- The transcript is more recent. Where they disagree, the transcript wins: state the corrected fact and drop the old claim.',
+          '- Move work that has since finished out of in-progress, and clear a blocker that has been resolved.',
+          '',
+          '<previous-summary>',
+          prior,
+          '</previous-summary>',
+          '',
+        ]
+      : []),
     ...(focus ? [`Pay particular attention to: ${focus}`, ''] : []),
     'Output only the summary — no preamble, no closing remark.',
     '',
-    '---',
+    '<transcript>',
     transcript,
+    '</transcript>',
   ].join('\n');
 }
 

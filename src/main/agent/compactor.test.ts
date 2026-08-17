@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Compactor, type CompactDeps } from './compactor';
+import { Compactor, splitPriorSummary, type CompactDeps } from './compactor';
+import { COMPACTION_MARKER, buildCompactionPrompt } from './prompts/tasks';
 import { MODES } from './modes';
 import { FileStateTracker } from './file-state-tracker';
 import type { Agent } from './agent';
@@ -536,5 +537,74 @@ describe('Compactor', () => {
     }
 
     expect(Array.isArray(breakdown.sections)).toBe(true);
+  });
+});
+
+describe('splitPriorSummary — a summary must not be summarised again', () => {
+  const summaryMessage = (body: string) => ({
+    role: 'user' as const,
+    content: `${COMPACTION_MARKER}, replacing 12 turns]\n\n${body}`,
+  });
+
+  it('lifts a previous summary out of the transcript', () => {
+    const { prior, rest } = splitPriorSummary([
+      { role: 'user', content: 'original request' },
+      summaryMessage('**Goal** — ship the parser'),
+      { role: 'assistant', content: 'ok' },
+    ]);
+    expect(prior).toBe('**Goal** — ship the parser');
+    expect(rest).toHaveLength(2);
+    expect(rest.some((m) => String(m.content).includes(COMPACTION_MARKER))).toBe(false);
+  });
+
+  it('returns null when there is no previous summary', () => {
+    const messages = [{ role: 'user' as const, content: 'hi' }];
+    const { prior, rest } = splitPriorSummary(messages);
+    expect(prior).toBeNull();
+    expect(rest).toEqual(messages);
+  });
+
+  it('joins several summaries rather than dropping any', () => {
+    // Only happens if a pass was interrupted, but losing one would be silent.
+    const { prior } = splitPriorSummary([summaryMessage('first'), summaryMessage('second')]);
+    expect(prior).toBe('first\n\nsecond');
+  });
+
+  it('ignores a message that merely mentions the marker mid-text', () => {
+    const { prior, rest } = splitPriorSummary([
+      { role: 'user', content: `look at this: ${COMPACTION_MARKER}]` },
+    ]);
+    expect(prior).toBeNull();
+    expect(rest).toHaveLength(1);
+  });
+
+  it('leaves block-content messages alone', () => {
+    const blocks = [{ role: 'user' as const, content: [{ type: 'tool_result' as const, tool_use_id: 't', content: 'x' }] }];
+    const { prior, rest } = splitPriorSummary(blocks as never);
+    expect(prior).toBeNull();
+    expect(rest).toHaveLength(1);
+  });
+});
+
+describe('buildCompactionPrompt — carrying a summary forward', () => {
+  it('states that the previous summary is discarded', () => {
+    const prompt = buildCompactionPrompt('…turns…', undefined, '**Goal** — ship the parser');
+    expect(prompt).toContain('<previous-summary>');
+    expect(prompt).toContain('**Goal** — ship the parser');
+    // Without this the model treats it as background and lets it decay.
+    expect(prompt).toContain('DISCARDED');
+    expect(prompt).toContain('the transcript wins');
+  });
+
+  it('says nothing about a previous summary on the first pass', () => {
+    const prompt = buildCompactionPrompt('…turns…');
+    expect(prompt).not.toContain('previous-summary');
+    expect(prompt).not.toContain('DISCARDED');
+  });
+
+  it('keeps the transcript delimited so the two cannot blur', () => {
+    const prompt = buildCompactionPrompt('THE TURNS', undefined, 'THE SUMMARY');
+    expect(prompt.indexOf('THE SUMMARY')).toBeLessThan(prompt.indexOf('THE TURNS'));
+    expect(prompt).toContain('<transcript>');
   });
 });
