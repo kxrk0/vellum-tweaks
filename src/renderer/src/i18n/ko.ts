@@ -145,6 +145,9 @@ export const ko: Record<TranslationKey, string> = {
 
   'turn.worked': '{duration} 작업',
   'turn.workedPlain': '작업함',
+  // Rotating status word shown while the model is working. Comma-separated;
+  // each entry is one word. Keep them short — the line is deliberately quiet.
+  'status.words': '탐색 중, 엮는 중, 궁리 중, 조립 중, 푸는 중, 살피는 중',
   'turn.filesChangedTitle': '이 턴의 변경 사항 검토',
   'turn.verifyFixTitle': '{stage} 실패 — 클릭하여 수정 프롬프트 작성',
   'turn.reviewCleanTitle': '에이전트가 자체 diff를 검토했고 고칠 점이 없었습니다',

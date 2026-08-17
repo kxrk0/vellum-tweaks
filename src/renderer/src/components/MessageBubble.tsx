@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight,
   Copy,
@@ -24,8 +24,8 @@ import { useStarred } from '@/stores/starred';
 import { host } from '@/lib/host';
 import { openReviewChanges } from '@/lib/open-changes';
 import { computePlanView } from '@/lib/plan-turn';
-import { t, useT, pluralKey } from '@/i18n';
-import { ThinkingBlock, AssistantText, ThinkingDots } from './message/AssistantBody';
+import { useT, pluralKey } from '@/i18n';
+import { ThinkingBlock, AssistantText, StatusLine } from './message/AssistantBody';
 import { PlanReviewCard, PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
 import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
 import { BeforeAfterCard } from './message/BeforeAfterCard';
@@ -104,22 +104,6 @@ function AssistantMessageInner({
     permissionMode === 'plan',
     turn.streaming
   );
-
-  // The wait between a tool finishing and the model speaking again. Nothing is
-  // on screen for it — no text yet, the cards are all done — and with a local
-  // model re-reading a long prompt it runs for many seconds, which reads as a
-  // frozen app and then as an answer that "arrived all at once". The dots were
-  // suppressed for any turn that had called a tool, so this was the one wait
-  // in the loop with no indicator at all.
-  const awaitingAfterTools = useChat((s) => {
-    if (!turn.streaming) return false;
-    const last = turn.body[turn.body.length - 1];
-    if (!last || last.kind !== 'tools' || last.ids.length === 0) return false;
-    return last.ids.every((id) => {
-      const status = s.toolCalls[id]?.status;
-      return status === 'success' || status === 'error';
-    });
-  });
 
   // Subagents spawned by `new_task` calls in this turn — rendered as
   // collapsible rows right under the tool calls (the floating dock is gone).
@@ -454,11 +438,7 @@ function AssistantMessageInner({
       )}
       {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} />}
       {turn.aborted && !turn.error && <AbortedBlock />}
-      {!turn.error &&
-        !turn.aborted &&
-        turn.streaming &&
-        ((!visibleText && !turn.thinking && turn.toolCallIds.length === 0) ||
-          awaitingAfterTools) && <ThinkingDots />}
+      {turn.streaming && !turn.error && !turn.aborted && <StatusLine />}
       {isPlanTurn && <PlanEditor text={planText} streaming={turn.streaming} />}
     </div>
   );

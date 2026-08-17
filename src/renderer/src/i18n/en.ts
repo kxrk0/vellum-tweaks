@@ -153,6 +153,9 @@ export const en = {
 
   'turn.worked': 'Worked {duration}',
   'turn.workedPlain': 'Worked',
+  // Rotating status word shown while the model is working. Comma-separated;
+  // each entry is one word. Keep them short — the line is deliberately quiet.
+  'status.words': 'Spelunking, Weaving, Pondering, Assembling, Untangling, Surveying',
   'turn.filesChangedTitle': 'Review the changes this turn made',
   'turn.verifyFixTitle': '{stage} failed — click to draft a fix prompt',
   'turn.reviewCleanTitle': 'The agent reviewed its own diff and found nothing to fix',

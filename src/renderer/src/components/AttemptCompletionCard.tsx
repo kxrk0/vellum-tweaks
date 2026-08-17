@@ -3,6 +3,7 @@ import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
 import type { ToolCallView } from '@/stores/chat';
 import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
+import { partialStringField } from '@/lib/partial-json';
 import { useT } from '@/i18n';
 
 /**
@@ -77,9 +78,16 @@ const TASK_MARKDOWN = {
 export function AttemptCompletionCard({ tool }: Props) {
   const tt = useT();
   const params = (tool.finalInput ?? {}) as { result?: string; command_to_run?: string };
-  const result = params.result?.trim() ?? '';
   const cmd = params.command_to_run?.trim() ?? '';
   const streaming = !tool.finalInput;
+  // The turn's answer lives in this tool's `result` argument, and arguments
+  // arrive as partial JSON. Read from the final parse only once it exists;
+  // until then take what has arrived, or the most-read part of the turn would
+  // be the one part that never streams — it sat on an ellipsis and then
+  // appeared whole.
+  const result = streaming
+    ? (partialStringField(tool.partialJson ?? '', 'result') ?? '').trimStart()
+    : (params.result?.trim() ?? '');
 
   return (
     <div className="vlm-md-root">

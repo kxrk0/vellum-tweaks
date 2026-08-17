@@ -10,7 +10,7 @@ import { REMARK_PLUGINS, ANSWER_MARKDOWN, THINKING_MARKDOWN } from './markdown-c
  * Assistant body pieces — split out of MessageBubble (slice 2 of the file
  * split): the collapsible ThinkingBlock (+ its 250ms ticker), the streaming
  * AssistantText with smooth reveal / stable-prefix memoization / long-text
- * fold, and the ThinkingDots placeholder. All streaming-performance
+ * fold, and the StatusLine working indicator. All streaming-performance
  * rationale comments travel with the code.
  */
 
@@ -624,12 +624,48 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
   );
 }
 
-export function ThinkingDots() {
+/** How long each status word holds before the next one takes over. */
+const STATUS_WORD_MS = 2800;
+
+/**
+ * What the model is doing while nothing is on screen.
+ *
+ * Replaces three pulsing dots, which said only "something is happening" and
+ * were easy to miss. A word that changes every few seconds says the same
+ * thing louder and, more usefully, proves the wait is still moving — a frozen
+ * indicator and a slow one look identical when both are static.
+ *
+ * The italic serif is deliberate: thinking blocks use the same family, so the
+ * model's inner voice reads as one register throughout the timeline.
+ */
+export function StatusLine() {
+  const tt = useT();
+  const words = useMemo(
+    () =>
+      tt('status.words')
+        .split(',')
+        .map((w) => w.trim())
+        .filter(Boolean),
+    [tt]
+  );
+  // Start somewhere different each turn so consecutive waits don't open on the
+  // same word and read as a stuck screen.
+  const [index, setIndex] = useState(() => Math.floor(Math.random() * 6));
+
+  useEffect(() => {
+    if (words.length < 2) return;
+    const id = setInterval(() => setIndex((n) => n + 1), STATUS_WORD_MS);
+    return () => clearInterval(id);
+  }, [words.length]);
+
+  if (words.length === 0) return null;
+  const word = words[index % words.length]!;
+
   return (
-    <div className="flex items-center gap-1">
-      <span className="h-1.5 w-1.5 rounded-full bg-text-tertiary animate-thinking-dot-1" />
-      <span className="h-1.5 w-1.5 rounded-full bg-text-tertiary animate-thinking-dot-2" />
-      <span className="h-1.5 w-1.5 rounded-full bg-text-tertiary animate-thinking-dot-3" />
+    <div className="vlm-status-line" role="status" aria-live="polite">
+      <span key={index} className="vlm-status-word">
+        {word}…
+      </span>
     </div>
   );
 }

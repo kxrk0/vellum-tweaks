@@ -76,10 +76,6 @@ export default {
           '0%': { backgroundPosition: '-200% 0' },
           '100%': { backgroundPosition: '200% 0' }
         },
-        'thinking-dot': {
-          '0%, 60%, 100%': { transform: 'translateY(0)', opacity: '0.4' },
-          '30%': { transform: 'translateY(-3px)', opacity: '1' }
-        },
         'rise': {
           from: { opacity: '0', transform: 'translateY(8px)' },
           to: { opacity: '1', transform: 'translateY(0)' }
@@ -89,9 +85,6 @@ export default {
         'caret-pulse': 'caret-pulse 1.2s cubic-bezier(0.22, 1, 0.36, 1) infinite',
         'rail-pulse': 'rail-pulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite',
         'shimmer': 'shimmer 1.6s linear infinite',
-        'thinking-dot-1': 'thinking-dot 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite',
-        'thinking-dot-2': 'thinking-dot 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.2s infinite',
-        'thinking-dot-3': 'thinking-dot 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.4s infinite',
         'rise': 'rise 320ms cubic-bezier(0.22, 1, 0.36, 1) both'
       }
     }

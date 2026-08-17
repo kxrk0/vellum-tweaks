@@ -146,6 +146,9 @@ export const ru: Record<TranslationKey, string> = {
 
   'turn.worked': 'Работал {duration}',
   'turn.workedPlain': 'Работал',
+  // Rotating status word shown while the model is working. Comma-separated;
+  // each entry is one word. Keep them short — the line is deliberately quiet.
+  'status.words': 'Копает, Плетёт, Мыслит, Собирает, Распутывает, Осматривает',
   'turn.filesChangedTitle': 'Просмотреть изменения этого хода',
   'turn.verifyFixTitle': '{stage} не прошёл — клик создаст промпт исправления',
   'turn.reviewCleanTitle': 'Агент проверил свой дифф и не нашёл, что исправить',

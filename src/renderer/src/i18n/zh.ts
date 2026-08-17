@@ -145,6 +145,9 @@ export const zh: Record<TranslationKey, string> = {
 
   'turn.worked': '工作了 {duration}',
   'turn.workedPlain': '已完成工作',
+  // Rotating status word shown while the model is working. Comma-separated;
+  // each entry is one word. Keep them short — the line is deliberately quiet.
+  'status.words': '探查中, 编织中, 思索中, 组装中, 解开中, 巡查中',
   'turn.filesChangedTitle': '查看本轮的更改',
   'turn.verifyFixTitle': '{stage} 失败 — 点击生成修复提示',
   'turn.reviewCleanTitle': '智能体已复查自己的改动，未发现需要修复的问题',

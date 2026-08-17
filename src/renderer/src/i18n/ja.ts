@@ -145,6 +145,9 @@ export const ja: Record<TranslationKey, string> = {
 
   'turn.worked': '{duration} 作業',
   'turn.workedPlain': '作業しました',
+  // Rotating status word shown while the model is working. Comma-separated;
+  // each entry is one word. Keep them short — the line is deliberately quiet.
+  'status.words': '探索中, 編纂中, 思索中, 組立中, 解読中, 調査中',
   'turn.filesChangedTitle': 'このターンの変更をレビュー',
   'turn.verifyFixTitle': '{stage} 失敗 — クリックで修正プロンプトを作成',
   'turn.reviewCleanTitle': 'エージェントが自身の差分を確認し、修正点はありませんでした',

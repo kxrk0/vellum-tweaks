@@ -146,6 +146,9 @@ export const fr: Record<TranslationKey, string> = {
 
   'turn.worked': 'A travaillé {duration}',
   'turn.workedPlain': 'A travaillé',
+  // Rotating status word shown while the model is working. Comma-separated;
+  // each entry is one word. Keep them short — the line is deliberately quiet.
+  'status.words': 'Explorant, Tissant, Méditant, Assemblant, Démêlant, Inspectant',
   'turn.filesChangedTitle': 'Examiner les changements de ce tour',
   'turn.verifyFixTitle': '{stage} a échoué — cliquez pour rédiger un prompt de correction',
   'turn.reviewCleanTitle': "L'agent a relu son propre diff et n'a rien trouvé à corriger",

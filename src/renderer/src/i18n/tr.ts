@@ -146,6 +146,9 @@ export const tr: Record<TranslationKey, string> = {
 
   'turn.worked': '{duration} çalıştı',
   'turn.workedPlain': 'Çalıştı',
+  // Rotating status word shown while the model is working. Comma-separated;
+  // each entry is one word. Keep them short — the line is deliberately quiet.
+  'status.words': 'Kazıyor, Örüyor, Tartıyor, Derliyor, Çözüyor, Tarıyor',
   'turn.filesChangedTitle': 'Bu turda yapılan değişiklikleri incele',
   'turn.verifyFixTitle': '{stage} başarısız — düzeltme istemi için tıkla',
   'turn.reviewCleanTitle': 'Ajan kendi diffini inceledi, düzeltilecek bir şey bulmadı',
