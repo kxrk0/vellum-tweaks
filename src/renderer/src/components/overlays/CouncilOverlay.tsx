@@ -40,7 +40,7 @@ export function CouncilOverlay() {
 
   if (!result) return null;
 
-  const useAnswer = (a: CouncilAnswer): void => {
+  const applyAnswer = (a: CouncilAnswer): void => {
     window.dispatchEvent(
       new CustomEvent('vlm:fill-chat-input', {
         detail: {
@@ -92,7 +92,7 @@ export function CouncilOverlay() {
                 {!a.error && (
                   <button
                     type="button"
-                    onClick={() => useAnswer(a)}
+                    onClick={() => applyAnswer(a)}
                     className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border)] px-2 py-0.5 text-[11px] text-text-secondary transition-colors hover:border-[var(--border-strong)] hover:text-text-primary"
                   >
                     {tt('council.useThis')}

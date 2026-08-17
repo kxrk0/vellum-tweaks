@@ -32,6 +32,10 @@ export function ShareOverlay({ serialize }: Props) {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState('');
   const [copied, setCopied] = useState(false);
+  // Below the `if (!open) return null` this would be a conditional hook: React
+  // counts hooks per render, and the count changed the moment the overlay
+  // opened.
+  const [gisting, setGisting] = useState(false);
 
   useEffect(() => {
     function onOpen(): void {
@@ -73,7 +77,6 @@ export function ShareOverlay({ serialize }: Props) {
 
   // Real sharing without a backend: a SECRET gist through the user's own
   // gh CLI auth — unlisted link, deletable on github.com.
-  const [gisting, setGisting] = useState(false);
   const handleGist = async (): Promise<void> => {
     if (gisting) return;
     setGisting(true);
