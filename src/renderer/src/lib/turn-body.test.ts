@@ -212,3 +212,19 @@ describe('pickAnswerIndex', () => {
     expect(pickAnswerIndex([text('Tamamlandı.'), text('')])).toBe(0);
   });
 });
+
+describe('pickAnswerIndex — a sign-off wins', () => {
+  it('claims no text block as the answer when the turn signed off', () => {
+    // The reported case: the model wrote two narration sentences into ONE
+    // block ("…hazırlıyorum.\n\nindex.html dosyasını güncelliyorum."), which
+    // cleared the length bar and printed above its own attempt_completion
+    // summary, outside the fold, as if the two were one reply.
+    const body = [
+      text('Sade bir sürüm hazırlıyorum. '.repeat(6)),
+      tools('t1'),
+    ];
+    expect(pickAnswerIndex(body, true)).toBe(-1);
+    // Same body without a sign-off keeps the old behaviour.
+    expect(pickAnswerIndex(body, false)).toBe(0);
+  });
+});

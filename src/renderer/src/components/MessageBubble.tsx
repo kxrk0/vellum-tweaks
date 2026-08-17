@@ -218,7 +218,7 @@ function AssistantMessageInner({
         // The fold splits the body at the final answer: that block stays
         // visible, everything else is "activity". Mid-run narration does not
         // qualify — see pickAnswerIndex.
-        const finalTextIdx = pickAnswerIndex(body);
+        const finalTextIdx = pickAnswerIndex(body, completionIds.length > 0);
         // Everything except the answer is activity — including tool calls that
         // came AFTER it, which belong in the fold rather than below the reply.
         const activityBlocks =
