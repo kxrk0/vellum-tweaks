@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { healSplitWords, turnHasActivity, dropSupersededPlans, splitCompletion, splitAfterSentence } from './turn-body';
+import { healSplitWords, turnHasActivity, dropPlanRows, splitCompletion, splitAfterSentence } from './turn-body';
 import type { TurnBlock } from '@/stores/chat';
 
 const text = (t: string): TurnBlock => ({ kind: 'text', text: t });
@@ -79,32 +79,32 @@ describe('turnHasActivity', () => {
   });
 });
 
-describe('dropSupersededPlans', () => {
+describe('dropPlanRows', () => {
   const nameOf = (id: string) => (id.startsWith('plan') ? 'update_plan' : 'read_file');
 
-  it('keeps only the last plan when a turn revised it repeatedly', () => {
-    // update_plan is stateless: the earlier rows describe a state that no
-    // longer holds, and the timeline showed all of them.
-    const out = dropSupersededPlans(
+  it('removes every plan row, however many the turn wrote', () => {
+    // update_plan is stateless, so each call restated the whole plan. Even
+    // keeping just the last one left a row that rewrote itself under the
+    // reader as the run progressed.
+    const out = dropPlanRows(
       [tools('plan1'), text('working'), tools('plan2'), text('more'), tools('plan3')],
       nameOf
     );
-    expect(out).toEqual([text('working'), text('more'), tools('plan3')]);
+    expect(out).toEqual([text('working'), text('more')]);
   });
 
-  it('leaves a single plan alone', () => {
-    const body = [tools('plan1'), text('done')];
-    expect(dropSupersededPlans(body, nameOf)).toEqual(body);
+  it('removes a lone plan row too', () => {
+    expect(dropPlanRows([tools('plan1'), text('done')], nameOf)).toEqual([text('done')]);
   });
 
   it('keeps non-plan tools in a mixed group', () => {
-    const out = dropSupersededPlans([tools('plan1', 'read1'), tools('plan2')], nameOf);
-    expect(out).toEqual([tools('read1'), tools('plan2')]);
+    const out = dropPlanRows([tools('plan1', 'read1'), tools('plan2')], nameOf);
+    expect(out).toEqual([tools('read1')]);
   });
 
   it('passes a body with no plans through untouched', () => {
     const body = [text('hi'), tools('read1')];
-    expect(dropSupersededPlans(body, nameOf)).toEqual(body);
+    expect(dropPlanRows(body, nameOf)).toEqual(body);
   });
 });
 
@@ -136,9 +136,9 @@ describe('splitCompletion', () => {
   });
 
   it('keeps only the last sign-off when the turn declared itself done twice', () => {
-    // Self-review and the plan-stall nudge both run after the model's first
-    // attempt_completion, and a model sent back to work signs off again. Only
-    // the last one describes the turn as it actually ended.
+    // A model steered back to work after signing off signs off again — the
+    // end-of-turn nudges that caused this are gone, but a transcript from
+    // before they were removed still replays through here.
     const { activity, completionIds } = splitCompletion(
       [tools('done1'), tools('read1'), tools('done2')],
       nameOf

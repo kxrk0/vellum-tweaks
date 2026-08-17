@@ -31,7 +31,6 @@ import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview'
 import { AskFollowupCard } from './AskFollowupCard';
 import { GitDiffText } from './chat/GitDiffText';
 import { AttemptCompletionCard } from './AttemptCompletionCard';
-import { PlanCard } from './chat/PlanCard';
 import type { VerifyStage, ToolDisplay } from '@shared/types';
 import { t, useT, pluralKey } from '@/i18n';
 
@@ -446,9 +445,6 @@ function ToolCallCardInner({ toolId }: Props) {
   }
   if (tool.name === 'attempt_completion') {
     return <AttemptCompletionCard tool={tool} />;
-  }
-  if (tool.name === 'update_plan') {
-    return <PlanCard tool={tool} />;
   }
   // Explore-class calls render BODYLESS — a single line, no disclosure. The
   // output is agent-facing (it already read it); a human who wants the file

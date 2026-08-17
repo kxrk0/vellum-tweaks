@@ -108,36 +108,31 @@ export function turnHasActivity(
 }
 
 /**
- * Drop plan rows a later plan has already replaced.
+ * Drop every `update_plan` row from the timeline.
  *
- * `update_plan` is stateless — the model resends the WHOLE plan on every call,
- * so a turn that touched it five times left five identical "PLAN <title>" rows
- * in the timeline, four of them describing a state that no longer holds. Only
- * the last one is true.
+ * The tool is stateless — the model resends the whole plan on each call — so a
+ * turn that advanced a five-step plan step by step printed five rows saying
+ * almost the same thing. Showing only the last one still meant a row that
+ * rewrote itself under the reader as the run progressed.
+ *
+ * The plan is worth tracking; the timeline is not where it belongs. The live
+ * plan surface owns it, and the transcript stays a record of what was said and
+ * done.
  *
  * @param nameOf resolves a tool_use id to its tool name
  */
-export function dropSupersededPlans(
+export function dropPlanRows(
   body: readonly TurnBlock[],
   nameOf: (id: string) => string | undefined
 ): TurnBlock[] {
-  const planIds: string[] = [];
-  for (const b of body) {
-    if (b.kind !== 'tools') continue;
-    for (const id of b.ids) if (nameOf(id) === 'update_plan') planIds.push(id);
-  }
-  if (planIds.length < 2) return [...body];
-
-  const keep = planIds[planIds.length - 1];
-  const superseded = new Set(planIds.filter((id) => id !== keep));
   const out: TurnBlock[] = [];
   for (const b of body) {
     if (b.kind !== 'tools') {
       out.push(b);
       continue;
     }
-    const ids = b.ids.filter((id) => !superseded.has(id));
-    // A group that held nothing but stale plans disappears entirely.
+    const ids = b.ids.filter((id) => nameOf(id) !== 'update_plan');
+    // A group that held nothing but plan calls disappears entirely.
     if (ids.length > 0) out.push({ kind: 'tools', ids });
   }
   return out;

@@ -400,7 +400,7 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
 }
 
 /** How long each status word holds before the next one takes over. */
-const STATUS_WORD_MS = 2800;
+const STATUS_WORD_MS = 5000;
 
 /**
  * What the model is doing while nothing is on screen.

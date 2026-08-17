@@ -581,24 +581,30 @@ body {
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-muted);
+  /* A NARROW bright band travelling across a muted base. The first attempt
+     ramped muted → secondary across the whole width, which is a slow fade
+     between two neighbouring greys — technically animating, visually nothing.
+     Keeping the base quiet and the crest brief is what reads as a sweep. */
   background: linear-gradient(
-    90deg,
+    100deg,
     var(--text-muted) 0%,
-    var(--text-secondary) 50%,
+    var(--text-muted) 38%,
+    var(--text-primary) 50%,
+    var(--text-muted) 62%,
     var(--text-muted) 100%
   );
-  background-size: 200% 100%;
+  background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   animation:
     vlm-status-in 220ms cubic-bezier(0.4, 0, 0.2, 1),
-    vlm-status-sweep 2s linear infinite;
+    vlm-status-sweep 2.6s linear infinite;
 }
 
 @keyframes vlm-status-sweep {
-  0%   { background-position: 100% 0; }
-  100% { background-position: -100% 0; }
+  0%   { background-position: 150% 0; }
+  100% { background-position: -150% 0; }
 }
 
 @keyframes vlm-status-in {
@@ -12997,69 +13003,6 @@ select.vlm-settings-input {
   }
 }
 
-/* ── Plan line — the quiet inline update_plan tick. The agent flips step status
-      repeatedly during execution, so this is ONE recede-into-the-timeline row
-      (not a card): the rich live plan lives in the top-right pinned panel. ── */
-.vlm-planline {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  margin: 2px 0;
-  padding: 3px 2px;
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-.vlm-planline-icon {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  transition: color 300ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-/* Every step landed. Success is a functional state, so it keeps its colour
-   where the rest of the chrome stays monochrome — but only the mark and the
-   tally carry it; the row itself does not light up. */
-.vlm-planline.is-complete .vlm-planline-icon,
-.vlm-planline.is-complete .vlm-planline-count {
-  color: var(--success);
-}
-@media (prefers-reduced-motion: reduce) {
-  .vlm-planline-icon { transition: none; }
-}
-.vlm-planline-eyebrow {
-  flex-shrink: 0;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-  color: var(--text-muted);
-}
-.vlm-planline-title {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.vlm-planline-count {
-  flex-shrink: 0;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-.vlm-planline-live {
-  flex-shrink: 0;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #fff;
-  animation: vlm-plan-armed-pulse 1.8s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .vlm-planline-live {
-    animation: none;
-  }
-}
 
 /* === Intent-grouped review ========================================
    The Review Changes overlay clustered by PURPOSE. Load-bearing groups
