@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { healSplitWords, turnHasActivity, dropPlanRows, splitCompletion, splitAfterSentence } from './turn-body';
+import {
+  healSplitWords,
+  turnHasActivity,
+  dropPlanRows,
+  splitCompletion,
+  splitAfterSentence,
+  pickAnswerIndex,
+} from './turn-body';
 import type { TurnBlock } from '@/stores/chat';
 
 const text = (t: string): TurnBlock => ({ kind: 'text', text: t });
@@ -200,5 +207,39 @@ describe('splitAfterSentence', () => {
 
   it('does not split a decimal or an ellipsis mid-thought', () => {
     expect(splitAfterSentence('4.5 saniye sürdü.')).toEqual(['4.5 saniye sürdü.', '']);
+  });
+});
+
+describe('pickAnswerIndex', () => {
+  it('takes the last text block when the turn ends on text', () => {
+    expect(pickAnswerIndex([tools('t1'), text('Bitti, dosya hazır.')])).toBe(1);
+  });
+
+  it('keeps a substantial reply that a tool call follows', () => {
+    // The turn described its change and then wrote the file. Folding that
+    // away left nothing but "Worked 12s".
+    const answer = 'x'.repeat(200);
+    expect(pickAnswerIndex([text('önce'), text(answer), tools('t1')])).toBe(1);
+  });
+
+  it('does NOT treat short mid-run narration as the answer', () => {
+    // The reported case: "Creating script.js." was lifted out of the fold and
+    // printed BELOW the "Created script.js" card it was announcing.
+    const body = [
+      text('Creating style.css.'),
+      tools('t1'),
+      text('Creating script.js.'),
+      tools('t2'),
+    ];
+    expect(pickAnswerIndex(body)).toBe(-1);
+  });
+
+  it('returns -1 for a turn with no text at all', () => {
+    expect(pickAnswerIndex([tools('t1')])).toBe(-1);
+    expect(pickAnswerIndex([])).toBe(-1);
+  });
+
+  it('ignores an empty trailing text block', () => {
+    expect(pickAnswerIndex([text('Tamamlandı.'), text('')])).toBe(0);
   });
 });

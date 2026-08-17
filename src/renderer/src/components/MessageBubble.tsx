@@ -12,7 +12,13 @@ import {
 import { cn } from '@/lib/cn';
 import type { AssistantTurn } from '@/stores/chat';
 import { useChat } from '@/stores/chat';
-import { healSplitWords, turnHasActivity, dropPlanRows, splitCompletion } from '@/lib/turn-body';
+import {
+  healSplitWords,
+  turnHasActivity,
+  dropPlanRows,
+  splitCompletion,
+  pickAnswerIndex,
+} from '@/lib/turn-body';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
@@ -213,17 +219,10 @@ function AssistantMessageInner({
           );
         };
 
-        // The fold splits the body at the final answer: the last text block
-        // stays visible, everything before it is "activity".
-        // The answer is the LAST text block, wherever it sits. It used to
-        // count only when the turn happened to END on text; a turn that
-        // finished with a tool call (writing the file it had just described)
-        // folded its entire answer away, leaving nothing but "Worked 12s".
-        let finalTextIdx = -1;
-        for (let i = body.length - 1; i >= 0; i--) {
-          const b = body[i]!;
-          if (b.kind === 'text' && b.text) { finalTextIdx = i; break; }
-        }
+        // The fold splits the body at the final answer: that block stays
+        // visible, everything else is "activity". Mid-run narration does not
+        // qualify — see pickAnswerIndex.
+        const finalTextIdx = pickAnswerIndex(body);
         // Everything except the answer is activity — including tool calls that
         // came AFTER it, which belong in the fold rather than below the reply.
         const activityBlocks =

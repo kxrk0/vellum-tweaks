@@ -88,6 +88,45 @@ export function healSplitWords(body: readonly TurnBlock[]): TurnBlock[] {
 }
 
 /**
+ * Shortest text that can stand as a turn's answer when work follows it.
+ *
+ * Narration the model writes before acting ("Creating script.js.") is one
+ * short clause; a reply the reader is meant to keep is not.
+ */
+const ANSWER_MIN_CHARS = 120;
+
+/**
+ * Index of the block that is this turn's answer, or -1 when it has none.
+ *
+ * The answer is the last text block — a turn that ends on the tool call it
+ * just described still has one, and folding it away left nothing but
+ * "Worked 12s". But a text block with work AFTER it is only the answer when
+ * it reads like one. Lifting a short mid-run narration out of the fold
+ * printed it BELOW the very card it was announcing: "Created script.js" and
+ * then, under it, "Creating script.js."
+ */
+export function pickAnswerIndex(body: readonly TurnBlock[]): number {
+  let idx = -1;
+  for (let i = body.length - 1; i >= 0; i--) {
+    const b = body[i]!;
+    if (b.kind === 'text' && b.text) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx === -1) return -1;
+  // Empty groups and blank text runs are not work — a trailing empty block
+  // must not make a closing reply look like mid-run narration.
+  const workFollows = body
+    .slice(idx + 1)
+    .some((b) => (b.kind === 'tools' ? b.ids.length > 0 : !!b.text.trim()));
+  if (!workFollows) return idx;
+  const block = body[idx]!;
+  if (block.kind !== 'text') return idx;
+  return block.text.trim().length >= ANSWER_MIN_CHARS ? idx : -1;
+}
+
+/**
  * Whether a finished turn earns the "Worked for X" fold.
  *
  * The fold exists to get tool activity out of the way of the answer. A turn
