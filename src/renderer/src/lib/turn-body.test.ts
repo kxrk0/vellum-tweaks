@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { healSplitWords, turnHasActivity, dropSupersededPlans, splitCompletion } from './turn-body';
+import { healSplitWords, turnHasActivity, dropSupersededPlans, splitCompletion, splitAfterSentence } from './turn-body';
 import type { TurnBlock } from '@/stores/chat';
 
 const text = (t: string): TurnBlock => ({ kind: 'text', text: t });
@@ -133,5 +133,60 @@ describe('splitCompletion', () => {
     const { activity, completionIds } = splitCompletion(body, nameOf);
     expect(activity).toEqual(body);
     expect(completionIds).toEqual([]);
+  });
+});
+
+describe('healSplitWords — the answer stays behind the tool', () => {
+  it('keeps a following paragraph as its own block', () => {
+    // The reported case: the model announced the write mid-sentence, wrote the
+    // file, then gave its answer. Swallowing the answer into the first half
+    // made THAT the turn's last text, so the fold treated it as the reply and
+    // rendered the tool card above the sentence that announced it.
+    const out = healSplitWords([
+      text('snake_game.html dosyasını oluşturu'),
+      tools('t1'),
+      text('yorum.\n\nYılan oyununu hazırladım.'),
+    ]);
+    expect(out).toEqual([
+      text('snake_game.html dosyasını oluşturuyorum.'),
+      tools('t1'),
+      text('Yılan oyununu hazırladım.'),
+    ]);
+  });
+
+  it('splits on the end of the sentence when there is no blank line', () => {
+    const out = healSplitWords([text('inceleye'), tools('t1'), text('ceğim. Sonra düzelttim.')]);
+    expect(out).toEqual([
+      text('inceleyeceğim.'),
+      tools('t1'),
+      text('Sonra düzelttim.'),
+    ]);
+  });
+
+  it('joins the whole continuation when it is only the finished sentence', () => {
+    const out = healSplitWords([text('inceleye'), tools('t1'), text('ceğim.')]);
+    expect(out).toEqual([text('inceleyeceğim.'), tools('t1')]);
+  });
+});
+
+describe('splitAfterSentence', () => {
+  it('prefers a blank line', () => {
+    expect(splitAfterSentence('yorum.\n\nNext para. More.')).toEqual([
+      'yorum.',
+      'Next para. More.',
+    ]);
+  });
+
+  it('falls back to the first sentence end', () => {
+    expect(splitAfterSentence('yorum. Sonrası.')).toEqual(['yorum.', 'Sonrası.']);
+  });
+
+  it('keeps everything when the continuation is one sentence', () => {
+    expect(splitAfterSentence('yorum.')).toEqual(['yorum.', '']);
+    expect(splitAfterSentence('yorum')).toEqual(['yorum', '']);
+  });
+
+  it('does not split a decimal or an ellipsis mid-thought', () => {
+    expect(splitAfterSentence('4.5 saniye sürdü.')).toEqual(['4.5 saniye sürdü.', '']);
   });
 });

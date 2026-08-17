@@ -171,6 +171,9 @@ interface ChatState {
   model: string;
   configuredProviders: ProviderId[];
   workspaceRoot: string | null;
+  /** True when the bound root is the agent's scratch folder rather than a
+   *  project the user chose. The bar names it differently. */
+  workspaceIsScratch: boolean;
   /** Live model catalogue per provider — populated lazily by the
    *  ModelPicker component when the user opens it (sends 'list-models'
    *  to the host). Reset when a provider's API key changes. */
@@ -213,7 +216,7 @@ interface ChatState {
   setModel(provider: ProviderId, model: string): void;
   setBusy(b: boolean): void;
   setConfiguredProviders(p: ProviderId[]): void;
-  setWorkspaceRoot(root: string | null): void;
+  setWorkspaceRoot(root: string | null, isScratch?: boolean): void;
   setModels(provider: ProviderId, models: ModelMetadataMsg[]): void;
   /** Drop the cached model list for a provider so the next picker
    *  open refetches against the (possibly new) API key. */
@@ -267,6 +270,7 @@ export const useChat = create<ChatState>((set) => ({
   model: 'claude-sonnet-4-6',
   configuredProviders: [],
   workspaceRoot: null,
+  workspaceIsScratch: false,
   modelsByProvider: {},
   turns: [],
   toolCalls: {},
@@ -288,7 +292,8 @@ export const useChat = create<ChatState>((set) => ({
   setModel: (provider, model) => set({ provider, model }),
   setBusy: (busy) => set({ busy }),
   setConfiguredProviders: (configuredProviders) => set({ configuredProviders }),
-  setWorkspaceRoot: (workspaceRoot) => set({ workspaceRoot }),
+  setWorkspaceRoot: (workspaceRoot, workspaceIsScratch = false) =>
+    set({ workspaceRoot, workspaceIsScratch }),
   setModels: (provider, models) =>
     set((s) => ({
       modelsByProvider: { ...s.modelsByProvider, [provider]: models }

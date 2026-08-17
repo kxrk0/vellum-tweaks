@@ -22,14 +22,17 @@ function Pill({
   label,
   onClick,
   chevron = true,
+  title,
 }: {
   icon: typeof GitBranch;
   label: string;
   onClick(): void;
   chevron?: boolean;
+  /** Hover text — the scratch pill uses it to show the real path. */
+  title?: string;
 }) {
   return (
-    <button type="button" className="vlm-ctxbar-pill" onClick={onClick}>
+    <button type="button" className="vlm-ctxbar-pill" onClick={onClick} title={title}>
       <Icon size={12} strokeWidth={1.75} aria-hidden />
       <span className="vlm-ctxbar-label">{label}</span>
       {chevron && <ChevronDown size={11} strokeWidth={2} className="opacity-60" aria-hidden />}
@@ -43,9 +46,15 @@ export function ContextBar({ className }: { className?: string }) {
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
   const projects = useProjects((s) => s.projects);
   const activeProjectId = useProjects((s) => s.activeProjectId);
-  const projectName =
-    projects.find((p) => p.id === activeProjectId)?.name ??
-    (workspaceRoot ? workspaceRoot.replace(/\\/g, '/').split('/').filter(Boolean).pop() : null);
+  // The agent's scratch folder is somewhere to write, not a project the user
+  // picked — naming it after the folder made a session with no project look
+  // like a session inside a repository called VellumCode. Say what it is
+  // instead; the real path stays in the tooltip.
+  const isScratch = useChat((s) => s.workspaceIsScratch);
+  const projectName = isScratch
+    ? tt('ctxbar.scratch')
+    : (projects.find((p) => p.id === activeProjectId)?.name ??
+      (workspaceRoot ? workspaceRoot.replace(/\\/g, '/').split('/').filter(Boolean).pop() : null));
 
   const branch = useGit((s) => s.status?.branch ?? null);
   // A checkout with local edits is refused by the main-side guard. Knowing the
@@ -177,6 +186,7 @@ export function ContextBar({ className }: { className?: string }) {
       <Pill
         icon={FolderGit2}
         label={projectName ?? '—'}
+        title={workspaceRoot ?? undefined}
         onClick={() => window.dispatchEvent(new CustomEvent('vellum:open-workspace-switcher'))}
       />
       {branch && (

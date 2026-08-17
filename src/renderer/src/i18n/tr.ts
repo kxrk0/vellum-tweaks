@@ -506,6 +506,7 @@ export const tr: Record<TranslationKey, string> = {
   'ctxbar.dirtyBlocks': '{count} kaydedilmemiş değişiklik — geçmeden önce commit et',
   'ctxbar.openWorkspace': 'Workspace aç',
   'ctxbar.chooseProject': 'Proje seç',
+  'ctxbar.scratch': 'Geçici alan',
   'ctxbar.local': 'Yerel',
   'mention.semanticSection': 'Anlamca ilgili',
   'mention.loading': 'Yükleniyor…',

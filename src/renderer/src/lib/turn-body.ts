@@ -23,6 +23,29 @@ function joinsMidWord(before: string, after: string): boolean {
   return ENDS_MID_WORD.test(before) && STARTS_MID_WORD.test(after);
 }
 
+/**
+ * Split a continuation into "the rest of the interrupted sentence" and
+ * "whatever came after it".
+ *
+ * A blank line is the clearest boundary — the model has moved on to a new
+ * paragraph. Failing that, the end of the first sentence. If neither appears,
+ * the whole thing is the finished sentence.
+ */
+export function splitAfterSentence(text: string): [head: string, tail: string] {
+  const para = text.search(/\r?\n\s*\r?\n/);
+  if (para !== -1) {
+    const gap = /\r?\n\s*\r?\n/.exec(text)!;
+    return [text.slice(0, para), text.slice(para + gap[0].length)];
+  }
+  const sentence = /[.!?…](\s|$)/.exec(text);
+  if (sentence && sentence.index + 1 < text.length) {
+    const cut = sentence.index + sentence[0].length;
+    const tail = text.slice(cut).trim();
+    if (tail) return [text.slice(0, cut).trimEnd(), tail];
+  }
+  return [text, ''];
+}
+
 export function healSplitWords(body: readonly TurnBlock[]): TurnBlock[] {
   const out: TurnBlock[] = [];
   for (let i = 0; i < body.length; i++) {
@@ -46,9 +69,16 @@ export function healSplitWords(body: readonly TurnBlock[]): TurnBlock[] {
       next?.kind === 'text' &&
       joinsMidWord(openRun.text, next.text)
     ) {
-      // Join the halves in place, then let the tool group follow the text.
-      out[textIdx] = { kind: 'text', text: openRun.text + next.text };
+      // Only the rest of the interrupted SENTENCE belongs to the first half.
+      // The continuation usually carries the turn's answer behind it — "…yorum.
+      // \n\nYılan oyununu hazırladım." — and swallowing that whole made the
+      // joined block the turn's last text. The fold then treated it as the
+      // answer and left the tool card above it as activity, so the card
+      // rendered BEFORE the sentence that announced it.
+      const [head, tail] = splitAfterSentence(next.text);
+      out[textIdx] = { kind: 'text', text: openRun.text + head };
       out.push(block);
+      if (tail) out.push({ kind: 'text', text: tail });
       i++; // the `next` block was consumed by the join
       continue;
     }

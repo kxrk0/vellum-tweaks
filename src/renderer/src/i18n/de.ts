@@ -506,6 +506,7 @@ export const de: Record<TranslationKey, string> = {
   'ctxbar.dirtyBlocks': '{count} nicht committete Änderungen — vor dem Wechsel committen',
   'ctxbar.openWorkspace': 'Workspace öffnen',
   'ctxbar.chooseProject': 'Projekt wählen',
+  'ctxbar.scratch': 'Notizbereich',
   'ctxbar.local': 'Lokal',
   'mention.semanticSection': 'Inhaltlich verwandt',
   'mention.loading': 'Lädt…',

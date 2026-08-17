@@ -506,6 +506,7 @@ export const ru: Record<TranslationKey, string> = {
   'ctxbar.dirtyBlocks': '{count} незафиксированных изменений — сделайте коммит перед переключением',
   'ctxbar.openWorkspace': 'Открыть рабочую область',
   'ctxbar.chooseProject': 'Выбрать проект',
+  'ctxbar.scratch': 'Черновик',
   'ctxbar.local': 'Локально',
   'mention.semanticSection': 'Связано по смыслу',
   'mention.loading': 'Загрузка…',

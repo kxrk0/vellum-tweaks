@@ -504,6 +504,7 @@ export const ja: Record<TranslationKey, string> = {
   'ctxbar.dirtyBlocks': '未コミットの変更が {count} 件 — 切り替える前にコミットしてください',
   'ctxbar.openWorkspace': 'ワークスペースを開く',
   'ctxbar.chooseProject': 'プロジェクトを選択',
+  'ctxbar.scratch': '一時作業',
   'ctxbar.local': 'ローカル',
   'mention.semanticSection': '意味的に関連',
   'mention.loading': '読み込み中…',

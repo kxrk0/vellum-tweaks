@@ -92,7 +92,7 @@ export function App() {
   useEffect(() => {
     const unsub = window.api?.workspace?.onRootChanged?.((root, isScratch) => {
       scratchRootRef.current = isScratch ? root : null;
-      setWorkspaceRoot(root);
+      setWorkspaceRoot(root, !!isScratch);
     });
     return unsub;
   }, [setWorkspaceRoot]);

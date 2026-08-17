@@ -513,6 +513,7 @@ export const en = {
   'ctxbar.dirtyBlocks': '{count} uncommitted changes — commit before switching',
   'ctxbar.openWorkspace': 'Open workspace',
   'ctxbar.chooseProject': 'Choose a project',
+  'ctxbar.scratch': 'Scratch',
   'ctxbar.local': 'Local',
   'mention.semanticSection': 'Related by meaning',
   'mention.loading': 'Loading…',

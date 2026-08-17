@@ -504,6 +504,7 @@ export const ko: Record<TranslationKey, string> = {
   'ctxbar.dirtyBlocks': '커밋되지 않은 변경 {count}개 — 전환하기 전에 커밋하세요',
   'ctxbar.openWorkspace': '워크스페이스 열기',
   'ctxbar.chooseProject': '프로젝트 선택',
+  'ctxbar.scratch': '임시 작업',
   'ctxbar.local': '로컬',
   'mention.semanticSection': '의미상 관련',
   'mention.loading': '불러오는 중…',

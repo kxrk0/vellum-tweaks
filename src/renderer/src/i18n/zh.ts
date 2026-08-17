@@ -500,6 +500,7 @@ export const zh: Record<TranslationKey, string> = {
   'ctxbar.dirtyBlocks': '{count} 项未提交的更改 — 切换前请先提交',
   'ctxbar.openWorkspace': '打开工作区',
   'ctxbar.chooseProject': '选择项目',
+  'ctxbar.scratch': '临时工作区',
   'ctxbar.local': '本地',
   'mention.semanticSection': '语义相关',
   'mention.loading': '加载中…',
