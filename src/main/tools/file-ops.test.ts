@@ -211,3 +211,60 @@ describe('write_to_file without a workspace folder', () => {
     expect(result.content).toContain(path.join(scratchDir, 'snake.py'));
   });
 });
+
+describe('dependency-free syntax gate', () => {
+  it('flags a JS file that will not parse', async () => {
+    const ctx = makeCtx();
+    const r = await writeToFileTool.execute(
+      { path: 'broken.js', content: 'function a( { return 1 }\n' },
+      ctx,
+    );
+    expect(r.content).toContain('SYNTAX PROBLEM');
+    // The file is still written — the gate reports, it does not block.
+    expect(await fs.readFile(path.join(tmpRoot, 'broken.js'), 'utf-8')).toContain('function a(');
+  });
+
+  it('stays silent on valid JS, including module syntax', async () => {
+    const ctx = makeCtx();
+    const plain = await writeToFileTool.execute(
+      { path: 'ok.js', content: 'const a = 1;\nconsole.log(a);\n' },
+      ctx,
+    );
+    expect(plain.content).not.toContain('SYNTAX PROBLEM');
+    // `import` is invalid in a classic script but valid in the file itself —
+    // reporting it would be a false alarm on every ES module written.
+    const esm = await writeToFileTool.execute(
+      { path: 'mod.js', content: "import x from './x.js';\nexport const y = x;\n" },
+      ctx,
+    );
+    expect(esm.content).not.toContain('SYNTAX PROBLEM');
+  });
+
+  it('flags malformed JSON and unbalanced CSS', async () => {
+    const ctx = makeCtx();
+    const json = await writeToFileTool.execute(
+      { path: 'a.json', content: '{ "a": 1,, }' },
+      ctx,
+    );
+    expect(json.content).toContain('SYNTAX PROBLEM');
+    const css = await writeToFileTool.execute(
+      { path: 'a.css', content: '.x { color: red;\n.y { color: blue; }\n' },
+      ctx,
+    );
+    expect(css.content).toContain('unbalanced braces');
+  });
+
+  it('flags an HTML element that is never closed', async () => {
+    const ctx = makeCtx();
+    const r = await writeToFileTool.execute(
+      { path: 'a.html', content: '<html><body><div><p>hi</p></body></html>' },
+      ctx,
+    );
+    expect(r.content).toContain('SYNTAX PROBLEM');
+    const ok = await writeToFileTool.execute(
+      { path: 'b.html', content: '<html><body><div><p>hi</p></div></body></html>' },
+      ctx,
+    );
+    expect(ok.content).not.toContain('SYNTAX PROBLEM');
+  });
+});

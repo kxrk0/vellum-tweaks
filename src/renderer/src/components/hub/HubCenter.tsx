@@ -21,6 +21,7 @@ import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
 import { ContextBar } from '../chat/ContextBar';
+import { PendingQuestion } from '../chat/PendingQuestion';
 import { TerminalPanel } from '../terminal/TerminalPanel';
 import { t } from '@/i18n';
 import type { SuggestedTask } from '@shared/types';
@@ -170,6 +171,9 @@ export function HubCenter() {
                   one input. Committing lives in Review Changes, which the
                   turn's "N files changed" chip opens. */}
               <ContextBar className="vlm-ctxbar--above" />
+              {/* An open question branches off the composer, directly above it —
+                  answering belongs where the answer is typed. */}
+              <PendingQuestion />
               <ChatInput />
             </div>
           </>

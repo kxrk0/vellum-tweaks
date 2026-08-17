@@ -1179,6 +1179,13 @@ select.vlm-settings-input {
 
 /* === Settings — toggle on-state (matches brand accent) ======= */
 :root {
+  /* Font tokens. 33 rules already said `var(--font-mono)` with no fallback and
+     nothing ever defined it, so every one of them fell back to the browser's
+     default monospace — Courier on Windows — while the nine rules that carried
+     an inline fallback rendered correctly. Same stacks as tailwind.config.mjs,
+     which is where the utility classes get theirs. */
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, monospace;
   --switch-on: var(--accent);
   --switch-on-soft: var(--accent-soft);
 }
@@ -8886,6 +8893,82 @@ select.vlm-settings-input {
   padding: 0 12px;
 }
 .vlm-ctxbar--above { margin-bottom: 6px; }
+
+/* === Open question — a branch off the composer ======================
+   The agent's question used to be a bordered card in the timeline: eyebrow,
+   heading, chips wrapping horizontally. That read as an island, separate from
+   the input the answer actually goes into. This sits directly above the
+   composer on a single hairline rule — one vertical list, one column, the
+   numbers doing double duty as the keyboard shortcut they already were.
+   The rule stays 1px and monochrome; a thicker or coloured edge would turn a
+   quiet continuation back into a callout. */
+.vlm-askbranch {
+  display: flex;
+  flex-direction: column;
+  padding-left: 12px;
+  margin-bottom: 8px;
+  border-left: 1px solid var(--border);
+}
+
+.vlm-askbranch-q {
+  padding: 1px 0 5px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.vlm-askbranch-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 8px 5px 0;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    color 180ms cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.vlm-askbranch-item:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+
+.vlm-askbranch-item:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: 2px;
+  color: var(--text-primary);
+}
+
+.vlm-askbranch-n {
+  min-width: 1ch;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  transition: color 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.vlm-askbranch-item:hover .vlm-askbranch-n,
+.vlm-askbranch-item:focus-visible .vlm-askbranch-n {
+  color: var(--text-secondary);
+}
+
+.vlm-askbranch-hint {
+  padding-top: 5px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
 
 .vlm-ctxbar-pill {
   display: inline-flex;

@@ -131,6 +131,74 @@ export function buildEslintInvocation(
   };
 }
 
+/**
+ * Syntax check that needs no project tooling.
+ *
+ * The lint pass below and the tsserver pre-flight above both require the
+ * project to be set up — an ESLint config, a tsconfig, an installed
+ * node_modules. A plain HTML/CSS/JS folder has none of that, so BOTH skipped
+ * silently and the model got no feedback at all on the kind of project it is
+ * asked to build most often. A file it just broke stayed broken until someone
+ * opened it in a browser.
+ *
+ * These checks are structural and dependency-free: they answer "is this file
+ * parseable", not "is this file good". Silent when the file is fine, and
+ * silent when the check itself cannot run.
+ */
+function syntaxCheckAfterWrite(relPath: string, content: string): string {
+  const ext = /\.([a-z0-9]+)$/i.exec(relPath)?.[1]?.toLowerCase();
+  if (!ext) return '';
+  let problem: string | null = null;
+
+  if (ext === 'json') {
+    try {
+      JSON.parse(content);
+    } catch (err) {
+      problem = err instanceof Error ? err.message : 'invalid JSON';
+    }
+  } else if (ext === 'js' || ext === 'mjs' || ext === 'cjs') {
+    // vm.Script COMPILES without executing, so a syntax error throws and
+    // nothing in the file runs. Module syntax is not valid in a classic
+    // script, so `import`/`export` at top level reports a false error — those
+    // messages are recognised and ignored rather than reported.
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      new (require('node:vm').Script)(content, { filename: relPath });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/\b(import|export)\b/i.test(msg)) problem = msg;
+    }
+  } else if (ext === 'css' || ext === 'scss' || ext === 'less') {
+    const open = (content.match(/\{/g) ?? []).length;
+    const close = (content.match(/\}/g) ?? []).length;
+    if (open !== close) {
+      problem = `unbalanced braces — ${open} "{" against ${close} "}"`;
+    } else if ((content.match(/\/\*/g) ?? []).length !== (content.match(/\*\//g) ?? []).length) {
+      problem = 'unclosed /* comment';
+    }
+  } else if (ext === 'html' || ext === 'htm') {
+    // Only elements that MUST close, and only counted when unbalanced — a
+    // heuristic that stays quiet unless something is plainly wrong.
+    for (const tag of ['html', 'head', 'body', 'div', 'script', 'style', 'ul', 'table']) {
+      const opens = (content.match(new RegExp(`<${tag}([\\s/>])`, 'gi')) ?? []).length;
+      const closes = (content.match(new RegExp(`</${tag}>`, 'gi')) ?? []).length;
+      if (opens !== closes) {
+        problem = `<${tag}> opened ${opens} time(s) but closed ${closes}`;
+        break;
+      }
+    }
+  }
+
+  if (!problem) return '';
+  return (
+    `
+
+SYNTAX PROBLEM in ${relPath}: ${problem}
+` +
+    'The file is written but will not parse. Read it back and fix this before anything else.'
+  );
+}
+
 async function autoVerifyAfterWrite(relPath: string, ctx: ToolContext): Promise<string> {
   const cwd = ctx.workspace.getRoot();
   if (!cwd) return '';
@@ -458,7 +526,8 @@ export const writeToFileTool: Tool = {
             ctx.fileStateTracker?.recordRead(target.abs, proposed);
           }
           const verifyMarker = target.scope === 'inside' ? await autoVerifyAfterWrite(relPath, ctx) : '';
-          return { content: `Wrote ${target.abs} (${proposed.length} chars).${externalNote}${preflightNote}${verifyMarker}` };
+          const syntaxNote = syntaxCheckAfterWrite(relPath, proposed);
+          return { content: `Wrote ${target.abs} (${proposed.length} chars).${externalNote}${preflightNote}${syntaxNote}${verifyMarker}` };
         } catch (err) {
           return {
             content: `Failed to write ${relPath}: ${err instanceof Error ? err.message : String(err)}`,
@@ -477,8 +546,9 @@ export const writeToFileTool: Tool = {
             ctx.fileStateTracker?.recordRead(target.abs, edited);
           }
           const verifyMarker = target.scope === 'inside' ? await autoVerifyAfterWrite(relPath, ctx) : '';
+          const syntaxNote = syntaxCheckAfterWrite(relPath, edited);
           return {
-            content: `Wrote ${target.abs} with user edits (${edited.length} chars).${externalNote}${preflightNote}${verifyMarker}${editedApplyNote(response.instruction)}`
+            content: `Wrote ${target.abs} with user edits (${edited.length} chars).${externalNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}`
           };
         } catch (err) {
           return {
@@ -614,14 +684,16 @@ export const replaceInFileTool: Tool = {
           await fs.writeFile(filePath, written, 'utf-8');
           ctx.fileStateTracker?.recordRead(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-          return { content: `Applied ${blocks.length} block(s) to ${filePath}.${reanchorNote}${preflightNote}${verifyMarker}` };
+          const syntaxNote = syntaxCheckAfterWrite(relPath, proposed);
+          return { content: `Applied ${blocks.length} block(s) to ${filePath}.${reanchorNote}${preflightNote}${syntaxNote}${verifyMarker}` };
         }
         case 'edit': {
           const written = applyEol(response.edited ?? proposed, eol);
           await fs.writeFile(filePath, written, 'utf-8');
           ctx.fileStateTracker?.recordRead(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-          return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}${editedApplyNote(response.instruction)}` };
+          const syntaxNote = syntaxCheckAfterWrite(relPath, written);
+          return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}` };
         }
         case 'reject':
           return { content: rejectionContent('User rejected the patch.', response.instruction), isError: true };
