@@ -9735,6 +9735,20 @@ select.vlm-settings-input {
   flex-direction: column;
 }
 
+/* Two actions in a row are one sequence, not two paragraphs. The parent's
+   12px gap is sized for the boundary between narration and action — a change
+   of KIND, which earns the breath. Between two single-line action rows it
+   lands at 20px against a 20px row, so a plan row and the write above it read
+   as unrelated. Pulling the pair together leaves 12px of visible separation
+   (4px gap plus each row's own 4px padding) without touching row height or
+   the click target. */
+.vlm-tool-event + .vlm-tool-event,
+.vlm-tool-event + .vlm-explore-group,
+.vlm-explore-group + .vlm-tool-event,
+.vlm-explore-group + .vlm-explore-group {
+  margin-top: -8px;
+}
+
 .vlm-tool-event-header {
   display: inline-flex;
   align-items: center;
