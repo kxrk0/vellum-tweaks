@@ -35,7 +35,7 @@ export const executeCommandTool: Tool = {
     description:
       'Run a shell command in the workspace root and return its combined output. Output is capped at 256 KB. The command runs through the live terminal pane so you can see output as it streams. ' +
       'It blocks until the command exits or the timeout is reached (default 120000 ms; pass timeout_ms up to 600000 for a known-long build). ' +
-      'Do NOT use this for a process that never exits on its own — a dev server, a file watcher, `npm run dev`/`npm start`/`npx serve`/`vite`, `tail -f`. Those will run until the timeout and waste it. Start long-lived processes with dispatch_background_task, or ask the user to run them.',
+      'Do NOT use this for a process that never exits on its own — a dev server, a file watcher, `npm run dev`/`npm start`/`npx serve`/`vite`, `tail -f`. Those will run until the timeout and waste it. Ask the user to start them, or delegate the job with new_task.',
     input_schema: {
       type: 'object',
       properties: {
@@ -73,7 +73,7 @@ export const executeCommandTool: Tool = {
         content:
           `Command did not finish within ${secs}s and was stopped (its process tree was killed).\n\n` +
           `${output || '(no output)'}\n\n` +
-          `Next: if this is a long-lived process (a dev server, watcher, REPL — it keeps running and never exits on its own), do NOT re-run it the same way — start it with dispatch_background_task or ask the user to run it. ` +
+          `Next: if this is a long-lived process (a dev server, watcher, REPL — it keeps running and never exits on its own), do NOT re-run it the same way — ask the user to start it. ` +
           `If it was a genuinely slow but finite command (a big install or build), re-run it with a larger timeout_ms (up to 600000).`,
         isError: true,
       };

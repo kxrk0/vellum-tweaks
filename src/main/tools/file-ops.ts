@@ -325,7 +325,7 @@ export const writeToFileTool: Tool = {
   },
   async execute(input, ctx) {
     const relPath = input['path'] as string;
-    const proposed = String(input['content'] ?? '');
+    let proposed = String(input['content'] ?? '');
     const reason = input['reason'] as string | undefined;
 
     // Where is this allowed to land? Inside the bound root is the normal case;
@@ -377,6 +377,14 @@ export const writeToFileTool: Tool = {
           `Call read_file first, review the contents, then issue the write.`,
         isError: true,
       };
+    }
+
+    // An overwrite keeps the file's existing line endings. Without this, the
+    // first time the agent rewrote a file in a Windows checkout it converted
+    // the whole thing to \n and produced a diff touching every line — the real
+    // change buried in it. A file being created has no style to preserve.
+    if (current) {
+      proposed = applyEol(proposed, detectEol(current));
     }
 
     // No-op: content already matches, skip the approval round-trip.
@@ -507,7 +515,7 @@ export const replaceInFileTool: Tool = {
     }
 
     try {
-      const current = await fs.readFile(filePath, 'utf-8');
+      const onDisk = await fs.readFile(filePath, 'utf-8');
       const blocks = parseSearchReplace(diff);
 
       if (blocks.length === 0) {
@@ -517,6 +525,10 @@ export const replaceInFileTool: Tool = {
         };
       }
 
+      // Match in normalised space; restore the file's own ending before it is
+      // shown to the user or written back. See normalizeEol.
+      const eol = detectEol(onDisk);
+      const current = normalizeEol(onDisk);
       let proposed = current;
       const failures: string[] = [];
       let reanchored = 0;
@@ -571,15 +583,16 @@ export const replaceInFileTool: Tool = {
 
       switch (response.decision) {
         case 'apply': {
-          await fs.writeFile(filePath, proposed, 'utf-8');
-          ctx.fileStateTracker?.recordRead(filePath, proposed);
+          const written = applyEol(proposed, eol);
+          await fs.writeFile(filePath, written, 'utf-8');
+          ctx.fileStateTracker?.recordRead(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           return { content: `Applied ${blocks.length} block(s) to ${filePath}.${reanchorNote}${preflightNote}${verifyMarker}` };
         }
         case 'edit': {
-          const edited = response.edited ?? proposed;
-          await fs.writeFile(filePath, edited, 'utf-8');
-          ctx.fileStateTracker?.recordRead(filePath, edited);
+          const written = applyEol(response.edited ?? proposed, eol);
+          await fs.writeFile(filePath, written, 'utf-8');
+          ctx.fileStateTracker?.recordRead(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}${editedApplyNote(response.instruction)}` };
         }
@@ -595,159 +608,40 @@ export const replaceInFileTool: Tool = {
   }
 };
 
-/**
- * multi_edit_file — atomic, ordered list of {old, new} edits against a
- * single file. All edits must succeed against the running buffer or the
- * whole call is rejected before disk is touched. Falls back to a
- * whitespace-tolerant fuzzy match when literal `includes()` misses.
- */
-export const multiEditFileTool: Tool = {
-  capability: 'write',
-  destructive: true,
-  definition: {
-    name: 'multi_edit_file',
-    description:
-      'Apply an ordered list of literal-string replacements to a single file in one atomic operation. Each `old` must match (literal first, whitespace-tolerant fallback). Edits compose left-to-right. If any edit fails, NO write occurs.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        path: { type: 'string', description: 'File path relative to workspace root, or absolute.' },
-        edits: {
-          type: 'array',
-          description: 'Ordered edits. Each {old, new}: literal text → replacement.',
-          items: {
-            type: 'object',
-            properties: {
-              old: { type: 'string' },
-              new: { type: 'string' },
-            },
-            required: ['old', 'new'],
-          },
-        },
-        reason: { type: 'string' },
-      },
-      required: ['path', 'edits'],
-    },
-  },
-  async execute(input, ctx) {
-    const relPath = input['path'] as string;
-    const filePath = ctx.workspace.resolvePath(relPath);
-    const edits = (input['edits'] as Array<{ old: string; new: string }> | undefined) ?? [];
-    const reason = input['reason'] as string | undefined;
-
-    if (!Array.isArray(edits) || edits.length === 0) {
-      return { content: 'multi_edit_file requires a non-empty `edits` array.', isError: true };
-    }
-
-    if (ctx.fileStateTracker && !ctx.fileStateTracker.hasBeenRead(filePath)) {
-      return {
-        content:
-          `Refusing to edit "${relPath}": you have not read this file in the current session. ` +
-          "Call read_file first so your 'old' strings match real content.",
-        isError: true,
-      };
-    }
-
-    let current: string;
-    try {
-      current = await fs.readFile(filePath, 'utf-8');
-    } catch (err) {
-      return {
-        content: `Cannot read ${relPath}: ${err instanceof Error ? err.message : String(err)}`,
-        isError: true,
-      };
-    }
-
-    let proposed = current;
-    const failures: Array<{ index: number; preview: string }> = [];
-    let reanchored = 0;
-
-    for (let i = 0; i < edits.length; i++) {
-      const e = edits[i]!;
-      if (typeof e.old !== 'string' || typeof e.new !== 'string') {
-        return { content: `Edit ${i + 1}: 'old' and 'new' must both be strings.`, isError: true };
-      }
-      if (e.old === e.new) continue;
-
-      if (proposed.includes(e.old)) {
-        proposed = proposed.replace(e.old, e.new);
-        continue;
-      }
-      const fuzzy = fuzzyReplace(proposed, e.old, e.new);
-      if (fuzzy !== null) {
-        proposed = fuzzy;
-        continue;
-      }
-      // Fast-model re-anchor — same failure-path repair as replace_in_file.
-      if (ctx.secrets && reanchored < MAX_REANCHOR_BLOCKS_PER_CALL) {
-        const repaired = await reanchorSearch(proposed, e.old, e.new, {
-          secrets: ctx.secrets,
-          signal: ctx.signal,
-        });
-        if (repaired !== null && proposed.includes(repaired)) {
-          proposed = proposed.replace(repaired, e.new);
-          reanchored++;
-          continue;
-        }
-      }
-      failures.push({
-        index: i + 1,
-        preview: e.old.slice(0, 80) + (e.old.length > 80 ? '…' : ''),
-      });
-    }
-
-    if (failures.length > 0) {
-      const lines = failures.map((f) => `  - edit ${f.index}: ${f.preview}`);
-      return {
-        content:
-          `Refusing to write ${relPath}: ${failures.length}/${edits.length} edit(s) did not match. ` +
-          `No changes were applied.\n${lines.join('\n')}`,
-        isError: true,
-      };
-    }
-
-    if (proposed === current) {
-      return { content: 'No changes — every edit was already in place.' };
-    }
-    const reanchorNote = reanchored > 0 ? ` (${reanchored} edit(s) re-anchored via fast model)` : '';
-
-    const violations = ctx.architectureValidator
-      ? await ctx.architectureValidator.validateProposed(filePath, proposed).catch(() => [])
-      : [];
-    const preflightNote = await lspPreflight(relPath, current, proposed, ctx);
-
-    const response = await ctx.requestDiffApproval({
-      path: relPath,
-      current,
-      proposed,
-      kind: 'patch',
-      reason: reason ?? `multi_edit_file: ${edits.length} edits`,
-      violations: violations.length > 0 ? violations : undefined,
-    });
-
-    switch (response.decision) {
-      case 'apply': {
-        await fs.writeFile(filePath, proposed, 'utf-8');
-        ctx.fileStateTracker?.recordRead(filePath, proposed);
-        const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-        return { content: `Applied ${edits.length} edit(s) to ${relPath}.${reanchorNote}${preflightNote}${verifyMarker}` };
-      }
-      case 'edit': {
-        const edited = response.edited ?? proposed;
-        await fs.writeFile(filePath, edited, 'utf-8');
-        ctx.fileStateTracker?.recordRead(filePath, edited);
-        const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
-        return { content: `Applied ${edits.length} edit(s) to ${relPath} with user edits.${reanchorNote}${preflightNote}${verifyMarker}${editedApplyNote(response.instruction)}` };
-      }
-      case 'reject':
-        return { content: rejectionContent('User rejected the patch.', response.instruction), isError: true };
-    }
-  },
-};
 
 interface SearchReplaceBlock {
   search: string;
   replace: string;
+}
+
+/**
+ * Line-ending handling for edits.
+ *
+ * On Windows with `core.autocrlf=true` — the default for most checkouts — every
+ * source file on disk is CRLF, while the model writes SEARCH blocks with plain
+ * \n. The result was silent and selective: a single-line SEARCH still matched
+ * (the \r sits at the end, outside the needle), but a MULTI-line one never did,
+ * because the file's interior \r\n could not match the needle's \n. Neither the
+ * literal `includes` nor the whitespace-tolerant fallback (which splits on \n
+ * and leaves a trailing \r on every line) could see it, so the tool fell through
+ * to the paid fast-model re-anchor and usually still failed.
+ *
+ * Every comparison therefore happens in normalised (\n) space, and the file is
+ * written back in the style it already had — so a Windows repo does not get a
+ * whole-file diff the first time the agent touches it.
+ */
+export function normalizeEol(text: string): string {
+  return text.replace(/\r\n/g, '\n');
+}
+
+/** The dominant ending in a file. A file with no newline at all counts as \n. */
+export function detectEol(text: string): '\n' | '\r\n' {
+  return text.includes('\r\n') ? '\r\n' : '\n';
+}
+
+/** Restore an ending after edits were computed in normalised space. */
+export function applyEol(text: string, eol: '\n' | '\r\n'): string {
+  return eol === '\n' ? normalizeEol(text) : normalizeEol(text).replace(/\n/g, '\r\n');
 }
 
 /**
@@ -782,11 +676,20 @@ function fuzzyReplace(haystack: string, needle: string, replacement: string): st
   return null;
 }
 
-function parseSearchReplace(diff: string): SearchReplaceBlock[] {
+/**
+ * Parse SEARCH/REPLACE blocks.
+ *
+ * The diff is normalised first: a model that emits \r\n (or pastes a block out
+ * of a CRLF file) used to parse to ZERO blocks, because the markers are matched
+ * against a literal \n. The tool then reported "check the marker syntax" for a
+ * diff whose syntax was perfectly correct, and the model had no way to tell
+ * what was wrong.
+ */
+export function parseSearchReplace(diff: string): SearchReplaceBlock[] {
   const blocks: SearchReplaceBlock[] = [];
   const re = /<{7,} SEARCH\n([\s\S]*?)\n={7,}\n([\s\S]*?)\n>{7,} REPLACE/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(diff)) !== null) {
+  while ((m = re.exec(normalizeEol(diff))) !== null) {
     blocks.push({ search: m[1] ?? '', replace: m[2] ?? '' });
   }
   return blocks;

@@ -1,12 +1,5 @@
 import type { Tool, ToolContext, ToolResult } from './types';
 
-function msAgo(ts: number): string {
-  const diff = Date.now() - ts;
-  if (diff < 60_000) return `${Math.round(diff / 1000)}s ago`;
-  if (diff < 3_600_000) return `${Math.round(diff / 60_000)}m ago`;
-  return `${Math.round(diff / 3_600_000)}h ago`;
-}
-
 /**
  * Pull every top-level `{...}` JSON object out of a string. Used to recover
  * when a model (or a flaky provider) jams several tool-call argument objects
@@ -151,70 +144,5 @@ export const newTaskTool: Tool = {
 
     const result = await mgr.dispatch(rawType.trim(), prompt.trim(), model, ctx.currentToolUseId);
     return { content: result };
-  },
-};
-
-/**
- * list_subagents — show all running/completed subagents in this session.
- */
-export const listSubagentsTool: Tool = {
-  definition: {
-    name: 'list_subagents',
-    description: 'List all subagents dispatched in this session with their current status.',
-    input_schema: { type: 'object', properties: {}, required: [] },
-  },
-  capability: 'read',
-  destructive: false,
-
-  async execute(_input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
-    if (!ctx.subagentManager) {
-      return { content: 'No subagents have been dispatched in this session.' };
-    }
-    const sessions = ctx.subagentManager.list();
-    if (sessions.length === 0) {
-      return { content: 'No subagents have been dispatched in this session.' };
-    }
-    const lines = sessions.map((s) => {
-      const preview = s.prompt.length > 80 ? s.prompt.slice(0, 77) + '…' : s.prompt;
-      const age = msAgo(s.startedAt);
-      const duration = s.endedAt !== undefined ? ` (${Math.round((s.endedAt - s.startedAt) / 1000)}s)` : '';
-      return `[${s.id.slice(0, 8)}] ${s.status.toUpperCase()} | ${s.agentType} (mode=${s.mode}, model=${s.model}) | started ${age}${duration}\n  "${preview}"`;
-    });
-    return { content: lines.join('\n\n') };
-  },
-};
-
-/**
- * abort_subagent — cancel a running subagent by id.
- */
-export const abortSubagentTool: Tool = {
-  definition: {
-    name: 'abort_subagent',
-    description: 'Abort a running subagent. Has no effect if already completed or aborted.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        id: { type: 'string', description: 'The subagent session id (from list_subagents).' },
-      },
-      required: ['id'],
-    },
-  },
-  capability: 'interact',
-  destructive: false,
-
-  async execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
-    if (!ctx.subagentManager) {
-      return { content: 'No subagents are active in this session.', isError: true };
-    }
-    const id = input['id'];
-    if (typeof id !== 'string' || id.trim() === '') {
-      return { content: 'abort_subagent: "id" must be a non-empty string.', isError: true };
-    }
-    const found = ctx.subagentManager.list().find((s) => s.id === id.trim());
-    if (!found) {
-      return { content: `abort_subagent: no subagent with id "${id.trim()}" found.`, isError: true };
-    }
-    ctx.subagentManager.abort(id.trim());
-    return { content: `Subagent ${id.trim()} aborted.` };
   },
 };

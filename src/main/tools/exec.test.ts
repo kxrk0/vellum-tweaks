@@ -91,7 +91,7 @@ describe('executeCommandTool.execute', () => {
     expect(result.content).toContain('oops');
   });
 
-  it('on timeout returns isError, keeps partial output, and steers a long-lived process to the background', async () => {
+  it('on timeout returns isError, keeps partial output, and offers both recoveries', async () => {
     const { ctx, terminalRun } = makeCtx();
     terminalRun.mockResolvedValue({ id: '3', code: null, output: 'serving on :3000', timedOut: true });
 
@@ -100,7 +100,10 @@ describe('executeCommandTool.execute', () => {
     expect(result.isError).toBe(true);
     expect(result.content).toMatch(/did not finish within 120s/);
     expect(result.content).toContain('serving on :3000');
-    expect(result.content).toContain('dispatch_background_task'); // long-lived → background
+    // Long-lived → hand it to the user. It used to name dispatch_background_task,
+    // which no longer exists — the model would have called an unknown tool.
+    expect(result.content).toContain('ask the user to start it');
+    expect(result.content).not.toContain('dispatch_background_task');
     expect(result.content).toContain('timeout_ms'); // finite-but-slow → retry with a larger timeout
   });
 
