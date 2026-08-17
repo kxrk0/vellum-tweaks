@@ -16,8 +16,14 @@ export class GitStatusPoller {
   private timer: ReturnType<typeof setInterval> | null = null;
   private workspaceRoot: string | null = null;
   private latest: GitStatusSummary | null = null;
-  /** Stable serialisation of `latest` used for change detection. */
-  private lastKey = '';
+  /**
+   * Stable serialisation of the last value BROADCAST, for change detection.
+   * `null` means nothing has been sent yet — distinct from `''`, which means
+   * "null was sent". Collapsing the two is what let a stale branch survive a
+   * workspace switch: the clearing path checked `latest !== null`, and
+   * setWorkspace had already nulled it.
+   */
+  private lastKey: string | null = null;
 
   constructor(
     private readonly mainWindow: BrowserWindow,
@@ -25,12 +31,24 @@ export class GitStatusPoller {
   ) {}
 
   setWorkspace(root: string | null): void {
+    if (root === this.workspaceRoot) return;
     this.workspaceRoot = root;
     this.latest = null;
-    this.lastKey = '';
-    // Kick off an immediate poll so the UI doesn't wait for the first interval.
+    // Clear the renderer NOW, not after a successful poll. The new folder may
+    // not be a repository at all — in which case no poll ever succeeds, and
+    // the UI would go on showing the previous project's branch. It did.
+    this.emit(null);
     if (root) {
+      // Immediate poll so the UI doesn't wait out the first interval.
       this.poll().catch(() => undefined);
+    }
+  }
+
+  /** Send a status to the renderer and remember what was sent. */
+  private emit(summary: GitStatusSummary | null): void {
+    this.lastKey = stableKey(summary);
+    if (!this.mainWindow.isDestroyed()) {
+      this.mainWindow.webContents.send(IPC.Git.StatusUpdate, summary);
     }
   }
 
@@ -59,24 +77,22 @@ export class GitStatusPoller {
   // ── Private ────────────────────────────────────────────────────────────────
 
   private async poll(): Promise<void> {
-    if (!this.workspaceRoot) return;
+    const root = this.workspaceRoot;
+    if (!root) return;
     try {
-      const summary = await this.fetchStatus(this.workspaceRoot);
-      const key = stableKey(summary);
-      if (key === this.lastKey) return;
+      const summary = await this.fetchStatus(root);
+      // A poll that finished after the user switched away belongs to the old
+      // repository — dropping it is the point.
+      if (this.workspaceRoot !== root) return;
+      if (stableKey(summary) === this.lastKey) return;
       this.latest = summary;
-      this.lastKey = key;
-      if (!this.mainWindow.isDestroyed()) {
-        this.mainWindow.webContents.send(IPC.Git.StatusUpdate, summary);
-      }
+      this.emit(summary);
     } catch (err) {
-      // Not a git repo or git unavailable — clear status silently.
-      if (this.latest !== null) {
+      // Not a git repo, or git unavailable — clear the status silently.
+      if (this.workspaceRoot !== root) return;
+      if (this.lastKey !== '') {
         this.latest = null;
-        this.lastKey = '';
-        if (!this.mainWindow.isDestroyed()) {
-          this.mainWindow.webContents.send(IPC.Git.StatusUpdate, null);
-        }
+        this.emit(null);
       }
       logger.debug('GitStatusPoller: status fetch failed', err);
     }

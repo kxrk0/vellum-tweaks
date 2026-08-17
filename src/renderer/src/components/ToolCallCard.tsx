@@ -1471,9 +1471,20 @@ interface ToolResultBodyProps {
   isError: boolean | undefined;
 }
 
-/** Structured error rendering: the first line is the headline (what broke),
- *  the rest folds behind the standard show-full-output trigger. Replaces the
- *  old undifferentiated red text dump. */
+/**
+ * A tool call that came back with an error.
+ *
+ * This is the agent's normal trial and error — a shell command with the wrong
+ * flag, a SEARCH block that missed — and it usually fixes itself on the very
+ * next step. It used to render as a red bordered card with `role="alert"`,
+ * which announced a routine retry to the user (and to a screen reader) as
+ * though something had gone wrong with the app.
+ *
+ * Quiet now: a hairline rule and muted ink, in the same register as the tool
+ * row above it. Nothing is hidden — the headline still names what happened and
+ * the full output is one click away. The model gets the error either way; this
+ * only decides how loudly the user hears about it.
+ */
 function ToolErrorBody({ text }: { text: string }) {
   const tt = useT();
   const [showRest, setShowRest] = useState(false);
@@ -1481,9 +1492,9 @@ function ToolErrorBody({ text }: { text: string }) {
   const headline = (lines[0] ?? '').trim() || text.slice(0, 160);
   const rest = lines.slice(1).join(String.fromCharCode(10)).trim();
   return (
-    <div className="vlm-tool-error-card" role="alert">
+    <div className="vlm-tool-error-note">
       <div className="vlm-tool-error-head">
-        <AlertCircle size={12} strokeWidth={2} aria-hidden className="shrink-0" />
+        <AlertCircle size={11} strokeWidth={1.75} aria-hidden className="shrink-0" />
         <span className="vlm-tool-error-headline">{headline}</span>
       </div>
       {rest && !showRest && (
@@ -1492,7 +1503,7 @@ function ToolErrorBody({ text }: { text: string }) {
         </button>
       )}
       {rest && showRest && (
-        <pre className="vlm-tool-event-output is-error">{renderTerminalText(rest)}</pre>
+        <pre className="vlm-tool-event-output">{renderTerminalText(rest)}</pre>
       )}
     </div>
   );
@@ -1512,7 +1523,7 @@ function ToolResultBody({ text, isError }: ToolResultBodyProps) {
   if (!shouldFold || expanded) {
     return (
       <>
-        <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
+        <pre className="vlm-tool-event-output">
           {renderTerminalText(text)}
         </pre>
         {shouldFold && expanded && (
@@ -1534,7 +1545,7 @@ function ToolResultBody({ text, isError }: ToolResultBodyProps) {
 
   return (
     <>
-      <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
+      <pre className="vlm-tool-event-output">
         {renderTerminalText(head)}
       </pre>
       <button
@@ -1546,7 +1557,7 @@ function ToolResultBody({ text, isError }: ToolResultBodyProps) {
         <span className="vlm-tool-result-fold__count">{tt(pluralKey('msg.linesHidden', hidden), { count: hidden })}</span>
         <span className="vlm-tool-result-fold__action">{tt('card.showFullOutput')}</span>
       </button>
-      <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
+      <pre className="vlm-tool-event-output">
         {renderTerminalText(tail)}
       </pre>
     </>
@@ -1680,7 +1691,7 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
       ) : useCollapse ? (
         <ToolResultBody text={displayText} isError={isError} />
       ) : (
-        <pre className={cn('vlm-tool-event-output', isError && 'is-error')}>
+        <pre className="vlm-tool-event-output">
           {renderTerminalText(displayText)}
         </pre>
       )}
