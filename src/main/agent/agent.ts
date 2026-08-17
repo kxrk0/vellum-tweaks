@@ -60,6 +60,7 @@ import { validateToolInput } from '../tools/validate-input';
 import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError, isRetryableProviderError } from '../providers/retry';
 import { salvageCompletionLeak } from './completion-leak';
+import { findToolArgLeak } from './tool-arg-leak';
 import { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { SpendManager } from '../spend/spend-manager';
@@ -476,6 +477,9 @@ export class Agent {
     this.turnInFlight = true;
     try {
       const stopReason = await this.runLoop();
+      // The run is over — this is the only place that knows it. Idempotent: a
+      // turn already closed by an error or an abort keeps its endedAt.
+      this.emit({ type: 'turn-end', stopReason, final: true });
       void this.deps.hooks?.fire('Stop', { stopReason });
     } finally {
       this.turnInFlight = false;
@@ -500,6 +504,9 @@ export class Agent {
     this.turnInFlight = true;
     try {
       const stopReason = await this.runLoop();
+      // The run is over — this is the only place that knows it. Idempotent: a
+      // turn already closed by an error or an abort keeps its endedAt.
+      this.emit({ type: 'turn-end', stopReason, final: true });
       void this.deps.hooks?.fire('Stop', { stopReason });
     } finally {
       this.turnInFlight = false;
@@ -1085,6 +1092,22 @@ export class Agent {
         }
       }
 
+      // A tool the model TYPED instead of calling. Same family, different
+      // shape: the text ends with a read_file's arguments and nothing ran.
+      // Unlike the completion leak there is nothing to reconstruct — the call
+      // simply never happened — so the garbage comes out of both the visible
+      // transcript and history, where it would otherwise be re-sent every turn.
+      if (textParts.length > 0) {
+        const joined = textParts.join('');
+        const leak = findToolArgLeak(joined);
+        if (leak) {
+          textParts.length = 0;
+          const kept = joined.slice(0, joined.length - leak.length);
+          if (kept) textParts.push(kept);
+          this.emit({ type: 'text-replace-tail', find: leak, replace: '' });
+        }
+      }
+
       // Build the assistant message we just received and append.
       const assistantBlocks: ContentBlock[] = [];
       if (thinkingParts.length > 0) {
@@ -1124,18 +1147,17 @@ export class Agent {
       this.lastTurnVisibleOutput = textParts.length > 0 || toolUses.length > 0;
       this.lastTurnHadThinking = thinkingParts.length > 0;
 
-      // The loop runs again only when the model asked for NON-terminal tools;
-      // every other case (final answer, terminal tool like attempt_completion /
-      // ask_followup_question, or no tools) finalises this assistant turn. The
-      // renderer keeps non-final turns open and groups every iteration into one
-      // activity block, so this flag must mirror the loop's real continuation.
-      const willContinue =
-        lastStopReason === 'tool_use' &&
-        toolUses.length > 0 &&
-        !toolUses.some(
-          (tu) => tu.name === 'ask_followup_question' || tu.name === 'attempt_completion'
-        );
-      this.emit({ type: 'turn-end', stopReason: lastStopReason, final: !willContinue });
+      // NEVER final here. One iteration ending is not the run ending, and this
+      // method cannot know which it is: runLoop continues on a max_tokens
+      // cutoff, an empty-turn retry, queued steering, a mid-stream drop and a
+      // failover — five paths, none visible from inside a single turn. Guessing
+      // meant a max_tokens cutoff mid-run closed the turn, the next iteration's
+      // message-start opened a fresh one, and one run rendered as two "Worked
+      // for X" blocks with the second continuing the first's work.
+      //
+      // A run is one user message. sendMessage owns the closing turn-end, after
+      // runLoop has actually returned.
+      this.emit({ type: 'turn-end', stopReason: lastStopReason, final: false });
 
       // Fire-and-forget audit record — never blocks the agent loop.
       if (this.deps.auditLog) {

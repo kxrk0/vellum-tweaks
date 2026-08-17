@@ -518,26 +518,25 @@ describe('Agent.runLoop', () => {
 
     await agent.sendMessage('bitir');
 
-    // The renderer opens a fresh turn at the next message-start once a turn
-    // is finalised. A turn that touched no files and had no plan cannot be
-    // nudged, so it must finalise — and only one turn may exist.
+    // The renderer opens a fresh turn at the next message-start once a turn is
+    // finalised, so exactly ONE turn-end may carry final:true — and it is the
+    // one sendMessage emits after runLoop returns. Per-iteration turn-ends are
+    // never final: a single turn cannot tell an iteration boundary from the end
+    // of the run.
     const ends = events.filter((e) => e.type === 'turn-end') as Array<{
       type: 'turn-end';
       final?: boolean;
     }>;
-    expect(ends.length).toBeGreaterThan(0);
-    expect(ends.every((e) => e.final === true)).toBe(true);
+    expect(ends.filter((e) => e.final === true)).toHaveLength(1);
+    expect(ends[ends.length - 1]!.final).toBe(true);
     expect(events.filter((e) => e.type === 'turn-started')).toHaveLength(1);
   });
 
-  it('holds the turn open when self-review may still send the model back', async () => {
-    // attempt_completion returns end_turn, and runLoop then runs auto-verify,
-    // the plan-stall nudge and self-review — any of which can put the model
-    // back to work. Declaring the turn final here and then continuing made
-    // the renderer open a SECOND turn, so the model's summary was printed
-    // twice in slightly different words.
-    // Self-review keys on the turn's touched-file list, which only a
-    // write-capability tool inside a bound repo contributes to.
+  it('never marks an iteration final, however the turn stopped', async () => {
+    // A single iteration cannot tell an iteration boundary from the end of the
+    // run: runLoop continues on a max_tokens cutoff, an empty-turn retry,
+    // queued steering, a mid-stream drop and a failover. Guessing here closed
+    // the turn mid-run and the next message-start opened a second one.
     const rooted = {
       getRoot: () => 'C:/repo',
       resolvePath: (p: string) => `C:/repo/${p}`,
@@ -589,8 +588,7 @@ describe('Agent.runLoop', () => {
       type: 'turn-end';
       final?: boolean;
     }>;
-    // The completion iteration must NOT claim to be final — a file was
-    // touched, so self-review is still possible.
+    // Every per-iteration turn-end is non-final.
     expect(ends.some((e) => e.final === false)).toBe(true);
     // …and the turn is still closed exactly once, by sendMessage.
     expect(ends.filter((e) => e.final === true)).toHaveLength(1);
@@ -1491,5 +1489,47 @@ describe('Agent.runLoop', () => {
       (b) => b.type === 'text',
     );
     expect(textBlock?.text).toBe('got your answer');
+  });
+});
+
+describe('Agent — a max_tokens cutoff stays inside one run', () => {
+  it('does not split the run when the model is cut off and continues', async () => {
+    // The reported case: gpt-oss hit the output cap mid-run. runLoop nudged it
+    // to continue, but the turn had already been declared final, so the next
+    // iteration's message-start opened a SECOND "Worked for X" block that
+    // carried on the first one's work.
+    const { agent, events } = makeAgent([
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'first half' },
+        {
+          type: 'message-stop',
+          stopReason: 'max_tokens',
+          usage: { inputTokens: 1, outputTokens: 1 },
+        },
+      ],
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: ' second half' },
+        {
+          type: 'message-stop',
+          stopReason: 'end_turn',
+          usage: { inputTokens: 1, outputTokens: 1 },
+        },
+      ],
+    ]);
+
+    await agent.sendMessage('write something long');
+
+    const ends = events.filter((e) => e.type === 'turn-end') as Array<{
+      type: 'turn-end';
+      final?: boolean;
+    }>;
+    // Two iterations ran…
+    expect(events.filter((e) => e.type === 'message-start')).toHaveLength(2);
+    // …inside ONE run: a single final close, and one turn-started.
+    expect(ends.filter((e) => e.final === true)).toHaveLength(1);
+    expect(ends[ends.length - 1]!.final).toBe(true);
+    expect(events.filter((e) => e.type === 'turn-started')).toHaveLength(1);
   });
 });
