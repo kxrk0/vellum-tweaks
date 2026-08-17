@@ -523,6 +523,7 @@ export const ru: Record<TranslationKey, string> = {
   'mention.docsNoDeps': 'В package.json нет зависимостей',
   'ctxbar.noRunners': 'Удалённые раннеры не настроены',
   'ctxbar.switched': 'Переключено на {branch}',
+  'ctxbar.dirtyBlocks': '{count} незафиксированных изменений — сделайте коммит перед переключением',
   'ctxbar.openWorkspace': 'Открыть рабочую область',
   'ctxbar.chooseProject': 'Выбрать проект',
   'ctxbar.local': 'Локально',

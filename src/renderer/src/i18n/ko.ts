@@ -521,6 +521,7 @@ export const ko: Record<TranslationKey, string> = {
   'mention.docsNoDeps': 'package.json에 의존성이 없습니다',
   'ctxbar.noRunners': '설정된 원격 러너 없음',
   'ctxbar.switched': '{branch}(으)로 전환됨',
+  'ctxbar.dirtyBlocks': '커밋되지 않은 변경 {count}개 — 전환하기 전에 커밋하세요',
   'ctxbar.openWorkspace': '워크스페이스 열기',
   'ctxbar.chooseProject': '프로젝트 선택',
   'ctxbar.local': '로컬',

@@ -517,6 +517,7 @@ export const zh: Record<TranslationKey, string> = {
   'mention.docsNoDeps': 'package.json 中未找到依赖',
   'ctxbar.noRunners': '未配置远程运行器',
   'ctxbar.switched': '已切换到 {branch}',
+  'ctxbar.dirtyBlocks': '{count} 项未提交的更改 — 切换前请先提交',
   'ctxbar.openWorkspace': '打开工作区',
   'ctxbar.chooseProject': '选择项目',
   'ctxbar.local': '本地',

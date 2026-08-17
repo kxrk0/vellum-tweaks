@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { X, GitMerge, GitPullRequest } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 
 /** Line-class colouring for unified diffs — shiki would choke on a 200 KB
@@ -64,7 +65,7 @@ export function TaskDiffOverlay({
       toast.success(`Merged ${data.branch}.`);
       onMerged();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   };
 
@@ -76,7 +77,7 @@ export function TaskDiffOverlay({
       toast.success(url);
       window.open(url, '_blank');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setPrBusy(false);
     }

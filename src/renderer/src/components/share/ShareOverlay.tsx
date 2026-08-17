@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { Copy, Check, Download, Github, Loader2, X } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { t } from '@/i18n';
 
 /** Module-level dispatcher so the slash command and any other caller can
@@ -86,7 +87,7 @@ export function ShareOverlay({ serialize }: Props) {
       await navigator.clipboard.writeText(url).catch(() => undefined);
       toast.success(t('share.gistDone', { url }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setGisting(false);
     }

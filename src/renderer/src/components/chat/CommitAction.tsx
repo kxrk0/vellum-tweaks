@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GitBranch, ChevronDown, Loader2 } from 'lucide-react';
 import { useGit } from '@/stores/git';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 
 /**
@@ -58,7 +59,7 @@ export function CommitAction() {
       const fresh = await window.api.git.getStatus();
       if (fresh) useGit.getState().setStatus(fresh);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setBusy(false);
     }

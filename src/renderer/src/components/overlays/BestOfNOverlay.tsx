@@ -3,6 +3,7 @@ import { X, GitMerge, Trophy, FileDiff } from 'lucide-react';
 import type { BestOfNResult, BestOfNAttempt } from '@shared/types';
 import { TaskDiffOverlay, type TaskDiffData } from '@/components/hub/TaskDiffOverlay';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 
 /**
  * BestOfNOverlay — ranked attempt cards for a /bestof run. Self-contained:
@@ -54,7 +55,7 @@ export function BestOfNOverlay() {
         mergeable: a.status === 'completed' && a.filesChanged > 0,
       });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   }, []);
 
@@ -65,7 +66,7 @@ export function BestOfNOverlay() {
       toast.success(`Merged attempt branch ${attempt.branch ?? attempt.taskId.slice(0, 8)}.`);
       setResult(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setMerging(null);
     }

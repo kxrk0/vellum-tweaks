@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { FolderGit2, GitBranch, Monitor, ChevronDown, Check } from 'lucide-react';
+import { FolderGit2, GitBranch, Monitor, ChevronDown, Check, FileDiff } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useGit } from '@/stores/git';
+import { useLayout } from '@/stores/layout';
 import { useProjects } from '@/stores/projects';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 
 /**
@@ -46,6 +48,10 @@ export function ContextBar({ className }: { className?: string }) {
     (workspaceRoot ? workspaceRoot.replace(/\\/g, '/').split('/').filter(Boolean).pop() : null);
 
   const branch = useGit((s) => s.status?.branch ?? null);
+  // A checkout with local edits is refused by the main-side guard. Knowing the
+  // count here lets the menu say so BEFORE the click, instead of answering a
+  // click with an error for something that was never going to work.
+  const dirtyCount = useGit((s) => s.status?.files.length ?? 0);
 
   const [branchMenu, setBranchMenu] = useState<{ current: string; branches: string[] } | null>(null);
   const [runnerMenu, setRunnerMenu] = useState<string[] | null>(null);
@@ -128,8 +134,15 @@ export function ContextBar({ className }: { className?: string }) {
     try {
       setBranchMenu(await window.api.git.branches());
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
+  };
+
+  /** Open the rail on its Changes tab — where the user commits or discards. */
+  const openChanges = (): void => {
+    setBranchMenu(null);
+    useLayout.getState().setRailTab('git');
+    useLayout.getState().setRailOpen(true);
   };
 
   const checkout = async (name: string): Promise<void> => {
@@ -142,7 +155,9 @@ export function ContextBar({ className }: { className?: string }) {
       const fresh = await window.api.git.getStatus();
       if (fresh) useGit.getState().setStatus(fresh);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      // The guard's message is written for a person; the IPC wrapper around it
+      // is not. Offer the way out rather than only naming the obstacle.
+      toast.error(unwrapIpcError(err), { label: tt('review.title'), onClick: openChanges });
     }
   };
 
@@ -169,18 +184,44 @@ export function ContextBar({ className }: { className?: string }) {
           <Pill icon={GitBranch} label={branch} onClick={() => void openBranches()} />
           {branchMenu && (
             <div className="vlm-ctxbar-menu" role="menu">
-              {branchMenu.branches.map((b) => (
-                <button
-                  key={b}
-                  type="button"
-                  role="menuitem"
-                  className="vlm-ctxbar-menu-item"
-                  onClick={() => void checkout(b)}
-                >
-                  <span className="min-w-0 flex-1 truncate">{b}</span>
-                  {b === branchMenu.current && <Check size={11} strokeWidth={2} aria-hidden />}
-                </button>
-              ))}
+              {dirtyCount > 0 && (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="vlm-ctxbar-menu-item vlm-ctxbar-menu-note"
+                    onClick={openChanges}
+                  >
+                    <FileDiff size={11} strokeWidth={1.75} aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      {tt('ctxbar.dirtyBlocks', { count: dirtyCount })}
+                    </span>
+                  </button>
+                  <div className="vlm-ctxbar-menu-sep" role="none" />
+                </>
+              )}
+              {branchMenu.branches.map((b) => {
+                const isCurrent = b === branchMenu.current;
+                // Every other branch is unreachable until the tree is clean.
+                // Rendering them as normal buttons only to reject the click is
+                // what produced the error toast in the first place.
+                const blocked = dirtyCount > 0 && !isCurrent;
+                return (
+                  <button
+                    key={b}
+                    type="button"
+                    role="menuitem"
+                    className="vlm-ctxbar-menu-item"
+                    disabled={blocked}
+                    aria-disabled={blocked || undefined}
+                    title={blocked ? tt('ctxbar.dirtyBlocks', { count: dirtyCount }) : undefined}
+                    onClick={() => void checkout(b)}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{b}</span>
+                    {isCurrent && <Check size={11} strokeWidth={2} aria-hidden />}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

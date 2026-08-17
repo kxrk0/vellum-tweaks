@@ -5,6 +5,7 @@ import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { openSession } from './ProjectsSection';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
 import { TaskLogOverlay } from './TaskLogOverlay';
@@ -61,7 +62,7 @@ export function TasksSection() {
       await window.api.background.merge(t.id);
       toast.success(`Merged ${t.branch ?? t.id.slice(0, 8)}.`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setBusyId(null);
     }
@@ -81,7 +82,7 @@ export function TasksSection() {
         mergeable: t.status === 'completed',
       });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setBusyId(null);
     }
@@ -94,7 +95,7 @@ export function TasksSection() {
       toast.success(url);
       window.open(url, '_blank');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setBusyId(null);
     }
@@ -105,7 +106,7 @@ export function TasksSection() {
     try {
       await window.api.background.abort(t.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setBusyId(null);
     }

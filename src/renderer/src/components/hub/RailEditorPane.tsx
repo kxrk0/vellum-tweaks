@@ -3,6 +3,7 @@ import { X, Save, FileCode2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useEditorTabs } from '@/stores/editor-tabs';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 
 /**
@@ -170,7 +171,7 @@ export function RailEditorPane() {
       markSaved(path, editor.getValue());
       toast.success(tt('editor.saved', { path }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   }, [markSaved, tt]);
 

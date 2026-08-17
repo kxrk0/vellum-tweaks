@@ -3,6 +3,7 @@ import { Copy, Check, Import, Loader2 } from 'lucide-react';
 import { getHighlighter, resolveLang } from '@/lib/shiki-highlighter';
 import { peekFile } from '@/lib/file-peek';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { MermaidBlock } from './MermaidBlock';
 
 /**
@@ -87,7 +88,7 @@ export function MarkdownCodeBlock({ code, lang, filePath }: Props) {
       else if (r.applied) toast.success(`Applied to ${filePath}.`);
       // Rejected in the overlay — the overlay itself was the feedback.
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setApplying(false);
     }

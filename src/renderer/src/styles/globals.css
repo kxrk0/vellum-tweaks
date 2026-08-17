@@ -8932,9 +8932,33 @@ select.vlm-settings-input {
   cursor: pointer;
   text-align: left;
 }
-.vlm-ctxbar-menu-item:hover {
+.vlm-ctxbar-menu-item:hover:not(:disabled) {
   background: var(--vlm-soft-bg-hover);
   color: var(--text-primary);
+}
+.vlm-ctxbar-menu-item:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: -1px;
+}
+/* A branch you cannot switch to while the tree is dirty. Reads as unavailable,
+   not as broken — the note above it says why, and offers the way out. */
+.vlm-ctxbar-menu-item:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+/* The dirty-tree note. Quiet: this is a state, not an alarm — so it borrows
+   the muted ink rather than --warning. */
+.vlm-ctxbar-menu-note {
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+}
+.vlm-ctxbar-menu-note:hover {
+  color: var(--accent);
+}
+.vlm-ctxbar-menu-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border-faint);
 }
 .vlm-ctxbar-menu-empty {
   padding: 6px 8px;

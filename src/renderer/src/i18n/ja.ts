@@ -521,6 +521,7 @@ export const ja: Record<TranslationKey, string> = {
   'mention.docsNoDeps': 'package.json に依存関係がありません',
   'ctxbar.noRunners': 'リモートランナー未設定',
   'ctxbar.switched': '{branch} に切り替えました',
+  'ctxbar.dirtyBlocks': '未コミットの変更が {count} 件 — 切り替える前にコミットしてください',
   'ctxbar.openWorkspace': 'ワークスペースを開く',
   'ctxbar.chooseProject': 'プロジェクトを選択',
   'ctxbar.local': 'ローカル',

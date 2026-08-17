@@ -24,6 +24,7 @@ import { useBackground } from '@/stores/background';
 import { applyScope, useScope } from '@/stores/scope';
 import { t, useT } from '@/i18n';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
@@ -1189,7 +1190,7 @@ export function ChatInput() {
       );
       window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   };
 

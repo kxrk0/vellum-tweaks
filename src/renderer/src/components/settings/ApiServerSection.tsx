@@ -3,6 +3,7 @@ import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { t, useT } from '@/i18n';
 import type { ApiServerStatus } from '@shared/types';
 
@@ -100,7 +101,7 @@ export function ApiServerSection() {
           : t('settings.apiServerStopped')
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setBusy(false);
     }

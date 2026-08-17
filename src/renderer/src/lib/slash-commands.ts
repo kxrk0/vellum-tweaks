@@ -148,6 +148,7 @@ const exportMarkdownCommand: SlashCommand = {
 // need touching in a single pass. New code should import { toast } from
 // '@/lib/toast' and use toast.success / toast.error / toast.info directly.
 import { toast as toastLib } from '@/lib/toast';
+import { unwrapIpcError } from './ipc-error';
 function toast(tone: 'success' | 'error' | 'info', message: string): void {
   toastLib.dispatch(tone, message);
 }
@@ -219,7 +220,7 @@ const grepCommand: SlashCommand = {
     try {
       results = await window.api.workspace.search({ pattern: query });
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!results || results.length === 0) {
@@ -265,7 +266,7 @@ const titleCommand: SlashCommand = {
           useChatSessions.getState().updateSession({ ...sess, title: trimmed });
         }
       } catch (err) {
-        toast('error', err instanceof Error ? err.message : String(err));
+        toast('error', unwrapIpcError(err));
         return;
       }
       toast('success', `Renamed: ${trimmed}`);
@@ -276,7 +277,7 @@ const titleCommand: SlashCommand = {
     try {
       newTitle = await window.api.chatSessions.generateTitle(chatId);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!newTitle) {
@@ -318,7 +319,7 @@ const modelCommand: SlashCommand = {
     try {
       await window.api.chat.changeModel(provider as import('./types').ProviderId, modelId);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     toast('success', `Switched to ${modelId}`);
@@ -338,7 +339,7 @@ const yoloCommand: SlashCommand = {
       await usePermissions.getState().setMode('bypass-permissions');
       toast('success', 'Permission mode: yolo (auto-approve all)');
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   }
 };
@@ -355,7 +356,7 @@ const askPermissionCommand: SlashCommand = {
       await usePermissions.getState().setMode('ask');
       toast('success', 'Permission mode: ask (confirm every tool call)');
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   }
 };
@@ -372,7 +373,7 @@ const acceptEditsCommand: SlashCommand = {
       await usePermissions.getState().setMode('accept-edits');
       toast('success', 'Permission mode: accept-edits (auto-approve file edits)');
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   }
 };
@@ -442,7 +443,7 @@ const copyCommand: SlashCommand = {
     try {
       await navigator.clipboard.writeText(text);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -593,7 +594,7 @@ const remoteCommand: SlashCommand = {
       clearDraft();
       toast('success', `Queued on remote runner "${m[1]}".`);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };
@@ -611,7 +612,7 @@ const designModeCommand: SlashCommand = {
       await window.api.chat.changeMode('design');
       toast('success', 'Design mode — UI edits are captured and judged visually. /agent to exit.');
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };
@@ -627,7 +628,7 @@ const agentModeCommand: SlashCommand = {
       await window.api.chat.changeMode('agent');
       toast('success', 'Agent mode.');
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };
@@ -655,7 +656,7 @@ const remotePeekCommand: SlashCommand = {
         toast('info', `"${r.title}" — ${r.messageCount} messages, no assistant reply readable yet.`);
       }
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };
@@ -682,7 +683,7 @@ const bestofCommand: SlashCommand = {
       const result = await window.api.bestOfN.run(m[2]!, Number(m[1]));
       window.dispatchEvent(new CustomEvent('vlm:bestofn-result', { detail: result }));
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };
@@ -764,7 +765,7 @@ const continueBgCommand: SlashCommand = {
       toast('success', 'Conversation handed off to a background worktree task.');
       window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };
@@ -801,7 +802,7 @@ const tellCommand: SlashCommand = {
         toast('error', result.error ?? 'Could not deliver.');
       }
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };
@@ -866,7 +867,7 @@ const followUpCommand: SlashCommand = {
       toast('success', 'Follow-up dispatched — continuing in the same worktree.');
       window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };
@@ -893,7 +894,7 @@ const councilCommand: SlashCommand = {
       const answers = await window.api.council.run({ prompt, primary: { provider, model } });
       window.dispatchEvent(new CustomEvent('vlm:council-result', { detail: { prompt, answers } }));
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };
@@ -918,7 +919,7 @@ const restoreCommand: SlashCommand = {
     try {
       snapshots = await window.api.snapshots.list(chatId);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
 
@@ -952,7 +953,7 @@ const restoreCommand: SlashCommand = {
     try {
       result = await window.api.snapshots.restore(match.id);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
 
@@ -1162,7 +1163,7 @@ const spendSetCommand: SlashCommand = {
     try {
       await window.api.spend.setLimits(patch);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -1299,7 +1300,7 @@ const workspaceCommand: SlashCommand = {
       try {
         result = await window.api.workspace.openAtPath(path);
       } catch (err) {
-        toast('error', err instanceof Error ? err.message : String(err));
+        toast('error', unwrapIpcError(err));
         return;
       }
       clearDraft();
@@ -1316,7 +1317,7 @@ const workspaceCommand: SlashCommand = {
     try {
       folders = await window.api.workspace.recentFolders();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
 
@@ -1354,7 +1355,7 @@ const copyIdCommand: SlashCommand = {
     try {
       await navigator.clipboard.writeText(id);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -1386,7 +1387,7 @@ const copyLinkCommand: SlashCommand = {
     try {
       await navigator.clipboard.writeText(url);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -1430,7 +1431,7 @@ const mdQuickCopyCommand: SlashCommand = {
       await navigator.clipboard.writeText(md);
       toast('success', `Copied ${turns.length} turn${turns.length === 1 ? '' : 's'} (${Math.ceil(md.length / 1024)}KB).`);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   }
 };
@@ -1460,7 +1461,7 @@ const mcpRestartCommand: SlashCommand = {
     try {
       servers = await window.api.mcp.listServers();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (servers.length === 0) {
@@ -1489,7 +1490,7 @@ const abortCommand: SlashCommand = {
     try {
       await window.api.chat.abort();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     toast('info', 'Abort signal sent.');
@@ -1531,7 +1532,7 @@ const agentsCommand: SlashCommand = {
     try {
       agents = await window.api.subagents.list();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!agents || agents.length === 0) {
@@ -1576,7 +1577,7 @@ const agentsKillCommand: SlashCommand = {
     try {
       agents = await window.api.subagents.list();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const target = agents.find((a) => a.id.toLowerCase().startsWith(prefix));
@@ -1587,7 +1588,7 @@ const agentsKillCommand: SlashCommand = {
     try {
       await window.api.subagents.abort(target.id);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -1611,7 +1612,7 @@ const agentsKillAllCommand: SlashCommand = {
     try {
       agents = await window.api.subagents.list();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const live = agents.filter((a) => a.status === 'running' || a.status === 'pending');
@@ -1679,7 +1680,7 @@ const saveMemoryCommand: SlashCommand = {
         body
       });
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -1699,7 +1700,7 @@ const pulseCommand: SlashCommand = {
     try {
       snap = await window.api.pulse.getSnapshot();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const session = snap.session;
@@ -1751,7 +1752,7 @@ const recipesCommand: SlashCommand = {
     try {
       list = await window.api.recipes.list();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!list || list.length === 0) {
@@ -1785,7 +1786,7 @@ const gitStatusCommand: SlashCommand = {
     try {
       result = await window.api.terminal.run('git status --short --branch --no-color', root);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim();
@@ -1836,7 +1837,7 @@ const gitTagCommand: SlashCommand = {
         root
       );
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (result.code !== 0) {
@@ -1880,7 +1881,7 @@ const gitRestoreCommand: SlashCommand = {
     try {
       result = await window.api.terminal.run(`git restore -- "${p}"`, root);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (result.code !== 0) {
@@ -1908,7 +1909,7 @@ const gitStashCommand: SlashCommand = {
     try {
       result = await window.api.terminal.run('git stash list --no-color', root);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim();
@@ -1945,7 +1946,7 @@ const cloneChatCommand: SlashCommand = {
     try {
       newId = await window.api.chat.fork(lastIdx);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!newId) {
@@ -2120,7 +2121,7 @@ const treeCommand: SlashCommand = {
     try {
       entries = await window.api.workspace.getAllFiles();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!entries || entries.length === 0) {
@@ -2193,7 +2194,7 @@ const pushCommand: SlashCommand = {
     try {
       result = await window.api.git.push({ force });
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -2223,7 +2224,7 @@ const runRecipeCommand: SlashCommand = {
     try {
       recipe = await window.api.recipes.get(arg);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
 
@@ -2326,7 +2327,7 @@ const saveRecipeCommand: SlashCommand = {
     try {
       await window.api.recipes.save(recipe);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -2361,7 +2362,7 @@ const sparkCommand: SlashCommand = {
     try {
       series = await window.api.spend.dailySeries(days);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!series || series.length === 0) {
@@ -2470,7 +2471,7 @@ const apiKeysCommand: SlashCommand = {
     try {
       configured = (await window.api.secrets.listConfigured()) as string[];
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const all: Array<{ id: string; label: string; envHint: string }> = [
@@ -2668,7 +2669,7 @@ const checkUpdateCommand: SlashCommand = {
     try {
       state = await window.api.updater.check();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -2964,7 +2965,7 @@ const installPluginCommand: SlashCommand = {
         isZip ? { zipPath: p } : { folderPath: p }
       );
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!result.ok) {
@@ -2989,7 +2990,7 @@ const pluginsCommand: SlashCommand = {
     try {
       installed = await window.api.plugins.list();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!installed || installed.length === 0) {
@@ -3075,7 +3076,7 @@ const serveCommand: SlashCommand = {
       }
       toast('success', `API server listening on http://127.0.0.1:${status.port}`);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   }
 };
@@ -3101,7 +3102,7 @@ const autoModeCommand: SlashCommand = {
     try {
       await usePermissions.getState().setMode(result.recommendedMode);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -3129,7 +3130,7 @@ const autoCommitCommand: SlashCommand = {
     try {
       message = await window.api.git.generateCommitMessage();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!message.trim()) {
@@ -3140,7 +3141,7 @@ const autoCommitCommand: SlashCommand = {
     try {
       result = await window.api.git.commit({ message, addAll: true });
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -3253,7 +3254,7 @@ const initAgentsCommand: SlashCommand = {
     try {
       await window.api.editor.saveFile('AGENTS.md', content);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
 
@@ -3298,7 +3299,7 @@ const jumpCommand: SlashCommand = {
       const loadTurns = useChat.getState().loadTurns;
       await openSession(target.id, loadTurns, setActive);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -3334,7 +3335,7 @@ const findCommand: SlashCommand = {
     try {
       hits = await window.api.chatSessions.search(query, 20);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!hits || hits.length === 0) {
@@ -3384,7 +3385,7 @@ const gitDiffFileCommand: SlashCommand = {
     try {
       result = await window.api.terminal.run(`git diff --no-color HEAD -- "${p}"`, root);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim();
@@ -3429,7 +3430,7 @@ const gitDiffCommand: SlashCommand = {
         window.api.terminal.run(`git diff --no-color ${flags}`, root)
       ]);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const stagedOut = (staged.output || '').trim();
@@ -3488,7 +3489,7 @@ const testNameCommand: SlashCommand = {
         root
       );
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim() || '(no output)';
@@ -3522,7 +3523,7 @@ const testCommand: SlashCommand = {
     try {
       result = await window.api.terminal.run('npm test --silent', root);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim() || '(no output)';
@@ -3562,7 +3563,7 @@ const branchesMergedCommand: SlashCommand = {
         result = await window.api.terminal.run('git branch --merged master --no-color', root);
       }
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim();
@@ -3612,7 +3613,7 @@ const branchesCommand: SlashCommand = {
         root
       );
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim();
@@ -3669,7 +3670,7 @@ const changelogCommand: SlashCommand = {
         root
       );
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim();
@@ -3741,7 +3742,7 @@ const touchedCommand: SlashCommand = {
         root
       );
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim();
@@ -3776,7 +3777,7 @@ const gitLogCommand: SlashCommand = {
         root
       );
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim();
@@ -3810,7 +3811,7 @@ const lintCommand: SlashCommand = {
     try {
       result = await window.api.terminal.run('npx eslint . --max-warnings 200', root);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim() || '(no output)';
@@ -3844,7 +3845,7 @@ const typesCommand: SlashCommand = {
     try {
       result = await window.api.terminal.run('npx tsc --noEmit --pretty false', root);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const output = (result.output || '').trim() || '(no output)';
@@ -3871,7 +3872,7 @@ const dnaRunCommand: SlashCommand = {
     try {
       await window.api.dna.run();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     toast('info', 'DNA scan kicked off — broadcast will land when done.');
@@ -3889,7 +3890,7 @@ const dnaCommand: SlashCommand = {
     try {
       dna = await window.api.dna.get();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!dna) {
@@ -3941,7 +3942,7 @@ const auditClearCommand: SlashCommand = {
     try {
       await window.api.llmAudit.clear();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -3960,7 +3961,7 @@ const auditExportCommand: SlashCommand = {
     try {
       json = await window.api.llmAudit.exportJson();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!json || json.trim() === '' || json.trim() === '[]') {
@@ -3970,7 +3971,7 @@ const auditExportCommand: SlashCommand = {
     try {
       await navigator.clipboard.writeText(json);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -4006,7 +4007,7 @@ const prCommand: SlashCommand = {
       try {
         prs = await window.api.pr.list({ state: 'open', limit: 20 });
       } catch (err) {
-        toast('error', err instanceof Error ? err.message : String(err));
+        toast('error', unwrapIpcError(err));
         return;
       }
       if (prs.length === 0) {
@@ -4036,7 +4037,7 @@ const prCommand: SlashCommand = {
     try {
       pr = await window.api.pr.view(num);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     const files = pr.files
@@ -4094,7 +4095,7 @@ const clearArchivedCommand: SlashCommand = {
     try {
       sessions = await window.api.chatSessions.list(activeProjectId);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
 
@@ -4134,7 +4135,7 @@ const forgetCommand: SlashCommand = {
     try {
       await window.api.memory.delete(id);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     toast('success', `Forgot memory "${id}"`);
@@ -4165,7 +4166,7 @@ const exportJsonCommand: SlashCommand = {
     try {
       await navigator.clipboard.writeText(json);
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     clearDraft();
@@ -4188,7 +4189,7 @@ const snippetsListCommand: SlashCommand = {
     try {
       entries = await window.api.snippets.list();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!entries || entries.length === 0) {
@@ -4220,7 +4221,7 @@ const skillsCommand: SlashCommand = {
     try {
       summaries = (await window.api.skills.list().catch(() => [])) as typeof summaries;
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
       return;
     }
     if (!summaries || summaries.length === 0) {
@@ -4346,7 +4347,7 @@ const undoCommand: SlashCommand = {
       if (r.ok) toast('success', `Undid last turn — ${r.restored} file${r.restored === 1 ? '' : 's'} restored (depth ${r.depth}). /redo to bring it back.`);
       else toast('info', 'Nothing to undo — no earlier snapshot in this session.');
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };
@@ -4365,7 +4366,7 @@ const redoCommand: SlashCommand = {
       if (r.ok) toast('success', `Redone — ${r.restored} file${r.restored === 1 ? '' : 's'} restored.`);
       else toast('info', 'Nothing to redo.');
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : String(err));
+      toast('error', unwrapIpcError(err));
     }
   },
 };

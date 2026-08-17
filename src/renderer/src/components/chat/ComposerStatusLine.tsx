@@ -7,6 +7,7 @@ import { useSubagents } from '@/stores/subagents';
 import type { MCPServerStatus } from '@shared/types';
 import { t, pluralKey } from '@/i18n';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 
 /**
  * ComposerStatusLine — the quiet single line under the composer card.
@@ -258,7 +259,7 @@ function MemoryChip() {
       });
       toast.success(t('status.memorySaved'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   };
 

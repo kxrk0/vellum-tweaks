@@ -523,6 +523,7 @@ export const tr: Record<TranslationKey, string> = {
   'mention.docsNoDeps': "package.json'da bağımlılık bulunamadı",
   'ctxbar.noRunners': 'Tanımlı uzak çalıştırıcı yok',
   'ctxbar.switched': '{branch} dalına geçildi',
+  'ctxbar.dirtyBlocks': '{count} kaydedilmemiş değişiklik — geçmeden önce commit et',
   'ctxbar.openWorkspace': 'Workspace aç',
   'ctxbar.chooseProject': 'Proje seç',
   'ctxbar.local': 'Yerel',

@@ -523,6 +523,7 @@ export const pt: Record<TranslationKey, string> = {
   'mention.docsNoDeps': 'Nenhuma dependência encontrada em package.json',
   'ctxbar.noRunners': 'Nenhum runner remoto configurado',
   'ctxbar.switched': 'Mudou para {branch}',
+  'ctxbar.dirtyBlocks': '{count} alterações não confirmadas — faça commit antes de trocar',
   'ctxbar.openWorkspace': 'Abrir workspace',
   'ctxbar.chooseProject': 'Escolher projeto',
   'ctxbar.local': 'Local',

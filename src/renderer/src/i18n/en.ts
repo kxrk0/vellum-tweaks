@@ -530,6 +530,7 @@ export const en = {
   'mention.docsNoDeps': 'No dependencies found in package.json',
   'ctxbar.noRunners': 'No remote runners configured',
   'ctxbar.switched': 'Switched to {branch}',
+  'ctxbar.dirtyBlocks': '{count} uncommitted changes — commit before switching',
   'ctxbar.openWorkspace': 'Open workspace',
   'ctxbar.chooseProject': 'Choose a project',
   'ctxbar.local': 'Local',

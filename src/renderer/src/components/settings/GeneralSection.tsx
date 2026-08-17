@@ -4,6 +4,7 @@ import { SettingsRow } from './SettingsRow';
 import { useUpdater } from '@/stores/updater';
 import { useChat } from '@/stores/chat';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { resetTour, FeatureTour } from '../onboarding/FeatureTour';
 import { LOCALES, pluralKey, t, useLocaleStore, useT } from '@/i18n';
 import {
@@ -89,7 +90,7 @@ export function GeneralSection() {
       setDocsUrl('');
       setDocsSources(await window.api.index.listDocs());
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     } finally {
       setDocsBusy(false);
     }
@@ -119,7 +120,7 @@ export function GeneralSection() {
         setAttachedRoots(await window.api.workspace.listAttachedRoots());
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   };
 
@@ -155,7 +156,7 @@ export function GeneralSection() {
       setRunnerToken('');
       setRemoteRunners(await window.api.remote.list());
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   };
 
@@ -298,7 +299,7 @@ export function GeneralSection() {
       const count = Object.keys(bundle.localStorage).length;
       toast.success(t(pluralKey('settings.exported', count), { count }));
     } catch (err) {
-      toast.error(t('settings.exportFailed', { message: err instanceof Error ? err.message : String(err) }));
+      toast.error(t('settings.exportFailed', { message: unwrapIpcError(err) }));
     }
   };
 
@@ -325,7 +326,7 @@ export function GeneralSection() {
       }
       toast.success(t(pluralKey('settings.imported', applied), { count: applied }));
     } catch (err) {
-      toast.error(t('settings.importFailed', { message: err instanceof Error ? err.message : String(err) }));
+      toast.error(t('settings.importFailed', { message: unwrapIpcError(err) }));
     }
   };
 

@@ -6,6 +6,7 @@ import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { peekFile } from '@/lib/file-peek';
 import { splitHunks } from '@shared/hunk-split';
 import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 import type { IntentGroupResult } from '@shared/types';
 
@@ -73,7 +74,7 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
       else await window.api.git.stageHunk({ path: file.path, hunk });
       onChanged();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   };
 
@@ -90,7 +91,7 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
       await window.api.git.discardHunk({ path: file.path, hunk });
       onChanged();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   };
 
@@ -100,7 +101,7 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
       await window.api.git.stageFile(file.path);
       onChanged();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   };
   // Summary-row bulk fold: a non-null forceOpen overrides local state until
@@ -147,7 +148,7 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
       toast.success(tt('changes.discarded', { path: file.path }));
       onDiscarded();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   };
 
@@ -405,7 +406,7 @@ export function ChangesPanel() {
       toast.success(tt('changes.discardedAll'));
       setRefreshTick((n) => n + 1);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(unwrapIpcError(err));
     }
   };
 
@@ -497,7 +498,7 @@ export function ChangesPanel() {
               onClick={() => {
                 void window.api.git.unstageAll()
                   .then(() => setRefreshTick((n) => n + 1))
-                  .catch((err) => toast.error(err instanceof Error ? err.message : String(err)));
+                  .catch((err) => toast.error(unwrapIpcError(err)));
               }}
             >
               <Minus size={11} strokeWidth={2} aria-hidden />
