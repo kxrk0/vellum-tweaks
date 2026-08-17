@@ -297,6 +297,7 @@ function useSmoothReveal(text: string, streaming: boolean): string {
   useEffect(() => {
     if (!streaming) return;
     let raf = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let last = performance.now();
     // Commit `revealed` (which re-parses the whole markdown tree + re-highlights
     // every code block) at most every EMIT_MS, not every frame. The reveal
@@ -305,7 +306,22 @@ function useSmoothReveal(text: string, streaming: boolean): string {
     const EMIT_MS = 40;
     let lastEmit = 0;
 
+    // Chromium serves no animation frames to a hidden or fully occluded window.
+    // On rAF alone the reveal froze for the whole turn behind a fullscreen app,
+    // and then the effect above dumped the entire answer at once the moment
+    // `streaming` went false — which is exactly what "the model answers all at
+    // once" looks like. A timer races each frame; `tick` is dt-driven, so
+    // whichever wins produces the same pacing.
+    const schedule = (): void => {
+      raf = requestAnimationFrame(tick);
+      timer = setTimeout(() => tick(performance.now()), 60);
+    };
+
     const tick = (now: number): void => {
+      if (raf) cancelAnimationFrame(raf);
+      if (timer) clearTimeout(timer);
+      raf = 0;
+      timer = undefined;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const target = targetRef.current;
@@ -324,11 +340,14 @@ function useSmoothReveal(text: string, streaming: boolean): string {
           setRevealed(target.slice(0, nextLen));
         }
       }
-      raf = requestAnimationFrame(tick);
+      schedule();
     };
 
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    schedule();
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      if (timer) clearTimeout(timer);
+    };
   }, [streaming]);
 
   return revealed;
