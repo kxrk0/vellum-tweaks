@@ -14,3 +14,9 @@ webview-ui/dist/
 
 # scratch commit-message files
 .commitmsg.tmp
+
+# What the agent builds while it is being tested on this repo. Smoke tests
+# ("write a snake game and run it") leave real projects behind in the working
+# tree, and they are not part of this one.
+/agar-clone/
+/*.html

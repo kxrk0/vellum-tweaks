@@ -1,9 +1,9 @@
-import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
 import type { ToolCallView } from '@/stores/chat';
 import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
 import { partialStringField } from '@/lib/partial-json';
+import { useStreamedMarkdown, StreamedBody } from './message/streamed-markdown';
 import { useT } from '@/i18n';
 
 /**
@@ -88,15 +88,23 @@ export function AttemptCompletionCard({ tool }: Props) {
   const result = streaming
     ? (partialStringField(tool.partialJson ?? '', 'result') ?? '').trimStart()
     : (params.result?.trim() ?? '');
+  // Same pipeline the assistant's narration uses — smooth reveal, escape
+  // cleanup, stable/tail memoization. This card used to feed raw chunks
+  // straight to ReactMarkdown, so the turn's answer lurched in slabs while
+  // everything above it flowed.
+  const split = useStreamedMarkdown(result, streaming);
 
   return (
     <div className="vlm-md-root">
       {result ? (
-        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={TASK_MARKDOWN}>
-          {result}
-        </ReactMarkdown>
+        <StreamedBody
+          split={split}
+          components={TASK_MARKDOWN}
+          plugins={REMARK_PLUGINS}
+          caret={streaming}
+        />
       ) : (
-        <p className="vlm-md-p">{streaming ? '…' : tt('done.noSummary')}</p>
+        <p className="vlm-md-p">{streaming ? '' : tt('done.noSummary')}</p>
       )}
       {/* The suggested follow-up, as text. It used to carry Run and Copy
           buttons; the terminal is one panel away and the user can select the
