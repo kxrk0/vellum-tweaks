@@ -243,12 +243,22 @@ describe('Agent.runLoop', () => {
 
     await agent.sendMessage('write a long file');
 
-    // It re-invoked the provider to finish, and injected a continue nudge.
+    // It re-invoked the provider to finish, and the nudge reached the MODEL.
+    // The nudge is deliberately not broadcast: it is the harness talking to
+    // the model, and showing it read as the app interrupting the user.
     expect(provider.calls).toHaveLength(2);
-    const injected = events.find((e) => e.type === 'user-injected') as
-      | Extract<AgentEvent, { type: 'user-injected' }>
-      | undefined;
-    expect(injected?.text).toMatch(/cut off/i);
+    const userTexts = agent
+      .getHistory()
+      .filter((m) => m.role === 'user')
+      .flatMap((m) =>
+        typeof m.content === 'string'
+          ? [m.content]
+          : m.content
+              .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+              .map((b) => b.text)
+      );
+    expect(userTexts.join('|')).toMatch(/cut off/i);
+    expect(events.some((e) => e.type === 'user-injected')).toBe(false);
   });
 
   it('salvages a mid-stream connection drop and auto-continues', async () => {
@@ -305,11 +315,18 @@ describe('Agent.runLoop', () => {
       .map((b) => b.text);
     expect(texts.join('|')).toContain('first half');
     expect(texts.join('|')).toContain('second half');
-    const injected = events.find((e) => e.type === 'user-injected') as
-      | Extract<AgentEvent, { type: 'user-injected' }>
-      | undefined;
-    expect(injected?.auto).toBe(true);
-    expect(injected?.text).toMatch(/connection drop/i);
+    const userTexts = agent
+      .getHistory()
+      .filter((m) => m.role === 'user')
+      .flatMap((m) =>
+        typeof m.content === 'string'
+          ? [m.content]
+          : m.content
+              .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+              .map((b) => b.text)
+      );
+    expect(userTexts.join('|')).toMatch(/connection drop/i);
+    expect(events.some((e) => e.type === 'user-injected')).toBe(false);
   });
 
   it('bounds truncation continues so a model that keeps maxing out cannot loop forever', async () => {

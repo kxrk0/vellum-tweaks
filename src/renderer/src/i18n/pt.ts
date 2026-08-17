@@ -59,8 +59,6 @@ export const pt: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Planeje, construa — / para skills, @ para contexto',
   'chat.dropToAttach': 'Solte para anexar',
-  'chat.injectedBadge': 'auto',
-  'chat.injectedTitle': 'Inserido pelo loop do agente — clique para expandir',
   'chat.placeholderBusy': 'Agente trabalhando — Enter coloca sua mensagem na fila',
   'chat.placeholderSpectating': 'Tarefa em execução — assista ao vivo; direcione pela linha da tarefa ou aguarde terminar',
   'chat.sentToBackground': 'Tarefa enviada para a frota em segundo plano.',

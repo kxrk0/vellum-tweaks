@@ -66,8 +66,6 @@ export const en = {
 
   'chat.placeholder': 'Plan, build — / for skills, @ for context',
   'chat.dropToAttach': 'Drop to attach',
-  'chat.injectedBadge': 'auto',
-  'chat.injectedTitle': 'Injected by the agent loop — click to expand',
   'chat.placeholderBusy': 'Agent is working — Enter queues your message',
   'chat.placeholderSpectating': 'Task is running — watch live; steer from the task row, or wait for it to finish',
   'chat.sentToBackground': 'Task dispatched to the background fleet.',

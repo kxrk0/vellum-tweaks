@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
+import { useEffect, useState, useCallback, lazy, Suspense, useRef } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { host, type HostMessage } from '@/lib/host';
 import type { AgentEvent } from '@/lib/types';
@@ -82,11 +82,16 @@ export function App() {
   const setConfiguredProviders = useChat((s) => s.setConfiguredProviders);
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
 
+  /** The scratch folder, when main says the current root IS it. Kept in a ref
+   *  so the effect below can skip registering it as one of the user's repos. */
+  const scratchRootRef = useRef<string | null>(null);
+
   // Main can bind a workspace on its own: the first time the agent writes with
   // no project open it adopts the default working folder. Without this the UI
   // would keep offering "Choose a project" while the work happened elsewhere.
   useEffect(() => {
-    const unsub = window.api?.workspace?.onRootChanged?.((root) => {
+    const unsub = window.api?.workspace?.onRootChanged?.((root, isScratch) => {
+      scratchRootRef.current = isScratch ? root : null;
       setWorkspaceRoot(root);
     });
     return unsub;
@@ -211,7 +216,12 @@ export function App() {
       void refreshWorkspaceSettings(workspaceRoot);
       // Binding a repo registers it as a project so it shows in the sidebar
       // immediately — the first chat under it then nests automatically.
-      void ensureProjectForRoot(workspaceRoot);
+      // NOT the scratch folder: the agent adopts it on its own when a chat
+      // has no project, and filing it under Repositories put a folder the
+      // user never chose in the list of folders they did.
+      if (workspaceRoot !== scratchRootRef.current) {
+        void ensureProjectForRoot(workspaceRoot);
+      }
     } else {
       resetWorkspaceSettings();
     }

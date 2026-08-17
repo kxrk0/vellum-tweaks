@@ -639,7 +639,12 @@ if (!gotLock) {
       // would keep showing "Choose a project" while the work happened in a
       // folder it had never heard of.
       const win = getWindow();
-      if (win && !win.isDestroyed()) win.webContents.send(IPC.Workspace.RootChanged, absolutePath);
+      // Flag the scratch folder: the renderer binds it as the working root
+      // (the agent has to write somewhere) but must NOT file it under the
+      // user's repositories — those are folders they chose.
+      const isScratch = absolutePath === workspace.scratchRoot();
+      if (win && !win.isDestroyed())
+        win.webContents.send(IPC.Workspace.RootChanged, absolutePath, isScratch);
     };
 
     // Closure-safe callback used by workspace.setRoot override above.

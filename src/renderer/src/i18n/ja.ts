@@ -58,8 +58,6 @@ export const ja: Record<TranslationKey, string> = {
 
   'chat.placeholder': '計画して作る — / でスキル、@ でコンテキスト',
   'chat.dropToAttach': 'ドロップで添付',
-  'chat.injectedBadge': '自動',
-  'chat.injectedTitle': 'エージェントループにより挿入 — クリックで展開',
   'chat.placeholderBusy': 'エージェント作業中 — Enter でメッセージをキューに追加',
   'chat.placeholderSpectating': 'タスク実行中 — ライブで見守り、操作はタスク行から、または完了を待つ',
   'chat.sentToBackground': 'タスクをバックグラウンドフリートに送信しました。',

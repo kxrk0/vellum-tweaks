@@ -29,7 +29,7 @@ import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { buildRecap, goalFromHistory, RECAP_EVERY } from './turn-recap';
-import { planStallNudge, MAX_PLAN_ADVANCES, type PlanProgress } from './plan-stall';
+import { planStallNudge, batchCompletionNote, MAX_PLAN_ADVANCES, type PlanProgress } from './plan-stall';
 import { parsePlanSteps } from '../tools/plan-tool';
 import { buildSystemPrompt } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
@@ -119,7 +119,7 @@ export type AgentEvent =
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
   | { type: 'aborted' }
-  | { type: 'user-injected'; text: string; auto?: boolean }
+  | { type: 'user-injected'; text: string }
   | { type: 'failover'; provider: string; providerName: string; model: string }
   /** End-of-turn auto-verify outcome — pass AND fail both flow so the UI can
    *  render proof chips on the finished turn, not just failure nags. */
@@ -638,7 +638,6 @@ export class Agent {
         });
         if (recap) {
           appendSteeringInput(this.history, recap);
-          this.emit({ type: 'user-injected', text: recap, auto: true });
         }
       }
       if (Date.now() - loopStart > MAX_WALLCLOCK_MS) {
@@ -696,7 +695,6 @@ export class Agent {
           if (this.deps.chatPersistence && this.deps.currentChatId) {
             this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
           }
-          this.emit({ type: 'user-injected', text: nudge, auto: true });
           continue;
         }
         this.emit({
@@ -820,7 +818,6 @@ export class Agent {
             if (this.deps.chatPersistence && this.deps.currentChatId) {
               this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', failure);
             }
-            this.emit({ type: 'user-injected', text: failure, auto: true });
             continue;
           }
         }
@@ -839,7 +836,6 @@ export class Agent {
             if (this.deps.chatPersistence && this.deps.currentChatId) {
               this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
             }
-            this.emit({ type: 'user-injected', text: nudge, auto: true });
             continue;
           }
         }
@@ -860,7 +856,6 @@ export class Agent {
             if (this.deps.chatPersistence && this.deps.currentChatId) {
               this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', fix);
             }
-            this.emit({ type: 'user-injected', text: fix, auto: true });
             continue;
           }
         }
@@ -882,7 +877,6 @@ export class Agent {
           if (this.deps.chatPersistence && this.deps.currentChatId) {
             this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
           }
-          this.emit({ type: 'user-injected', text: nudge, auto: true });
           continue;
         }
 
@@ -2186,10 +2180,16 @@ export class Agent {
       if (!r.isError && tu.name === 'update_plan') {
         const steps = parsePlanSteps((tu.input as Record<string, unknown>)['steps']);
         const nextOpen = steps?.find((s) => s.status !== 'completed');
+        const completed = steps?.filter((s) => s.status === 'completed').length ?? 0;
+        // Several steps closing at once means the plan was kept as a private
+        // checklist and published at the end — right on the final call, and
+        // uninformative for the whole run the user was watching it.
+        const batched = batchCompletionNote(this.turnPlan?.completed ?? null, completed);
+        if (batched) r.content += batched;
         this.turnPlan = steps
           ? {
               total: steps.length,
-              completed: steps.filter((s) => s.status === 'completed').length,
+              completed,
               inProgress: steps.filter((s) => s.status === 'in_progress').length,
               ...(nextOpen ? { nextStep: nextOpen.title } : {})
             }

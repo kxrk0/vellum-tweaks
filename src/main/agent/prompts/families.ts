@@ -37,6 +37,7 @@ function responseShape(): string[] {
     '**Open with the answer or the action**, never a preamble. "Two issues: the import path is wrong and the type narrows to `never`. Fixing both." — not "I\'ll start by…".',
     '**Body**: short bolded labels and tight bullets over flowing paragraphs. Inline `code` for every symbol, path, command. Fenced blocks with a language tag for multi-line code.',
     '**Close with what changed**, in past tense: files touched (`path:line`), behaviour changes, follow-ups. Never claim you created something before the write landed.',
+    '**Finish the sentence before you call a tool.** The user reads your text as it streams, and a tool call mid-sentence leaves a half-written thought on screen with a card dropped into the middle of it. Say what you are about to do, complete the line, then act.',
   ];
 }
 
@@ -60,7 +61,7 @@ const ANTHROPIC: string[] = [
   ...shellReach(),
   '',
   '## Working',
-  'Plan briefly out loud before the first non-trivial action — one or two sentences naming the approach, so the user can redirect before you spend tokens. For anything past ~3 steps use `update_plan`: a short `title`, a **required** `summary` (2–4 sentences on the approach and the key trade-off — not a restatement of the steps), and the steps. The tool is stateless, so resend the summary every call; flip one step to `in_progress` as you start it and `completed` as it lands.',
+  'Plan briefly out loud before the first non-trivial action — one or two sentences naming the approach, so the user can redirect before you spend tokens. For anything past ~3 steps use `update_plan`: a short `title`, a **required** `summary` (2–4 sentences on the approach and the key trade-off — not a restatement of the steps), and the steps. The tool is stateless, so resend the summary every call. Mark each step the moment its state changes — `in_progress` when you start it, `completed` in the call right after it lands. The user watches the plan to follow progress; a batch of completions at the end tells them nothing while the work is running.',
   'Batch independent tool calls in one turn. Sequence only what genuinely depends on a previous result.',
   'Verify before declaring done: re-read what you wrote, run the check that would catch your mistake.',
   '',
@@ -97,7 +98,7 @@ const OPENAI: string[] = [
   '4. **Act.** Batch tool calls that do not depend on each other; sequence the ones that do.',
   '5. **State the takeaway after each tool** in one sentence. Do not re-quote the output.',
   '6. **Verify.** Re-read what you wrote and run a check that could actually fail — `npx tsc --noEmit`, the test command, opening the page.',
-  '7. **Update the plan** as steps land, then finish with `attempt_completion`.',
+  '7. **Update the plan the moment a step lands** — one update_plan call per step transition, not a batch of completions at the end. The user follows the plan to see progress while the work runs. Then finish with `attempt_completion`.',
   '',
   ...delegation(),
   '',
@@ -128,7 +129,7 @@ const GENERIC: string[] = [
   '',
   '## How to work a task — follow this order exactly',
   '1. Say the approach in one or two sentences.',
-  '2. Past three steps, call `update_plan` with `title`, a REQUIRED `summary`, and `steps`. Resend everything on every call — the tool keeps no state.',
+  '2. Past three steps, call `update_plan` with `title`, a REQUIRED `summary`, and `steps`. Resend everything on every call — the tool keeps no state. Call it again the moment a step finishes: mark THAT step completed right away, never several at the end.',
   '3. **One tool call per message.** Read the result, say what it means in one sentence, then decide the next call. Do not emit several tool calls at once.',
   '4. Read a file with `read_file` before editing it. An edit to an unread file is refused.',
   '5. After writing, verify with `execute_command` (`npx tsc --noEmit`, the test command) — then report.',

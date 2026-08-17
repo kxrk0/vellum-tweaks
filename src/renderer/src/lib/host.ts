@@ -141,7 +141,7 @@ export interface VellumCodeApi {
     /** Dependency names from the workspace package.json (@docs list). */
     dependencies(): Promise<string[]>;
     /** Root changed in main (e.g. the agent adopted the default folder). */
-    onRootChanged(cb: (root: string | null) => void): () => void;
+    onRootChanged(cb: (root: string | null, isScratch?: boolean) => void): () => void;
     getAllFiles(): Promise<{ path: string; name: string }[]>;
     search(opts: SearchOpts): Promise<SearchMatch[]>;
     getSettings(workspacePath: string): Promise<WorkspaceSettings>;

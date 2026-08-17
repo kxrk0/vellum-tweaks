@@ -59,8 +59,6 @@ export const tr: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Planla, üret — / beceriler, @ bağlam',
   'chat.dropToAttach': 'Eklemek için bırak',
-  'chat.injectedBadge': 'oto',
-  'chat.injectedTitle': 'Ajan döngüsü tarafından eklendi — genişletmek için tıkla',
   'chat.placeholderBusy': 'Ajan çalışıyor — Enter mesajını sıraya alır',
   'chat.placeholderSpectating': 'Task koşuyor — canlı izle; yönlendirme task satırından, ya da bitmesini bekle',
   'chat.sentToBackground': 'Görev arka plan filosuna gönderildi.',

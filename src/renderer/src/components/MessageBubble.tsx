@@ -22,7 +22,6 @@ import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
 import { host } from '@/lib/host';
-import { peekFile } from '@/lib/file-peek';
 import { openReviewChanges } from '@/lib/open-changes';
 import { computePlanView } from '@/lib/plan-turn';
 import { t, useT, pluralKey } from '@/i18n';
@@ -35,6 +34,9 @@ export { UserMessage } from './message/UserMessage';
 
 
 
+
+/** Tools whose successful call means a file on disk changed. */
+const WRITE_TOOLS = new Set(['write_to_file', 'replace_in_file']);
 
 /* === Assistant bubble — full-width, contains thinking + text + tools */
 
@@ -61,66 +63,6 @@ function ToolActivity({ ids }: { ids: string[] }) {
   );
 }
 
-/**
- * TurnFooter — one chip per file the turn changed, each opening that file in
- * the rail editor.
- *
- * It also carried a "Review changes" chip, which the fold header above it
- * already has ("◇ N files changed", same handler) — the same action twice,
- * two rows apart. The per-file chips stay: opening a specific file in one
- * click is not something the header offers.
- */
-const WRITE_TOOLS = new Set([
-  'write_to_file',
-  'replace_in_file',
-  'multi_edit_file',
-  'apply_unified_diff',
-  'delete_lines',
-]);
-
-function TurnFooter({ turn }: { turn: AssistantTurn }) {
-  const tt = useT();
-  const toolCalls = useChat((s) => s.toolCalls);
-  // Duration + tool count moved into the "Worked for X" fold header — the
-  // footer now only carries the changed-file chips + Review Changes entry.
-  if (turn.streaming) return null;
-
-  const changedFiles = [
-    ...new Set(
-      turn.toolCallIds
-        .map((id) => toolCalls[id])
-        .filter(
-          (t) =>
-            t &&
-            WRITE_TOOLS.has(t.name) &&
-            !t.isError &&
-            t.status === 'success' &&
-            typeof t.finalInput?.['path'] === 'string'
-        )
-        .map((t) => t!.finalInput!['path'] as string)
-    ),
-  ];
-
-  if (changedFiles.length === 0) return null;
-
-  return (
-    <div className="vlm-turn-footer-wrap">
-      <div className="vlm-turn-files">
-        {changedFiles.map((path) => (
-          <button
-            key={path}
-            type="button"
-            className="vlm-turn-file-chip"
-            title={tt('turn.previewFile', { path })}
-            onClick={() => peekFile(path)}
-          >
-            {path.split('/').pop() ?? path}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function AssistantMessageInner({
   turn,
@@ -410,10 +352,12 @@ function AssistantMessageInner({
           return shots.length >= 2 ? { before: shots[0]!, after: shots[shots.length - 1]! } : null;
         })();
 
-        // Changed-files chip — how many distinct files this turn touched,
-        // click-through to the review overlay. getState() is safe here: the
-        // turn is settled, so its tool calls no longer mutate.
-        const changedFileCount = (() => {
+        // Changed-files chip — the distinct files this turn touched, with the
+        // names in its tooltip and the review panel one click away. There used
+        // to be a second row of per-file chips under the turn saying the same
+        // thing; this is the one place it belongs. getState() is safe here:
+        // the turn is settled, so its tool calls no longer mutate.
+        const changedFiles = (() => {
           const tc = useChat.getState().toolCalls;
           const paths = new Set<string>();
           for (const id of turn.toolCallIds) {
@@ -422,8 +366,9 @@ function AssistantMessageInner({
             const p = t.finalInput?.['path'];
             if (typeof p === 'string' && p) paths.add(p);
           }
-          return paths.size;
+          return [...paths];
         })();
+        const changedFileCount = changedFiles.length;
 
         const workedLabel = (() => {
           if (turn.startedAt && turn.endedAt) {
@@ -456,7 +401,7 @@ function AssistantMessageInner({
                   role="button"
                   tabIndex={0}
                   className="ml-2 inline-flex cursor-pointer items-center gap-1 font-mono text-[10.5px] text-[var(--text-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--text-secondary)]"
-                  title={tt('turn.filesChangedTitle')}
+                  title={[tt('turn.filesChangedTitle'), ...changedFiles].join(String.fromCharCode(10))}
                   onClick={(e) => {
                     e.stopPropagation();
                     openReviewChanges();
@@ -491,7 +436,6 @@ function AssistantMessageInner({
       {!turn.streaming && !!turn.text && (
         <AssistantActionRow text={turn.text} turnIndex={turnIndex} />
       )}
-      <TurnFooter turn={turn} />
       {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} />}
       {turn.aborted && !turn.error && <AbortedBlock />}
       {!visibleText &&

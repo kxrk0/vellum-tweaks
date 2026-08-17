@@ -258,9 +258,6 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
           id: `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
           text: event.text,
           ts: Date.now(),
-          // Harness-authored (auto-verify fix-it, truncation continue) —
-          // rendered as a system note, never as the user's own bubble.
-          ...(event.auto ? { injected: true } : {}),
         },
       });
       return openAssistantTurn({ ...state, turns });

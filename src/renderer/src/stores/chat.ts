@@ -154,10 +154,6 @@ export interface UserTurn {
   text: string;
   /** Wall-clock timestamp for display. */
   ts: number;
-  /** True when the harness injected this message (auto-verify fix-it,
-   *  truncation continue, mid-run steering) — rendered as a system note,
-   *  not a user bubble. Live-session only; history replay loses the flag. */
-  injected?: boolean;
 }
 
 export type Turn =

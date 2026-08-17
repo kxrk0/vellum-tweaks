@@ -58,3 +58,31 @@ export function planStallNudge(plan: PlanProgress | null, workedSincePlan: boole
     `say which and why instead of stopping quietly.${next}`
   );
 }
+
+/**
+ * Note to append when a plan update marks several steps done at once.
+ *
+ * The plan exists so the user can watch progress arrive. A model that works
+ * through four steps and only then flips all four to `completed` produces a
+ * plan that is right at the end and useless throughout — the row sits at 0/4
+ * for the whole run and then jumps to 4/4. Weaker models do this reliably
+ * because batching is cheaper than another tool call.
+ *
+ * Reported through the tool's own result rather than a steering injection: it
+ * arrives while the model is still mid-task, attached to the call that caused
+ * it, and costs nothing when the model is already marking as it goes.
+ *
+ * @param before completed-count before this call, or null when no plan existed
+ * @param after  completed-count this call is setting
+ */
+export function batchCompletionNote(before: number | null, after: number): string | null {
+  if (before === null) return null;
+  const newlyDone = after - before;
+  if (newlyDone < 2) return null;
+  return (
+    `\n\nNote: ${newlyDone} steps went to "completed" in this one call. Mark each step ` +
+    'completed in the update_plan call you make right after finishing it — the user follows ' +
+    'the plan to see progress as it happens, and a batch at the end tells them nothing while ' +
+    'the work is running.'
+  );
+}

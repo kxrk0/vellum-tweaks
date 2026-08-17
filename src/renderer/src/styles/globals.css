@@ -8491,44 +8491,6 @@ select.vlm-settings-input {
   text-overflow: ellipsis;
 }
 
-/* Harness-injected message note — auto-verify fix-its and truncation
-   continues render as a quiet centred system line, not a user bubble. */
-.vlm-injected-note {
-  display: flex;
-  justify-content: center;
-  padding: 2px 0;
-}
-.vlm-injected-note-body {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  max-width: 560px;
-  padding: 4px 12px;
-  border: 1px dashed var(--border-faint);
-  border-radius: 999px;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 130ms ease;
-}
-.vlm-injected-note-body:hover { border-color: var(--border); }
-.vlm-injected-note-badge {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-.vlm-injected-note-text {
-  min-width: 0;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--text-tertiary);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
 
 /* Changes panel */
 .vlm-changes-toolbar {
@@ -12292,31 +12254,7 @@ select.vlm-settings-input {
   }
 }
 
-/* Turn footer — changed-file chips under a finished turn. */
-.vlm-turn-footer-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin-top: 6px;
-}
-.vlm-turn-files {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.vlm-turn-file-chip {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  color: var(--text-tertiary);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-faint);
-  border-radius: 7px;
-  padding: 1px 7px;
-  transition: color 150ms ease, border-color 150ms ease;
-}
-.vlm-turn-file-chip:hover {
-  color: var(--text-primary);
-  border-color: var(--border);
+@media (prefers-reduced-motion: reduce) {
 }
 
 /* Review-changes overlay — filepeek shell around the full git diff HEAD. */
@@ -12457,13 +12395,6 @@ select.vlm-settings-input {
 .vlm-preview-menu-item:focus-visible,
 .vlm-preview-issues-toggle:focus-visible,
 .vlm-preview-issues-send:focus-visible,
-.vlm-injected-note-body:focus-visible,
-.vlm-ws-browse:focus-visible,
-.vlm-ctxbar-pill:focus-visible,
-.vlm-md-code-copy:focus-visible {
-  outline: 1px solid var(--text-primary);
-  outline-offset: 1px;
-}
 /* Apply mid-flight: the code-block action fades while its spinner runs. */
 .vlm-md-code-copy:disabled { opacity: 0.45; cursor: default; }
 

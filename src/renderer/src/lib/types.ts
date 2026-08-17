@@ -61,7 +61,7 @@ export type AgentEvent =
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
   | { type: 'aborted' }
-  | { type: 'user-injected'; text: string; auto?: boolean }
+  | { type: 'user-injected'; text: string }
   | { type: 'failover'; provider: string; providerName: string; model: string }
   /** End-of-turn auto-verify outcome — drives the worked-fold proof chips. */
   | { type: 'verify-results'; results: import('@shared/types').VerifyResult[] }

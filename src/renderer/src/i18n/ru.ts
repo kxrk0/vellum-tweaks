@@ -59,8 +59,6 @@ export const ru: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Планируй и строй — / навыки, @ контекст',
   'chat.dropToAttach': 'Отпустите, чтобы прикрепить',
-  'chat.injectedBadge': 'авто',
-  'chat.injectedTitle': 'Добавлено циклом агента — нажмите, чтобы развернуть',
   'chat.placeholderBusy': 'Агент работает — Enter поставит сообщение в очередь',
   'chat.placeholderSpectating': 'Задача выполняется — смотрите вживую; управляйте из строки задачи или дождитесь завершения',
   'chat.sentToBackground': 'Задача отправлена фоновому флоту.',

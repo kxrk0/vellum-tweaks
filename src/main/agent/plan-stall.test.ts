@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planStallNudge } from './plan-stall';
+import { planStallNudge, batchCompletionNote } from './plan-stall';
 
 const plan = (total: number, completed = 0, inProgress = 0, nextStep?: string) => ({
   total,
@@ -45,5 +45,32 @@ describe('planStallNudge', () => {
 
   it('tells the model to speak up instead of stalling on an impossible step', () => {
     expect(planStallNudge(plan(3), false)).toContain('instead of stopping silently');
+  });
+});
+
+describe('batchCompletionNote', () => {
+  it('says nothing when steps are marked one at a time', () => {
+    expect(batchCompletionNote(0, 1)).toBeNull();
+    expect(batchCompletionNote(2, 3)).toBeNull();
+  });
+
+  it('flags a batch of completions in a single call', () => {
+    // The reported behaviour: work through four steps, then flip all four.
+    const note = batchCompletionNote(0, 4);
+    expect(note).toContain('4 steps');
+    expect(note).toContain('right after finishing it');
+  });
+
+  it('says nothing on the first plan of a turn', () => {
+    // No prior plan means nothing was batched — it is just the initial write.
+    expect(batchCompletionNote(null, 3)).toBeNull();
+  });
+
+  it('says nothing when the count did not move', () => {
+    expect(batchCompletionNote(2, 2)).toBeNull();
+  });
+
+  it('says nothing when a step is un-completed', () => {
+    expect(batchCompletionNote(3, 1)).toBeNull();
   });
 });
