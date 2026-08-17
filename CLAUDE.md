@@ -77,7 +77,7 @@ know where to look.
 - `agent/agent.ts` — `Agent` class, the single-session controller. `runLoop()` ≤50 iterations with a 15-minute wall-clock watchdog. Per-iter: `singleTurn()` → provider.stream → emit AgentEvents → if `stop_reason==='tool_use'` execute tools → recurse. Stuck-detector aborts after 3 identical-input failures. (`agent.ts:195`, deps `AgentDeps:90`)
 - `agent/agent-defs.ts` — `AgentDef` static catalogue + custom-agent loading (frontmatter + body parser).
 - `agent/claudemd-loader.ts` — global + ancestor + project + local cascade for `CLAUDE.md` **and** `AGENTS.md`; chokidar watcher; emits to system prompt.
-- `agent/compactor.ts` — auto-compact when context fills (≥75% by default). Replaces `agent.history` in place.
+- `agent/compactor.ts` — auto-compact when context fills (≥75% by default). Replaces `agent.history` in place. `splitPriorSummary` lifts the PREVIOUS summary out before building the transcript and passes it to `buildCompactionPrompt` separately — left in place it got summarised again every pass, decaying the original goal. Writer and reader share `COMPACTION_MARKER`.
 - `agent/debate.ts` — multi-participant debate runner (Phase 21B).
 - `agent/file-state-tracker.ts` — read-before-edit invariant. Tracks file content snapshots. Module registry + `invalidateAllFileState()` — SnapshotStore.restore fires an onRestore hook (wired in main/index) that marks every tracked path stale on every live tracker (`markAllStale`, snapshots kept — edits re-read from disk).
 - `agent/file-watcher.ts` — `FileStateWatcher` for the external-change guard in the diff overlay.
@@ -125,7 +125,7 @@ above 20 tools and on any `git_*` / `gh_*` / `npm_*` / `format_*` name.
 
 - `tools/registry.ts` — the 16-entry `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin + MCP-bridged. `toolsForMode(mode)` filters by capability.
 - `tools/types.ts` — `Tool` contract + `ToolContext`. Optional deps: `workspace`, `signal`, `terminal`, `requestDiffApproval`, `skillLoader`, `subagentManager`, `agentBrowser`, `fileStateTracker`, `secrets`, `mcpManager`, and others that outlived their tools (main-process callers still use them).
-- `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file` (SEARCH/REPLACE blocks).
+- `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file` (SEARCH/REPLACE blocks). **Line endings:** `normalizeEol`/`detectEol`/`applyEol` — all matching happens in `\n` space and the file is written back in its own style. On a Windows checkout (`core.autocrlf=true`) every file is CRLF, which used to make single-line SEARCH match and MULTI-line SEARCH silently never match; a CRLF *diff* parsed to zero blocks. `eol.test.ts` locks both.
 - `tools/search.ts` — `list_files`, `search_files`.
 - `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min timeout). **The replacement for every removed wrapper.**
 - `tools/trim-output.ts` — `exceedsBudget` (32 KB OR 2000 lines — bytes and lines are different ways to be too big) + `truncateToolOutput`, line-aware head/tail with the exact hidden range. Returns the ORIGINAL when trimming would not shrink it: a 2,010-narrow-line result costs more in marker text than it saves.
