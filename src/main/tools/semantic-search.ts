@@ -1,0 +1,112 @@
+import type { Tool, SemanticHit } from './types';
+
+/**
+ * `search_code` — find code by meaning instead of by spelling.
+ *
+ * Why this one clears the "why can't the shell do it" bar that keeps the
+ * registry at fifteen: a weak model writes bad regex. It searches for
+ * `handleAuth` when the function is called `verifySession`, gets nothing back,
+ * and either gives up or burns three more turns guessing synonyms. Embedding
+ * search answers the question it actually meant — "where is login handled" —
+ * and the index (chunker + VectorStore + embedders) has been built and sitting
+ * unreachable behind an opt-in `@codebase` mention in ask mode.
+ *
+ * It does NOT replace `search_files`. Exact strings — an error message, a
+ * symbol you already know the name of — are what ripgrep is for, and the
+ * description says so, because a model given two search tools will otherwise
+ * reach for the newer one every time.
+ */
+
+/** Where the index isn't usable, say which of the three reasons it is. */
+function unavailable(reason: 'no-index' | 'not-built'): string {
+  if (reason === 'no-index') {
+    return (
+      'search_code is unavailable: no embedding model is configured for this workspace. ' +
+      'Use search_files with a regex instead — for a concept, try several likely names ' +
+      '(e.g. "auth|login|session|credential") in one pattern rather than one guess at a time.'
+    );
+  }
+  return (
+    'search_code found no index for this workspace — it has not been built yet. ' +
+    'Use search_files with a regex instead, and mention to the user that indexing the ' +
+    'workspace in Settings would make concept searches work.'
+  );
+}
+
+function groupByFile(hits: SemanticHit[]): Map<string, SemanticHit[]> {
+  const byFile = new Map<string, SemanticHit[]>();
+  for (const h of hits) {
+    const rows = byFile.get(h.path);
+    if (rows) rows.push(h);
+    else byFile.set(h.path, [h]);
+  }
+  return byFile;
+}
+
+export const searchCodeTool: Tool = {
+  capability: 'read',
+  destructive: false,
+  definition: {
+    name: 'search_code',
+    description:
+      'Search the workspace by MEANING rather than exact text — "where are uploads validated", "the retry logic for failed requests". Returns whole functions/blocks with their file and line range. Use search_files instead when you know the literal string (an error message, a symbol name you already have).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description:
+            'What you are looking for, in plain words. A phrase describing behaviour works better than a guessed identifier.'
+        },
+        limit: {
+          type: 'number',
+          description: 'How many blocks to return. Default 8, max 20.'
+        }
+      },
+      required: ['query']
+    }
+  },
+  async execute(input, ctx) {
+    const query = String(input['query'] ?? '').trim();
+    if (!query) {
+      return { content: 'search_code needs a query describing what you are looking for.', isError: true };
+    }
+    if (!ctx.semanticSearch) return { content: unavailable('no-index'), isError: true };
+
+    const raw = Number(input['limit']);
+    const limit = Number.isFinite(raw) ? Math.min(Math.max(Math.trunc(raw), 1), 20) : 8;
+
+    try {
+      const hits = await ctx.semanticSearch(query, limit);
+      if (hits.length === 0) return { content: unavailable('not-built'), isError: true };
+
+      const blocks = hits.map((h) => {
+        const where = `${h.path}:${h.startLine}-${h.endLine}`;
+        const label = h.name ? `${h.kind || 'block'} ${h.name}` : h.kind || 'block';
+        return `--- ${where} (${label})\n${h.content}`;
+      });
+
+      return {
+        content: `${hits.length} block(s) matching "${query}":\n\n${blocks.join('\n\n')}`,
+        display: {
+          kind: 'search-results',
+          // One group per file — several chunks of the same file are common.
+          groups: [...groupByFile(hits)].map(([file, rows]) => ({
+            file,
+            matches: rows.map((h) => ({
+              line: h.startLine,
+              // The card wants one line, not the whole block.
+              preview: h.name || h.content.split('\n')[0]?.trim() || h.kind
+            }))
+          })),
+          total: hits.length
+        }
+      };
+    } catch (err) {
+      return {
+        content: `search_code failed: ${err instanceof Error ? err.message : String(err)}. Use search_files with a regex instead.`,
+        isError: true
+      };
+    }
+  }
+};

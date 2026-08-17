@@ -64,28 +64,28 @@ function pickType(o: Record<string, unknown>): string {
 export const newTaskTool: Tool = {
   definition: {
     name: 'new_task',
+    // The agent list is named ONCE, in subagent_type where it is chosen.
+    // It used to appear here too, verbatim — 40% of this definition was the
+    // same twelve names written twice.
     description:
-      'Dispatch a self-contained task to a child subagent. ' +
-      '`subagent_type` is an agent name — a built-in (general-purpose, explore, plan, reviewer, architect, tester, implementer, debug, investigator) or a custom agent defined in `.vellum/agents/<name>.md`. ' +
-      'The subagent runs isolated from this session (no shared history) and returns its final attempt_completion result. ' +
-      'Give it a complete, self-contained `prompt`. To parallelise independent work, emit multiple new_task calls in a single turn.',
+      'Dispatch a self-contained task to a child subagent. It runs isolated from this session (no shared history) and returns only its final result, so a repo-wide survey costs you one answer instead of a dozen file dumps. To parallelise independent work, emit several new_task calls in one turn.',
     input_schema: {
       type: 'object',
       properties: {
         subagent_type: {
           type: 'string',
           description:
-            'Which agent to run: a built-in (general-purpose, explore, plan, reviewer, architect, tester, implementer, debug, investigator, ask, slow, story) or a custom agent name from `.vellum/agents/`.',
+            'Built-in: general-purpose, explore, plan, reviewer, architect, tester, implementer, debug, investigator, ask, slow, story. Or a custom agent name from `.vellum/agents/`.',
         },
         prompt: {
           type: 'string',
           description:
-            'Complete, self-contained prompt for the subagent. Include every path, error, and piece of context it needs — it shares no history with you.',
+            'Complete and self-contained — every path, error and piece of context it needs. It shares no history with you.',
         },
         model: {
           type: 'string',
           description:
-            'Optional model override: `inherit` (parent\'s model), `fast` (cheapest/fastest available), or a literal model id for the active provider.',
+            'Optional: `inherit` (default), `fast`, or a literal model id for the active provider.',
         },
       },
       required: ['subagent_type', 'prompt'],

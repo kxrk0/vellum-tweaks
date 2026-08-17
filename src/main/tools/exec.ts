@@ -32,10 +32,12 @@ export const executeCommandTool: Tool = {
   destructive: true,
   definition: {
     name: 'execute_command',
+    // Timeout numbers live in timeout_ms, not here as well. What stays is the
+    // one thing the model gets wrong and cannot recover from: starting a
+    // process that never exits and losing the whole turn to the timeout.
     description:
-      'Run a shell command in the workspace root and return its combined output. Output is capped at 256 KB. The command runs through the live terminal pane so you can see output as it streams. ' +
-      'It blocks until the command exits or the timeout is reached (default 120000 ms; pass timeout_ms up to 600000 for a known-long build). ' +
-      'Do NOT use this for a process that never exits on its own — a dev server, a file watcher, `npm run dev`/`npm start`/`npx serve`/`vite`, `tail -f`. Those will run until the timeout and waste it. Ask the user to start them, or delegate the job with new_task.',
+      'Run a shell command in the workspace root and return its combined output (capped at 256 KB). Blocks until the command exits. This is how you reach git, gh, npm, tsc, tests, and every other CLI — they have no dedicated tools. ' +
+      'Do NOT use it for a process that never exits on its own — a dev server, a watcher, `npm run dev`/`npm start`/`npx serve`/`vite`, `tail -f`. Those burn the whole timeout and return nothing. Ask the user to start them instead.',
     input_schema: {
       type: 'object',
       properties: {
@@ -47,7 +49,7 @@ export const executeCommandTool: Tool = {
         timeout_ms: {
           type: 'number',
           description:
-            'Optional max run time in milliseconds before the process tree is killed (default 120000, max 600000). Raise it only for a command you expect to be slow (a large install or build).'
+            'Max run time before the process tree is killed. Default 120000, max 600000 — raise it only for a slow install or build.'
         }
       },
       required: ['command']

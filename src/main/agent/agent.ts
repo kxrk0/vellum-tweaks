@@ -24,7 +24,7 @@ import { buildWorkingSet } from './working-set';
 import { buildRecap, goalFromHistory, RECAP_EVERY } from './turn-recap';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
 import { logger } from '../core/logger';
-import { buildSystemPrompt } from './prompts/system';
+import { buildSystemPrompt, buildVolatileContext } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
 import { partitionToolBatches } from './tool-batching';
 import { buildFileMap } from './prompts/file-map';
@@ -228,6 +228,8 @@ const TRAIL_CAP = 40;
 /** Auto-continue rounds when a turn is cut off at the output-length limit —
  *  lets a long file finish across a couple of segments without a runaway. */
 const MAX_TRUNCATION_CONTINUES = 3;
+/** Consecutive auto-compact failures before the loop stops trying. */
+const MAX_AUTO_COMPACT_FAILURES = 2;
 
 /**
  * Cross-vendor tool-name aliases. Some hosted models (GPT-OSS, Llama
@@ -310,6 +312,10 @@ export class Agent {
   private lastTurnVisibleOutput = false;
   private lastTurnHadThinking = false;
   private emptyTurnRetries = 0;
+
+  /** Consecutive auto-compact failures. Two strikes and the loop stops
+   *  retrying a call that has failed the same way twice. */
+  private autoCompactFailures = 0;
 
   /** One failover per run — a fallback that also fails surfaces its error. */
   private failoverDone = false;
@@ -547,6 +553,7 @@ export class Agent {
     this.stuck = false;
     this.abortRequested = false;
     this.emptyTurnRetries = 0;
+    this.autoCompactFailures = 0;
     this.turnTouchedFiles.clear();
     this.turnTrail = [];
     this.turnRoot = this.deps.workspace.getRoot();
@@ -662,11 +669,33 @@ export class Agent {
       if (stopReason === 'tool_use') {
         try { this.deps.compactor?.maybePrunePass?.(); } catch { /* best-effort */ }
       }
-      if (stopReason === 'tool_use' && this.deps.compactor?.shouldAutoCompact()) {
+      // A failed auto-compact used to be swallowed whole, so the next
+      // iteration found the same over-full context, tried again, and failed
+      // the same way — a model call burned per turn for nothing. Two strikes
+      // and the loop stops asking; tier-1 pruning still runs above.
+      if (
+        stopReason === 'tool_use' &&
+        this.autoCompactFailures < MAX_AUTO_COMPACT_FAILURES &&
+        this.deps.compactor?.shouldAutoCompact()
+      ) {
         try {
           await this.deps.compactor.compact({ reason: 'auto', threshold: 0.75 });
-        } catch {
-          // Non-fatal — log but don't kill the agent loop.
+          this.autoCompactFailures = 0;
+        } catch (err) {
+          this.autoCompactFailures++;
+          console.warn(
+            `[compact] auto-compact failed (${this.autoCompactFailures}/${MAX_AUTO_COMPACT_FAILURES}):`,
+            err
+          );
+          if (this.autoCompactFailures >= MAX_AUTO_COMPACT_FAILURES) {
+            // Say it once, where the user can see it: the context is full and
+            // the harness can no longer shrink it on its own.
+            this.emit({
+              type: 'error',
+              message:
+                'Context is full and automatic compaction is failing. Run /compact manually, or start a new chat to continue.',
+            });
+          }
         }
       }
 
@@ -878,6 +907,9 @@ export class Agent {
           .catch(() => undefined)
       : undefined;
 
+    // The cacheable half — identical for the life of the session, so the
+    // provider's prefix cache holds across turns. Anything that moves per
+    // turn belongs in the volatile block below, NOT here.
     let system = buildSystemPrompt({
       mode: this.deps.mode,
       family: familyForModel(this.deps.provider.id, this.deps.model),
@@ -886,15 +918,20 @@ export class Agent {
         id: s.id,
         description: s.description || s.name,
       })),
+      claudemd: this.deps.claudemd?.getCached(),
+      memoryDigest: this.memoryDigest || undefined,
+      dna: dna ?? undefined,
+      taste,
+    });
+
+    // The half that changes every turn. Rides at the END of the history so
+    // it never invalidates the prefix above it.
+    const volatileContext = buildVolatileContext({
       workingSet: buildWorkingSet(this.turnTrail, {
         dependents: (p) => this.deps.dependencyGraph?.dependents(p) ?? [],
       }),
       tightContext: profile.tier === 'compact',
-      claudemd: this.deps.claudemd?.getCached(),
       rules: this.deps.rules?.active(),
-      memoryDigest: this.memoryDigest || undefined,
-      dna: dna ?? undefined,
-      taste,
       devServers: this.deps.devServers?.(),
       activePreview: this.deps.activePreview?.(),
       coreFiles: this.deps.coreFiles?.(),
@@ -980,7 +1017,24 @@ export class Agent {
       // the on-screen transcript keep the original text; only what leaves for
       // the provider is scrubbed.
       let outboundSystem = system;
+      // Append the per-turn workspace state to the LAST message rather than
+      // storing it. History stays clean (the block would otherwise pile up
+      // one stale copy per turn), and the prefix above it stays byte-stable
+      // so the provider's cache holds. The OpenAI translation splits a mixed
+      // user message into tool messages + a trailing user message, so this
+      // lands in the right place on both shapes.
       let outboundMessages = this.history;
+      if (volatileContext && outboundMessages.length > 0) {
+        const last = outboundMessages[outboundMessages.length - 1]!;
+        const asBlocks: ContentBlock[] =
+          typeof last.content === 'string'
+            ? [{ type: 'text', text: last.content }]
+            : last.content;
+        outboundMessages = [
+          ...outboundMessages.slice(0, -1),
+          { ...last, content: [...asBlocks, { type: 'text', text: volatileContext }] },
+        ];
+      }
       if (this.deps.privacy) {
         const p = this.deps.privacy.get();
         if (p.redactSecrets || p.redactPii || p.redactFilePaths) {
@@ -1819,6 +1873,31 @@ export class Agent {
         lsp: this.deps.lsp,
         indexEmbedder: this.deps.indexEmbedder,
         vectorStore: this.deps.vectorStore,
+        // search_code, assembled from the two above. Left undefined when
+        // either is missing, which the tool reports as "use search_files"
+        // rather than failing opaquely.
+        semanticSearch:
+          this.deps.vectorStore && this.deps.indexEmbedder
+            ? async (query, limit) => {
+                const embedder = this.deps.indexEmbedder!;
+                const [embedding] = await embedder.embed([query]);
+                if (!embedding || embedding.length === 0) return [];
+                return (
+                  await this.deps.vectorStore!.search(
+                    Array.from(embedding),
+                    limit,
+                    embedder.modelId
+                  )
+                ).map((e) => ({
+                  path: e.path,
+                  startLine: e.startLine,
+                  endLine: e.endLine,
+                  kind: e.kind,
+                  name: e.name,
+                  content: e.content,
+                }));
+              }
+            : undefined,
         secrets: this.deps.secrets,
         subagentManager: this.deps.subagentManager,
         mcpManager: this.deps.mcp,

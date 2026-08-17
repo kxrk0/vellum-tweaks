@@ -23,11 +23,18 @@ describe('resolveMaxTokens', () => {
     expect(resolveMaxTokens(undefined, meta(16384))).toBe(16384);
   });
 
-  it('falls back to 4096 for a model with no declared cap', () => {
-    expect(resolveMaxTokens(undefined, meta(undefined))).toBe(4096);
+  // A model with no declared cap used to be clamped to 4096 — a guess that
+  // truncated long writes on every model the catalog had not annotated.
+  // Omitting the field asks the provider for its own maximum instead.
+  it('omits the cap for a model with no declared one', () => {
+    expect(resolveMaxTokens(undefined, meta(undefined))).toBeUndefined();
   });
 
-  it('falls back to 4096 for an unknown model (no metadata)', () => {
-    expect(resolveMaxTokens(undefined, undefined)).toBe(4096);
+  it('omits the cap for an unknown model (no metadata)', () => {
+    expect(resolveMaxTokens(undefined, undefined)).toBeUndefined();
+  });
+
+  it('still honours an explicit request when the model declares nothing', () => {
+    expect(resolveMaxTokens(8192, meta(undefined))).toBe(8192);
   });
 });

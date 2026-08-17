@@ -4,6 +4,7 @@ import type { MCPManager } from '../mcp/manager';
 import { mcpToolsAsVellumTools } from './mcp-bridge';
 import { readFileTool, writeToFileTool, replaceInFileTool } from './file-ops';
 import { listFilesTool, searchFilesTool } from './search';
+import { searchCodeTool } from './semantic-search';
 import { executeCommandTool } from './exec';
 import { askFollowupQuestionTool, attemptCompletionTool } from './interaction';
 import { newTaskTool } from './subagent-tools';
@@ -39,6 +40,7 @@ const ALL: Tool[] = [
   readFileTool,
   listFilesTool,
   searchFilesTool,
+  searchCodeTool,
   // Change it.
   writeToFileTool,
   replaceInFileTool,

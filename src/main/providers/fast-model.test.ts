@@ -1,0 +1,67 @@
+import { describe, it, expect } from 'vitest';
+import { isFreeTierModel, pickCheapestDependable } from './fast-model';
+
+describe('isFreeTierModel', () => {
+  it.each([
+    'deepseek/deepseek-r1:free',
+    'meta-llama/llama-3.3-70b-instruct:free',
+    'nvidia/nemotron-3-super-120b-a12b:free',
+    'cohere/north-mini-code:free',
+  ])('recognises %s', (id) => {
+    expect(isFreeTierModel(id)).toBe(true);
+  });
+
+  it.each([
+    'gpt-4o-mini',
+    'claude-haiku-4-5-20251001',
+    'deepseek-chat',
+    // The word has to stand alone — these are real model names, not free tiers.
+    'freeform-7b',
+    'codefree-mini',
+  ])('leaves %s alone', (id) => {
+    expect(isFreeTierModel(id)).toBe(false);
+  });
+});
+
+describe('pickCheapestDependable', () => {
+  it('skips the free tier even though it sorts cheapest', () => {
+    // The reported bug: a zero price sorts first, so every auto-title went to
+    // a promotional slot, and a retired one 404s on every request.
+    const picked = pickCheapestDependable([
+      { id: 'paid-small', inputCostPerMTok: 0.15 },
+      { id: 'vendor/model:free', inputCostPerMTok: 0 },
+      { id: 'paid-large', inputCostPerMTok: 3 },
+    ]);
+    expect(picked?.id).toBe('paid-small');
+  });
+
+  it('still picks the cheapest among paid models', () => {
+    const picked = pickCheapestDependable([
+      { id: 'large', inputCostPerMTok: 3 },
+      { id: 'small', inputCostPerMTok: 0.15 },
+      { id: 'medium', inputCostPerMTok: 1 },
+    ]);
+    expect(picked?.id).toBe('small');
+  });
+
+  it('falls back to a free model when the provider offers nothing else', () => {
+    const picked = pickCheapestDependable([
+      { id: 'a/b:free', inputCostPerMTok: 0 },
+      { id: 'c/d:free', inputCostPerMTok: 0 },
+    ]);
+    expect(picked?.id).toBe('a/b:free');
+  });
+
+  it('returns undefined for an empty catalogue', () => {
+    expect(pickCheapestDependable([])).toBeUndefined();
+  });
+
+  it('treats a genuinely free local model as dependable', () => {
+    // Ollama models cost nothing but are not promotional slots.
+    const picked = pickCheapestDependable([
+      { id: 'gpt-oss:120b', inputCostPerMTok: 0 },
+      { id: 'gemma4:31b', inputCostPerMTok: 0 },
+    ]);
+    expect(picked?.id).toBe('gpt-oss:120b');
+  });
+});

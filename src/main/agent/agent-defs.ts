@@ -82,10 +82,10 @@ function builtinAgents(): AgentDef[] {
     description:
       'Fast read-only codebase search/exploration — locate definitions, find references, map structure. Never edits or runs commands.',
     mode: 'ask',
-    tools: ['read_file', 'list_files', 'search_files'],
+    tools: ['read_file', 'list_files', 'search_files', 'search_code'],
     model: 'fast',
     instructions:
-      'You are a fast, read-only codebase explorer. Locate files, read code, trace references, and summarise findings. Do not modify anything and do not run shell commands. Report concisely — what you found and exactly where (file:line). Lean on search/list/read tools; finish with `attempt_completion` carrying the answer.',
+      'You are a fast, read-only codebase explorer. Locate files, read code, trace references, and summarise findings. Do not modify anything and do not run shell commands. Report concisely — what you found and exactly where (file:line). Use `search_code` when the request describes behaviour ("where are uploads validated") and `search_files` when you have a literal string to match; finish with `attempt_completion` carrying the answer.',
     source: 'builtin',
     path: null,
   };

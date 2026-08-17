@@ -44,6 +44,55 @@ const RECENT_READ_PROTECTION_MS = 2 * 60 * 60 * 1000;
 const AUTO_COMPACT_THRESHOLD = 0.75;
 /** Tier-1 (LLM-free prune) fires here — well before the summarising tier. */
 const PRUNE_THRESHOLD = 0.6;
+/**
+ * The largest a summary may be, as a fraction of the block it replaces.
+ *
+ * Nothing downstream checked this. Compaction assumes the summariser returns
+ * something much smaller than its input, which holds for a frontier model and
+ * does NOT hold for a verbose local one — it can hand back a "summary" nearly
+ * the size of the transcript. That lands in history at full cost, the fill
+ * ratio barely moves, and the next turn compacts again: a loop that spends a
+ * model call per turn to accomplish nothing.
+ */
+const MAX_SUMMARY_RATIO = 0.5;
+/** Floor for the ratio cap, so compacting a small middle block still works. */
+const MIN_SUMMARY_TOKENS = 400;
+
+/**
+ * Trim a summary to a token budget at a paragraph or line boundary.
+ *
+ * Cutting mid-sentence would hand the next agent a truncated fact it cannot
+ * tell is truncated, so the cut lands on the last blank line before the
+ * budget, then the last newline, and only slices raw text as a last resort.
+ * The marker is not decoration — it tells the reader the record is partial.
+ */
+export function capSummary(
+  summary: string,
+  maxTokens: number,
+  tokenize: TokenizeFn
+): string {
+  if (!summary || tokenize(summary) <= maxTokens) return summary;
+
+  // Binary-search the longest prefix that fits: tokenize is not linear in
+  // characters (a tokenizer counts words, punctuation, code differently).
+  let lo = 0;
+  let hi = summary.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (tokenize(summary.slice(0, mid)) <= maxTokens) lo = mid;
+    else hi = mid - 1;
+  }
+
+  const head = summary.slice(0, lo);
+  // Prefer a paragraph break, then a line break, within the last 30% of what
+  // fits — further back than that throws away more than the cut saves.
+  const floor = Math.floor(head.length * 0.7);
+  const para = head.lastIndexOf('\n\n');
+  const line = head.lastIndexOf('\n');
+  const cut = para >= floor ? para : line >= floor ? line : head.length;
+
+  return `${head.slice(0, cut).trimEnd()}\n\n[summary truncated — the summariser returned more than the compaction budget allowed]`;
+}
 
 export interface CompactDeps {
   agent: Agent;
@@ -239,10 +288,22 @@ export class Compactor {
 
       // Summarise the PRUNED middle — the model reads less input for the
       // same summary, so even the fallback path gets cheaper.
-      const summary =
+      const rawSummary =
         prunedMiddle.length > 0
           ? await this.summarise(prunedMiddle, req.focus)
           : '';
+
+      // A summary that does not shrink the history is not a summary. Cap it
+      // against what it replaces so a verbose summariser cannot hand back the
+      // transcript and leave the fill ratio where it was.
+      const summary = capSummary(
+        rawSummary,
+        Math.max(
+          MIN_SUMMARY_TOKENS,
+          Math.floor(estimateMessageTokens(middleToSummarise, tokenize) * MAX_SUMMARY_RATIO)
+        ),
+        tokenize
+      );
 
       this.broadcast<CompactProgress>(IPC.Context.CompactProgress, {
         stage: 'rebuilding',

@@ -47,23 +47,18 @@ export const runSkillTool: Tool = {
   destructive: false,
   definition: {
     name: 'run_skill',
-    description: [
-      'Load a packaged skill — a user- or project-authored procedure for a specific kind of task.',
-      'Call it when the work in front of you matches an installed skill; the result is the skill\'s',
-      'instructions, which you then follow with your normal tools. Skills are listed in the',
-      '"Available skills" section of the system prompt. Use the exact id from that list.',
-    ].join(' '),
+    description:
+      "Load a packaged skill — a user- or project-authored procedure for a kind of task. Returns the skill's instructions, which you then follow with your normal tools. Call it when the work in front of you matches one of the ids under \"Available skills\".",
     input_schema: {
       type: 'object',
       properties: {
         skill: {
           type: 'string',
-          description: 'The skill id, exactly as listed in the system prompt.',
+          description: 'The skill id, exactly as listed under "Available skills".',
         },
         args: {
           type: 'object',
-          description:
-            'Optional named arguments the skill declares in its frontmatter. Omit when it takes none.',
+          description: 'Optional named arguments the skill declares. Omit when it takes none.',
           additionalProperties: { type: 'string' },
         },
       },

@@ -156,7 +156,11 @@ export class OpenAICompatibleProvider implements Provider {
         // usage chunk when this flag is set. Without it inputTokens/outputTokens
         // stay 0 and the spend manager + audit log undercount.
         stream_options: { include_usage: true },
-        max_tokens: resolveMaxTokens(req.maxTokens, this.models.find((m) => m.id === req.model)),
+        // Spread rather than assign: an unknown cap omits the field entirely
+        // instead of sending an explicit null some strict servers reject.
+        ...((cap) => (cap === undefined ? {} : { max_tokens: cap }))(
+          resolveMaxTokens(req.maxTokens, this.models.find((m) => m.id === req.model))
+        ),
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {})
       },
       { signal: req.signal }
@@ -376,15 +380,24 @@ export function createThinkTagSplitter(): {
 
 /* === Helpers shared between every OpenAI-compatible provider ======== */
 
-/** Output-token budget for a turn. An explicit request wins; otherwise the
- *  model's declared cap; otherwise a conservative 4096 (safe even for models
- *  that reject a higher max_tokens, e.g. gpt-3.5). Model catalogs lift this for
- *  everything that supports more so long code writes don't truncate. */
+/**
+ * Output-token budget for a turn. An explicit request wins; otherwise the
+ * model's declared cap; otherwise UNDEFINED — the field is omitted and the
+ * provider applies the model's own maximum.
+ *
+ * It used to fall back to 4096, which is a guess dressed as a safe default.
+ * Every model whose catalog entry lacked `maxOutputTokens` — gpt-4o, gpt-4.1,
+ * several OpenRouter slots — got clamped to 4096 regardless of what it could
+ * actually produce, and a long file write truncated mid-line for no reason
+ * the log explained. Omitting the field asks the provider what it supports
+ * instead of asserting a number we do not know; `max_tokens` is optional in
+ * the OpenAI schema precisely for this.
+ */
 export function resolveMaxTokens(
   reqMaxTokens: number | undefined,
   meta: ModelMetadata | undefined
-): number {
-  return reqMaxTokens ?? meta?.maxOutputTokens ?? 4096;
+): number | undefined {
+  return reqMaxTokens ?? meta?.maxOutputTokens;
 }
 
 export function buildOpenAiMessages(req: StreamRequest): OpenAI.ChatCompletionMessageParam[] {

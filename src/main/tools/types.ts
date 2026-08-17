@@ -109,6 +109,16 @@ export interface Tool {
   execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
 }
 
+/** One embedding-search hit — a VectorStore row minus the embedding itself. */
+export interface SemanticHit {
+  path: string;
+  startLine: number;
+  endLine: number;
+  kind: string;
+  name: string;
+  content: string;
+}
+
 export interface ToolContext {
   workspace: WorkspaceService;
   signal: AbortSignal;
@@ -150,6 +160,12 @@ export interface ToolContext {
    * Present only when a main window is available.
    */
   diagnostics?: { collect: (pathFilter?: string) => Promise<Diagnostic[]> };
+  /**
+   * Embedding search over the workspace index — backs `search_code`.
+   * Absent when no embedder is configured, which the tool reports as a
+   * "use search_files instead" rather than a bare failure.
+   */
+  semanticSearch?: (query: string, limit: number) => Promise<SemanticHit[]>;
   /**
    * Skill catalogue — packaged procedures from ~/.vellum/skills,
    * .vellum/skills, and plugin skill dirs. `run_skill` resolves through it.

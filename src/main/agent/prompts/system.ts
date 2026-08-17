@@ -13,13 +13,30 @@ import * as os from 'node:os';
  *
  *   1. The behaviour contract, written for the model's family (families.ts)
  *   2. Mode-specific addon (Plan rules, Debug routine, Multitask split…)
- *   3. Workspace context — root, platform, and whatever signals the session
- *      has gathered: project instructions, rules, DNA, taste, dev servers,
- *      live preview, churn, working set, core files, tool hints, the file map
+ *   3. Workspace context that holds still for the session — root, platform,
+ *      project instructions, memory, DNA, taste, installed skills
  *
  * Tool definitions travel in the API's `tools` field. They are NOT restated
  * here — native function calling is more reliable than a text list, and the
  * list used to be reprinted in full every turn for nothing.
+ *
+ * WHAT IS *NOT* HERE, AND WHY — the per-turn signals (working set, dev
+ * servers, live preview, churn, core files, tool hints, path-scoped rules,
+ * the file map) live in `buildVolatileContext` and ride at the END of the
+ * message history instead.
+ *
+ * Every provider that caches does it by matching a PREFIX. A system prompt
+ * that carries the working set changes on every single turn, because the
+ * working set is the model's own trail through the repo — so the prefix
+ * moves, and the whole prompt is re-evaluated each turn. Measured on this
+ * workspace: ~4100 tokens of system + tools re-sent every turn, TTFT flat at
+ * ~3.5s across a session, zero cache reads on 500 requests.
+ *
+ * Splitting them makes system + tools byte-identical for the life of a
+ * session: Anthropic's cache breakpoints hold, OpenAI/DeepSeek automatic
+ * prefix caching hits, and a remote Ollama prefill is reused instead of
+ * recomputed. The volatile half still reaches the model — last, where it
+ * costs one short block rather than invalidating everything above it.
  */
 
 export interface BuildPromptArgs {
@@ -29,18 +46,29 @@ export interface BuildPromptArgs {
   workspaceRoot: string | undefined;
   /** Merged CLAUDE.md / AGENTS.md cascade for the current workspace. */
   claudemd?: ClaudeMdLoaded;
-  /** Path-scoped rules currently active for this session. */
-  rules?: RuleEntry[];
   /** Auto-loaded memory digest for the current workspace. */
   memoryDigest?: string;
   /** Installed skills the model may load with `run_skill`. */
   skills?: { id: string; description: string }[];
+  /** Auto-detected project conventions from .vellum/dna.json. */
+  dna?: ProjectDNA;
+  /** User-authored design taste profile — .vellum/taste.md verbatim. */
+  taste?: string;
+}
+
+/**
+ * The per-turn half of the workspace context. Rides at the end of the
+ * message history so the cacheable prefix above it never moves.
+ */
+export interface VolatileContextArgs {
+  /** Path-scoped rules currently active — changes with the files touched. */
+  rules?: RuleEntry[];
   /**
    * Files this task is actually about — what the turn has read or written,
-   * plus their direct dependents. When present it leads the workspace
-   * section, and on a tight context budget it REPLACES the repo-wide
-   * signals (churn, core files, the map), which are orientation aids for a
-   * task that has not found its footing yet.
+   * plus their direct dependents. When present it leads the section, and on a
+   * tight context budget it REPLACES the repo-wide signals (churn, core
+   * files, the map), which are orientation aids for a task that has not found
+   * its footing yet.
    */
   workingSet?: string[];
   /**
@@ -48,10 +76,6 @@ export interface BuildPromptArgs {
    * better spent on the task than on a survey of the repository.
    */
   tightContext?: boolean;
-  /** Auto-detected project conventions from .vellum/dna.json. */
-  dna?: ProjectDNA;
-  /** User-authored design taste profile — .vellum/taste.md verbatim. */
-  taste?: string;
   /** Local dev-server URLs sniffed from live terminal output, newest first. */
   devServers?: string[];
   /** The preview the user has open (URL + captured console errors). */
@@ -67,12 +91,8 @@ export interface BuildPromptArgs {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, family, workspaceRoot, workingSet, tightContext, claudemd, rules, memoryDigest, skills, dna, taste, devServers, activePreview, churn, coreFiles, toolHints, fileMap } = args;
+  const { mode, family, workspaceRoot, claudemd, memoryDigest, skills, dna, taste } = args;
   const platform = `${os.platform()} ${os.release()}`;
-  // Repo-wide orientation (churn, core files, the map) earns its tokens while
-  // a task is still finding its footing. Once there IS a working set, or when
-  // the model's context is better spent on the task itself, it stops paying.
-  const suppressRepoSignals = tightContext === true && (workingSet?.length ?? 0) > 0;
 
   const parts: string[] = [
     ...familyContract(family ?? 'generic'),
@@ -107,23 +127,6 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
       parts.push('');
       parts.push(`### From \`${fragment.path}\` (${fragment.source})`);
       parts.push(fragment.body);
-    }
-  }
-
-  // Inject path-scoped rules that are active for this session.
-  if (rules && rules.length > 0) {
-    parts.push('');
-    parts.push('## Active rules');
-    parts.push('');
-    parts.push(
-      "These rules apply to the current session because the files you've touched match their `paths` glob:"
-    );
-    for (const rule of rules) {
-      parts.push('');
-      parts.push(`### ${rule.name}`);
-      if (rule.description) parts.push(rule.description);
-      parts.push('');
-      parts.push(rule.body);
     }
   }
 
@@ -176,11 +179,62 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     );
   }
 
+  parts.push('');
+  parts.push(...diffAsSpec());
+
+  return parts.join('\n');
+}
+
+/**
+ * The per-turn workspace signals, as one block for the end of the history.
+ * Returns '' when the session has nothing to say — an empty turn should not
+ * pay for an empty heading.
+ */
+export function buildVolatileContext(args: VolatileContextArgs): string {
+  const { rules, workingSet, tightContext, devServers, activePreview, churn, coreFiles, toolHints, fileMap } = args;
+  // Repo-wide orientation (churn, core files, the map) earns its tokens while
+  // a task is still finding its footing. Once there IS a working set, or when
+  // the model's context is better spent on the task itself, it stops paying.
+  const suppressRepoSignals = tightContext === true && (workingSet?.length ?? 0) > 0;
+
+  const parts: string[] = [];
+
+  // Path-scoped rules — active because the files touched match their glob,
+  // so the set changes as the task moves through the repo.
+  if (rules && rules.length > 0) {
+    parts.push('## Active rules');
+    parts.push('');
+    parts.push(
+      "These rules apply because the files you've touched match their `paths` glob:"
+    );
+    for (const rule of rules) {
+      parts.push('');
+      parts.push(`### ${rule.name}`);
+      if (rule.description) parts.push(rule.description);
+      parts.push('');
+      parts.push(rule.body);
+    }
+    parts.push('');
+  }
+
+  // Working set — the files this task has actually touched. Once the task has
+  // one, it is worth more than any repo-wide survey: it is the model's own
+  // trail through the codebase.
+  if (workingSet && workingSet.length > 0) {
+    parts.push('## Working set (this task)');
+    parts.push('');
+    for (const line of workingSet) parts.push(`- ${line}`);
+    parts.push('');
+    parts.push(
+      'These are the files this task has read or changed, with what imports them. Prefer them over re-discovering the repository; re-read one before editing it again if you changed it earlier in the turn.'
+    );
+    parts.push('');
+  }
+
   // Running dev servers — sniffed live from terminal output. Closes the
   // design loop's last gap: the model knows WHERE the app is running
   // without asking, so "fix the navbar and look at it" is one message.
   if (devServers && devServers.length > 0) {
-    parts.push('');
     parts.push('## Running dev servers (detected from terminal output)');
     parts.push('');
     for (const url of devServers.slice(0, 3)) parts.push(`- ${url}`);
@@ -188,13 +242,13 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push(
       'After UI changes, use take_screenshot on the relevant URL to SEE the result before declaring it done. If the screenshot is blocked as loopback, tell the user to add the host to .vellum/env.yaml allowedHosts.'
     );
+    parts.push('');
   }
 
   // Live preview — what the user actually has on screen right now, plus any
   // console errors the preview captured. Lets the model act on the running app
   // ("the preview shows X and logs Y") instead of guessing.
   if (activePreview?.url) {
-    parts.push('');
     parts.push("## Live preview (open on the user's screen)");
     parts.push('');
     parts.push(`- URL: ${activePreview.url}`);
@@ -203,13 +257,13 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
       for (const err of activePreview.errors.slice(0, 5)) parts.push(`  - ${err}`);
       parts.push('If the user asks about the preview or these errors, address them directly — you can see them here.');
     }
+    parts.push('');
   }
 
   // High-churn files — defect-density proxy from git history. Risk context
   // for the agent, not a viewer feature: it changes how carefully the model
   // treats an edit, not what the user sees.
   if (!suppressRepoSignals && churn && churn.length > 0) {
-    parts.push('');
     parts.push('## High-churn files (last 90 days)');
     parts.push('');
     for (const line of churn) parts.push(`- ${line}`);
@@ -217,20 +271,7 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push(
       'These files change most often — historically where regressions cluster. When editing one: read more of its surrounding context first, keep the diff minimal, and run verification before declaring the change done. Do not refactor them opportunistically.'
     );
-  }
-
-  // Working set — the files this task has actually touched. Once the task has
-  // one, it is worth more than any repo-wide survey: it is the model's own
-  // trail through the codebase.
-  if (workingSet && workingSet.length > 0) {
     parts.push('');
-    parts.push('## Working set (this task)');
-    parts.push('');
-    for (const line of workingSet) parts.push(`- ${line}`);
-    parts.push('');
-    parts.push(
-      'These are the files this task has read or changed, with what imports them. Prefer them over re-discovering the repository; re-read one before editing it again if you changed it earlier in the turn.'
-    );
   }
 
   // Structural centre — most-imported files from the dependency graph.
@@ -238,7 +279,6 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
   // token cost: the model orients on the load-bearing modules instead of
   // opening files alphabetically.
   if (!suppressRepoSignals && coreFiles && coreFiles.length > 0) {
-    parts.push('');
     parts.push('## Core files (most imported)');
     parts.push('');
     for (const line of coreFiles) parts.push(`- ${line}`);
@@ -246,12 +286,12 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push(
       "These are the workspace's structural centre — shared types, utilities, services. Read the relevant one before building on top of it, and treat edits to them as high-blast-radius."
     );
+    parts.push('');
   }
 
   // Workspace-adaptive tool hints — the measured failure texture of THIS
   // workspace, so the agent stops rediscovering flaky tools every session.
   if (toolHints && toolHints.length > 0) {
-    parts.push('');
     parts.push('## Tool reliability in this workspace');
     parts.push('Measured across previous sessions here — adjust tool choice accordingly:');
     for (const h of toolHints) parts.push(`- ${h}`);
@@ -267,12 +307,12 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
         parts.push('');
       }
     }
+    parts.push('');
   }
 
   // Compact workspace map — grounds file paths so the model doesn't guess or
   // burn a discovery call on every fresh task.
   if (fileMap && !suppressRepoSignals) {
-    parts.push('');
     parts.push('## Workspace map');
     parts.push('');
     parts.push(fileMap);
@@ -280,12 +320,19 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push(
       'Ground file paths in this map instead of guessing. It lists directories, not every file — use list_files/search_files when you need precision.'
     );
+    parts.push('');
   }
 
-  parts.push('');
-  parts.push(...diffAsSpec());
+  if (parts.length === 0) return '';
 
-  return parts.join('\n');
+  return [
+    '<workspace-context>',
+    'Current state of the workspace. Refreshed every turn — it describes NOW,',
+    'not a message the user sent. Do not reply to it; use it.',
+    '',
+    ...parts,
+    '</workspace-context>',
+  ].join('\n').trimEnd();
 }
 
 /** A small helper used by the diff-edit tool's description to inline the

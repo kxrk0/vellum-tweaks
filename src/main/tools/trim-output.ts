@@ -26,6 +26,56 @@ export const TOOL_RESULT_TAIL_CHARS = 8_000;
  */
 export const TOOL_RESULT_MAX_LINES = 2000;
 
+/**
+ * Lines that mean something went wrong.
+ *
+ * Head-and-tail is the right shape for a file or a listing, and the WRONG one
+ * for a command that failed. A test run opens with a banner and closes with a
+ * count; the assertion that actually failed sits in the middle, which is
+ * precisely the part head-and-tail throws away. The model then reads
+ * "2 failed" with no idea what failed, and spends a turn re-running the same
+ * command to find out.
+ *
+ * Kept deliberately narrow — a pattern that fires on ordinary output would
+ * pull the trim toward noise. These are anchored to line starts or to strings
+ * no passing run emits.
+ */
+const FAILURE_PATTERNS: readonly RegExp[] = [
+  /^\s*(FAIL|FAILED|FAILURES?)\b/i,          // vitest / jest / pytest / gradle
+  /^\s*[✕✗×]\s/u,                             // test-runner failure marks
+  /\berror TS\d+\b/,                          // tsc
+  /^\s*(Error|TypeError|ReferenceError|SyntaxError|AssertionError)\b/,
+  /^\s*npm ERR!/,
+  /^\s*(Expected|Received)\b/,                // assertion diffs
+  /^\s*Traceback \(most recent call last\)/,  // python
+  /^\s*panic:/,                               // go
+  /^\s*\d+\)\s/,                              // mocha's numbered failure list
+  /^\s*error(\[[A-Z]\d+\])?:/i,               // rustc, cargo, generic tooling
+];
+
+/** Context kept around each failure line so a bare assertion reads in place. */
+const FAILURE_CONTEXT_LINES = 6;
+
+/** Merged [start, end) line ranges that look like failures. Empty when none. */
+export function findFailureRegions(lines: string[]): Array<[number, number]> {
+  const hits: number[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (FAILURE_PATTERNS.some((re) => re.test(line))) hits.push(i);
+  }
+  if (hits.length === 0) return [];
+
+  const regions: Array<[number, number]> = [];
+  for (const i of hits) {
+    const start = Math.max(0, i - FAILURE_CONTEXT_LINES);
+    const end = Math.min(lines.length, i + FAILURE_CONTEXT_LINES + 1);
+    const last = regions[regions.length - 1];
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else regions.push([start, end]);
+  }
+  return regions;
+}
+
 /** Cheap line count without allocating the split array. */
 export function countLines(content: string): number {
   let lines = 1;
@@ -50,6 +100,76 @@ function charSliceTrim(content: string, hint?: string): string {
   );
 }
 
+/** Lines of opening banner kept — the command, the runner, the config line. */
+const FAILURE_HEAD_LINES = 30;
+/** Lines of closing summary kept — the counts a run ends on. */
+const FAILURE_TAIL_LINES = 30;
+
+/**
+ * Keep the banner, the failures, and the summary; drop the passes between.
+ * Returns null when the shape does not fit the budget, so the caller can fall
+ * back to head-and-tail rather than emit something worse.
+ */
+function trimAroundFailures(
+  lines: string[],
+  regions: Array<[number, number]>,
+  hint?: string
+): string | null {
+  const total = lines.length;
+  const headEnd = Math.min(FAILURE_HEAD_LINES, total);
+  const tailStart = Math.max(headEnd, total - FAILURE_TAIL_LINES);
+
+  const join = (from: number, to: number): string => lines.slice(from, to).join('\n');
+  const head = join(0, headEnd);
+  const tail = tailStart < total ? join(tailStart, total) : '';
+
+  // Only the part of each region that the banner and summary don't already
+  // cover — a failure inside either is kept by that slice, not twice.
+  const middle = regions
+    .map(([s, e]): [number, number] => [Math.max(s, headEnd), Math.min(e, tailStart)])
+    .filter(([s, e]) => e > s);
+  if (middle.length === 0) return null;
+
+  let budget = TOOL_RESULT_MAX_CHARS - head.length - tail.length;
+  if (budget <= 0) return null;
+
+  const kept: string[] = [];
+  let shownRegions = 0;
+  let hiddenLines = 0;
+  let prevEnd = headEnd;
+
+  for (const [s, e] of middle) {
+    const block = join(s, e);
+    // +80 covers the gap marker that precedes the block.
+    if (block.length + 80 > budget) {
+      hiddenLines += e - s;
+      continue;
+    }
+    if (s > prevEnd) {
+      kept.push(`... [${(s - prevEnd).toLocaleString('en-US')} passing lines hidden] ...`);
+    }
+    kept.push(block);
+    budget -= block.length + 80;
+    prevEnd = e;
+    shownRegions++;
+  }
+  if (shownRegions === 0) return null;
+  if (tailStart > prevEnd) {
+    kept.push(`... [${(tailStart - prevEnd).toLocaleString('en-US')} passing lines hidden] ...`);
+  }
+
+  const recovery =
+    hint ?? 'Re-run the command to see the full output, or narrow it to one test/file.';
+  const note =
+    `[output trimmed to the ${shownRegions} failing section(s) of ${total.toLocaleString('en-US')} lines` +
+    (hiddenLines > 0
+      ? `; ${hiddenLines.toLocaleString('en-US')} further failure lines did not fit`
+      : '') +
+    `. ${recovery}]`;
+
+  return [head, ...kept, tail, '', note].filter((s) => s !== '').join('\n');
+}
+
 /**
  * Trim a tool result to the context budget, preserving whole lines and
  * reporting the exact hidden line range. Returns the content unchanged when it
@@ -64,6 +184,16 @@ export function truncateToolOutput(content: string, hint?: string): string {
 
   const lines = content.split('\n');
   const total = lines.length;
+
+  // A failing run gets a different shape: keep the banner, every failure, and
+  // the summary — drop the passes in between. Falls through to head-and-tail
+  // when nothing looks like a failure, or when the failures alone are so large
+  // that keeping them saves nothing.
+  const regions = findFailureRegions(lines);
+  if (regions.length > 0) {
+    const byFailure = trimAroundFailures(lines, regions, hint);
+    if (byFailure !== null && byFailure.length < content.length) return byFailure;
+  }
   // Split the line allowance the same way as the character allowance, so a
   // result that is over on lines alone still gets a head-and-tail preview.
   const headLineBudget = Math.ceil(TOOL_RESULT_MAX_LINES / 2);

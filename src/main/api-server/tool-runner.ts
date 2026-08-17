@@ -23,6 +23,7 @@ const HTTP_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   'read_file',
   'list_files',
   'search_files',
+  'search_code',
 ]);
 
 export interface HttpToolRunner {

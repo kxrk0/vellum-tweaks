@@ -47,14 +47,12 @@ export async function resolveFastModel(
       };
     }
   }
-  // Fall back to current provider's cheapest model.
+  // Fall back to the current provider's cheapest DEPENDABLE model.
   const currentKey = await store.getApiKey(currentProvider);
   if (currentKey) {
     const p = getProvider(currentProvider);
     if (p && p.models.length > 0) {
-      const cheapest = [...p.models].sort(
-        (a, b) => a.inputCostPerMTok - b.inputCostPerMTok
-      )[0];
+      const cheapest = pickCheapestDependable(p.models);
       if (cheapest) {
         return {
           fastProvider: p,
@@ -65,4 +63,29 @@ export async function resolveFastModel(
     }
   }
   return null;
+}
+
+/**
+ * A free-tier model id — OpenRouter's `:free` suffix and friends.
+ *
+ * These are promotional slots, not products: they get retired, renamed and
+ * rate-limited without notice. That matters here because a zero price sorts
+ * FIRST under "cheapest", so the fast path picked a free model every time and
+ * a retired one produced `404 This model is unavailable for free` on every
+ * single auto-title. Cost is the tiebreaker, not the whole ordering.
+ */
+export function isFreeTierModel(id: string): boolean {
+  return /(^|[:/\-])free($|[:/\-])/i.test(id);
+}
+
+/**
+ * Cheapest model that is not a free-tier slot. Free models are kept as a
+ * last resort — a provider that offers nothing else should still get a fast
+ * model rather than none.
+ */
+export function pickCheapestDependable(
+  models: readonly { id: string; inputCostPerMTok: number }[]
+): { id: string } | undefined {
+  const byCost = [...models].sort((a, b) => a.inputCostPerMTok - b.inputCostPerMTok);
+  return byCost.find((m) => !isFreeTierModel(m.id)) ?? byCost[0];
 }
