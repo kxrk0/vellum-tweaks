@@ -282,17 +282,18 @@ export class AnthropicProvider implements Provider {
         }
 
         case 'message_delta':
-          // Final usage info arrives here.
-          if (event.usage) {
-            yield {
-              type: 'message-stop',
-              stopReason: mapStopReason(event.delta.stop_reason),
-              usage: {
-                inputTokens: 0, // already emitted at message_start
-                outputTokens: event.usage.output_tokens
-              }
-            };
-          }
+          // Final usage info arrives here. Emitted unconditionally: this is the
+          // only message-stop on the Anthropic path, and gating it on usage
+          // meant a delta without it would end the stream with no terminal
+          // chunk — the agent would fall back to a default stop reason.
+          yield {
+            type: 'message-stop',
+            stopReason: mapStopReason(event.delta.stop_reason),
+            usage: {
+              inputTokens: 0, // already emitted at message_start
+              outputTokens: event.usage?.output_tokens ?? 0
+            }
+          };
           break;
 
         case 'message_stop':

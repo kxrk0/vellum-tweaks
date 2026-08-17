@@ -49,8 +49,8 @@ export function getPlanDecision(raw: string): PlanDecision | null {
   return load()[planSig(raw)] ?? null;
 }
 
-/** The most recently APPROVED plan's signature — lets its receipt card bind
- *  to the live update_plan stream and show execution progress. */
+/** The most recently APPROVED plan's signature — tells the receipt card which
+ *  plan in the transcript is the one currently being executed. */
 const LAST_APPROVED_KEY = 'vlm-last-approved-plan-sig';
 
 export function setLastApprovedSig(raw: string): void {

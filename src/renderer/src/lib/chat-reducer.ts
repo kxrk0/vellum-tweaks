@@ -222,10 +222,14 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
       }));
     }
 
+    // error and aborted close the turn in place of turn-end, which the agent
+    // does not emit on those paths — so they carry endedAt themselves, or the
+    // header would read "Worked" with no duration after a failed turn.
     case 'error':
       return mutateLastAssistant(state, (a) => ({
         ...a,
         streaming: false,
+        ...(a.endedAt ? {} : { endedAt: Date.now() }),
         error: event.message || 'The model returned an error.',
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
@@ -235,6 +239,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
       return mutateLastAssistant(state, (a) => ({
         ...a,
         streaming: false,
+        ...(a.endedAt ? {} : { endedAt: Date.now() }),
         aborted: true,
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,

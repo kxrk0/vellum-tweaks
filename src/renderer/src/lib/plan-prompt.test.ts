@@ -47,10 +47,11 @@ describe('approvedPlanPrompt', () => {
     expect(approvedPlanPrompt('p').toLowerCase()).toContain('not just restate');
   });
 
-  it('instructs live progress tracking via update_plan', () => {
+  it('asks for step-by-step narration, not a tool that no longer exists', () => {
+    // The prompt used to instruct a call to `update_plan`; that tool is gone,
+    // so the instruction was asking the model for something unreachable.
     const out = approvedPlanPrompt('p');
-    expect(out).toContain('update_plan');
-    expect(out.toLowerCase()).toContain('in_progress');
-    expect(out.toLowerCase()).toContain('completed');
+    expect(out).not.toContain('update_plan');
+    expect(out.toLowerCase()).toContain('in order');
   });
 });

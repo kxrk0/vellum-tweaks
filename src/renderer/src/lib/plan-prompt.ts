@@ -33,9 +33,9 @@ export function planFirstPrompt(task: string): string {
  */
 export function approvedPlanPrompt(plan: string): string {
   return (
-    'Approved — implement this plan now. As you work, call the update_plan tool to keep the plan live: ' +
-    'mark each step "in_progress" when you start it and "completed" when it lands (pass the full step list every call). ' +
-    'Make the actual file changes and run whatever is needed; do not just restate the plan. The approved plan:\n\n' +
+    'Approved — implement this plan now. Work through the steps in order and say what each ' +
+    'one turned out to be as it lands, in one short sentence. Make the actual file changes and ' +
+    'run whatever is needed; do not just restate the plan. The approved plan:\n\n' +
     plan
   );
 }

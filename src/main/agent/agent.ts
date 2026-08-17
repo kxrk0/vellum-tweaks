@@ -16,7 +16,7 @@ import type { ClaudeMdLoader } from './claudemd-loader';
 import type { RulesLoader } from '../rules/loader';
 import type { MemoryStore } from '../memory/store';
 import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
-import type { ProviderId, VerifyResult, VerifyStage } from '@shared/types';
+import type { ProviderId } from '@shared/types';
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
@@ -1876,7 +1876,7 @@ export class Agent {
       if (this.recentResults.length > 5) this.recentResults.shift();
 
       // Trail of files this turn engaged with, in order. Writes already feed
-      // turnTouchedFiles (targeted verify, self-review); reads belong here too
+      // turnTouchedFiles (the turn recap reads it); reads belong here too
       // because reading a file is how a task declares what it is about.
       if (!r.isError && tool && (tool.capability === 'read' || tool.capability === 'write')) {
         for (const rel of touchedPathsFromInput(tu.input as Record<string, unknown>, (raw) => {
@@ -1951,7 +1951,6 @@ export class Agent {
 const TOOL_NO_TRUNCATE: Set<string> = new Set([
   'attempt_completion',
   'ask_followup_question',
-  'update_plan',
   'run_skill',
 ]);
 
