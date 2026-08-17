@@ -26,7 +26,6 @@ import { peekFile } from '@/lib/file-peek';
 import { hasAnsi, parseAnsi } from '@/lib/ansi';
 import { isExploreTool } from '@/lib/explore-tools';
 import { autoExpandShell, autoExpandDiffs, SHELL_TOOLS, DIFF_TOOLS } from '@/lib/tool-view-prefs';
-import { isPreviewablePath, previewHtml } from '@/lib/html-preview';
 import { StreamingFilePreview } from './StreamingFilePreview';
 import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview';
 import { AskFollowupCard } from './AskFollowupCard';
@@ -359,14 +358,20 @@ function ToolCallCardInner({ toolId }: Props) {
   // errors auto-expand on the transition into the error state, and the user
   // can opt shell output in via the auto-expand preference (opencode's
   // toolDefaultOpen register).
+  // One disclosure per row. The diff used to have a second one — its own
+  // "Show diff" button under the card — so a write showed two ways to open
+  // roughly the same thing. The header's chevron owns both now.
   const [open, setOpen] = useState<boolean>(
-    () => !!tool && SHELL_TOOLS.has(tool.name) && autoExpandShell()
+    () =>
+      !!tool &&
+      ((SHELL_TOOLS.has(tool.name) && autoExpandShell()) ||
+        (DIFF_TOOLS.has(tool.name) && autoExpandDiffs()))
   );
   const toggleOpen = useCallback(() => setOpen((o) => !o), []);
   const isError = tool?.isError === true || tool?.status === 'error';
-  useEffect(() => {
-    if (isError) setOpen(true);
-  }, [isError]);
+  // An error no longer forces the body open. A failed tool call is the agent's
+  // normal trial and error — the header's alert icon marks it, and anyone who
+  // wants the output opens the row like any other.
   // Bumped when the in-progress "hold" (below) expires, to force a re-render.
   const [, bumpHold] = useState(0);
 
@@ -401,13 +406,6 @@ function ToolCallCardInner({ toolId }: Props) {
     }
     return null;
   }, [tool]);
-
-  // Per-card diff expansion state — stays local, never lifted to the store.
-  // Starts open when the user opted diffs in via the auto-expand preference.
-  const [diffOpen, setDiffOpen] = useState<boolean>(
-    () => !!tool && DIFF_TOOLS.has(tool.name) && autoExpandDiffs()
-  );
-  const toggleDiff = useCallback(() => setDiffOpen((o) => !o), []);
 
   // A streaming write reports itself through the header's live +/− counter,
   // which ticks up as the content arrives. The diff body used to pop open on
@@ -594,28 +592,14 @@ function ToolCallCardInner({ toolId }: Props) {
         </div>
       )}
 
-      {/* Inline diff expansion — only for completed file-mutation calls with
-          usable diff content. Rendered outside the disclosure body so the
-          toggle is always visible regardless of whether the user has opened
-          the details panel. */}
-      {/* Rendered during `live` too — that IS the live-writing view: the
-          streamed partial input parses into growing add-lines, so the user
-          watches the file being written instead of a spinner. */}
+      {/* Inline diff — behind the header's own chevron, not a second button.
+          The +/− counter in the header already says what changed; the diff is
+          the detail, and detail lives behind the row's one disclosure. */}
       {fileDiff && fileDiff.lines.length > 0 && (
         <InlineDiffBlock
-          toolName={tool.name}
           lines={fileDiff.lines}
-          filePath={fileDiff.filePath}
-          open={diffOpen}
-          onToggle={toggleDiff}
+          open={open}
           streaming={isStreamingWrite}
-          previewHtmlContent={
-            tool.name === 'write_to_file' &&
-            isPreviewablePath(fileDiff.filePath) &&
-            typeof tool.finalInput?.['content'] === 'string'
-              ? (tool.finalInput['content'] as string)
-              : undefined
-          }
         />
       )}
     </div>
@@ -632,12 +616,10 @@ export const ToolCallCard = memo(ToolCallCardInner);
 
 // ── InlineDiffBlock ───────────────────────────────────────────────────────────
 //
-// Expandable before/after diff for write_to_file, replace_in_file, and
-// multi_edit_file. Renders below the tool event row, outside the main
-// disclosure body. Toggle state is local (useState) — never lifted to the store.
+// Before/after diff for a write, shown when the tool row is expanded. There is
+// no toggle of its own: the row owns the one disclosure.
 //
 // CSS classes for the consumer to style:
-//   vlm-tool-diff-toggle      — the "Show diff" / "Hide diff" button
 //   vlm-tool-diff-block       — the outer container (max-height + overflow-y: auto)
 //   vlm-tool-diff-line-add    — addition line  (green tint bg, white text)
 //   vlm-tool-diff-line-del    — deletion line  (red tint bg, white text)
@@ -647,18 +629,14 @@ export const ToolCallCard = memo(ToolCallCardInner);
 const WRITE_LINE_LIMIT = 200;
 
 interface InlineDiffBlockProps {
-  toolName: string;
   lines: readonly DiffLine[];
-  filePath: string;
+  /** Driven by the tool row's own disclosure — there is no second toggle. */
   open: boolean;
-  onToggle: () => void;
-  /** Full written markup when the file is previewable (.html/.svg). */
-  previewHtmlContent?: string;
   /** True while the tool input is still streaming — follow the tail. */
   streaming?: boolean;
 }
 
-function InlineDiffBlock({ toolName: _toolName, lines, filePath, open, onToggle, previewHtmlContent, streaming }: InlineDiffBlockProps) {
+function InlineDiffBlock({ lines, open, streaming }: InlineDiffBlockProps) {
   const tt = useT();
   const truncated = lines.length > WRITE_LINE_LIMIT;
   const visibleLines = truncated ? lines.slice(0, WRITE_LINE_LIMIT) : lines;
@@ -676,26 +654,6 @@ function InlineDiffBlock({ toolName: _toolName, lines, filePath, open, onToggle,
 
   return (
     <div className="vlm-tool-diff-wrapper">
-      <div className="vlm-tool-diff-actions">
-        <button
-          type="button"
-          onClick={onToggle}
-          className="vlm-tool-diff-toggle"
-          aria-expanded={open}
-        >
-          {open ? tt('card.hideDiff') : tt('card.showDiff')}
-        </button>
-        {previewHtmlContent !== undefined && (
-          <button
-            type="button"
-            onClick={() => previewHtml(previewHtmlContent, filePath)}
-            className="vlm-tool-diff-toggle"
-            title={tt('peek.renderedPreview')}
-          >
-            {tt('card.preview')}
-          </button>
-        )}
-      </div>
       {open && (
         <div ref={blockRef} className="vlm-tool-diff-block" aria-label={tt('card.fileDiffAria')}>
           <pre>
@@ -1003,7 +961,7 @@ function FileListingView({ text }: { text: string }) {
   const tt = useT();
   const [expanded, setExpanded] = useState(false);
   const parsed = useMemo(() => parseFileListing(text), [text]);
-  if (!parsed) return <ToolResultBody text={text} isError={false} />;
+  if (!parsed) return <ToolResultBody text={text} />;
   const { note, rows, trailer } = parsed;
   const truncated = rows.length > FILE_LISTING_MAX_LINES && !expanded;
   const shown = truncated ? rows.slice(0, FILE_LISTING_MAX_LINES) : rows;
@@ -1468,57 +1426,15 @@ const FOLD_TAIL = 20;      // lines shown after the fold
 
 interface ToolResultBodyProps {
   text: string;
-  isError: boolean | undefined;
 }
 
-/**
- * A tool call that came back with an error.
- *
- * This is the agent's normal trial and error — a shell command with the wrong
- * flag, a SEARCH block that missed — and it usually fixes itself on the very
- * next step. It used to render as a red bordered card with `role="alert"`,
- * which announced a routine retry to the user (and to a screen reader) as
- * though something had gone wrong with the app.
- *
- * Quiet now: a hairline rule and muted ink, in the same register as the tool
- * row above it. Nothing is hidden — the headline still names what happened and
- * the full output is one click away. The model gets the error either way; this
- * only decides how loudly the user hears about it.
- */
-function ToolErrorBody({ text }: { text: string }) {
-  const tt = useT();
-  const [showRest, setShowRest] = useState(false);
-  const lines = text.split(String.fromCharCode(10));
-  const headline = (lines[0] ?? '').trim() || text.slice(0, 160);
-  const rest = lines.slice(1).join(String.fromCharCode(10)).trim();
-  return (
-    <div className="vlm-tool-error-note">
-      <div className="vlm-tool-error-head">
-        <AlertCircle size={11} strokeWidth={1.75} aria-hidden className="shrink-0" />
-        <span className="vlm-tool-error-headline">{headline}</span>
-      </div>
-      {rest && !showRest && (
-        <button type="button" onClick={() => setShowRest(true)} className="vlm-tool-result-trigger">
-          {tt('card.showFullOutput')}
-        </button>
-      )}
-      {rest && showRest && (
-        <pre className="vlm-tool-event-output">{renderTerminalText(rest)}</pre>
-      )}
-    </div>
-  );
-}
-
-function ToolResultBody({ text, isError }: ToolResultBodyProps) {
+/** Tool output, error or not — the header's alert icon already says which. */
+function ToolResultBody({ text }: ToolResultBodyProps) {
   const tt = useT();
   const [expanded, setExpanded] = useState(false);
 
   const lines = useMemo(() => text.split('\n'), [text]);
   const shouldFold = lines.length > FOLD_THRESHOLD;
-
-  // After every hook — a conditional return above useMemo would break the
-  // rules of hooks when isError flips.
-  if (isError) return <ToolErrorBody text={text} />;
 
   if (!shouldFold || expanded) {
     return (
@@ -1689,7 +1605,7 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
       ) : toolName === 'list_files' && !isError && displayText.trim() ? (
         <FileTreeView text={displayText} />
       ) : useCollapse ? (
-        <ToolResultBody text={displayText} isError={isError} />
+        <ToolResultBody text={displayText} />
       ) : (
         <pre className="vlm-tool-event-output">
           {renderTerminalText(displayText)}

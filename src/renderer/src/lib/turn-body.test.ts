@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { healSplitWords, turnHasActivity } from './turn-body';
+import { healSplitWords, turnHasActivity, dropSupersededPlans, splitCompletion } from './turn-body';
 import type { TurnBlock } from '@/stores/chat';
 
 const text = (t: string): TurnBlock => ({ kind: 'text', text: t });
@@ -76,5 +76,62 @@ describe('turnHasActivity', () => {
 
   it('folds interim narration that a tool call split off from the answer', () => {
     expect(turnHasActivity([text('Reading the config first.')], 0)).toBe(true);
+  });
+});
+
+describe('dropSupersededPlans', () => {
+  const nameOf = (id: string) => (id.startsWith('plan') ? 'update_plan' : 'read_file');
+
+  it('keeps only the last plan when a turn revised it repeatedly', () => {
+    // update_plan is stateless: the earlier rows describe a state that no
+    // longer holds, and the timeline showed all of them.
+    const out = dropSupersededPlans(
+      [tools('plan1'), text('working'), tools('plan2'), text('more'), tools('plan3')],
+      nameOf
+    );
+    expect(out).toEqual([text('working'), text('more'), tools('plan3')]);
+  });
+
+  it('leaves a single plan alone', () => {
+    const body = [tools('plan1'), text('done')];
+    expect(dropSupersededPlans(body, nameOf)).toEqual(body);
+  });
+
+  it('keeps non-plan tools in a mixed group', () => {
+    const out = dropSupersededPlans([tools('plan1', 'read1'), tools('plan2')], nameOf);
+    expect(out).toEqual([tools('read1'), tools('plan2')]);
+  });
+
+  it('passes a body with no plans through untouched', () => {
+    const body = [text('hi'), tools('read1')];
+    expect(dropSupersededPlans(body, nameOf)).toEqual(body);
+  });
+});
+
+describe('splitCompletion', () => {
+  const nameOf = (id: string) => (id.startsWith('done') ? 'attempt_completion' : 'read_file');
+
+  it('lifts the completion call out of the activity', () => {
+    // It is the turn's result, not work along the way — the fold used to
+    // swallow it, hiding the summary behind "Worked 12s".
+    const { activity, completionIds } = splitCompletion(
+      [text('working'), tools('read1'), tools('done1')],
+      nameOf
+    );
+    expect(activity).toEqual([text('working'), tools('read1')]);
+    expect(completionIds).toEqual(['done1']);
+  });
+
+  it('splits a group that mixes the completion with real work', () => {
+    const { activity, completionIds } = splitCompletion([tools('read1', 'done1')], nameOf);
+    expect(activity).toEqual([tools('read1')]);
+    expect(completionIds).toEqual(['done1']);
+  });
+
+  it('returns no completion when the turn never called it', () => {
+    const body = [text('answer'), tools('read1')];
+    const { activity, completionIds } = splitCompletion(body, nameOf);
+    expect(activity).toEqual(body);
+    expect(completionIds).toEqual([]);
   });
 });

@@ -34,7 +34,6 @@ import { ShortcutOverlay } from './components/overlays/ShortcutOverlay';
 import { ConversationSearchOverlay } from './components/overlays/ConversationSearchOverlay';
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { FileOpenListener } from './components/listeners/FileOpenListener';
-import { HtmlPreviewOverlay } from './components/overlays/HtmlPreviewOverlay';
 import { WorkspaceSwitcherOverlay } from './components/overlays/WorkspaceSwitcherOverlay';
 import { AutomationsOverlay } from './components/overlays/AutomationsOverlay';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
@@ -593,7 +592,6 @@ export function App() {
       <ErrorBoundary fallback={() => null}><ConversationSearchOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><QuickFileOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><FileOpenListener /></ErrorBoundary>
-      <ErrorBoundary fallback={() => null}><HtmlPreviewOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><WorkspaceSwitcherOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><AutomationsOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><HooksFiredListener /></ErrorBoundary>

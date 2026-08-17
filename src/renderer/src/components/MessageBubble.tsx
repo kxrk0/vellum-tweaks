@@ -12,7 +12,7 @@ import {
 import { cn } from '@/lib/cn';
 import type { AssistantTurn } from '@/stores/chat';
 import { useChat } from '@/stores/chat';
-import { healSplitWords, turnHasActivity } from '@/lib/turn-body';
+import { healSplitWords, turnHasActivity, dropSupersededPlans, splitCompletion } from '@/lib/turn-body';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
@@ -236,7 +236,20 @@ function AssistantMessageInner({
         // model produced them, with sentences a mid-stream tool call cut in
         // half joined back together. Consecutive explore-class calls coalesce
         // into one counted ExploreGroup row; everything else is its own card.
-        const body = healSplitWords(turn.body);
+        // Two passes before anything renders. `update_plan` is stateless, so a
+        // turn that revised the plan five times left five identical PLAN rows,
+        // four of them stale — only the last survives. And the completion call
+        // is the turn's RESULT, not work along the way: it comes out of the
+        // body here so the fold cannot swallow it.
+        const nameOfTool = (id: string): string | undefined =>
+          useChat.getState().toolCalls[id]?.name;
+        const { activity: bodyWithoutCompletion, completionIds } = splitCompletion(
+          dropSupersededPlans(healSplitWords(turn.body), nameOfTool),
+          nameOfTool
+        );
+        const body = bodyWithoutCompletion;
+        const completionEl =
+          completionIds.length > 0 ? <ToolActivity ids={completionIds} /> : null;
         const renderBlock = (block: AssistantTurn['body'][number], i: number) => {
           if (block.kind === 'tools') {
             return <ToolActivity key={`b${i}`} ids={block.ids} />;
@@ -286,6 +299,7 @@ function AssistantMessageInner({
               {failoverEl}
               {body.map(renderBlock)}
               {subagentsEl}
+              {completionEl}
             </>
           );
         }
@@ -475,6 +489,7 @@ function AssistantMessageInner({
               </div>
             </div>
             {finalTextIdx !== -1 && renderBlock(body[finalTextIdx]!, finalTextIdx)}
+            {completionEl}
           </>
         );
       })()}

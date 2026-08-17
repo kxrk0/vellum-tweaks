@@ -76,3 +76,69 @@ export function turnHasActivity(
   if (subagentCount > 0) return true;
   return activityBlocks.some((b) => (b.kind === 'tools' ? b.ids.length > 0 : !!b.text));
 }
+
+/**
+ * Drop plan rows a later plan has already replaced.
+ *
+ * `update_plan` is stateless — the model resends the WHOLE plan on every call,
+ * so a turn that touched it five times left five identical "PLAN <title>" rows
+ * in the timeline, four of them describing a state that no longer holds. Only
+ * the last one is true.
+ *
+ * @param nameOf resolves a tool_use id to its tool name
+ */
+export function dropSupersededPlans(
+  body: readonly TurnBlock[],
+  nameOf: (id: string) => string | undefined
+): TurnBlock[] {
+  const planIds: string[] = [];
+  for (const b of body) {
+    if (b.kind !== 'tools') continue;
+    for (const id of b.ids) if (nameOf(id) === 'update_plan') planIds.push(id);
+  }
+  if (planIds.length < 2) return [...body];
+
+  const keep = planIds[planIds.length - 1];
+  const superseded = new Set(planIds.filter((id) => id !== keep));
+  const out: TurnBlock[] = [];
+  for (const b of body) {
+    if (b.kind !== 'tools') {
+      out.push(b);
+      continue;
+    }
+    const ids = b.ids.filter((id) => !superseded.has(id));
+    // A group that held nothing but stale plans disappears entirely.
+    if (ids.length > 0) out.push({ kind: 'tools', ids });
+  }
+  return out;
+}
+
+/**
+ * Separate the completion call from the turn's activity.
+ *
+ * `attempt_completion` is the turn's RESULT, not work done along the way, but
+ * it arrives as a tool call like any other — so the fold swallowed it and the
+ * user had to expand "Worked 12s" to read what had been accomplished.
+ *
+ * @param nameOf resolves a tool_use id to its tool name
+ */
+export function splitCompletion(
+  body: readonly TurnBlock[],
+  nameOf: (id: string) => string | undefined
+): { activity: TurnBlock[]; completionIds: string[] } {
+  const completionIds: string[] = [];
+  const activity: TurnBlock[] = [];
+  for (const b of body) {
+    if (b.kind !== 'tools') {
+      activity.push(b);
+      continue;
+    }
+    const rest: string[] = [];
+    for (const id of b.ids) {
+      if (nameOf(id) === 'attempt_completion') completionIds.push(id);
+      else rest.push(id);
+    }
+    if (rest.length > 0) activity.push({ kind: 'tools', ids: rest });
+  }
+  return { activity, completionIds };
+}

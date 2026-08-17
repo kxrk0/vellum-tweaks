@@ -10263,11 +10263,6 @@ select.vlm-settings-input {
   flex-direction: column;
   gap: 6px;
 }
-.vlm-tool-diff-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .vlm-tool-diff-preview {
   display: inline-flex;
   align-items: center;
@@ -10287,27 +10282,6 @@ select.vlm-settings-input {
   color: var(--text-primary);
   border-color: var(--border-strong);
   background: var(--bg-overlay);
-}
-.vlm-tool-diff-toggle {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-  background: transparent;
-  border: 1px solid var(--border-faint);
-  border-radius: 7px;
-  cursor: pointer;
-  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft), background 120ms var(--ease-out-soft);
-}
-.vlm-tool-diff-toggle:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-  background: var(--vlm-soft-bg);
 }
 .vlm-tool-diff-block {
   max-height: 240px;
@@ -13463,28 +13437,3 @@ select.vlm-settings-input {
 }
 
 /* Structured tool-error card — headline first, detail folded. */
-/* A tool call that errored. Deliberately quiet: this is the agent's normal
-   trial and error, not a fault in the app, and it usually corrects itself on
-   the next step. A hairline on the left says "something happened here" without
-   the red card's alarm. */
-.vlm-tool-error-note {
-  margin: 4px 0 2px;
-  padding: 2px 0 2px 9px;
-  border-left: 2px solid var(--border-strong);
-}
-.vlm-tool-error-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  color: var(--text-muted);
-}
-.vlm-tool-error-head > svg { margin-top: 2px; }
-.vlm-tool-error-headline {
-  min-width: 0;
-  font-family: var(--font-mono, 'Geist Mono Variable', ui-monospace, monospace);
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--text-tertiary);
-  overflow-wrap: anywhere;
-}
-.vlm-tool-error-note .vlm-tool-event-output { margin-top: 6px; }
