@@ -177,3 +177,27 @@ describe('WorkspaceService managed read mount', () => {
     expect(() => s.resolveReadPath('//tool-output/tool_abc.txt')).toThrow();
   });
 });
+
+describe('WorkspaceService.listFiles path separators', () => {
+  it('reports nested paths with forward slashes on every platform', async () => {
+    // These paths go straight to the model, which puts them back into a JSON
+    // tool argument — where a Windows separator is an escape character.
+    // `assets\css\style.css` came back as `assetscssstyle.css` and the model
+    // reported FileNotFound for a file list_files had just shown it.
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-listfiles-'));
+    try {
+      await fs.mkdir(path.join(root, 'assets', 'css'), { recursive: true });
+      await fs.writeFile(path.join(root, 'assets', 'css', 'style.css'), 'a{}', 'utf-8');
+
+      const s = new WorkspaceService();
+      s.setRoot(root);
+      const entries = await s.listFiles('.', true);
+      const paths = entries.map((e) => e.path);
+
+      expect(paths).toContain('assets/css/style.css');
+      expect(paths.some((p) => p.includes(String.fromCharCode(92)))).toBe(false);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});

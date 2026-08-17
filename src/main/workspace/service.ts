@@ -212,11 +212,16 @@ export class WorkspaceService {
     const absPath = this.resolvePath(relPath);
     const entries: FileEntry[] = [];
     await this.collectEntries(absPath, entries, recursive, 200);
-    // Return paths relative to workspace root when possible.
+    // Return paths relative to workspace root, ALWAYS with forward slashes.
+    // These go straight to the model, which puts them back in a JSON tool
+    // argument — and a Windows separator is an escape character there. It
+    // read `assets\css\style.css` back as `assetscssstyle.css` and reported
+    // FileNotFound for a file it had just been shown. Node accepts either
+    // separator on the way in, so posix on the way out costs nothing.
     const root = this.currentRoot;
     return entries.map((e) => ({
       ...e,
-      path: root ? path.relative(root, e.path) : e.path
+      path: root ? path.relative(root, e.path).replace(/\\/g, '/') : e.path
     }));
   }
 

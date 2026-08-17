@@ -176,7 +176,7 @@ export class IndexingPipeline {
 
     // Soft delete then re-embed.
     const root = this.workspace.getRoot();
-    const relPath = root ? path.relative(root, absPath) : absPath;
+    const relPath = root ? path.relative(root, absPath).replace(/\\/g, '/') : absPath;
     this.store.deleteByPath(relPath);
 
     try {
@@ -193,7 +193,7 @@ export class IndexingPipeline {
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const embedder = this.embedder!;
     const root = this.workspace.getRoot();
-    const relPath = root ? path.relative(root, absPath) : absPath;
+    const relPath = root ? path.relative(root, absPath).replace(/\\/g, '/') : absPath;
     const language = extToLanguage(absPath);
 
     let content: string;
