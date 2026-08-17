@@ -371,10 +371,37 @@ export const writeToFileTool: Tool = {
       ctx.fileStateTracker &&
       !ctx.fileStateTracker.hasBeenRead(ctx.workspace.resolvePath(relPath))
     ) {
+      // Hand back the file with the refusal instead of only naming it.
+      //
+      // The model reaches here because it believed it was creating a file that
+      // already exists — measured at 40% of write_to_file calls in one
+      // workspace. Refusing alone costs three turns for one edit: refusal,
+      // read_file, write. Returning the content collapses that to two, and the
+      // invariant is intact either way: the write still does not happen, and
+      // the model has now genuinely seen what it was about to destroy.
+      //
+      // Only when the file is small enough to be worth inlining. A large file
+      // would blow the context on a path the model is already getting wrong,
+      // so that case keeps the plain refusal and a targeted read.
+      const lines = current.split(/\r?\n/);
+      const inlineable = current.length <= 20_000 && lines.length <= 400;
+      if (inlineable) {
+        ctx.fileStateTracker.recordRead(ctx.workspace.resolvePath(relPath), current);
+        const numbered = lines.map((l, i) => `${String(i + 1).padStart(6)}\t${l}`).join('\n');
+        return {
+          content:
+            `"${relPath}" already exists and you had not read it, so the write was refused — ` +
+            `nothing on disk changed. Its current content is below and now counts as read. ` +
+            `Re-issue the write with the full intended content, or use replace_in_file for a ` +
+            `targeted change.\n\n${numbered}`,
+          isError: true,
+        };
+      }
       return {
         content:
-          `Refusing to overwrite "${relPath}": you have not read this file in the current session. ` +
-          `Call read_file first, review the contents, then issue the write.`,
+          `Refusing to overwrite "${relPath}": it already exists (${lines.length} lines) and you ` +
+          `have not read it in this session. Read it first — start with ` +
+          `read_file(path: "${relPath}", start_line: 1, end_line: 200) — then issue the write.`,
         isError: true,
       };
     }

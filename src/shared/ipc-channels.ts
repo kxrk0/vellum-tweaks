@@ -731,7 +731,11 @@ export const IPC = {
     /** Main → renderer broadcast: PreCommitChecklistPayload — shown before git_commit executes. */
     PreCommitChecklist: 'verify:pre-commit-checklist',
     /** invoke from renderer: PreCommitChecklistResponse resolves the pending commit tool call. */
-    PreCommitResponse: 'verify:pre-commit-response'
+    PreCommitResponse: 'verify:pre-commit-response',
+    /** Main → renderer broadcast: {stage, errorCount, chatId} after a turn that
+     *  wrote files failed its typecheck. Advisory only — the model is never
+     *  told, so it cannot answer the same turn twice. */
+    TurnCheck: 'verify:turn-check'
   },
 
   /**

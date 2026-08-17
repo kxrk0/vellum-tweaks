@@ -145,6 +145,11 @@ export const ru: Record<TranslationKey, string> = {
   'explore.entriesMore': 'Записей: {count}+',
 
   'turn.worked': 'Работал {duration}',
+  // Advisory post-turn typecheck — shown to the user only; the model is
+  // never told, so it cannot answer the same turn twice.
+  'verify.turnFailed': 'Ход завершился с ошибками {stage}{count}',
+  'verify.askFix': 'Запросить исправление',
+  'verify.fixPrompt': 'Последний ход оставил {stage} с ошибками. Прочитай ошибки и исправь их.',
   'turn.workedPlain': 'Работал',
   // Rotating status word shown while the model is working. Comma-separated;
   // each entry is one word. Keep them short — the line is deliberately quiet.

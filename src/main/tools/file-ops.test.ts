@@ -71,18 +71,37 @@ describe('read-before-edit invariant', () => {
     expect(written).toBe('export const x = 1;\n');
   });
 
-  it('write_to_file: overwrite without prior read is blocked', async () => {
+  it('write_to_file: overwrite without prior read is blocked, and hands back the file', async () => {
+    // The refusal used to only name the file, which cost three turns for one
+    // edit: refusal, read_file, write. It now returns the content and marks it
+    // read, so the retry can be the write itself.
     await fs.writeFile(path.join(tmpRoot, 'a.ts'), 'old content\n', 'utf-8');
-    const ctx = makeCtx();
+    const ctx = makeCtx({ tracker: new FileStateTracker() });
     const result = await writeToFileTool.execute(
       { path: 'a.ts', content: 'NEW\n' },
       ctx,
     );
     expect(result.isError).toBe(true);
-    expect(result.content).toMatch(/have not read this file/i);
-    // File must remain unchanged.
-    const onDisk = await fs.readFile(path.join(tmpRoot, 'a.ts'), 'utf-8');
-    expect(onDisk).toBe('old content\n');
+    expect(result.content).toContain('old content');
+    // File must remain unchanged — the invariant still holds.
+    expect(await fs.readFile(path.join(tmpRoot, 'a.ts'), 'utf-8')).toBe('old content\n');
+    // …and the retry now succeeds without a separate read_file.
+    const retry = await writeToFileTool.execute({ path: 'a.ts', content: 'NEW\n' }, ctx);
+    expect(retry.isError).toBeUndefined();
+    expect(await fs.readFile(path.join(tmpRoot, 'a.ts'), 'utf-8')).toBe('NEW\n');
+  });
+
+  it('write_to_file: a large unread file keeps the plain refusal', async () => {
+    // Inlining a big file would spend the context on a call the model is
+    // already getting wrong.
+    const big = Array.from({ length: 500 }, (_, i) => `line ${i}`).join('\n');
+    await fs.writeFile(path.join(tmpRoot, 'big.ts'), big, 'utf-8');
+    const ctx = makeCtx({ tracker: new FileStateTracker() });
+    const result = await writeToFileTool.execute({ path: 'big.ts', content: 'NEW\n' }, ctx);
+    expect(result.isError).toBe(true);
+    expect(result.content).not.toContain('line 200');
+    expect(result.content).toMatch(/read_file/);
+    expect(await fs.readFile(path.join(tmpRoot, 'big.ts'), 'utf-8')).toBe(big);
   });
 
   it('write_to_file: overwrite after read is allowed', async () => {

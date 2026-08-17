@@ -144,6 +144,11 @@ export const ko: Record<TranslationKey, string> = {
   'explore.entriesMore': '{count}+개 항목',
 
   'turn.worked': '{duration} 작업',
+  // Advisory post-turn typecheck — shown to the user only; the model is
+  // never told, so it cannot answer the same turn twice.
+  'verify.turnFailed': '턴이 {stage} 오류로 끝났습니다{count}',
+  'verify.askFix': '수정 요청',
+  'verify.fixPrompt': '마지막 턴에서 {stage}가 실패했습니다. 오류를 읽고 수정하세요.',
   'turn.workedPlain': '작업함',
   // Rotating status word shown while the model is working. Comma-separated;
   // each entry is one word. Keep them short — the line is deliberately quiet.

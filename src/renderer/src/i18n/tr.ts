@@ -145,6 +145,11 @@ export const tr: Record<TranslationKey, string> = {
   'explore.entriesMore': '{count}+ öğe',
 
   'turn.worked': '{duration} çalıştı',
+  // Advisory post-turn typecheck — shown to the user only; the model is
+  // never told, so it cannot answer the same turn twice.
+  'verify.turnFailed': 'Tur {stage} hatalarıyla bitti{count}',
+  'verify.askFix': 'Düzeltme iste',
+  'verify.fixPrompt': 'Son tur {stage} hatalı bıraktı. Hataları oku ve düzelt.',
   'turn.workedPlain': 'Çalıştı',
   // Rotating status word shown while the model is working. Comma-separated;
   // each entry is one word. Keep them short — the line is deliberately quiet.

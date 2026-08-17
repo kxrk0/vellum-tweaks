@@ -24,7 +24,17 @@ export const listFilesTool: Tool = {
       const relPath = (input['path'] as string) ?? '.';
       const recursive = input['recursive'] !== false;
       const entries = await ctx.workspace.listFiles(relPath, recursive);
-      if (entries.length === 0) return { content: '(no files found)' };
+      if (entries.length === 0) {
+        // A bare "(no files found)" leaves the model guessing whether the path
+        // was wrong, the folder empty, or everything ignored — and a guess here
+        // costs a whole turn. Name the three cases and the next call.
+        return {
+          content:
+            `No files under "${relPath}"${recursive ? ' (searched recursively)' : ' (non-recursive)'}. ` +
+            `Either the directory is empty, everything in it is gitignored, or the path is wrong. ` +
+            `Next: list_files(path: ".") to see the workspace root and confirm the real path.`,
+        };
+      }
       const lines = entries.map((e) => (e.isDirectory ? `${e.path}/` : e.path));
       const truncated = lines.length === 200;
       const shown = truncated ? lines.concat(['(truncated at 200)']) : lines;
@@ -63,7 +73,16 @@ export const searchFilesTool: Tool = {
         pattern: String(input['pattern']),
         include: input['glob'] ? [input['glob'] as string] : undefined
       });
-      if (results.length === 0) return { content: '(no matches)' };
+      if (results.length === 0) {
+        const glob = input['glob'] ? ` within "${String(input['glob'])}"` : '';
+        return {
+          content:
+            `No matches for /${String(input['pattern'])}/${glob}. ` +
+            `The pattern is a REGEX, so characters like . ( ) [ ] * + ? need escaping to match ` +
+            `literally. Next: retry with a shorter distinctive fragment of the term, drop the ` +
+            `glob if you set one, or use list_files to confirm the files you expect are there.`,
+        };
+      }
       const groups: Array<{ file: string; matches: Array<{ line: number; preview: string }> }> = [];
       for (const r of results) {
         const last = groups[groups.length - 1];

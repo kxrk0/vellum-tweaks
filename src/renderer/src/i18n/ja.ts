@@ -144,6 +144,11 @@ export const ja: Record<TranslationKey, string> = {
   'explore.entriesMore': '{count}+ 件',
 
   'turn.worked': '{duration} 作業',
+  // Advisory post-turn typecheck — shown to the user only; the model is
+  // never told, so it cannot answer the same turn twice.
+  'verify.turnFailed': 'ターンは {stage} エラーで終了しました{count}',
+  'verify.askFix': '修正を依頼',
+  'verify.fixPrompt': '直前のターンで {stage} が失敗しています。エラーを読んで修正してください。',
   'turn.workedPlain': '作業しました',
   // Rotating status word shown while the model is working. Comma-separated;
   // each entry is one word. Keep them short — the line is deliberately quiet.

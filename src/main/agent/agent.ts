@@ -287,6 +287,12 @@ export class Agent {
 
   /** Repo-relative paths written this run — feeds the turn recap. */
   private turnTouchedFiles = new Set<string>();
+
+  /** Files this turn wrote, repo-relative. Read after the turn settles by the
+   *  post-turn check, which runs OUTSIDE the loop and never steers the model. */
+  filesTouchedThisTurn(): string[] {
+    return [...this.turnTouchedFiles];
+  }
   /** Ordered trail of files this turn read or wrote — feeds the working set. */
   private turnTrail: string[] = [];
   /** Workspace root this turn started in. Every agent instance shares ONE

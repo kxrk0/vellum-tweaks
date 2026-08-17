@@ -13,6 +13,8 @@ import { bootstrapBackground } from '@/stores/background';
 import { bootstrapSubagents } from '@/stores/subagents';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useProjects } from '@/stores/projects';
+import { toast } from '@/lib/toast';
+import { t } from '@/i18n';
 import { DiffPreviewOverlay } from './components/diff/DiffPreviewOverlay';
 import { useDiff } from '@/stores/diff';
 import { anyOverlayOpen } from '@/stores/overlay-stack';
@@ -153,6 +155,27 @@ export function App() {
   useEffect(() => {
     return registerBuiltInCommands({ openSettings, openDebate, openConversationGraph, openRecipePalette, openCodemodWizard });
   }, [openSettings, openDebate, openConversationGraph, openRecipePalette, openCodemodWizard]);
+
+  // Advisory post-turn typecheck. Main runs it AFTER the turn has settled and
+  // broadcasts only on failure; the model is never told, so it cannot answer
+  // the same turn twice — that duplication is why the automatic verify loop
+  // was removed. One line, and the repair prompt is one click away, unsent.
+  useEffect(() => {
+    const off = window.api?.verify?.onTurnCheck?.((p) => {
+      const label = p.stage === 'typecheck' ? 'tsc' : p.stage;
+      const count = p.errorCount != null ? ` (${p.errorCount})` : '';
+      toast.error(t('verify.turnFailed', { stage: label, count }), {
+        label: t('verify.askFix'),
+        onClick: () =>
+          window.dispatchEvent(
+            new CustomEvent('vlm:fill-chat-input', {
+              detail: { text: t('verify.fixPrompt', { stage: label }) },
+            })
+          ),
+      });
+    });
+    return off;
+  }, []);
 
   // Hub sidebar settings shortcut — dispatch vlm:open-settings to open Settings modal.
   useEffect(() => {

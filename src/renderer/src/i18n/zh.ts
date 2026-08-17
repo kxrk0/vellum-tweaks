@@ -144,6 +144,11 @@ export const zh: Record<TranslationKey, string> = {
   'explore.entriesMore': '{count}+ 个条目',
 
   'turn.worked': '工作了 {duration}',
+  // Advisory post-turn typecheck — shown to the user only; the model is
+  // never told, so it cannot answer the same turn twice.
+  'verify.turnFailed': '本轮以 {stage} 错误结束{count}',
+  'verify.askFix': '请求修复',
+  'verify.fixPrompt': '上一轮让 {stage} 失败了。请阅读错误并修复。',
   'turn.workedPlain': '已完成工作',
   // Rotating status word shown while the model is working. Comma-separated;
   // each entry is one word. Keep them short — the line is deliberately quiet.

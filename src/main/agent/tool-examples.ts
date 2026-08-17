@@ -35,6 +35,31 @@ const EXAMPLES: Record<string, string> = {
     '```json',
     '{ "path": "src/a.ts", "content": "export const a = 1;\\n" }',
     '```',
+    'Overwriting a file you have not read is refused. If the path may already exist, read it first — or use replace_in_file for a targeted change.',
+  ].join('\n'),
+
+  search_files: [
+    'search_files — `pattern` is a REGEX, not a literal. Escape the characters that mean something:',
+    '```json',
+    '{ "pattern": "createServer\\\\(", "glob": "**/*.ts" }',
+    '```',
+    'Search a short distinctive fragment rather than a whole phrase; a long literal rarely matches byte-for-byte.',
+  ].join('\n'),
+
+  read_file: [
+    'read_file — a path relative to the workspace root, with forward slashes:',
+    '```json',
+    '{ "path": "src/main/index.ts", "start_line": 1, "end_line": 200 }',
+    '```',
+    'Take the path from list_files or search_files output verbatim. Use the line range on a large file instead of reading it whole.',
+  ].join('\n'),
+
+  new_task: [
+    'new_task — the child agent shares no context with you, so the prompt must stand alone:',
+    '```json',
+    '{ "subagent_type": "explore", "prompt": "Find where the HTTP server sets its listen port. Report file:line and the value." }',
+    '```',
+    'Ask for a conclusion, not a file dump — the point is that the reading happens in its context, not yours.',
   ].join('\n'),
 };
 

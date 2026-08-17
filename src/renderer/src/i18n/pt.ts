@@ -145,6 +145,11 @@ export const pt: Record<TranslationKey, string> = {
   'explore.entriesMore': '{count}+ itens',
 
   'turn.worked': 'Trabalhou {duration}',
+  // Advisory post-turn typecheck — shown to the user only; the model is
+  // never told, so it cannot answer the same turn twice.
+  'verify.turnFailed': 'O turno terminou com erros de {stage}{count}',
+  'verify.askFix': 'Pedir correção',
+  'verify.fixPrompt': 'O último turno deixou {stage} a falhar. Lê os erros e corrige-os.',
   'turn.workedPlain': 'Trabalhou',
   // Rotating status word shown while the model is working. Comma-separated;
   // each entry is one word. Keep them short — the line is deliberately quiet.

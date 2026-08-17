@@ -1091,6 +1091,18 @@ export const api = {
    * getConfig/setConfig persist per user; onStageUpdate streams live progress.
    */
   verify: {
+    /** Advisory post-turn typecheck outcome. Broadcast only on FAILURE, and
+     *  only to the renderer — the agent is never told, by design. */
+    onTurnCheck: (
+      cb: (p: { stage: string; errorCount: number | null; chatId: string | null }) => void
+    ): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        p: { stage: string; errorCount: number | null; chatId: string | null }
+      ): void => cb(p);
+      ipcRenderer.on(IPC.Verify.TurnCheck, handler);
+      return () => ipcRenderer.off(IPC.Verify.TurnCheck, handler);
+    },
     /** invoke(filePathContext?: string[]): VerifyResult[] */
     run: (filePathContext?: string[]): Promise<VerifyResult[]> =>
       ipcRenderer.invoke(IPC.Verify.Run, filePathContext),

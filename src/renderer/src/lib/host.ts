@@ -504,6 +504,9 @@ export interface VellumCodeApi {
   };
   /** Staged verification — Phase 24A. */
   verify: {
+    onTurnCheck(
+      cb: (p: { stage: string; errorCount: number | null; chatId: string | null }) => void
+    ): () => void;
     run(filePathContext?: string[]): Promise<VerifyResult[]>;
     cancel(): Promise<void>;
     getConfig(): Promise<VerifyConfig>;

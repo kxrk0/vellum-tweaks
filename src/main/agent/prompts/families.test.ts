@@ -26,12 +26,23 @@ describe('familyContract', () => {
     expect(text('generic')).toContain('replace_in_file');
   });
 
-  it('only throttles to one tool call per message on the generic tier', () => {
+  it('lets every tier batch independent reads, and throttles only state changes', () => {
     // Telling a capable model to take one step at a time stops it batching
-    // reads it could have done at once.
-    expect(text('generic')).toContain('One tool call per message');
+    // reads it could have done at once. The weak tier still acts one step at
+    // a time — but reading three files in three separate turns spends a full
+    // prompt evaluation on each, which is the cost this avoids.
+    expect(text('generic')).toContain('Batch independent READS');
+    expect(text('generic')).toContain('goes alone');
+    expect(text('generic')).not.toContain('One tool call per message');
     expect(text('anthropic')).toContain('Batch independent tool calls');
     expect(text('openai')).not.toContain('One tool call per message');
+  });
+
+  it('tells the weak tier the web tools exist', () => {
+    // They sit in the schema with no prose anywhere; a model that has not
+    // been told about them guesses at an API surface instead of reading it.
+    expect(text('generic')).toContain('web_search');
+    expect(text('generic')).toContain('web_fetch_markdown');
   });
 
   it('keeps the terse family shorter than the explicit one', () => {

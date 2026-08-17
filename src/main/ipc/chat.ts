@@ -1012,6 +1012,44 @@ export function registerChatHandlers(
     }
   }
 
+  /**
+   * Typecheck a turn that wrote files — and tell only the user.
+   *
+   * The three end-of-turn mechanisms that used to steer the model were
+   * removed because each one sent it back to work and made it write its
+   * summary a second time. The check itself was never the problem; feeding
+   * the result back was. So this runs after the turn has fully settled,
+   * outside the agent loop, and broadcasts to the renderer only. The model
+   * is not told, cannot react, and cannot answer twice.
+   *
+   * Silent on success and silent on infrastructure trouble: a failing check
+   * is worth a line, a passing one is noise, and a runner that cannot start
+   * is not the user's problem mid-conversation.
+   */
+  async function runPostTurnCheck(
+    agentRef: Agent,
+    runner: VerificationRunner | undefined,
+    win: BrowserWindow | null,
+    chatId: string | null
+  ): Promise<void> {
+    if (!runner || !win || win.isDestroyed()) return;
+    if (agentRef.filesTouchedThisTurn().length === 0) return;
+    try {
+      const stages = runner.getAutoStages();
+      if (stages.length === 0) return;
+      const results = await runner.run(undefined, { stages });
+      const failed = results.find((r) => r.status === 'fail');
+      if (!failed || win.isDestroyed()) return;
+      win.webContents.send(IPC.Verify.TurnCheck, {
+        stage: failed.stage,
+        errorCount: failed.errorCount ?? null,
+        chatId,
+      });
+    } catch {
+      // Verification breaking must never surface as a conversation error.
+    }
+  }
+
   // Shared send pipeline. Both the IPC SendMessage handler and the
   // module-level dispatcher (used by the HTTP API server) route through
   // this single function so the agent loop, hooks, codebase retrieval,
@@ -1083,6 +1121,7 @@ export function registerChatHandlers(
     if (Date.now() - turnStarted > 30_000) {
       notifyUser(mainWindow, 'Vellum finished working', visible.slice(0, 120));
     }
+    void runPostTurnCheck(a, verify, mainWindow, currentChatId);
   }
 
   // Register the dispatcher at module scope so out-of-process callers
