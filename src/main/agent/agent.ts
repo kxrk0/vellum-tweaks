@@ -525,6 +525,10 @@ export class Agent {
     this.turnInFlight = true;
     try {
       const stopReason = await this.runLoop();
+      // mayNudgeAfter is deliberately optimistic, so a turn it held open can
+      // reach here still streaming when no nudge actually came. Idempotent:
+      // a turn already finalised keeps its endedAt.
+      this.emit({ type: 'turn-end', stopReason, final: true });
       void this.deps.hooks?.fire('Stop', { stopReason });
     } finally {
       this.turnInFlight = false;
@@ -549,6 +553,10 @@ export class Agent {
     this.turnInFlight = true;
     try {
       const stopReason = await this.runLoop();
+      // mayNudgeAfter is deliberately optimistic, so a turn it held open can
+      // reach here still streaming when no nudge actually came. Idempotent:
+      // a turn already finalised keeps its endedAt.
+      this.emit({ type: 'turn-end', stopReason, final: true });
       void this.deps.hooks?.fire('Stop', { stopReason });
     } finally {
       this.turnInFlight = false;
@@ -987,6 +995,35 @@ export class Agent {
    *  the first genuine failure; null on pass, skip, no configured stages,
    *  disabled runner, or infrastructure error (verification breaking must
    *  never break the agent loop). */
+  /**
+   * Whether runLoop may still steer the model after this stop reason.
+   *
+   * An `end_turn` is not the end of the turn: auto-verify, the plan-stall
+   * nudge and self-review all run afterwards and any of them can put the
+   * model back to work. The renderer closes a turn on `final: true` and opens
+   * a fresh one at the next `message-start`, so declaring the turn final here
+   * and then continuing produced a SECOND "Worked" block — with the model
+   * writing its whole summary over again inside it.
+   *
+   * Deliberately optimistic: it answers "could a nudge come", not "will one".
+   * A wrong `true` leaves the turn open a moment longer until runLoop's own
+   * close; a wrong `false` splits the turn in two, which is the failure this
+   * exists to prevent.
+   */
+  private mayNudgeAfter(stopReason: string): boolean {
+    if (stopReason !== 'end_turn' || this.abortRequested) return false;
+    const verifyPossible =
+      this.wroteFilesThisRun &&
+      !!this.deps.verify &&
+      this.autoVerifyAttempts < MAX_AUTO_VERIFY_ATTEMPTS;
+    const planPossible =
+      this.planStallNudges < MAX_PLAN_ADVANCES &&
+      planStallNudge(this.turnPlan, this.workedSincePlan) !== null;
+    const reviewPossible =
+      this.turnTouchedFiles.size > 0 && this.selfReviewRounds < MAX_SELF_REVIEW_ROUNDS;
+    return verifyPossible || planPossible || reviewPossible;
+  }
+
   private async runAutoVerify(): Promise<string | null> {
     try {
       const configured = this.deps.verify!.getAutoStages();
@@ -1418,12 +1455,16 @@ export class Agent {
       // ask_followup_question, or no tools) finalises this assistant turn. The
       // renderer keeps non-final turns open and groups every iteration into one
       // activity block, so this flag must mirror the loop's real continuation.
+      const signedOff = toolUses.some((tu) => tu.name === 'attempt_completion');
+      const awaitingUser = toolUses.some((tu) => tu.name === 'ask_followup_question');
+      // What runLoop will act on, which is not the raw stop reason: a turn
+      // that called attempt_completion is returned as 'end_turn' however it
+      // actually stopped, and 'end_turn' is exactly what the nudge checks
+      // below key on.
+      const effectiveStop = signedOff ? 'end_turn' : lastStopReason;
       const willContinue =
-        lastStopReason === 'tool_use' &&
-        toolUses.length > 0 &&
-        !toolUses.some(
-          (tu) => tu.name === 'ask_followup_question' || tu.name === 'attempt_completion'
-        );
+        (lastStopReason === 'tool_use' && toolUses.length > 0 && !signedOff && !awaitingUser) ||
+        (!awaitingUser && this.mayNudgeAfter(effectiveStop));
       this.emit({ type: 'turn-end', stopReason: lastStopReason, final: !willContinue });
 
       // Fire-and-forget audit record — never blocks the agent loop.

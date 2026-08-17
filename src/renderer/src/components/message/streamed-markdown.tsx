@@ -139,44 +139,47 @@ function stripRawToolXml(text: string): string {
  * The reveal speed scales with backlog so a 2000-char dump still finishes
  * in ~1s; nothing ever feels frozen.
  */
+/** Reading pace, characters per second, when the reveal is keeping up. */
+const CHARS_PER_SEC = 240;
+/** A backlog arriving mid-stream is cleared over roughly this long. */
+const CATCHUP_SEC = 1.2;
+/** Once the stream has ended, the remainder clears faster than that. */
+const DRAIN_SEC = 0.45;
+/** React commit throttle — the reveal advances per frame regardless. */
+const EMIT_MS = 40;
+/** Poll interval once there is nothing left to reveal. */
+const IDLE_MS = 250;
+
 function useSmoothReveal(text: string, streaming: boolean): string {
   const [revealed, setRevealed] = useState(text);
   const targetRef = useRef(text);
   const revealedLenRef = useRef(text.length);
+  const streamingRef = useRef(streaming);
+  streamingRef.current = streaming;
 
-  // Keep target in sync with the latest text. If stream ended or text shrank
-  // (re-render with new turn), snap to the full value.
   useEffect(() => {
     targetRef.current = text;
-    if (!streaming || text.length < revealedLenRef.current) {
+    // A shrink means a different turn is on screen now — snap rather than
+    // animate backwards through someone else's text.
+    if (text.length < revealedLenRef.current) {
       revealedLenRef.current = text.length;
       setRevealed(text);
     }
-  }, [text, streaming]);
+  }, [text]);
 
-  // Single rAF loop, mounted while streaming. Advances revealed length and
-  // updates state once per frame.
   useEffect(() => {
-    if (!streaming) return;
     let raf = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let last = performance.now();
-    // Commit `revealed` (which re-parses the whole markdown tree + re-highlights
-    // every code block) at most every EMIT_MS, not every frame. The reveal
-    // length still advances per frame for smooth pacing; only the React commit
-    // is throttled, cutting the streaming re-parse rate ~2.5x.
-    const EMIT_MS = 40;
     let lastEmit = 0;
 
     // Chromium serves no animation frames to a hidden or fully occluded window.
-    // On rAF alone the reveal froze for the whole turn behind a fullscreen app,
-    // and then the effect above dumped the entire answer at once the moment
-    // `streaming` went false — which is exactly what "the model answers all at
-    // once" looks like. A timer races each frame; `tick` is dt-driven, so
-    // whichever wins produces the same pacing.
-    const schedule = (): void => {
-      raf = requestAnimationFrame(tick);
-      timer = setTimeout(() => tick(performance.now()), 60);
+    // On rAF alone the reveal froze for a whole turn behind a fullscreen app.
+    // A timer races each frame; `tick` is dt-driven, so whichever wins paces
+    // the same. Idle ticks drop the frame request entirely.
+    const schedule = (active: boolean): void => {
+      if (active) raf = requestAnimationFrame(tick);
+      timer = setTimeout(() => tick(performance.now()), active ? 60 : IDLE_MS);
     };
 
     const tick = (now: number): void => {
@@ -190,27 +193,37 @@ function useSmoothReveal(text: string, streaming: boolean): string {
       const remaining = target.length - revealedLenRef.current;
 
       if (remaining > 0) {
-        const baseRate = 220; // chars/sec — comfortable reading pace
-        let advance = Math.max(1, Math.ceil(baseRate * dt));
-        // Catch up if we're well behind so a big dump finishes in ~1s.
-        if (remaining > 300) advance = Math.max(advance, Math.ceil(remaining / 60));
-        const nextLen = Math.min(target.length, revealedLenRef.current + advance);
+        // Speed scales with backlog as a CONTINUOUS function. The old version
+        // stepped rates at 300 characters, so the reveal visibly changed gear
+        // mid-sentence whenever a chunk pushed it over the line.
+        const window = streamingRef.current ? CATCHUP_SEC : DRAIN_SEC;
+        const rate = Math.max(CHARS_PER_SEC, remaining / window);
+        const nextLen = Math.min(
+          target.length,
+          revealedLenRef.current + Math.max(1, Math.ceil(rate * dt))
+        );
         revealedLenRef.current = nextLen;
-        const reachedEnd = nextLen === target.length;
-        if (reachedEnd || now - lastEmit >= EMIT_MS) {
+        if (nextLen === target.length || now - lastEmit >= EMIT_MS) {
           lastEmit = now;
           setRevealed(target.slice(0, nextLen));
         }
       }
-      schedule();
+
+      // Keep pumping while the stream is live OR while text is still owed.
+      // The loop used to unmount on the streaming→false edge and the effect
+      // above snapped to the full text — so a provider that delivered a
+      // tool's arguments in one chunk skipped the reveal entirely, which is
+      // what made the turn's summary appear whole while the narration above
+      // it had flowed. Draining after the stream ends is the fix.
+      schedule(streamingRef.current || remaining > 0);
     };
 
-    schedule();
+    schedule(true);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       if (timer) clearTimeout(timer);
     };
-  }, [streaming]);
+  }, []);
 
   return revealed;
 }

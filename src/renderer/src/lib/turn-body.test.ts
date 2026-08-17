@@ -134,6 +134,18 @@ describe('splitCompletion', () => {
     expect(activity).toEqual(body);
     expect(completionIds).toEqual([]);
   });
+
+  it('keeps only the last sign-off when the turn declared itself done twice', () => {
+    // Self-review and the plan-stall nudge both run after the model's first
+    // attempt_completion, and a model sent back to work signs off again. Only
+    // the last one describes the turn as it actually ended.
+    const { activity, completionIds } = splitCompletion(
+      [tools('done1'), tools('read1'), tools('done2')],
+      nameOf
+    );
+    expect(activity).toEqual([tools('read1')]);
+    expect(completionIds).toEqual(['done2']);
+  });
 });
 
 describe('healSplitWords — the answer stays behind the tool', () => {

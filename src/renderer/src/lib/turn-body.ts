@@ -170,5 +170,13 @@ export function splitCompletion(
     }
     if (rest.length > 0) activity.push({ kind: 'tools', ids: rest });
   }
-  return { activity, completionIds };
+  // A turn can declare itself finished more than once: auto-verify, the
+  // plan-stall nudge and self-review all run after the model's first
+  // attempt_completion, and a model sent back to work signs off again when it
+  // returns. Only the last sign-off describes the turn as it actually ended —
+  // stacking them printed the same summary twice in slightly different words.
+  return {
+    activity,
+    completionIds: completionIds.length > 1 ? completionIds.slice(-1) : completionIds,
+  };
 }

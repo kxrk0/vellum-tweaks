@@ -69,6 +69,7 @@ export function stopConditions(): string[] {
     '- You hit an unrecoverable error and explained it.',
     '',
     'Call `attempt_completion` exactly once, at the very end, when the entire user-visible task is done.',
+    'The closing summary belongs THERE and nowhere else. Do not write the same wrap-up as plain text and then repeat it inside the call — the user reads one closing statement, not two versions of it a paragraph apart.',
   ];
 }
 

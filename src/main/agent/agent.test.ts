@@ -88,6 +88,7 @@ function makeAgent(
     chatPersistence?: import('../persistence/chat-store').ChatPersistence;
     currentChatId?: string;
     hooks?: import('../hooks/manager').HookManager;
+    workspace?: import('../workspace/service').WorkspaceService;
   } = {},
 ): { agent: Agent; provider: ReturnType<typeof stubProvider>; events: AgentEvent[] } {
   const provider = stubProvider(scripts);
@@ -97,7 +98,7 @@ function makeAgent(
     model: 'stub-model',
     mode: MODES[opts.mode ?? 'agent'],
     tools: opts.tools ?? [],
-    workspace: workspaceStub,
+    workspace: opts.workspace ?? workspaceStub,
     mainWindow: null,
     diffQueue: diffQueueStub,
     terminal: terminalStub,
@@ -495,6 +496,105 @@ describe('Agent.runLoop', () => {
     // Only one provider call — the loop did NOT recurse after the terminal tool.
     expect(provider.calls).toHaveLength(1);
     expect(completion.calls).toHaveLength(1);
+  });
+
+  it('closes the turn exactly once when nothing steers the model afterwards', async () => {
+    const completion = makeStubTool('attempt_completion', 'final summary');
+    const { agent, events } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'done', name: 'attempt_completion' },
+          { type: 'tool-use-stop', id: 'done', finalInput: { result: 'bitti' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [completion] },
+    );
+
+    await agent.sendMessage('bitir');
+
+    // The renderer opens a fresh turn at the next message-start once a turn
+    // is finalised. A turn that touched no files and had no plan cannot be
+    // nudged, so it must finalise — and only one turn may exist.
+    const ends = events.filter((e) => e.type === 'turn-end') as Array<{
+      type: 'turn-end';
+      final?: boolean;
+    }>;
+    expect(ends.length).toBeGreaterThan(0);
+    expect(ends.every((e) => e.final === true)).toBe(true);
+    expect(events.filter((e) => e.type === 'turn-started')).toHaveLength(1);
+  });
+
+  it('holds the turn open when self-review may still send the model back', async () => {
+    // attempt_completion returns end_turn, and runLoop then runs auto-verify,
+    // the plan-stall nudge and self-review — any of which can put the model
+    // back to work. Declaring the turn final here and then continuing made
+    // the renderer open a SECOND turn, so the model's summary was printed
+    // twice in slightly different words.
+    // Self-review keys on the turn's touched-file list, which only a
+    // write-capability tool inside a bound repo contributes to.
+    const rooted = {
+      getRoot: () => 'C:/repo',
+      resolvePath: (p: string) => `C:/repo/${p}`,
+      adoptScratchRoot: async () => null,
+      getAllFiles: async () => [],
+    } as unknown as import('../workspace/service').WorkspaceService;
+    const write: Tool = {
+      capability: 'write',
+      destructive: false,
+      definition: {
+        name: 'write_to_file',
+        description: 'stub write',
+        input_schema: { type: 'object', properties: {} },
+      },
+      async execute() {
+        return { content: 'wrote' };
+      },
+    };
+    const completion = makeStubTool('attempt_completion', 'final summary');
+    const { agent, events } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'w', name: 'write_to_file' },
+          { type: 'tool-use-stop', id: 'w', finalInput: { path: 'a.ts', content: 'x' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'done', name: 'attempt_completion' },
+          { type: 'tool-use-stop', id: 'done', finalInput: { result: 'bitti' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [write, completion], workspace: rooted },
+    );
+
+    await agent.sendMessage('yaz ve bitir');
+
+    const ends = events.filter((e) => e.type === 'turn-end') as Array<{
+      type: 'turn-end';
+      final?: boolean;
+    }>;
+    // The completion iteration must NOT claim to be final — a file was
+    // touched, so self-review is still possible.
+    expect(ends.some((e) => e.final === false)).toBe(true);
+    // …and the turn is still closed exactly once, by sendMessage.
+    expect(ends.filter((e) => e.final === true)).toHaveLength(1);
+    expect(events.filter((e) => e.type === 'turn-started')).toHaveLength(1);
   });
 
   it('ask_followup_question pauses the loop (status awaiting_user)', async () => {
