@@ -147,37 +147,6 @@ export function turnHasActivity(
 }
 
 /**
- * Drop every `update_plan` row from the timeline.
- *
- * The tool is stateless — the model resends the whole plan on each call — so a
- * turn that advanced a five-step plan step by step printed five rows saying
- * almost the same thing. Showing only the last one still meant a row that
- * rewrote itself under the reader as the run progressed.
- *
- * The plan is worth tracking; the timeline is not where it belongs. The live
- * plan surface owns it, and the transcript stays a record of what was said and
- * done.
- *
- * @param nameOf resolves a tool_use id to its tool name
- */
-export function dropPlanRows(
-  body: readonly TurnBlock[],
-  nameOf: (id: string) => string | undefined
-): TurnBlock[] {
-  const out: TurnBlock[] = [];
-  for (const b of body) {
-    if (b.kind !== 'tools') {
-      out.push(b);
-      continue;
-    }
-    const ids = b.ids.filter((id) => nameOf(id) !== 'update_plan');
-    // A group that held nothing but plan calls disappears entirely.
-    if (ids.length > 0) out.push({ kind: 'tools', ids });
-  }
-  return out;
-}
-
-/**
  * Separate the completion call from the turn's activity.
  *
  * `attempt_completion` is the turn's RESULT, not work done along the way, but
@@ -204,11 +173,10 @@ export function splitCompletion(
     }
     if (rest.length > 0) activity.push({ kind: 'tools', ids: rest });
   }
-  // A turn can declare itself finished more than once: auto-verify, the
-  // plan-stall nudge and self-review all run after the model's first
-  // attempt_completion, and a model sent back to work signs off again when it
-  // returns. Only the last sign-off describes the turn as it actually ended —
-  // stacking them printed the same summary twice in slightly different words.
+  // A turn can still declare itself finished more than once — a model that
+  // signs off, is steered by the user mid-run and signs off again. Only the
+  // last one describes the turn as it actually ended; stacking them printed
+  // the same summary twice in slightly different words.
   return {
     activity,
     completionIds: completionIds.length > 1 ? completionIds.slice(-1) : completionIds,

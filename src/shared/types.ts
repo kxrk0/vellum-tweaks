@@ -2542,26 +2542,6 @@ export interface PulseToolStat {
    Agent task plan (update_plan tool → PlanTracker widget)      */
 /* ============================================================ */
 
-export type PlanStepStatus = 'pending' | 'in_progress' | 'completed';
-
-export interface PlanStep {
-  title: string;
-  status: PlanStepStatus;
-}
-
-/** The agent's current task plan, broadcast on every `update_plan` call. */
-export interface AgentPlan {
-  steps: PlanStep[];
-  /** Optional short plan title (e.g. "Test plan"). Shown in the pinned summary. */
-  title?: string;
-  /** Optional 1–3 sentence rationale / approach (the "why", not the steps).
-   *  This is what makes the plan more than a bare todo list. */
-  summary?: string;
-  /** Optional one-line note on what changed / what's next. */
-  explanation?: string;
-  /** Epoch ms when this plan was produced (main-process clock). */
-  updatedAt: number;
-}
 
 
 /* ── Intent-grouped diff review ─────────────────────────────────────────── */

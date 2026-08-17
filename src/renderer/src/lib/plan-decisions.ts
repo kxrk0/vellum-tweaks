@@ -59,10 +59,3 @@ export function setLastApprovedSig(raw: string): void {
   } catch { /* neutral fallback */ }
 }
 
-export function isLastApprovedPlan(raw: string): boolean {
-  try {
-    return localStorage.getItem(LAST_APPROVED_KEY) === planSig(raw);
-  } catch {
-    return false;
-  }
-}

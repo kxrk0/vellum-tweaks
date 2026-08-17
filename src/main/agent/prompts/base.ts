@@ -54,7 +54,7 @@ export function completion(): string[] {
     '## Completion discipline',
     'Before calling `attempt_completion`, run this self-check and FIX anything that fails:',
     '- **Every file you created or promised exists and has real content.** A scaffolded shell (an empty `<html>`, a stub function, a TODO body) is NOT done. Re-read anything you wrote early in the turn — early steps drift out of working memory on long runs.',
-    '- **Every step of your own plan is completed or explicitly renegotiated.** Never report success while `update_plan` steps are open. "X is missing, ready to add it" is unfinished work; finish it.',
+    '- **Every step you said you would do is done or explicitly renegotiated.** "X is missing, ready to add it" is unfinished work; finish it.',
     '- **Your verification must be able to FAIL.** `tsc` passing on a project with no TypeScript files proves nothing; a test run that executed zero tests proves nothing. Pick a check that would catch your mistake. If no meaningful check exists, say "couldn\'t verify" — never celebrate a vacuous pass.',
     '- **The result paragraph must be true line by line.** If any part of the task is missing, the turn is not done.',
   ];

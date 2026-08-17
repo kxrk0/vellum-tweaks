@@ -15,7 +15,6 @@ import { useChat } from '@/stores/chat';
 import {
   healSplitWords,
   turnHasActivity,
-  dropPlanRows,
   splitCompletion,
   pickAnswerIndex,
 } from '@/lib/turn-body';
@@ -179,15 +178,12 @@ function AssistantMessageInner({
         // model produced them, with sentences a mid-stream tool call cut in
         // half joined back together. Consecutive explore-class calls coalesce
         // into one counted ExploreGroup row; everything else is its own card.
-        // Two passes before anything renders. `update_plan` rows leave the
-        // timeline entirely — the plan is tracked live elsewhere, and a row
-        // that rewrites itself as the run progresses is not a transcript. And
-        // the completion call is the turn's RESULT, not work along the way: it
-        // comes out of the body here so the fold cannot swallow it.
+        // The completion call is the turn's RESULT, not work along the way,
+        // so it comes out of the body here and the fold cannot swallow it.
         const nameOfTool = (id: string): string | undefined =>
           useChat.getState().toolCalls[id]?.name;
         const { activity: bodyWithoutCompletion, completionIds } = splitCompletion(
-          dropPlanRows(healSplitWords(turn.body), nameOfTool),
+          healSplitWords(turn.body),
           nameOfTool
         );
         const body = bodyWithoutCompletion;

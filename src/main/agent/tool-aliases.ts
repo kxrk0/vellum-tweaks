@@ -27,7 +27,6 @@ export const TOOL_ALIASES: Record<string, string> = {
   // TodoWrite is the task plan, not a memory write — it pointed at
   // save_to_memory, so a model following Claude Code's naming silently filed
   // its plan as a memory entry and the plan surface stayed empty.
-  TodoWrite: 'update_plan',
   Task: 'new_task',
   Skill: 'run_skill',
   // OpenAI / generic shell-style aliases

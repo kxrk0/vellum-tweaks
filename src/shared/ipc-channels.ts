@@ -317,17 +317,6 @@ export const IPC = {
     Push: 'git:push'
   },
   /**
-   * Agent task plan — the `update_plan` tool broadcasts the current plan so the
-   * PlanTracker widget can surface it. Main → renderer broadcast only.
-   */
-  Plan: {
-    /** Main → renderer broadcast: (AgentPlan, chatId) whenever update_plan runs. */
-    Update: 'plan:update',
-    /** Renderer → main: the stored plan for a chat, or null. Read on session
-     *  switch so a plan survives restarts and parallel sessions. */
-    Get: 'plan:get',
-  },
-  /**
    * Local HTTP API server — Phase B "vellum serve". Localhost-only,
    * read-only JSON endpoints. Renderer drives lifecycle from /serve slash.
    */

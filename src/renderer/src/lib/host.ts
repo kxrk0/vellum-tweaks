@@ -36,8 +36,7 @@ import type {
   DiagnosticsRequestPayload,
   DiagnosticsResponsePayload,
   SearchOpts,
-  SearchMatch,
-  AgentPlan,
+  SearchMatch,
   GitStatusSummary,
   LspLocation,
   LspHover,
@@ -276,10 +275,6 @@ export interface VellumCodeApi {
     onRequest(cb: (req: DiagnosticsRequestPayload) => void): () => void;
     respond(payload: DiagnosticsResponsePayload): Promise<void>;
     onPreflight(cb: (finding: { path: string; count: number; preview: string[] }) => void): () => void;
-  };
-  plan: {
-    onUpdate(cb: (plan: AgentPlan, chatId: string | null) => void): () => void;
-    get(chatId: string): Promise<AgentPlan | null>;
   };
   git: {
     getStatus(): Promise<GitStatusSummary | null>;

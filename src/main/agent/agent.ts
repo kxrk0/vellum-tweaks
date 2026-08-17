@@ -22,10 +22,8 @@ import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { buildRecap, goalFromHistory, RECAP_EVERY } from './turn-recap';
-import { batchCompletionNote, type PlanProgress } from './plan-stall';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
 import { logger } from '../core/logger';
-import { parsePlanSteps } from '../tools/plan-tool';
 import { buildSystemPrompt } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
 import { partitionToolBatches } from './tool-batching';
@@ -291,8 +289,6 @@ export class Agent {
   private turnTouchedFiles = new Set<string>();
   /** Ordered trail of files this turn read or wrote — feeds the working set. */
   private turnTrail: string[] = [];
-  /** Latest plan this turn wrote, via update_plan. */
-  private turnPlan: PlanProgress | null = null;
   /** Workspace root this turn started in. Every agent instance shares ONE
    *  WorkspaceService, so binding another project mid-run silently moves the
    *  ground under a running turn — its next write would land in the new repo.
@@ -358,13 +354,6 @@ export class Agent {
    * safely abandoned mid-write). Returns false when no turn is running —
    * the caller should send normally instead.
    */
-  /** The plan this turn wrote, if any. An accessor rather than a field read
-   *  because runLoop's own reset assignment narrows the field for the whole
-   *  function body. */
-  private currentPlan(): PlanProgress | null {
-    return this.turnPlan;
-  }
-
   /** True while a turn is streaming or executing tools. Callers that rewrite
    *  history (checkpoint rewind) must refuse while this holds. */
   isRunning(): boolean {
@@ -547,7 +536,6 @@ export class Agent {
     this.emptyTurnRetries = 0;
     this.turnTouchedFiles.clear();
     this.turnTrail = [];
-    this.turnPlan = null;
     this.turnRoot = this.deps.workspace.getRoot();
     this.maxTokensContinues = 0;
     this.failoverDone = false;
@@ -573,21 +561,11 @@ export class Agent {
       // which files are done, what remains, what was actually asked. Cheap and
       // deterministic; no model call.
       if (iter > 0 && iter % RECAP_EVERY === 0) {
-        // Read through the accessor: the loop's own reset assignment narrows
-        // the field to null for the rest of this function body.
-        const plan = this.currentPlan();
         const recap = buildRecap({
           iteration: iter,
           goal: goalFromHistory(this.history),
           filesWritten: [...this.turnTouchedFiles],
           trail: this.turnTrail,
-          plan: plan
-            ? {
-                total: plan.total,
-                completed: plan.completed,
-                ...(plan.nextStep ? { nextStep: plan.nextStep } : {})
-              }
-            : undefined,
         });
         if (recap) {
           appendSteeringInput(this.history, recap);
@@ -1914,28 +1892,6 @@ export class Agent {
           this.turnTrail.push(rel);
           if (this.turnTrail.length > TRAIL_CAP) this.turnTrail.shift();
         }
-      }
-
-      // Plan bookkeeping: remember the plan this turn wrote, and whether any
-      // real work followed it. A plan written and then abandoned is the stall
-      // the end-of-turn guard catches.
-      if (!r.isError && tu.name === 'update_plan') {
-        const steps = parsePlanSteps((tu.input as Record<string, unknown>)['steps']);
-        const nextOpen = steps?.find((s) => s.status !== 'completed');
-        const completed = steps?.filter((s) => s.status === 'completed').length ?? 0;
-        // Several steps closing at once means the plan was kept as a private
-        // checklist and published at the end — right on the final call, and
-        // uninformative for the whole run the user was watching it.
-        const batched = batchCompletionNote(this.turnPlan?.completed ?? null, completed);
-        if (batched) r.content += batched;
-        this.turnPlan = steps
-          ? {
-              total: steps.length,
-              completed,
-              inProgress: steps.filter((s) => s.status === 'in_progress').length,
-              ...(nextOpen ? { nextStep: nextOpen.title } : {})
-            }
-          : null;
       }
 
       // A successful write-class tool contributes its target to the turn's

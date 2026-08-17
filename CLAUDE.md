@@ -112,25 +112,24 @@ know where to look.
 ### Diff approval
 - `diff/queue.ts` — `DiffApprovalQueue`. Every `write_to_file` / `replace_in_file` pauses here. Permission-engine-gated (mode `accept-edits` auto-approves edits, `ask` confirms). Surfaces `IPC.Diff.Request` to renderer; response decision drives apply / edit / reject.
 
-### Tools — sixteen, on purpose
+### Tools — fifteen, on purpose
 
 The registry once held 118. A long tool list does not sit quietly in the
 context; it competes for attention, and past ~20 definitions selection accuracy
 falls (a plausible-looking wrong pick, or an invented name). opencode ships 12,
 Cursor ~15. Thirty-four of ours were shell wrappers — `git diff` and
 `npx tsc --noEmit` are one `execute_command` away, and a model drives a shell
-from training rather than from sixteen tool descriptions it must read first.
+from training rather than from fifteen tool descriptions it must read first.
 **Adding one back is a decision, not a side effect:** `registry.test.ts` fails
 above 20 tools and on any `git_*` / `gh_*` / `npm_*` / `format_*` name.
 
-- `tools/registry.ts` — the 16-entry `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin + MCP-bridged. `toolsForMode(mode)` filters by capability.
+- `tools/registry.ts` — the 15-entry `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin + MCP-bridged. `toolsForMode(mode)` filters by capability.
 - `tools/types.ts` — `Tool` contract + `ToolContext`. Optional deps: `workspace`, `signal`, `terminal`, `requestDiffApproval`, `skillLoader`, `subagentManager`, `agentBrowser`, `fileStateTracker`, `secrets`, `mcpManager`, and others that outlived their tools (main-process callers still use them).
 - `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file` (SEARCH/REPLACE blocks). **Line endings:** `normalizeEol`/`detectEol`/`applyEol` — all matching happens in `\n` space and the file is written back in its own style. On a Windows checkout (`core.autocrlf=true`) every file is CRLF, which used to make single-line SEARCH match and MULTI-line SEARCH silently never match; a CRLF *diff* parsed to zero blocks. `eol.test.ts` locks both.
 - `tools/search.ts` — `list_files`, `search_files`.
 - `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min timeout). **The replacement for every removed wrapper.**
 - `tools/trim-output.ts` — `exceedsBudget` (32 KB OR 2000 lines — bytes and lines are different ways to be too big) + `truncateToolOutput`, line-aware head/tail with the exact hidden range. Returns the ORIGINAL when trimming would not shrink it: a 2,010-narrow-line result costs more in marker text than it saves.
 - `tools/output-store.ts` — `ToolOutputStore`. Writes an overflowing result to `userData/tool-output/` before trimming and names the file in the preview, so the hidden middle is recoverable instead of lost. Reachable ONLY as `//tool-output/<file>` through `WorkspaceService.setManagedReadDir` — one flat directory, reads only, no listing, `resolvePath` doesn't know it so it stays unwritable. 7-day retention, swept on boot + hourly.
-- `tools/plan-tool.ts` — `update_plan`, the TodoWrite register. Stateless: the model resends the whole plan (summary included) every call.
 - `tools/subagent-tools.ts` — `new_task`. Dispatches `explore` (read-only survey) or `general-purpose`. Every prompt family tells the model to delegate repo-wide questions here so the file dumps land in a child's context, not the parent's.
 - `tools/skill-tool.ts` — `run_skill`. RETURNS the resolved skill text; it does not execute it. `SkillExecutor`'s inline path starts a fresh turn, and calling that from inside a tool would re-enter the loop already running.
 - `tools/web-tools.ts` — `web_search` (DDG HTML, no API key), `web_fetch_markdown` (Readability).
@@ -197,7 +196,7 @@ replay through those sets, so a chat from before this change still renders.
 - `index/index-watcher.ts` — chokidar watcher → incremental re-index on file changes.
 
 ### Verify + architecture + DNA + dependency graph
-- `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Surfaces post-write verification markers (`<!--vlm:verify-fix-->`). End-of-turn auto-verify (agent.runAutoVerify, default `['typecheck']`) emits a `verify-results` AgentEvent every round — pass included — rendered as proof chips on the worked-fold header (`✓ tsc` / `✕ lint 3`).
+- `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Driven by the diff-approval overlay and the `/verify` command. The agent does NOT call it: end-of-turn auto-verify, the plan-stall nudge and self-review were all removed (2026-08-17) — they steered the model after it had finished and made it write its closing summary a second time.
 - `architecture/loader.ts` — `ArchitectureLoader`. Reads `.vellum/architecture.yaml`; defines layers, naming rules, forbidden/required imports.
 - `architecture/validator.ts` — `ArchitectureValidator`. Validates proposed file contents against rules; surfaces `RuleViolation[]` to diff queue.
 - `dna/scanner.ts` — `DNAScanner`. Workspace fingerprint: naming conventions (files/components/variables), tests (framework/location/pattern), style (indent). Result persisted to `.vellum/dna.json`. Injected into system prompt.

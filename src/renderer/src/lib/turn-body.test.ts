@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   healSplitWords,
   turnHasActivity,
-  dropPlanRows,
   splitCompletion,
   splitAfterSentence,
   pickAnswerIndex,
@@ -85,36 +84,6 @@ describe('turnHasActivity', () => {
     expect(turnHasActivity([text('Reading the config first.')], 0)).toBe(true);
   });
 });
-
-describe('dropPlanRows', () => {
-  const nameOf = (id: string) => (id.startsWith('plan') ? 'update_plan' : 'read_file');
-
-  it('removes every plan row, however many the turn wrote', () => {
-    // update_plan is stateless, so each call restated the whole plan. Even
-    // keeping just the last one left a row that rewrote itself under the
-    // reader as the run progressed.
-    const out = dropPlanRows(
-      [tools('plan1'), text('working'), tools('plan2'), text('more'), tools('plan3')],
-      nameOf
-    );
-    expect(out).toEqual([text('working'), text('more')]);
-  });
-
-  it('removes a lone plan row too', () => {
-    expect(dropPlanRows([tools('plan1'), text('done')], nameOf)).toEqual([text('done')]);
-  });
-
-  it('keeps non-plan tools in a mixed group', () => {
-    const out = dropPlanRows([tools('plan1', 'read1'), tools('plan2')], nameOf);
-    expect(out).toEqual([tools('read1')]);
-  });
-
-  it('passes a body with no plans through untouched', () => {
-    const body = [text('hi'), tools('read1')];
-    expect(dropPlanRows(body, nameOf)).toEqual(body);
-  });
-});
-
 describe('splitCompletion', () => {
   const nameOf = (id: string) => (id.startsWith('done') ? 'attempt_completion' : 'read_file');
 

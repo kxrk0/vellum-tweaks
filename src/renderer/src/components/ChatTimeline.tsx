@@ -3,7 +3,6 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useChat } from '@/stores/chat';
 import { UserMessage, AssistantMessage } from './MessageBubble';
 import { EmptyState } from './EmptyState';
-import { PinnedSummary } from './chat/PinnedSummary';
 import { useScope } from '@/stores/scope';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { X as XIcon, ArrowDown } from 'lucide-react';
@@ -284,7 +283,6 @@ export function ChatTimeline() {
   if (turns.length === 0) {
     return (
       <div className="relative flex flex-1 flex-col overflow-hidden vlm-chat-surface" data-mode={currentMode}>
-        <PinnedSummary />
         <EmptyState />
       </div>
     );
@@ -295,7 +293,6 @@ export function ChatTimeline() {
 
   return (
     <div className="relative flex flex-1 flex-col overflow-hidden vlm-chat-surface" data-mode={currentMode}>
-      <PinnedSummary />
       <ScopeChip />
 
       <div

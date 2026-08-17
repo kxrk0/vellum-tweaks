@@ -1744,12 +1744,6 @@ export function registerChatHandlers(
   );
 
   ipcMain.handle(
-    IPC.Plan.Get,
-    (_e, chatId: string): import('@shared/types').AgentPlan | null =>
-      chatPersistence?.loadPlan(chatId) ?? null
-  );
-
-  ipcMain.handle(
     IPC.ChatSessions.GetHistory,
     (_e, chatId: string): import('@shared/types').HistoryTurn[] => {
       if (!chatPersistence) return [];
