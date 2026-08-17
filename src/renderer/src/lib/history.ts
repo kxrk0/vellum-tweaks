@@ -61,11 +61,16 @@ export function historyToTurns(history: HistoryTurn[]): {
     // explore→reply shape).
     let body: TurnBlock[];
     if (h.body && h.body.length > 0) {
-      body = h.body.map((b) =>
-        b.kind === 'text' ? { kind: 'text', text: b.text } : { kind: 'tools', ids: [...b.ids] }
-      );
+      body = h.body.map((b) => {
+        if (b.kind === 'text') return { kind: 'text', text: b.text };
+        if (b.kind === 'thinking') return { kind: 'thinking', text: b.text, startedAt: 0 };
+        return { kind: 'tools', ids: [...b.ids] };
+      });
     } else {
       body = [];
+      // Legacy rows carry no body. Thinking led the turn in the old render, so
+      // that is where the reconstruction puts it.
+      if (h.thinking) body.push({ kind: 'thinking', text: h.thinking, startedAt: 0 });
       if (toolCallIds.length > 0) body.push({ kind: 'tools', ids: toolCallIds });
       if (h.text) body.push({ kind: 'text', text: h.text });
     }

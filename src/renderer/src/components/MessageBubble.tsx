@@ -151,14 +151,6 @@ function AssistantMessageInner({
       }
     >
       {(() => {
-        const thinkingEl = turn.thinking ? (
-          <ThinkingBlock
-            text={turn.thinking}
-            streaming={thinkingStreaming}
-            startedAt={turn.thinkingStartedAt}
-            endedAt={turn.thinkingEndedAt}
-          />
-        ) : null;
         const failoverEl = turn.failover ? (
           <div className="flex items-center gap-2 rounded-md border border-border-faint bg-bg-surface/40 px-3 py-1.5">
             <RefreshCw className="h-3 w-3 text-text-tertiary" />
@@ -189,9 +181,26 @@ function AssistantMessageInner({
         const body = bodyWithoutCompletion;
         const completionEl =
           completionIds.length > 0 ? <ToolActivity ids={completionIds} /> : null;
+        const lastThinkingIdx = (() => {
+          for (let j = body.length - 1; j >= 0; j--) if (body[j]!.kind === 'thinking') return j;
+          return -1;
+        })();
         const renderBlock = (block: AssistantTurn['body'][number], i: number) => {
           if (block.kind === 'tools') {
             return <ToolActivity key={`b${i}`} ids={block.ids} />;
+          }
+          if (block.kind === 'thinking') {
+            // Only the LAST reasoning run can still be streaming; earlier ones
+            // were closed by whatever followed them.
+            return (
+              <ThinkingBlock
+                key={`b${i}`}
+                text={block.text}
+                streaming={thinkingStreaming && i === lastThinkingIdx}
+                startedAt={block.startedAt || undefined}
+                endedAt={block.endedAt}
+              />
+            );
           }
           // In a plan turn the plan text is rendered by the live
           // PlanReviewCard below — suppress the raw markdown. An APPROVED
@@ -231,7 +240,6 @@ function AssistantMessageInner({
         if (!folded) {
           return (
             <>
-              {thinkingEl}
               {failoverEl}
               {body.map(renderBlock)}
               {subagentsEl}
@@ -321,8 +329,7 @@ function AssistantMessageInner({
             {shotPair && <BeforeAfterCard before={shotPair.before} after={shotPair.after} />}
             <div className={cn('vlm-worked-collapse', activityOpen && 'is-open')}>
               <div className="vlm-worked-collapse-inner">
-                {thinkingEl}
-                {failoverEl}
+                  {failoverEl}
                 {activityBlocks.map(renderBlock)}
                 {subagentsEl}
               </div>

@@ -127,7 +127,9 @@ export function pickAnswerIndex(body: readonly TurnBlock[], signedOff = false): 
   // must not make a closing reply look like mid-run narration.
   const workFollows = body
     .slice(idx + 1)
-    .some((b) => (b.kind === 'tools' ? b.ids.length > 0 : !!b.text.trim()));
+    .some((b) =>
+      b.kind === 'tools' ? b.ids.length > 0 : b.kind === 'thinking' ? false : !!b.text.trim()
+    );
   if (!workFollows) return idx;
   const block = body[idx]!;
   if (block.kind !== 'text') return idx;
@@ -151,7 +153,14 @@ export function turnHasActivity(
   subagentCount: number
 ): boolean {
   if (subagentCount > 0) return true;
-  return activityBlocks.some((b) => (b.kind === 'tools' ? b.ids.length > 0 : !!b.text));
+  return activityBlocks.some((b) => {
+    if (b.kind === 'tools') return b.ids.length > 0;
+    // Reasoning is its own collapsible block wherever it sits, so it is not
+    // what the fold is for — this held before thinking moved into the body
+    // and has to keep holding now that it is here.
+    if (b.kind === 'thinking') return false;
+    return !!b.text;
+  });
 }
 
 /**

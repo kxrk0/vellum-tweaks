@@ -105,7 +105,12 @@ export interface ToolCallView {
  *  tool above or below the answer text. */
 export type TurnBlock =
   | { kind: 'text'; text: string }
-  | { kind: 'tools'; ids: string[] };
+  | { kind: 'tools'; ids: string[] }
+  /** A reasoning run, in the position the model produced it. A turn that
+   *  thinks, acts, then thinks again has TWO of these — folding them into one
+   *  field, as this store used to, appended the second onto the first and lost
+   *  the order the reader is trying to follow. */
+  | { kind: 'thinking'; text: string; startedAt: number; endedAt?: number };
 
 export interface AssistantTurn {
   id: string;

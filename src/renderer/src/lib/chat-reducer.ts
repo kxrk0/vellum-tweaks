@@ -41,6 +41,18 @@ function pushTextBlock(body: TurnBlock[], text: string): TurnBlock[] {
   return [...body, { kind: 'text', text }];
 }
 
+// Append reasoning to the ordered body, extending the run only while it is
+// still the last block. Once anything else lands, the next reasoning delta
+// opens a NEW block — a turn that thinks, acts, then thinks again keeps both
+// runs where they happened instead of appending the second onto the first.
+function pushThinkingBlock(body: TurnBlock[], text: string): TurnBlock[] {
+  const last = body[body.length - 1];
+  if (last && last.kind === 'thinking') {
+    return [...body.slice(0, -1), { ...last, text: last.text + text }];
+  }
+  return [...body, { kind: 'thinking', text, startedAt: Date.now() }];
+}
+
 // Append a tool id to the ordered body, coalescing consecutive tool calls into
 // one group → one Explore row, while a text run between them splits the groups.
 function pushToolBlock(body: TurnBlock[], id: string): TurnBlock[] {
@@ -127,7 +139,11 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
     case 'thinking-delta':
       return mutateLastAssistant(state, (a) => ({
         ...a,
+        // `thinking` stays as the turn's running total — the subagent row and
+        // persistence still read it. The BODY is what the timeline renders,
+        // and it is the only one that knows the order.
         thinking: a.thinking + event.text,
+        body: pushThinkingBlock(a.body, event.text),
         thinkingStartedAt: shouldStartThinkingTimer(a) ? Date.now() : a.thinkingStartedAt,
       }));
 

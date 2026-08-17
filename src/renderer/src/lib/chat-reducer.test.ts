@@ -64,3 +64,44 @@ describe('text-replace-tail', () => {
     expect(lastAssistant(state).text).toBe('Something else entirely.');
   });
 });
+
+describe('thinking keeps its place in the turn', () => {
+  it('opens a SECOND reasoning block when the model thinks after acting', () => {
+    // The reported case: the model thought, ran a tool, then thought again —
+    // and the second run was appended to the FIRST block, so it appeared
+    // above the tool that had prompted it.
+    const state = run([
+      { type: 'turn-started' },
+      { type: 'thinking-delta', text: 'first thought' },
+      { type: 'tool-use-start', id: 't1', name: 'read_file' },
+      { type: 'thinking-delta', text: 'second thought' },
+    ]);
+    const body = lastAssistant(state).body;
+    expect(body.map((b) => b.kind)).toEqual(['thinking', 'tools', 'thinking']);
+    expect((body[0] as { text: string }).text).toBe('first thought');
+    expect((body[2] as { text: string }).text).toBe('second thought');
+  });
+
+  it('extends the open reasoning block while nothing has interrupted it', () => {
+    const state = run([
+      { type: 'turn-started' },
+      { type: 'thinking-delta', text: 'one ' },
+      { type: 'thinking-delta', text: 'two' },
+    ]);
+    const body = lastAssistant(state).body;
+    expect(body).toHaveLength(1);
+    expect((body[0] as { text: string }).text).toBe('one two');
+  });
+
+  it('keeps the running total in step with the blocks', () => {
+    const state = run([
+      { type: 'turn-started' },
+      { type: 'thinking-delta', text: 'a' },
+      { type: 'text-delta', text: 'answer' },
+      { type: 'thinking-delta', text: 'b' },
+    ]);
+    const turn = lastAssistant(state);
+    expect(turn.thinking).toBe('ab');
+    expect(turn.body.map((b) => b.kind)).toEqual(['thinking', 'text', 'thinking']);
+  });
+});

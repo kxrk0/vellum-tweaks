@@ -1070,7 +1070,10 @@ export interface HistoryToolCall {
  */
 export type HistoryTurnBlock =
   | { kind: 'text'; text: string }
-  | { kind: 'tools'; ids: string[] };
+  | { kind: 'tools'; ids: string[] }
+  /** Reasoning in the position it was produced. Timing is live-only, so a
+   *  replayed block carries text alone. */
+  | { kind: 'thinking'; text: string };
 
 /**
  * Replay payload for switching to a persisted chat. The main process

@@ -1863,12 +1863,18 @@ export function registerChatHandlers(
               input: b.input ?? {},
               ...(toolDisplays.has(b.id) ? { display: toolDisplays.get(b.id) } : {}),
             }));
-          // Exact streamed order: walk text + tool_use blocks in place. Thinking
-          // is rendered as a separate leading block, so it stays out of the body.
+          // Exact streamed order: thinking, text and tool_use in place. A turn
+          // that reasons, acts, then reasons again keeps both reasoning runs
+          // where they happened; collapsing them into one leading block, as
+          // this used to, showed the second thought before the tool that
+          // prompted it.
           const msgBody: Block[] = [];
           for (const b of blocks) {
             if (b.type === 'text') pushText(msgBody, b.text);
             else if (b.type === 'tool_use') pushTool(msgBody, b.id);
+            else if (b.type === 'thinking' && b.text) {
+              msgBody.push({ kind: 'thinking', text: b.text });
+            }
           }
           // Merge consecutive assistant messages — the agent loop's tool
           // iterations are stored as separate assistant rows separated only by
@@ -1885,6 +1891,7 @@ export function registerChatHandlers(
             const body = (prev.body ??= []);
             for (const blk of msgBody) {
               if (blk.kind === 'text') pushText(body, blk.text);
+              else if (blk.kind === 'thinking') body.push(blk);
               else for (const id of blk.ids) pushTool(body, id);
             }
             lastAssistant = prev;
