@@ -23,7 +23,7 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { snapshotProcesses, descendantsOf, killTree, describeProc } from './proc-tree.mjs';
+import { snapshotProcesses, descendantsOf, killTree, describeProc, couldBeOurs } from './proc-tree.mjs';
 
 const require = createRequire(import.meta.url);
 const DEFAULT_TIMEOUT_MS = 600_000;
@@ -73,6 +73,11 @@ let running = true;
  * process spawned during this run whose parent has since died — which, for a
  * test runner that just exited, is exactly what a leaked child looks like.
  * Anything whose parent predates the run belongs to someone else.
+ *
+ * The second net is a guess about a table we share with the whole machine, so
+ * it is also filtered to executables a Node test could have spawned — see
+ * couldBeOurs. Without that it once matched, and killed, a chat client's
+ * helper process.
  */
 function findSurvivors() {
   const table = snapshotProcesses().filter((p) => p.pid !== process.pid);
@@ -80,7 +85,13 @@ function findSurvivors() {
   const ours = new Map();
   for (const p of table) {
     if (seen.get(p.pid) === p.command) ours.set(p.pid, p);
-    else if (!baseline.has(p.pid) && !baseline.has(p.ppid) && !live.has(p.ppid)) ours.set(p.pid, p);
+    else if (
+      !baseline.has(p.pid) &&
+      !baseline.has(p.ppid) &&
+      !live.has(p.ppid) &&
+      couldBeOurs(p.command)
+    )
+      ours.set(p.pid, p);
   }
   const claimed = new Set([...seen.keys(), ...ours.keys()]);
   for (;;) {

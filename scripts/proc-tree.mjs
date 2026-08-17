@@ -105,6 +105,48 @@ export function killTree(pid) {
   }
 }
 
+/**
+ * Executables a Node test run can plausibly leave behind.
+ *
+ * The orphan heuristic in run-tests.mjs — "new since we started, and its parent
+ * is gone too" — runs against a process table shared with the whole machine. A
+ * chat client that respawned a helper mid-run matched that shape exactly, and
+ * the sweep killed it. Killing a stranger's process to enforce our own test
+ * hygiene is not a trade worth making. Sampled descendants are known to be ours
+ * and stay unfiltered; only the guess is narrowed to what a test could actually
+ * have spawned.
+ */
+const SPAWNABLE =
+  /^(node|npm|npx|yarn|pnpm|sh|bash|dash|zsh|cmd|powershell|pwsh|conhost|winpty-agent|esbuild|vite|rollup|tsc|tsserver|git|python\d*|deno|bun|electron)(\.exe)?$/i;
+
+const basename = (p) => p.split(/[\\/]/).pop() ?? '';
+
+/** Leading executable of a command line, without path or quotes. */
+export function executableName(command) {
+  const trimmed = String(command ?? '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('"')) {
+    const end = trimmed.indexOf('"', 1);
+    if (end !== -1) return basename(trimmed.slice(1, end));
+  }
+  const first = trimmed.split(/\s+/)[0] ?? '';
+  if (/\.exe$/i.test(first)) return basename(first);
+  // An unquoted Windows path may contain spaces — node itself usually lives at
+  // "C:\Program Files\nodejs\node.exe" — so the first space is not the end of
+  // the executable. The extension is. Only extend when the first token already
+  // looks like a path, or `sh -c "… foo.exe"` would report foo.exe.
+  if (/^[a-z]:[\\/]|^\\\\|^\//i.test(first)) {
+    const exe = /^(.*?\.exe)(\s|$)/i.exec(trimmed);
+    if (exe) return basename(exe[1]);
+  }
+  return basename(first);
+}
+
+/** Whether an orphan could belong to a Node test run at all. */
+export function couldBeOurs(command) {
+  return SPAWNABLE.test(executableName(command));
+}
+
 /** Human-readable one-liner for a survivor report. */
 export function describeProc(p) {
   const cmd = p.command.length > 140 ? `${p.command.slice(0, 137)}...` : p.command;
