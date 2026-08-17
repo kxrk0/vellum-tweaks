@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { useT, pluralKey } from '@/i18n';
 import { REMARK_PLUGINS, ANSWER_MARKDOWN, THINKING_MARKDOWN } from './markdown-config';
 import { useStreamedMarkdown, StreamedBody } from './streamed-markdown';
+import { blockStartLines } from '@/lib/markdown-stream';
 
 /**
  * Assistant body pieces — split out of MessageBubble (slice 2 of the file
@@ -256,12 +257,27 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
     const lines = display.split('\n');
     const lineCount = lines.length;
     if (lineCount <= COLLAPSE_THRESHOLD) return { isLong: false as const, lineCount };
+
+    // Cut on BLOCK boundaries, never on raw line counts. A slice landing inside
+    // a fence left the head with an unclosed ``` and gave the tail a fragment
+    // with no opener — a page of code rendered as prose, and every `**bold**`
+    // straddling the cut showed up literally.
+    const starts = blockStartLines(display);
+    let headEnd = 0;
+    for (const s of starts) if (s <= COLLAPSE_HEAD) headEnd = s;
+    const tailStart = starts.find((s) => s >= lineCount - COLLAPSE_TAIL) ?? lineCount;
+
+    // No usable boundary — one enormous code block, say. Showing it whole beats
+    // showing it broken.
+    if (headEnd === 0 || tailStart >= lineCount || tailStart - headEnd < 8) {
+      return { isLong: false as const, lineCount };
+    }
     return {
       isLong: true as const,
       lineCount,
-      middleLineCount: lineCount - COLLAPSE_HEAD - COLLAPSE_TAIL,
-      headText: lines.slice(0, COLLAPSE_HEAD).join('\n'),
-      tailText: lines.slice(lineCount - COLLAPSE_TAIL).join('\n'),
+      middleLineCount: tailStart - headEnd,
+      headText: lines.slice(0, headEnd).join('\n'),
+      tailText: lines.slice(tailStart).join('\n'),
     };
   }, [display, streaming]);
   const isLong = collapse?.isLong ?? false;
