@@ -93,6 +93,19 @@ export function RailEditorPane() {
   const monacoRef = useRef<Monaco | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * Bumped once Monaco has finished loading and the editor exists.
+   *
+   * Without it the FIRST file opened rendered blank. Monaco loads
+   * asynchronously, so on the opening render the model effect below found no
+   * editor and returned; by the time the editor existed, nothing had changed
+   * that would run that effect again, and it kept the empty value it was
+   * created with. A second file looked fine — `active` had changed — which is
+   * why it read as "sometimes".
+   */
+  const [ready, setReady] = useState(0);
+  /** Suppress the dirty flag while WE are the ones writing into the model. */
+  const applyingRef = useRef(false);
 
   const active = useMemo(() => tabs.find((t) => t.path === activePath) ?? null, [tabs, activePath]);
 
@@ -120,9 +133,11 @@ export function RailEditorPane() {
           tabSize: 2,
         });
         editorRef.current.onDidChangeModelContent(() => {
+          if (applyingRef.current) return; // our own setValue, not a user edit
           const path = useEditorTabs.getState().activePath;
           if (path) setDirty(path, true);
         });
+        setReady((n) => n + 1);
       })
       .catch((err: unknown) => {
         if (!disposed) setError(err instanceof Error ? err.message : String(err));
@@ -153,14 +168,20 @@ export function RailEditorPane() {
     const model =
       monaco.editor.getModel(uri) ??
       monaco.editor.createModel(active.content, languageFor(active.path), uri);
-    if (model.getValue() !== active.content && !active.dirty) model.setValue(active.content);
+    if (model.getValue() !== active.content && !active.dirty) {
+      // Reloading disk content is not an edit — flagging it dirty would mark
+      // a freshly opened file as unsaved.
+      applyingRef.current = true;
+      model.setValue(active.content);
+      applyingRef.current = false;
+    }
     editor.setModel(model);
     if (active.line && active.line > 0) {
       editor.revealLineInCenter(active.line);
       editor.setPosition({ lineNumber: active.line, column: 1 });
     }
     editor.focus();
-  }, [active]);
+  }, [active, ready]);
 
   const save = useCallback(async () => {
     const editor = editorRef.current;

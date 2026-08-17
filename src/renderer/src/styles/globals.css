@@ -9745,141 +9745,19 @@ select.vlm-settings-input {
 /* The Agent / Plan / Debug / Ask / Multitask chip moves under the input
    alongside the workspace pill — small + flat so it doesn't compete
    with the primary action row. */
-/* ── Task complete card (attempt_completion final summary) ────────── */
 
-.vlm-task-complete {
-  display: flex;
-  flex-direction: column;
-  margin: 12px 0;
-  background: var(--vlm-soft-bg);
-  border: 1px solid var(--vlm-soft-border);
-  border-radius: 18px;
-  overflow: hidden;
-  /* In-flow completion card — same panel elevation as the other transcript
-     surfaces; overflow clips content, not this outset shadow. */
-  box-shadow: var(--shadow-panel);
-}
 
-.vlm-task-complete-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px 6px;
-}
 
-.vlm-task-complete-badge {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  background: rgba(74, 222, 128, 0.16);
-  color: #4ade80;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
 
-.vlm-task-complete-title {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-}
 
-.vlm-task-complete-copy {
-  margin-left: auto;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  background: transparent;
-  border: 0;
-  border-radius: 9px;
-  color: var(--text-muted);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 160ms var(--ease-out-soft), background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
-}
 
-.vlm-task-complete:hover .vlm-task-complete-copy,
-.vlm-task-complete-copy:focus-visible {
-  opacity: 1;
-}
 
-.vlm-task-complete-copy:hover {
-  background: var(--vlm-soft-bg-hover);
-  color: var(--text-primary);
-}
 
-.vlm-task-complete-body {
-  padding: 4px 16px 14px;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--text-primary);
-}
 
-.vlm-task-complete-cmd {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 6px 10px;
-  background: var(--vlm-soft-bg);
-  border: 1px solid var(--vlm-soft-border);
-  border-radius: 12px;
-}
 
-.vlm-task-complete-cmd-text {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
-.vlm-task-complete-cmd-run {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 10px;
-  background: var(--text-primary);
-  color: var(--bg-base);
-  border: 0;
-  border-radius: 8px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  transition: opacity 130ms ease;
-}
 
-.vlm-task-complete-cmd-run:hover:not(:disabled) {
-  opacity: 0.85;
-}
 
-.vlm-task-complete-cmd-run:disabled {
-  background: var(--vlm-soft-bg-hover);
-  color: var(--text-muted);
-  cursor: not-allowed;
-}
-
-/* Secondary (ghost) variant — used for Copy when it sits beside the solid
-   Run action, so the primary action reads first. */
-.vlm-task-complete-cmd-ghost {
-  background: transparent;
-  color: var(--text-tertiary);
-  border: 1px solid var(--vlm-soft-border);
-}
-.vlm-task-complete-cmd-ghost:hover:not(:disabled) {
-  opacity: 1;
-  color: var(--text-primary);
-  border-color: var(--vlm-soft-border-hover);
-}
 
 /* ── Codex-style tool event row ────────────────────────────────────── */
 
@@ -11113,81 +10991,8 @@ select.vlm-settings-input {
   }
 }
 
-/* === Re-run execute_command output ==============================
-   Button + appended output blocks under an execute_command tool
-   card. Each rerun appends a new block; runs accumulate.
-   ================================================================ */
-.vlm-tool-rerun-root {
-  margin-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.vlm-tool-rerun-btn {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-  background: transparent;
-  border: 1px solid var(--border-faint);
-  border-radius: 7px;
-  cursor: pointer;
-  transition:
-    color 120ms var(--ease-out-soft),
-    border-color 120ms var(--ease-out-soft),
-    background 120ms var(--ease-out-soft);
-}
-.vlm-tool-rerun-btn:not(:disabled):hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-  background: var(--vlm-soft-bg);
-}
-.vlm-tool-rerun-btn:disabled {
-  opacity: 0.55;
-  cursor: progress;
-}
-.vlm-tool-rerun-btn-spinner {
-  animation: vlm-spin 800ms linear infinite;
-}
 @keyframes vlm-spin {
   to { transform: rotate(360deg); }
-}
-.vlm-tool-rerun-output {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border: 1px solid var(--border-faint);
-  border-radius: 9px;
-  background: rgba(0, 0, 0, 0.18);
-  overflow: hidden;
-}
-.vlm-tool-rerun-output-header {
-  padding: 5px 10px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  background: var(--vlm-soft-bg);
-  border-bottom: 1px solid var(--border-faint);
-}
-.vlm-tool-rerun-output-body {
-  margin: 0;
-  padding: 8px 10px;
-  max-height: 240px;
-  overflow: auto;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
-  line-height: 1.55;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 /* === Live command output ===========================================
@@ -12513,10 +12318,6 @@ select.vlm-settings-input {
   color: var(--text-primary);
   border-color: var(--border);
 }
-.vlm-turn-file-chip--review {
-  color: var(--text-secondary);
-  border-color: var(--border);
-}
 
 /* Review-changes overlay — filepeek shell around the full git diff HEAD. */
 .vlm-review-panel {
@@ -13214,6 +13015,17 @@ select.vlm-settings-input {
 .vlm-planline-icon {
   flex-shrink: 0;
   color: var(--text-muted);
+  transition: color 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* Every step landed. Success is a functional state, so it keeps its colour
+   where the rest of the chrome stays monochrome — but only the mark and the
+   tally carry it; the row itself does not light up. */
+.vlm-planline.is-complete .vlm-planline-icon,
+.vlm-planline.is-complete .vlm-planline-count {
+  color: var(--success);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-planline-icon { transition: none; }
 }
 .vlm-planline-eyebrow {
   flex-shrink: 0;

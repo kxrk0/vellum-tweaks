@@ -581,12 +581,6 @@ function ToolCallCardInner({ toolId }: Props) {
               display={tool.display}
             />
           )}
-          {(tool.name === 'execute_command' || tool.name === 'open_terminal') &&
-            tool.result !== undefined &&
-            typeof tool.finalInput?.['command'] === 'string' &&
-            tool.finalInput['command'].length > 0 && (
-              <ExecuteCommandRerunBlock command={tool.finalInput['command'] as string} />
-            )}
             </div>
           </div>
         </div>
@@ -1646,82 +1640,6 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
   );
 }
 
-// ── ExecuteCommandRerunBlock ──────────────────────────────────────────────────
-//
-// Appended below the original execute_command result. Shows a "Run again"
-// button that replays the exact command via window.api.terminal.run() in a
-// fresh session (no sessionId → ephemeral). Each successful re-run appends a
-// new output block below the previous ones — runs accumulate rather than
-// replace, so the user can see progression across attempts.
-//
-// CSS classes (all styled in globals.css — DO NOT add inline styles here):
-//   vlm-tool-rerun-btn          — the RefreshCw icon button
-//   vlm-tool-rerun-output       — outer wrapper for each re-run result
-//   vlm-tool-rerun-output-header — small "Re-run output (exit N)" label
-//   vlm-tool-rerun-output-body  — <pre> monospace output text
-
-interface RerunResult {
-  output: string;
-  code: number | null;
-}
-
-interface ExecuteCommandRerunBlockProps {
-  command: string;
-}
-
-function ExecuteCommandRerunBlock({ command }: ExecuteCommandRerunBlockProps) {
-  const tt = useT();
-  const [running, setRunning] = useState(false);
-  const [results, setResults] = useState<RerunResult[]>([]);
-
-  const handleRerun = useCallback(async () => {
-    if (running) return;
-    setRunning(true);
-    try {
-      const res = await window.api.terminal.run(command);
-      setResults((prev) => [...prev, { output: res.output, code: res.code }]);
-      const label = truncate(t('card.reranToast', { command }), 60);
-      window.dispatchEvent(
-        new CustomEvent('vlm:toast', { detail: { tone: 'info', message: label } })
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      window.dispatchEvent(
-        new CustomEvent('vlm:toast', { detail: { tone: 'error', message: t('card.rerunFailed', { message: msg }) } })
-      );
-    } finally {
-      setRunning(false);
-    }
-  }, [command, running]);
-
-  return (
-    <div className="vlm-tool-rerun-root">
-      <button
-        type="button"
-        onClick={() => { void handleRerun(); }}
-        disabled={running}
-        className="vlm-tool-rerun-btn"
-        title={tt('card.rerunTitle', { command })}
-        aria-label={tt('card.runAgainAria')}
-      >
-        {running ? (
-          <Loader2 size={12} strokeWidth={2} className="vlm-tool-rerun-btn-spinner" />
-        ) : (
-          <RefreshCw size={12} strokeWidth={2} />
-        )}
-        <span>{tt('card.runAgain')}</span>
-      </button>
-      {results.map((r, idx) => (
-        <div key={idx} className="vlm-tool-rerun-output">
-          <div className="vlm-tool-rerun-output-header">
-            {tt('card.rerunHeader', { code: r.code ?? '?' })}
-          </div>
-          <pre className="vlm-tool-rerun-output-body">{r.output ? renderTerminalText(r.output) : tt('card.noOutput')}</pre>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /**
  * Tools describeToolEvent knows by name — these get a verb-led label that

@@ -1,19 +1,22 @@
-import { useState } from 'react';
-import { Check, Terminal, Copy, Play, Loader2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
 import type { ToolCallView } from '@/stores/chat';
-import { toast } from '@/lib/toast';
 import { MarkdownCodeBlock } from './chat/MarkdownCodeBlock';
-import { t, useT } from '@/i18n';
+import { useT } from '@/i18n';
 
 /**
- * `attempt_completion` final-summary card. Replaces the generic
- * ToolCallCard for the agent's "I'm done" signal. The result body
- * runs through the same markdown pipeline as the assistant message
- * itself — bold, lists, inline code, and fenced blocks all render
- * naturally rather than showing literal `**` / backticks.
+ * The agent's closing summary — `attempt_completion`.
+ *
+ * This used to be a bordered card with a TASK COMPLETE badge, a copy button,
+ * and a run/copy pair for the suggested command. All of that gave the turn's
+ * ANSWER a second identity: the conversation ended in a panel that looked
+ * like it came from somewhere else, with three controls competing for a reply
+ * the user only wanted to read.
+ *
+ * It is the answer, so it reads like one — the same markdown pipeline as any
+ * assistant message, and nothing around it. That the work finished is shown
+ * where the work was tracked: the plan row turns to a check.
  */
 
 interface Props {
@@ -73,130 +76,28 @@ const TASK_MARKDOWN = {
 
 export function AttemptCompletionCard({ tool }: Props) {
   const tt = useT();
-  const params = (tool.finalInput ?? {}) as {
-    result?: string;
-    command_to_run?: string;
-  };
+  const params = (tool.finalInput ?? {}) as { result?: string; command_to_run?: string };
   const result = params.result?.trim() ?? '';
   const cmd = params.command_to_run?.trim() ?? '';
-
-  const [copied, setCopied] = useState(false);
-  const [cmdCopied, setCmdCopied] = useState(false);
-  const [running, setRunning] = useState(false);
-  const [runOut, setRunOut] = useState<{ output: string; code: number | null } | null>(null);
-
-  // One-click run the agent's suggested follow-up command (build/test/serve)
-  // in an ephemeral terminal session and show the output inline — so the user
-  // acts on the completion without copy-pasting into a shell.
-  const runCmd = async (): Promise<void> => {
-    if (!cmd || running) return;
-    setRunning(true);
-    try {
-      const res = await window.api.terminal.run(cmd);
-      setRunOut({ output: res.output, code: res.code });
-    } catch (err) {
-      setRunOut({ output: err instanceof Error ? err.message : String(err), code: null });
-    } finally {
-      setRunning(false);
-    }
-  };
-
-  const copyCmd = (): void => {
-    if (!cmd) return;
-    void navigator.clipboard.writeText(cmd).then(() => {
-      setCmdCopied(true);
-      toast.success(t('done.cmdCopied'));
-      setTimeout(() => setCmdCopied(false), 1600);
-    });
-  };
-
-  const copyResult = (): void => {
-    void navigator.clipboard.writeText(result);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1400);
-  };
-
   const streaming = !tool.finalInput;
 
   return (
-    <div className="vlm-task-complete group">
-      <div className="vlm-task-complete-header">
-        <span className="vlm-task-complete-badge" aria-hidden>
-          <Check className="h-2.5 w-2.5" strokeWidth={2.75} />
-        </span>
-        <span className="vlm-task-complete-title">
-          {streaming ? tt('done.wrapping') : tt('done.title')}
-        </span>
-        <button
-          type="button"
-          onClick={copyResult}
-          className="vlm-task-complete-copy"
-          aria-label={tt('done.copySummary')}
-          title={tt('done.copySummary')}
-        >
-          {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-        </button>
-      </div>
-
-      <div className="vlm-task-complete-body vlm-md-root">
-        {result ? (
-          <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={TASK_MARKDOWN}>
-            {result}
-          </ReactMarkdown>
-        ) : (
-          <p className="vlm-md-p">{streaming ? '…' : tt('done.noSummary')}</p>
-        )}
-
-        {cmd && (
-          <div className="vlm-task-complete-cmd">
-            <Terminal size={12} className="shrink-0 text-text-muted" strokeWidth={1.75} />
-            <code className="vlm-task-complete-cmd-text">{cmd}</code>
-            <button
-              type="button"
-              onClick={() => void runCmd()}
-              disabled={running}
-              className="vlm-task-complete-cmd-run"
-              title={tt('done.runCmd')}
-              aria-label={tt('done.runCmd')}
-            >
-              {running ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <Play className="h-3 w-3" />
-              )}
-              {tt('done.run')}
-            </button>
-            <button
-              type="button"
-              onClick={copyCmd}
-              className="vlm-task-complete-cmd-run vlm-task-complete-cmd-ghost"
-              title={tt('done.copyCmd')}
-              aria-label={cmdCopied ? tt('common.copied') : tt('done.copyCmd')}
-            >
-              {cmdCopied ? (
-                <>
-                  <Check className="h-3 w-3" />
-                  {tt('common.copied')}
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3 w-3" />
-                  {tt('card.copy')}
-                </>
-              )}
-            </button>
-          </div>
-        )}
-
-        {runOut && (
-          <div className="vlm-tool-rerun-output mt-2">
-            <div className="vlm-tool-rerun-output-header">
-              {tt('done.outputExit', { code: runOut.code ?? '?' })}
-            </div>
-            <pre className="vlm-tool-rerun-output-body">{runOut.output || tt('card.noOutput')}</pre>
-          </div>
-        )}
-      </div>
+    <div className="vlm-md-root">
+      {result ? (
+        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={TASK_MARKDOWN}>
+          {result}
+        </ReactMarkdown>
+      ) : (
+        <p className="vlm-md-p">{streaming ? '…' : tt('done.noSummary')}</p>
+      )}
+      {/* The suggested follow-up, as text. It used to carry Run and Copy
+          buttons; the terminal is one panel away and the user can select the
+          line, so the controls were spending attention to save a keystroke. */}
+      {cmd && (
+        <p className="vlm-md-p">
+          <code className="vlm-md-inline-code">{cmd}</code>
+        </p>
+      )}
     </div>
   );
 }

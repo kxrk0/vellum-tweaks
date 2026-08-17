@@ -1,5 +1,6 @@
 import { memo } from 'react';
-import { ListChecks } from 'lucide-react';
+import { ListChecks, CheckCircle2 } from 'lucide-react';
+import { cn } from '@/lib/cn';
 import type { ToolCallView } from '@/stores/chat';
 import type { PlanStep, PlanStepStatus } from '@shared/types';
 
@@ -34,10 +35,17 @@ export const PlanCard = memo(function PlanCard({ tool }: { tool: ToolCallView })
   const done = steps.filter((s) => s.status === 'completed').length;
   const active = steps.some((s) => s.status === 'in_progress');
   const title = input.title?.trim() || (streaming ? 'Writing plan…' : 'Task plan');
+  // Every step landed. This row is where the work was tracked, so it is where
+  // finishing shows — the closing summary no longer needs a badge of its own.
+  const complete = total > 0 && done === total;
 
   return (
-    <div className="vlm-planline">
-      <ListChecks size={13} strokeWidth={1.75} className="vlm-planline-icon" aria-hidden="true" />
+    <div className={cn('vlm-planline', complete && 'is-complete')}>
+      {complete ? (
+        <CheckCircle2 size={13} strokeWidth={1.75} className="vlm-planline-icon" aria-hidden="true" />
+      ) : (
+        <ListChecks size={13} strokeWidth={1.75} className="vlm-planline-icon" aria-hidden="true" />
+      )}
       <span className="vlm-planline-eyebrow">Plan</span>
       <span className="vlm-planline-title">{title}</span>
       {total > 0 && <span className="vlm-planline-count">{done}/{total}</span>}

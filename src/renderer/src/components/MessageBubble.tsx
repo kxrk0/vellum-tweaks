@@ -62,10 +62,13 @@ function ToolActivity({ ids }: { ids: string[] }) {
 }
 
 /**
- * TurnFooter — "Worked 34s · 6 tools" trailer once a turn finalises
- * (opencode's session-turn register), plus clickable chips for every file
- * the turn changed (→ FilePeek). Quick prose-only answers stay clean: the
- * footer only appears when the turn ran tools or took real time.
+ * TurnFooter — one chip per file the turn changed, each opening that file in
+ * the rail editor.
+ *
+ * It also carried a "Review changes" chip, which the fold header above it
+ * already has ("◇ N files changed", same handler) — the same action twice,
+ * two rows apart. The per-file chips stay: opening a specific file in one
+ * click is not something the header offers.
  */
 const WRITE_TOOLS = new Set([
   'write_to_file',
@@ -114,14 +117,6 @@ function TurnFooter({ turn }: { turn: AssistantTurn }) {
             {path.split('/').pop() ?? path}
           </button>
         ))}
-        <button
-          type="button"
-          className="vlm-turn-file-chip vlm-turn-file-chip--review"
-          title={tt('turn.reviewChipTitle')}
-          onClick={openReviewChanges}
-        >
-          {tt('turn.reviewChip')}
-        </button>
       </div>
     </div>
   );
