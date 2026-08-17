@@ -292,17 +292,35 @@ export class OpenAICompatibleProvider implements Provider {
  * inside the regular content stream. Groq's R1 Distill is the
  * canonical example; several OSS models follow the same convention.
  * The challenge: tags can split across stream chunks (`"<thi"` then
- * `"nk>"`), so a naive `string.includes` fails. We hold a small tail
- * buffer that's at most one tag long, emit anything safely past it,
- * and re-test when more bytes arrive.
+ * `"nk>"`), so a naive `string.includes` fails. We withhold exactly the
+ * tail that could still grow into a tag, emit everything before it, and
+ * re-test when more bytes arrive.
  */
+
+/**
+ * Length of the longest suffix of `s` that is a proper prefix of `tag` — the
+ * only part of the buffer that could still turn out to be a tag.
+ *
+ * This used to withhold a fixed eight bytes from every chunk, tag or not. The
+ * held tail was only released when the stream ended, which is AFTER the tool
+ * calls have been yielded — so a turn that acted mid-sentence had the last
+ * few characters of its sentence emitted below its own tool card. Ordinary
+ * prose contains no `<`, so the answer here is almost always zero and the
+ * text now leaves whole and in order.
+ */
+export function danglingPrefix(s: string, tag: string): number {
+  const max = Math.min(s.length, tag.length - 1);
+  for (let n = max; n > 0; n--) {
+    if (s.endsWith(tag.slice(0, n))) return n;
+  }
+  return 0;
+}
 export function createThinkTagSplitter(): {
   feed: (s: string) => StreamChunk[];
   flush: () => StreamChunk[];
 } {
   const OPEN = '<think>';
   const CLOSE = '</think>';
-  const HOLD = Math.max(OPEN.length, CLOSE.length); // bytes to retain
   let buffer = '';
   let inThinking = false;
 
@@ -312,9 +330,8 @@ export function createThinkTagSplitter(): {
       if (inThinking) {
         const idx = buffer.indexOf(CLOSE);
         if (idx === -1) {
-          // No closing tag yet. Emit everything except the last few
-          // bytes (which could be a partial tag).
-          const safe = final ? buffer.length : buffer.length - HOLD;
+          // No closing tag yet. Hold back only a genuine partial tag.
+          const safe = final ? buffer.length : buffer.length - danglingPrefix(buffer, CLOSE);
           if (safe > 0) {
             out.push({ type: 'thinking-delta', text: buffer.slice(0, safe) });
             buffer = buffer.slice(safe);
@@ -329,7 +346,7 @@ export function createThinkTagSplitter(): {
       } else {
         const idx = buffer.indexOf(OPEN);
         if (idx === -1) {
-          const safe = final ? buffer.length : buffer.length - HOLD;
+          const safe = final ? buffer.length : buffer.length - danglingPrefix(buffer, OPEN);
           if (safe > 0) {
             out.push({ type: 'text-delta', text: buffer.slice(0, safe) });
             buffer = buffer.slice(safe);

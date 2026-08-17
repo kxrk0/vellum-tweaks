@@ -30,6 +30,8 @@ import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { buildRecap, goalFromHistory, RECAP_EVERY } from './turn-recap';
 import { planStallNudge, batchCompletionNote, MAX_PLAN_ADVANCES, type PlanProgress } from './plan-stall';
+import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
+import { logger } from '../core/logger';
 import { parsePlanSteps } from '../tools/plan-tool';
 import { buildSystemPrompt } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
@@ -1294,9 +1296,11 @@ export class Agent {
 
       this.steerAborted = false;
       this.streamPhase = true;
+      const timing = new StreamTiming(Date.now());
       armIdleWatchdog();
       for await (const chunk of stream) {
         armIdleWatchdog();
+        if (chunk.type === 'text-delta') timing.text(chunk.text.length);
         // Anthropic reports the real prompt-token count on message_start and
         // sends 0 on message_delta/stop; OpenAI-compat reports it on stop.
         // Capture from whichever carries a non-zero value so spend + audit
@@ -1332,6 +1336,17 @@ export class Agent {
       }
       this.streamPhase = false;
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+
+      // Streaming health, recorded where the answer is still provider-shaped.
+      // A buffered response is the provider's doing and no renderer change can
+      // fix it — saying so in the log stops the next investigation from
+      // starting at the wrong end.
+      const shape = timing.shape();
+      if (shape) {
+        const line = `stream ${this.deps.model}: ${describeShape(shape)}`;
+        if (looksBuffered(shape)) logger.warn(`${line} — arrived buffered, not streamed`);
+        else logger.info(line);
+      }
 
       // Weak-model salvage: the turn ended with an attempt_completion call
       // printed as literal JSON in the text channel (gpt-oss "harmony" leak —

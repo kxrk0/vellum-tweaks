@@ -362,18 +362,32 @@ describe('buildOpenAiMessages — assistant content validity', () => {
 });
 
 describe('<think> tag splitter (createThinkTagSplitter)', () => {
-  it('passes through plain text unchanged (drains on flush)', () => {
+  it('emits plain text whole on feed, holding nothing back', () => {
     const s = createThinkTagSplitter();
-    // Until the buffer exceeds HOLD bytes (`</think>`.length = 8) the splitter
-    // retains everything so a partial-tag at the boundary isn't mis-emitted.
-    // Short strings round-trip via flush; long ones partially surface on feed.
-    const fed = s.feed('hello world');
-    const flushed = s.flush();
-    const combined = [...fed, ...flushed]
-      .filter((c) => c.type === 'text-delta')
-      .map((c) => (c as { text: string }).text)
-      .join('');
-    expect(combined).toBe('hello world');
+    // The splitter used to withhold a fixed eight bytes from every chunk and
+    // release them only on flush — which runs AFTER the tool calls are
+    // yielded, so a sentence interrupted by a tool call had its last few
+    // characters emitted below its own tool card. Prose has no `<` in it;
+    // nothing should be held.
+    const fed = s.feed('Dosyayı oluşturuyorum.');
+    expect(fed).toEqual([{ type: 'text-delta', text: 'Dosyayı oluşturuyorum.' }]);
+    expect(s.flush()).toEqual([]);
+  });
+
+  it('holds back only a tail that could still grow into a tag', () => {
+    const s = createThinkTagSplitter();
+    expect(s.feed('kod yazdım <thi')).toEqual([
+      { type: 'text-delta', text: 'kod yazdım ' },
+    ]);
+    // The withheld '<thi' surfaces as ordinary text once the stream ends
+    // without completing the tag.
+    expect(s.flush()).toEqual([{ type: 'text-delta', text: '<thi' }]);
+  });
+
+  it('does not hold a `<` that cannot be a tag', () => {
+    const s = createThinkTagSplitter();
+    // `a < b` ends on 'b', so no suffix is a prefix of `<think>`.
+    expect(s.feed('a < b')).toEqual([{ type: 'text-delta', text: 'a < b' }]);
   });
 
   it('routes <think>…</think> content to thinking-delta', () => {

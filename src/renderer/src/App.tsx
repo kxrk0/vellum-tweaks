@@ -384,9 +384,13 @@ export function App() {
     // approval prompts don't lag behind.
     const eventQueue: AgentEvent[] = [];
     let flushRaf = 0;
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
     const flushEvents = (): void => {
+      if (flushRaf) cancelAnimationFrame(flushRaf);
+      if (flushTimer) clearTimeout(flushTimer);
       flushRaf = 0;
+      flushTimer = undefined;
       if (eventQueue.length === 0) return;
       // Drain into Zustand: each call is a sync set(), and Zustand batches
       // listener notifications across the synchronous block. React 18
@@ -398,7 +402,16 @@ export function App() {
 
     const queueDelta = (e: AgentEvent): void => {
       eventQueue.push(e);
-      if (!flushRaf) flushRaf = requestAnimationFrame(flushEvents);
+      if (flushRaf || flushTimer) return;
+      flushRaf = requestAnimationFrame(flushEvents);
+      // Chromium stops serving animation frames to a hidden or fully occluded
+      // window — the app behind a fullscreen game gets none at all. Without a
+      // second clock the whole turn's deltas sat in this queue and painted in
+      // one burst the moment the window came forward, which is exactly what
+      // "the model answers all at once" looks like. The timer drains at a
+      // slower rate when frames stop coming; whichever fires first wins and
+      // cancels the other.
+      flushTimer = setTimeout(flushEvents, 100);
     };
 
     const isDelta = (e: AgentEvent): boolean =>
@@ -415,6 +428,7 @@ export function App() {
     return () => {
       off();
       if (flushRaf) cancelAnimationFrame(flushRaf);
+      if (flushTimer) clearTimeout(flushTimer);
     };
 
     function onHostMessage(msg: HostMessage) {
