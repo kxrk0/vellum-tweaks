@@ -29,6 +29,7 @@ import { useStarred } from '@/stores/starred';
 import { host } from '@/lib/host';
 import { openReviewChanges } from '@/lib/open-changes';
 import { computePlanView } from '@/lib/plan-turn';
+import { usePendingQuestion } from '@/lib/pending-question';
 import { useT, pluralKey } from '@/i18n';
 import { ThinkingBlock, AssistantText, StatusLine } from './message/AssistantBody';
 import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
@@ -131,6 +132,13 @@ function AssistantMessageInner({
     if (prevStreamingRef.current && !turn.streaming) setActivityOpen(false);
     prevStreamingRef.current = turn.streaming;
   }, [turn.streaming]);
+
+  // A turn that asked a question is PAUSED, not finished. Collapsing its work
+  // to "Worked 14s" while the question is still on screen splits one run into
+  // a spent half and a live half; the answer continues this turn's work.
+  const pendingQuestion = usePendingQuestion();
+  const awaitingAnswer =
+    !!pendingQuestion && turn.toolCallIds.includes(pendingQuestion.id);
 
   // Star bookmark data — the hover toggle button was removed in the calm-UI
   // pass (to be redesigned); already-starred turns keep their accent edge.
@@ -235,7 +243,7 @@ function AssistantMessageInner({
         // Thinking alone is NOT activity: it has its own collapsible block, so
         // folding on it stacked two disclosures over a one-line reply.
         const hasActivity = turnHasActivity(activityBlocks, turnSubagents.length);
-        const folded = !turn.streaming && hasActivity && !isPlanTurn;
+        const folded = !turn.streaming && hasActivity && !isPlanTurn && !awaitingAnswer;
 
         if (!folded) {
           return (
