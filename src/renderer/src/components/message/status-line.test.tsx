@@ -109,3 +109,65 @@ describe('StatusLine', () => {
     expect(screen.getByRole('status')).toBeTruthy();
   });
 });
+
+describe('the phase says what actually happened', () => {
+  // The line this replaced cycled six invented words on a timer. The fix for
+  // that is not a longer list of invented words — it is saying the one true
+  // thing available at that moment, and the generic phrase where nothing
+  // distinguishes it.
+  const withTools = (calls: Record<string, Partial<ToolCallView>>) => {
+    useChat.setState({
+      toolCalls: Object.fromEntries(
+        Object.entries(calls).map(([id, c]) => [id, call({ id, status: 'done', ...c })])
+      ) as never,
+    });
+  };
+  const afterTools = (ids: string[]) =>
+    turn({ toolCallIds: ids, body: [{ kind: 'tools', ids }] });
+
+  it('names the tool that failed — the pause has a cause worth stating', () => {
+    withTools({ c1: { name: 'search_files', isError: true } });
+    render(<StatusLine turn={afterTools(['c1'])} />);
+    expect(screen.getByRole('status').textContent).toMatch(/search_files/);
+  });
+
+  it('names the file it just wrote', () => {
+    withTools({ c1: { name: 'write_to_file', finalInput: { path: 'src/main/agent/agent.ts' } } });
+    render(<StatusLine turn={afterTools(['c1'])} />);
+    // The tail only — the line has one row of space.
+    expect(screen.getByRole('status').textContent).toMatch(/agent\.ts/);
+    expect(screen.getByRole('status').textContent).not.toMatch(/src\/main/);
+  });
+
+  it('a failure outranks a write, because the failure is the reason for the pause', () => {
+    withTools({ c1: { name: 'write_to_file', isError: true, finalInput: { path: 'a.ts' } } });
+    render(<StatusLine turn={afterTools(['c1'])} />);
+    expect(screen.getByRole('status').textContent).toMatch(/write_to_file/);
+  });
+
+  it('says how far in once a run is long — a wait that looks the same at step 3 and 30 reads as frozen', () => {
+    const ids = Array.from({ length: 9 }, (_, i) => `c${i}`);
+    withTools(Object.fromEntries(ids.map((id) => [id, { name: 'read_file' }])));
+    render(<StatusLine turn={afterTools(ids)} />);
+    expect(screen.getByRole('status').textContent).toMatch(/9/);
+  });
+
+  it('a short read-only run gets the plain phrase — nothing distinguishes it', () => {
+    withTools({ c1: { name: 'read_file', finalInput: { path: 'a.ts' } } });
+    const text = (() => {
+      render(<StatusLine turn={afterTools(['c1'])} />);
+      return screen.getByRole('status').textContent ?? '';
+    })();
+    expect(text).not.toMatch(/read_file/);
+    expect(text.trim().length).toBeGreaterThan(1);
+  });
+
+  it('describes the LAST completed call, not the first', () => {
+    withTools({
+      c1: { name: 'read_file', finalInput: { path: 'a.ts' } },
+      c2: { name: 'search_files', isError: true },
+    });
+    render(<StatusLine turn={afterTools(['c1', 'c2'])} />);
+    expect(screen.getByRole('status').textContent).toMatch(/search_files/);
+  });
+});

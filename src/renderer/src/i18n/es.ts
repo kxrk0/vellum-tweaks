@@ -149,6 +149,9 @@ export const es: Record<TranslationKey, string> = {
   // each entry is one word. Keep them short — the line is deliberately quiet.
   'status.starting': 'Comenzando',
   'status.nextStep': 'Decidiendo el siguiente paso',
+  'status.recovering': 'Sorteando un {tool} fallido',
+  'status.afterWrite': 'Escribió {target}: decidiendo qué sigue',
+  'status.nextStepDeep': '{count} pasos, decidiendo el siguiente',
   'turn.filesChangedTitle': 'Revisar los cambios de este turno',
   'turn.verifyFixTitle': '{stage} falló — clic para redactar un prompt de arreglo',
   'turn.shotAfter': 'Después',

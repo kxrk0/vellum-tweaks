@@ -156,6 +156,9 @@ export const en = {
   // each entry is one word. Keep them short — the line is deliberately quiet.
   'status.starting': 'Getting started',
   'status.nextStep': 'Deciding the next step',
+  'status.recovering': 'Working around a failed {tool}',
+  'status.afterWrite': 'Wrote {target} — deciding what\'s next',
+  'status.nextStepDeep': '{count} steps in, deciding the next',
   'turn.filesChangedTitle': 'Review the changes this turn made',
   'turn.verifyFixTitle': '{stage} failed — click to draft a fix prompt',
   'turn.shotAfter': 'After',

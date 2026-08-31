@@ -149,6 +149,9 @@ export const de: Record<TranslationKey, string> = {
   // each entry is one word. Keep them short — the line is deliberately quiet.
   'status.starting': 'Wird gestartet',
   'status.nextStep': 'Entscheidet den nächsten Schritt',
+  'status.recovering': 'Umgeht ein fehlgeschlagenes {tool}',
+  'status.afterWrite': '{target} geschrieben — entscheidet, was folgt',
+  'status.nextStepDeep': '{count} Schritte, entscheidet den nächsten',
   'turn.filesChangedTitle': 'Änderungen dieses Turns prüfen',
   'turn.verifyFixTitle': '{stage} fehlgeschlagen — Klick erstellt einen Fix-Prompt',
   'turn.shotAfter': 'Nachher',

@@ -148,6 +148,9 @@ export const ja: Record<TranslationKey, string> = {
   // each entry is one word. Keep them short — the line is deliberately quiet.
   'status.starting': '開始しています',
   'status.nextStep': '次の手順を判断しています',
+  'status.recovering': '失敗した {tool} を回避しています',
+  'status.afterWrite': '{target} を書き込み、次を判断しています',
+  'status.nextStepDeep': '{count} ステップ目、次を判断しています',
   'turn.filesChangedTitle': 'このターンの変更をレビュー',
   'turn.verifyFixTitle': '{stage} 失敗 — クリックで修正プロンプトを作成',
   'turn.shotAfter': '変更後',

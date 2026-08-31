@@ -149,6 +149,9 @@ export const ru: Record<TranslationKey, string> = {
   // each entry is one word. Keep them short — the line is deliberately quiet.
   'status.starting': 'Начинает',
   'status.nextStep': 'Выбирает следующий шаг',
+  'status.recovering': 'Обходит неудавшийся {tool}',
+  'status.afterWrite': 'Записан {target} — выбирает следующий шаг',
+  'status.nextStepDeep': 'Шагов: {count}, выбирает следующий',
   'turn.filesChangedTitle': 'Просмотреть изменения этого хода',
   'turn.verifyFixTitle': '{stage} не прошёл — клик создаст промпт исправления',
   'turn.shotAfter': 'После',
