@@ -23,6 +23,7 @@ import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
 import { ExploreGroup } from './chat/ExploreGroup';
 import { segmentToolIds } from '@/lib/explore-tools';
+import { segmentBody } from '@/lib/activity-run';
 import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
@@ -60,7 +61,10 @@ function ToolActivity({ ids }: { ids: string[] }) {
     <>
       {segments.map((seg) =>
         seg.kind === 'group' ? (
-          <ExploreGroup key={`g-${seg.ids[0]}`} toolCallIds={seg.ids} />
+          <ExploreGroup
+            key={`g-${seg.ids[0]}`}
+            members={seg.ids.map((id) => ({ kind: 'tool' as const, id }))}
+          />
         ) : (
           <ToolCallCard key={seg.id} toolId={seg.id} />
         )
@@ -189,27 +193,9 @@ function AssistantMessageInner({
         const body = bodyWithoutCompletion;
         const completionEl =
           completionIds.length > 0 ? <ToolActivity ids={completionIds} /> : null;
-        const lastThinkingIdx = (() => {
-          for (let j = body.length - 1; j >= 0; j--) if (body[j]!.kind === 'thinking') return j;
-          return -1;
-        })();
-        const renderBlock = (block: AssistantTurn['body'][number], i: number) => {
-          if (block.kind === 'tools') {
-            return <ToolActivity key={`b${i}`} ids={block.ids} />;
-          }
-          if (block.kind === 'thinking') {
-            // Only the LAST reasoning run can still be streaming; earlier ones
-            // were closed by whatever followed them.
-            return (
-              <ThinkingBlock
-                key={`b${i}`}
-                text={block.text}
-                streaming={thinkingStreaming && i === lastThinkingIdx}
-                startedAt={block.startedAt || undefined}
-                endedAt={block.endedAt}
-              />
-            );
-          }
+        /** Render ONE text block. Tools and thinking go through renderBlocks,
+         *  which segments them; this only ever sees prose. */
+        const renderBlock = (block: { kind: 'text'; text: string }, i: number) => {
           // In a plan turn the plan text is rendered by the live
           // PlanReviewCard below — suppress the raw markdown. An APPROVED
           // plan turn (marker seen outside plan mode) renders as its compact
@@ -232,6 +218,40 @@ function AssistantMessageInner({
           );
         };
 
+        /**
+         * Render a slice of the body through the segmenter.
+         *
+         * Mapping blocks one-to-one is what produced the stripe: a model that
+         * reasons between every call emits tools, thinking, tools, thinking,
+         * and each of those came out as its own row with no fold, because no
+         * two calls were ever adjacent inside a single block. The segmenter
+         * merges a stretch of context-gathering into one counted row, thinking
+         * included, in the order it happened.
+         */
+        const renderBlocks = (blocks: AssistantTurn['body']) => {
+          const segments = segmentBody(blocks, nameOfTool);
+          return segments.map((seg, i) => {
+            if (seg.kind === 'activity') {
+              return <ExploreGroup key={`s${i}`} members={seg.members} />;
+            }
+            if (seg.kind === 'tool') {
+              return <ToolCallCard key={`s${i}`} toolId={seg.id} />;
+            }
+            if (seg.kind === 'thinking') {
+              return (
+                <ThinkingBlock
+                  key={`s${i}`}
+                  text={seg.text}
+                  streaming={thinkingStreaming && seg.endedAt === undefined}
+                  startedAt={seg.startedAt || undefined}
+                  endedAt={seg.endedAt}
+                />
+              );
+            }
+            return renderBlock({ kind: 'text', text: seg.text }, seg.blockIndex);
+          });
+        };
+
         // The fold splits the body at the final answer: that block stays
         // visible, everything else is "activity". Mid-run narration does not
         // qualify — see pickAnswerIndex.
@@ -249,7 +269,7 @@ function AssistantMessageInner({
           return (
             <>
               {failoverEl}
-              {body.map(renderBlock)}
+              {renderBlocks(body)}
               {subagentsEl}
               {completionEl}
             </>
@@ -338,11 +358,17 @@ function AssistantMessageInner({
             <div className={cn('vlm-worked-collapse', activityOpen && 'is-open')}>
               <div className="vlm-worked-collapse-inner">
                   {failoverEl}
-                {activityBlocks.map(renderBlock)}
+                {renderBlocks(activityBlocks)}
                 {subagentsEl}
               </div>
             </div>
-            {finalTextIdx !== -1 && renderBlock(body[finalTextIdx]!, finalTextIdx)}
+            {finalTextIdx !== -1 &&
+              (() => {
+                const answer = body[finalTextIdx]!;
+                // pickAnswerIndex only ever returns a text block; the guard is
+                // for the type, not for a case that happens.
+                return answer.kind === 'text' ? renderBlock(answer, finalTextIdx) : null;
+              })()}
             {completionEl}
           </>
         );

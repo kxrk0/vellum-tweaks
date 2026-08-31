@@ -4,12 +4,13 @@ import { useChat, type ToolCallView } from '@/stores/chat';
 import { cn } from '@/lib/cn';
 import { peekFile } from '@/lib/file-peek';
 import { exploreBucket } from '@/lib/explore-tools';
+import { toolIdsOf, type ActivityMember } from '@/lib/activity-run';
 import { describeToolEvent } from '../ToolCallCard';
 import { pluralKey, useT, type TranslationKey } from '@/i18n';
 
 /**
- * ExploreGroup — a consecutive run of explore-class tool calls rendered as
- * ONE counted row (opencode's "Gathered context" register):
+ * ExploreGroup — one stretch of context-gathering rendered as ONE counted row
+ * (opencode's "Gathered context" register):
  *
  *   ▸ Explored   4 read · 2 search · 1 list
  *
@@ -21,7 +22,11 @@ import { pluralKey, useT, type TranslationKey } from '@/i18n';
  */
 
 interface Props {
-  toolCallIds: string[];
+  /** Tools and the thinking between them, in the order they happened.
+   *  A run of context-gathering is one activity whether or not the model
+   *  reasoned partway through it — splitting on that produced a stripe of
+   *  alternating rows and prevented the fold from ever forming. */
+  members: ActivityMember[];
 }
 
 const BUCKET_ORDER = ['read', 'search', 'list', 'lookup'] as const;
@@ -107,12 +112,12 @@ function errorExcerpt(tool: ToolCallView): string | null {
   return tool.result.split('\n')[0]!.slice(0, 140);
 }
 
-function ExploreGroupInner({ toolCallIds }: Props) {
+function ExploreGroupInner({ members }: Props) {
   const tt = useT();
   const toolCalls = useChat((s) => s.toolCalls);
   const [expanded, setExpanded] = useState(false);
 
-  const tools = toolCallIds
+  const tools = toolIdsOf(members)
     .map((id) => toolCalls[id])
     .filter((t): t is ToolCallView => Boolean(t));
 
@@ -136,7 +141,11 @@ function ExploreGroupInner({ toolCallIds }: Props) {
     return () => clearTimeout(t);
   }, [derivedRunning, running]);
 
-  if (tools.length === 0) return null;
+  // Render when there is something to SHOW. Asking only about tools dropped a
+  // run of pure reasoning on the floor; asking only about members drew an
+  // empty header for a call whose event has not landed yet. Both, then.
+  const hasThinking = members.some((m) => m.kind === 'thinking');
+  if (tools.length === 0 && !hasThinking) return null;
 
   const errorCount = tools.filter((t) => t.isError || t.status === 'error').length;
   const title = tt(running ? 'explore.exploring' : 'explore.explored');
@@ -174,7 +183,23 @@ function ExploreGroupInner({ toolCallIds }: Props) {
       <div className={cn('vlm-cot-collapse', expanded && 'is-open')} aria-hidden={!expanded}>
         <div className="overflow-hidden">
           <div className="vlm-explore-rows">
-            {tools.map((tool) => {
+            {members.map((member, memberIndex) => {
+              if (member.kind === 'thinking') {
+                // Reasoning inside a run is a step like any other. It keeps the
+                // place it happened in — that is what putting it in the member
+                // list rather than merging the text achieves — but it does not
+                // get a heavier row than the calls around it.
+                return (
+                  <ThinkingRow
+                    key={`t${memberIndex}`}
+                    text={member.text}
+                    startedAt={member.startedAt}
+                    endedAt={member.endedAt}
+                  />
+                );
+              }
+              const tool = toolCalls[member.id];
+              if (!tool) return null;
               const isRunning = tool.status === 'pending' || tool.status === 'running';
               const path = rowPath(tool);
               const chips = argChips(tool);
@@ -218,6 +243,64 @@ function ExploreGroupInner({ toolCallIds }: Props) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A reasoning step inside an activity run — "Thought 3s", expanding in place
+ * to the reasoning itself.
+ *
+ * Deliberately the same row weight as a tool line. A full ThinkingBlock here
+ * would make the model's aside louder than the work it was reasoning about,
+ * which is the stripe this whole change exists to remove.
+ */
+function ThinkingRow({
+  text,
+  startedAt,
+  endedAt,
+}: {
+  text: string;
+  startedAt: number;
+  endedAt?: number;
+}) {
+  const tt = useT();
+  const [open, setOpen] = useState(false);
+  const secs =
+    typeof endedAt === 'number' && typeof startedAt === 'number' && endedAt > startedAt
+      ? Math.max(1, Math.round((endedAt - startedAt) / 1000))
+      : null;
+  const label = secs ? tt('msg.thinkingFor', { duration: `${secs}s` }) : tt('msg.thinking');
+  const hasBody = text.trim().length > 0;
+
+  return (
+    <div className="vlm-explore-row-wrap">
+      <div
+        className={cn(
+          'vlm-explore-row',
+          'vlm-explore-row--thought',
+          hasBody && 'vlm-explore-row--link'
+        )}
+        {...(hasBody
+          ? {
+              role: 'button',
+              tabIndex: 0,
+              'aria-expanded': open,
+              onClick: () => setOpen((v) => !v),
+              onKeyDown: (e: ReactKeyboardEvent) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setOpen((v) => !v);
+                }
+              },
+            }
+          : {})}
+      >
+        <span className={cn('vlm-explore-row-label', !endedAt && 'vlm-thinking-shimmer')}>
+          {label}
+        </span>
+      </div>
+      {open && hasBody && <div className="vlm-explore-row-thought">{text}</div>}
     </div>
   );
 }

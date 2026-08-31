@@ -623,9 +623,14 @@ body {
   100% { background-position: -150% 0; }
 }
 
+/* Each new status replaces the last IN PLACE, rising as it arrives. The line
+   is keyed on its own text, so React remounts the span and this runs again on
+   every change — which is what makes a run of steps read as one thing moving
+   rather than a list being appended to. 6px: far enough to register as motion,
+   short enough that a fast burst of steps doesn't turn into a slot machine. */
 @keyframes vlm-status-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -10114,6 +10119,20 @@ select.vlm-settings-input {
   font-size: 11px;
   color: var(--danger);
   opacity: 0.85;
+}
+
+/* A reasoning step's text, revealed under its row inside an activity run.
+   Serif italic because that is the model's inner voice everywhere else in the
+   timeline; quiet because it sits among tool rows and must not outweigh the
+   work it was reasoning about. */
+.vlm-explore-row-thought {
+  padding: 2px 6px 6px 22px;
+  font-family: 'Newsreader Variable', Georgia, serif;
+  font-style: italic;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  white-space: pre-wrap;
 }
 
 /* Collapse animation wrapper — CSS-grid 0fr→1fr transition gives a
