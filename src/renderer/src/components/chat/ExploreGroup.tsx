@@ -27,6 +27,9 @@ interface Props {
    *  reasoned partway through it — splitting on that produced a stripe of
    *  alternating rows and prevented the fold from ever forming. */
   members: ActivityMember[];
+  /** What the turn is doing between steps. Present only on the LAST group of a
+   *  streaming turn — the one whose header is the live slot right now. */
+  phaseLabel?: string | null;
 }
 
 const BUCKET_ORDER = ['read', 'search', 'list', 'lookup'] as const;
@@ -112,7 +115,7 @@ function errorExcerpt(tool: ToolCallView): string | null {
   return tool.result.split('\n')[0]!.slice(0, 140);
 }
 
-function ExploreGroupInner({ members }: Props) {
+function ExploreGroupInner({ members, phaseLabel }: Props) {
   const tt = useT();
   const toolCalls = useChat((s) => s.toolCalls);
   const [expanded, setExpanded] = useState(false);
@@ -151,8 +154,15 @@ function ExploreGroupInner({ members }: Props) {
   const title = tt(running ? 'explore.exploring' : 'explore.explored');
   // Whichever call is in flight names itself, through the same describer its
   // row uses — so the tail and the row it becomes cannot say different things.
+  // ONE slot. While the run is live the header says what is happening right
+  // now — the call in flight, or the gap between calls — and settles to the
+  // counted summary when it ends. The status used to sit on its own line under
+  // the header, which meant two things moved and the live line walked further
+  // down the page with every step; here it never moves at all.
   const liveTool = tools.find((t) => t.status === 'pending' || t.status === 'running');
-  const liveLabel = liveTool ? describeToolEvent(liveTool, true) : null;
+  const liveLabel = liveTool
+    ? describeToolEvent(liveTool, true)
+    : (phaseLabel ?? null);
 
   return (
     <div className="vlm-explore-group">
@@ -168,10 +178,21 @@ function ExploreGroupInner({ members }: Props) {
         ) : (
           <Telescope className="vlm-tool-event-icon" strokeWidth={1.7} />
         )}
-        <span className={cn('vlm-tool-event-label', running && 'vlm-thinking-shimmer')}>
-          {title}
-        </span>
-        <span className="vlm-explore-counts">{summaryCounts(tools, tt)}</span>
+        {liveLabel ? (
+          // Keyed on its own text so React remounts the span and the rise-and-
+          // fade runs on every change: the slot holds still, the words move
+          // through it.
+          <span key={liveLabel} className="vlm-tool-event-label vlm-status-word">
+            {liveLabel}…
+          </span>
+        ) : (
+          <>
+            <span className={cn('vlm-tool-event-label', running && 'vlm-thinking-shimmer')}>
+              {title}
+            </span>
+            <span className="vlm-explore-counts">{summaryCounts(tools, tt)}</span>
+          </>
+        )}
         {errorCount > 0 && (
           <span
             className="vlm-explore-error"
@@ -183,21 +204,6 @@ function ExploreGroupInner({ members }: Props) {
         )}
         <ChevronRight className={cn('vlm-tool-event-chev', expanded && 'is-open')} />
       </button>
-
-      {/* The live tail: the step happening RIGHT NOW, under the counted
-          header, replaced in place as each one finishes. This is where the
-          status of a run belongs — it was floating at the bottom of the turn,
-          detached from the row it was describing. Keyed on its own text so
-          React remounts the span and the rise-and-fade runs on every step,
-          which is what makes a sequence read as one thing moving rather than
-          a list being appended to. */}
-      {liveLabel && !expanded && (
-        <div className="vlm-explore-live" role="status" aria-live="polite" aria-atomic="true">
-          <span key={liveLabel} className="vlm-status-word">
-            {liveLabel}…
-          </span>
-        </div>
-      )}
 
       <div className={cn('vlm-cot-collapse', expanded && 'is-open')} aria-hidden={!expanded}>
         <div className="overflow-hidden">

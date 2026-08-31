@@ -591,6 +591,18 @@ body {
   min-height: 20px;
 }
 
+.vlm-tool-event-label.vlm-status-word {
+  /* In the header slot the line takes the header own size and truncation; what
+     it borrows from the status register is the sweep and the entrance. Sizing
+     it as a standalone status line here would make the slot shift every time
+     the words changed, which is the movement this arrangement exists to
+     remove. */
+  font-size: 13.5px;
+  line-height: 1.4;
+  min-width: 0;
+  flex: 1;
+}
+
 .vlm-status-word {
   /* Sans, at the explore row's size. This was italic serif on the theory that
      the model's inner voice should read as one register — but the line does
@@ -598,7 +610,7 @@ body {
      files". Setting that in the reasoning face made the most literal statement
      in the timeline look like the most figurative one, and it sat directly
      under a row of sans tool labels saying the same kind of thing. */
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--text-muted);
   /* A NARROW bright band travelling across a muted base. The first attempt
@@ -9959,7 +9971,7 @@ select.vlm-settings-input {
   gap: 8px;
   align-self: flex-start;
   max-width: 100%;
-  padding: 4px 8px 4px 0;
+  padding: 5px 8px 5px 0;
   background: transparent;
   border: 0;
   font-family: inherit;
@@ -9983,15 +9995,15 @@ select.vlm-settings-input {
 }
 
 .vlm-tool-event-icon {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
   color: var(--text-muted);
   transition: color 160ms var(--ease-out-soft);
 }
 
 .vlm-tool-event-label {
-  font-size: 12.5px;
+  font-size: 13.5px;
   line-height: 1.4;
   font-weight: 400;
   white-space: nowrap;
@@ -10073,7 +10085,7 @@ select.vlm-settings-input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--text-tertiary);
 }
 
@@ -10100,7 +10112,7 @@ select.vlm-settings-input {
   align-items: baseline;
   gap: 8px;
   min-width: 0;
-  padding: 2px 6px;
+  padding: 3px 6px;
   border-radius: 6px;
 }
 /* Hover affordance only on rows that actually open a preview — and as an
@@ -10118,7 +10130,7 @@ select.vlm-settings-input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .vlm-explore-row-label--error {
@@ -10127,7 +10139,7 @@ select.vlm-settings-input {
 .vlm-explore-row-arg {
   flex-shrink: 0;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-muted);
   background: var(--bg-elevated);
   border-radius: 6px;
@@ -10145,17 +10157,6 @@ select.vlm-settings-input {
   font-size: 11px;
   color: var(--danger);
   opacity: 0.85;
-}
-
-/* The live tail of a running activity — the step happening right now, sitting
-   directly under its counted header rather than floating at the bottom of the
-   turn detached from the row it describes. Indented to the rows' text column
-   so the line it eventually becomes lands in the same place. */
-.vlm-explore-live {
-  display: flex;
-  align-items: center;
-  min-height: 20px;
-  padding: 0 6px 4px 22px;
 }
 
 /* A reasoning step's text, revealed under its row inside an activity run.

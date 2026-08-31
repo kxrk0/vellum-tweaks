@@ -32,7 +32,7 @@ import { openReviewChanges } from '@/lib/open-changes';
 import { computePlanView } from '@/lib/plan-turn';
 import { usePendingQuestion } from '@/lib/pending-question';
 import { useT, pluralKey } from '@/i18n';
-import { ThinkingBlock, AssistantText, StatusLine } from './message/AssistantBody';
+import { ThinkingBlock, AssistantText, StatusLine, useTurnPhase } from './message/AssistantBody';
 import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
 import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
 import { BeforeAfterCard } from './message/BeforeAfterCard';
@@ -96,6 +96,11 @@ function AssistantMessageInner({
     turn.streaming &&
     !!turn.thinkingStartedAt &&
     !turn.thinkingEndedAt;
+
+  // What the turn is doing between steps. It is handed to the last activity
+  // group, whose header is the one slot every state flows through — the line
+  // holds its place and only its words change.
+  const phaseLabel = useTurnPhase(turn);
 
   const handleRetry = lastUserText
     ? () => { host.send({ type: 'send-message', text: lastUserText }); }
@@ -228,11 +233,23 @@ function AssistantMessageInner({
          * merges a stretch of context-gathering into one counted row, thinking
          * included, in the order it happened.
          */
-        const renderBlocks = (blocks: AssistantTurn['body']) => {
+        const renderBlocks = (blocks: AssistantTurn['body'], live = false) => {
           const segments = segmentBody(blocks, nameOfTool);
+          // The live slot belongs to the LAST activity group — the one still
+          // running. Giving it to every group would put the same sentence in
+          // several headers at once.
+          const slotIndex = live
+            ? segments.map((sg) => sg.kind).lastIndexOf('activity')
+            : -1;
           return segments.map((seg, i) => {
             if (seg.kind === 'activity') {
-              return <ExploreGroup key={`s${i}`} members={seg.members} />;
+              return (
+                <ExploreGroup
+                  key={`s${i}`}
+                  members={seg.members}
+                  {...(i === slotIndex ? { phaseLabel } : {})}
+                />
+              );
             }
             if (seg.kind === 'tool') {
               return <ToolCallCard key={`s${i}`} toolId={seg.id} />;
@@ -266,12 +283,20 @@ function AssistantMessageInner({
         const folded = !turn.streaming && hasActivity && !isPlanTurn && !awaitingAnswer;
 
         if (!folded) {
+          const hasActivityGroup = segmentBody(body, nameOfTool).some(
+            (sg) => sg.kind === 'activity'
+          );
           return (
             <>
               {failoverEl}
-              {renderBlocks(body)}
+              {renderBlocks(body, turn.streaming)}
               {subagentsEl}
               {completionEl}
+              {/* Only when no group exists to host it: the very start of a
+                  turn, or a run made only of writes. */}
+              {turn.streaming && !turn.error && !turn.aborted && !hasActivityGroup && (
+                <StatusLine turn={turn} />
+              )}
             </>
           );
         }
@@ -378,7 +403,6 @@ function AssistantMessageInner({
       )}
       {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} />}
       {turn.aborted && !turn.error && <AbortedBlock />}
-      {turn.streaming && !turn.error && !turn.aborted && <StatusLine turn={turn} />}
       {isPlanTurn && <PlanEditor text={planText} streaming={turn.streaming} />}
     </div>
   );

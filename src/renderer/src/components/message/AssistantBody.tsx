@@ -269,38 +269,47 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
  * The italic serif register is kept: thinking blocks use the same family, so
  * the model's inner voice reads as one voice throughout the timeline.
  */
-export function StatusLine({ turn }: { turn: AssistantTurn }) {
+/**
+ * What the turn is doing between steps, or null when something else on screen
+ * is already carrying the wait.
+ *
+ * Exported because the activity header renders it: one slot, in one place, for
+ * every state a run passes through. A second line underneath meant the reader
+ * tracked two moving things and the status kept drifting down the page as the
+ * run grew; now it stays exactly where it was and only its words change.
+ */
+export function useTurnPhase(turn: AssistantTurn): string | null {
   const tt = useT();
-  // Only the fields that matter, so a text-delta on another turn cannot
-  // re-render this one.
-  // A tool in flight is announced by the activity row it belongs to, in place,
-  // under the counted header. Saying it again down here put the same sentence
-  // on screen twice, in two different places, moving at two different times.
   const toolRunning = useChat((s) =>
     turn.toolCallIds.some((id) => {
       const call = s.toolCalls[id];
       return call?.status === 'running' || call?.status === 'pending';
     })
   );
+  // A running tool names itself in that same slot — the group knows which one.
+  if (toolRunning) return null;
+  const body = turn.body;
+  const last = body.length > 0 ? body[body.length - 1] : undefined;
+  // The answer is its own proof of life; two moving things is one too many.
+  if (last?.kind === 'text' && last.text.trim()) return null;
+  // ThinkingBlock already shimmers its own header.
+  if (last?.kind === 'thinking' && !last.endedAt) return null;
+  if (!last) return tt('status.starting');
+  return tt('status.nextStep');
+}
 
-  const phase = ((): string | null => {
-    if (toolRunning) return null;
-    const body = turn.body;
-    const last = body.length > 0 ? body[body.length - 1] : undefined;
-    // The answer is its own proof of life; two moving things is one too many.
-    if (last?.kind === 'text' && last.text.trim()) return null;
-    // ThinkingBlock already shimmers its own header.
-    if (last?.kind === 'thinking' && !last.endedAt) return null;
-    if (!last) return tt('status.starting');
-    return tt('status.nextStep');
-  })();
-
+/**
+ * The phase on its own line — used only when a turn has no activity group to
+ * host it (the very start of a turn, or a run made only of writes).
+ */
+export function StatusLine({ turn }: { turn: AssistantTurn }) {
+  const phase = useTurnPhase(turn);
   if (!phase) return null;
 
   return (
-    // One atomic status region for the whole turn: a live region per row would
-    // have them announcing over each other. aria-atomic so the sentence is read
-    // whole rather than as the words that changed.
+    // One atomic status region: a live region per row would have them
+    // announcing over each other. aria-atomic so the sentence is read whole
+    // rather than as the words that changed.
     <div className="vlm-status-line" role="status" aria-live="polite" aria-atomic="true">
       <span key={phase} className="vlm-status-word">
         {phase}…

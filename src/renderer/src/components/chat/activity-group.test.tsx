@@ -94,60 +94,67 @@ describe('activity group with reasoning between the calls', () => {
   });
 });
 
-describe('the live tail of a running activity', () => {
-  it('names the step in flight, under the header it belongs to', () => {
-    useChat.setState({
-      toolCalls: {
-        a: { id: 'a', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'a.ts' } },
-        b: { id: 'b', name: 'read_file', partialJson: '', status: 'running', finalInput: { path: 'src/agent.ts' } },
-      } as never,
-    });
-    const { container } = render(
-      <ExploreGroup members={[{ kind: 'tool', id: 'a' }, { kind: 'tool', id: 'b' }]} />
-    );
-    const live = container.querySelector('.vlm-explore-live');
-    expect(live?.textContent).toMatch(/agent\.ts/);
+describe('the header is the one live slot', () => {
+  const running = () => ({
+    a: { id: 'a', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'a.ts' } },
+    b: { id: 'b', name: 'read_file', partialJson: '', status: 'running', finalInput: { path: 'src/agent.ts' } },
+  });
+  const settled = () => ({
+    a: { id: 'a', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'a.ts' } },
+    b: { id: 'b', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'b.ts' } },
+  });
+  const pair = [{ kind: 'tool' as const, id: 'a' }, { kind: 'tool' as const, id: 'b' }];
+
+  it('the header itself says what is in flight — not a second line under it', () => {
+    // The status used to sit on its own row beneath the header, so two things
+    // moved and the live line walked further down the page with every step.
+    useChat.setState({ toolCalls: running() as never });
+    const { container } = render(<ExploreGroup members={pair} />);
+    const header = container.querySelector('.vlm-tool-event-header')!;
+    expect(header.textContent).toMatch(/agent\.ts/);
+    // Nothing renders below the header while it is running.
+    expect(container.querySelectorAll('.vlm-explore-live')).toHaveLength(0);
   });
 
-  it('has no tail once every step has finished', () => {
-    useChat.setState({
-      toolCalls: {
-        a: { id: 'a', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'a.ts' } },
-        b: { id: 'b', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'b.ts' } },
-      } as never,
-    });
-    const { container } = render(
-      <ExploreGroup members={[{ kind: 'tool', id: 'a' }, { kind: 'tool', id: 'b' }]} />
-    );
-    expect(container.querySelector('.vlm-explore-live')).toBeNull();
+  it('the live label replaces the counts, so the slot holds one thing at a time', () => {
+    useChat.setState({ toolCalls: running() as never });
+    const { container } = render(<ExploreGroup members={pair} />);
+    expect(container.querySelector('.vlm-explore-counts')).toBeNull();
   });
 
-  it('yields to the expanded list — the tail would repeat the row it points at', () => {
-    useChat.setState({
-      toolCalls: {
-        a: { id: 'a', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'a.ts' } },
-        b: { id: 'b', name: 'read_file', partialJson: '', status: 'running', finalInput: { path: 'b.ts' } },
-      } as never,
-    });
-    const { container } = render(
-      <ExploreGroup members={[{ kind: 'tool', id: 'a' }, { kind: 'tool', id: 'b' }]} />
-    );
-    fireEvent.click(screen.getByRole('button'));
-    expect(container.querySelector('.vlm-explore-live')).toBeNull();
+  it('settles to the counted summary the moment nothing is in flight', () => {
+    useChat.setState({ toolCalls: settled() as never });
+    const { container } = render(<ExploreGroup members={pair} />);
+    expect(container.querySelector('.vlm-explore-counts')).toBeTruthy();
+    expect(container.querySelector('.vlm-status-word')).toBeNull();
   });
 
-  it('is one atomic live region', () => {
-    useChat.setState({
-      toolCalls: {
-        a: { id: 'a', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'a.ts' } },
-        b: { id: 'b', name: 'search_files', partialJson: '', status: 'running', finalInput: { pattern: 'x' } },
-      } as never,
-    });
+  it('shows the turn phase in the same slot when no tool is running', () => {
+    // The gap between steps is a state like any other and belongs in the slot
+    // the states flow through, not on a line of its own.
+    useChat.setState({ toolCalls: settled() as never });
     const { container } = render(
-      <ExploreGroup members={[{ kind: 'tool', id: 'a' }, { kind: 'tool', id: 'b' }]} />
+      <ExploreGroup members={pair} phaseLabel="Deciding the next step" />
     );
-    const live = container.querySelector('.vlm-explore-live')!;
-    expect(live.getAttribute('role')).toBe('status');
-    expect(live.getAttribute('aria-atomic')).toBe('true');
+    const header = container.querySelector('.vlm-tool-event-header')!;
+    expect(header.textContent).toMatch(/Deciding the next step/);
+  });
+
+  it('a running tool outranks the phase — the concrete step wins the slot', () => {
+    useChat.setState({ toolCalls: running() as never });
+    const { container } = render(
+      <ExploreGroup members={pair} phaseLabel="Deciding the next step" />
+    );
+    const header = container.querySelector('.vlm-tool-event-header')!;
+    expect(header.textContent).toMatch(/agent\.ts/);
+    expect(header.textContent).not.toMatch(/Deciding/);
+  });
+
+  it('keys the slot on its text so each state animates in place', () => {
+    useChat.setState({ toolCalls: running() as never });
+    const { container } = render(<ExploreGroup members={pair} />);
+    // vlm-status-word carries the rise-and-fade; without the class the change
+    // would be an instant text swap.
+    expect(container.querySelector('.vlm-tool-event-label.vlm-status-word')).toBeTruthy();
   });
 });
