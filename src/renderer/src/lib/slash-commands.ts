@@ -1731,7 +1731,16 @@ const pulseCommand: SlashCommand = {
       `- **Git**: ${gitLine}`,
       `- **LSP**: ${lspTotal} diagnostics (${snap.lsp.errors} errors / ${snap.lsp.warnings} warnings)`,
       `- **Scope**: ${scopeLine}`,
-      `- **Audit (last hour)**: ${snap.audit.llmRequestsLastHour} LLM · ${snap.audit.writesLastHour} writes · ${snap.audit.editsLastHour} edits · ${snap.audit.readsLastHour} reads`,
+      `- **Audit (last hour)**: ${snap.audit.llmRequestsLastHour} LLM · ${snap.audit.writesLastHour} writes · ${snap.audit.editsLastHour} edits · ${snap.audit.readsLastHour} reads · prompt cache ${snap.audit.promptCacheRate == null ? "not reported" : Math.round(snap.audit.promptCacheRate * 100) + "%"}`,
+      ...(snap.modelToolStats.length > 0
+        ? [
+            '- **Model reliability** (worst first, this workspace):',
+            ...snap.modelToolStats.map(
+              (r) =>
+                `  - \`${r.model}\` · \`${r.tool}\` — ${Math.round(r.errorRate * 100)}% of ${r.calls} calls failed`
+            ),
+          ]
+        : []),
       `- **Agents**:`,
       agentLines
     ].join('\n');

@@ -6,6 +6,9 @@ import type { EmbedderConfig, IndexStatus } from '@shared/types';
 import type { IndexingPipeline } from '../index/pipeline';
 import type { VectorStore } from '../index/vector-store';
 import { createEmbedder, DEFAULT_EMBEDDER } from '../index/embedders/registry';
+import { resolveDefaultEmbedder } from '../index/embedders/auto';
+import type { SecretStore } from '../secrets';
+import { logger } from '../core/logger';
 
 const SETTINGS_FILENAME = 'index-settings.json';
 
@@ -13,12 +16,15 @@ function settingsPath(): string {
   return path.join(app.getPath('userData'), SETTINGS_FILENAME);
 }
 
-async function loadSettings(): Promise<EmbedderConfig> {
+/** The saved config, or null when the user has never chosen one. The old
+ *  version returned the OpenAI default here, which made "unset" and "the user
+ *  picked OpenAI" the same value and left nothing to fall back from. */
+async function loadSettings(): Promise<EmbedderConfig | null> {
   try {
     const raw = await fs.readFile(settingsPath(), 'utf-8');
     return JSON.parse(raw) as EmbedderConfig;
   } catch {
-    return { ...DEFAULT_EMBEDDER };
+    return null;
   }
 }
 
@@ -94,7 +100,7 @@ export function registerIndexHandlers(
     if (u) pipeline.removeDocSource(u);
   });
 
-  ipcMain.handle(IPC.Index.GetSettings, () => loadSettings());
+  ipcMain.handle(IPC.Index.GetSettings, async () => (await loadSettings()) ?? { ...DEFAULT_EMBEDDER });
 
   ipcMain.handle(IPC.Index.SetSettings, async (_e, config: EmbedderConfig) => {
     await saveSettings(config);
@@ -115,15 +121,31 @@ export function registerIndexHandlers(
 }
 
 /**
- * Initialise the pipeline's embedder from persisted settings.
- * Call this once after creating the pipeline, before the first reindex.
+ * Initialise the pipeline's embedder.
+ *
+ * A saved setting is the user's decision and always wins. With nothing saved,
+ * the embedder is derived from the providers they already configured rather
+ * than defaulting to OpenAI — which is what left `search_code` permanently
+ * unavailable on a machine that had never touched OpenAI, while the tool went
+ * on costing its definition tokens on every request and every failure path
+ * went on recommending it.
  */
-export async function initIndexEmbedder(pipeline: IndexingPipeline): Promise<void> {
-  const config = await loadSettings();
+export async function initIndexEmbedder(
+  pipeline: IndexingPipeline,
+  secrets?: SecretStore
+): Promise<void> {
+  const saved = await loadSettings();
+  const config = saved ?? (secrets ? await resolveDefaultEmbedder(secrets) : null);
+  if (!config) {
+    pipeline.setEmbedder(null);
+    return;
+  }
   try {
     pipeline.setEmbedder(createEmbedder(config));
-  } catch {
-    // No API key stored yet — pipeline stays in no-embedder state.
+  } catch (err) {
+    // A stored config that cannot be built (a key was removed, say) is not the
+    // same as none at all, and silence here is what made this invisible.
+    logger.warn('[index] embedder unavailable:', err);
     pipeline.setEmbedder(null);
   }
 }

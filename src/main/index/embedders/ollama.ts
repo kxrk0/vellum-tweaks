@@ -8,25 +8,72 @@ interface OllamaEmbedResponse {
 }
 
 /**
- * Ollama local embedder — calls the /api/embeddings endpoint.
- * Processes one text at a time (Ollama's endpoint is single-text).
+ * Ollama embedder — local daemon or the managed cloud.
+ *
+ * The two speak different dialects and the difference is not cosmetic: a local
+ * daemon answers the native `/api/embeddings` with `{embedding}` and needs no
+ * auth, while ollama.com is OpenAI-compatible — `/v1/embeddings`, a bearer
+ * token, `{data:[{embedding}]}`. This class used to know only the first, so a
+ * user whose entire setup was Ollama Cloud had no embedder at all: the default
+ * wanted an OpenAI key they did not have, and the one keyless alternative
+ * pointed at a localhost daemon they were not running.
+ *
+ * An API key is what selects the dialect, because it is the thing that is only
+ * ever present for the cloud.
  */
 export class OllamaEmbedder implements EmbeddingProvider {
   readonly id = 'ollama';
   readonly displayName: string;
   readonly modelId: string;
   readonly dimensions = 768; // nomic-embed-text default; actual dim depends on model
-  readonly batchSize = 1; // Ollama endpoint is single-input
+  readonly batchSize: number;
 
   private readonly baseUrl: string;
+  private readonly apiKey: string | undefined;
 
-  constructor(modelId: string = DEFAULT_MODEL, baseUrl: string = DEFAULT_OLLAMA_URL) {
+  constructor(
+    modelId: string = DEFAULT_MODEL,
+    baseUrl: string = DEFAULT_OLLAMA_URL,
+    apiKey?: string
+  ) {
     this.modelId = modelId;
-    this.displayName = `Ollama ${modelId}`;
+    this.displayName = apiKey ? `Ollama Cloud ${modelId}` : `Ollama ${modelId}`;
     this.baseUrl = baseUrl.replace(/\/$/, '');
+    this.apiKey = apiKey;
+    // The native endpoint takes one prompt per call; the cloud takes an array.
+    this.batchSize = apiKey ? 32 : 1;
   }
 
   async embed(texts: string[]): Promise<Float32Array[]> {
+    return this.apiKey ? this.embedOpenAICompatible(texts) : this.embedNative(texts);
+  }
+
+  /** ollama.com — OpenAI-compatible, batched, bearer-authenticated. */
+  private async embedOpenAICompatible(texts: string[]): Promise<Float32Array[]> {
+    const response = await fetch(`${this.baseUrl}/embeddings`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify({ model: this.modelId, input: texts }),
+    });
+    if (!response.ok) {
+      const body = await response.text().catch(() => '(no body)');
+      throw new Error(`Ollama Cloud embeddings ${response.status}: ${body}`);
+    }
+    const json = (await response.json()) as { data?: Array<{ embedding?: number[] }> };
+    const rows = json.data ?? [];
+    if (rows.length !== texts.length) {
+      throw new Error(
+        `Ollama Cloud returned ${rows.length} embeddings for ${texts.length} inputs`
+      );
+    }
+    return rows.map((r) => Float32Array.from(r.embedding ?? []));
+  }
+
+  /** A local daemon — native endpoint, one text per call. */
+  private async embedNative(texts: string[]): Promise<Float32Array[]> {
     const results: Float32Array[] = [];
     for (const text of texts) {
       const response = await fetch(`${this.baseUrl}/api/embeddings`, {
@@ -39,9 +86,8 @@ export class OllamaEmbedder implements EmbeddingProvider {
         const body = await response.text().catch(() => '(no body)');
         throw new Error(`Ollama API error ${response.status}: ${body}`);
       }
-
       const json = (await response.json()) as OllamaEmbedResponse;
-      results.push(new Float32Array(json.embedding));
+      results.push(Float32Array.from(json.embedding ?? []));
     }
     return results;
   }

@@ -33,7 +33,8 @@
     "test:e2e": "playwright test",
     "test:coverage": "node scripts/run-tests.mjs --coverage",
     "check:deps": "node scripts/check-main-deps.mjs",
-    "test:guardrail": "node scripts/verify-guardrail.mjs"
+    "test:guardrail": "node scripts/verify-guardrail.mjs",
+    "eval": "node scripts/run-evals.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

@@ -131,3 +131,56 @@ describe('ToolMetricsStore context cost', () => {
     expect(store.snapshot(WS)[0]?.avgTokens).toBe(0);
   });
 });
+
+describe('per-model tool reliability', () => {
+  it('separates the same tool across two models', () => {
+    // The question the model picker cannot answer today: which of the ten
+    // models in rotation is the one failing here.
+    for (let i = 0; i < 10; i++) store.record(WS, 'write_to_file', 10, i < 4, 0, 'gemma4');
+    for (let i = 0; i < 10; i++) store.record(WS, 'write_to_file', 10, false, 0, 'gpt-oss:120b');
+
+    const rows = store.byModelSnapshot(WS);
+    const gemma = rows.find((r) => r.model === 'gemma4')!;
+    const oss = rows.find((r) => r.model === 'gpt-oss:120b')!;
+    expect(gemma.errorRate).toBeCloseTo(0.4);
+    expect(oss.errorRate).toBe(0);
+  });
+
+  it('ranks the worst offender first, not the busiest', () => {
+    for (let i = 0; i < 50; i++) store.record(WS, 'read_file', 5, false, 0, 'trusty');
+    for (let i = 0; i < 10; i++) store.record(WS, 'replace_in_file', 5, i < 9, 0, 'flaky');
+    expect(store.byModelSnapshot(WS)[0]!.model).toBe('flaky');
+  });
+
+  it('stays quiet below the sample floor', () => {
+    for (let i = 0; i < MIN_CALLS_FOR_HINT - 1; i++) {
+      store.record(WS, 'read_file', 5, true, 0, 'barely-used');
+    }
+    expect(store.byModelSnapshot(WS)).toEqual([]);
+  });
+
+  it('a call with no model still lands in the workspace totals', () => {
+    // The HTTP tool runner and other non-agent callers pass no model; losing
+    // their calls from the workspace view would understate real usage.
+    for (let i = 0; i < 10; i++) store.record(WS, 'read_file', 5, false);
+    expect(store.snapshot(WS)[0]!.calls).toBe(10);
+    expect(store.byModelSnapshot(WS)).toEqual([]);
+  });
+
+  it('does not leak the models of one workspace into another', () => {
+    for (let i = 0; i < 10; i++) store.record(WS, 'read_file', 5, true, 0, 'm1');
+    for (let i = 0; i < 10; i++) store.record('C:/other', 'read_file', 5, true, 0, 'm2');
+    expect(store.byModelSnapshot(WS).map((r) => r.model)).toEqual(['m1']);
+  });
+
+  it('reads a metrics file written before the model dimension existed', () => {
+    const fresh = freshStore();
+    (fresh as unknown as { data: Record<string, unknown> }).data = {
+      [WS]: { read_file: { calls: 4, errors: 0, totalMs: 40 } },
+    };
+    // Old history survives; the per-model view is simply empty until new calls
+    // arrive, rather than the whole file being discarded as unreadable.
+    expect(fresh.snapshot(WS)[0]!.calls).toBe(4);
+    expect(fresh.byModelSnapshot(WS)).toEqual([]);
+  });
+});

@@ -23,7 +23,8 @@ export function createEmbedder(config: EmbedderConfig): EmbeddingProvider {
       return new VoyageEmbedder(config.apiKey);
     }
     case 'ollama': {
-      return new OllamaEmbedder(config.modelId, config.ollamaUrl);
+      // apiKey present → the managed endpoint; absent → a local daemon.
+      return new OllamaEmbedder(config.modelId, config.ollamaUrl, config.apiKey);
     }
   }
 }

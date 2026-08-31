@@ -174,6 +174,9 @@ export class OpenAICompatibleProvider implements Provider {
     let stopReason: StopReason = 'end_turn';
     let inputTokens = 0;
     let outputTokens = 0;
+    // undefined = the provider said nothing about caching, which is a different
+    // fact from a zero-token hit and the only one that explains a silent bill.
+    let cacheReadTokens: number | undefined;
     let messageStarted = false;
     // Stateful splitter for `<think>…</think>` tags that arrive across
     // chunks. Groq's R1 Distill, some Gemini thinking models, and
@@ -187,10 +190,26 @@ export class OpenAICompatibleProvider implements Provider {
       // below — otherwise the guard `continue`s straight past the usage block and
       // inputTokens/outputTokens stay 0, zeroing spend tracking + the audit log
       // for every OpenAI-compatible provider.
-      const usage = (chunk as { usage?: { prompt_tokens?: number; completion_tokens?: number } | null }).usage;
+      const usage = (
+        chunk as {
+          usage?: {
+            prompt_tokens?: number;
+            completion_tokens?: number;
+            /** OpenAI's shape for the cached share of the prompt; OpenRouter
+             *  and DeepSeek follow it. Absent means the provider did not say,
+             *  which is NOT the same as zero — see the audit log's note. */
+            prompt_tokens_details?: { cached_tokens?: number };
+            /** DeepSeek's older top-level spelling. */
+            prompt_cache_hit_tokens?: number;
+          } | null;
+        }
+      ).usage;
       if (usage) {
         inputTokens = usage.prompt_tokens ?? inputTokens;
         outputTokens = usage.completion_tokens ?? outputTokens;
+        const cached =
+          usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens;
+        if (typeof cached === 'number') cacheReadTokens = cached;
       }
 
       const choice = chunk.choices[0];
@@ -284,7 +303,11 @@ export class OpenAICompatibleProvider implements Provider {
     yield {
       type: 'message-stop',
       stopReason,
-      usage: { inputTokens, outputTokens }
+      usage: {
+        inputTokens,
+        outputTokens,
+        ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+      }
     };
   }
 }

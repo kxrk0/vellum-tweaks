@@ -202,7 +202,8 @@ export interface AgentDeps {
       tool: string,
       durationMs: number,
       isError: boolean,
-      outputChars?: number
+      outputChars?: number,
+      model?: string
     ): void;
   };
   /** Adaptive per-workspace tool hints, injected into the system prompt. */
@@ -981,6 +982,7 @@ export class Agent {
     const auditTs = Date.now();
     let auditInputTokens: number | undefined;
     let auditOutputTokens: number | undefined;
+    let auditCacheReadTokens: number | undefined;
     let redactionCount = 0;
 
     // Spend limit check — hard-block if daily/monthly cap exceeded.
@@ -1093,6 +1095,9 @@ export class Agent {
         if (chunk.type === 'message-stop') {
           if (chunk.usage.inputTokens > 0) auditInputTokens = chunk.usage.inputTokens;
           auditOutputTokens = chunk.usage.outputTokens;
+          if (chunk.usage.cacheReadTokens !== undefined) {
+            auditCacheReadTokens = chunk.usage.cacheReadTokens;
+          }
         }
         const handled = this.handleChunk(chunk, {
           textParts,
@@ -1232,6 +1237,9 @@ export class Agent {
           chatId: this.deps.currentChatId,
           inputTokens: auditInputTokens,
           outputTokens: auditOutputTokens,
+          ...(auditCacheReadTokens !== undefined
+            ? { cacheReadTokens: auditCacheReadTokens }
+            : {}),
           redactionCount,
           promptSha256: LLMAuditLog.hashPrompt(promptText),
           durationMs: Date.now() - auditTs,
@@ -1992,7 +2000,8 @@ export class Agent {
         tu.name,
         Date.now() - toolStartMs,
         !!r.isError,
-        finalContent.length
+        finalContent.length,
+        this.deps.model
       );
       // Track result for the Tier-1/Tier-2 self-correction guard.
       this.recentResults.push({ fp: fingerprint, isError: !!r.isError });

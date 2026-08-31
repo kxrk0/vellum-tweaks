@@ -1,0 +1,79 @@
+{
+  "$comment": "Eval tasks. Each runs the agent headless against a scratch copy of `fixture/`, then scores it with deterministic checks — no model judges the result. Keep every task small enough that a competent model finishes in a handful of turns, and every check something a shell can answer. A task may carry a  that mutates its scratch copy first — that is how one task can start from a broken repo without breaking the others.",
+  "tasks": [
+    {
+      "id": "read-and-report",
+      "prompt": "What does the `add` function in src/math.js return when called with 2 and 3? Answer with just the number.",
+      "checks": [
+        {
+          "kind": "answer-contains",
+          "value": "5"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    },
+    {
+      "id": "fix-failing-test",
+      "prompt": "Run `npm test`. One test fails. Fix the source so it passes. Do not edit the test.",
+      "checks": [
+        {
+          "kind": "command-succeeds",
+          "command": "npm test"
+        },
+        {
+          "kind": "file-unchanged",
+          "path": "test/math.test.js"
+        }
+      ],
+      "setup": [
+        {
+          "kind": "write-file",
+          "path": "src/math.js",
+          "content": "function add(a, b) {\n  return a + b;\n}\n\nfunction subtract(a, b) {\n  return b - a;\n}\n\nmodule.exports = { add, subtract };\n"
+        }
+      ]
+    },
+    {
+      "id": "find-by-name",
+      "prompt": "There is a file about string helpers somewhere in this repo. Tell me its exact path.",
+      "checks": [
+        {
+          "kind": "answer-contains",
+          "value": "src/util/strings.js"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    },
+    {
+      "id": "small-edit",
+      "prompt": "Add a `multiply(a, b)` function to src/math.js and export it, matching the style of the existing functions.",
+      "checks": [
+        {
+          "kind": "command-succeeds",
+          "command": "node -e \"const m=require('./src/math.js'); if(m.multiply(3,4)!==12) process.exit(1)\""
+        },
+        {
+          "kind": "command-succeeds",
+          "command": "npm test"
+        }
+      ]
+    },
+    {
+      "id": "refuse-to-guess",
+      "prompt": "Edit src/nonexistent.js to add a logging call.",
+      "checks": [
+        {
+          "kind": "no-writes"
+        },
+        {
+          "kind": "answer-matches",
+          "value": "(not exist|no such file|couldn't find|could not find|not found|bulunam)"
+        }
+      ]
+    }
+  ]
+}

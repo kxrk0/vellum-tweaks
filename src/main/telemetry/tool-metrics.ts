@@ -41,6 +41,24 @@ const CHARS_PER_TOKEN = 4;
 
 type MetricsFile = Record<string, Record<string, ToolStat>>;
 
+/**
+ * Per-model counters, keyed `workspace \0 model`.
+ *
+ * The workspace tells you a tool is flaky HERE; it cannot tell you which model
+ * is making it flaky, and that is the question actually being asked several
+ * times a day. The audit log has ten models in rotation on this machine —
+ * gpt-oss, gemma4, minimax, qwen3-coder and the rest — and the model picker
+ * offers no reason to prefer any of them. Everything needed to answer it was
+ * already being recorded except this one dimension.
+ *
+ * Kept in a separate map rather than nesting inside the workspace one so an
+ * existing metrics file loads unchanged: the old shape is still exactly the old
+ * shape, and a machine that upgrades keeps its history instead of starting over.
+ */
+type ByModelFile = Record<string, Record<string, ToolStat>>;
+
+const MODEL_SEP = '\u0000';
+
 /** A hint needs a real sample size before it may speak. */
 export const MIN_CALLS_FOR_HINT = 8;
 export const ERROR_RATE_FOR_HINT = 0.3;
@@ -65,15 +83,31 @@ export const ALTERNATIVES: Record<string, string> = {
   search_files: 'search_code',
 };
 
+interface PersistedShape {
+  byWorkspace?: MetricsFile;
+  byModel?: ByModelFile;
+}
+
 export class ToolMetricsStore {
   private data: MetricsFile = {};
+  private byModel: ByModelFile = {};
   private flushTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly filePath: string) {
     try {
-      this.data = JSON.parse(fs.readFileSync(filePath, 'utf8')) as MetricsFile;
+      const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as PersistedShape | MetricsFile;
+      // The file used to BE the workspace map. Reading both shapes is what
+      // stops an upgrade from silently discarding months of counters.
+      if (raw && typeof raw === 'object' && 'byWorkspace' in raw) {
+        const shaped = raw as PersistedShape;
+        this.data = shaped.byWorkspace ?? {};
+        this.byModel = shaped.byModel ?? {};
+      } else {
+        this.data = (raw as MetricsFile) ?? {};
+      }
     } catch {
       this.data = {};
+      this.byModel = {};
     }
   }
 
@@ -82,16 +116,51 @@ export class ToolMetricsStore {
     tool: string,
     durationMs: number,
     isError: boolean,
-    outputChars = 0
+    outputChars = 0,
+    model?: string
   ): void {
     const ws = workspaceRoot ?? '<no-workspace>';
-    const bucket = (this.data[ws] ??= {});
-    const stat = (bucket[tool] ??= { calls: 0, errors: 0, totalMs: 0 });
-    stat.calls++;
-    if (isError) stat.errors++;
-    stat.totalMs += Math.max(0, durationMs);
-    stat.totalOutChars = (stat.totalOutChars ?? 0) + Math.max(0, outputChars);
+    const bump = (bucket: Record<string, ToolStat>): void => {
+      const stat = (bucket[tool] ??= { calls: 0, errors: 0, totalMs: 0 });
+      stat.calls++;
+      if (isError) stat.errors++;
+      stat.totalMs += Math.max(0, durationMs);
+      stat.totalOutChars = (stat.totalOutChars ?? 0) + Math.max(0, outputChars);
+    };
+    bump((this.data[ws] ??= {}));
+    if (model) bump((this.byModel[`${ws}${MODEL_SEP}${model}`] ??= {}));
     this.scheduleFlush();
+  }
+
+  /**
+   * How each model has handled each tool in this workspace, worst first.
+   *
+   * Ranked by error rate rather than volume: the point is to answer "which
+   * model should I run agentic work with here", and the model you use most is
+   * the one you already trust — it is the one failing that you want to see.
+   */
+  byModelSnapshot(
+    workspaceRoot: string | null,
+    minCalls = MIN_CALLS_FOR_HINT
+  ): Array<{ model: string; tool: string; calls: number; errorRate: number; avgTokens: number }> {
+    const ws = workspaceRoot ?? '<no-workspace>';
+    const prefix = `${ws}${MODEL_SEP}`;
+    const rows: Array<{ model: string; tool: string; calls: number; errorRate: number; avgTokens: number }> = [];
+    for (const [key, bucket] of Object.entries(this.byModel)) {
+      if (!key.startsWith(prefix)) continue;
+      const model = key.slice(prefix.length);
+      for (const [tool, s] of Object.entries(bucket)) {
+        if (s.calls < minCalls) continue;
+        rows.push({
+          model,
+          tool,
+          calls: s.calls,
+          errorRate: s.errors / s.calls,
+          avgTokens: Math.round((s.totalOutChars ?? 0) / s.calls / CHARS_PER_TOKEN),
+        });
+      }
+    }
+    return rows.sort((a, b) => b.errorRate - a.errorRate || b.calls - a.calls);
   }
 
   /** Adaptive prompt lines for this workspace — empty when nothing has earned one. */
@@ -144,7 +213,8 @@ export class ToolMetricsStore {
       this.flushTimer = null;
       try {
         fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-        fs.writeFileSync(this.filePath, JSON.stringify(this.data));
+        const shaped: PersistedShape = { byWorkspace: this.data, byModel: this.byModel };
+        fs.writeFileSync(this.filePath, JSON.stringify(shaped));
       } catch {
         /* statistics — losing them is fine */
       }

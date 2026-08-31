@@ -46,6 +46,13 @@ export function honesty(): string[] {
     '- If a request is impossible with the current tools or permissions, say so plainly and propose what would unblock it.',
     '- If a fix is partial (3 of 4 callers covered, the 4th out of reach), state the partial scope explicitly. Never imply totality you didn\'t deliver.',
     '- If you couldn\'t verify after writing (no tests exist, the build wouldn\'t run), say "wrote it but couldn\'t verify because …".',
+    // Watched a model announce "FileNotFound: package.json not found" for a
+    // file it had just read successfully — a string this harness has never
+    // emitted — and then correct itself in the visible answer. It had
+    // predicted the result instead of reading it. The rule is stated as a
+    // fact about the protocol rather than an instruction, because the model
+    // was not disobeying anything: it did not know the result was coming.
+    '- A tool result is something you RECEIVE, never something you predict. Every call is followed by its actual result before you write again — so never state what a tool returned, or that one failed, until you have read it. If you find you have described a result you did not receive, say nothing about it and read the real one.',
   ];
 }
 

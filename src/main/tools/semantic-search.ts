@@ -20,10 +20,16 @@ import type { Tool, SemanticHit } from './types';
 /** Where the index isn't usable, say which of the three reasons it is. */
 function unavailable(reason: 'no-index' | 'not-built'): string {
   if (reason === 'no-index') {
+    // Tell the USER what fixes it, not just the model. This state used to be
+    // the permanent one on any machine without an OpenAI key — the default
+    // embedder demanded one — so the model hit this wall on every call and
+    // nobody watching ever learned there was a setting behind it.
     return (
-      'search_code is unavailable: no embedding model is configured for this workspace. ' +
+      'search_code is unavailable: no embedding model is configured. ' +
       'Use search_files with a regex instead — for a concept, try several likely names ' +
-      '(e.g. "auth|login|session|credential") in one pattern rather than one guess at a time.'
+      '(e.g. "auth|login|session|credential") in one pattern rather than one guess at a time. ' +
+      'Tell the user once that Settings → Index can configure an embedding model, which ' +
+      'makes concept search work; do not repeat it if you call this tool again.'
     );
   }
   return (

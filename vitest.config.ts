@@ -7,7 +7,9 @@ export default defineConfig({
     globals: false,
     setupFiles: ['./vitest.setup.ts'],
     globalSetup: ['./vitest.globalsetup.ts'],
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    // scripts/ carries the test-run guardrail and the eval harness — both are
+    // tooling the repo depends on, and neither lives under src/.
+    include: ['src/**/*.{test,spec}.{ts,tsx}', 'scripts/**/*.test.mjs'],
     // Pinned, not left to defaults: these are what turn "a test is stuck" into
     // a failure instead of a run that sits there. The whole-run wall clock
     // lives in scripts/run-tests.mjs — vitest has no setting for it.

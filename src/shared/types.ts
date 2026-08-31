@@ -1903,6 +1903,18 @@ export interface AuditLLMRequest {
   chatId?: string;
   inputTokens?: number;
   outputTokens?: number;
+  /**
+   * Tokens of the prompt the provider served from ITS cache.
+   *
+   * Undefined means the provider did not report caching at all — which is a
+   * different fact from a zero-token hit, and the one that matters: roughly
+   * half of every agent turn is the same system prompt and tool definitions,
+   * about 6,600 of a 13,600-token median. That prefix was deliberately made
+   * byte-stable so a provider could cache it, and nothing has ever measured
+   * whether one does. A field that collapsed "no hit" and "no answer" into 0
+   * would have kept it that way.
+   */
+  cacheReadTokens?: number;
   redactionCount: number;
   promptSha256: string; // hex
   durationMs?: number;
@@ -2503,6 +2515,18 @@ export interface PulseAudit {
   readsLastHour: number;
   /** Total LLM requests in the last 60 minutes. */
   llmRequestsLastHour: number;
+  /**
+   * Share of prompt tokens the provider served from its own cache, 0..1, over
+   * the requests in that hour that reported caching at all. `null` when none
+   * of them did — the distinction that makes the number worth having, since a
+   * provider that stays silent and a provider that never hits both look like
+   * zero otherwise.
+   *
+   * About half of every agent turn is the same system prompt and tool
+   * definitions. That prefix is kept byte-stable on purpose; this says whether
+   * it is buying anything.
+   */
+  promptCacheRate: number | null;
 }
 
 export interface PulseWatcherEntry {
@@ -2547,6 +2571,25 @@ export interface PulseSnapshot {
   activity: PulseActivityBucket[];
   /** Busiest tools in this workspace (all-time), max 5. */
   toolStats: PulseToolStat[];
+  /**
+   * Which model has been failing which tool here, worst first.
+   *
+   * The one question the model picker cannot answer today: ten models are in
+   * rotation and nothing says which of them actually completes agentic work in
+   * this repo. Ranked by error rate, not volume — the model you use most is the
+   * one you already trust.
+   */
+  modelToolStats: PulseModelToolStat[];
+}
+
+export interface PulseModelToolStat {
+  model: string;
+  tool: string;
+  calls: number;
+  /** 0..1 fraction of calls that errored. */
+  errorRate: number;
+  /** Estimated tokens this tool's result adds per call under this model. */
+  avgTokens: number;
 }
 
 export interface PulseToolStat {

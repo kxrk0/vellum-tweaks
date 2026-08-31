@@ -37,6 +37,23 @@ export function AuditCard() {
         <StatCell value={audit?.readsLastHour ?? 0} label="READS" />
         <StatCell value={audit?.llmRequestsLastHour ?? 0} label="LLM REQS" />
       </div>
+
+      {/* Prompt cache — roughly half of every agent turn is the same system
+          prompt and tool definitions, kept byte-stable on purpose so a provider
+          can cache it. This is the only place that says whether one does. The
+          dash is not zero: it means no request this hour reported caching at
+          all, and a provider that stays silent must not read as a provider that
+          never hits. */}
+      <div className="mt-3 flex items-baseline justify-between border-t border-border-faint pt-2">
+        <span className="vlm-mono-caps tracking-[0.12em] text-[10px] text-text-tertiary">
+          PROMPT CACHE
+        </span>
+        <span className="font-mono text-[11.5px] tabular-nums text-text-secondary">
+          {audit?.promptCacheRate == null
+            ? '—'
+            : `${Math.round(audit.promptCacheRate * 100)}%`}
+        </span>
+      </div>
     </div>
   );
 }

@@ -105,7 +105,10 @@ export class PulseAggregator {
     private readonly _gitService: GitService,
     private readonly backgroundManager: BackgroundManager,
     private readonly _workspace: WorkspaceService,
-    private readonly toolMetrics?: { snapshot(root: string | null, limit?: number): Array<{ tool: string; calls: number; errorRate: number; avgMs: number; avgTokens: number }> }
+    private readonly toolMetrics?: {
+      snapshot(root: string | null, limit?: number): Array<{ tool: string; calls: number; errorRate: number; avgMs: number; avgTokens: number }>;
+      byModelSnapshot?(root: string | null, minCalls?: number): Array<{ model: string; tool: string; calls: number; errorRate: number; avgTokens: number }>;
+    }
   ) {}
 
   // ── Public API ─────────────────────────────────────────────────────────────
@@ -166,6 +169,7 @@ export class PulseAggregator {
       agents: this.buildAgents(),
       activity: this.buildActivityFromRecords(recordsLastHour, now),
       toolStats: this.toolMetrics?.snapshot(this._workspace.getRoot()) ?? [],
+      modelToolStats: this.toolMetrics?.byModelSnapshot?.(this._workspace.getRoot())?.slice(0, 8) ?? [],
     };
 
     this.cachedSnapshot = snapshot;
@@ -303,7 +307,9 @@ export class PulseAggregator {
     return { errors: 0, warnings: 0, info: 0, hints: 0 };
   }
 
-  private buildAuditFromRecords(records: Array<{ ts: number }>): PulseAudit {
+  private buildAuditFromRecords(
+    records: Array<{ ts: number; inputTokens?: number; cacheReadTokens?: number }>
+  ): PulseAudit {
     const cutoff = Date.now() - 60 * 60 * 1000;
     let writesLastHour = 0;
     let editsLastHour = 0;
@@ -320,11 +326,24 @@ export class PulseAggregator {
       }
     }
 
+    // Only requests where the provider actually answered the question count
+    // toward the rate; the rest are not zeroes, they are silence.
+    let cachedTokens = 0;
+    let promptTokens = 0;
+    let reporting = 0;
+    for (const r of records) {
+      if (r.cacheReadTokens === undefined || !r.inputTokens) continue;
+      reporting++;
+      cachedTokens += r.cacheReadTokens;
+      promptTokens += r.inputTokens;
+    }
+
     return {
       writesLastHour,
       editsLastHour,
       readsLastHour,
       llmRequestsLastHour: records.length,
+      promptCacheRate: reporting > 0 && promptTokens > 0 ? cachedTokens / promptTokens : null,
     };
   }
 
