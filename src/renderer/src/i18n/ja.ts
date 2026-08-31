@@ -76,16 +76,7 @@ export const ja: Record<TranslationKey, string> = {
   'chat.resumePrompt':
     '中断したところから続けてください — 前回の実行は完了前に中断されました。続ける前に最後の操作の結果を再確認してください。',
 
-  'peek.ariaLabel': '{path} のプレビュー',
-  'peek.outsideWorkspace': 'ファイルがワークスペース外です：{path}',
   'peek.openFailed': '{path} を開けませんでした',
-  'peek.window': '{total} 行中 {start}–{end} 行',
-  'peek.openRendered': 'レンダリングプレビューを開く',
-  'peek.mention': 'チャットでメンション',
-  'peek.mentionAria': 'このファイルをチャットでメンション',
-  'peek.copyPath': 'パスをコピー',
-  'peek.copyPathAria': 'ファイルパスをコピー',
-  'peek.close': 'プレビューを閉じる',
 
   'review.title': '変更をレビュー',
   'review.badge': 'git diff HEAD',

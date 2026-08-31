@@ -232,20 +232,41 @@ async function autoVerifyAfterWrite(relPath: string, ctx: ToolContext): Promise<
 }
 
 /**
- * LSP pre-flight (Cursor "shadow workspace" idea, tsserver-backed): before a
- * TS/JS edit is surfaced for approval, diff the file's semantic+syntactic
- * diagnostics between the CURRENT content and the PROPOSED content. Errors
- * the edit would introduce are appended to the tool result so the model
- * fixes them in its very next step — instead of the user discovering them
- * after apply.
+ * LSP pre-flight (Cursor "shadow workspace" idea): before an edit is surfaced
+ * for approval, diff the file's diagnostics between the CURRENT content and
+ * the PROPOSED content. Errors the edit would introduce are appended to the
+ * tool result so the model fixes them in its very next step — instead of the
+ * user discovering them after apply.
  *
- * Buffer-only: notifyOpen(file, content) overrides tsserver's view without
- * touching disk; notifyClose restores disk authority. Baseline-diffed by
- * (code, text) so pre-existing errors and line drift never false-positive.
- * Fails silent + time-capped — a cold tsserver must never stall an edit.
+ * Buffer-only: nothing reaches disk, and the server's view of the real file is
+ * restored either way. Baseline-diffed by (code, text) so pre-existing errors
+ * and line drift never false-positive. Fails silent + time-capped — a cold
+ * server must never stall an edit.
+ *
+ * `LspHost.previewDiagnostics` routes to tsserver for TS/JS and to the generic
+ * LSP client for everything the server registry knows (Python, Go, Rust, C/C++,
+ * Lua). This used to be a tsserver-only function guarded by a TypeScript file
+ * extension, so a Python or Go workspace got no edit-time feedback at all while
+ * the generic client sat built and unreachable.
  */
 const LSP_PREFLIGHT_TIMEOUT_MS = 4000;
 const LSP_PREFLIGHT_MAX_LINES = 6000;
+
+/** Which language the error text belongs to, for the message the model reads. */
+function preflightLanguage(relPath: string): string {
+  const ext = relPath.toLowerCase().match(/\.[^.]+$/)?.[0] ?? '';
+  const named: Record<string, string> = {
+    '.ts': 'TypeScript', '.tsx': 'TypeScript', '.mts': 'TypeScript', '.cts': 'TypeScript',
+    '.js': 'JavaScript', '.jsx': 'JavaScript', '.mjs': 'JavaScript', '.cjs': 'JavaScript',
+    '.py': 'Python', '.pyi': 'Python',
+    '.go': 'Go',
+    '.rs': 'Rust',
+    '.c': 'C', '.h': 'C',
+    '.cpp': 'C++', '.cc': 'C++', '.hpp': 'C++', '.cxx': 'C++',
+    '.lua': 'Lua',
+  };
+  return named[ext] ?? 'language server';
+}
 
 async function lspPreflight(
   relPath: string,
@@ -255,27 +276,14 @@ async function lspPreflight(
 ): Promise<string> {
   const lsp = ctx.lsp;
   if (!lsp) return '';
-  if (!/\.(ts|tsx|js|jsx|mts|cts)$/i.test(relPath)) return '';
   if (proposed.split('\n').length > LSP_PREFLIGHT_MAX_LINES) return '';
 
-  const ts = lsp.tsserver;
   const abs = ctx.workspace.resolvePath(relPath);
 
   const run = async (): Promise<string> => {
-    ts.notifyOpen(abs, current);
-    const baseSem = await ts.semanticDiagnostics(abs);
-    const baseSyn = await ts.syntacticDiagnostics(abs);
-    ts.notifyClose(abs);
-
-    ts.notifyOpen(abs, proposed);
-    const shadowSem = await ts.semanticDiagnostics(abs);
-    const shadowSyn = await ts.syntacticDiagnostics(abs);
-    ts.notifyClose(abs);
-
-    const key = (d: { code?: number; text: string }): string => `${d.code ?? 0}:${d.text}`;
-    const baseline = new Set([...baseSem, ...baseSyn].map(key));
-    const fresh = [...shadowSyn, ...shadowSem].filter((d) => !baseline.has(key(d)));
-    if (fresh.length === 0) return '';
+    const fresh = await lsp.previewDiagnostics(abs, current, proposed, LSP_PREFLIGHT_TIMEOUT_MS);
+    // null means no server looked at all — distinct from "looked, found none".
+    if (fresh === null || fresh.length === 0) return '';
 
     const shown = fresh.slice(0, 5);
     const lines = shown.map((d) => `  - L${d.line}: ${d.text}`);
@@ -293,19 +301,20 @@ async function lspPreflight(
     } catch { /* renderer gone — chip is best-effort */ }
 
     return (
-      `\n\nLSP pre-flight: this edit introduces ${fresh.length} new TypeScript error(s):\n` +
+      `\n\nLSP pre-flight: this edit introduces ${fresh.length} new ${preflightLanguage(relPath)} error(s):\n` +
       `${lines.join('\n')}${more}\n` +
       `Fix these in your next edit.`
     );
   };
 
   try {
+    // The host caps each backend too; this is the outer guarantee that a
+    // hung server cannot hold an edit open.
     const timeout = new Promise<string>((resolve) =>
-      setTimeout(() => resolve(''), LSP_PREFLIGHT_TIMEOUT_MS),
+      setTimeout(() => resolve(''), LSP_PREFLIGHT_TIMEOUT_MS + 1000),
     );
     return await Promise.race([run(), timeout]);
   } catch {
-    try { ts.notifyClose(abs); } catch { /* already closed */ }
     return '';
   }
 }

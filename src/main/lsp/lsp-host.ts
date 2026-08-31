@@ -21,7 +21,7 @@ import type {
 } from './tsserver';
 import { ServerRegistry } from './server-registry';
 import type { MissingServerHint } from './server-registry';
-import type { LspLocation, LspLocationLink } from './lsp-client';
+import type { LspLocation, LspLocationLink, LspDiagnostic } from './lsp-client';
 
 // Extensions owned exclusively by tsserver.
 const TS_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts']);
@@ -258,9 +258,144 @@ export class LspHost {
     return null;
   }
 
+  // ── Edit preview diagnostics ──────────────────────────────────────────────
+
+  /**
+   * Errors an edit would INTRODUCE, without writing anything to disk.
+   *
+   * This is the agent's edit-time feedback loop: the write tools call it
+   * before proposing a diff, so a broken edit comes back in the tool result
+   * and the model fixes it on its next step instead of the user finding it
+   * after apply. It lived in file-ops as a tsserver-only function, which meant
+   * a Python, Go or Rust workspace got nothing at all — the generic client and
+   * the server registry were both built and neither was reachable from here.
+   *
+   * Both halves diff against a baseline taken from the CURRENT content, so
+   * pre-existing errors and line drift never register as new. Returns null
+   * when the language has no server we can reach — a caller must be able to
+   * tell "nothing is wrong" from "nobody looked".
+   */
+  async previewDiagnostics(
+    filePath: string,
+    current: string,
+    proposed: string,
+    timeoutMs = 4000
+  ): Promise<PreviewDiagnostic[] | null> {
+    try {
+      if (this._isTsFile(filePath)) {
+        return await this._tsPreview(filePath, current, proposed);
+      }
+      return await this._lspPreview(filePath, current, proposed, timeoutMs);
+    } catch {
+      // A cold or crashing server must never block an edit.
+      return null;
+    }
+  }
+
+  private async _tsPreview(
+    filePath: string,
+    current: string,
+    proposed: string
+  ): Promise<PreviewDiagnostic[] | null> {
+    if (!this.ts.isRunning()) return null;
+    const read = async (content: string): Promise<PreviewDiagnostic[]> => {
+      this.ts.notifyOpen(filePath, content);
+      const sem = await this.ts.semanticDiagnostics(filePath);
+      const syn = await this.ts.syntacticDiagnostics(filePath);
+      this.ts.notifyClose(filePath);
+      // Syntax first: a parse error explains every type error under it.
+      return [...syn, ...sem].map((d) => ({
+        line: d.line,
+        text: d.text,
+        ...(d.code !== undefined ? { code: d.code } : {}),
+      }));
+    };
+    const baseline = await read(current);
+    const shadow = await read(proposed);
+    return diffDiagnostics(baseline, shadow);
+  }
+
+  private async _lspPreview(
+    filePath: string,
+    current: string,
+    proposed: string,
+    timeoutMs: number
+  ): Promise<PreviewDiagnostic[] | null> {
+    const languageId = this.registry.languageIdForFile(filePath);
+    if (!languageId) return null;
+    const client = await this.registry.clientForFile(filePath);
+    if (!client) return null;
+
+    const uri = this._toUri(filePath);
+    // Half the budget per phase: baseline and shadow each need a publish.
+    const phase = Math.max(500, Math.floor(timeoutMs / 2));
+    // Leave the editor's document alone if it already had one open.
+    const wasOpen = client.isDocumentOpen(uri);
+
+    try {
+      if (wasOpen) client.changeDocument(uri, current);
+      else client.openDocument(uri, languageId, current);
+      const baseline = await client.waitForDiagnostics(uri, phase);
+      // No baseline at all means the server never analysed the file — usually
+      // still indexing. Without one, every error it later reports would look
+      // introduced by this edit, so say nothing rather than something wrong.
+      if (baseline === null) return null;
+
+      client.changeDocument(uri, proposed);
+      const shadow = await client.waitForDiagnostics(uri, phase);
+      // Silence here is different: the baseline proved the server is awake, and
+      // many servers publish only when the set CHANGES. Treat it as unchanged.
+      if (shadow === null) return [];
+
+      return diffDiagnostics(toPreview(baseline), toPreview(shadow));
+    } finally {
+      // Put the server's view back on the real file either way.
+      if (wasOpen) client.changeDocument(uri, current);
+      else client.closeDocument(uri);
+    }
+  }
+
   // ── Direct tsserver pass-through (call-hierarchy, supertypes, etc.) ───────
 
   get tsserver(): TsServerHost {
     return this.ts;
   }
+}
+
+/** A diagnostic in the one shape both backends reduce to. */
+export interface PreviewDiagnostic {
+  /** 1-based line. */
+  line: number;
+  text: string;
+  code?: string | number;
+}
+
+/** LSP severity 1 is Error; warnings and hints are a linter's opinion, and an
+ *  edit is not wrong for provoking one. */
+const LSP_SEVERITY_ERROR = 1;
+
+function toPreview(list: readonly LspDiagnostic[]): PreviewDiagnostic[] {
+  return list
+    .filter((d) => (d.severity ?? LSP_SEVERITY_ERROR) === LSP_SEVERITY_ERROR)
+    .map((d) => ({
+      line: d.range.start.line + 1,
+      text: d.message,
+      ...(d.code !== undefined ? { code: d.code } : {}),
+    }));
+}
+
+/**
+ * What the proposed content has that the current content did not.
+ *
+ * Keyed on (code, text) and NOT on position: an edit that inserts a line moves
+ * every diagnostic below it, and a diff by position would report the whole
+ * tail of the file as newly broken.
+ */
+export function diffDiagnostics(
+  baseline: readonly PreviewDiagnostic[],
+  shadow: readonly PreviewDiagnostic[]
+): PreviewDiagnostic[] {
+  const key = (d: PreviewDiagnostic): string => `${d.code ?? 0}:${d.text}`;
+  const seen = new Set(baseline.map(key));
+  return shadow.filter((d) => !seen.has(key(d)));
 }

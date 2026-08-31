@@ -77,16 +77,7 @@ export const ru: Record<TranslationKey, string> = {
   'chat.resumePrompt':
     'Продолжи с того места, где остановился — предыдущий запуск был прерван до завершения. Сначала перепроверь результат последнего действия.',
 
-  'peek.ariaLabel': 'Предпросмотр {path}',
-  'peek.outsideWorkspace': 'Файл вне рабочей области: {path}',
   'peek.openFailed': 'Не удалось открыть {path}',
-  'peek.window': 'строки {start}–{end} из {total}',
-  'peek.openRendered': 'Открыть отрисованный предпросмотр',
-  'peek.mention': 'Упомянуть в чате',
-  'peek.mentionAria': 'Упомянуть этот файл в чате',
-  'peek.copyPath': 'Копировать путь',
-  'peek.copyPathAria': 'Копировать путь к файлу',
-  'peek.close': 'Закрыть предпросмотр',
 
   'review.title': 'Просмотр изменений',
   'review.badge': 'git diff HEAD',

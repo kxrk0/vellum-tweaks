@@ -76,16 +76,7 @@ export const zh: Record<TranslationKey, string> = {
   'chat.resumePrompt':
     '从上次中断处继续 — 之前的运行在完成前被打断。继续之前先复查最后一步操作的结果。',
 
-  'peek.ariaLabel': '{path} 的预览',
-  'peek.outsideWorkspace': '文件在工作区之外：{path}',
   'peek.openFailed': '无法打开 {path}',
-  'peek.window': '第 {start}–{end} 行，共 {total} 行',
-  'peek.openRendered': '打开渲染预览',
-  'peek.mention': '在聊天中提及',
-  'peek.mentionAria': '在聊天中提及此文件',
-  'peek.copyPath': '复制路径',
-  'peek.copyPathAria': '复制文件路径',
-  'peek.close': '关闭预览',
 
   'review.title': '审阅更改',
   'review.badge': 'git diff HEAD',

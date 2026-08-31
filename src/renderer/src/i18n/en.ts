@@ -84,16 +84,7 @@ export const en = {
   'chat.resumePrompt':
     'Continue where you left off — the previous run was interrupted before it finished. Re-check the last action\'s result before proceeding.',
 
-  'peek.ariaLabel': 'Preview of {path}',
-  'peek.outsideWorkspace': 'File is outside the workspace: {path}',
   'peek.openFailed': 'Couldn\'t open {path}',
-  'peek.window': 'lines {start}–{end} of {total}',
-  'peek.openRendered': 'Open rendered preview',
-  'peek.mention': 'Mention in chat',
-  'peek.mentionAria': 'Mention this file in chat',
-  'peek.copyPath': 'Copy path',
-  'peek.copyPathAria': 'Copy file path',
-  'peek.close': 'Close preview',
 
   'review.title': 'Review changes',
   'review.badge': 'git diff HEAD',

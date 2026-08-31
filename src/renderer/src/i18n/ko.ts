@@ -76,16 +76,7 @@ export const ko: Record<TranslationKey, string> = {
   'chat.resumePrompt':
     '중단한 곳부터 계속하세요 — 이전 실행이 완료 전에 중단되었습니다. 진행하기 전에 마지막 작업 결과를 다시 확인하세요.',
 
-  'peek.ariaLabel': '{path} 미리보기',
-  'peek.outsideWorkspace': '파일이 워크스페이스 밖에 있습니다: {path}',
   'peek.openFailed': '{path}을(를) 열 수 없습니다',
-  'peek.window': '전체 {total}줄 중 {start}–{end}줄',
-  'peek.openRendered': '렌더링 미리보기 열기',
-  'peek.mention': '채팅에서 멘션',
-  'peek.mentionAria': '이 파일을 채팅에서 멘션',
-  'peek.copyPath': '경로 복사',
-  'peek.copyPathAria': '파일 경로 복사',
-  'peek.close': '미리보기 닫기',
 
   'review.title': '변경 사항 검토',
   'review.badge': 'git diff HEAD',

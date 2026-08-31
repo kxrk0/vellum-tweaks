@@ -77,16 +77,7 @@ export const tr: Record<TranslationKey, string> = {
   'chat.resumePrompt':
     'Kaldığın yerden devam et — önceki çalışma bitmeden kesildi. Devam etmeden önce son işlemin sonucunu yeniden doğrula.',
 
-  'peek.ariaLabel': '{path} önizlemesi',
-  'peek.outsideWorkspace': 'Dosya çalışma alanının dışında: {path}',
   'peek.openFailed': '{path} açılamadı',
-  'peek.window': 'satır {start}–{end} / {total}',
-  'peek.openRendered': 'Görsel önizlemeyi aç',
-  'peek.mention': 'Sohbette bahset',
-  'peek.mentionAria': 'Bu dosyayı sohbette bahset',
-  'peek.copyPath': 'Yolu kopyala',
-  'peek.copyPathAria': 'Dosya yolunu kopyala',
-  'peek.close': 'Önizlemeyi kapat',
 
   'review.title': 'Değişiklikleri incele',
   'review.badge': 'git diff HEAD',

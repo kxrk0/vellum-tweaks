@@ -77,16 +77,7 @@ export const it: Record<TranslationKey, string> = {
   'chat.resumePrompt':
     'Continua da dove eri rimasto — l\'esecuzione precedente è stata interrotta prima di finire. Ricontrolla il risultato dell\'ultima azione prima di procedere.',
 
-  'peek.ariaLabel': 'Anteprima di {path}',
-  'peek.outsideWorkspace': 'Il file è fuori dal workspace: {path}',
   'peek.openFailed': 'Impossibile aprire {path}',
-  'peek.window': 'righe {start}–{end} di {total}',
-  'peek.openRendered': 'Apri anteprima renderizzata',
-  'peek.mention': 'Menziona in chat',
-  'peek.mentionAria': 'Menziona questo file in chat',
-  'peek.copyPath': 'Copia percorso',
-  'peek.copyPathAria': 'Copia percorso del file',
-  'peek.close': 'Chiudi anteprima',
 
   'review.title': 'Rivedi modifiche',
   'review.badge': 'git diff HEAD',

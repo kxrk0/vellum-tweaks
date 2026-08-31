@@ -93,6 +93,24 @@ export interface LspTextDocumentItem {
   text: string;
 }
 
+/** LSP severity. 1 = Error, 2 = Warning, 3 = Information, 4 = Hint. */
+export type LspSeverity = 1 | 2 | 3 | 4;
+
+export interface LspDiagnostic {
+  range: LspRange;
+  severity?: LspSeverity;
+  code?: string | number;
+  source?: string;
+  message: string;
+}
+
+export interface LspPublishDiagnostics {
+  uri: string;
+  /** Present when the server echoes the document version it analysed. */
+  version?: number;
+  diagnostics: LspDiagnostic[];
+}
+
 // ── Internal pending-request registry ────────────────────────────────────────
 
 type PendingEntry = {
@@ -147,6 +165,19 @@ export class LspClient {
   private initialized = false;
   /** Queued notifications to flush after initialization. */
   private initQueue: (() => void)[] = [];
+
+  /**
+   * Last diagnostics published per URI, and who is waiting for the next set.
+   *
+   * Diagnostics are the one thing in LSP that the server PUSHES: there is no
+   * request to ask "what is wrong with this file", only `publishDiagnostics`
+   * arriving when the server has finished analysing. So a caller that wants
+   * them has to change the document and then wait for the next publish, which
+   * is what `waitForDiagnostics` does. These notifications used to be dropped
+   * on the floor, which is why edit-time feedback existed for TypeScript only.
+   */
+  private diagnostics = new Map<string, LspDiagnostic[]>();
+  private diagnosticWaiters = new Map<string, Array<(d: LspDiagnostic[]) => void>>();
 
   // Auto-restart state.
   private restartDelay = 1000; // ms, doubles on each crash up to 30 s
@@ -296,7 +327,13 @@ export class LspClient {
             }
           }
         }
-        // Notifications (diagnostics, etc.) are intentionally ignored.
+        else {
+          const note = msg as JsonRpcNotification;
+          if (note.method === 'textDocument/publishDiagnostics') {
+            this._onPublishDiagnostics(note.params as LspPublishDiagnostics);
+          }
+          // Every other notification (progress, log messages) is ignored.
+        }
       } catch {
         // Unparseable body — skip.
       }
@@ -370,7 +407,65 @@ export class LspClient {
 
   closeDocument(uri: string): void {
     this.docVersions.delete(uri);
+    this.diagnostics.delete(uri);
     this._notify('textDocument/didClose', { textDocument: { uri } });
+  }
+
+  // ── Diagnostics ───────────────────────────────────────────────────────────
+
+  private _onPublishDiagnostics(params: LspPublishDiagnostics): void {
+    if (!params?.uri) return;
+    const list = Array.isArray(params.diagnostics) ? params.diagnostics : [];
+    this.diagnostics.set(params.uri, list);
+    const waiters = this.diagnosticWaiters.get(params.uri);
+    if (waiters?.length) {
+      this.diagnosticWaiters.delete(params.uri);
+      for (const w of waiters) w(list);
+    }
+  }
+
+  /** The most recent diagnostics for a URI, or null if none have arrived. */
+  latestDiagnostics(uri: string): LspDiagnostic[] | null {
+    return this.diagnostics.get(uri) ?? null;
+  }
+
+  /** True when this client already has the document open — so a caller that
+   *  opens one temporarily knows whether closing it would evict someone. */
+  isDocumentOpen(uri: string): boolean {
+    return this.docVersions.has(uri);
+  }
+
+  /**
+   * Resolve on the NEXT publish for `uri`, or on timeout.
+   *
+   * The timeout is not an error path, it is the normal one for a server that
+   * has nothing new to say: several publish only when the diagnostic set
+   * CHANGES, so an edit that introduces nothing produces no message at all.
+   * Falling back to the last known set treats that silence as "unchanged",
+   * which is what it means.
+   */
+  waitForDiagnostics(uri: string, timeoutMs: number): Promise<LspDiagnostic[] | null> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (d: LspDiagnostic[] | null): void => {
+        if (settled) return;
+        settled = true;
+        resolve(d);
+      };
+      const list = this.diagnosticWaiters.get(uri) ?? [];
+      list.push((d) => done(d));
+      this.diagnosticWaiters.set(uri, list);
+      const timer = setTimeout(() => {
+        const waiters = this.diagnosticWaiters.get(uri);
+        if (waiters) {
+          const next = waiters.filter((w) => w !== list[list.length - 1]);
+          if (next.length) this.diagnosticWaiters.set(uri, next);
+          else this.diagnosticWaiters.delete(uri);
+        }
+        done(this.diagnostics.get(uri) ?? null);
+      }, timeoutMs);
+      timer.unref?.();
+    });
   }
 
   definition(uri: string, line: number, character: number): Promise<(LspLocation | LspLocationLink)[]> {
