@@ -134,7 +134,7 @@ from training rather than from sixteen tool descriptions it must read first.
 **Adding one back is a decision, not a side effect:** `registry.test.ts` fails
 above 20 tools and on any `git_*` / `gh_*` / `npm_*` / `format_*` name.
 
-Measured cost of the sixteen: **9.2 KB of definitions ≈ 2,358 tokens on every
+Measured cost of the sixteen: **9.7 KB of definitions ≈ 2,478 tokens on every
 request**, the single largest block of the per-turn floor. `size.test.ts` prints
 it on every run and fails past 20 KB, so a description that runs away shows up in
 the diff rather than only in the bill. Duplication is the thing to hunt —
@@ -144,7 +144,18 @@ tokens to deduplication alone.
 
 - `tools/registry.ts` — the 16-entry `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin + MCP-bridged. `toolsForMode(mode)` filters by capability.
 - `tools/types.ts` — `Tool` contract + `ToolContext`. Optional deps: `workspace`, `signal`, `terminal`, `requestDiffApproval`, `skillLoader`, `subagentManager`, `agentBrowser`, `fileStateTracker`, `secrets`, `mcpManager`, and others that outlived their tools (main-process callers still use them).
-- `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file` (SEARCH/REPLACE blocks). **Line endings:** `normalizeEol`/`detectEol`/`applyEol` — all matching happens in `\n` space and the file is written back in its own style. On a Windows checkout (`core.autocrlf=true`) every file is CRLF, which used to make single-line SEARCH match and MULTI-line SEARCH silently never match; a CRLF *diff* parsed to zero blocks. `eol.test.ts` locks both.
+- `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file` (SEARCH/REPLACE blocks).
+  **The read budget:** without an explicit range `read_file` returns
+  `DEFAULT_WINDOW_LINES` (500), then an exact resume line and — when a language
+  server can supply one — `LspHost.outline`, the file's symbols with their line
+  numbers. An explicit start_line/end_line lifts the ceiling to
+  `MAX_WINDOW_LINES` (2000): asking for a range IS the model choosing, and the
+  budget exists to make it choose, not to overrule it. 500 leaves 92% of this
+  repo's source files whole, so the common read is unchanged; what changes is
+  `agent.ts` — 2,219 lines, ~17,500 tokens — which used to arrive whole on
+  request against a 7,700-token average turn. The outline is the shape of the
+  rest for a few hundred tokens. With no server there is no outline and none is
+  invented; the cut is still stated exactly. **Line endings:** `normalizeEol`/`detectEol`/`applyEol` — all matching happens in `\n` space and the file is written back in its own style. On a Windows checkout (`core.autocrlf=true`) every file is CRLF, which used to make single-line SEARCH match and MULTI-line SEARCH silently never match; a CRLF *diff* parsed to zero blocks. `eol.test.ts` locks both.
 - `tools/search.ts` — `list_files`, `search_files`. The search is a REAL regex
   search: it passes `regex: true`, which it did not until 2026-08-31 — the
   pattern was escaped to a literal, so `verify\\w+\\(` looked for those
@@ -154,7 +165,14 @@ tokens to deduplication alone.
   than an error, because it counts the call sites it can see and refactors
   against that number. `globMatches` also retries a leading-globstar pattern
   without it, since minimatch reads `**/*.ts` as at-least-one-directory-deep and
-  that is the example in the tool's own schema.
+  that is the example in the tool's own schema. `list_files` takes `name:` for a
+  fuzzy path match over the whole workspace (`WorkspaceService.findFilesByName`
+  + `subsequenceScore`) — Cursor ships a dedicated `file_search` for this; we
+  folded it in rather than spend a registry slot. The scorer tries the BASENAME
+  first and on its own: a leftmost scan of the full path grabs the earliest
+  characters it can, so `compactor` against `src/other/compactor.ts` starts at
+  the `c` in `src` and scores as a directory match. Its 200-entry cap now
+  reports itself the way search_files' does.
 - `tools/semantic-search.ts` — `search_code`: embedding search over the workspace index, wired through `ToolContext.semanticSearch` (assembled in `agent.ts` from `vectorStore` + `indexEmbedder`). Clears the "why can't the shell do it" bar because a weak model writes bad regex — it greps `handleAuth` when the function is `verifySession`, gets nothing, and burns turns guessing synonyms. The index (chunker + VectorStore + embedders) was fully built and reachable ONLY through an opt-in `@codebase` mention in ask mode. Every failure path names `search_files` as the fallback; a dead end without a recovery costs a whole turn. Also in the `explore` subagent's tool list.
 - `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min timeout).
   **The replacement for every removed wrapper.** `background: start|output|stop|list`
@@ -236,6 +254,7 @@ replay through those sets, so a chat from before this change still renders.
 ### Spend + pulse + audit
 - `spend/spend-manager.ts` — `SpendManager`. Daily + monthly token budgets, optional USD pricing table per model, warn at 80%, block at 100%. `SpendLimitError` thrown by `assertNotBlocked()`. Reads the audit log for usage rollups; `dailySeries(days)` powers `/spark`.
 - `pulse/aggregator.ts` — `PulseAggregator`. Long-poll dashboard snapshot: session info, spend, git status, LSP diagnostics, audit totals (last hour), background tasks, subagents. 5s refresh.
+- `telemetry/tool-metrics.ts` — `ToolMetricsStore`, per-workspace, JSON in userData. Every tool execution records duration, error, and **the size of the result the model actually received** (post-trim). `hints()` turns a ≥30% failure rate into a system-prompt line; `snapshot()` feeds `ToolStatsCard` with calls / error rate / avg duration / **avg tokens per call**. That last column is the only measurement of where the context goes: this harness sent 3.6M input tokens against 59k output across 472 audited requests, 61 to 1, and nearly all of it arrived as tool results. It is a measurement, not a budget — nothing is enforced against it. `size.test.ts` covers the other side, what the definitions cost before any of them run.
 - `audit/exporter.ts` — `AuditExporter` — full session export (markdown / JSON), includes every tool call + diff approval.
 
 ### Indexing + semantic search

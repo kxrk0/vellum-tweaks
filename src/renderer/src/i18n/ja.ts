@@ -1289,6 +1289,7 @@ export const ja: Record<TranslationKey, string> = {
   'pulse.noAgents': 'バックグラウンドエージェントなし',
   'pulse.notRepo': 'git リポジトリではありません',
   'pulse.toolStats': 'ツール信頼性',
+  'pulse.avgTokensTitle': 'このツールが1回の呼び出しでコンテキストに追加する平均トークン数',
   'pulse.dirtyNew': '変更 {dirty} + 新規 {untracked}',
   'pulse.noChanges': '最近のファイル変更なし',
 

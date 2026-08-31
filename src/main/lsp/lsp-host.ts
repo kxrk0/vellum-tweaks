@@ -258,6 +258,46 @@ export class LspHost {
     return null;
   }
 
+  // ── Outline ───────────────────────────────────────────────────────────────
+
+  /**
+   * The file's symbols, flattened, cheapest-possible shape.
+   *
+   * `read_file` appends this when it could not show the whole file. A model
+   * that asked for 500 lines of a 2,200-line file otherwise learns nothing
+   * about the other 1,700 except that they exist — so it either guesses a
+   * range or reads the rest, and reading `agent.ts` whole costs ~17,500
+   * tokens against a 7,700-token average turn. The outline is the shape of
+   * the file for a few hundred tokens: not a substitute for reading, a way
+   * to choose what to read.
+   *
+   * Returns null when no server can answer — a caller must not invent
+   * structure it did not get.
+   */
+  async outline(filePath: string, maxDepth = 2): Promise<OutlineSymbol[] | null> {
+    try {
+      if (this._isTsFile(filePath)) {
+        if (!this.ts.isRunning()) return null;
+        const tree = await this.ts.navTree(filePath);
+        if (!tree) return null;
+        const out: OutlineSymbol[] = [];
+        // The root node is the file itself — its children are the symbols.
+        for (const child of tree.childItems ?? []) flattenNavTree(child, 0, maxDepth, out);
+        return out;
+      }
+
+      const client = await this.registry.clientForFile(filePath);
+      if (!client) return null;
+      const symbols = await client.documentSymbol(this._toUri(filePath));
+      if (!Array.isArray(symbols) || symbols.length === 0) return null;
+      const out: OutlineSymbol[] = [];
+      for (const s of symbols) flattenDocumentSymbol(s, 0, maxDepth, out);
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
   // ── Edit preview diagnostics ──────────────────────────────────────────────
 
   /**
@@ -359,6 +399,62 @@ export class LspHost {
 
   get tsserver(): TsServerHost {
     return this.ts;
+  }
+}
+
+/** One symbol in a file outline, flattened with its nesting depth. */
+export interface OutlineSymbol {
+  /** 1-based line where the symbol starts. */
+  line: number;
+  name: string;
+  /** Lowercase symbol kind — "function", "class", "method", … */
+  kind: string;
+  /** 0 for a top-level symbol, 1 for its children, and so on. */
+  depth: number;
+}
+
+/** LSP SymbolKind is a number; these are the ones worth naming in an outline. */
+const LSP_SYMBOL_KINDS: Record<number, string> = {
+  1: 'file', 2: 'module', 3: 'namespace', 4: 'package', 5: 'class',
+  6: 'method', 7: 'property', 8: 'field', 9: 'constructor', 10: 'enum',
+  11: 'interface', 12: 'function', 13: 'variable', 14: 'constant',
+  23: 'struct', 26: 'type',
+};
+
+function flattenNavTree(
+  node: NavigationTree,
+  depth: number,
+  maxDepth: number,
+  out: OutlineSymbol[]
+): void {
+  const line = node.spans?.[0]?.start?.line;
+  if (typeof line === 'number' && node.text) {
+    out.push({ line, name: node.text, kind: node.kind, depth });
+  }
+  if (depth >= maxDepth) return;
+  for (const child of node.childItems ?? []) {
+    flattenNavTree(child, depth + 1, maxDepth, out);
+  }
+}
+
+function flattenDocumentSymbol(
+  node: { name: string; kind: number; range: { start: { line: number } }; children?: unknown[] },
+  depth: number,
+  maxDepth: number,
+  out: OutlineSymbol[]
+): void {
+  const line = node.range?.start?.line;
+  if (typeof line === 'number' && node.name) {
+    out.push({
+      line: line + 1,
+      name: node.name,
+      kind: LSP_SYMBOL_KINDS[node.kind] ?? 'symbol',
+      depth,
+    });
+  }
+  if (depth >= maxDepth) return;
+  for (const child of (node.children ?? []) as Array<Parameters<typeof flattenDocumentSymbol>[0]>) {
+    flattenDocumentSymbol(child, depth + 1, maxDepth, out);
   }
 }
 

@@ -4,9 +4,20 @@ import { t } from '@/i18n';
 
 /**
  * ToolStatsCard — the workspace's measured tool reliability: busiest tools,
- * error rate, average duration. The same data feeds the agent's adaptive
- * system-prompt hints, so what the user sees here is what the agent knows.
+ * error rate, average duration, and what each call typically costs in context.
+ * The same data feeds the agent's adaptive system-prompt hints, so what the
+ * user sees here is what the agent knows.
+ *
+ * The token column is the one that answers "where is my context going": this
+ * harness sends roughly sixty input tokens for every one it generates, and
+ * almost all of that arrives as tool results.
  */
+function formatTokens(n: number): string {
+  if (n <= 0) return '—';
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+  return String(n);
+}
+
 export function ToolStatsCard() {
   const stats = usePulse((s) => s.snapshot?.toolStats);
   if (!stats || stats.length === 0) return null;
@@ -36,6 +47,12 @@ export function ToolStatsCard() {
               </span>
               <span className="w-[52px] shrink-0 text-right font-mono tabular-nums text-text-muted">
                 {s.avgMs >= 1000 ? `${(s.avgMs / 1000).toFixed(1)}s` : `${s.avgMs}ms`}
+              </span>
+              <span
+                className="w-[54px] shrink-0 text-right font-mono tabular-nums text-text-muted"
+                title={t('pulse.avgTokensTitle')}
+              >
+                {formatTokens(s.avgTokens)} tok
               </span>
             </div>
           );

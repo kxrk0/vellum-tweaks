@@ -208,10 +208,62 @@ export class WorkspaceService {
     return resolved;
   }
 
+  /**
+   * List a directory, saying whether the cap cut it short.
+   *
+   * `listFiles` returns only the entries, which meant a caller could not tell
+   * 200 entries from "the first 200 of many" — the same silent-truncation
+   * defect `searchFilesDetailed` was built to close. One entry past the cap is
+   * collected purely to answer that question, then dropped.
+   */
+  async listFilesDetailed(
+    relPath: string = '.',
+    recursive: boolean = true,
+    limit: number = DEFAULT_LIST_LIMIT
+  ): Promise<{ entries: FileEntry[]; truncated: boolean }> {
+    const absPath = this.resolvePath(relPath);
+    const probe: FileEntry[] = [];
+    await this.collectEntries(absPath, probe, recursive, limit + 1);
+    const truncated = probe.length > limit;
+    const entries = truncated ? probe.slice(0, limit) : probe;
+    const root = this.currentRoot;
+    return {
+      entries: entries.map((e) => ({
+        ...e,
+        path: root ? path.relative(root, e.path).replace(/\\/g, '/') : e.path
+      })),
+      truncated
+    };
+  }
+
+  /**
+   * Files whose PATH matches `query` as a subsequence, best first — the
+   * Ctrl+P match, for the agent.
+   *
+   * A model that knows a file is called something like "compactor" but not
+   * where it lives had only two moves: `list_files` recursive, which stops at
+   * 200 entries and in a large repo never reaches the file, or a content
+   * search for a name that may not appear in any file's text. Cursor gives its
+   * agent a dedicated `file_search` for exactly this; folding it into
+   * `list_files` keeps the tool count where it is.
+   */
+  async findFilesByName(query: string, limit = 20): Promise<string[]> {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    const all = await this.getAllFiles();
+    const scored: Array<{ path: string; score: number }> = [];
+    for (const entry of all) {
+      const score = subsequenceScore(entry.path.toLowerCase(), needle);
+      if (score !== null) scored.push({ path: entry.path, score });
+    }
+    scored.sort((a, b) => a.score - b.score || a.path.length - b.path.length);
+    return scored.slice(0, limit).map((s) => s.path);
+  }
+
   async listFiles(relPath: string = '.', recursive: boolean = true): Promise<FileEntry[]> {
     const absPath = this.resolvePath(relPath);
     const entries: FileEntry[] = [];
-    await this.collectEntries(absPath, entries, recursive, 200);
+    await this.collectEntries(absPath, entries, recursive, DEFAULT_LIST_LIMIT);
     // Return paths relative to workspace root, ALWAYS with forward slashes.
     // These go straight to the model, which puts them back in a JSON tool
     // argument — and a Windows separator is an escape character there. It
@@ -595,6 +647,54 @@ function globMatches(rel: string, pattern: string): boolean {
   if (minimatch(rel, pattern)) return true;
   const stripped = pattern.replace(/^\*\*\//, '');
   return stripped !== pattern && minimatch(rel, stripped);
+}
+
+/** Entries one directory listing returns before it is cut short. */
+const DEFAULT_LIST_LIMIT = 200;
+
+/** Span of a leftmost subsequence match, or null when the characters do not
+ *  appear in order. */
+function subsequenceSpan(haystack: string, needle: string): number | null {
+  let i = 0;
+  let first = -1;
+  let last = -1;
+  for (let h = 0; h < haystack.length && i < needle.length; h++) {
+    if (haystack[h] === needle[i]) {
+      if (first === -1) first = h;
+      last = h;
+      i++;
+    }
+  }
+  if (i < needle.length) return null;
+  return first === -1 ? 0 : last - first;
+}
+
+/** Penalty for a match that had to reach into the directories. */
+const PATH_MATCH_PENALTY = 100;
+
+/**
+ * Score a subsequence match, lower is better; null when `needle` does not
+ * appear in order at all.
+ *
+ * The score is the span the match occupies — "cmp" landing inside "compactor"
+ * beats the same letters scattered across a long path.
+ *
+ * The basename is tried FIRST and on its own, not detected after the fact.
+ * A leftmost scan of the full path takes the earliest characters it can, so
+ * "compactor" against `src/other/compactor.ts` starts at the `c` in `src` and
+ * looks like a directory match even though the basename matches perfectly. A
+ * model searching by name means the file, not the folders it sits in.
+ */
+export function subsequenceScore(haystack: string, needle: string): number | null {
+  if (!needle) return 0;
+  const slash = haystack.lastIndexOf('/');
+  const basename = slash === -1 ? haystack : haystack.slice(slash + 1);
+
+  const inBasename = subsequenceSpan(basename, needle);
+  if (inBasename !== null) return inBasename;
+
+  const inPath = subsequenceSpan(haystack, needle);
+  return inPath === null ? null : inPath + PATH_MATCH_PENALTY;
 }
 
 /** Default match ceiling for one search. */

@@ -88,3 +88,46 @@ describe('ToolMetricsStore.snapshot', () => {
     expect(rows[1]).toMatchObject({ tool: 'execute_command', calls: 2, errorRate: 0.5, avgMs: 3000 });
   });
 });
+
+describe('ToolMetricsStore context cost', () => {
+  it('reports what a tool typically costs in context per call', () => {
+    // 4 chars per token, so 8000 chars over 2 calls is ~1000 tokens a call.
+    store.record(WS, 'read_file', 10, false, 4000);
+    store.record(WS, 'read_file', 10, false, 4000);
+    const row = store.snapshot(WS).find((r) => r.tool === 'read_file');
+    expect(row?.avgTokens).toBe(1000);
+  });
+
+  it('is zero for a tool that has never returned anything', () => {
+    store.record(WS, 'attempt_completion', 5, false);
+    const row = store.snapshot(WS).find((r) => r.tool === 'attempt_completion');
+    expect(row?.avgTokens).toBe(0);
+  });
+
+  it('a cheap-but-constant tool can outrank an expensive rare one', () => {
+    // The point of measuring per call AND per calls: 400 small reads cost more
+    // context than one enormous command dump.
+    for (let i = 0; i < 400; i++) store.record(WS, 'search_files', 5, false, 3000);
+    store.record(WS, 'execute_command', 5, false, 160_000);
+
+    const rows = store.snapshot(WS);
+    const search = rows.find((r) => r.tool === 'search_files')!;
+    const exec = rows.find((r) => r.tool === 'execute_command')!;
+    expect(exec.avgTokens).toBeGreaterThan(search.avgTokens);
+    expect(search.avgTokens * search.calls).toBeGreaterThan(exec.avgTokens * exec.calls);
+  });
+
+  it('survives a metrics file written before output size was tracked', () => {
+    // Old rows have no totalOutChars; they must read as 0, not NaN.
+    const fresh = freshStore();
+    (fresh as unknown as { data: Record<string, Record<string, unknown>> }).data = {
+      [WS]: { read_file: { calls: 3, errors: 0, totalMs: 30 } },
+    };
+    expect(fresh.snapshot(WS)[0]?.avgTokens).toBe(0);
+  });
+
+  it('negative output length cannot subtract from the total', () => {
+    store.record(WS, 'read_file', 10, false, -5000);
+    expect(store.snapshot(WS)[0]?.avgTokens).toBe(0);
+  });
+});

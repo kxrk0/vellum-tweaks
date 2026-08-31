@@ -105,7 +105,7 @@ export class PulseAggregator {
     private readonly _gitService: GitService,
     private readonly backgroundManager: BackgroundManager,
     private readonly _workspace: WorkspaceService,
-    private readonly toolMetrics?: { snapshot(root: string | null, limit?: number): Array<{ tool: string; calls: number; errorRate: number; avgMs: number }> }
+    private readonly toolMetrics?: { snapshot(root: string | null, limit?: number): Array<{ tool: string; calls: number; errorRate: number; avgMs: number; avgTokens: number }> }
   ) {}
 
   // ── Public API ─────────────────────────────────────────────────────────────

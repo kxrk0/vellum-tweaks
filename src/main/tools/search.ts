@@ -6,7 +6,7 @@ export const listFilesTool: Tool = {
   definition: {
     name: 'list_files',
     description:
-      'List files within the workspace. Returns up to 200 paths relative to workspace root.',
+      'List files within the workspace — up to 200 paths, relative to workspace root. Pass `name` instead to find a file by name from anywhere in the repo when you know roughly what it is called but not where it lives.',
     input_schema: {
       type: 'object',
       properties: {
@@ -14,16 +14,40 @@ export const listFilesTool: Tool = {
           type: 'string',
           description: 'Directory path relative to workspace root. Default: "." (root).'
         },
-        recursive: { type: 'boolean', description: 'Default true.' }
+        recursive: { type: 'boolean', description: 'Default true.' },
+        name: {
+          type: 'string',
+          description:
+            'Find files whose path contains these characters in order (fuzzy, like a file picker), searching the whole workspace. Ignores `path` and `recursive`.'
+        }
       },
       required: []
     }
   },
   async execute(input, ctx) {
     try {
+      // Name search first: it answers a different question ("where does this
+      // file live") and ignores the directory arguments entirely.
+      const nameQuery = typeof input['name'] === 'string' ? input['name'].trim() : '';
+      if (nameQuery) {
+        const hits = await ctx.workspace.findFilesByName(nameQuery);
+        if (hits.length === 0) {
+          return {
+            content:
+              `No file path matches "${nameQuery}". The match is fuzzy but ordered — the ` +
+              `characters must appear in sequence. Next: try a shorter fragment, or ` +
+              `search_code to find the file by what it does rather than what it is called.`,
+          };
+        }
+        return {
+          content: hits.join('\n'),
+          display: { kind: 'file-tree', entries: hits },
+        };
+      }
+
       const relPath = (input['path'] as string) ?? '.';
       const recursive = input['recursive'] !== false;
-      const entries = await ctx.workspace.listFiles(relPath, recursive);
+      const { entries, truncated } = await ctx.workspace.listFilesDetailed(relPath, recursive);
       if (entries.length === 0) {
         // A bare "(no files found)" leaves the model guessing whether the path
         // was wrong, the folder empty, or everything ignored — and a guess here
@@ -36,10 +60,16 @@ export const listFilesTool: Tool = {
         };
       }
       const lines = entries.map((e) => (e.isDirectory ? `${e.path}/` : e.path));
-      const truncated = lines.length === 200;
-      const shown = truncated ? lines.concat(['(truncated at 200)']) : lines;
+      // Saying "(truncated at 200)" without saying what to do next left the
+      // model believing 200 was the whole tree — the same silent-truncation
+      // trap search_files had.
+      const note = truncated
+        ? `\n\n[PARTIAL: stopped at the ${lines.length}-entry cap; there are more. ` +
+          `Narrow with a subdirectory path, set recursive: false, or use name: to find a ` +
+          `specific file directly.]`
+        : '';
       return {
-        content: shown.join('\n'),
+        content: lines.join('\n') + note,
         display: { kind: 'file-tree', entries: lines, ...(truncated ? { truncated } : {}) }
       };
     } catch (err) {

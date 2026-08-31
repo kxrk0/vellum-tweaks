@@ -196,7 +196,15 @@ export interface AgentDeps {
   /** Dependency graph store — import-based codebase map (Phase 23A). */
   dependencyGraph?: DependencyGraphStore;
   /** Tool reliability recorder — feeds workspace-adaptive prompt hints. */
-  toolMetrics?: { record(workspaceRoot: string | null, tool: string, durationMs: number, isError: boolean): void };
+  toolMetrics?: {
+    record(
+      workspaceRoot: string | null,
+      tool: string,
+      durationMs: number,
+      isError: boolean,
+      outputChars?: number
+    ): void;
+  };
   /** Adaptive per-workspace tool hints, injected into the system prompt. */
   toolHints?: () => string[];
   /** Architecture validator — evaluates files against .vellum/architecture.yaml rules. */
@@ -1977,7 +1985,15 @@ export class Agent {
         isError: !!r.isError,
       });
 
-      this.deps.toolMetrics?.record(this.deps.workspace.getRoot(), tu.name, Date.now() - toolStartMs, !!r.isError);
+      // finalContent is what actually reaches the model — after trimming, so
+      // this measures the context spent rather than the bytes produced.
+      this.deps.toolMetrics?.record(
+        this.deps.workspace.getRoot(),
+        tu.name,
+        Date.now() - toolStartMs,
+        !!r.isError,
+        finalContent.length
+      );
       // Track result for the Tier-1/Tier-2 self-correction guard.
       this.recentResults.push({ fp: fingerprint, isError: !!r.isError });
       if (this.recentResults.length > 5) this.recentResults.shift();

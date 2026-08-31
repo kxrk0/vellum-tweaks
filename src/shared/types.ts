@@ -2555,6 +2555,10 @@ export interface PulseToolStat {
   /** 0..1 fraction of calls that errored. */
   errorRate: number;
   avgMs: number;
+  /** Estimated tokens this tool's result adds to the context per call. The
+   *  harness is input-bound, so this is the number that says where the
+   *  context actually goes. */
+  avgTokens: number;
 }
 
 /* ============================================================

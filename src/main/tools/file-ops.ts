@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import type { Tool, ToolContext } from './types';
 import { rejectionContent, editedApplyNote } from './types';
 import type { VerifyStage } from '@shared/types';
+import type { OutlineSymbol } from '../lsp/lsp-host';
 import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
 
 const execFileAsync = promisify(execFile);
@@ -320,8 +321,45 @@ async function lspPreflight(
 }
 
 /**
- * read_file — read a file's content. Returns up to 2000 lines with line
- * numbers (cat -n style); extra lines are truncated with a clear marker.
+ * How much of a file one read hands back when the model named no range.
+ *
+ * The harness is overwhelmingly input-bound — 3.6M input tokens against 59k
+ * output across 472 measured requests, 61 to 1 — and the largest single item
+ * a model can put in its own context is a whole file. `agent.ts` is 2,219
+ * lines, roughly 17,500 tokens, more than twice an average turn's entire
+ * input. The old default handed that over on request with nothing steering
+ * against it.
+ *
+ * 500 covers 92% of the source files in this repo outright, so the common
+ * read is unchanged. Past that the model gets the head, an exact count of
+ * what is hidden, and — when a language server can answer — the file's
+ * outline, which is the shape of the other 1,700 lines for a few hundred
+ * tokens instead of seventeen thousand. An explicit start_line/end_line
+ * still reads up to MAX_WINDOW_LINES: asking for a range is the model
+ * choosing, and this budget exists to make it choose, not to overrule it.
+ */
+const DEFAULT_WINDOW_LINES = 500;
+const MAX_WINDOW_LINES = 2000;
+/** Outline entries shown before it stops being cheaper than the file. */
+const MAX_OUTLINE_SYMBOLS = 60;
+
+function renderOutline(symbols: readonly OutlineSymbol[], totalLines: number): string {
+  const shown = symbols.slice(0, MAX_OUTLINE_SYMBOLS);
+  const rows = shown.map((sym) => {
+    const indent = '  '.repeat(sym.depth + 1);
+    return `${String(sym.line).padStart(6)}\t${indent}${sym.kind} ${sym.name}`;
+  });
+  const more =
+    symbols.length > shown.length
+      ? `\n  (+${symbols.length - shown.length} more symbols)`
+      : '';
+  return `\n\nOutline of the whole file (${totalLines} lines) — read a range to see any of it:\n${rows.join('\n')}${more}`;
+}
+
+/**
+ * read_file — read a file's content. Returns line-numbered content; without an
+ * explicit range it returns the first DEFAULT_WINDOW_LINES and describes the
+ * rest rather than pasting it.
  */
 export const readFileTool: Tool = {
   capability: 'read',
@@ -329,13 +367,13 @@ export const readFileTool: Tool = {
   definition: {
     name: 'read_file',
     description:
-      'Read the contents of a file. Returns line-numbered content (up to 2000 lines). Use this before editing a file. Path is resolved against the workspace root unless absolute.',
+      'Read a file, line-numbered. Without start_line/end_line you get the first 500 lines plus an outline of the rest — read a range when you need more, rather than pulling a whole large file into context. Path is resolved against the workspace root unless absolute. Use this before editing a file.',
     input_schema: {
       type: 'object',
       properties: {
         path: { type: 'string', description: 'Path to the file, relative to workspace root or absolute.' },
         start_line: { type: 'number', description: 'Optional 1-based start line.' },
-        end_line: { type: 'number', description: 'Optional 1-based end line (inclusive).' }
+        end_line: { type: 'number', description: 'Optional 1-based end line (inclusive). With a range you can read up to 2000 lines.' }
       },
       required: ['path']
     }
@@ -358,17 +396,33 @@ export const readFileTool: Tool = {
       ctx.fileStateTracker?.recordRead(filePath, text);
 
       const lines = text.split(/\r?\n/);
+      const total = lines.length;
+      const explicitRange =
+        Number(input['start_line']) > 0 || Number(input['end_line']) > 0;
       const start = Math.max(1, Number(input['start_line']) || 1);
-      const end = Math.min(lines.length, Number(input['end_line']) || lines.length);
+      const end = Math.min(total, Number(input['end_line']) || total);
       const slice = lines.slice(start - 1, end);
-      const MAX = 2000;
-      const truncated = slice.length > MAX;
-      const display = (truncated ? slice.slice(0, MAX) : slice)
+
+      const budget = explicitRange ? MAX_WINDOW_LINES : DEFAULT_WINDOW_LINES;
+      const truncated = slice.length > budget;
+      const kept = truncated ? slice.slice(0, budget) : slice;
+      const display = kept
         .map((l, i) => `${String(start + i).padStart(6)}\t${l}`)
         .join('\n');
-      const trailer = truncated
-        ? `\n\n[truncated — ${slice.length - MAX} more lines not shown. Use start_line/end_line to read more.]`
-        : '';
+
+      let trailer = '';
+      if (truncated) {
+        const lastShown = start + kept.length - 1;
+        trailer =
+          `\n\n[showing lines ${start}-${lastShown} of ${total}. ` +
+          `${total - lastShown} lines below are not shown — read them with ` +
+          `start_line: ${lastShown + 1}.]`;
+        // The outline is what makes the cut affordable: without it the model
+        // knows only that lines exist, which is not enough to choose a range.
+        const symbols = await ctx.lsp?.outline(filePath);
+        if (symbols?.length) trailer += renderOutline(symbols, total);
+      }
+
       return { content: staleWarning + display + trailer };
     } catch (err) {
       return {
@@ -379,10 +433,6 @@ export const readFileTool: Tool = {
   }
 };
 
-/**
- * write_to_file — create or overwrite a file, pausing for user diff approval
- * before touching disk. No-op writes (content already matches) skip approval.
- */
 export const writeToFileTool: Tool = {
   capability: 'write',
   destructive: true,

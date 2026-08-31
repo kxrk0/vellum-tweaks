@@ -9,7 +9,17 @@ import path from 'node:path';
  *     the time in this workspace; prefer write_to_file". The agent learns
  *     the workspace's actual failure texture instead of rediscovering it
  *     every session.
- *  2. snapshot(): raw rows for the Pulse dashboard.
+ *  2. snapshot(): raw rows for the Pulse dashboard — calls, error rate,
+ *     duration, and what the tool typically COSTS in context.
+ *
+ * That last number exists because the harness is input-bound and nothing
+ * measured where the input came from. Across 472 audited requests the ratio
+ * was 3.6M tokens in to 59k out — 61 to 1 — and almost all of those input
+ * tokens arrived as tool results. Tool definitions are measured by
+ * `size.test.ts`; this is the other half, and the larger one: what the tools
+ * RETURN. It is a measurement, not a budget — nothing is enforced against it;
+ * it is here so the next context optimisation is picked from a number instead
+ * of from a hunch.
  *
  * Persistence is a single JSON file in userData, keyed by workspace root,
  * flushed on a debounce — losing the last few seconds on a crash is fine,
@@ -20,7 +30,14 @@ interface ToolStat {
   calls: number;
   errors: number;
   totalMs: number;
+  /** Characters of tool result handed to the model, summed over calls.
+   *  Optional on read: files written before this field existed lack it. */
+  totalOutChars?: number;
 }
+
+/** Rough chars-per-token for mixed prose, code and JSON. Good enough to rank
+ *  tools against each other, which is all this number is for. */
+const CHARS_PER_TOKEN = 4;
 
 type MetricsFile = Record<string, Record<string, ToolStat>>;
 
@@ -60,13 +77,20 @@ export class ToolMetricsStore {
     }
   }
 
-  record(workspaceRoot: string | null, tool: string, durationMs: number, isError: boolean): void {
+  record(
+    workspaceRoot: string | null,
+    tool: string,
+    durationMs: number,
+    isError: boolean,
+    outputChars = 0
+  ): void {
     const ws = workspaceRoot ?? '<no-workspace>';
     const bucket = (this.data[ws] ??= {});
     const stat = (bucket[tool] ??= { calls: 0, errors: 0, totalMs: 0 });
     stat.calls++;
     if (isError) stat.errors++;
     stat.totalMs += Math.max(0, durationMs);
+    stat.totalOutChars = (stat.totalOutChars ?? 0) + Math.max(0, outputChars);
     this.scheduleFlush();
   }
 
@@ -95,7 +119,10 @@ export class ToolMetricsStore {
   }
 
   /** Top rows for the Pulse dashboard, busiest first. */
-  snapshot(workspaceRoot: string | null, limit = 5): Array<{ tool: string; calls: number; errorRate: number; avgMs: number }> {
+  snapshot(
+    workspaceRoot: string | null,
+    limit = 5
+  ): Array<{ tool: string; calls: number; errorRate: number; avgMs: number; avgTokens: number }> {
     const bucket = this.data[workspaceRoot ?? '<no-workspace>'];
     if (!bucket) return [];
     return Object.entries(bucket)
@@ -104,6 +131,8 @@ export class ToolMetricsStore {
         calls: s.calls,
         errorRate: s.calls > 0 ? s.errors / s.calls : 0,
         avgMs: s.calls > 0 ? Math.round(s.totalMs / s.calls) : 0,
+        avgTokens:
+          s.calls > 0 ? Math.round((s.totalOutChars ?? 0) / s.calls / CHARS_PER_TOKEN) : 0,
       }))
       .sort((a, b) => b.calls - a.calls)
       .slice(0, limit);

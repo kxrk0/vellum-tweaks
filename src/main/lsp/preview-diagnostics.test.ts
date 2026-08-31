@@ -256,3 +256,92 @@ describe('LspHost.previewDiagnostics — generic LSP path', () => {
     expect(client.closeDocument).toHaveBeenCalledOnce();
   });
 });
+
+describe('LspHost.outline', () => {
+  const navNode = (
+    text: string,
+    kind: string,
+    line: number,
+    childItems?: unknown[]
+  ) => ({ text, kind, kindModifiers: '', spans: [{ start: { line, offset: 1 }, end: { line, offset: 1 } }], childItems });
+
+  function hostWithTs(tree: unknown, running = true): LspHost {
+    const host = new LspHost();
+    (host as unknown as { ts: unknown }).ts = {
+      isRunning: () => running,
+      navTree: async () => tree,
+    };
+    return host;
+  }
+
+  const TS = process.platform === 'win32' ? 'C:\\repo\\a.ts' : '/repo/a.ts';
+  const PY = process.platform === 'win32' ? 'C:\\repo\\a.py' : '/repo/a.py';
+
+  it('flattens a tsserver nav tree, dropping the file root node', async () => {
+    const tree = navNode('a.ts', 'module', 1, [
+      navNode('Agent', 'class', 195, [navNode('runLoop', 'method', 536)]),
+    ]);
+    const out = await hostWithTs(tree).outline(TS);
+    expect(out).toEqual([
+      { line: 195, name: 'Agent', kind: 'class', depth: 0 },
+      { line: 536, name: 'runLoop', kind: 'method', depth: 1 },
+    ]);
+  });
+
+  it('stops at maxDepth instead of unrolling a deep file', async () => {
+    const tree = navNode('a.ts', 'module', 1, [
+      navNode('A', 'class', 10, [navNode('b', 'method', 20, [navNode('c', 'function', 30)])]),
+    ]);
+    const out = await hostWithTs(tree).outline(TS, 1);
+    expect(out?.map((s) => s.name)).toEqual(['A', 'b']);
+  });
+
+  it('returns null when tsserver is not running', async () => {
+    expect(await hostWithTs(null, false).outline(TS)).toBeNull();
+  });
+
+  it('returns null when the nav tree is empty', async () => {
+    expect(await hostWithTs(null).outline(TS)).toBeNull();
+  });
+
+  it('maps LSP document symbols, converting 0-based lines and kind numbers', async () => {
+    const host = new LspHost();
+    (host as unknown as { registry: unknown }).registry = {
+      languageIdForFile: () => 'python',
+      clientForFile: async () => ({
+        documentSymbol: async () => [
+          {
+            name: 'Handler',
+            kind: 5, // class
+            range: { start: { line: 9 } },
+            children: [{ name: 'run', kind: 6, range: { start: { line: 14 } } }],
+          },
+        ],
+      }),
+    };
+    expect(await host.outline(PY)).toEqual([
+      { line: 10, name: 'Handler', kind: 'class', depth: 0 },
+      { line: 15, name: 'run', kind: 'method', depth: 1 },
+    ]);
+  });
+
+  it('returns null when no server serves the language', async () => {
+    const host = new LspHost();
+    (host as unknown as { registry: unknown }).registry = {
+      languageIdForFile: () => null,
+      clientForFile: async () => null,
+    };
+    expect(await host.outline(PY)).toBeNull();
+  });
+
+  it('swallows a server that throws — an outline is a nicety, not a gate', async () => {
+    const host = new LspHost();
+    (host as unknown as { registry: unknown }).registry = {
+      languageIdForFile: () => 'python',
+      clientForFile: async () => {
+        throw new Error('server died');
+      },
+    };
+    expect(await host.outline(PY)).toBeNull();
+  });
+});
