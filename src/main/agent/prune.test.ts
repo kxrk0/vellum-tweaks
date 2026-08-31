@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pruneToolResults } from './prune';
+import { pruneToolResults, readFilePaths } from './prune';
 import type { ContentBlock, Message } from '../providers/types';
 
 const LONG = 'x'.repeat(2000);
@@ -10,9 +10,21 @@ const toolResult = (content: string): Message => ({
   content: [{ type: 'tool_result', tool_use_id: 't1', content }],
 });
 
+/** An assistant turn that called read_file, paired with its result. */
+const readPair = (id: string, path: string, body: string): Message[] => [
+  {
+    role: 'assistant',
+    content: [{ type: 'tool_use', id, name: 'read_file', input: { path } } as unknown as ContentBlock],
+  },
+  {
+    role: 'user',
+    content: [{ type: 'tool_result', tool_use_id: id, content: body }],
+  },
+];
+
 describe('pruneToolResults', () => {
   it('prunes long string tool_result bodies, keeping the head', () => {
-    const out = pruneToolResults([toolResult(LONG)]);
+    const { messages: out } = pruneToolResults([toolResult(LONG)]);
     const block = (out[0]!.content as ContentBlock[])[0] as { content: string };
     expect(block.content.length).toBeLessThan(500);
     expect(block.content.startsWith('xxxx')).toBe(true);
@@ -23,7 +35,7 @@ describe('pruneToolResults', () => {
     const short = toolResult(SHORT);
     const assistant: Message = { role: 'assistant', content: [{ type: 'text', text: LONG }] };
     const plainUser: Message = { role: 'user', content: LONG };
-    const out = pruneToolResults([short, assistant, plainUser]);
+    const { messages: out } = pruneToolResults([short, assistant, plainUser]);
     expect(out[0]).toBe(short);
     expect(out[1]).toBe(assistant);
     expect(out[2]).toBe(plainUser);
@@ -50,7 +62,7 @@ describe('pruneToolResults', () => {
         } as unknown as ContentBlock,
       ],
     };
-    const out = pruneToolResults([msg]);
+    const { messages: out } = pruneToolResults([msg]);
     const inner = ((out[0]!.content as ContentBlock[])[0] as { content: Array<{ type: string; text?: string }> }).content;
     expect(inner[0]!.text).toContain('[pruned');
     expect(inner[1]!.type).toBe('text');
@@ -66,7 +78,7 @@ describe('pruneToolResults skipTail', () => {
 
   it('leaves the last N messages untouched', () => {
     const messages = [bigResult('a'), bigResult('b'), bigResult('c')];
-    const out = pruneToolResults(messages, 2);
+    const { messages: out } = pruneToolResults(messages, 2);
     expect(out[0]).not.toBe(messages[0]);
     expect(out[1]).toBe(messages[1]);
     expect(out[2]).toBe(messages[2]);
@@ -74,8 +86,69 @@ describe('pruneToolResults skipTail', () => {
 
   it('skipTail 0 keeps the old behaviour (everything prunable)', () => {
     const messages = [bigResult('a'), bigResult('b')];
-    const out = pruneToolResults(messages);
+    const { messages: out } = pruneToolResults(messages);
     expect(out[0]).not.toBe(messages[0]);
     expect(out[1]).not.toBe(messages[1]);
+  });
+});
+
+describe('pruneToolResults forgottenReads', () => {
+  it('names the file whose read_file body it clipped', () => {
+    const { forgottenReads } = pruneToolResults(readPair('r1', 'src/a.ts', LONG));
+    expect(forgottenReads).toEqual(['src/a.ts']);
+  });
+
+  it('says nothing about a read too short to prune', () => {
+    const { forgottenReads } = pruneToolResults(readPair('r1', 'src/a.ts', SHORT));
+    expect(forgottenReads).toEqual([]);
+  });
+
+  it('ignores non-read_file results — a command dump is not file knowledge', () => {
+    const history: Message[] = [
+      {
+        role: 'assistant',
+        content: [
+          { type: 'tool_use', id: 'c1', name: 'execute_command', input: { command: 'ls' } } as unknown as ContentBlock,
+        ],
+      },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', content: LONG }] },
+    ];
+    const { forgottenReads, messages } = pruneToolResults(history);
+    expect(forgottenReads).toEqual([]);
+    // …but the body is still clipped: only the bookkeeping is scoped.
+    expect(messages[1]).not.toBe(history[1]);
+  });
+
+  it('reports each path once when the same file was read twice', () => {
+    const history = [
+      ...readPair('r1', 'src/a.ts', LONG),
+      ...readPair('r2', 'src/a.ts', LONG),
+    ];
+    const { forgottenReads } = pruneToolResults(history);
+    expect(forgottenReads).toEqual(['src/a.ts']);
+  });
+
+  it('respects skipTail — a read in the preserved tail is not reported', () => {
+    const history = [
+      ...readPair('r1', 'src/old.ts', LONG),
+      ...readPair('r2', 'src/fresh.ts', LONG),
+    ];
+    const { forgottenReads } = pruneToolResults(history, 2);
+    expect(forgottenReads).toEqual(['src/old.ts']);
+  });
+});
+
+describe('readFilePaths', () => {
+  it('lists the files a slice of history read, deduplicated', () => {
+    const history = [
+      ...readPair('r1', 'src/a.ts', SHORT),
+      ...readPair('r2', 'src/b.ts', SHORT),
+      ...readPair('r3', 'src/a.ts', SHORT),
+    ];
+    expect(readFilePaths(history).sort()).toEqual(['src/a.ts', 'src/b.ts']);
+  });
+
+  it('is empty for history with no reads', () => {
+    expect(readFilePaths([toolResult(SHORT)])).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import type { Tool } from './types';
+import type { Tool, ToolContext, ToolResult } from './types';
 
 /**
  * execute_command — run a shell command via the PTY terminal manager so
@@ -14,11 +14,20 @@ import type { Tool } from './types';
  * the process tree is killed and partial output is returned, AND a
  * force-resolve in TerminalManager.run() so the call always returns even
  * if the killed process never emits an exit event.
+ *
+ * `background` is the way to run one of those on purpose. Telling the model
+ * to ask the user to start the dev server was the only advice available while
+ * every run blocked, and it broke the one loop that needs a server most: the
+ * design mode protocol says to screenshot a running app after every UI change.
  */
 
 export const DEFAULT_TIMEOUT_MS = 2 * 60 * 1000;
 export const MAX_TIMEOUT_MS = 10 * 60 * 1000;
 const MIN_TIMEOUT_MS = 1000;
+
+/** How long a background start waits for the process to print something. */
+export const DEFAULT_SETTLE_MS = 5000;
+export const MAX_SETTLE_MS = 60 * 1000;
 
 /** Clamp a model-supplied timeout into [1s, 10min], defaulting to 2min. */
 export function clampTimeoutMs(value: unknown): number {
@@ -27,17 +36,119 @@ export function clampTimeoutMs(value: unknown): number {
   return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.floor(n)));
 }
 
+/** Clamp the background settle window into [1s, 60s], defaulting to 5s. */
+export function clampSettleMs(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n) || n <= 0) return DEFAULT_SETTLE_MS;
+  return Math.min(MAX_SETTLE_MS, Math.max(MIN_TIMEOUT_MS, Math.floor(n)));
+}
+
+type BackgroundAction = 'start' | 'output' | 'stop' | 'list';
+
+const BACKGROUND_ACTIONS: readonly BackgroundAction[] = ['start', 'output', 'stop', 'list'];
+
+function isBackgroundAction(v: unknown): v is BackgroundAction {
+  return typeof v === 'string' && (BACKGROUND_ACTIONS as readonly string[]).includes(v);
+}
+
+const NO_BACKGROUND_SUPPORT =
+  'Background commands are not available in this environment (no terminal that can stay alive). ' +
+  'Run the command normally with a timeout_ms, or ask the user to start the long-lived process.';
+
+async function runBackground(
+  action: BackgroundAction,
+  input: Record<string, unknown>,
+  ctx: ToolContext
+): Promise<ToolResult> {
+  const term = ctx.terminal;
+  if (!term.startBackground || !term.stopBackground || !term.listBackground || !term.backgroundTail) {
+    return { content: NO_BACKGROUND_SUPPORT, isError: true };
+  }
+
+  if (action === 'list') {
+    const running = term.listBackground();
+    if (running.length === 0) {
+      return { content: 'No background commands have been started this session.' };
+    }
+    return {
+      content: running
+        .map(
+          (b) =>
+            `${b.id}  ${b.running ? 'running' : 'exited'}  ${Math.round((Date.now() - b.startedAt) / 1000)}s  ${b.command}`
+        )
+        .join('\n'),
+    };
+  }
+
+  if (action === 'output' || action === 'stop') {
+    const id = input['session_id'];
+    if (typeof id !== 'string' || !id.trim()) {
+      return {
+        content: `execute_command: background "${action}" needs the session_id returned by the "start" call. Use background: "list" to see them.`,
+        isError: true,
+      };
+    }
+    if (action === 'output') {
+      const tail = term.backgroundTail(id.trim());
+      if (tail === null) {
+        return {
+          content: `No live background session ${id.trim()} — it exited or was stopped. Use background: "list" to see what is still running.`,
+          isError: true,
+        };
+      }
+      return { content: tail || '(no output yet)' };
+    }
+    const { stopped, output } = term.stopBackground(id.trim());
+    return {
+      content: stopped
+        ? `Stopped ${id.trim()}.\n\n${output || '(no output)'}`
+        : `Nothing to stop — ${id.trim()} was not a running background session.`,
+    };
+  }
+
+  // start
+  const command = String(input['command'] ?? '').trim();
+  if (!command) {
+    return { content: 'execute_command: "command" is required to start a background process.', isError: true };
+  }
+  const cwd = (input['cwd'] as string | undefined) || ctx.workspace.getRoot() || process.cwd();
+  const settleMs = clampSettleMs(input['timeout_ms']);
+
+  const { id, output, newUrls, running } = await term.startBackground(command, cwd, settleMs);
+
+  if (!running) {
+    // It exited inside the settle window — almost always a startup failure,
+    // and the output is the reason. Report it as the error it is rather than
+    // handing back a session id that no longer exists.
+    return {
+      content:
+        `The command exited during startup instead of staying up.\n\n${output || '(no output)'}\n\n` +
+        `Next: read the output above — a port already in use, a missing dependency, or a config error. Fix it and start again.`,
+      isError: true,
+    };
+  }
+
+  const urlLine = newUrls.length
+    ? `\nServer URL: ${newUrls.join(', ')} — you can screenshot or navigate to it now.`
+    : `\nNo local URL appeared in the first ${Math.round(settleMs / 1000)}s. If it needs longer, call background: "output" with this session_id to check again.`;
+
+  return {
+    content:
+      `Started in the background. session_id: ${id}${urlLine}\n\n` +
+      `${output || '(no output yet)'}\n\n` +
+      `It keeps running. background: "output" reads more, background: "stop" ends it.`,
+  };
+}
+
 export const executeCommandTool: Tool = {
   capability: 'execute',
   destructive: true,
   definition: {
     name: 'execute_command',
-    // Timeout numbers live in timeout_ms, not here as well. What stays is the
-    // one thing the model gets wrong and cannot recover from: starting a
-    // process that never exits and losing the whole turn to the timeout.
+    // Timeout numbers live in timeout_ms, not here as well.
     description:
       'Run a shell command in the workspace root and return its combined output (capped at 256 KB). Blocks until the command exits. This is how you reach git, gh, npm, tsc, tests, and every other CLI — they have no dedicated tools. ' +
-      'Do NOT use it for a process that never exits on its own — a dev server, a watcher, `npm run dev`/`npm start`/`npx serve`/`vite`, `tail -f`. Those burn the whole timeout and return nothing. Ask the user to start them instead.',
+      'For a process that never exits on its own — a dev server, a watcher, `npm run dev`, `vite`, `tail -f` — set `background` instead of letting it burn the timeout.',
     input_schema: {
       type: 'object',
       properties: {
@@ -49,13 +160,34 @@ export const executeCommandTool: Tool = {
         timeout_ms: {
           type: 'number',
           description:
-            'Max run time before the process tree is killed. Default 120000, max 600000 — raise it only for a slow install or build.'
+            'Blocking runs: max run time before the process tree is killed (default 120000, max 600000 — raise it only for a slow install or build). With background "start": how long to wait for startup output (default 5000, max 60000).'
+        },
+        background: {
+          type: 'string',
+          enum: ['start', 'output', 'stop', 'list'],
+          description:
+            '"start" launches the command and returns as soon as it prints something, leaving it running — the result carries a session_id and any dev-server URL. "output" re-reads a session, "stop" kills it, "list" shows them. Omit for a normal blocking run.'
+        },
+        session_id: {
+          type: 'string',
+          description: 'The session_id from a background "start" — required by "output" and "stop".'
         }
       },
       required: ['command']
     }
   },
   async execute(input, ctx) {
+    const backgroundRaw = input['background'];
+    if (backgroundRaw !== undefined && backgroundRaw !== null && backgroundRaw !== '') {
+      if (!isBackgroundAction(backgroundRaw)) {
+        return {
+          content: `execute_command: background must be one of ${BACKGROUND_ACTIONS.join(', ')}.`,
+          isError: true,
+        };
+      }
+      return runBackground(backgroundRaw, input, ctx);
+    }
+
     const command = String(input['command']);
     const cwd =
       (input['cwd'] as string | undefined) ||
@@ -75,7 +207,7 @@ export const executeCommandTool: Tool = {
         content:
           `Command did not finish within ${secs}s and was stopped (its process tree was killed).\n\n` +
           `${output || '(no output)'}\n\n` +
-          `Next: if this is a long-lived process (a dev server, watcher, REPL — it keeps running and never exits on its own), do NOT re-run it the same way — ask the user to start it. ` +
+          `Next: if this is a long-lived process (a dev server, watcher, REPL — it keeps running and never exits on its own), re-run it with background: "start" instead. ` +
           `If it was a genuinely slow but finite command (a big install or build), re-run it with a larger timeout_ms (up to 600000).`,
         isError: true,
       };

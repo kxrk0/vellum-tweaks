@@ -78,11 +78,22 @@ know where to look.
 - `agent/agent-defs.ts` — `AgentDef` static catalogue + custom-agent loading (frontmatter + body parser).
 - `agent/claudemd-loader.ts` — global + ancestor + project + local cascade for `CLAUDE.md` **and** `AGENTS.md`; chokidar watcher; emits to system prompt.
 - `agent/compactor.ts` — auto-compact when context fills (≥75% by default). Replaces `agent.history` in place. `splitPriorSummary` lifts the PREVIOUS summary out before building the transcript and passes it to `buildCompactionPrompt` separately — left in place it got summarised again every pass, decaying the original goal. Writer and reader share `COMPACTION_MARKER`. `capSummary` bounds the summariser's output at `MAX_SUMMARY_RATIO` (0.5) of the block it replaces, floor `MIN_SUMMARY_TOKENS` — nothing checked this before, and a verbose local model can return a "summary" the size of the transcript, leaving the fill ratio where it was so the next turn compacts again forever. The cut lands on a paragraph or line boundary and says it was truncated. In `agent.ts`, two consecutive auto-compact failures stop the loop retrying (`MAX_AUTO_COMPACT_FAILURES`) and surface one visible error instead of burning a model call per turn in silence.
+  Both tiers now hand their casualties to the file-state tracker: `pruneToolResults`
+  returns `forgottenReads` (the paths whose `read_file` body it clipped) and the
+  summarising path forgets every read in the block it replaced, minus anything still
+  legible in the survivors. Without that, compaction removed the file content the
+  read-before-edit invariant stands on while `hasBeenRead` went on saying yes — so
+  the model built a SEARCH block from memory, missed, and did it twice more before
+  the stuck detector fired.
 - `agent/debate.ts` — multi-participant debate runner (Phase 21B).
-- `agent/file-state-tracker.ts` — read-before-edit invariant. Tracks file content snapshots. Module registry + `invalidateAllFileState()` — SnapshotStore.restore fires an onRestore hook (wired in main/index) that marks every tracked path stale on every live tracker (`markAllStale`, snapshots kept — edits re-read from disk).
+- `agent/file-state-tracker.ts` — read-before-edit invariant. Tracks file content snapshots. Module registry + `invalidateAllFileState()` — SnapshotStore.restore fires an onRestore hook (wired in main/index) that marks every tracked path stale on every live tracker (`markAllStale`, snapshots kept — edits re-read from disk). `forgetRead(path)` is
+  the stronger neighbour, used by the Compactor: stale means "the bytes moved under
+  us" and keeps the snapshot, forget means "the model no longer has the content" and
+  drops it so `hasBeenRead` goes false. The refusal that follows returns the file, so
+  forgetting costs a re-read at most, never a wrong edit.
 - `agent/file-watcher.ts` — `FileStateWatcher` for the external-change guard in the diff overlay.
 - `agent/modes.ts` — the `MODES` map, 13 modes: core `agent` / `design` / `plan` / `debug` / `multitask` / `ask` + personas (`architect`/`reviewer`/`tester`/`investigator`/`implementer`) + tones (`slow`/`story`). `design` = the seeing-agent loop as a hard protocol (screenshot after every UI change, judge vs taste.md, iterate). `toolsForMode()` capability filter. **ModeId is hand-mirrored in THREE places**: modes.ts + shared/types.ts + renderer lib/types.ts.
-- `agent/subagent-manager.ts` — multitask-mode parallel child agents. `new_task` tool spawns them; `SubagentRow` renders inline in timeline.
+- `agent/subagent-manager.ts` — multitask-mode parallel child agents. `new_task` tool spawns them; `SubagentRow` renders inline in timeline. `narrowToolsForAgent` applies a def's `tools:` allowlist but always keeps `interact` tools, the same exemption `toolsForMode` makes: `attempt_completion` and `ask_followup_question` are how a turn ENDS. A plain name filter removed them, so built-in `explore` — four read tools, instructions that say "finish with attempt_completion" — was told to call a tool it had not been given, as was every custom agent in `.vellum/agents/` naming `tools:`.
 - `agent/prompts/families.ts` — the behaviour contract, written THREE ways. `familyForModel()` (providers/model-profile.ts) picks `anthropic` (terse, no worked examples, no tool-name warnings — Claude degrades when over-specified), `openai` (explicit step order, shown output shape), or `generic` (everything spelled out + exact tool names + one call per message — the open-weights tier). Keyed on the MODEL id first so `anthropic/claude-*` over OpenRouter still gets the Anthropic contract; unknown → `generic`.
 - `agent/prompts/base.ts` — blocks every family shares verbatim so they cannot drift: identity, shell-is-a-tool, read-before-edit, honesty contract, completion discipline, stop conditions, explore delegation, and durable memory via `AGENTS.md`.
 - `agent/prompts/system.ts` — **split in two, and the split is load-bearing.** `buildSystemPrompt(args)` is the CACHEABLE half: family contract + mode addon + workspace path + installed skills + DNA + CLAUDE.md/AGENTS.md fragments + memory digest + taste.md. It is byte-identical for the life of a session. `buildVolatileContext(args)` is the per-turn half — working set, path-scoped rules, dev servers, live preview (URL + console errors via `getActivePreview`), high-churn files (`GitService.churnSummary`, 90d/top-8/30-min cache), core files (`DependencyGraphStore.coreFiles`), tool reliability hints, the file map — wrapped in `<workspace-context>` and appended by `agent.ts` to the LAST message instead of stored in history. Every provider that caches matches a PREFIX; the working set changes every turn, so keeping it in the system prompt re-evaluated the whole ~4100-token prefix each time (measured: TTFT flat at ~3.5s, zero cache reads across 500 requests). `prefix-stability.test.ts` fails if a per-turn signal goes back into the system prompt. Neither half restates the tool list — those travel in the API's `tools` field.
@@ -123,18 +134,38 @@ from training rather than from sixteen tool descriptions it must read first.
 **Adding one back is a decision, not a side effect:** `registry.test.ts` fails
 above 20 tools and on any `git_*` / `gh_*` / `npm_*` / `format_*` name.
 
-Measured cost of the sixteen: ~10.6 KB of definitions ≈ **2,655 tokens on every
-request**, the single largest block of the per-turn floor. `new_task` (280) and
-`execute_command` (267) lead it. Duplication is the thing to hunt — those two
-and `run_skill` each carried the same facts twice (the agent list, the timeout
-numbers, where skill ids come from) and lost 177 tokens to deduplication alone.
+Measured cost of the sixteen: **9.2 KB of definitions ≈ 2,358 tokens on every
+request**, the single largest block of the per-turn floor. `size.test.ts` prints
+it on every run and fails past 20 KB, so a description that runs away shows up in
+the diff rather than only in the bill. Duplication is the thing to hunt —
+`new_task`, `execute_command` and `run_skill` each carried the same facts twice
+(the agent list, the timeout numbers, where skill ids come from) and lost 177
+tokens to deduplication alone.
 
 - `tools/registry.ts` — the 16-entry `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin + MCP-bridged. `toolsForMode(mode)` filters by capability.
 - `tools/types.ts` — `Tool` contract + `ToolContext`. Optional deps: `workspace`, `signal`, `terminal`, `requestDiffApproval`, `skillLoader`, `subagentManager`, `agentBrowser`, `fileStateTracker`, `secrets`, `mcpManager`, and others that outlived their tools (main-process callers still use them).
 - `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file` (SEARCH/REPLACE blocks). **Line endings:** `normalizeEol`/`detectEol`/`applyEol` — all matching happens in `\n` space and the file is written back in its own style. On a Windows checkout (`core.autocrlf=true`) every file is CRLF, which used to make single-line SEARCH match and MULTI-line SEARCH silently never match; a CRLF *diff* parsed to zero blocks. `eol.test.ts` locks both.
-- `tools/search.ts` — `list_files`, `search_files`.
+- `tools/search.ts` — `list_files`, `search_files`. The search is a REAL regex
+  search: it passes `regex: true`, which it did not until 2026-08-31 — the
+  pattern was escaped to a literal, so `verify\\w+\\(` looked for those
+  characters, and the no-match message then told the model to escape *more*.
+  Both caps are now reported instead of silent (`SearchOutcome.hitMatchCap` /
+  `filesSkipped`): a truncated result the model believes is complete is worse
+  than an error, because it counts the call sites it can see and refactors
+  against that number. `globMatches` also retries a leading-globstar pattern
+  without it, since minimatch reads `**/*.ts` as at-least-one-directory-deep and
+  that is the example in the tool's own schema.
 - `tools/semantic-search.ts` — `search_code`: embedding search over the workspace index, wired through `ToolContext.semanticSearch` (assembled in `agent.ts` from `vectorStore` + `indexEmbedder`). Clears the "why can't the shell do it" bar because a weak model writes bad regex — it greps `handleAuth` when the function is `verifySession`, gets nothing, and burns turns guessing synonyms. The index (chunker + VectorStore + embedders) was fully built and reachable ONLY through an opt-in `@codebase` mention in ask mode. Every failure path names `search_files` as the fallback; a dead end without a recovery costs a whole turn. Also in the `explore` subagent's tool list.
-- `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min timeout). **The replacement for every removed wrapper.**
+- `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min timeout).
+  **The replacement for every removed wrapper.** `background: start|output|stop|list`
+  runs what `run()` structurally cannot: a process with no exit. A dev server used
+  to burn the whole timeout and return nothing, so the tool told the model to ask
+  the user to start one — while design mode's protocol says to screenshot a
+  running app after every UI change. `start` returns once the process has spoken
+  (`timeout_ms` doubles as the settle window), carrying the session id and any URL
+  the dev-server sniffer picked up; a process that dies inside that window comes
+  back as an error with its own output as the reason, not as a session id that no
+  longer exists.
 - `tools/trim-output.ts` — `exceedsBudget` (32 KB OR 2000 lines — bytes and lines are different ways to be too big) + `truncateToolOutput`. Two shapes: `findFailureRegions` detects a failing run (vitest/jest/tsc/npm/pytest/go/rustc patterns, anchored to line starts) and keeps the banner + every failure ±6 lines + the summary, dropping the passes between — head-and-tail is right for a file and WRONG for a test run, where the banner and the count survive and the assertion that failed is exactly what gets thrown away. Everything else falls through to line-aware head/tail with the exact hidden range. Returns the ORIGINAL when trimming would not shrink it: a 2,010-narrow-line result costs more in marker text than it saves.
 - `tools/output-store.ts` — `ToolOutputStore`. Writes an overflowing result to `userData/tool-output/` before trimming and names the file in the preview, so the hidden middle is recoverable instead of lost. Reachable ONLY as `//tool-output/<file>` through `WorkspaceService.setManagedReadDir` — one flat directory, reads only, no listing, `resolvePath` doesn't know it so it stays unwritable. 7-day retention, swept on boot + hourly.
 - `tools/subagent-tools.ts` — `new_task`. Dispatches `explore` (read-only survey) or `general-purpose`. Every prompt family tells the model to delegate repo-wide questions here so the file dumps land in a child's context, not the parent's.
@@ -152,6 +183,10 @@ audit / architecture / recipe / codemod / handoff / composer tools, and the
 tool-budget + `request_tool` machinery. `GitService`, `SnapshotStore`,
 `VectorStore`, `BackgroundManager`, `MemoryStore` and the rest still serve the
 UI and the main process exactly as before — only the tool surface shrank.
+Eight further tool objects (`open_in_browser`, `browser_click`, `browser_type`,
+`browser_get_html`, `browser_close`, `fetch_url`, `post_url`,
+`check_url_status`) survived that cut as exports nobody imported; they were
+deleted outright on 2026-08-31.
 
 **Renderer tool-name sets are not dead code.** `ToolCallCard`, `ExploreGroup`,
 `MessageBubble` and friends still name removed tools; archived transcripts
@@ -225,7 +260,7 @@ replay through those sets, so a chat from before this change still renders.
 - `gh/service.ts` — `GhService`. Wraps `gh` CLI for PR list/view/create/review/comment/merge/close/diff.
 
 ### Terminal + agent browser
-- `terminal/manager.ts` — `TerminalManager`. Owns PTY sessions (xterm.js in renderer). `create`, `list`, `write`, `resize`, `dispose`, `run(command, cwd, opts)` for one-shot agent commands. Also sniffs dev-server URLs from every output chunk (`getDevServers()`, 30-min TTL) — injected into the system prompt as "Running dev servers".
+- `terminal/manager.ts` — `TerminalManager`. Owns PTY sessions (xterm.js in renderer). `create`, `list`, `write`, `resize`, `dispose`, `run(command, cwd, opts)` for one-shot agent commands. `startBackground` / `backgroundTail` / `stopBackground` / `listBackground` back `execute_command`'s background mode — ordinary sessions driven through `create` + `write`, so they inherit the PTY, the rolling buffer and the URL sniffer unchanged. The command is written as `<cmd>; exit` so the shell's life is the command's: without that the shell outlived a command that died and `running` reported true for a dev server that never bound its port. Also sniffs dev-server URLs from every output chunk (`getDevServers()`, 30-min TTL) — injected into the system prompt as "Running dev servers".
 - `terminal/ai-helper.ts` — NL-to-shell + error-explain helpers; backs `IPC.TerminalAI.*` handlers.
 - `browser/agent-browser.ts` — `AgentBrowser`. Hidden offscreen BrowserWindow. `navigate/click/type/getHtml/screenshot/waitForSelector`. ERR_ABORTED on redirect treated as benign.
 

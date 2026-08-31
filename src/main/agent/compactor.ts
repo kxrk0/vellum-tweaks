@@ -25,7 +25,7 @@ import { COMPACTION_SYSTEM, COMPACTION_MARKER, buildCompactionPrompt } from './p
 import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
 import { tokenizerFor, estimateMessageTokens, estimateContentBlockTokens } from './tokenize';
-import { pruneToolResults } from './prune';
+import { pruneToolResults, readFilePaths } from './prune';
 import type { TokenizeFn } from './tokenize';
 import type { ModeConfig } from './modes';
 import type { WorkspaceService } from '../workspace/service';
@@ -153,11 +153,29 @@ export class Compactor {
     const ratio = b.current / b.max;
     if (ratio < PRUNE_THRESHOLD || ratio >= AUTO_COMPACT_THRESHOLD) return false;
     const history = this.deps.agent.getHistory() as Message[];
-    const pruned = pruneToolResults(history, PRESERVE_RECENT_TURNS);
+    const { messages: pruned, forgottenReads } = pruneToolResults(history, PRESERVE_RECENT_TURNS);
     const changed = pruned.some((m, i) => m !== history[i]);
     if (!changed) return false;
     this.deps.agent.replaceHistory(pruned);
+    // The preserved tail is untouched by this pass, so a file read there is
+    // still in front of the model however old the clipped copy was.
+    this.forgetPrunedReads(forgottenReads, history.slice(Math.max(0, history.length - PRESERVE_RECENT_TURNS)));
     return true;
+  }
+
+  /** Clipping a read_file body takes the file out of the model's context;
+   *  the read-before-edit invariant has to stop vouching for it.
+   *
+   *  `survivors` are the messages still in history afterwards: a file read
+   *  twice, once in the clipped region and once in a turn that was kept, is
+   *  still legible and must not be forgotten. */
+  private forgetPrunedReads(paths: readonly string[], survivors: readonly Message[] = []): void {
+    const tracker = this.deps.fileStateTracker;
+    if (!tracker) return;
+    const kept = new Set(readFilePaths(survivors));
+    for (const p of paths) {
+      if (!kept.has(p)) tracker.forgetRead(p);
+    }
   }
 
   async compact(req: CompactRequest): Promise<CompactResult> {
@@ -247,7 +265,10 @@ export class Compactor {
       // call entirely and keep the (pruned) turns verbatim: less latency, no
       // summarisation loss, no spend. Manual /compact still always summarises
       // (the user asked for a real squeeze).
-      const prunedMiddle = pruneToolResults(middleToSummarise);
+      const { messages: prunedMiddle, forgottenReads } = pruneToolResults(middleToSummarise);
+      // Whatever this pass does to the middle — clip it or summarise it away —
+      // the survivors are the same three blocks, so the subtraction set is too.
+      const survivors: Message[] = [...headMessages, ...protectedPairs, ...tailMessages];
       if (req.reason === 'auto' && middleToSummarise.length > 0) {
         const prospective: Message[] = [
           ...headMessages,
@@ -262,6 +283,7 @@ export class Compactor {
         // here, hence the extra slack).
         if (window > 0 && prospectiveTokens / window < AUTO_COMPACT_THRESHOLD - 0.15) {
           this.deps.agent.replaceHistory(prospective);
+          this.forgetPrunedReads(forgottenReads, survivors);
           const afterTokens = prospectiveTokens;
           const result: CompactResult = {
             beforeTokens,
@@ -323,6 +345,9 @@ export class Compactor {
       }
       newHistory.push(...protectedPairs, ...tailMessages);
       this.deps.agent.replaceHistory(newHistory);
+      // The middle is gone entirely now, not merely clipped — so every file it
+      // read is unreadable, not just the ones the prune pass touched.
+      this.forgetPrunedReads(readFilePaths(middleToSummarise), survivors);
 
       const afterTokens = estimateMessageTokens(newHistory, tokenize);
 

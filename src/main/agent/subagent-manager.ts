@@ -34,6 +34,29 @@ export interface SubagentSession {
  * answered in prose and ended on `end_turn` WITHOUT calling attempt_completion —
  * otherwise its real answer is lost and the parent gets "no explicit result".
  */
+/**
+ * Narrow a subagent's tool list to its def's allowlist, keeping the tools that
+ * end a turn.
+ *
+ * `interact` survives the allowlist the same way it survives the mode filter in
+ * `toolsForMode`: `attempt_completion` and `ask_followup_question` are how a
+ * turn ENDS, not things the agent does to the workspace. The built-in `explore`
+ * def lists four read tools and its own instructions tell it to "finish with
+ * attempt_completion" — which a plain name filter removed, so the most
+ * dispatched subagent in the app was told to call a tool it did not have.
+ * Every custom agent in `.vellum/agents/` that names `tools:` had the same hole.
+ *
+ * An empty allowlist means "everything the mode allows", unchanged.
+ */
+export function narrowToolsForAgent<T extends { capability: string; definition: { name: string } }>(
+  tools: readonly T[],
+  allowlist: readonly string[]
+): T[] {
+  if (allowlist.length === 0) return [...tools];
+  const allow = new Set(allowlist);
+  return tools.filter((t) => t.capability === 'interact' || allow.has(t.definition.name));
+}
+
 export function lastAssistantText(history: readonly Message[]): string | undefined {
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
@@ -129,11 +152,10 @@ export class SubagentManager {
 
     // Tools: mode-permitted set (incl. MCP), optionally narrowed to the def's
     // allowlist, always minus subagent-dispatch tools (no nesting).
-    let tools = toolsForMode(mode, parentDeps.mcp).filter((t) => t.capability !== 'subagent');
-    if (def.tools.length > 0) {
-      const allow = new Set(def.tools);
-      tools = tools.filter((t) => allow.has(t.definition.name));
-    }
+    const tools = narrowToolsForAgent(
+      toolsForMode(mode, parentDeps.mcp).filter((t) => t.capability !== 'subagent'),
+      def.tools
+    );
 
     const session: SubagentSession = {
       id,

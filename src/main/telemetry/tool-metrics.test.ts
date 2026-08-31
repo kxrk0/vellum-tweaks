@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ToolMetricsStore, MIN_CALLS_FOR_HINT } from './tool-metrics';
+import { ToolMetricsStore, MIN_CALLS_FOR_HINT, ALTERNATIVES } from './tool-metrics';
+import { allTools } from '../tools/registry';
 
 const WS = 'C:/work/project';
 
@@ -13,6 +14,27 @@ function freshStore(): ToolMetricsStore {
 
 let store: ToolMetricsStore;
 beforeEach(() => { store = freshStore(); });
+
+describe('ALTERNATIVES', () => {
+  // A hint fires exactly when a workspace is already going badly, and it is
+  // read by a model that will call whatever it names. This map went on
+  // recommending multi_edit_file / apply_unified_diff / delete_lines long
+  // after the 118-to-16 cut deleted all three, so the recovery advice was a
+  // tool that does not exist.
+  const registered = new Set(allTools(undefined).map((t) => t.definition.name));
+
+  it('only recommends tools the model actually has', () => {
+    for (const [tool, alt] of Object.entries(ALTERNATIVES)) {
+      expect(registered.has(alt), `${tool} -> ${alt} is not a registered tool`).toBe(true);
+    }
+  });
+
+  it('never recommends a tool as its own alternative', () => {
+    for (const [tool, alt] of Object.entries(ALTERNATIVES)) {
+      expect(alt).not.toBe(tool);
+    }
+  });
+});
 
 describe('ToolMetricsStore.hints', () => {
   it('stays silent below the sample-size floor', () => {
@@ -26,7 +48,7 @@ describe('ToolMetricsStore.hints', () => {
     expect(hints).toHaveLength(1);
     expect(hints[0]).toContain('replace_in_file');
     expect(hints[0]).toContain('40%');
-    expect(hints[0]).toContain('multi_edit_file');
+    expect(hints[0]).toContain('write_to_file');
   });
 
   it('warns without an alternative for non-edit tools', () => {

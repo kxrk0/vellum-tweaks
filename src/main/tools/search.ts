@@ -57,42 +57,69 @@ export const searchFilesTool: Tool = {
   definition: {
     name: 'search_files',
     description:
-      'Regex search across files in the workspace. Returns matching lines with file paths and line numbers (ripgrep-style). Up to 100 matches.',
+      'Regex search across files in the workspace. Returns matching lines with file paths and line numbers (ripgrep-style). Case-insensitive. Caps at 200 matches and says so when it truncates.',
     input_schema: {
       type: 'object',
       properties: {
-        pattern: { type: 'string', description: 'Regex to search for.' },
+        pattern: {
+          type: 'string',
+          description:
+            'JavaScript regular expression. Metacharacters are live: escape . ( ) [ ] * + ? | to match them literally.'
+        },
         glob: { type: 'string', description: 'Optional glob filter, e.g. "**/*.ts".' }
       },
       required: ['pattern']
     }
   },
   async execute(input, ctx) {
+    const pattern = String(input['pattern']);
+    const globArg = input['glob'] ? String(input['glob']) : undefined;
     try {
-      const results = await ctx.workspace.searchFiles({
-        pattern: String(input['pattern']),
-        include: input['glob'] ? [input['glob'] as string] : undefined
+      // `regex: true` is the whole contract: the tool is documented as a regex
+      // search and the model writes regex. Without it the pattern was escaped
+      // to a literal, so `foo\s*\(` searched for those characters — and the
+      // no-match message then told the model to escape MORE, which is the
+      // opposite of the fix.
+      const { matches, hitMatchCap, filesSkipped } = await ctx.workspace.searchFilesDetailed({
+        pattern,
+        regex: true,
+        include: globArg ? [globArg] : undefined
       });
-      if (results.length === 0) {
-        const glob = input['glob'] ? ` within "${String(input['glob'])}"` : '';
+      if (matches.length === 0) {
+        const glob = globArg ? ` within "${globArg}"` : '';
         return {
           content:
-            `No matches for /${String(input['pattern'])}/${glob}. ` +
-            `The pattern is a REGEX, so characters like . ( ) [ ] * + ? need escaping to match ` +
-            `literally. Next: retry with a shorter distinctive fragment of the term, drop the ` +
-            `glob if you set one, or use list_files to confirm the files you expect are there.`,
+            `No matches for /${pattern}/${glob}. ` +
+            `The pattern is a REGEX: if you meant characters like . ( ) [ ] * + ? literally, ` +
+            `escape them. Next: retry with a shorter distinctive fragment, drop the glob if you ` +
+            `set one, use search_code to search by meaning, or list_files to confirm the files ` +
+            `you expect are there.`,
         };
       }
       const groups: Array<{ file: string; matches: Array<{ line: number; preview: string }> }> = [];
-      for (const r of results) {
+      for (const r of matches) {
         const last = groups[groups.length - 1];
         const match = { line: r.line, preview: r.preview };
         if (last && last.file === r.path) last.matches.push(match);
         else groups.push({ file: r.path, matches: [match] });
       }
+      // A truncated result the model believes is complete is worse than an
+      // error: it counts the call sites it can see and refactors against that
+      // number. Say what was left unsearched, and how to narrow.
+      const notes: string[] = [];
+      if (hitMatchCap) {
+        notes.push(`stopped at the ${matches.length}-match cap — there are more`);
+      }
+      if (filesSkipped > 0) {
+        notes.push(`${filesSkipped} eligible file(s) were not searched`);
+      }
+      const truncation = notes.length
+        ? `\n\n[PARTIAL RESULT: ${notes.join('; ')}. ` +
+          `Narrow with a glob or a more specific pattern before drawing conclusions from the count.]`
+        : '';
       return {
-        content: results.map((r) => `${r.path}:${r.line}: ${r.preview}`).join('\n'),
-        display: { kind: 'search-results', groups, total: results.length }
+        content: matches.map((r) => `${r.path}:${r.line}: ${r.preview}`).join('\n') + truncation,
+        display: { kind: 'search-results', groups, total: matches.length }
       };
     } catch (err) {
       return {

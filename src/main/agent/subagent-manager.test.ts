@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/vellum-subagent-test' } }));
 
-import { lastAssistantText } from './subagent-manager';
+import { lastAssistantText, narrowToolsForAgent } from './subagent-manager';
+import { loadAgentDefs } from './agent-defs';
 import type { Message } from '../providers/types';
 
 describe('lastAssistantText', () => {
@@ -45,5 +46,69 @@ describe('lastAssistantText', () => {
   it('returns undefined when there is no assistant text at all', () => {
     const history: Message[] = [{ role: 'user', content: 'only a user message' }];
     expect(lastAssistantText(history)).toBeUndefined();
+  });
+});
+
+describe('narrowToolsForAgent', () => {
+  const tools = [
+    { capability: 'read', definition: { name: 'read_file' } },
+    { capability: 'read', definition: { name: 'search_files' } },
+    { capability: 'write', definition: { name: 'write_to_file' } },
+    { capability: 'execute', definition: { name: 'execute_command' } },
+    { capability: 'interact', definition: { name: 'attempt_completion' } },
+    { capability: 'interact', definition: { name: 'ask_followup_question' } },
+  ];
+
+  it('keeps the terminal tools even when the allowlist omits them', () => {
+    // The built-in `explore` def lists read tools only, while its instructions
+    // say to finish with attempt_completion. A plain name filter removed it,
+    // so the subagent was told to call a tool it did not have.
+    const out = narrowToolsForAgent(tools, ['read_file', 'search_files']).map(
+      (t) => t.definition.name
+    );
+    expect(out).toContain('read_file');
+    expect(out).toContain('search_files');
+    expect(out).toContain('attempt_completion');
+    expect(out).toContain('ask_followup_question');
+  });
+
+  it('still removes everything else the allowlist did not name', () => {
+    const out = narrowToolsForAgent(tools, ['read_file']).map((t) => t.definition.name);
+    expect(out).not.toContain('write_to_file');
+    expect(out).not.toContain('execute_command');
+    expect(out).not.toContain('search_files');
+  });
+
+  it('an empty allowlist means the whole mode-permitted set', () => {
+    expect(narrowToolsForAgent(tools, [])).toHaveLength(tools.length);
+  });
+
+  it('does not mutate the input list', () => {
+    const before = tools.length;
+    narrowToolsForAgent(tools, ['read_file']);
+    expect(tools).toHaveLength(before);
+  });
+});
+
+describe('built-in explore def', () => {
+  it('can call the tool its own instructions tell it to finish with', async () => {
+    const defs = await loadAgentDefs(null);
+    const explore = defs.find((d) => d.name === 'explore');
+    expect(explore).toBeDefined();
+    // The instruction and the tool list are written in different places and
+    // drifted apart once already; this ties them together.
+    expect(explore!.instructions).toContain('attempt_completion');
+
+    const stub = [
+      { capability: 'read', definition: { name: 'read_file' } },
+      { capability: 'read', definition: { name: 'list_files' } },
+      { capability: 'read', definition: { name: 'search_files' } },
+      { capability: 'read', definition: { name: 'search_code' } },
+      { capability: 'write', definition: { name: 'write_to_file' } },
+      { capability: 'interact', definition: { name: 'attempt_completion' } },
+    ];
+    const names = narrowToolsForAgent(stub, explore!.tools).map((t) => t.definition.name);
+    expect(names).toContain('attempt_completion');
+    expect(names).not.toContain('write_to_file');
   });
 });

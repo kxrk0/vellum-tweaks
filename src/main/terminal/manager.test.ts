@@ -194,3 +194,54 @@ describe('TerminalManager.run() — spawn error surfacing', () => {
     expect(result.output.length).toBeGreaterThan(0);
   });
 });
+
+/**
+ * Background commands — the capability `run()` structurally cannot provide.
+ * run() resolves on exit, and the one process an agent most needs is the one
+ * that never exits: without this, starting a dev server burned the whole
+ * timeout and returned nothing, so the design loop (edit, screenshot, judge)
+ * depended on a human starting the server first.
+ *
+ * Real processes, as everywhere else in this file. `disposeAll` in afterEach
+ * is what stops a background test from outliving its run.
+ */
+describe('TerminalManager background commands', () => {
+  it('returns while the process is still alive, and stop ends it', async () => {
+    const mgr = makeManager();
+    // A process that stays up until killed — the shape of a dev server.
+    const started = await mgr.startBackground(
+      nodeEval('setInterval(()=>{},1000); process.stdout.write("up\\n")'),
+      undefined,
+      1500
+    );
+
+    expect(started.id).toBeTruthy();
+    expect(started.running).toBe(true);
+    expect(mgr.listBackground().some((b) => b.id === started.id && b.running)).toBe(true);
+
+    const stopped = mgr.stopBackground(started.id);
+    expect(stopped.stopped).toBe(true);
+    expect(mgr.backgroundTail(started.id)).toBeNull();
+  }, 20_000);
+
+  it('reports running:false for a command that exits during the settle window', async () => {
+    const mgr = makeManager();
+    const started = await mgr.startBackground(
+      nodeEval('process.stdout.write("bye"); process.exit(1)'),
+      undefined,
+      2500
+    );
+    expect(started.running).toBe(false);
+  }, 20_000);
+
+  it('stopping something that was never started reports so instead of throwing', () => {
+    const mgr = makeManager();
+    const result = mgr.stopBackground('no-such-session');
+    expect(result.stopped).toBe(false);
+    expect(result.output).toBe('');
+  });
+
+  it('listBackground is empty before anything is started', () => {
+    expect(makeManager().listBackground()).toEqual([]);
+  });
+});

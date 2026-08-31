@@ -4,6 +4,9 @@ import {
   clampTimeoutMs,
   DEFAULT_TIMEOUT_MS,
   MAX_TIMEOUT_MS,
+  clampSettleMs,
+  DEFAULT_SETTLE_MS,
+  MAX_SETTLE_MS,
 } from './exec';
 import type { ToolContext, TerminalRunner } from './types';
 import type { WorkspaceService } from '../workspace/service';
@@ -100,9 +103,10 @@ describe('executeCommandTool.execute', () => {
     expect(result.isError).toBe(true);
     expect(result.content).toMatch(/did not finish within 120s/);
     expect(result.content).toContain('serving on :3000');
-    // Long-lived → hand it to the user. It used to name dispatch_background_task,
-    // which no longer exists — the model would have called an unknown tool.
-    expect(result.content).toContain('ask the user to start it');
+    // Long-lived → there is now somewhere to put it. The advice used to be
+    // "ask the user to start it", which was the only option while every run
+    // blocked — and it made the design loop depend on a human.
+    expect(result.content).toContain('background: "start"');
     expect(result.content).not.toContain('dispatch_background_task');
     expect(result.content).toContain('timeout_ms'); // finite-but-slow → retry with a larger timeout
   });
@@ -139,5 +143,201 @@ describe('executeCommandTool.execute', () => {
 
     await executeCommandTool.execute({ command: 'ls', cwd: '/custom/dir' }, ctx2);
     expect(run2).toHaveBeenCalledWith('ls', '/custom/dir', expect.any(Object));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Background commands
+// ---------------------------------------------------------------------------
+
+function makeBgCtx(): { ctx: ToolContext; term: Record<string, ReturnType<typeof vi.fn>> } {
+  const term = {
+    run: vi.fn(),
+    startBackground: vi.fn(),
+    backgroundTail: vi.fn(),
+    stopBackground: vi.fn(),
+    listBackground: vi.fn(),
+  };
+  const workspace = { getRoot: vi.fn(() => '/repo') } as unknown as WorkspaceService;
+  const ctx = {
+    workspace,
+    signal: new AbortController().signal,
+    terminal: term as unknown as TerminalRunner,
+    mainWindow: null,
+    requestDiffApproval: vi.fn(),
+  } as unknown as ToolContext;
+  return { ctx, term };
+}
+
+describe('clampSettleMs', () => {
+  it('defaults to 5s and clamps into [1s, 60s]', () => {
+    expect(clampSettleMs(undefined)).toBe(DEFAULT_SETTLE_MS);
+    expect(clampSettleMs('nope')).toBe(DEFAULT_SETTLE_MS);
+    expect(clampSettleMs(50)).toBe(1000);
+    expect(clampSettleMs(999_999)).toBe(MAX_SETTLE_MS);
+    expect(clampSettleMs(8000)).toBe(8000);
+  });
+});
+
+describe('executeCommandTool background', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it('start hands back the session id and the URL the server printed', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.startBackground!.mockResolvedValue({
+      id: 'sess-1',
+      output: 'VITE ready in 300 ms\nLocal: http://localhost:5173/',
+      newUrls: ['http://localhost:5173'],
+      running: true,
+    });
+
+    const result = await executeCommandTool.execute(
+      { command: 'npm run dev', background: 'start' },
+      ctx
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(result.content).toContain('sess-1');
+    expect(result.content).toContain('http://localhost:5173');
+    expect(term.run).not.toHaveBeenCalled();
+    expect(term.startBackground).toHaveBeenCalledWith('npm run dev', '/repo', DEFAULT_SETTLE_MS);
+  });
+
+  it('start uses timeout_ms as the settle window, clamped', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.startBackground!.mockResolvedValue({ id: 's', output: '', newUrls: [], running: true });
+
+    await executeCommandTool.execute(
+      { command: 'npm start', background: 'start', timeout_ms: 999_999 },
+      ctx
+    );
+    expect(term.startBackground!.mock.calls[0]![2]).toBe(MAX_SETTLE_MS);
+  });
+
+  it('a process that dies during startup is an error carrying the reason', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.startBackground!.mockResolvedValue({
+      id: 'sess-2',
+      output: 'Error: listen EADDRINUSE :::3000',
+      newUrls: [],
+      running: false,
+    });
+
+    const result = await executeCommandTool.execute(
+      { command: 'npm run dev', background: 'start' },
+      ctx
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('EADDRINUSE');
+    // The id is worthless once the process is gone — handing it back would
+    // invite a follow-up call that can only fail.
+    expect(result.content).not.toContain('sess-2');
+  });
+
+  it('says so when no URL appeared, instead of implying one did', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.startBackground!.mockResolvedValue({ id: 's3', output: 'building…', newUrls: [], running: true });
+
+    const result = await executeCommandTool.execute(
+      { command: 'npm run dev', background: 'start' },
+      ctx
+    );
+    expect(result.content).toContain('No local URL');
+    expect(result.content).toContain('s3');
+  });
+
+  it('output re-reads a live session', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.backgroundTail!.mockReturnValue('ready on 3000');
+
+    const result = await executeCommandTool.execute(
+      { command: 'x', background: 'output', session_id: 'sess-1' },
+      ctx
+    );
+    expect(result.content).toBe('ready on 3000');
+    expect(term.backgroundTail).toHaveBeenCalledWith('sess-1');
+  });
+
+  it('output on a dead session is an error that points at list', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.backgroundTail!.mockReturnValue(null);
+
+    const result = await executeCommandTool.execute(
+      { command: 'x', background: 'output', session_id: 'gone' },
+      ctx
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('list');
+  });
+
+  it('output and stop refuse without a session_id', async () => {
+    const { ctx } = makeBgCtx();
+    for (const action of ['output', 'stop']) {
+      const result = await executeCommandTool.execute({ command: 'x', background: action }, ctx);
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('session_id');
+    }
+  });
+
+  it('stop kills the session and returns its final output', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.stopBackground!.mockReturnValue({ stopped: true, output: 'shutting down' });
+
+    const result = await executeCommandTool.execute(
+      { command: 'x', background: 'stop', session_id: 'sess-1' },
+      ctx
+    );
+    expect(result.isError).toBeUndefined();
+    expect(result.content).toContain('shutting down');
+    expect(term.stopBackground).toHaveBeenCalledWith('sess-1');
+  });
+
+  it('list reports what is still running', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.listBackground!.mockReturnValue([
+      { id: 'a', command: 'npm run dev', startedAt: Date.now() - 5000, running: true },
+    ]);
+
+    const result = await executeCommandTool.execute({ command: 'x', background: 'list' }, ctx);
+    expect(result.content).toContain('npm run dev');
+    expect(result.content).toContain('running');
+  });
+
+  it('list says so plainly when nothing was started', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.listBackground!.mockReturnValue([]);
+    const result = await executeCommandTool.execute({ command: 'x', background: 'list' }, ctx);
+    expect(result.content).toContain('No background commands');
+  });
+
+  it('rejects an unknown background verb by naming the valid ones', async () => {
+    const { ctx } = makeBgCtx();
+    const result = await executeCommandTool.execute(
+      { command: 'x', background: 'daemonize' },
+      ctx
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('start');
+    expect(result.content).toContain('stop');
+  });
+
+  it('degrades to a clear refusal where the terminal cannot keep a process alive', async () => {
+    const { ctx } = makeCtx(); // plain runner: run() only
+    const result = await executeCommandTool.execute(
+      { command: 'npm run dev', background: 'start' },
+      ctx
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('not available');
+    expect(result.content).toContain('timeout_ms');
+  });
+
+  it('an absent background field still runs the normal blocking path', async () => {
+    const { ctx, terminalRun } = makeCtx();
+    terminalRun.mockResolvedValue({ id: '1', code: 0, output: 'ok', timedOut: false });
+    const result = await executeCommandTool.execute({ command: 'ls', background: '' }, ctx);
+    expect(result.content).toBe('ok');
+    expect(terminalRun).toHaveBeenCalledOnce();
   });
 });

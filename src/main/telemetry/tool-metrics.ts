@@ -6,7 +6,7 @@ import path from 'node:path';
  * execution records (duration, error?) here; the store answers two questions:
  *
  *  1. hints(): adaptive system-prompt lines — "replace_in_file fails 40% of
- *     the time in this workspace; prefer multi_edit_file". The agent learns
+ *     the time in this workspace; prefer write_to_file". The agent learns
  *     the workspace's actual failure texture instead of rediscovering it
  *     every session.
  *  2. snapshot(): raw rows for the Pulse dashboard.
@@ -30,11 +30,22 @@ export const ERROR_RATE_FOR_HINT = 0.3;
 const MAX_HINTS = 3;
 const FLUSH_DEBOUNCE_MS = 2000;
 
-/** Known safer alternatives, edit-family only — a hint without a way out is noise. */
-const ALTERNATIVES: Record<string, string> = {
-  replace_in_file: 'multi_edit_file',
-  apply_unified_diff: 'multi_edit_file',
-  delete_lines: 'multi_edit_file',
+/**
+ * Known safer alternatives — a hint without a way out is noise.
+ *
+ * Every value here MUST be a tool the model actually has; `tool-metrics.test.ts`
+ * checks that against the registry. This map named `multi_edit_file`,
+ * `apply_unified_diff` and `delete_lines` long after all three were deleted in
+ * the 118→16 cut, so the one hint that fires when a workspace is already going
+ * badly sent the model to a tool that does not exist.
+ */
+export const ALTERNATIVES: Record<string, string> = {
+  // When SEARCH blocks keep missing, the way out is to stop matching: read the
+  // file and write it whole.
+  replace_in_file: 'write_to_file',
+  // A literal pattern that keeps finding nothing is usually the wrong question,
+  // not the wrong regex — search by meaning instead.
+  search_files: 'search_code',
 };
 
 export class ToolMetricsStore {

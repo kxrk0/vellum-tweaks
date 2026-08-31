@@ -38,6 +38,18 @@ export interface TerminalRunner {
       onData?: (chunk: string) => void;
     }
   ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean }>;
+  /** Start a process and return once it has had a moment to speak, leaving it
+   *  running. Optional: the CLI shell-runner has no PTY to keep alive, and
+   *  execute_command degrades to a clear refusal when it is absent. */
+  startBackground?(
+    command: string,
+    cwd?: string,
+    settleMs?: number
+  ): Promise<{ id: string; output: string; newUrls: string[]; running: boolean }>;
+  /** Current output of a background session; null when it is gone. */
+  backgroundTail?(id: string, maxLines?: number): string | null;
+  stopBackground?(id: string): { stopped: boolean; output: string };
+  listBackground?(): Array<{ id: string; command: string; startedAt: number; running: boolean }>;
   /** Local dev-server URLs sniffed from terminal output, newest first.
    *  Optional — CLI shell-runner and test stubs may not track them. */
   getDevServers?(): string[];

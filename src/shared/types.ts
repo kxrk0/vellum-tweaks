@@ -974,6 +974,22 @@ export interface SearchOpts {
   maxMatches?: number;
 }
 
+/**
+ * What a search actually covered. `searchFiles` returns only the matches, so
+ * a caller that needs to know it got a partial answer asks for this instead —
+ * silence about truncation is how a caller comes to believe 100 matches are
+ * all of them.
+ */
+export interface SearchOutcome {
+  matches: SearchMatch[];
+  /** True when the match cap stopped the scan before the files ran out. */
+  hitMatchCap: boolean;
+  /** Files left unscanned because the file cap was reached; 0 when it wasn't. */
+  filesSkipped: number;
+  /** Total files that passed the include/exclude filters. */
+  filesEligible: number;
+}
+
 export interface SearchMatch {
   /** Workspace-relative path, POSIX separators. */
   path: string;

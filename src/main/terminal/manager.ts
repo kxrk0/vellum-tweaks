@@ -123,6 +123,17 @@ const BUFFER_TAIL = 64 * 1024; // rolling tail for session buffer
 const OUTPUT_FLUSH_MS = 8; // coalesce PTY output into one IPC message per ~8ms
 const KILL_ESCALATE_MS = 2000; // SIGTERM grace before escalating to SIGKILL (POSIX)
 
+/** Strip CSI sequences, OSC titles and bare CRs — terminal bytes are for a
+ *  terminal; a model reading them pays tokens for cursor moves. */
+function stripAnsi(s: string): string {
+  return s
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\][^\x07]*(\x07|\x1b\\)/g, '')
+    .replace(/\r/g, '');
+}
+
 const PROFILES_FILENAME = 'terminal-profiles.json';
 
 interface Session {
@@ -540,15 +551,96 @@ export class TerminalManager {
       if (!freshest || ts > freshest.ts) freshest = { buffer: session.buffer, ts };
     }
     if (!freshest) return null;
-    const clean = freshest.buffer
-      // CSI sequences (colours, cursor moves) + OSC titles + bare CR.
-      // eslint-disable-next-line no-control-regex
-      .replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
-      // eslint-disable-next-line no-control-regex
-      .replace(/\x1b\][^\x07]*(\x07|\x1b\\)/g, '')
-      .replace(/\r/g, '');
-    const lines = clean.split('\n').filter((l) => l.trim().length > 0);
+    const lines = stripAnsi(freshest.buffer).split('\n').filter((l) => l.trim().length > 0);
     return lines.slice(-maxLines).join('\n') || null;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Background commands                                               */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * Long-lived processes the agent started and did not wait for.
+   *
+   * A dev server is the one command an agent genuinely needs and `run()`
+   * cannot give it: run() blocks until exit, and a dev server has no exit,
+   * so the call burned its whole timeout and returned nothing. That left the
+   * design loop — write UI, screenshot it, judge it — dependent on the user
+   * starting the server by hand, which is not a loop.
+   *
+   * These are ordinary sessions driven through `create` + `write`, so they
+   * inherit the PTY, the rolling buffer, the dev-server URL sniffer and
+   * `dispose` unchanged; this map only remembers what was started and when.
+   */
+  private background = new Map<string, { command: string; startedAt: number }>();
+
+  /**
+   * Start `command` and return once it has had `settleMs` to say something.
+   * The process keeps running afterwards.
+   */
+  async startBackground(
+    command: string,
+    cwd?: string,
+    settleMs = 5000
+  ): Promise<{ id: string; output: string; newUrls: string[]; running: boolean }> {
+    const urlsBefore = new Set(this.getDevServers());
+    const meta = await this.create({
+      cwd,
+      agent: true,
+      title: command.slice(0, 40),
+      cols: 120,
+      rows: 30,
+    });
+    this.background.set(meta.id, { command, startedAt: Date.now() });
+    // `; exit` ties the shell's life to the command's. Without it the shell
+    // outlives a command that died, so `running` reported true for a dev
+    // server that never bound its port — and the model would go screenshot a
+    // URL that was never served. bash and PowerShell both take `;`.
+    this.write(meta.id, `${command}; exit\r`);
+
+    await new Promise<void>((r) => {
+      const t = setTimeout(r, settleMs);
+      t.unref?.();
+    });
+
+    // A URL that appeared during the settle window belongs to this command.
+    // getDevServers() is global and long-lived, so the diff is the signal.
+    const newUrls = this.getDevServers().filter((u) => !urlsBefore.has(u));
+    return {
+      id: meta.id,
+      output: this.backgroundTail(meta.id) ?? '',
+      newUrls,
+      running: this.sessions.has(meta.id),
+    };
+  }
+
+  /** ANSI-stripped output of a background session, or null when it is gone. */
+  backgroundTail(id: string, maxLines = 200): string | null {
+    const session = this.sessions.get(id);
+    if (!session) return null;
+    const lines = stripAnsi(session.buffer).split('\n').filter((l) => l.trim().length > 0);
+    return lines.slice(-maxLines).join('\n');
+  }
+
+  /** Kill a background session, returning its final output. */
+  stopBackground(id: string): { stopped: boolean; output: string } {
+    const known = this.background.has(id);
+    const output = this.backgroundTail(id) ?? '';
+    const wasRunning = this.sessions.has(id);
+    if (wasRunning) this.dispose(id);
+    this.background.delete(id);
+    return { stopped: known && wasRunning, output };
+  }
+
+  listBackground(): Array<{ id: string; command: string; startedAt: number; running: boolean }> {
+    // A finished process removes itself from `sessions` (agent sessions clean
+    // up on exit), so `running` is derived rather than tracked.
+    return [...this.background.entries()].map(([id, b]) => ({
+      id,
+      command: b.command,
+      startedAt: b.startedAt,
+      running: this.sessions.has(id),
+    }));
   }
 
   /** Dev-server sniffing — every terminal chunk (user terminal + agent

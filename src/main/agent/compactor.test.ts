@@ -608,3 +608,102 @@ describe('buildCompactionPrompt — carrying a summary forward', () => {
     expect(prompt).toContain('<transcript>');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Compaction and the read-before-edit invariant
+// ---------------------------------------------------------------------------
+
+/**
+ * The invariant is bookkeeping over the MODEL's context, not over ours: the
+ * tracker holds the bytes in main-process memory whatever compaction does, but
+ * the model only has what is still in the transcript. Clipping a read_file
+ * result to 400 characters therefore removes the invariant's premise while
+ * leaving `hasBeenRead` true — and the next edit builds a SEARCH block from
+ * memory, misses, and does it twice more before the stuck detector fires.
+ */
+describe('Compactor forgets reads it clipped', () => {
+  const LONG = 'x'.repeat(4000);
+
+  /** An assistant read_file call plus its result, as history. */
+  const readPair = (id: string, path: string, body: string) => [
+    {
+      role: 'assistant' as const,
+      content: [{ type: 'tool_use', id, name: 'read_file', input: { path } }],
+    },
+    {
+      role: 'user' as const,
+      content: [{ type: 'tool_result', tool_use_id: id, content: body }],
+    },
+  ];
+
+  function setup(history: unknown[]) {
+    const tracker = new FileStateTracker();
+    const historyRef = { current: history } as unknown as HistoryRef;
+    const deps = makeDeps(historyRef, { fileStateTracker: tracker });
+    // Force the prune tier to fire: 60% <= fill < 75%.
+    const compactor = new Compactor(deps);
+    vi.spyOn(compactor, 'buildBreakdown').mockReturnValue({
+      current: 65,
+      max: 100,
+    } as unknown as ReturnType<Compactor['buildBreakdown']>);
+    return { tracker, compactor, historyRef };
+  }
+
+  it('drops the read record for a file whose body it clipped', () => {
+    const history = [
+      ...readPair('r1', 'src/old.ts', LONG),
+      ...buildHistory(8),
+    ];
+    const { tracker, compactor } = setup(history);
+    tracker.recordRead('src/old.ts', LONG);
+    expect(tracker.hasBeenRead('src/old.ts')).toBe(true);
+
+    expect(compactor.maybePrunePass()).toBe(true);
+
+    expect(tracker.hasBeenRead('src/old.ts')).toBe(false);
+  });
+
+  it('keeps the record for a file still readable in the preserved tail', () => {
+    // PRESERVE_RECENT_TURNS = 8, so this pair survives untouched.
+    const history = [
+      ...readPair('r1', 'src/old.ts', LONG),
+      ...buildHistory(6),
+      ...readPair('r2', 'src/fresh.ts', LONG),
+    ];
+    const { tracker, compactor } = setup(history);
+    tracker.recordRead('src/old.ts', LONG);
+    tracker.recordRead('src/fresh.ts', LONG);
+
+    expect(compactor.maybePrunePass()).toBe(true);
+
+    expect(tracker.hasBeenRead('src/old.ts')).toBe(false);
+    expect(tracker.hasBeenRead('src/fresh.ts')).toBe(true);
+  });
+
+  it('leaves an untouched short read alone', () => {
+    const history = [
+      ...readPair('r1', 'src/small.ts', 'tiny'),
+      ...readPair('r2', 'src/big.ts', LONG),
+      ...buildHistory(8),
+    ];
+    const { tracker, compactor } = setup(history);
+    tracker.recordRead('src/small.ts', 'tiny');
+    tracker.recordRead('src/big.ts', LONG);
+
+    expect(compactor.maybePrunePass()).toBe(true);
+
+    expect(tracker.hasBeenRead('src/small.ts')).toBe(true);
+    expect(tracker.hasBeenRead('src/big.ts')).toBe(false);
+  });
+
+  it('works without a tracker wired', () => {
+    const history = [...readPair('r1', 'src/old.ts', LONG), ...buildHistory(8)];
+    const historyRef = { current: history } as unknown as HistoryRef;
+    const compactor = new Compactor(makeDeps(historyRef));
+    vi.spyOn(compactor, 'buildBreakdown').mockReturnValue({
+      current: 65,
+      max: 100,
+    } as unknown as ReturnType<Compactor['buildBreakdown']>);
+    expect(() => compactor.maybePrunePass()).not.toThrow();
+  });
+});

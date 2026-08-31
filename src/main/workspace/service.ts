@@ -4,7 +4,7 @@ import * as fsSync from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { spawn } from 'node:child_process';
-import type { SearchOpts, SearchMatch } from '@shared/types';
+import type { SearchOpts, SearchMatch, SearchOutcome } from '@shared/types';
 import { classifyWriteTarget, type WriteTarget } from './write-scope';
 
 function safeRealpath(p: string): string | null {
@@ -33,7 +33,7 @@ function canonicalize(p: string): string {
   return remainder ? path.join(real, remainder) : real;
 }
 
-export type { SearchOpts, SearchMatch };
+export type { SearchOpts, SearchMatch, SearchOutcome };
 
 export interface FileEntry {
   name: string;
@@ -485,7 +485,14 @@ export class WorkspaceService {
     }
   }
 
-  async searchFiles(opts: SearchOpts): Promise<SearchMatch[]> {
+  /**
+   * Search, reporting what it could not cover. Both caps below are real —
+   * a workspace search must not read an unbounded number of files — but a cap
+   * the caller never hears about is worse than a smaller one it does: the
+   * agent reads 200 matches, concludes that is every call site, and refactors
+   * against a number that was never true.
+   */
+  async searchFilesDetailed(opts: SearchOpts): Promise<SearchOutcome> {
     const {
       pattern,
       regex = false,
@@ -493,10 +500,13 @@ export class WorkspaceService {
       wholeWord = false,
       include,
       exclude,
-      maxMatches = 200
+      maxMatches = DEFAULT_MAX_MATCHES
     } = opts;
 
-    if (!pattern) return [];
+    const empty: SearchOutcome = {
+      matches: [], hitMatchCap: false, filesSkipped: 0, filesEligible: 0
+    };
+    if (!pattern) return empty;
 
     const root = this.currentRoot;
     if (!root) throw new Error('No workspace folder open.');
@@ -507,8 +517,11 @@ export class WorkspaceService {
     let re: RegExp;
     try {
       re = new RegExp(reSource, caseSensitive ? 'g' : 'gi');
-    } catch {
-      throw new Error(`Invalid pattern: ${pattern}`);
+    } catch (err) {
+      // The message matters: this is the one search failure the caller can
+      // actually fix, and "Invalid pattern" alone does not say what broke.
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new Error(`Invalid regular expression /${pattern}/: ${detail}`);
     }
 
     // Use getAllFiles which respects gitignore and binary extensions.
@@ -517,15 +530,20 @@ export class WorkspaceService {
     // Apply include/exclude glob filters.
     const filtered = allFiles.filter((e) => {
       const rel = e.path;
-      if (exclude && exclude.some((g) => minimatch(rel, g))) return false;
-      if (include && include.length > 0) return include.some((g) => minimatch(rel, g));
+      if (exclude && exclude.some((g) => globMatches(rel, g))) return false;
+      if (include && include.length > 0) return include.some((g) => globMatches(rel, g));
       return true;
     });
 
+    const scannable = filtered.slice(0, MAX_FILES_SCANNED);
     const matches: SearchMatch[] = [];
+    let hitMatchCap = false;
+    let scanned = 0;
 
-    for (const entry of filtered.slice(0, 1000)) {
-      if (matches.length >= maxMatches) break;
+    outer:
+    for (const entry of scannable) {
+      if (matches.length >= maxMatches) { hitMatchCap = true; break; }
+      scanned++;
       let fileContent: string;
       try {
         fileContent = await fs.readFile(path.join(root, entry.path), 'utf-8');
@@ -534,7 +552,7 @@ export class WorkspaceService {
       }
       const lines = fileContent.split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
-        if (matches.length >= maxMatches) break;
+        if (matches.length >= maxMatches) { hitMatchCap = true; break outer; }
         re.lastIndex = 0;
         const m = re.exec(lines[i] ?? '');
         if (m) {
@@ -549,9 +567,43 @@ export class WorkspaceService {
         }
       }
     }
-    return matches;
+
+    // Files the file cap excluded outright, plus the ones the match cap cut
+    // the scan short of — both are unsearched, and the caller cares about the
+    // total, not which cap was responsible.
+    const filesSkipped = filtered.length - scanned;
+
+    return { matches, hitMatchCap, filesSkipped, filesEligible: filtered.length };
+  }
+
+  async searchFiles(opts: SearchOpts): Promise<SearchMatch[]> {
+    return (await this.searchFilesDetailed(opts)).matches;
   }
 }
+
+/**
+ * Glob match that means what the caller meant by a leading globstar.
+ *
+ * minimatch reads a leading globstar as "at least one directory, then the
+ * rest", so a root-level `index.ts` does not match the recursive-TypeScript
+ * pattern — which is the example in search_files' own schema, and what the
+ * model writes. The result was a filtered search that silently skipped the top
+ * of the repo. Retrying without the leading globstar covers the depth-zero
+ * case the caller assumed was included.
+ */
+function globMatches(rel: string, pattern: string): boolean {
+  if (minimatch(rel, pattern)) return true;
+  const stripped = pattern.replace(/^\*\*\//, '');
+  return stripped !== pattern && minimatch(rel, stripped);
+}
+
+/** Default match ceiling for one search. */
+const DEFAULT_MAX_MATCHES = 200;
+/**
+ * Ceiling on files opened for one search. Every file is read whole, so this
+ * bounds the worst case: a pattern that matches nothing in a large repo.
+ */
+const MAX_FILES_SCANNED = 5000;
 
 // ── Ignore helpers (.gitignore + .vellumignore) ──────────────────────────────
 

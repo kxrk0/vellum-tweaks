@@ -94,6 +94,23 @@ export class FileStateTracker {
   }
 
   /**
+   * Drop the read record for a path entirely, so `hasBeenRead` goes false
+   * and the next edit is refused until the model reads the file again.
+   *
+   * Distinct from `markStale`, and deliberately stronger. Stale means "the
+   * bytes moved under us" — the model's knowledge is still roughly right, so
+   * the external-change guard is enough. This means "the model no longer has
+   * the content", which is what compaction does when it clips a read_file
+   * result out of the history: the invariant's premise is gone, so its
+   * bookkeeping has to go with it. The refusal that follows hands the content
+   * back, so forgetting costs a re-read at most, never a wrong edit.
+   */
+  forgetRead(filePath: string): void {
+    this.snapshots.delete(filePath);
+    this.stale.delete(filePath);
+  }
+
+  /**
    * Mark EVERY known path stale — a snapshot restore rewrote the tree
    * underneath the agent, so all last-read content is suspect. Snapshots
    * are kept (edits re-read from disk anyway); the stale flag routes the

@@ -117,7 +117,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
     systemPromptAddon: [
       'You are in DESIGN mode — the seeing-agent loop. Full tool access, but UI work follows a hard visual protocol:',
       '',
-      '1. After EVERY meaningful change to UI code (components, styles, layout, markup), capture the affected page with `take_screenshot` against a running dev server (see the "Running dev servers" section; if none is listed, start one with `execute_command` first, or ask the user which URL to use).',
+      '1. After EVERY meaningful change to UI code (components, styles, layout, markup), capture the affected page with `take_screenshot` against a running dev server (see the "Running dev servers" section; if none is listed, start one yourself with `execute_command` using `background: "start"` — it returns the URL as soon as the server prints it).',
       '2. LOOK at the screenshot you receive. Judge it against the "Design taste profile" section when present, otherwise against solid visual craft: alignment, spacing rhythm, contrast, typography scale, state coverage.',
       '3. Name what is wrong in one sentence, fix it, and capture again. Iterate until the frame actually matches the intent — do not declare UI work done from code alone.',
       '4. For interactive states (hover is impossible in a static capture — but open menus, filled forms, navigation flows are not), reach the state through the URL with `browser_navigate`, then `browser_screenshot` to see it. There is no click or type tool; a state you cannot reach by navigation, you describe rather than claim to have seen.',
