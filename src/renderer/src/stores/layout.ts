@@ -34,14 +34,27 @@ interface LayoutState {
   setSidebarOpen: (open: boolean) => void;
 }
 
-export type RailTab = 'git' | 'preview' | 'browser' | 'terminal' | 'files' | 'editor';
+export type RailTab = 'git' | 'preview' | 'terminal' | 'files' | 'editor';
+
+/**
+ * Tabs that existed once and no longer do, mapped to what replaced them.
+ *
+ * The rail's tab is persisted, so retiring a tab strands everyone whose last
+ * session ended on it — they reopen to a rail rendering nothing. `browser`
+ * merged into `preview`: both were <webview>s in the same partition, both had
+ * an address bar, and the only real difference was which one the agent opened
+ * for you.
+ */
+const RETIRED_TABS: Record<string, RailTab> = { browser: 'preview' };
 
 const RAIL_LS = 'vlm-rail';
 
 function loadRail(): { open: boolean; tab: RailTab } {
   try {
-    const raw = JSON.parse(localStorage.getItem(RAIL_LS) ?? '{}') as { open?: boolean; tab?: RailTab };
-    return { open: raw.open ?? false, tab: raw.tab ?? 'git' };
+    const raw = JSON.parse(localStorage.getItem(RAIL_LS) ?? '{}') as { open?: boolean; tab?: string };
+    const stored = raw.tab ?? 'git';
+    const tab = (RETIRED_TABS[stored] ?? stored) as RailTab;
+    return { open: raw.open ?? false, tab };
   } catch {
     return { open: false, tab: 'git' };
   }

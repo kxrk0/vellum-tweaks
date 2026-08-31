@@ -8,9 +8,17 @@
  */
 
 export const EXPLORE_TOOLS: ReadonlySet<string> = new Set([
+  // Current registry.
   'read_file',
   'list_files',
   'search_files',
+  'search_code',
+  'run_skill',
+  'web_search',
+  'web_fetch_markdown',
+  // Retired names, kept so archived transcripts still fold the same way they
+  // did when they were recorded. Removing them would not lose a capability,
+  // only re-render every old chat as a stack of standalone cards.
   'get_workspace_tree',
   'get_outline',
   'find_symbol',
@@ -34,11 +42,14 @@ export function exploreBucket(name: string): 'read' | 'search' | 'list' | 'looku
     case 'read_file':
     case 'read_package_json':
     case 'get_file_metadata':
+    case 'web_fetch_markdown':
       return 'read';
     case 'search_files':
+    case 'search_code':
     case 'semantic_search':
     case 'find_similar_code':
     case 'count_matches':
+    case 'web_search':
       return 'search';
     case 'list_files':
     case 'get_workspace_tree':

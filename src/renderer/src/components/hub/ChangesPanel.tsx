@@ -319,9 +319,53 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
   );
 }
 
+/**
+ * What the Changes tab says when the folder has no repository.
+ *
+ * An empty state that only reports a condition leaves the reader where it
+ * found them; this one carries the single action that resolves it. The button
+ * borrows `vlm-rail-open-btn` rather than inventing a variant — the rail
+ * already has exactly one pill affordance and a second would only be a
+ * different-looking version of the same thing.
+ */
+function NoRepoEmpty() {
+  const tt = useT();
+  const [busy, setBusy] = useState(false);
+
+  const init = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      await window.api.git.initRepo();
+      // The poller picks the new repo up on its next tick; nothing to do here
+      // beyond letting the button settle.
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="vlm-rail-empty">
+      {tt('rail.noRepo')}
+      <div className="mt-3">
+        <button
+          type="button"
+          className="vlm-rail-open-btn"
+          onClick={() => void init()}
+          disabled={busy}
+        >
+          {busy ? tt('rail.initRepoBusy') : tt('rail.initRepo')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ChangesPanel() {
   const tt = useT();
   const status = useGit((s) => s.status);
+  const polled = useGit((s) => s.polled);
   const [raw, setRaw] = useState<string>('');
   // Bumped after a discard so the diff refreshes ahead of the 5s poller.
   const [refreshTick, setRefreshTick] = useState(0);
@@ -380,6 +424,12 @@ export function ChangesPanel() {
   const changeCount = status?.files.length ?? allFiles.length;
 
   if (changeCount === 0) {
+    // Three states, not one. A folder with no git in it was being told its
+    // working tree was clean — which is not a smaller truth than "there is no
+    // repository here", it is a different and false one, and it hid the one
+    // action that would help.
+    if (!polled) return <div className="vlm-rail-empty" />;
+    if (!status) return <NoRepoEmpty />;
     return <div className="vlm-rail-empty">{tt('rail.cleanTree')}</div>;
   }
 

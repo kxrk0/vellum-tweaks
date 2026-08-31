@@ -265,6 +265,7 @@ export const IPC = {
     GenerateCommitMessage: 'git:generate-commit-message',
     /** invoke({ name, checkout? }): void — create a local branch (default: also check out). */
     CreateBranch: 'git:create-branch',
+    InitRepo: 'git:init-repo',
     /** invoke(name): void — check out an existing branch. */
     Checkout: 'git:checkout',
     /** invoke(): { current: string; branches: string[] } — local branches. */

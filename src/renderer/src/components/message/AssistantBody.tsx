@@ -6,6 +6,8 @@ import { useT, pluralKey } from '@/i18n';
 import { REMARK_PLUGINS, ANSWER_MARKDOWN, THINKING_MARKDOWN } from './markdown-config';
 import { useStreamedMarkdown, StreamedBody } from './streamed-markdown';
 import { blockStartLines } from '@/lib/markdown-stream';
+import { useChat, type AssistantTurn } from '@/stores/chat';
+import { describeToolEvent } from '../ToolCallCard';
 
 /**
  * Assistant body pieces — split out of MessageBubble (slice 2 of the file
@@ -415,47 +417,60 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
   );
 }
 
-/** How long each status word holds before the next one takes over. */
-const STATUS_WORD_MS = 5000;
-
 /**
- * What the model is doing while nothing is on screen.
+ * What the model is doing, right now, in one line.
  *
- * Replaces three pulsing dots, which said only "something is happening" and
- * were easy to miss. A word that changes every few seconds says the same
- * thing louder and, more usefully, proves the wait is still moving — a frozen
- * indicator and a slow one look identical when both are static.
+ * This used to cycle six decorative words — "Spelunking, Weaving, Pondering" —
+ * on a five-second timer, which is motion without information: the word
+ * changed on a clock rather than on anything the agent did, so a run that was
+ * reading files and a run that was stuck looked identical. Worse, it sat in an
+ * `aria-live` region, so a screen reader was read a new invented word every
+ * five seconds for the length of the turn.
  *
- * The italic serif is deliberate: thinking blocks use the same family, so the
- * model's inner voice reads as one register throughout the timeline.
+ * Now it says what is actually happening, derived from live state with no
+ * model call: the running tool's own label while a tool is in flight,
+ * otherwise the phase of the turn. It falls silent whenever something else on
+ * screen is already carrying the wait — a streaming answer, or a thinking
+ * block, which shimmers on its own. One live region per turn, one moving
+ * thing at a time.
+ *
+ * The italic serif register is kept: thinking blocks use the same family, so
+ * the model's inner voice reads as one voice throughout the timeline.
  */
-export function StatusLine() {
+export function StatusLine({ turn }: { turn: AssistantTurn }) {
   const tt = useT();
-  const words = useMemo(
-    () =>
-      tt('status.words')
-        .split(',')
-        .map((w) => w.trim())
-        .filter(Boolean),
-    [tt]
-  );
-  // Start somewhere different each turn so consecutive waits don't open on the
-  // same word and read as a stuck screen.
-  const [index, setIndex] = useState(() => Math.floor(Math.random() * 6));
+  // Only the fields that matter, so a text-delta on another turn cannot
+  // re-render this one.
+  const label = useChat((s) => {
+    // A tool in flight names itself — "Reading agent.ts", "Running npm test".
+    for (const id of turn.toolCallIds) {
+      const call = s.toolCalls[id];
+      if (call && call.status === 'running') return describeToolEvent(call, true);
+    }
+    return null;
+  });
 
-  useEffect(() => {
-    if (words.length < 2) return;
-    const id = setInterval(() => setIndex((n) => n + 1), STATUS_WORD_MS);
-    return () => clearInterval(id);
-  }, [words.length]);
+  const phase = ((): string | null => {
+    if (label) return label;
+    const body = turn.body;
+    const last = body.length > 0 ? body[body.length - 1] : undefined;
+    // The answer is its own proof of life; two moving things is one too many.
+    if (last?.kind === 'text' && last.text.trim()) return null;
+    // ThinkingBlock already shimmers its own header.
+    if (last?.kind === 'thinking' && !last.endedAt) return null;
+    if (!last) return tt('status.starting');
+    return tt('status.nextStep');
+  })();
 
-  if (words.length === 0) return null;
-  const word = words[index % words.length]!;
+  if (!phase) return null;
 
   return (
-    <div className="vlm-status-line" role="status" aria-live="polite">
-      <span key={index} className="vlm-status-word">
-        {word}…
+    // One atomic status region for the whole turn: a live region per row would
+    // have them announcing over each other. aria-atomic so the sentence is read
+    // whole rather than as the words that changed.
+    <div className="vlm-status-line" role="status" aria-live="polite" aria-atomic="true">
+      <span key={phase} className="vlm-status-word">
+        {phase}…
       </span>
     </div>
   );

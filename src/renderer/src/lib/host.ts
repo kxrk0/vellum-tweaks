@@ -36,7 +36,8 @@ import type {
   DiagnosticsRequestPayload,
   DiagnosticsResponsePayload,
   SearchOpts,
-  SearchMatch,
+  SearchMatch,
+
   GitStatusSummary,
   LspLocation,
   LspHover,
@@ -283,6 +284,8 @@ export interface VellumCodeApi {
     /** Generate a Conventional Commit message from the staged diff.
      *  Throws if nothing is staged or no API key is configured. */
     generateCommitMessage(): Promise<string>;
+    /** `git init` the open folder. Throws when it is already a repo. */
+    initRepo(): Promise<void>;
     /** Create a branch (and checkout by default). Throws on invalid
      *  name or when no workspace is open. */
     createBranch(payload: { name: string; checkout?: boolean }): Promise<void>;

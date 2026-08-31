@@ -352,7 +352,7 @@ function AssistantMessageInner({
       )}
       {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} />}
       {turn.aborted && !turn.error && <AbortedBlock />}
-      {turn.streaming && !turn.error && !turn.aborted && <StatusLine />}
+      {turn.streaming && !turn.error && !turn.aborted && <StatusLine turn={turn} />}
       {isPlanTurn && <PlanEditor text={planText} streaming={turn.streaming} />}
     </div>
   );

@@ -561,6 +561,22 @@ body {
   100% { background-position: -100% 0; }
 }
 
+/* The status line has honoured this since it was written; these two never did.
+   A sweep that runs for the whole length of a turn is exactly the kind of
+   indefinite motion the preference exists to stop — and both of these degrade
+   to plain text without losing any meaning, since neither the label nor the
+   brand mark depends on the animation to say what it says. */
+@media (prefers-reduced-motion: reduce) {
+  .vlm-thinking-shimmer {
+    background: none;
+    -webkit-text-fill-color: var(--text-secondary);
+    animation: none;
+  }
+  .vlm-brand-active {
+    animation: none;
+  }
+}
+
 /* === Working status line ======================================
    Shown while the model is streaming — a word that changes every few
    seconds, swept by a slow shimmer. Three pulsing dots said only "something

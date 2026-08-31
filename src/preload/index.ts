@@ -577,6 +577,7 @@ export const api = {
       ipcRenderer.invoke(IPC.Git.GenerateCommitMessage),
     /** Create a local branch in the current workspace. When `checkout` is
      *  omitted or true the new branch is also checked out. */
+    initRepo: (): Promise<void> => ipcRenderer.invoke(IPC.Git.InitRepo),
     createBranch: (payload: { name: string; checkout?: boolean }): Promise<void> =>
       ipcRenderer.invoke(IPC.Git.CreateBranch, payload),
     /** Check out an existing branch in the current workspace. */

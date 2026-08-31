@@ -1,10 +1,19 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCw, ExternalLink, Check, ChevronDown, Camera, Globe, FileCode2, Link2, TriangleAlert, MessageSquarePlus } from 'lucide-react';
+import { RotateCw, ExternalLink, Check, ChevronDown, Camera, Globe, FileCode2, Link2, TriangleAlert, MessageSquarePlus, ArrowLeft, ArrowRight } from 'lucide-react';
 import { usePreview, type PreviewSource } from '@/stores/preview';
 import { useT } from '@/i18n';
 
 /**
- * PreviewPanel — the rail's Preview tab. Renders the active preview source
+ * PreviewPanel — the rail's Browser tab.
+ *
+ * This was two tabs. "Preview" opened what the agent produced (a dev server it
+ * sniffed, an HTML file it wrote) and "Browser" was for typing a URL — but both
+ * were <webview>s in the same hardened partition, both had an address bar, and
+ * the only real difference was who chose the page. Two tabs for that is a
+ * question the reader has to answer before every click. One tab: the agent's
+ * work opens in it, and it browses.
+ *
+ * Renders the active preview source
  * (a dev server, an HTML file the agent wrote, or a typed URL) in a live
  * Electron <webview>. The guest is hardened by will-attach-webview in main
  * (no preload/node, sandboxed) and lives in its own `preview` partition so
@@ -19,6 +28,10 @@ interface WebviewTag extends HTMLElement {
   reload(): void;
   getURL(): string;
   capturePage(): Promise<{ toDataURL(): string }>;
+  canGoBack(): boolean;
+  canGoForward(): boolean;
+  goBack(): void;
+  goForward(): void;
 }
 
 // ~6s of grace for a just-started dev server to bind before we call it failed.
@@ -43,6 +56,10 @@ export function PreviewPanel() {
   const active = useMemo(() => sources.find((s) => s.id === activeId) ?? null, [sources, activeId]);
 
   const webviewRef = useRef<WebviewTag | null>(null);
+  // History depth of the guest. Only meaningful once the user (or a link)
+  // has navigated inside the page, which is exactly when a browser tab needs
+  // it and a preview tab did not.
+  const [nav, setNav] = useState({ back: false, forward: false });
   // reload()/getWebContentsId() throw until the guest is attached to the DOM
   // and 'dom-ready' has fired — a reload request arriving before then (a fast
   // dev-server poll, an asset write) used to crash the panel. Gate every
@@ -91,7 +108,16 @@ export function PreviewPanel() {
     webviewRef.current = el;
     readyRef.current = false;
     if (!el) return;
-    el.addEventListener('dom-ready', () => { readyRef.current = true; });
+    const syncNav = (): void => {
+      try {
+        setNav({ back: el.canGoBack(), forward: el.canGoForward() });
+      } catch {
+        // Guest torn down mid-navigation — the buttons simply stay as they are.
+      }
+    };
+    el.addEventListener('dom-ready', () => { readyRef.current = true; syncNav(); });
+    el.addEventListener('did-navigate', syncNav);
+    el.addEventListener('did-navigate-in-page', syncNav);
     el.addEventListener('did-start-loading', () => { setLoading(true); setFailed(null); });
     el.addEventListener('did-stop-loading', () => setLoading(false));
     // Only a clean finish clears the retry budget — did-stop-loading fires on
@@ -256,6 +282,38 @@ export function PreviewPanel() {
   return (
     <div className="vlm-preview" ref={wrapRef}>
       <div className="vlm-preview-bar">
+        {/* Back/forward/reload sit BEFORE the address, where three decades of
+            browsers have put them. Capture and open-external stay on the right:
+            those are this app's own actions, not navigation. */}
+        <button
+          type="button"
+          className="vlm-preview-btn"
+          onClick={() => { try { webviewRef.current?.goBack(); } catch { /* gone */ } }}
+          disabled={!nav.back}
+          title={tt('browser.back')}
+          aria-label={tt('browser.back')}
+        >
+          <ArrowLeft size={13} strokeWidth={1.75} />
+        </button>
+        <button
+          type="button"
+          className="vlm-preview-btn"
+          onClick={() => { try { webviewRef.current?.goForward(); } catch { /* gone */ } }}
+          disabled={!nav.forward}
+          title={tt('browser.forward')}
+          aria-label={tt('browser.forward')}
+        >
+          <ArrowRight size={13} strokeWidth={1.75} />
+        </button>
+        <button
+          type="button"
+          className="vlm-preview-btn"
+          onClick={requestReload}
+          title={tt('preview.reload')}
+          aria-label={tt('preview.reload')}
+        >
+          <RotateCw size={13} strokeWidth={1.75} className={loading ? 'animate-spin' : undefined} />
+        </button>
         <div className={`vlm-preview-address-wrap ${addressErr ? 'is-error' : ''}`}>
           <ActiveIcon size={13} strokeWidth={1.75} className="shrink-0 opacity-70" />
           <input
@@ -282,15 +340,6 @@ export function PreviewPanel() {
           )}
         </div>
 
-        <button
-          type="button"
-          className="vlm-preview-btn"
-          onClick={requestReload}
-          title={tt('preview.reload')}
-          aria-label={tt('preview.reload')}
-        >
-          <RotateCw size={13} strokeWidth={1.75} className={loading ? 'animate-spin' : undefined} />
-        </button>
         <button
           type="button"
           className="vlm-preview-btn"

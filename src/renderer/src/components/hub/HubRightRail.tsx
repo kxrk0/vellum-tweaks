@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitBranch, MonitorPlay, Globe, SquareTerminal, Files, FileCode2, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { GitBranch, Globe, SquareTerminal, Files, FileCode2, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { useLayout, type RailTab } from '@/stores/layout';
 import { useChat } from '@/stores/chat';
 import { usePreview } from '@/stores/preview';
@@ -9,7 +9,6 @@ import type { TerminalSessionMeta } from '@shared/types';
 import { ChangesPanel } from './ChangesPanel';
 import { RailFilesPanel } from './RailFilesPanel';
 import { RailEditorPane } from './RailEditorPane';
-import { BrowserPanel } from './BrowserPanel';
 import { PreviewPanel } from './PreviewPanel';
 import { RailTerminalPane } from './RailTerminalPane';
 import { getRailTerminalSessionId } from '@/lib/rail-terminal-session';
@@ -27,8 +26,7 @@ import { useT } from '@/i18n';
 
 const TABS: ReadonlyArray<{ id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.preview' | 'rail.browser' | 'rail.terminal' | 'rail.files' | 'rail.editor' }> = [
   { id: 'git', icon: GitBranch, labelKey: 'rail.git' },
-  { id: 'preview', icon: MonitorPlay, labelKey: 'rail.preview' },
-  { id: 'browser', icon: Globe, labelKey: 'rail.browser' },
+  { id: 'preview', icon: Globe, labelKey: 'rail.browser' },
   { id: 'terminal', icon: SquareTerminal, labelKey: 'rail.terminal' },
   { id: 'files', icon: Files, labelKey: 'rail.files' },
   { id: 'editor', icon: FileCode2, labelKey: 'rail.editor' },
@@ -249,13 +247,9 @@ export function HubRightRail() {
               )}
             </button>
             <button type="button" role="menuitem" className="vlm-rail-xmenu-item" onClick={() => openTab('preview')}>
-              <MonitorPlay size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
-              <span className="min-w-0 flex-1 truncate text-left">{tt('rail.preview')}</span>
-              {previewUnseen && <span className="vlm-rail-xmenu-dot" />}
-            </button>
-            <button type="button" role="menuitem" className="vlm-rail-xmenu-item" onClick={() => openTab('browser')}>
               <Globe size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
               <span className="min-w-0 flex-1 truncate text-left">{tt('rail.browser')}</span>
+              {previewUnseen && <span className="vlm-rail-xmenu-dot" />}
             </button>
             <button
               type="button"
@@ -325,7 +319,7 @@ export function HubRightRail() {
         </button>
       </div>
       <div className={`vlm-rail-body ${tab === 'terminal' ? 'vlm-rail-body--flush' : ''}`}>
-        {noWorkspace && tab !== 'browser' && tab !== 'preview' ? (
+        {noWorkspace && tab !== 'preview' ? (
           <div className="vlm-rail-empty">{tt('rail.noWorkspace')}</div>
         ) : (
           <>
@@ -336,7 +330,6 @@ export function HubRightRail() {
         {tab === 'terminal' && <RailTerminalPane />}
         {tab === 'files' && <RailFilesPanel />}
         {tab === 'editor' && <RailEditorPane />}
-        {tab === 'browser' && <BrowserPanel />}
           </>
         )}
       </div>

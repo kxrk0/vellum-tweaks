@@ -59,6 +59,25 @@ export function registerGitHandlers(
   });
 
   // /branch <name> slash command — create + checkout in one call.
+  // Turn the open folder into a repository. The Changes panel offers this
+  // when the workspace has no git at all — before it existed the panel told a
+  // non-repo folder its working tree was clean, which is not a smaller truth,
+  // it is a different and false one.
+  ipcMain.handle(IPC.Git.InitRepo, async (): Promise<void> => {
+    const root = workspace.getRoot();
+    if (!root) throw new Error('No workspace open.');
+    // Refuse to re-init: `git init` on an existing repo is harmless but the
+    // offer should never have been shown, and silently succeeding hides that.
+    try {
+      const already = await gitService.for(root).checkIsRepo();
+      if (already) throw new Error('This folder is already a git repository.');
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('already a git repository')) throw err;
+      // checkIsRepo throwing IS the "not a repo" answer for some git versions.
+    }
+    await gitService.for(root).init();
+  });
+
   ipcMain.handle(
     IPC.Git.CreateBranch,
     async (_e, payload: { name: string; checkout?: boolean }): Promise<void> => {

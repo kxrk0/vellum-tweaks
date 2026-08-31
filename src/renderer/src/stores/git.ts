@@ -7,6 +7,15 @@ import type { GitStatusSummary, GitFileStatus } from '@shared/types';
 
 interface GitState {
   status: GitStatusSummary | null;
+  /**
+   * True once a status result has arrived, whatever it said.
+   *
+   * `status: null` means two different things — "not polled yet" and "polled,
+   * and this folder is not a repository" — and the Changes panel has to tell
+   * them apart. Without this it either flashed a wrong empty state during the
+   * first poll or never showed the right one at all.
+   */
+  polled: boolean;
   setStatus(s: GitStatusSummary | null): void;
   /** Look up the git status code for a workspace-relative path. */
   fileStatus(path: string): GitFileStatus | null;
@@ -19,9 +28,10 @@ interface GitState {
 
 export const useGit = create<GitState>((set, get) => ({
   status: null,
+  polled: false,
 
   setStatus(s) {
-    set({ status: s });
+    set({ status: s, polled: true });
   },
 
   fileStatus(path) {

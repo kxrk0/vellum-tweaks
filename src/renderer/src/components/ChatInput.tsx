@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
-import { ArrowUp, X, Layers, ListChecks, Download } from 'lucide-react';
+import { ArrowUp, X, Layers, ListChecks, Download, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { detectSecret } from '@/lib/secret-detect';
 import { planFirstPrompt } from '@/lib/plan-prompt';
@@ -25,6 +25,7 @@ import { applyScope, useScope } from '@/stores/scope';
 import { t, useT } from '@/i18n';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
+import { undoOnce } from '@/lib/undo-redo';
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
@@ -59,6 +60,26 @@ export function ChatInput() {
   const setDraft = useChat((s) => s.setDraft);
   const busy = useChat((s) => s.busy);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+  // Length only — subscribing to the turns array itself would re-render the
+  // composer on every streaming delta.
+  const turnCount = useChat((s) => s.turns.length);
+
+  /** Rewind one agent turn — the same path /undo takes, so the two can never
+   *  disagree about what "one turn back" means. */
+  const undoLastTurn = async (): Promise<void> => {
+    const chatId = useChatSessions.getState().activeChatId;
+    if (!chatId) return;
+    try {
+      const r = await undoOnce(chatId);
+      if (r.ok) {
+        toast.success(t('chat.undoDone', { count: r.restored }));
+      } else {
+        toast.info(t('chat.undoNothing'));
+      }
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    }
+  };
   // Spectating a RUNNING task's transcript: typing here would attach a
   // second agent to the same chat (the task's own agent is still writing
   // to it) — lock the composer until the task settles.
@@ -1881,6 +1902,24 @@ export function ChatInput() {
                   title={t('chat.runInBackground')}
                 >
                   <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+              )}
+
+              {/* Rewind the workspace one turn. The machinery has been here
+                  since snapshots shipped, reachable only through /undo and
+                  Esc-Esc — which means the one action a user wants most after
+                  an agent turn goes wrong was the one they had to already know
+                  about. Same 28px register as its neighbours; nothing to undo
+                  reports that rather than failing silently. */}
+              {!busy && workspaceRoot && turnCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void undoLastTurn()}
+                  className="vlm-focus-ring vlm-press inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-tertiary transition-colors hover:text-text-primary"
+                  aria-label={t('chat.undoTurn')}
+                  title={t('chat.undoTurn')}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
               )}
 
