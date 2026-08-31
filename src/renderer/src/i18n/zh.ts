@@ -668,7 +668,6 @@ export const zh: Record<TranslationKey, string> = {
   'msg.linesHidden.one': '隐藏了 1 行',
   'msg.linesHidden.many': '隐藏了 {count} 行',
   'msg.showLinesAria': '显示 {count} 行隐藏内容',
-  'msg.showFull': '显示完整回复',
   'msg.tocLabel': '目录 · {count} 个部分',
 
   'plan.writing': '正在编写计划',

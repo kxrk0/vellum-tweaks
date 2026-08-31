@@ -675,7 +675,6 @@ export const es: Record<TranslationKey, string> = {
   'msg.linesHidden.one': '1 línea oculta',
   'msg.linesHidden.many': '{count} líneas ocultas',
   'msg.showLinesAria': 'Mostrar {count} líneas ocultas',
-  'msg.showFull': 'Mostrar la respuesta completa',
   'msg.tocLabel': 'Contenido · {count} secciones',
 
   'plan.writing': 'Escribiendo el plan',

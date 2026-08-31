@@ -93,3 +93,61 @@ describe('activity group with reasoning between the calls', () => {
     expect(container.textContent).toBeTruthy();
   });
 });
+
+describe('the live tail of a running activity', () => {
+  it('names the step in flight, under the header it belongs to', () => {
+    useChat.setState({
+      toolCalls: {
+        a: { id: 'a', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'a.ts' } },
+        b: { id: 'b', name: 'read_file', partialJson: '', status: 'running', finalInput: { path: 'src/agent.ts' } },
+      } as never,
+    });
+    const { container } = render(
+      <ExploreGroup members={[{ kind: 'tool', id: 'a' }, { kind: 'tool', id: 'b' }]} />
+    );
+    const live = container.querySelector('.vlm-explore-live');
+    expect(live?.textContent).toMatch(/agent\.ts/);
+  });
+
+  it('has no tail once every step has finished', () => {
+    useChat.setState({
+      toolCalls: {
+        a: { id: 'a', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'a.ts' } },
+        b: { id: 'b', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'b.ts' } },
+      } as never,
+    });
+    const { container } = render(
+      <ExploreGroup members={[{ kind: 'tool', id: 'a' }, { kind: 'tool', id: 'b' }]} />
+    );
+    expect(container.querySelector('.vlm-explore-live')).toBeNull();
+  });
+
+  it('yields to the expanded list — the tail would repeat the row it points at', () => {
+    useChat.setState({
+      toolCalls: {
+        a: { id: 'a', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'a.ts' } },
+        b: { id: 'b', name: 'read_file', partialJson: '', status: 'running', finalInput: { path: 'b.ts' } },
+      } as never,
+    });
+    const { container } = render(
+      <ExploreGroup members={[{ kind: 'tool', id: 'a' }, { kind: 'tool', id: 'b' }]} />
+    );
+    fireEvent.click(screen.getByRole('button'));
+    expect(container.querySelector('.vlm-explore-live')).toBeNull();
+  });
+
+  it('is one atomic live region', () => {
+    useChat.setState({
+      toolCalls: {
+        a: { id: 'a', name: 'read_file', partialJson: '', status: 'done', finalInput: { path: 'a.ts' } },
+        b: { id: 'b', name: 'search_files', partialJson: '', status: 'running', finalInput: { pattern: 'x' } },
+      } as never,
+    });
+    const { container } = render(
+      <ExploreGroup members={[{ kind: 'tool', id: 'a' }, { kind: 'tool', id: 'b' }]} />
+    );
+    const live = container.querySelector('.vlm-explore-live')!;
+    expect(live.getAttribute('role')).toBe('status');
+    expect(live.getAttribute('aria-atomic')).toBe('true');
+  });
+});

@@ -675,7 +675,6 @@ export const ru: Record<TranslationKey, string> = {
   'msg.linesHidden.one': 'Скрыта 1 строка',
   'msg.linesHidden.many': 'Скрыто строк: {count}',
   'msg.showLinesAria': 'Показать скрытые строки ({count})',
-  'msg.showFull': 'Показать ответ целиком',
   'msg.tocLabel': 'Содержание · {count} разделов',
 
   'plan.writing': 'Пишет план',

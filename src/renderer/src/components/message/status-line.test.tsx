@@ -40,14 +40,21 @@ beforeEach(() => {
 });
 
 describe('StatusLine', () => {
-  it('names the running tool rather than a mood', () => {
+  it('says nothing while a tool runs — its activity row is already saying it', () => {
+    // The running step is announced in place, under the counted header it
+    // belongs to. Repeating it down here put the same sentence on screen
+    // twice, in two places, moving at two different times.
     useChat.setState({
       toolCalls: { c1: call({ finalInput: { path: 'src/main/agent/agent.ts' } }) },
     });
-    render(<StatusLine turn={turn({ toolCallIds: ['c1'] })} />);
-    // The label comes from the same describeToolEvent the tool rows use, so
-    // the line and the row can never disagree about what is happening.
-    expect(screen.getByRole('status').textContent).toMatch(/agent\.ts/);
+    const { container } = render(<StatusLine turn={turn({ toolCallIds: ['c1'] })} />);
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('is silent for a queued call too, not just a running one', () => {
+    useChat.setState({ toolCalls: { c1: call({ status: 'pending' }) } });
+    const { container } = render(<StatusLine turn={turn({ toolCallIds: ['c1'] })} />);
+    expect(container.firstChild).toBeNull();
   });
 
   it('ignores a tool that has already finished', () => {

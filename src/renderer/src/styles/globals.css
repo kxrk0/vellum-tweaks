@@ -592,9 +592,13 @@ body {
 }
 
 .vlm-status-word {
-  font-family: 'Newsreader Variable', Georgia, serif;
-  font-style: italic;
-  font-size: 13px;
+  /* Sans, at the explore row's size. This was italic serif on the theory that
+     the model's inner voice should read as one register — but the line does
+     not report thinking, it reports work: "Reading agent.ts", "Searching
+     files". Setting that in the reasoning face made the most literal statement
+     in the timeline look like the most figurative one, and it sat directly
+     under a row of sans tool labels saying the same kind of thing. */
+  font-size: 12px;
   line-height: 1.5;
   color: var(--text-muted);
   /* A NARROW bright band travelling across a muted base. The first attempt
@@ -788,13 +792,17 @@ body {
   margin: 1.4em 0;
 }
 
-/* Tables — minimal grid; row hover for readability on dense data.
-   `display:block` + `overflow-x:auto` lets wide tables (many columns,
-   long URLs in a cell) scroll horizontally without exploding the chat
-   bubble width. `width:max-content; max-width:100%` keeps narrow tables
-   intrinsically sized rather than stretched. Modern browsers preserve
-   the table-row / table-cell inner display so headers still align. */
-.prose-vellum table {
+/* Tables that are NOT the markdown component — a table inside a thinking
+   block, say, where THINKING_MARKDOWN has no override and a bare <table>
+   reaches the DOM. Excluding .vlm-md-table is the entire point of the
+   selector: these rules and that component's were both applying, and since
+   these win on specificity, an answer's table got `display:block` (which
+   drops table layout and clamps the whole thing to the container) plus
+   `white-space:nowrap` on every cell. A wide table therefore could not
+   scroll and could not wrap: the one column whose content was breakable
+   collapsed to about four characters, one letter per line, and the column
+   that could not break ran off the edge and was clipped. */
+.prose-vellum table:not(.vlm-md-table) {
   display: block;
   width: max-content;
   max-width: 100%;
@@ -812,25 +820,25 @@ body {
   background: var(--border-default);
   border-radius: 6px;
 }
-.prose-vellum thead {
+.prose-vellum table:not(.vlm-md-table) thead {
   background: var(--bg-elevated);
 }
-.prose-vellum th,
-.prose-vellum td {
+.prose-vellum table:not(.vlm-md-table) th,
+.prose-vellum table:not(.vlm-md-table) td {
   padding: 6px 10px;
   border-bottom: 1px solid var(--border-faint);
   text-align: left;
   vertical-align: top;
   white-space: nowrap;
 }
-.prose-vellum th {
+.prose-vellum table:not(.vlm-md-table) th {
   font-weight: 600;
   font-size: 11.5px;
   letter-spacing: 0.02em;
   color: var(--text-secondary);
 }
-.prose-vellum tbody tr:last-child td { border-bottom: 0; }
-.prose-vellum tbody tr:hover { background: var(--vlm-soft-bg); }
+.prose-vellum table:not(.vlm-md-table) tbody tr:last-child td { border-bottom: 0; }
+.prose-vellum table:not(.vlm-md-table) tbody tr:hover { background: var(--vlm-soft-bg); }
 
 /* Images — fluid, clipped to a card so screenshots blend. */
 .prose-vellum img {
@@ -9309,7 +9317,12 @@ select.vlm-settings-input {
   box-shadow: var(--shadow-panel);
 }
 .vlm-md-table {
-  width: 100%;
+  /* Natural width, never narrower than the wrap. `width: 100%` forced every
+     column inside the container no matter how much content it held, which is
+     what crushed the first column; the wrap's overflow-x is what a table too
+     wide for the chat is supposed to use instead. */
+  width: max-content;
+  min-width: 100%;
   border-collapse: collapse;
   font-size: 13px;
   line-height: 1.55;
@@ -9332,6 +9345,19 @@ select.vlm-settings-input {
   padding: 7px 12px;
   border-top: 1px solid var(--border-faint);
   vertical-align: top;
+  /* Prose wraps; the cap is what stops one long sentence from making the
+     whole table wider than any screen. */
+  max-width: 46ch;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+/* A path or an identifier is one token to a reader. Breaking it mid-word to
+   save width is how `admin/export/route.ts` became six stacked fragments —
+   and with the table free to size itself, there is nothing to save. */
+.vlm-md-td .vlm-md-inline-code,
+.vlm-md-th .vlm-md-inline-code {
+  white-space: nowrap;
+  word-break: normal;
 }
 /* Zebra + row hover — long comparison tables stay scannable. */
 .vlm-md-table tbody tr:nth-child(even) .vlm-md-td {
@@ -10119,6 +10145,17 @@ select.vlm-settings-input {
   font-size: 11px;
   color: var(--danger);
   opacity: 0.85;
+}
+
+/* The live tail of a running activity — the step happening right now, sitting
+   directly under its counted header rather than floating at the bottom of the
+   turn detached from the row it describes. Indented to the rows' text column
+   so the line it eventually becomes lands in the same place. */
+.vlm-explore-live {
+  display: flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 6px 4px 22px;
 }
 
 /* A reasoning step's text, revealed under its row inside an activity run.

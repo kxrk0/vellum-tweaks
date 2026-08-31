@@ -149,6 +149,10 @@ function ExploreGroupInner({ members }: Props) {
 
   const errorCount = tools.filter((t) => t.isError || t.status === 'error').length;
   const title = tt(running ? 'explore.exploring' : 'explore.explored');
+  // Whichever call is in flight names itself, through the same describer its
+  // row uses — so the tail and the row it becomes cannot say different things.
+  const liveTool = tools.find((t) => t.status === 'pending' || t.status === 'running');
+  const liveLabel = liveTool ? describeToolEvent(liveTool, true) : null;
 
   return (
     <div className="vlm-explore-group">
@@ -179,6 +183,21 @@ function ExploreGroupInner({ members }: Props) {
         )}
         <ChevronRight className={cn('vlm-tool-event-chev', expanded && 'is-open')} />
       </button>
+
+      {/* The live tail: the step happening RIGHT NOW, under the counted
+          header, replaced in place as each one finishes. This is where the
+          status of a run belongs — it was floating at the bottom of the turn,
+          detached from the row it was describing. Keyed on its own text so
+          React remounts the span and the rise-and-fade runs on every step,
+          which is what makes a sequence read as one thing moving rather than
+          a list being appended to. */}
+      {liveLabel && !expanded && (
+        <div className="vlm-explore-live" role="status" aria-live="polite" aria-atomic="true">
+          <span key={liveLabel} className="vlm-status-word">
+            {liveLabel}…
+          </span>
+        </div>
+      )}
 
       <div className={cn('vlm-cot-collapse', expanded && 'is-open')} aria-hidden={!expanded}>
         <div className="overflow-hidden">

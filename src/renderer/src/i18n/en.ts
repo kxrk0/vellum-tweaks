@@ -682,7 +682,6 @@ export const en = {
   'msg.linesHidden.one': '1 line hidden',
   'msg.linesHidden.many': '{count} lines hidden',
   'msg.showLinesAria': 'Show {count} hidden lines',
-  'msg.showFull': 'Show full response',
   'msg.tocLabel': 'Contents · {count} sections',
 
   'plan.writing': 'Writing plan',

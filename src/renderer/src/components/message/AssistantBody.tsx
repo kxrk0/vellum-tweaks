@@ -1,13 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Brain, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { useT, pluralKey } from '@/i18n';
+import { useT } from '@/i18n';
 import { REMARK_PLUGINS, ANSWER_MARKDOWN, THINKING_MARKDOWN } from './markdown-config';
 import { useStreamedMarkdown, StreamedBody } from './streamed-markdown';
-import { blockStartLines } from '@/lib/markdown-stream';
 import { useChat, type AssistantTurn } from '@/stores/chat';
-import { describeToolEvent } from '../ToolCallCard';
 
 /**
  * Assistant body pieces — split out of MessageBubble (slice 2 of the file
@@ -160,70 +158,6 @@ function ThinkingTicker({ startedAt }: { startedAt: number }) {
 }
 
 
-/**
- * Collapse constants — threshold triggers fold; head/tail sizes control
- * how many lines are shown when collapsed.
- */
-const COLLAPSE_THRESHOLD = 50; // newline count that triggers fold
-const COLLAPSE_HEAD = 20;      // lines shown at top when collapsed
-const COLLAPSE_TAIL = 20;      // lines shown at bottom when collapsed
-
-/**
- * Inline styles for the collapse fold UI elements. Using inline styles
- * here because globals.css is owned by the user — the semantic class
- * names (`vlm-assistant-collapse-*`) are applied for external CSS hooks
- * but the baseline appearance is self-contained.
- */
-const FOLD_ROW_STYLE: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  padding: '6px 10px',
-  margin: '6px 0',
-  borderTop: '1px solid var(--border-faint, rgba(255,255,255,0.07))',
-  borderBottom: '1px solid var(--border-faint, rgba(255,255,255,0.07))',
-  cursor: 'pointer',
-  userSelect: 'none' as const,
-  borderRadius: '3px',
-  background: 'var(--bg-elevated, rgba(255,255,255,0.03))',
-};
-
-const FOLD_COUNT_STYLE: React.CSSProperties = {
-  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
-  fontSize: '11px',
-  color: 'var(--text-muted, rgba(255,255,255,0.35))',
-  letterSpacing: '0.03em',
-};
-
-const FOLD_ACTION_STYLE: React.CSSProperties = {
-  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
-  fontSize: '11px',
-  color: 'var(--text-tertiary, rgba(255,255,255,0.45))',
-  background: 'none',
-  border: 'none',
-  padding: '0',
-  cursor: 'pointer',
-  textDecoration: 'underline',
-  textDecorationColor: 'var(--border-faint, rgba(255,255,255,0.15))',
-  textUnderlineOffset: '2px',
-  letterSpacing: '0.03em',
-};
-
-const COLLAPSE_TRIGGER_STYLE: React.CSSProperties = {
-  display: 'inline-block',
-  marginTop: '8px',
-  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
-  fontSize: '11px',
-  color: 'var(--text-muted, rgba(255,255,255,0.35))',
-  background: 'none',
-  border: 'none',
-  padding: '0',
-  cursor: 'pointer',
-  textDecoration: 'underline',
-  textDecorationColor: 'var(--border-faint, rgba(255,255,255,0.15))',
-  textUnderlineOffset: '2px',
-  letterSpacing: '0.03em',
-};
 
 
 export function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
@@ -232,60 +166,6 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
   // the summary card streams through the same one, so the two cannot drift.
   const streamSplit = useStreamedMarkdown(text, streaming);
   const display = streamSplit.display;
-
-  // ── Collapse state ────────────────────────────────────────────────────
-  // `expanded` tracks whether the user has opened the fold. It resets to
-  // false whenever a NEW streaming turn begins (streaming flips true→false
-  // on the previous turn's end, then the next turn starts fresh).
-  // We intentionally do NOT reset on `streaming === true` because the
-  // expanded state should survive re-renders during the same stream.
-  const [expanded, setExpanded] = useState(false);
-  const prevStreamingRef = useRef(streaming);
-
-  // When a new stream begins (streaming goes false→true), reset expanded
-  // so the incoming turn starts collapsed once it finishes streaming.
-  useEffect(() => {
-    if (!prevStreamingRef.current && streaming) {
-      setExpanded(false);
-    }
-    prevStreamingRef.current = streaming;
-  }, [streaming]);
-
-  // Determine whether to apply the fold. Only after streaming ends and the
-  // text is long enough. Computed lazily so the O(n) split never runs during
-  // streaming (display changes every emit then).
-  const collapse = useMemo(() => {
-    if (streaming) return null;
-    const lines = display.split('\n');
-    const lineCount = lines.length;
-    if (lineCount <= COLLAPSE_THRESHOLD) return { isLong: false as const, lineCount };
-
-    // Cut on BLOCK boundaries, never on raw line counts. A slice landing inside
-    // a fence left the head with an unclosed ``` and gave the tail a fragment
-    // with no opener — a page of code rendered as prose, and every `**bold**`
-    // straddling the cut showed up literally.
-    const starts = blockStartLines(display);
-    let headEnd = 0;
-    for (const s of starts) if (s <= COLLAPSE_HEAD) headEnd = s;
-    const tailStart = starts.find((s) => s >= lineCount - COLLAPSE_TAIL) ?? lineCount;
-
-    // No usable boundary — one enormous code block, say. Showing it whole beats
-    // showing it broken.
-    if (headEnd === 0 || tailStart >= lineCount || tailStart - headEnd < 8) {
-      return { isLong: false as const, lineCount };
-    }
-    return {
-      isLong: true as const,
-      lineCount,
-      middleLineCount: tailStart - headEnd,
-      headText: lines.slice(0, headEnd).join('\n'),
-      tailText: lines.slice(tailStart).join('\n'),
-    };
-  }, [display, streaming]);
-  const isLong = collapse?.isLong ?? false;
-  const middleLineCount = collapse?.isLong ? collapse.middleLineCount : 0;
-  const headText = collapse?.isLong ? collapse.headText : '';
-  const tailText = collapse?.isLong ? collapse.tailText : '';
 
   // Mini-TOC — settled answers with 5+ section headings get a folding
   // outline above the body. Fence-aware scan; click scrolls the matching
@@ -305,14 +185,8 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
   }, [display, streaming]);
   const [tocOpen, setTocOpen] = useState(false);
   const scrollToHeading = (idx: number): void => {
-    const go = (): void => {
-      const els = rootRef.current?.querySelectorAll('.vlm-md-h2, .vlm-md-h3');
-      els?.[idx]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
-    if (isLong && !expanded) {
-      setExpanded(true);
-      requestAnimationFrame(() => requestAnimationFrame(go));
-    } else go();
+    const els = rootRef.current?.querySelectorAll('.vlm-md-h2, .vlm-md-h3');
+    els?.[idx]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   // Shared markdown renderer — used for both full and split views so the
@@ -358,36 +232,7 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
           )}
         </nav>
       )}
-      {isLong && !expanded ? (
-        // ── Collapsed view ──────────────────────────────────────────────
-        <>
-          {renderMarkdown(headText)}
-          {/* Fold indicator row */}
-          <div
-            className="vlm-assistant-collapse-fold"
-            style={FOLD_ROW_STYLE}
-            role="button"
-            tabIndex={0}
-            aria-label={tt('msg.showLinesAria', { count: middleLineCount })}
-            onClick={() => setExpanded(true)}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(true); } }}
-          >
-            <span className="vlm-assistant-collapse-fold__count" style={FOLD_COUNT_STYLE}>
-              &hellip;&nbsp;{tt(pluralKey('msg.linesHidden', middleLineCount), { count: middleLineCount })}
-            </span>
-            <button
-              type="button"
-              className="vlm-assistant-collapse-fold__action"
-              style={FOLD_ACTION_STYLE}
-              onClick={(e) => { e.stopPropagation(); setExpanded(true); }}
-              tabIndex={-1}
-            >
-              {tt('msg.showFull')}
-            </button>
-          </div>
-          {renderMarkdown(tailText)}
-        </>
-      ) : streaming ? (
+      {streaming ? (
         <div className="prose-vellum vlm-md-root text-[15px] leading-[1.7] text-text-primary">
           <StreamedBody
             split={streamSplit}
@@ -398,20 +243,7 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
         </div>
       ) : (
         // ── Settled full view — parse markdown once ─────────────────────
-        <>
-          {renderMarkdown(display)}
-          {/* Collapse trigger — only after expansion of a long turn */}
-          {isLong && expanded && (
-            <button
-              type="button"
-              className="vlm-assistant-collapse-trigger"
-              style={COLLAPSE_TRIGGER_STYLE}
-              onClick={() => setExpanded(false)}
-            >
-              {tt('common.collapse')}
-            </button>
-          )}
-        </>
+        renderMarkdown(display)
       )}
     </div>
   );
@@ -441,17 +273,18 @@ export function StatusLine({ turn }: { turn: AssistantTurn }) {
   const tt = useT();
   // Only the fields that matter, so a text-delta on another turn cannot
   // re-render this one.
-  const label = useChat((s) => {
-    // A tool in flight names itself — "Reading agent.ts", "Running npm test".
-    for (const id of turn.toolCallIds) {
+  // A tool in flight is announced by the activity row it belongs to, in place,
+  // under the counted header. Saying it again down here put the same sentence
+  // on screen twice, in two different places, moving at two different times.
+  const toolRunning = useChat((s) =>
+    turn.toolCallIds.some((id) => {
       const call = s.toolCalls[id];
-      if (call && call.status === 'running') return describeToolEvent(call, true);
-    }
-    return null;
-  });
+      return call?.status === 'running' || call?.status === 'pending';
+    })
+  );
 
   const phase = ((): string | null => {
-    if (label) return label;
+    if (toolRunning) return null;
     const body = turn.body;
     const last = body.length > 0 ? body[body.length - 1] : undefined;
     // The answer is its own proof of life; two moving things is one too many.
