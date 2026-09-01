@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useCallback, useMemo, useState } from 'react';
-import { SquarePen, Search, Settings as SettingsIcon, ChevronDown, Workflow, SlidersHorizontal } from 'lucide-react';
+import { SquarePen, Search, Settings as SettingsIcon, ChevronDown } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { standaloneSessions } from '@/lib/session-visibility';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -133,14 +133,31 @@ function ArchivedSection() {
     [loadTurns, setActiveChatId]
   );
 
+  // Closed until asked. Archived chats are the sidebar's attic: the count says
+  // there is something there, and that is all a thread list needs to say
+  // about things the user has already put away.
+  const [collapsed, setCollapsed] = useState(true);
+
   if (sessions.length === 0) return null;
 
   return (
     <section className="vlm-hub-section vlm-hub-chats-section">
-      <div className="vlm-hub-section-header">
+      <button
+        type="button"
+        className="vlm-hub-section-header vlm-hub-section-toggle"
+        onClick={() => setCollapsed((v) => !v)}
+        aria-expanded={!collapsed}
+      >
+        <ChevronDown
+          className={`vlm-hub-section-caret h-3 w-3 ${collapsed ? '-rotate-90' : ''}`}
+          strokeWidth={2}
+        />
         <span className="vlm-hub-section-label">{tt('hub.archived')}</span>
-      </div>
-      <ChatRowList sessions={sessions} activeChatId={activeChatId} onSelect={handleOpen} />
+        <span className="vlm-hub-section-count">{sessions.length}</span>
+      </button>
+      {!collapsed && (
+        <ChatRowList sessions={sessions} activeChatId={activeChatId} onSelect={handleOpen} />
+      )}
     </section>
   );
 }
@@ -215,18 +232,6 @@ export function HubSidebar() {
           <button type="button" className="vlm-hub-side-action" onClick={openConversationSearch}>
             <Search className="h-[14px] w-[14px] shrink-0" strokeWidth={1.75} />
             <span className="vlm-hub-side-action-label">{tt('hub.search')}</span>
-          </button>
-          <button
-            type="button"
-            className="vlm-hub-side-action"
-            onClick={() => window.dispatchEvent(new CustomEvent('vellum:open-automations'))}
-          >
-            <Workflow className="h-[14px] w-[14px] shrink-0" strokeWidth={1.75} />
-            <span className="vlm-hub-side-action-label">{tt('hub.automations')}</span>
-          </button>
-          <button type="button" className="vlm-hub-side-action" onClick={openSettings}>
-            <SlidersHorizontal className="h-[14px] w-[14px] shrink-0" strokeWidth={1.75} />
-            <span className="vlm-hub-side-action-label">{tt('hub.customize')}</span>
           </button>
         </div>
       </div>

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitBranch, Globe, SquareTerminal, Files, FileCode2, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { GitBranch, Globe, SquareTerminal, FileCode2, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { useLayout, type RailTab } from '@/stores/layout';
+import { useEditorTabs } from '@/stores/editor-tabs';
 import { useChat } from '@/stores/chat';
 import { usePreview } from '@/stores/preview';
 import { useProjects } from '@/stores/projects';
 import { useTerminal } from '@/stores/terminal';
 import type { TerminalSessionMeta } from '@shared/types';
 import { ChangesPanel } from './ChangesPanel';
-import { RailFilesPanel } from './RailFilesPanel';
 import { RailEditorPane } from './RailEditorPane';
 import { PreviewPanel } from './PreviewPanel';
 import { RailTerminalPane } from './RailTerminalPane';
@@ -24,13 +24,27 @@ import { useT } from '@/i18n';
  * rail — opening it never shifts message content.
  */
 
-const TABS: ReadonlyArray<{ id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.preview' | 'rail.browser' | 'rail.terminal' | 'rail.files' | 'rail.editor' }> = [
+type TabDef = { id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.browser' | 'rail.terminal' | 'rail.editor' };
+
+/**
+ * The work surfaces an agent window needs: what changed, what it looks like,
+ * what the shell says. The folder tree that used to sit here was an IDE
+ * surface — browsing files is not what this window is for, and the agent
+ * finds them itself.
+ */
+const TABS: ReadonlyArray<TabDef> = [
   { id: 'git', icon: GitBranch, labelKey: 'rail.git' },
   { id: 'preview', icon: Globe, labelKey: 'rail.browser' },
   { id: 'terminal', icon: SquareTerminal, labelKey: 'rail.terminal' },
-  { id: 'files', icon: Files, labelKey: 'rail.files' },
-  { id: 'editor', icon: FileCode2, labelKey: 'rail.editor' },
 ];
+
+/**
+ * The file view exists only while a file is being looked at. It is reached by
+ * peeking — a path in a tool card, a diagnostic, a search hit — and goes away
+ * with the last closed file. A permanent Editor tab invited the window to be
+ * an editor, which it is not.
+ */
+const EDITOR_TAB: TabDef = { id: 'editor', icon: FileCode2, labelKey: 'rail.editor' };
 
 const RAIL_W_LS = 'vlm-rail-width';
 const RAIL_MIN = 280;
@@ -170,6 +184,8 @@ export function HubRightRail() {
   // Agents Window shell — an invisible rail reads as a missing feature).
   // Workspace-bound tabs show an empty state instead.
   const noWorkspace = !workspaceRoot;
+  const editorOpen = useEditorTabs((st) => st.tabs.length > 0);
+  const visibleTabs = editorOpen ? [...TABS, EDITOR_TAB] : TABS;
 
   if (!open) {
     return (
@@ -179,7 +195,7 @@ export function HubRightRail() {
             place (Cursor register), so the icons hide rather than coexist. */}
         {!menuOpen && (
           <>
-            {TABS.map(({ id, icon: Icon, labelKey }) => (
+            {visibleTabs.map(({ id, icon: Icon, labelKey }) => (
               <button
                 key={id}
                 type="button"
@@ -262,10 +278,6 @@ export function HubRightRail() {
                 {sessions.length > 0 ? tt('rail.terminals', { n: sessions.length }) : tt('rail.terminal')}
               </span>
             </button>
-            <button type="button" role="menuitem" className="vlm-rail-xmenu-item" onClick={() => openTab('files')}>
-              <Files size={13} strokeWidth={1.75} className="shrink-0 opacity-75" />
-              <span className="min-w-0 flex-1 truncate text-left">{tt('rail.files')}</span>
-            </button>
           </div>
         )}
       </aside>
@@ -286,7 +298,7 @@ export function HubRightRail() {
         aria-label={tt('rail.resize')}
       />
       <div className="vlm-rail-tabs">
-        {TABS.map(({ id, icon: Icon, labelKey }) => {
+        {visibleTabs.map(({ id, icon: Icon, labelKey }) => {
           const active = tab === id;
           return (
             <button
@@ -328,7 +340,6 @@ export function HubRightRail() {
         {/* A DEDICATED session — the dock filters its id out of the reattach
             sweep, so the one-PTY-two-xterms output split can't happen. */}
         {tab === 'terminal' && <RailTerminalPane />}
-        {tab === 'files' && <RailFilesPanel />}
         {tab === 'editor' && <RailEditorPane />}
           </>
         )}

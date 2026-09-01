@@ -27,6 +27,12 @@ describe('rail tab persistence across a retired tab', () => {
     expect(useLayout.getState().railOpen).toBe(true);
   });
 
+  it('carries a session that ended on the retired files tab to changes', async () => {
+    localStorage.setItem(RAIL_LS, JSON.stringify({ open: true, tab: 'files' }));
+    const useLayout = await loadStore();
+    expect(useLayout.getState().railTab).toBe('git');
+  });
+
   it('leaves a live tab alone', async () => {
     localStorage.setItem(RAIL_LS, JSON.stringify({ open: true, tab: 'terminal' }));
     const useLayout = await loadStore();

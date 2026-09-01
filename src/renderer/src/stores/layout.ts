@@ -34,7 +34,7 @@ interface LayoutState {
   setSidebarOpen: (open: boolean) => void;
 }
 
-export type RailTab = 'git' | 'preview' | 'terminal' | 'files' | 'editor';
+export type RailTab = 'git' | 'preview' | 'terminal' | 'editor';
 
 /**
  * Tabs that existed once and no longer do, mapped to what replaced them.
@@ -45,7 +45,7 @@ export type RailTab = 'git' | 'preview' | 'terminal' | 'files' | 'editor';
  * an address bar, and the only real difference was which one the agent opened
  * for you.
  */
-const RETIRED_TABS: Record<string, RailTab> = { browser: 'preview' };
+const RETIRED_TABS: Record<string, RailTab> = { browser: 'preview', files: 'git' };
 
 const RAIL_LS = 'vlm-rail';
 

@@ -81,6 +81,12 @@ export const useEditorTabs = create<EditorTabsState>((set, get) => ({
         s.activePath === path ? (tabs[tabs.length - 1]?.path ?? null) : s.activePath;
       return { tabs, activePath };
     });
+    // The editor tab exists only while a file is open. Closing the last one
+    // takes the tab with it, so the rail must land somewhere that still
+    // exists.
+    if (get().tabs.length === 0 && useLayout.getState().railTab === 'editor') {
+      useLayout.getState().setRailTab('git');
+    }
   },
 
   setDirty(path, dirty) {
@@ -97,5 +103,6 @@ export const useEditorTabs = create<EditorTabsState>((set, get) => ({
 
   closeAll() {
     set({ tabs: [], activePath: null });
+    if (useLayout.getState().railTab === 'editor') useLayout.getState().setRailTab('git');
   },
 }));
