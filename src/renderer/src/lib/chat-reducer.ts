@@ -88,6 +88,25 @@ function pushThinkingBlock(body: TurnBlock[], text: string): TurnBlock[] {
   return [...body, { kind: 'thinking', text, startedAt: Date.now() }];
 }
 
+/**
+ * Stamp the trailing reasoning block as finished.
+ *
+ * Nothing ever did. `startedAt` was set on the block and `endedAt` never was,
+ * so a reasoning row read its own liveness as "no end recorded" and shimmered
+ * for the rest of the session — eight rows of a pulsing "Thinking…" under a
+ * turn that had been over for minutes, and never the "Thought for 3s" the row
+ * was built to show. The turn-level `thinkingEndedAt` existed, but the ROWS are
+ * drawn from the body, and the body's blocks were never closed.
+ *
+ * A reasoning run ends the moment anything else arrives: text, a tool call, or
+ * the end of the turn.
+ */
+function closeThinkingBlock(body: TurnBlock[]): TurnBlock[] {
+  const last = body[body.length - 1];
+  if (!last || last.kind !== 'thinking' || last.endedAt !== undefined) return body;
+  return [...body.slice(0, -1), { ...last, endedAt: Date.now() }];
+}
+
 // Append a tool id to the ordered body, coalescing consecutive tool calls into
 // one group → one Explore row, while a text run between them splits the groups.
 function pushToolBlock(body: TurnBlock[], id: string): TurnBlock[] {
@@ -147,7 +166,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
       return mutateLastAssistant(state, (a) => ({
         ...a,
         text: a.text + event.text,
-        body: pushTextBlock(a.body, event.text, state.toolCalls),
+        body: pushTextBlock(closeThinkingBlock(a.body), event.text, state.toolCalls),
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
       }));
@@ -195,7 +214,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
         ...mutateLastAssistant(state, (a) => ({
           ...a,
           toolCallIds: [...a.toolCallIds, event.id],
-          body: pushToolBlock(a.body, event.id),
+          body: pushToolBlock(closeThinkingBlock(a.body), event.id),
           thinkingEndedAt:
             a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
         })),
@@ -261,6 +280,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
       const finalising = event.final ?? true;
       return mutateLastAssistant(state, (a) => ({
         ...a,
+        body: closeThinkingBlock(a.body),
         // Intermediate turn-ends (more tool iterations coming) keep the turn
         // OPEN so the whole agent run renders as one grouped activity block;
         // only a final turn-end (no further iteration) finalises it. Legacy
@@ -279,6 +299,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
     case 'error':
       return mutateLastAssistant(state, (a) => ({
         ...a,
+        body: closeThinkingBlock(a.body),
         streaming: false,
         ...(a.endedAt ? {} : { endedAt: Date.now() }),
         error: event.message || 'The model returned an error.',
@@ -289,6 +310,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
     case 'aborted':
       return mutateLastAssistant(state, (a) => ({
         ...a,
+        body: closeThinkingBlock(a.body),
         streaming: false,
         ...(a.endedAt ? {} : { endedAt: Date.now() }),
         aborted: true,

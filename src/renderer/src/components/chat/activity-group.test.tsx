@@ -245,3 +245,51 @@ describe('a failed row', () => {
     expect(chips.some((c) => c?.startsWith('command='))).toBe(false);
   });
 });
+/**
+ * A reloaded transcript is finished, and must not look busy.
+ *
+ * Replay rebuilt reasoning blocks with `startedAt: 0` and no `endedAt`, and the
+ * row read a missing end as "still running" — so every archived chat came back
+ * with its Thinking rows shimmering. `endedAt: 0` now marks settled-with-no-
+ * known-duration, and only an ABSENT end means live.
+ */
+describe('a settled reasoning row', () => {
+  it('does not shimmer when it carries a zero end time', () => {
+    const { container } = render(
+      <ExploreGroup
+        members={[
+          { kind: 'thinking', text: 'replayed thought', startedAt: 0, endedAt: 0 },
+          { kind: 'tool', id: 'a' },
+        ]}
+      />
+    );
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]!);
+    expect(container.querySelectorAll('.vlm-thinking-shimmer')).toHaveLength(0);
+  });
+
+  it('still shimmers while reasoning is genuinely open', () => {
+    const { container } = render(
+      <ExploreGroup
+        members={[
+          { kind: 'thinking', text: 'live thought', startedAt: 1000 },
+          { kind: 'tool', id: 'a' },
+        ]}
+      />
+    );
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]!);
+    expect(container.querySelectorAll('.vlm-thinking-shimmer').length).toBeGreaterThan(0);
+  });
+
+  it('reports the duration once the block has been closed', () => {
+    render(
+      <ExploreGroup
+        members={[
+          { kind: 'thinking', text: 'took a while', startedAt: 1000, endedAt: 4000 },
+          { kind: 'tool', id: 'a' },
+        ]}
+      />
+    );
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]!);
+    expect(screen.getByText(/3s/)).toBeTruthy();
+  });
+});

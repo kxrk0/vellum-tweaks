@@ -197,3 +197,72 @@ describe('text interleaved with pending tool calls', () => {
     expect(turn.body).toEqual([{ kind: 'text', text: 'Hello world' }]);
   });
 });
+/**
+ * A reasoning block has to be closed by something.
+ *
+ * `startedAt` was stamped on the block and `endedAt` never was, so a reasoning
+ * row read its own liveness as "no end recorded" and shimmered for the rest of
+ * the session — a screenshot showed eight pulsing "Thinking…" rows under a turn
+ * that had finished minutes earlier, none of them ever showing the
+ * "Thought for 3s" the row exists to display. The turn carried
+ * `thinkingEndedAt`, but the ROWS are drawn from the body.
+ */
+describe('reasoning blocks get closed', () => {
+  const thinkingBlocks = (state: ChatTimelineState) =>
+    lastAssistant(state).body.filter(
+      (b): b is Extract<typeof b, { kind: 'thinking' }> => b.kind === 'thinking'
+    );
+
+  it('closes the block when the model starts speaking', () => {
+    const state = run([
+      { type: 'turn-started' },
+      { type: 'thinking-delta', text: 'let me look' },
+      { type: 'text-delta', text: 'Here is what I found' },
+    ] as AgentEvent[]);
+    expect(thinkingBlocks(state)[0]!.endedAt).toBeTypeOf('number');
+  });
+
+  it('closes the block when a tool call starts', () => {
+    const state = run([
+      { type: 'turn-started' },
+      { type: 'thinking-delta', text: 'need the file' },
+      { type: 'tool-use-start', id: 't1', name: 'read_file' },
+    ] as AgentEvent[]);
+    expect(thinkingBlocks(state)[0]!.endedAt).toBeTypeOf('number');
+  });
+
+  it('closes the block when the turn ends', () => {
+    const state = run([
+      { type: 'turn-started' },
+      { type: 'thinking-delta', text: 'hmm' },
+      { type: 'turn-end', final: true },
+    ] as AgentEvent[]);
+    expect(thinkingBlocks(state)[0]!.endedAt).toBeTypeOf('number');
+  });
+
+  it('closes it on an error and on an abort too', () => {
+    for (const ending of [
+      { type: 'error', message: 'boom' },
+      { type: 'aborted' },
+    ] as AgentEvent[]) {
+      const state = run([
+        { type: 'turn-started' },
+        { type: 'thinking-delta', text: 'hmm' },
+        ending,
+      ] as AgentEvent[]);
+      expect(thinkingBlocks(state)[0]!.endedAt).toBeTypeOf('number');
+    }
+  });
+
+  it('leaves the block open while reasoning is still streaming', () => {
+    const state = run([
+      { type: 'turn-started' },
+      { type: 'thinking-delta', text: 'still' },
+      { type: 'thinking-delta', text: ' going' },
+    ] as AgentEvent[]);
+    const blocks = thinkingBlocks(state);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.endedAt).toBeUndefined();
+    expect(blocks[0]!.text).toBe('still going');
+  });
+});

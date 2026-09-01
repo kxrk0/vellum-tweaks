@@ -17,8 +17,9 @@ import { pluralKey, useT, type TranslationKey } from '@/i18n';
  * While any call is in flight the title shimmers as "Exploring…" and the
  * counts tick up live. Expanding reveals one BODYLESS line per call — verb +
  * target + arg chips; a row with a file path opens the FilePeek overlay.
- * Errors surface inline on their row (message excerpt, red) since there is
- * no disclosure body to hide them in.
+ * A failed call carries one fail icon and keeps its reason in the row's
+ * tooltip — the excerpt used to print under the row in red, which made the
+ * loudest thing in the fold a message the model had already recovered from.
  */
 
 interface Props {
@@ -341,7 +342,15 @@ function ThinkingRow({
             }
           : {})}
       >
-        <span className={cn('vlm-explore-row-label', !endedAt && 'vlm-thinking-shimmer')}>
+        {/* `!endedAt` read a settled-with-no-duration row (endedAt: 0, which is
+            how a replayed transcript arrives) as still running. Only an ABSENT
+            end means live. */}
+        <span
+          className={cn(
+            'vlm-explore-row-label',
+            endedAt === undefined && 'vlm-thinking-shimmer'
+          )}
+        >
           {label}
         </span>
       </div>
