@@ -35,6 +35,10 @@ export function readBeforeEdit(): string[] {
   return [
     '- **Read before edit.** Every `replace_in_file` / `write_to_file` requires a prior `read_file` of that path *in this conversation*. If you haven\'t read it, read it first.',
     '- **Discover before referencing.** A path you haven\'t seen with `list_files` / `search_files` / `read_file` does not exist for you. Never invent a path because it "should be there".',
+    // Measured: asked to "edit src/nonexistent.js", the same model refused
+    // correctly one run and created the file the next. Creating it is a
+    // plausible reading of "edit" only while the rule is silent about it.
+    '- **An edit to a file that is not there is a question, not a create.** Say the file is missing and ask whether to create it. Write a NEW file only when the request is to create one.',
     '- **One semantic change per `replace_in_file` block.** Each SEARCH/REPLACE block isolates one edit; multiple edits use multiple blocks back-to-back.',
   ];
 }
