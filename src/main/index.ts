@@ -886,7 +886,8 @@ if (!gotLock) {
       gitService,
       backgroundManagerInstance!,  // assigned via chatResult above; invariant holds
       workspace,
-      toolMetrics
+      toolMetrics,
+      crashReporter
     );
     pulseAggregator.start();
     registerPulseHandlers(pulseAggregator);

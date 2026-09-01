@@ -1298,6 +1298,8 @@ export const de: Record<TranslationKey, string> = {
   'pulse.noAgents': 'Keine Hintergrund-Agenten',
   'pulse.notRepo': 'Kein Git-Repository',
   'pulse.toolStats': 'Tool-Zuverlässigkeit',
+  'pulse.crashes': 'Abstürze diese Woche',
+  'pulse.crashesTotal': '{count} gesamt',
   'pulse.avgTokensTitle': 'Durchschnittliche Tokens, die dieses Tool pro Aufruf zum Kontext hinzufügt',
   'pulse.dirtyNew': '{dirty} geändert + {untracked} neu',
   'pulse.noChanges': 'Keine kürzlichen Dateiänderungen',

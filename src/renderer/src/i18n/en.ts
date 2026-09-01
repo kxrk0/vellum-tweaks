@@ -1305,6 +1305,8 @@ export const en = {
   'pulse.noAgents': 'No background agents',
   'pulse.notRepo': 'Not a git repository',
   'pulse.toolStats': 'Tool reliability',
+  'pulse.crashes': 'Crashes this week',
+  'pulse.crashesTotal': '{count} total',
   'pulse.avgTokensTitle': 'Average tokens this tool adds to the context per call',
   'pulse.dirtyNew': '{dirty} dirty + {untracked} new',
   'pulse.noChanges': 'No recent file changes',

@@ -1298,6 +1298,8 @@ export const ru: Record<TranslationKey, string> = {
   'pulse.noAgents': 'Нет фоновых агентов',
   'pulse.notRepo': 'Не git-репозиторий',
   'pulse.toolStats': 'Надёжность инструментов',
+  'pulse.crashes': 'Сбои за неделю',
+  'pulse.crashesTotal': 'всего {count}',
   'pulse.avgTokensTitle': 'Среднее число токенов, добавляемых этим инструментом в контекст за вызов',
   'pulse.dirtyNew': '{dirty} изменено + {untracked} новых',
   'pulse.noChanges': 'Нет недавних изменений файлов',

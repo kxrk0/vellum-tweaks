@@ -35,6 +35,62 @@ export function parseCrashLog(raw: string): CrashReport[] {
   return out;
 }
 
+export interface CrashClass {
+  /** First line of the message, the part that names the failure. */
+  message: string;
+  count: number;
+  lastTs: number;
+  source: CrashReport['source'];
+}
+
+export interface CrashSummary {
+  /** Window the counts cover, in ms. */
+  windowMs: number;
+  total: number;
+  /** Distinct failures in the window, most frequent first, capped. */
+  classes: CrashClass[];
+}
+
+export const CRASH_SUMMARY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const CRASH_SUMMARY_CLASSES = 5;
+
+/**
+ * Group recent crashes by what failed.
+ *
+ * The log has existed for months and nothing read it: five entries in a row
+ * said a CSP rule was killing syntax highlighting in every packaged build, and
+ * the fact reached a human only because someone opened the file by hand. A
+ * count a person can see — in `/pulse`, in `vellum doctor` — is the difference
+ * between a log and a signal. Pure so the grouping can be tested without a
+ * filesystem.
+ */
+export function summarizeCrashes(
+  reports: readonly CrashReport[],
+  now = Date.now(),
+  windowMs = CRASH_SUMMARY_WINDOW_MS
+): CrashSummary {
+  const since = now - windowMs;
+  const byMessage = new Map<string, CrashClass>();
+  let total = 0;
+  for (const r of reports) {
+    if (typeof r.ts !== 'number' || r.ts < since) continue;
+    total++;
+    const message = String(r.message ?? '').split('\n')[0]!.trim().slice(0, 120) || '(no message)';
+    const key = `${r.source}:${message}`;
+    const cur = byMessage.get(key);
+    if (cur) {
+      cur.count++;
+      if (r.ts > cur.lastTs) cur.lastTs = r.ts;
+    } else {
+      byMessage.set(key, { message, count: 1, lastTs: r.ts, source: r.source });
+    }
+  }
+  const classes = [...byMessage.values()]
+    .sort((a, b) => b.count - a.count || b.lastTs - a.lastTs)
+    .slice(0, CRASH_SUMMARY_CLASSES);
+  return { windowMs, total, classes };
+}
+
 export class CrashReporter {
   private window: BrowserWindow | null = null;
   private logPath = path.join(app.getPath('userData'), CRASH_LOG);

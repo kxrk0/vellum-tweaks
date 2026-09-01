@@ -19,6 +19,7 @@ import type {
 } from '../../shared/types';
 import type { SpendManager } from '../spend/spend-manager';
 import type { LLMAuditLog } from '../privacy/llm-audit-log';
+import { summarizeCrashes, type CrashReport } from '../crash/crash-reporter';
 import type { GitStatusPoller } from '../git/status-poller';
 import type { GitService } from '../git/service';
 import type { BackgroundManager } from '../background/manager';
@@ -108,7 +109,9 @@ export class PulseAggregator {
     private readonly toolMetrics?: {
       snapshot(root: string | null, limit?: number): Array<{ tool: string; calls: number; errorRate: number; avgMs: number; avgTokens: number }>;
       byModelSnapshot?(root: string | null, minCalls?: number): Array<{ model: string; tool: string; calls: number; errorRate: number; avgTokens: number }>;
-    }
+    },
+    /** The crash log, so the week's failures reach a human through /pulse. */
+    private readonly crashReporter?: { list(): Promise<CrashReport[]> }
   ) {}
 
   // ── Public API ─────────────────────────────────────────────────────────────
@@ -156,7 +159,10 @@ export class PulseAggregator {
       sessionTokens: tokensLastHour,
     };
 
-    const [spend] = await Promise.all([this.buildSpend()]);
+    const [spend, crashReports] = await Promise.all([
+      this.buildSpend(),
+      this.crashReporter?.list().catch(() => [] as CrashReport[]) ?? Promise.resolve([] as CrashReport[]),
+    ]);
 
     const snapshot: PulseSnapshot = {
       ts: now,
@@ -170,6 +176,7 @@ export class PulseAggregator {
       activity: this.buildActivityFromRecords(recordsLastHour, now),
       toolStats: this.toolMetrics?.snapshot(this._workspace.getRoot()) ?? [],
       modelToolStats: this.toolMetrics?.byModelSnapshot?.(this._workspace.getRoot())?.slice(0, 8) ?? [],
+      crashes: summarizeCrashes(crashReports, now),
     };
 
     this.cachedSnapshot = snapshot;

@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import { listKeyStatus } from '../bridge/secret-store';
+import { parseCrashLog, summarizeCrashes } from '../../main/crash/crash-reporter';
 import type { DoctorOptions } from '../types';
 
 function chmod600(p: string): void {
@@ -76,6 +77,18 @@ function fixCommonIssues(opts: DoctorOptions): string[] {
   }
   void opts;
   return fixed;
+}
+
+/** Electron's userData for a profile, without Electron: the same paths
+ *  `app.getPath('userData')` resolves to on each platform. */
+function desktopUserData(profile: string): string {
+  if (process.platform === 'win32') {
+    return path.join(process.env['APPDATA'] ?? path.join(os.homedir(), 'AppData', 'Roaming'), profile);
+  }
+  if (process.platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', profile);
+  }
+  return path.join(process.env['XDG_CONFIG_HOME'] ?? path.join(os.homedir(), '.config'), profile);
 }
 
 export async function runDoctor(opts: DoctorOptions): Promise<void> {
@@ -166,6 +179,31 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
     .filter((s) => s.source !== 'none')
     .map((s) => `${s.provider} (${s.source})`);
   lines.push(`keys    ${haveKey.length ? haveKey.join(', ') : '(none set)'}`);
+
+  // ── Desktop crashes, last 7 days ──────────────────────────────
+  // The desktop app writes crashes.jsonl under its own userData and nothing
+  // read it: a CSP rule that broke syntax highlighting in every packaged build
+  // sat there as five identical lines. Same machine, same user — a health
+  // check that ignores the one log where the app says what is wrong is not a
+  // health check. Both the release and the dev profile are looked at.
+  for (const profile of ['vellum-code', 'vellum-code-dev']) {
+    const crashPath = path.join(desktopUserData(profile), 'crashes.jsonl');
+    let raw: string;
+    try {
+      raw = fs.readFileSync(crashPath, 'utf8');
+    } catch {
+      continue;
+    }
+    const summary = summarizeCrashes(parseCrashLog(raw));
+    if (summary.total === 0) {
+      lines.push(`crash   ${profile}: none in 7d`);
+      continue;
+    }
+    lines.push(`crash   ${profile}: ${summary.total} in 7d`);
+    for (const c of summary.classes) {
+      lines.push(`        ${String(c.count).padStart(3)}×  ${c.message}`);
+    }
+  }
 
   process.stdout.write(lines.join('\n') + '\n');
 

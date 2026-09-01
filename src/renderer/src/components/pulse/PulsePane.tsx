@@ -8,6 +8,7 @@ import { WatcherCard } from './cards/WatcherCard';
 import { AgentsCard } from './cards/AgentsCard';
 import { ActivityCard } from './cards/ActivityCard';
 import { ToolStatsCard } from './cards/ToolStatsCard';
+import { CrashesCard } from './cards/CrashesCard';
 
 function SkeletonCard() {
   return (
@@ -86,6 +87,7 @@ export function PulsePane() {
             <AgentsCard />
             <ActivityCard />
             <ToolStatsCard />
+            <CrashesCard />
           </div>
         )}
       </div>

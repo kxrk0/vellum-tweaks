@@ -1296,6 +1296,8 @@ export const ko: Record<TranslationKey, string> = {
   'pulse.noAgents': '백그라운드 에이전트 없음',
   'pulse.notRepo': 'git 저장소가 아님',
   'pulse.toolStats': '도구 신뢰성',
+  'pulse.crashes': '이번 주 크래시',
+  'pulse.crashesTotal': '총 {count}',
   'pulse.avgTokensTitle': '이 도구가 호출당 컨텍스트에 추가하는 평균 토큰',
   'pulse.dirtyNew': '수정 {dirty} + 신규 {untracked}',
   'pulse.noChanges': '최근 파일 변경 없음',

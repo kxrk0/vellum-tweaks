@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/vellum-crash-test' }, BrowserWindow: class {} }));
 
-import { parseCrashLog } from './crash-reporter';
+import { parseCrashLog, summarizeCrashes } from './crash-reporter';
 
 const line = (id: string): string =>
   JSON.stringify({ id, ts: 1, source: 'main', type: 'uncaught', message: id });
@@ -29,5 +29,51 @@ describe('parseCrashLog', () => {
     expect(parseCrashLog('')).toEqual([]);
     expect(parseCrashLog('\n\n')).toEqual([]);
     expect(parseCrashLog('garbage\n{also bad')).toEqual([]);
+  });
+});
+/**
+ * The log had existed for months and nothing read it. This is the grouping
+ * that turns it into a number a person sees.
+ */
+describe('summarizeCrashes', () => {
+  const NOW = 10_000_000_000;
+  const DAY = 24 * 60 * 60 * 1000;
+  const rep = (message: string, ts: number, source: 'main' | 'renderer' = 'renderer') =>
+    ({ id: message + ts, ts, source, type: 'uncaught' as const, message });
+
+  it('groups by first line of the message, most frequent first', () => {
+    const s = summarizeCrashes(
+      [
+        rep('WebAssembly.instantiate(): CSP\nat foo', NOW - DAY),
+        rep('WebAssembly.instantiate(): CSP\nat bar', NOW - 2 * DAY),
+        rep('isLong is not defined', NOW - DAY),
+      ],
+      NOW
+    );
+    expect(s.total).toBe(3);
+    expect(s.classes.map((c) => [c.message, c.count])).toEqual([
+      ['WebAssembly.instantiate(): CSP', 2],
+      ['isLong is not defined', 1],
+    ]);
+  });
+
+  it('ignores anything older than the window', () => {
+    const s = summarizeCrashes([rep('old', NOW - 30 * DAY), rep('new', NOW - DAY)], NOW);
+    expect(s.total).toBe(1);
+    expect(s.classes[0]!.message).toBe('new');
+  });
+
+  it('keeps the newest timestamp for a class', () => {
+    const s = summarizeCrashes([rep('x', NOW - 3 * DAY), rep('x', NOW - DAY)], NOW);
+    expect(s.classes[0]!.lastTs).toBe(NOW - DAY);
+  });
+
+  it('separates the same message from main and renderer', () => {
+    const s = summarizeCrashes([rep('boom', NOW - DAY, 'main'), rep('boom', NOW - DAY, 'renderer')], NOW);
+    expect(s.classes).toHaveLength(2);
+  });
+
+  it('is empty for an empty log', () => {
+    expect(summarizeCrashes([], NOW)).toEqual({ windowMs: 7 * DAY, total: 0, classes: [] });
   });
 });

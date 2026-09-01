@@ -2580,6 +2580,21 @@ export interface PulseSnapshot {
    * one you already trust.
    */
   modelToolStats: PulseModelToolStat[];
+  /**
+   * Crashes in the last seven days, grouped by what failed.
+   *
+   * The crash log had existed for months with nothing reading it; a CSP rule
+   * that broke syntax highlighting in every release sat in there as five
+   * identical lines until someone opened the file by hand. This is the count
+   * a person actually sees.
+   */
+  crashes: PulseCrashSummary;
+}
+
+export interface PulseCrashSummary {
+  windowMs: number;
+  total: number;
+  classes: Array<{ message: string; count: number; lastTs: number; source: 'main' | 'renderer' }>;
 }
 
 export interface PulseModelToolStat {
