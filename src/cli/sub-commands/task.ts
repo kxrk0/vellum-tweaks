@@ -12,6 +12,7 @@
 
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import type { TaskOptions } from '../types';
 import { envVarFor } from '../bridge/provider-catalog';
@@ -81,6 +82,13 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const wsMod = await import(srcUrl('workspace/service.ts'));
   const { WorkspaceService } = wsMod;
 
+  // A root that does not exist is a run that answers from nothing: the model
+  // was handed an empty workspace, listed it, and reported a number for a
+  // function it never read. Refuse up front, with the path, so the caller
+  // learns it passed the wrong one — a bash-style /tmp on Windows, say.
+  if (!fs.existsSync(opts.workspace) || !fs.statSync(opts.workspace).isDirectory()) {
+    fatal(`Workspace is not a directory: ${opts.workspace}`);
+  }
   const workspace = new WorkspaceService();
   workspace.setRoot(opts.workspace);
 
