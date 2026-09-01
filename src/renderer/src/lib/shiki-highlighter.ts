@@ -84,8 +84,23 @@ let highlighterPromise: Promise<Highlighter> | null = null;
 
 export function getHighlighter(): Promise<Highlighter> {
   if (!highlighterPromise) {
-    highlighterPromise = import('shiki').then(({ createHighlighter }) =>
+    highlighterPromise = import('shiki').then(({ createHighlighter, createJavaScriptRegexEngine }) =>
       createHighlighter({
+        // Shiki defaults to the oniguruma WASM engine, and the production CSP
+        // is `script-src 'self'` — which Chrome reads as "no
+        // WebAssembly.instantiate". Every packaged build threw
+        // "Compiling or instantiating WebAssembly module violates the
+        // following Content-Security-Policy" on the first code block, so
+        // highlighting was dead in release and worked perfectly in dev, where
+        // no CSP is installed. The crash log is the only place that said so.
+        //
+        // The JS engine is the fix that does NOT trade the CSP away:
+        // `wasm-unsafe-eval` would have to be added to script-src to keep
+        // oniguruma, and a tight policy is worth more than the handful of
+        // regex constructs the JS engine cannot compile. `forgiving` skips
+        // those patterns instead of throwing — partial highlighting for one
+        // exotic grammar beats none for all of them.
+        engine: createJavaScriptRegexEngine({ forgiving: true }),
         themes: ['github-dark-default', 'github-light-default'],
         langs: [
           'typescript',
