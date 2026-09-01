@@ -686,7 +686,7 @@ export const replaceInFileTool: Tool = {
       const eol = detectEol(onDisk);
       const current = normalizeEol(onDisk);
       let proposed = current;
-      const failures: string[] = [];
+      const failures: Array<{ search: string; nearest: NearestRegion | null }> = [];
       let reanchored = 0;
 
       for (const b of blocks) {
@@ -714,14 +714,11 @@ export const replaceInFileTool: Tool = {
             continue;
           }
         }
-        failures.push(b.search.slice(0, 80) + (b.search.length > 80 ? '…' : ''));
+        failures.push({ search: b.search, nearest: nearestRegion(current, b.search) });
       }
 
       if (failures.length > 0) {
-        return {
-          content: `Failed to match ${failures.length}/${blocks.length} block(s):\n${failures.map((f) => '  - ' + f).join('\n')}`,
-          isError: true
-        };
+        return { content: describeMatchFailures(failures, blocks.length), isError: true };
       }
       const reanchorNote = reanchored > 0 ? ` (${reanchored} block(s) re-anchored via fast model)` : '';
 
@@ -800,6 +797,103 @@ export function detectEol(text: string): '\n' | '\r\n' {
 /** Restore an ending after edits were computed in normalised space. */
 export function applyEol(text: string, eol: '\n' | '\r\n'): string {
   return eol === '\n' ? normalizeEol(text) : normalizeEol(text).replace(/\n/g, '\r\n');
+}
+
+export interface NearestRegion {
+  /** 1-based line number of the first line shown. */
+  startLine: number;
+  lines: string[];
+  /** 0..1 — how close the best-matching line came to the SEARCH's first line. */
+  score: number;
+}
+
+/** Dice coefficient over character bigrams — cheap, order-aware enough. */
+function bigramSimilarity(a: string, b: string): number {
+  const grams = (s: string): Map<string, number> => {
+    const m = new Map<string, number>();
+    const t = s.replace(/\s+/g, ' ').trim();
+    for (let i = 0; i + 1 < t.length; i++) {
+      const g = t.slice(i, i + 2);
+      m.set(g, (m.get(g) ?? 0) + 1);
+    }
+    return m;
+  };
+  const ga = grams(a);
+  const gb = grams(b);
+  if (ga.size === 0 || gb.size === 0) return 0;
+  let shared = 0;
+  for (const [g, n] of ga) shared += Math.min(n, gb.get(g) ?? 0);
+  let total = 0;
+  for (const n of ga.values()) total += n;
+  for (const n of gb.values()) total += n;
+  return (2 * shared) / total;
+}
+
+// Low on purpose. The report says "closest region", not "the region" — the
+// real failure this was built from (ESM import remembered, CJS on disk)
+// scores 0.33 on bigram Dice, and a slightly wrong anchor still beats the
+// nothing it replaced.
+const NEAREST_MIN_SCORE = 0.25;
+const NEAREST_CONTEXT_LINES = 2;
+
+/**
+ * Where in the file the model was probably looking.
+ *
+ * A SEARCH block that fails to match is almost never about the wrong file; it
+ * is the right region remembered slightly wrong — a line the model paraphrased,
+ * an import that had already been changed by its own earlier edit. Reporting
+ * only the text that failed sent it back to guess again from the same memory.
+ * This anchors on the block's first non-empty line, finds the file line most
+ * like it, and hands back that neighbourhood with line numbers, so the next
+ * SEARCH can be copied from the file rather than recalled. Null when nothing in
+ * the file resembles it, which is its own answer.
+ */
+export function nearestRegion(haystack: string, needle: string): NearestRegion | null {
+  const needleLines = needle.split('\n');
+  const anchor = needleLines.find((l) => l.trim().length > 0);
+  if (!anchor) return null;
+  const fileLines = haystack.split('\n');
+
+  let bestIdx = -1;
+  let bestScore = 0;
+  for (let i = 0; i < fileLines.length; i++) {
+    const line = fileLines[i]!;
+    if (!line.trim()) continue;
+    const s = bigramSimilarity(line, anchor);
+    if (s > bestScore) {
+      bestScore = s;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx === -1 || bestScore < NEAREST_MIN_SCORE) return null;
+
+  const start = Math.max(0, bestIdx - NEAREST_CONTEXT_LINES);
+  const end = Math.min(fileLines.length, bestIdx + needleLines.length + NEAREST_CONTEXT_LINES);
+  return { startLine: start + 1, lines: fileLines.slice(start, end), score: bestScore };
+}
+
+/** The rejection a model can act on: what missed, and where the file differs. */
+export function describeMatchFailures(
+  failures: ReadonlyArray<{ search: string; nearest: NearestRegion | null }>,
+  total: number
+): string {
+  const out: string[] = [`Failed to match ${failures.length}/${total} block(s).`];
+  for (const f of failures) {
+    const head = f.search.split('\n').find((l) => l.trim()) ?? '';
+    out.push('');
+    out.push(`SEARCH starting "${head.trim().slice(0, 60)}${head.trim().length > 60 ? '…' : ''}" is not in the file.`);
+    if (f.nearest) {
+      const width = String(f.nearest.startLine + f.nearest.lines.length - 1).length;
+      out.push(`Closest region, lines ${f.nearest.startLine}-${f.nearest.startLine + f.nearest.lines.length - 1}:`);
+      f.nearest.lines.forEach((line, i) => {
+        out.push(`  ${String(f.nearest!.startLine + i).padStart(width)} | ${line}`);
+      });
+      out.push('Copy the SEARCH text from these lines exactly as they appear.');
+    } else {
+      out.push('Nothing in the file resembles it — read_file the file again before retrying.');
+    }
+  }
+  return out.join('\n');
 }
 
 /**

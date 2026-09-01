@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { writeToFileTool, replaceInFileTool, buildEslintInvocation, parseSearchReplace, diagnoseSearchReplace } from './file-ops';
+import { writeToFileTool, replaceInFileTool, buildEslintInvocation, parseSearchReplace, diagnoseSearchReplace, nearestRegion, describeMatchFailures } from './file-ops';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import type { ToolContext } from './types';
 
@@ -357,5 +357,66 @@ describe('diagnoseSearchReplace', () => {
       expect(msg).toContain('=======');
       expect(msg).toContain('>>>>>>> REPLACE');
     }
+  });
+});
+/**
+ * A SEARCH that fails to match is almost never the wrong file — it is the
+ * right region remembered slightly wrong. The rejection used to repeat the
+ * failed text and nothing else, so the model retried from the same memory.
+ * Now it points at where the file actually differs.
+ */
+describe('nearestRegion', () => {
+  const FILE = [
+    "const fs = require('fs');",
+    "const path = require('path');",
+    '',
+    'function load() {',
+    '  return JSON.parse(fs.readFileSync(FILE, "utf8"));',
+    '}',
+  ].join('\n');
+
+  it('finds the line the model was probably looking at', () => {
+    // The real failure from the sandbox run: ESM imports remembered, CJS on disk.
+    const r = nearestRegion(FILE, "import fs from 'fs';\nimport path from 'path';");
+    expect(r).not.toBeNull();
+    expect(r!.startLine).toBe(1);
+    expect(r!.lines[0]).toBe("const fs = require('fs');");
+  });
+
+  it('anchors on the first non-empty SEARCH line', () => {
+    const r = nearestRegion(FILE, '\n\n  return JSON.parse(fs.readFileSync(FILE));');
+    expect(r).not.toBeNull();
+    expect(r!.lines.join('\n')).toContain('readFileSync');
+  });
+
+  it('returns null when nothing in the file resembles the block', () => {
+    expect(nearestRegion(FILE, 'SELECT * FROM users WHERE id = ?')).toBeNull();
+  });
+
+  it('returns null for a blank SEARCH', () => {
+    expect(nearestRegion(FILE, '\n  \n')).toBeNull();
+  });
+});
+
+describe('describeMatchFailures', () => {
+  it('shows the closest region with line numbers and says to copy from it', () => {
+    const msg = describeMatchFailures(
+      [
+        {
+          search: "import fs from 'fs';",
+          nearest: { startLine: 1, lines: ["const fs = require('fs');", "const path = require('path');"], score: 0.6 },
+        },
+      ],
+      1
+    );
+    expect(msg).toContain('Failed to match 1/1');
+    expect(msg).toContain('lines 1-2');
+    expect(msg).toContain("1 | const fs = require('fs');");
+    expect(msg).toMatch(/copy the SEARCH text/i);
+  });
+
+  it('tells the model to re-read when nothing resembles the block', () => {
+    const msg = describeMatchFailures([{ search: 'SELECT 1', nearest: null }], 1);
+    expect(msg).toMatch(/read_file/);
   });
 });
