@@ -60,7 +60,12 @@ function argChips(tool: ToolCallView): string[] {
     .filter(([key]) => !skip.has(key))
     .flatMap(([key, value]) => {
       if (typeof value === 'string' && value.length <= 40) return [`${key}=${value}`];
-      if (typeof value === 'number' || typeof value === 'boolean') return [`${key}=${value}`];
+      // Numbers name a real distinction — start_line=420 says which window was
+      // read. Booleans do not: the only one in the whole registry is
+      // `list_files.recursive`, whose own schema says "Default true", so the
+      // chip spent a word restating the default next to a label that had
+      // already said what happened.
+      if (typeof value === 'number') return [`${key}=${value}`];
       return [];
     })
     .slice(0, 2);

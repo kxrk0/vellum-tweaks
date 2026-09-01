@@ -218,6 +218,26 @@ describe('a failed row', () => {
 
   // The label already reads "Ran ls -la …"; a chip repeating it put the same
   // string on the row twice.
+  // The only boolean argument in the whole registry is list_files.recursive,
+  // and its schema says "Default true" — the chip restated the default beside
+  // a label that had already said what happened.
+  it('does not chip a boolean argument', () => {
+    useChat.setState({
+      toolCalls: {
+        r: call('r', 'list_files', { path: '.', recursive: true }),
+        w: call('w', 'read_file', { path: 'src/app.ts', start_line: 420 }),
+      },
+    });
+    const { container } = render(
+      <ExploreGroup members={[{ kind: 'tool', id: 'r' }, { kind: 'tool', id: 'w' }]} />
+    );
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]!);
+    const chips = [...container.querySelectorAll('.vlm-explore-row-arg')].map((el) => el.textContent);
+    expect(chips).not.toContain('recursive=true');
+    // A number still names a real distinction and stays.
+    expect(chips).toContain('start_line=420');
+  });
+
   it('does not repeat the command as an argument chip', () => {
     const { container } = render(<ExploreGroup members={members} />);
     fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]!);
