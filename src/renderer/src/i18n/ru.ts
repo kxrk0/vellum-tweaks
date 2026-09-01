@@ -136,6 +136,7 @@ export const ru: Record<TranslationKey, string> = {
   'explore.matches.one': '1 совпадение',
   'explore.matches.many': 'Совпадений: {count}',
   'explore.entries': 'Записей: {count}',
+  'explore.rowFailed': 'Этот шаг не удался',
   'explore.entriesMore': 'Записей: {count}+',
 
   'turn.worked': 'Работал {duration}',

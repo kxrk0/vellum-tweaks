@@ -53,7 +53,9 @@ function summaryCounts(
 function argChips(tool: ToolCallView): string[] {
   const input = tool.finalInput;
   if (!input) return [];
-  const skip = new Set(['path', 'pattern', 'query', 'symbol', 'name', 'filePath']);
+  // `command` joins the list because the label already reads "Ran ls -la …";
+  // a chip repeating it put the same string on the row twice.
+  const skip = new Set(['path', 'pattern', 'query', 'symbol', 'name', 'filePath', 'command']);
   return Object.entries(input)
     .filter(([key]) => !skip.has(key))
     .flatMap(([key, value]) => {
@@ -110,6 +112,16 @@ function rowPath(tool: ToolCallView): string | null {
 /** Test hook — the linking rule is the part worth locking. */
 export const rowPathForTest = rowPath;
 
+/**
+ * The failure, for the row's tooltip.
+ *
+ * It used to render as a red line under the row. Inside a fold whose whole
+ * point is that a stretch of looking around reads as ONE thing, a two-line
+ * paragraph of ENOENT per failed call is the loudest element on screen — and
+ * the reader almost never needs it, because the model already read it and
+ * recovered. The row now carries a single fail icon and keeps the text on
+ * hover, so nothing is lost and nothing shouts.
+ */
 function errorExcerpt(tool: ToolCallView): string | null {
   if (!(tool.isError || tool.status === 'error') || !tool.result) return null;
   return tool.result.split('\n')[0]!.slice(0, 140);
@@ -235,11 +247,12 @@ function ExploreGroupInner({ members, phaseLabel }: Props) {
                 <div key={tool.id} className="vlm-explore-row-wrap">
                   <div
                     className={cn('vlm-explore-row', clickable && 'vlm-explore-row--link')}
+                    {...(error ? { title: error } : {})}
                     {...(clickable
                       ? {
                           role: 'button',
                           tabIndex: 0,
-                          title: tt('explore.preview', { path }),
+                          ...(error ? {} : { title: tt('explore.preview', { path }) }),
                           onClick: () => peekFile(path),
                           onKeyDown: (e: ReactKeyboardEvent) => {
                             if (e.key === 'Enter') peekFile(path);
@@ -248,20 +261,22 @@ function ExploreGroupInner({ members, phaseLabel }: Props) {
                       : {})}
                   >
                     <span
-                      className={cn(
-                        'vlm-explore-row-label',
-                        isRunning && 'vlm-thinking-shimmer',
-                        error && 'vlm-explore-row-label--error'
-                      )}
+                      className={cn('vlm-explore-row-label', isRunning && 'vlm-thinking-shimmer')}
                     >
                       {describeToolEvent(tool, isRunning)}
                     </span>
+                    {error && (
+                      <AlertCircle
+                        className="vlm-explore-row-fail"
+                        strokeWidth={2}
+                        aria-label={tt('explore.rowFailed')}
+                      />
+                    )}
                     {chips.map((chip, i) => (
                       <span key={i} className="vlm-explore-row-arg">{chip}</span>
                     ))}
                     {meta && <span className="vlm-explore-row-meta">{meta}</span>}
                   </div>
-                  {error && <div className="vlm-explore-row-error">{error}</div>}
                 </div>
               );
             })}

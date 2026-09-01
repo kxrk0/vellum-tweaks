@@ -135,6 +135,7 @@ export const zh: Record<TranslationKey, string> = {
   'explore.matches.one': '1 个匹配',
   'explore.matches.many': '{count} 个匹配',
   'explore.entries': '{count} 个条目',
+  'explore.rowFailed': '此步骤失败',
   'explore.entriesMore': '{count}+ 个条目',
 
   'turn.worked': '工作了 {duration}',

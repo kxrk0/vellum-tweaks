@@ -135,6 +135,7 @@ export const ko: Record<TranslationKey, string> = {
   'explore.matches.one': '1건 일치',
   'explore.matches.many': '{count}건 일치',
   'explore.entries': '{count}개 항목',
+  'explore.rowFailed': '이 단계가 실패했습니다',
   'explore.entriesMore': '{count}+개 항목',
 
   'turn.worked': '{duration} 작업',

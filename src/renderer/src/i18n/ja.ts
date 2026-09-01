@@ -135,6 +135,7 @@ export const ja: Record<TranslationKey, string> = {
   'explore.matches.one': '1 件一致',
   'explore.matches.many': '{count} 件一致',
   'explore.entries': '{count} 件',
+  'explore.rowFailed': 'このステップは失敗しました',
   'explore.entriesMore': '{count}+ 件',
 
   'turn.worked': '{duration} 作業',

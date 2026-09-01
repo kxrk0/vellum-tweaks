@@ -323,11 +323,12 @@ function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) 
     <div className="vlm-tool-event">
       <div
         className={cn('vlm-tool-event-header', clickable && 'vlm-loc-link')}
+        {...(errorExcerpt ? { title: errorExcerpt } : {})}
         {...(clickable
           ? {
               role: 'button',
               tabIndex: 0,
-              title: tt('turn.previewFile', { path }),
+              ...(errorExcerpt ? {} : { title: tt('turn.previewFile', { path }) }),
               onClick: () => peekFile(path),
               onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Enter') peekFile(path); },
             }
@@ -344,7 +345,6 @@ function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) 
         )}
         {isError && !live && <AlertCircle className="vlm-tool-event-error" strokeWidth={2} />}
       </div>
-      {errorExcerpt && <div className="vlm-explore-row-error">{errorExcerpt}</div>}
     </div>
   );
 }

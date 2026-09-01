@@ -10133,9 +10133,6 @@ select.vlm-settings-input {
   font-size: 13px;
   color: var(--text-secondary);
 }
-.vlm-explore-row-label--error {
-  color: var(--danger);
-}
 .vlm-explore-row-arg {
   flex-shrink: 0;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
@@ -10146,17 +10143,21 @@ select.vlm-settings-input {
   padding: 0 5px;
   line-height: 1.7;
 }
+/* A failed row says so with one icon and keeps the reason on hover. The red
+   paragraph this replaces was the loudest thing inside a fold whose whole point
+   is that a stretch of looking around reads as one quiet line. */
+.vlm-explore-row-fail {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--danger);
+  opacity: 0.85;
+}
 .vlm-explore-row-meta {
   flex-shrink: 0;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 10px;
   color: var(--text-muted);
-}
-.vlm-explore-row-error {
-  padding: 0 6px 2px 6px;
-  font-size: 11px;
-  color: var(--danger);
-  opacity: 0.85;
 }
 
 /* A reasoning step's text, revealed under its row inside an activity run.

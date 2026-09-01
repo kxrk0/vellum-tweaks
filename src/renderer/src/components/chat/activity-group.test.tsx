@@ -158,3 +158,70 @@ describe('the header is the one live slot', () => {
     expect(container.querySelector('.vlm-tool-event-label.vlm-status-word')).toBeTruthy();
   });
 });
+/**
+ * A failed row shows one icon and nothing else.
+ *
+ * It used to print the raw failure under the row — two lines of
+ * "Failed to read C:\\…\\dna.json: ENOENT: no such file or directory, open
+ * '…'" — which made the loudest element inside the fold a message the model
+ * had already read and recovered from. The reason stays reachable on hover.
+ */
+describe('a failed row', () => {
+  const failing = (id: string, name: string, input: Record<string, unknown>, result: string) =>
+    ({
+      id, name, partialJson: '', status: 'error', isError: true,
+      finalInput: input, result,
+    }) as ToolCallView;
+
+  const ENOENT =
+    "Failed to read C:\\Users\\oguz\\Desktop\\aga\\.vellum\\dna.json: ENOENT: no such file or directory";
+
+  beforeEach(() => {
+    useChat.setState({
+      toolCalls: {
+        f: failing('f', 'read_file', { path: '.vellum/dna.json' }, ENOENT),
+        g: failing('g', 'execute_command', { command: 'ls -la C:/Users/oguz/Desktop/aga' }, 'Command exited with code 2.'),
+        ok: call('ok', 'read_file', { path: 'src/app.ts' }),
+      },
+    });
+  });
+
+  const members = [
+    { kind: 'tool' as const, id: 'f' },
+    { kind: 'tool' as const, id: 'g' },
+    { kind: 'tool' as const, id: 'ok' },
+  ];
+
+  it('does not print the failure text anywhere', () => {
+    render(<ExploreGroup members={members} />);
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]!);
+    expect(screen.queryByText(/ENOENT/)).toBeNull();
+    expect(screen.queryByText(/no such file or directory/)).toBeNull();
+    expect(screen.queryByText(/Command exited with code/)).toBeNull();
+  });
+
+  it('marks each failed row with the fail icon', () => {
+    const { container } = render(<ExploreGroup members={members} />);
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]!);
+    // Two failures among three rows.
+    expect(container.querySelectorAll('.vlm-explore-row-fail')).toHaveLength(2);
+  });
+
+  it('keeps the reason on hover so nothing is actually lost', () => {
+    const { container } = render(<ExploreGroup members={members} />);
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]!);
+    const titles = [...container.querySelectorAll('.vlm-explore-row')].map((el) =>
+      el.getAttribute('title')
+    );
+    expect(titles.some((t) => t?.includes('ENOENT'))).toBe(true);
+  });
+
+  // The label already reads "Ran ls -la …"; a chip repeating it put the same
+  // string on the row twice.
+  it('does not repeat the command as an argument chip', () => {
+    const { container } = render(<ExploreGroup members={members} />);
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]!);
+    const chips = [...container.querySelectorAll('.vlm-explore-row-arg')].map((el) => el.textContent);
+    expect(chips.some((c) => c?.startsWith('command='))).toBe(false);
+  });
+});

@@ -136,6 +136,7 @@ export const tr: Record<TranslationKey, string> = {
   'explore.matches.one': '1 eşleşme',
   'explore.matches.many': '{count} eşleşme',
   'explore.entries': '{count} öğe',
+  'explore.rowFailed': 'Bu adım başarısız oldu',
   'explore.entriesMore': '{count}+ öğe',
 
   'turn.worked': '{duration} çalıştı',

@@ -136,6 +136,7 @@ export const de: Record<TranslationKey, string> = {
   'explore.matches.one': '1 Treffer',
   'explore.matches.many': '{count} Treffer',
   'explore.entries': '{count} Einträge',
+  'explore.rowFailed': 'Dieser Schritt ist fehlgeschlagen',
   'explore.entriesMore': '{count}+ Einträge',
 
   'turn.worked': '{duration} gearbeitet',

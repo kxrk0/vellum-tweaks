@@ -136,6 +136,7 @@ export const es: Record<TranslationKey, string> = {
   'explore.matches.one': '1 coincidencia',
   'explore.matches.many': '{count} coincidencias',
   'explore.entries': '{count} entradas',
+  'explore.rowFailed': 'Este paso falló',
   'explore.entriesMore': '{count}+ entradas',
 
   'turn.worked': 'Trabajó {duration}',

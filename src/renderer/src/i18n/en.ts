@@ -143,6 +143,7 @@ export const en = {
   'explore.matches.one': '1 match',
   'explore.matches.many': '{count} matches',
   'explore.entries': '{count} entries',
+  'explore.rowFailed': 'This step failed',
   'explore.entriesMore': '{count}+ entries',
 
   'turn.worked': 'Worked {duration}',
