@@ -707,3 +707,63 @@ describe('Compactor forgets reads it clipped', () => {
     expect(() => compactor.maybePrunePass()).not.toThrow();
   });
 });
+/**
+ * The prune tier's absolute floor.
+ *
+ * The 60% fill gate measures capacity; the bill measures tokens. Against the
+ * 131k windows every Ollama model reports, 60% is 78k — and across 1,057
+ * audited requests the heaviest chat ever recorded peaked at 51k, so the
+ * whole prune tier was dead code exactly in the chats that carried 25-36k of
+ * stale tool bodies into every request. The floor turns it on at real-world
+ * sizes without touching the ratio semantics for small windows.
+ */
+describe('Compactor prune floor', () => {
+  const LONG = 'y'.repeat(4000);
+
+  const readPair = (id: string, path: string, body: string) => [
+    {
+      role: 'assistant' as const,
+      content: [{ type: 'tool_use', id, name: 'read_file', input: { path } }],
+    },
+    {
+      role: 'user' as const,
+      content: [{ type: 'tool_result', tool_use_id: id, content: body }],
+    },
+  ];
+
+  function compactorAt(current: number, max: number) {
+    const history = [...readPair('r1', 'src/stale.ts', LONG), ...buildHistory(8)];
+    const historyRef = { current: history } as unknown as HistoryRef;
+    const compactor = new Compactor(makeDeps(historyRef));
+    vi.spyOn(compactor, 'buildBreakdown').mockReturnValue({
+      current,
+      max,
+    } as unknown as ReturnType<Compactor['buildBreakdown']>);
+    return { compactor, historyRef, before: history };
+  }
+
+  it('prunes on absolute bulk even when a big window keeps the ratio low', () => {
+    // 25k of 131k is 19% — the ratio gate alone never fires here, which is
+    // exactly the measured shape of every heavy real chat.
+    const { compactor } = compactorAt(25_000, 131_000);
+    expect(compactor.maybePrunePass()).toBe(true);
+  });
+
+  it('leaves a normal-sized chat alone', () => {
+    const { compactor, historyRef, before } = compactorAt(15_000, 131_000);
+    expect(compactor.maybePrunePass()).toBe(false);
+    expect(historyRef.current).toBe(before);
+  });
+
+  it('still defers to tier-2 above the auto-compact threshold', () => {
+    // 76% fill is past the floor too — but summarisation owns it there.
+    const { compactor } = compactorAt(100_000, 131_000);
+    expect(compactor.maybePrunePass()).toBe(false);
+  });
+
+  it('ratio gate still works for small windows under the floor', () => {
+    // 13k of 20k is 65% — inside the [60%, 75%) band, under the floor.
+    const { compactor } = compactorAt(13_000, 20_000);
+    expect(compactor.maybePrunePass()).toBe(true);
+  });
+});

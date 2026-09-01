@@ -44,6 +44,16 @@ const RECENT_READ_PROTECTION_MS = 2 * 60 * 60 * 1000;
 const AUTO_COMPACT_THRESHOLD = 0.75;
 /** Tier-1 (LLM-free prune) fires here — well before the summarising tier. */
 const PRUNE_THRESHOLD = 0.6;
+
+/** Tier-1's second trigger: absolute size, because fill ratio measures
+ *  capacity and the bill measures tokens. Against a 131k window the 60% gate
+ *  is 78k — across 1,057 audited requests the heaviest chat ever seen peaked
+ *  at 51k, so the prune tier was structurally dead: late-chat requests rode
+ *  25-36k of history (mostly stale tool bodies) into every call and nothing
+ *  ever clipped them. 20k clears the fixed prefix (~6.6k) plus a normal
+ *  short chat with room to spare, so only chats that have actually
+ *  accumulated bulk pay the pass. */
+const PRUNE_FLOOR_TOKENS = 20_000;
 /**
  * The largest a summary may be, as a fraction of the block it replaces.
  *
@@ -142,16 +152,24 @@ export class Compactor {
    * - Summarises the middle block via the fast model.
    * - Replaces history in-place on the agent.
    */
-  /** Tier-1 compaction: at 60% fill, clip stale tool bodies WITHOUT an LLM
-   *  call (the last PRESERVE_RECENT_TURNS messages stay untouched). Cheap,
-   *  loss-minimal, and it defers the summarising tier-2 pass — often past
-   *  the end of the session entirely. Returns true when history shrank. */
+  /** Tier-1 compaction: clip stale tool bodies WITHOUT an LLM call (the last
+   *  PRESERVE_RECENT_TURNS messages stay untouched). Cheap, loss-minimal, and
+   *  it defers the summarising tier-2 pass — often past the end of the
+   *  session entirely. Returns true when history shrank.
+   *
+   *  Two triggers: 60% fill (the window is getting tight) OR
+   *  PRUNE_FLOOR_TOKENS absolute (the bulk is worth money even when a big
+   *  window makes the ratio look fine). Above the auto-compact threshold
+   *  tier-2 owns the problem. Prefix caching survives this: the clip point
+   *  only ever advances — a body becomes stale by ageing past the preserved
+   *  tail — so everything before it stays byte-identical between requests. */
   maybePrunePass(): boolean {
     if (this.compacting) return false;
     const b = this.buildBreakdown();
     if (b.max <= 0) return false;
     const ratio = b.current / b.max;
-    if (ratio < PRUNE_THRESHOLD || ratio >= AUTO_COMPACT_THRESHOLD) return false;
+    if (ratio >= AUTO_COMPACT_THRESHOLD) return false;
+    if (ratio < PRUNE_THRESHOLD && b.current < PRUNE_FLOOR_TOKENS) return false;
     const history = this.deps.agent.getHistory() as Message[];
     const { messages: pruned, forgottenReads } = pruneToolResults(history, PRESERVE_RECENT_TURNS);
     const changed = pruned.some((m, i) => m !== history[i]);
