@@ -39,8 +39,10 @@ export interface TerminalRunner {
     }
   ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean }>;
   /** Start a process and return once it has had a moment to speak, leaving it
-   *  running. Optional: the CLI shell-runner has no PTY to keep alive, and
-   *  execute_command degrades to a clear refusal when it is absent. */
+   *  running. Optional only for stubs and any future runner that genuinely
+   *  cannot outlive a call — both real runners implement it (the desktop app
+   *  over a PTY, the CLI over a detached spawn), and execute_command degrades
+   *  to a clear refusal when it is absent rather than pretending. */
   startBackground?(
     command: string,
     cwd?: string,
@@ -51,7 +53,7 @@ export interface TerminalRunner {
   stopBackground?(id: string): { stopped: boolean; output: string };
   listBackground?(): Array<{ id: string; command: string; startedAt: number; running: boolean }>;
   /** Local dev-server URLs sniffed from terminal output, newest first.
-   *  Optional — CLI shell-runner and test stubs may not track them. */
+   *  Optional for test stubs; both real runners track them. */
   getDevServers?(): string[];
   /** ANSI-stripped tail of the most recently active terminal's output —
    *  the @terminal mention's payload. Optional, same caveat as above. */

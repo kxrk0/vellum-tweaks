@@ -92,7 +92,20 @@ async function runBackground(
       const tail = term.backgroundTail(id.trim());
       if (tail === null) {
         return {
-          content: `No live background session ${id.trim()} — it exited or was stopped. Use background: "list" to see what is still running.`,
+          content: `No background session ${id.trim()} — that id was never started, or it was stopped. Use background: "list" to see what is still running.`,
+          isError: true,
+        };
+      }
+      // A session that has exited still has output, and that output is the
+      // reason it exited — but reading it without being told the process is
+      // gone would leave the model screenshotting a URL nobody serves.
+      const alive = term.listBackground().some((b) => b.id === id.trim() && b.running);
+      if (!alive) {
+        return {
+          content:
+            `Session ${id.trim()} has EXITED. Its final output:
+
+${tail || '(no output)'}`,
           isError: true,
         };
       }

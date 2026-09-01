@@ -572,7 +572,15 @@ export class TerminalManager {
    * inherit the PTY, the rolling buffer, the dev-server URL sniffer and
    * `dispose` unchanged; this map only remembers what was started and when.
    */
-  private background = new Map<string, { command: string; startedAt: number }>();
+  /** `finalOutput` is set when the process exits: a background session that
+   *  died is the one whose output the model most needs, and the PTY session
+   *  (with its buffer) is deleted on exit. Without this, a dev server that
+   *  crashed 30s in answered `background: "output"` with "it exited" and
+   *  nothing else — the reason was in the buffer we had just thrown away. */
+  private background = new Map<
+    string,
+    { command: string; startedAt: number; finalOutput?: string }
+  >();
 
   /**
    * Start `command` and return once it has had `settleMs` to say something.
@@ -614,10 +622,15 @@ export class TerminalManager {
     };
   }
 
-  /** ANSI-stripped output of a background session, or null when it is gone. */
+  /** ANSI-stripped output of a background session. Null only when the id was
+   *  never a background session — an exited one still answers, with the output
+   *  it died with. */
   backgroundTail(id: string, maxLines = 200): string | null {
     const session = this.sessions.get(id);
-    if (!session) return null;
+    if (!session) {
+      const retained = this.background.get(id)?.finalOutput;
+      return retained === undefined ? null : retained;
+    }
     const lines = stripAnsi(session.buffer).split('\n').filter((l) => l.trim().length > 0);
     return lines.slice(-maxLines).join('\n');
   }
@@ -683,6 +696,13 @@ export class TerminalManager {
       } catch {
         /* listener errors don't break cleanup */
       }
+    }
+
+    // A background session's buffer is the only account of why it died —
+    // keep it before the session goes.
+    const bg = this.background.get(id);
+    if (bg && bg.finalOutput === undefined) {
+      bg.finalOutput = this.backgroundTail(id) ?? '';
     }
 
     // Agent sessions clean themselves up on exit so they don't clutter

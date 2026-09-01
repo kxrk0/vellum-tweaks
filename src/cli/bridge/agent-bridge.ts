@@ -497,6 +497,10 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     mainWindow: stubWindow,
     diffQueue,
     terminal,
+    // The turn that starts a dev server is not the turn that screenshots it.
+    // Without this the CLI agent read its own URL once, in the start result,
+    // and had no way back to it afterwards.
+    devServers: () => terminal.getDevServers(),
     chatPersistence: persistence ?? undefined,
     currentChatId: chatId ?? undefined,
     auditLog: auditLog ?? undefined,

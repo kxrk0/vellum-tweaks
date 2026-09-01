@@ -250,18 +250,23 @@ describe('executeCommandTool background', () => {
   it('output re-reads a live session', async () => {
     const { ctx, term } = makeBgCtx();
     term.backgroundTail!.mockReturnValue('ready on 3000');
+    term.listBackground!.mockReturnValue([
+      { id: 'sess-1', command: 'npm run dev', startedAt: Date.now(), running: true },
+    ]);
 
     const result = await executeCommandTool.execute(
       { command: 'x', background: 'output', session_id: 'sess-1' },
       ctx
     );
     expect(result.content).toBe('ready on 3000');
+    expect(result.isError).toBeUndefined();
     expect(term.backgroundTail).toHaveBeenCalledWith('sess-1');
   });
 
-  it('output on a dead session is an error that points at list', async () => {
+  it('output on an unknown id is an error that points at list', async () => {
     const { ctx, term } = makeBgCtx();
     term.backgroundTail!.mockReturnValue(null);
+    term.listBackground!.mockReturnValue([]);
 
     const result = await executeCommandTool.execute(
       { command: 'x', background: 'output', session_id: 'gone' },
@@ -269,6 +274,42 @@ describe('executeCommandTool background', () => {
     );
     expect(result.isError).toBe(true);
     expect(result.content).toContain('list');
+  });
+
+  // The output of a background process that died IS the reason it died. It
+  // used to be discarded with the session, so the model was told "it exited"
+  // and nothing more — the one moment the buffer was worth keeping.
+  it('output on an exited session returns why it exited', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.backgroundTail!.mockReturnValue('Error: listen EADDRINUSE :::3000');
+    term.listBackground!.mockReturnValue([
+      { id: 'sess-9', command: 'npm run dev', startedAt: Date.now(), running: false },
+    ]);
+
+    const result = await executeCommandTool.execute(
+      { command: 'x', background: 'output', session_id: 'sess-9' },
+      ctx
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('EXITED');
+    expect(result.content).toContain('EADDRINUSE');
+  });
+
+  // Reading a dead server's output without being told it is dead would send
+  // the model off to screenshot a URL nobody serves.
+  it('output on an exited session does not read as healthy', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.backgroundTail!.mockReturnValue('ready on 3000');
+    term.listBackground!.mockReturnValue([
+      { id: 'sess-9', command: 'npm run dev', startedAt: Date.now(), running: false },
+    ]);
+
+    const result = await executeCommandTool.execute(
+      { command: 'x', background: 'output', session_id: 'sess-9' },
+      ctx
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('EXITED');
   });
 
   it('output and stop refuse without a session_id', async () => {

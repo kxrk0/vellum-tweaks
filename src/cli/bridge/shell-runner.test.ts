@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { createShellRunner } from './shell-runner';
+import { describe, it, expect, afterEach } from 'vitest';
+import { createShellRunner, type ShellRunner } from './shell-runner';
 
 const isWin = process.platform === 'win32';
 
@@ -51,4 +51,100 @@ describe('shell-runner', () => {
     const result = await runner.run(sleepCmd, undefined, { timeoutMs: 1500 });
     expect(result.timedOut).toBe(true);
   });
+});
+// ---------------------------------------------------------------------------
+// Background commands — the CLI has no PTY, but a dev server needs a process
+// that outlives the call, not a terminal emulator. These lock the four methods
+// `execute_command` refused to offer here while its own description promised
+// them.
+// ---------------------------------------------------------------------------
+
+describe('shell-runner background', () => {
+  // A leaked background process survives the whole vitest run; the guardrail
+  // sweep kills and reports it. Every started session is stopped here — and
+  // AWAITED: the kill is asynchronous (a spawned `taskkill` on Windows), so a
+  // teardown that only fires it races the end of the run and loses. One ping
+  // survived every run until this awaited.
+  const openSessions: Array<{ runner: ShellRunner; id: string }> = [];
+
+  afterEach(async () => {
+    for (const { runner, id } of openSessions.splice(0)) {
+      try {
+        await runner.stopBackground(id).closed;
+      } catch {
+        /* already gone */
+      }
+    }
+  });
+
+  function track(runner: ShellRunner, id: string): string {
+    openSessions.push({ runner, id });
+    return id;
+  }
+
+  // `&` chains in cmd.exe and `;` in sh — both print, then block.
+  const printThenBlock = (text: string): string =>
+    isWin ? `echo ${text} & ping -n 11 127.0.0.1` : `printf '${text}\n'; sleep 10`;
+
+  it('starts a long-lived process and reports it as running', async () => {
+    const runner = createShellRunner(process.cwd());
+    const started = await runner.startBackground(printThenBlock('up-and-away'), undefined, 1500);
+    track(runner, started.id);
+
+    expect(started.running).toBe(true);
+    expect(started.output).toContain('up-and-away');
+    expect(runner.listBackground()).toEqual([
+      expect.objectContaining({ id: started.id, running: true }),
+    ]);
+  }, 15000);
+
+  // A process that dies inside the settle window has said everything it is
+  // going to; waiting out the rest of the window only delays the error.
+  it('returns early when the process exits during the settle window', async () => {
+    const runner = createShellRunner(process.cwd());
+    const t0 = Date.now();
+    const started = await runner.startBackground('echo boom & exit 3', undefined, 10000);
+    track(runner, started.id);
+
+    expect(started.running).toBe(false);
+    expect(started.output).toContain('boom');
+    expect(Date.now() - t0).toBeLessThan(9000);
+  }, 15000);
+
+  it('tails a live session and answers null for an id it never started', async () => {
+    const runner = createShellRunner(process.cwd());
+    const started = await runner.startBackground(printThenBlock('tail-me'), undefined, 1500);
+    track(runner, started.id);
+
+    expect(runner.backgroundTail(started.id)).toContain('tail-me');
+    expect(runner.backgroundTail('cli-bg-never')).toBeNull();
+  }, 15000);
+
+  it('stops a session once, and says so the second time', async () => {
+    const runner = createShellRunner(process.cwd());
+    const started = await runner.startBackground(printThenBlock('stop-me'), undefined, 1500);
+
+    const first = runner.stopBackground(started.id);
+    expect(first.stopped).toBe(true);
+    expect(first.output).toContain('stop-me');
+    await first.closed;
+
+    const second = runner.stopBackground(started.id);
+    expect(second.stopped).toBe(false);
+    expect(runner.listBackground()).toEqual([]);
+  }, 15000);
+
+  // The URL is how design mode finds the app it is supposed to screenshot.
+  it('sniffs a dev-server URL out of the output', async () => {
+    const runner = createShellRunner(process.cwd());
+    const started = await runner.startBackground(
+      printThenBlock('Local: http://localhost:5173/'),
+      undefined,
+      1500
+    );
+    track(runner, started.id);
+
+    expect(started.newUrls).toContain('http://localhost:5173');
+    expect(runner.getDevServers()).toContain('http://localhost:5173');
+  }, 15000);
 });

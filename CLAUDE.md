@@ -290,7 +290,7 @@ replay through those sets, so a chat from before this change still renders.
 - `gh/service.ts` — `GhService`. Wraps `gh` CLI for PR list/view/create/review/comment/merge/close/diff.
 
 ### Terminal + agent browser
-- `terminal/manager.ts` — `TerminalManager`. Owns PTY sessions (xterm.js in renderer). `create`, `list`, `write`, `resize`, `dispose`, `run(command, cwd, opts)` for one-shot agent commands. `startBackground` / `backgroundTail` / `stopBackground` / `listBackground` back `execute_command`'s background mode — ordinary sessions driven through `create` + `write`, so they inherit the PTY, the rolling buffer and the URL sniffer unchanged. The command is written as `<cmd>; exit` so the shell's life is the command's: without that the shell outlived a command that died and `running` reported true for a dev server that never bound its port. Also sniffs dev-server URLs from every output chunk (`getDevServers()`, 30-min TTL) — injected into the system prompt as "Running dev servers".
+- `terminal/manager.ts` — `TerminalManager`. Owns PTY sessions (xterm.js in renderer). `create`, `list`, `write`, `resize`, `dispose`, `run(command, cwd, opts)` for one-shot agent commands. `startBackground` / `backgroundTail` / `stopBackground` / `listBackground` back `execute_command`'s background mode — ordinary sessions driven through `create` + `write`, so they inherit the PTY, the rolling buffer and the URL sniffer unchanged. A background session's output SURVIVES its exit (`finalOutput`, captured in `onSessionExit` before the agent session is disposed): the output of a process that died is the reason it died, and it used to go with the buffer, so `background: "output"` answered "it exited" and nothing else — the one case where the account is the whole value. `execute_command` now labels that read EXITED, because output read without knowing the process is gone sends the model to screenshot a URL nobody serves. The command is written as `<cmd>; exit` so the shell's life is the command's: without that the shell outlived a command that died and `running` reported true for a dev server that never bound its port. Also sniffs dev-server URLs from every output chunk (`getDevServers()`, 30-min TTL) — injected into the system prompt as "Running dev servers".
 - `terminal/ai-helper.ts` — NL-to-shell + error-explain helpers; backs `IPC.TerminalAI.*` handlers.
 - `browser/agent-browser.ts` — `AgentBrowser`. Hidden offscreen BrowserWindow. `navigate/click/type/getHtml/screenshot/waitForSelector`. ERR_ABORTED on redirect treated as benign.
 
@@ -540,7 +540,9 @@ loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
   diff-handler (stdin-backed diff approval), slash-dispatcher,
   mention-expander, mcp-loader, plugin-loader, secret-store,
   provider-catalog, prefs/scope stores, shell-runner (no-PTY
-  execute_command path), syntax-tint, metrics.
+  execute_command path — background mode included: a dev server needs a process
+  that outlives the call, not a terminal emulator, so `spawn` covers it and the
+  CLI reads the same URL sniffer), syntax-tint, metrics.
 - CLI home is `~/.vellum/cli/` (db, secrets, prefs, global mcp.json).
 - Tests: `npx vitest run src/cli` (~99 tests, node env).
 

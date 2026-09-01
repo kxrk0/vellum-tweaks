@@ -232,6 +232,29 @@ describe('TerminalManager background commands', () => {
       2500
     );
     expect(started.running).toBe(false);
+    // The output of a process that died IS the reason it died. The PTY session
+    // is disposed on exit, taking its buffer with it — so a background start
+    // used to report the failure with no account of it, which is the one case
+    // where the account is the whole value.
+    expect(started.output).toContain('bye');
+  }, 20_000);
+
+  it('keeps a background session readable after it exits on its own', async () => {
+    const mgr = makeManager();
+    const started = await mgr.startBackground(
+      nodeEval('process.stdout.write("crashed on boot"); process.exit(1)'),
+      undefined,
+      2500
+    );
+
+    expect(mgr.backgroundTail(started.id)).toContain('crashed on boot');
+    expect(
+      mgr.listBackground().some((b) => b.id === started.id && !b.running)
+    ).toBe(true);
+    // Stopping it deliberately hands back the output and closes the book —
+    // an id the caller retired should not keep answering.
+    expect(mgr.stopBackground(started.id).output).toContain('crashed on boot');
+    expect(mgr.backgroundTail(started.id)).toBeNull();
   }, 20_000);
 
   it('stopping something that was never started reports so instead of throwing', () => {
