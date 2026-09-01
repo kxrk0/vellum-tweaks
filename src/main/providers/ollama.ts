@@ -22,6 +22,30 @@ import type { ModelMetadata } from './types';
  * local endpoint would be a follow-up settings option.
  */
 
+/**
+ * Ollama Cloud reports no context length on `/v1/models`, so this is the
+ * platform default rather than a per-model measurement. It is written once,
+ * named, and used everywhere a real figure is unknown — a number invented per
+ * model would read as knowledge we do not have.
+ */
+const PLATFORM_DEFAULT_CONTEXT = 131_000;
+
+/**
+ * Seed catalogue — the ids `https://ollama.com/v1/models` actually served when
+ * this was last checked (2026-09-01).
+ *
+ * It had gone badly stale: four of the six entries here were RETIRED models
+ * that answer HTTP 410 — `kimi-k2:1t` and `glm-4.6` since 2026-06-16,
+ * `deepseek-v3.1:671b` and `qwen3-coder:480b` since 2026-07-15. An eval sweep
+ * across the catalogue scored four of six models 0/5 with zero tool calls,
+ * which is not a model failing a task; it is a request that was never made.
+ * Meanwhile every model the user actually ran — gemma4, minimax, nemotron —
+ * was absent, so each one fell through `getContextWindow` to a default.
+ *
+ * `listModels()` fetches the live list and is what a picker should show. This
+ * array is the offline seed AND the metadata table (`provider.models` is
+ * assigned from it once and never replaced), so it still has to be true.
+ */
 const STATIC_MODELS: ModelMetadata[] = [
   {
     id: 'gpt-oss:120b-cloud',
@@ -48,9 +72,9 @@ const STATIC_MODELS: ModelMetadata[] = [
     freeTier: true,
   },
   {
-    id: 'deepseek-v3.1:671b-cloud',
-    displayName: 'DeepSeek V3.1 671B (cloud)',
-    contextWindow: 131_000,
+    id: 'gemma4:31b',
+    displayName: 'Gemma 4 31B',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
     inputCostPerMTok: 0,
     outputCostPerMTok: 0,
     supportsFunctionCalling: true,
@@ -60,40 +84,124 @@ const STATIC_MODELS: ModelMetadata[] = [
     freeTier: true,
   },
   {
-    id: 'qwen3-coder:480b-cloud',
-    displayName: 'Qwen3 Coder 480B (cloud)',
-    contextWindow: 262_000,
+    id: 'qwen3.5:397b',
+    displayName: 'Qwen3.5 397B',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
     inputCostPerMTok: 0,
     outputCostPerMTok: 0,
     supportsFunctionCalling: true,
     supportsParallelToolUse: true,
     supportsStreaming: true,
     maxOutputTokens: 16384,
-    freeTier: true,
+    freeTier: false,
   },
   {
-    id: 'kimi-k2:1t-cloud',
-    displayName: 'Kimi K2 1T (cloud)',
-    contextWindow: 131_000,
+    id: 'deepseek-v4-pro:0813',
+    displayName: 'DeepSeek V4 Pro',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
     inputCostPerMTok: 0,
     outputCostPerMTok: 0,
     supportsFunctionCalling: true,
     supportsParallelToolUse: true,
     supportsStreaming: true,
     maxOutputTokens: 16384,
-    freeTier: true,
+    freeTier: false,
   },
   {
-    id: 'glm-4.6:cloud',
-    displayName: 'GLM-4.6 (cloud)',
-    contextWindow: 131_000,
+    id: 'deepseek-v4-flash:0731',
+    displayName: 'DeepSeek V4 Flash',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
     inputCostPerMTok: 0,
     outputCostPerMTok: 0,
     supportsFunctionCalling: true,
     supportsParallelToolUse: true,
     supportsStreaming: true,
     maxOutputTokens: 16384,
-    freeTier: true,
+    freeTier: false,
+  },
+  {
+    id: 'kimi-k3',
+    displayName: 'Kimi K3',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    maxOutputTokens: 16384,
+    freeTier: false,
+  },
+  {
+    id: 'kimi-k2.7-code',
+    displayName: 'Kimi K2.7 Code',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    maxOutputTokens: 16384,
+    freeTier: false,
+  },
+  {
+    id: 'glm-5.3',
+    displayName: 'GLM-5.3',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    maxOutputTokens: 16384,
+    freeTier: false,
+  },
+  {
+    id: 'glm-5.3-flash',
+    displayName: 'GLM-5.3 Flash',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    maxOutputTokens: 16384,
+    freeTier: false,
+  },
+  {
+    id: 'minimax-m3',
+    displayName: 'MiniMax M3',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    maxOutputTokens: 16384,
+    freeTier: false,
+  },
+  {
+    id: 'nemotron-3-super',
+    displayName: 'Nemotron 3 Super',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    maxOutputTokens: 16384,
+    freeTier: false,
+  },
+  {
+    id: 'mistral-large-3:675b',
+    displayName: 'Mistral Large 3 675B',
+    contextWindow: PLATFORM_DEFAULT_CONTEXT,
+    inputCostPerMTok: 0,
+    outputCostPerMTok: 0,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    maxOutputTokens: 16384,
+    freeTier: false,
   },
 ];
 
