@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { segmentBody, toolIdsOf, type RenderSegment } from './activity-run';
+import { isReadOnlyCommand } from './explore-tools';
 import type { AssistantTurn } from '@/stores/chat';
 
 type Block = AssistantTurn['body'][number];
@@ -9,7 +10,12 @@ const thinking = (text = 'hm', startedAt = 1, endedAt?: number): Block =>
   ({ kind: 'thinking', text, startedAt, ...(endedAt !== undefined ? { endedAt } : {}) }) as Block;
 const text = (t: string): Block => ({ kind: 'text', text: t });
 
-const names = (map: Record<string, string>) => (id: string) => map[id];
+// segmentBody now asks for facts, not just a name — execute_command is judged
+// by its command. Tests that only care about the tool name keep saying so.
+const names = (map: Record<string, string>) => (id: string) => {
+  const name = map[id];
+  return name === undefined ? undefined : { name };
+};
 const READS = names({ a: 'read_file', b: 'search_files', c: 'search_code', d: 'list_files' });
 
 describe('segmentBody', () => {
@@ -95,5 +101,107 @@ describe('segmentBody', () => {
     const segs = segmentBody([tools('a'), text('answer')], READS);
     const t = segs.find((s) => s.kind === 'text') as Extract<RenderSegment, { kind: 'text' }>;
     expect(t.blockIndex).toBe(1);
+  });
+});
+/**
+ * Reported with a screenshot: one stretch of looking around rendered as seven
+ * rows — Explored, "Ran ls", Thought, "Ran pwd", Thought, "Ran find", Explored.
+ * The rule ("world-changing work breaks the run") was right; it was applied to
+ * the TOOL, and execute_command counted as world-changing on the strength of
+ * its name. Reading the workspace through a shell is still reading.
+ */
+describe('read-only shell commands join the activity run', () => {
+  const facts = (map: Record<string, { name: string; command?: string }>) =>
+    (id: string) => map[id];
+
+  it('merges the exact sequence from the report into one run', () => {
+    const body = [
+      { kind: 'tools' as const, ids: ['a', 'b'] },
+      { kind: 'thinking' as const, text: 'hm', startedAt: 0 },
+      { kind: 'tools' as const, ids: ['c'] },
+      { kind: 'thinking' as const, text: 'hm again', startedAt: 0 },
+      { kind: 'tools' as const, ids: ['d', 'e'] },
+    ];
+    const segments = segmentBody(
+      body,
+      facts({
+        a: { name: 'list_files' },
+        b: { name: 'execute_command', command: 'ls -la C:/Users/oguz/Desktop/aga' },
+        c: { name: 'execute_command', command: 'pwd && ls -la' },
+        d: { name: 'execute_command', command: 'find /c/Users/oguz/Desktop/aga -type f | head -50' },
+        e: { name: 'read_file' },
+      })
+    );
+    expect(segments).toHaveLength(1);
+    expect(segments[0]!.kind).toBe('activity');
+  });
+
+  it('still breaks the run for a command that changes something', () => {
+    const body = [
+      { kind: 'tools' as const, ids: ['a'] },
+      { kind: 'tools' as const, ids: ['b'] },
+      { kind: 'tools' as const, ids: ['c'] },
+    ];
+    const segments = segmentBody(
+      body,
+      facts({
+        a: { name: 'execute_command', command: 'ls' },
+        b: { name: 'execute_command', command: 'npm install' },
+        c: { name: 'execute_command', command: 'ls' },
+      })
+    );
+    // look / install / look — the install is its own row between two singles.
+    expect(segments.map((s) => s.kind)).toEqual(['tool', 'tool', 'tool']);
+  });
+
+  it('keeps a write out of the run', () => {
+    const body = [{ kind: 'tools' as const, ids: ['a', 'b'] }];
+    const segments = segmentBody(
+      body,
+      facts({ a: { name: 'read_file' }, b: { name: 'write_to_file' } })
+    );
+    expect(segments.map((s) => s.kind)).toEqual(['tool', 'tool']);
+  });
+});
+
+describe('isReadOnlyCommand', () => {
+  it('accepts plain inspection', () => {
+    for (const c of ['ls -la', 'pwd', 'cat package.json', 'find . -type f', 'grep -r x .', 'tree']) {
+      expect(isReadOnlyCommand(c), c).toBe(true);
+    }
+  });
+
+  it('accepts a pipeline where every stage only looks', () => {
+    expect(isReadOnlyCommand('find . -type f | head -50')).toBe(true);
+    expect(isReadOnlyCommand('pwd && ls -la')).toBe(true);
+  });
+
+  it('rejects a pipeline with one mutating stage', () => {
+    expect(isReadOnlyCommand('ls && npm install')).toBe(false);
+    expect(isReadOnlyCommand('cat x | node write.js')).toBe(false);
+  });
+
+  it('rejects redirection — that writes a file whatever the verb', () => {
+    expect(isReadOnlyCommand('ls > out.txt')).toBe(false);
+    expect(isReadOnlyCommand('echo hi >> log')).toBe(false);
+    expect(isReadOnlyCommand('ls | tee out.txt')).toBe(false);
+  });
+
+  it('rejects command substitution — it can hide anything', () => {
+    expect(isReadOnlyCommand('echo $(rm -rf /)')).toBe(false);
+    expect(isReadOnlyCommand('echo `whoami`')).toBe(false);
+  });
+
+  it('reads git and npm subcommands', () => {
+    expect(isReadOnlyCommand('git status')).toBe(true);
+    expect(isReadOnlyCommand('git -C /repo diff')).toBe(true);
+    expect(isReadOnlyCommand('git commit -m x')).toBe(false);
+    expect(isReadOnlyCommand('npm ls')).toBe(true);
+    expect(isReadOnlyCommand('npm test')).toBe(false);
+  });
+
+  it('is false for nothing at all', () => {
+    expect(isReadOnlyCommand(undefined)).toBe(false);
+    expect(isReadOnlyCommand('   ')).toBe(false);
   });
 });

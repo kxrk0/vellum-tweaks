@@ -676,7 +676,7 @@ export const replaceInFileTool: Tool = {
 
       if (blocks.length === 0) {
         return {
-          content: 'No SEARCH/REPLACE blocks parsed. Check the marker syntax.',
+          content: diagnoseSearchReplace(diff),
           isError: true
         };
       }
@@ -842,15 +842,66 @@ function fuzzyReplace(haystack: string, needle: string, replacement: string): st
  * against a literal \n. The tool then reported "check the marker syntax" for a
  * diff whose syntax was perfectly correct, and the model had no way to tell
  * what was wrong.
+ *
+ * The divider also accepts `<<<<<<< REPLACE`. Two of the three markers in this
+ * format name themselves, so a model that has seen the opening `<<<<<<< SEARCH`
+ * and the closing `>>>>>>> REPLACE` reasons its way to `<<<<<<< REPLACE` for the
+ * middle one — measured, in a real run, three times in a row against the same
+ * file, because the rejection never showed what the right divider was. The
+ * position is unambiguous: whatever sits between a SEARCH opener and a REPLACE
+ * closer IS the divider, so accepting the variant costs nothing a stricter
+ * parser was buying.
  */
+const SR_BLOCK_RE = /<{7,}[ \t]*SEARCH\n([\s\S]*?)\n(?:={7,}|<{7,}[ \t]*REPLACE)\n([\s\S]*?)\n>{7,}[ \t]*REPLACE/g;
+
 export function parseSearchReplace(diff: string): SearchReplaceBlock[] {
   const blocks: SearchReplaceBlock[] = [];
-  const re = /<{7,} SEARCH\n([\s\S]*?)\n={7,}\n([\s\S]*?)\n>{7,} REPLACE/g;
+  SR_BLOCK_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(normalizeEol(diff))) !== null) {
+  while ((m = SR_BLOCK_RE.exec(normalizeEol(diff))) !== null) {
     blocks.push({ search: m[1] ?? '', replace: m[2] ?? '' });
   }
   return blocks;
+}
+
+/** The canonical shape, quoted back whenever a diff fails to parse. */
+const SR_FORMAT = [
+  '<<<<<<< SEARCH',
+  '... exact text from the file ...',
+  '=======',
+  '... text to replace it with ...',
+  '>>>>>>> REPLACE',
+].join('\n');
+
+/**
+ * Say what is actually wrong with a diff that parsed to nothing.
+ *
+ * "Check the marker syntax" names the category and withholds the answer, so a
+ * model that guessed one marker wrong had no way to converge — it re-sent the
+ * same broken divider on the next two turns. Naming the missing marker and
+ * showing the format turns a dead end into one correction.
+ */
+export function diagnoseSearchReplace(diff: string): string {
+  const d = normalizeEol(diff);
+  const hasOpen = /<{7,}[ \t]*SEARCH/.test(d);
+  const hasDivider = /^(?:={7,}|<{7,}[ \t]*REPLACE)$/m.test(d);
+  const hasClose = /^>{7,}[ \t]*REPLACE/m.test(d);
+
+  let why: string;
+  if (!hasOpen && !hasDivider && !hasClose) {
+    why = 'The diff contains no SEARCH/REPLACE markers at all.';
+  } else if (!hasOpen) {
+    why = 'Missing the opening "<<<<<<< SEARCH" line.';
+  } else if (!hasDivider) {
+    why = 'Missing the "=======" divider between the search text and the replacement.';
+  } else if (!hasClose) {
+    why = 'Missing the closing ">>>>>>> REPLACE" line.';
+  } else {
+    why =
+      'The markers are present but not in the order SEARCH → divider → REPLACE, ' +
+      'or a marker is not alone on its line.';
+  }
+  return `No SEARCH/REPLACE blocks parsed. ${why}\n\nUse exactly this shape:\n${SR_FORMAT}`;
 }
 
 // suppress unused import warning

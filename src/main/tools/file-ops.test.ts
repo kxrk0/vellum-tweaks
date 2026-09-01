@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { writeToFileTool, replaceInFileTool, buildEslintInvocation } from './file-ops';
+import { writeToFileTool, replaceInFileTool, buildEslintInvocation, parseSearchReplace, diagnoseSearchReplace } from './file-ops';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import type { ToolContext } from './types';
 
@@ -266,5 +266,96 @@ describe('dependency-free syntax gate', () => {
       ctx,
     );
     expect(ok.content).not.toContain('SYNTAX PROBLEM');
+  });
+});
+/**
+ * Measured from a real 32-tool sandbox run: replace_in_file failed 4 of 10
+ * calls, and three of those four were the same mistake — `<<<<<<< REPLACE`
+ * written where `=======` belongs. The model sent it three times against the
+ * same file, because the rejection said "Check the marker syntax" and never
+ * showed the syntax.
+ */
+describe('SEARCH/REPLACE marker tolerance', () => {
+  // Verbatim payload from the trace.
+  const REAL_FAILURE = [
+    '<<<<<<< SEARCH',
+    '  "scripts": {',
+    '    "test": "node test/store.test.js"',
+    '  },',
+    '<<<<<<< REPLACE',
+    '  "type": "module",',
+    '  "scripts": {',
+    '    "test": "node test/store.test.js"',
+    '  },',
+    '>>>>>>> REPLACE',
+  ].join('\n');
+
+  it('parses the divider variant a real model actually produced', () => {
+    const blocks = parseSearchReplace(REAL_FAILURE);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.search).toContain('"scripts"');
+    expect(blocks[0]!.replace).toContain('"type": "module"');
+  });
+
+  it('still parses the canonical divider', () => {
+    const blocks = parseSearchReplace(
+      ['<<<<<<< SEARCH', 'old', '=======', 'new', '>>>>>>> REPLACE'].join('\n')
+    );
+    expect(blocks).toEqual([{ search: 'old', replace: 'new' }]);
+  });
+
+  it('tolerates a missing space after the marker run', () => {
+    const blocks = parseSearchReplace(
+      ['<<<<<<<SEARCH', 'old', '=======', 'new', '>>>>>>>REPLACE'].join('\n')
+    );
+    expect(blocks).toEqual([{ search: 'old', replace: 'new' }]);
+  });
+
+  it('parses several blocks in one diff', () => {
+    const blocks = parseSearchReplace(
+      [
+        '<<<<<<< SEARCH', 'a', '=======', 'A', '>>>>>>> REPLACE',
+        '<<<<<<< SEARCH', 'b', '<<<<<<< REPLACE', 'B', '>>>>>>> REPLACE',
+      ].join('\n')
+    );
+    expect(blocks).toEqual([
+      { search: 'a', replace: 'A' },
+      { search: 'b', replace: 'B' },
+    ]);
+  });
+});
+
+describe('diagnoseSearchReplace', () => {
+  it('names the missing divider instead of the category', () => {
+    const msg = diagnoseSearchReplace(
+      ['<<<<<<< SEARCH', 'old', 'new', '>>>>>>> REPLACE'].join('\n')
+    );
+    expect(msg).toContain('=======');
+    expect(msg).toMatch(/divider/i);
+  });
+
+  it('names a missing opener', () => {
+    const msg = diagnoseSearchReplace(['old', '=======', 'new', '>>>>>>> REPLACE'].join('\n'));
+    expect(msg).toMatch(/opening/i);
+  });
+
+  it('names a missing closer', () => {
+    const msg = diagnoseSearchReplace(['<<<<<<< SEARCH', 'old', '=======', 'new'].join('\n'));
+    expect(msg).toMatch(/closing/i);
+  });
+
+  it('says so when there are no markers at all', () => {
+    const msg = diagnoseSearchReplace('just some prose');
+    expect(msg).toMatch(/no SEARCH\/REPLACE markers/i);
+  });
+
+  // The whole point: every rejection carries the shape that would have worked.
+  it('always shows the canonical format', () => {
+    for (const bad of ['nothing', '<<<<<<< SEARCH\nx', '=======']) {
+      const msg = diagnoseSearchReplace(bad);
+      expect(msg).toContain('<<<<<<< SEARCH');
+      expect(msg).toContain('=======');
+      expect(msg).toContain('>>>>>>> REPLACE');
+    }
   });
 });

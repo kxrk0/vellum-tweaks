@@ -1,5 +1,5 @@
 import type { AssistantTurn } from '@/stores/chat';
-import { isExploreTool } from './explore-tools';
+import { isExploreTool, isReadOnlyCommand } from './explore-tools';
 
 /**
  * Segment a turn's body into what the timeline actually draws.
@@ -15,8 +15,13 @@ import { isExploreTool } from './explore-tools';
  * A run of context-gathering is one activity whether or not the model thought
  * partway through it. Explore-class calls and the thinking between them merge
  * into a single run, in the order they happened; anything that changes the
- * world — a write, a command — breaks the run, because those carry a diff or
- * an output the reader has to actually see.
+ * world — a write, a build, an install — breaks the run, because those carry a
+ * diff or an output the reader has to actually see.
+ *
+ * `execute_command` is judged by its COMMAND, not by its name. It used to break
+ * every run on principle, so `ls`, `pwd` and `find` each took a row and the
+ * Thought between each pair took another: seven stripes for one stretch of
+ * looking around. Reading the workspace through a shell is still reading.
  */
 
 export type ActivityMember =
@@ -32,9 +37,15 @@ export type RenderSegment =
 
 type Block = AssistantTurn['body'][number];
 
+export interface ToolFacts {
+  name: string;
+  /** The shell command, when this is an execute_command call. */
+  command?: string;
+}
+
 export function segmentBody(
   body: readonly Block[],
-  toolNameOf: (id: string) => string | undefined
+  toolFactsOf: (id: string) => ToolFacts | undefined
 ): RenderSegment[] {
   const out: RenderSegment[] = [];
   let run: ActivityMember[] = [];
@@ -71,8 +82,12 @@ export function segmentBody(
       return;
     }
     for (const id of block.ids) {
-      const name = toolNameOf(id);
-      if (name && isExploreTool(name)) {
+      const facts = toolFactsOf(id);
+      const gathers =
+        !!facts &&
+        (isExploreTool(facts.name) ||
+          (facts.name === 'execute_command' && isReadOnlyCommand(facts.command)));
+      if (gathers) {
         run.push({ kind: 'tool', id });
       } else {
         flush();

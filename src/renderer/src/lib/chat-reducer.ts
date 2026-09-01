@@ -31,13 +31,48 @@ export function shouldStartThinkingTimer(
   return turn.thinkingStartedAt == null && turn.text.length === 0 && turn.toolCallIds.length === 0;
 }
 
-// Append a text delta to the ordered body, coalescing into the trailing text
-// run so a paragraph streamed across many deltas stays one block.
-function pushTextBlock(body: TurnBlock[], text: string): TurnBlock[] {
+/**
+ * Append a text delta to the ordered body, coalescing into the trailing text
+ * run so a paragraph streamed across many deltas stays one block.
+ *
+ * It also reaches back OVER tool blocks whose calls have not started running.
+ * Some providers mux one assistant message's content and tool_call deltas, so
+ * the arrival order is content, tool_call, content, tool_call — and taking that
+ * order literally cut a sentence into pieces with tool cards wedged between
+ * them: "…package.json'ı incel" / read_package_json / "i" / git_status / "y" /
+ * get_workspace_tree / "orum." The model wrote one sentence and asked for three
+ * tools; only the transport interleaved them.
+ *
+ * A pending tool is one the model has merely REQUESTED — nothing has run, no
+ * result has come back, so text on either side of it is the same breath. Once a
+ * call starts executing the model has seen the world change, and the next text
+ * is genuinely a new run: that is the case `pushTextBlock` was written for and
+ * it still behaves that way. This is also what the turn is persisted as, so the
+ * live view and the reloaded view finally agree.
+ */
+function pushTextBlock(
+  body: TurnBlock[],
+  text: string,
+  toolCalls: Record<string, ToolCallView>
+): TurnBlock[] {
   const last = body[body.length - 1];
   if (last && last.kind === 'text') {
     return [...body.slice(0, -1), { kind: 'text', text: last.text + text }];
   }
+
+  let i = body.length - 1;
+  while (i >= 0) {
+    const block = body[i]!;
+    if (block.kind !== 'tools') break;
+    if (!block.ids.every((id) => (toolCalls[id]?.status ?? 'pending') === 'pending')) break;
+    i--;
+  }
+  const target = i >= 0 ? body[i] : undefined;
+  if (target && target.kind === 'text' && i < body.length - 1) {
+    const merged: TurnBlock = { kind: 'text', text: target.text + text };
+    return [...body.slice(0, i), merged, ...body.slice(i + 1)];
+  }
+
   return [...body, { kind: 'text', text }];
 }
 
@@ -112,7 +147,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
       return mutateLastAssistant(state, (a) => ({
         ...a,
         text: a.text + event.text,
-        body: pushTextBlock(a.body, event.text),
+        body: pushTextBlock(a.body, event.text, state.toolCalls),
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
       }));

@@ -117,7 +117,7 @@ export function killTree(pid) {
  * have spawned.
  */
 const SPAWNABLE =
-  /^(node|npm|npx|yarn|pnpm|sh|bash|dash|zsh|cmd|powershell|pwsh|conhost|winpty-agent|esbuild|vite|rollup|tsc|tsserver|git|python\d*|deno|bun|electron)(\.exe)?$/i;
+  /^(node|npm|npx|yarn|pnpm|sh|bash|dash|zsh|cmd|powershell|pwsh|conhost|winpty-agent|esbuild|vite|rollup|tsc|tsserver|git|python\d*|deno|bun|electron)(\.(?:exe|cmd|bat))?$/i;
 
 const basename = (p) => p.split(/[\\/]/).pop() ?? '';
 
@@ -145,6 +145,63 @@ export function executableName(command) {
 /** Whether an orphan could belong to a Node test run at all. */
 export function couldBeOurs(command) {
   return SPAWNABLE.test(executableName(command));
+}
+
+/**
+ * Decide which live processes belong to a finished test run.
+ *
+ * Pure on purpose: this is the function that chooses what to kill, and until it
+ * was extracted it had no test at all — while twice killing a chat client's
+ * helper on this machine. It takes the table as data so a scenario can be
+ * written down instead of reproduced.
+ *
+ *   table    — every live process: { pid, ppid, command }
+ *   baseline — pids that existed before the run started
+ *   seen     — Map(pid -> command) sampled as descendants during the run
+ *   selfPid  — the sweeping process, never a survivor
+ *
+ * Three nets, in descending confidence:
+ *   1. sampled — we watched it be our descendant, and it still has the same
+ *      command line. Unfiltered: this one is knowledge, not a guess.
+ *   2. orphan by shape — new since we started, parent also new and now gone.
+ *      A guess about a shared table, so narrowed by couldBeOurs.
+ *   3. children of the claimed — same guess one level down, and it gets the
+ *      same filter. Its seed is restricted to pids we can still SEE running
+ *      under the command we recorded, because a pid whose process has died can
+ *      be reissued to a stranger, and every child of that stranger would
+ *      otherwise inherit our claim.
+ */
+export function selectSurvivors({ table, baseline, seen, selfPid }) {
+  const rows = table.filter((p) => p.pid !== selfPid);
+  const live = new Set(rows.map((p) => p.pid));
+  const ours = new Map();
+
+  for (const p of rows) {
+    if (seen.get(p.pid) === p.command) ours.set(p.pid, p);
+    else if (
+      !baseline.has(p.pid) &&
+      !baseline.has(p.ppid) &&
+      !live.has(p.ppid) &&
+      couldBeOurs(p.command)
+    )
+      ours.set(p.pid, p);
+  }
+
+  const claimed = new Set(ours.keys());
+  for (const p of rows) {
+    if (seen.get(p.pid) === p.command) claimed.add(p.pid);
+  }
+
+  for (;;) {
+    const before = ours.size;
+    for (const p of rows) {
+      if (!ours.has(p.pid) && claimed.has(p.ppid) && couldBeOurs(p.command)) {
+        ours.set(p.pid, p);
+        claimed.add(p.pid);
+      }
+    }
+    if (ours.size === before) return [...ours.values()];
+  }
 }
 
 /** Human-readable one-liner for a survivor report. */

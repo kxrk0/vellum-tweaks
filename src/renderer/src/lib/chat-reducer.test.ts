@@ -105,3 +105,95 @@ describe('thinking keeps its place in the turn', () => {
     expect(turn.body.map((b) => b.kind)).toEqual(['thinking', 'text', 'thinking']);
   });
 });
+/**
+ * Reported from a real session, with the persisted transcript as the proof.
+ *
+ * The stored assistant message held ONE text block —
+ * "…proje yapısını ve package.json'ı inceliyorum." — followed by three
+ * tool_use blocks. The live timeline showed that same sentence cut into four
+ * pieces with a tool card wedged into each seam: "…incel" / read_package_json /
+ * "i" / git_status / "y" / get_workspace_tree / "orum."
+ *
+ * Nothing upstream was wrong. The provider muxes one message's content and
+ * tool_call deltas, so they arrive interleaved; the agent reassembles them
+ * correctly when it persists the turn, and only the live reducer took the
+ * arrival order literally. Live and reloaded views of the same turn disagreed,
+ * and the live one was the unreadable one.
+ */
+describe('text interleaved with pending tool calls', () => {
+  const base = (): ChatTimelineState => ({
+    turns: [{ kind: 'assistant', turn: {
+      id: 'a1', thinking: '', text: '', toolCallIds: [], body: [], streaming: true,
+    } }],
+    toolCalls: {},
+  });
+
+  function apply(state: ChatTimelineState, events: AgentEvent[]): ChatTimelineState {
+    let next = state;
+    for (const ev of events) {
+      const patch = reduceChatEvent(next, ev);
+      next = { ...next, ...patch };
+    }
+    return next;
+  }
+
+  const SENTENCE = ["Projeyi tarayip package.json'i incel", 'i', 'y', 'orum.'];
+
+  it('keeps one sentence whole when tool calls arrive between its tokens', () => {
+    const state = apply(base(), [
+      { type: 'text-delta', text: SENTENCE[0]! },
+      { type: 'tool-use-start', id: 't1', name: 'read_package_json' },
+      { type: 'text-delta', text: SENTENCE[1]! },
+      { type: 'tool-use-start', id: 't2', name: 'git_status' },
+      { type: 'text-delta', text: SENTENCE[2]! },
+      { type: 'tool-use-start', id: 't3', name: 'get_workspace_tree' },
+      { type: 'text-delta', text: SENTENCE[3]! },
+    ] as AgentEvent[]);
+
+    const turn = lastAssistant(state);
+    const texts = turn.body.filter((b) => b.kind === 'text');
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toMatchObject({ text: SENTENCE.join('') });
+    // The three requests still land, and still as one group.
+    expect(turn.toolCallIds).toEqual(['t1', 't2', 't3']);
+  });
+
+  it('starts a new text run once a tool has actually executed', () => {
+    const state = apply(base(), [
+      { type: 'text-delta', text: 'Once I have read it' },
+      { type: 'tool-use-start', id: 't1', name: 'read_file' },
+      { type: 'tool-execute-start', id: 't1', name: 'read_file', input: {} },
+      { type: 'tool-execute-end', id: 't1', result: 'contents' },
+      { type: 'text-delta', text: 'It says hello.' },
+    ] as AgentEvent[]);
+
+    const turn = lastAssistant(state);
+    const texts = turn.body.filter((b) => b.kind === 'text');
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toMatchObject({ text: 'Once I have read it' });
+    expect(texts[1]).toMatchObject({ text: 'It says hello.' });
+  });
+
+  it('does not merge across a tool group where only some calls are pending', () => {
+    const state = apply(base(), [
+      { type: 'text-delta', text: 'first' },
+      { type: 'tool-use-start', id: 't1', name: 'read_file' },
+      { type: 'tool-use-start', id: 't2', name: 'read_file' },
+      { type: 'tool-execute-start', id: 't1', name: 'read_file', input: {} },
+      { type: 'text-delta', text: 'second' },
+    ] as AgentEvent[]);
+
+    const turn = lastAssistant(state);
+    expect(turn.body.filter((b) => b.kind === 'text')).toHaveLength(2);
+  });
+
+  it('leaves the ordinary streamed paragraph exactly as it was', () => {
+    const state = apply(base(), [
+      { type: 'text-delta', text: 'Hello ' },
+      { type: 'text-delta', text: 'world' },
+    ] as AgentEvent[]);
+
+    const turn = lastAssistant(state);
+    expect(turn.body).toEqual([{ kind: 'text', text: 'Hello world' }]);
+  });
+});

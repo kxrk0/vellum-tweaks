@@ -23,7 +23,7 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { snapshotProcesses, descendantsOf, killTree, describeProc, couldBeOurs } from './proc-tree.mjs';
+import { snapshotProcesses, descendantsOf, killTree, describeProc, selectSurvivors } from './proc-tree.mjs';
 
 const require = createRequire(import.meta.url);
 const DEFAULT_TIMEOUT_MS = 600_000;
@@ -78,32 +78,23 @@ let running = true;
  * it is also filtered to executables a Node test could have spawned — see
  * couldBeOurs. Without that it once matched, and killed, a chat client's
  * helper process.
+ *
+ * The third pass — adopting children of anything already claimed — is a guess
+ * too, and it went unfiltered until it killed that same chat client a second
+ * time. Pids are recycled: a sampled pid that has since died can be reissued to
+ * an unrelated process, and every child of that stranger then matched "parent
+ * is claimed". So the closure now seeds only from pids we can still SEE running
+ * under the command we recorded, and it applies couldBeOurs like the net above
+ * it. A leaked test child that is not a plausible test executable goes
+ * unreported rather than taking a bystander with it.
  */
 function findSurvivors() {
-  const table = snapshotProcesses().filter((p) => p.pid !== process.pid);
-  const live = new Set(table.map((p) => p.pid));
-  const ours = new Map();
-  for (const p of table) {
-    if (seen.get(p.pid) === p.command) ours.set(p.pid, p);
-    else if (
-      !baseline.has(p.pid) &&
-      !baseline.has(p.ppid) &&
-      !live.has(p.ppid) &&
-      couldBeOurs(p.command)
-    )
-      ours.set(p.pid, p);
-  }
-  const claimed = new Set([...seen.keys(), ...ours.keys()]);
-  for (;;) {
-    const before = ours.size;
-    for (const p of table) {
-      if (!ours.has(p.pid) && claimed.has(p.ppid)) {
-        ours.set(p.pid, p);
-        claimed.add(p.pid);
-      }
-    }
-    if (ours.size === before) return [...ours.values()];
-  }
+  return selectSurvivors({
+    table: snapshotProcesses(),
+    baseline,
+    seen,
+    selfPid: process.pid,
+  });
 }
 
 // Ctrl+C is how a human ends a run that looks stuck — and the default handler

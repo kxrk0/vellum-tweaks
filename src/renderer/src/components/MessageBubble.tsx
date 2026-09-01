@@ -23,7 +23,7 @@ import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
 import { ExploreGroup } from './chat/ExploreGroup';
 import { segmentToolIds } from '@/lib/explore-tools';
-import { segmentBody } from '@/lib/activity-run';
+import { segmentBody, type ToolFacts } from '@/lib/activity-run';
 import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
@@ -191,6 +191,14 @@ function AssistantMessageInner({
         // so it comes out of the body here and the fold cannot swallow it.
         const nameOfTool = (id: string): string | undefined =>
           useChat.getState().toolCalls[id]?.name;
+        // segmentBody judges execute_command by its command, not its name — a
+        // shell that only looks at the workspace is still context-gathering.
+        const factsOfTool = (id: string): ToolFacts | undefined => {
+          const call = useChat.getState().toolCalls[id];
+          if (!call) return undefined;
+          const cmd = call.finalInput?.['command'];
+          return { name: call.name, ...(typeof cmd === 'string' ? { command: cmd } : {}) };
+        };
         const { activity: bodyWithoutCompletion, completionIds } = splitCompletion(
           healSplitWords(turn.body),
           nameOfTool
@@ -234,7 +242,7 @@ function AssistantMessageInner({
          * included, in the order it happened.
          */
         const renderBlocks = (blocks: AssistantTurn['body'], live = false) => {
-          const segments = segmentBody(blocks, nameOfTool);
+          const segments = segmentBody(blocks, factsOfTool);
           // The live slot belongs to the LAST activity group — the one still
           // running. Giving it to every group would put the same sentence in
           // several headers at once.
@@ -283,7 +291,7 @@ function AssistantMessageInner({
         const folded = !turn.streaming && hasActivity && !isPlanTurn && !awaitingAnswer;
 
         if (!folded) {
-          const hasActivityGroup = segmentBody(body, nameOfTool).some(
+          const hasActivityGroup = segmentBody(body, factsOfTool).some(
             (sg) => sg.kind === 'activity'
           );
           return (

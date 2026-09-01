@@ -156,7 +156,7 @@ tokens to deduplication alone.
   `agent.ts` — 2,219 lines, ~17,500 tokens — which used to arrive whole on
   request against a 7,700-token average turn. The outline is the shape of the
   rest for a few hundred tokens. With no server there is no outline and none is
-  invented; the cut is still stated exactly. **Line endings:** `normalizeEol`/`detectEol`/`applyEol` — all matching happens in `\n` space and the file is written back in its own style. On a Windows checkout (`core.autocrlf=true`) every file is CRLF, which used to make single-line SEARCH match and MULTI-line SEARCH silently never match; a CRLF *diff* parsed to zero blocks. `eol.test.ts` locks both.
+  invented; the cut is still stated exactly. **Marker tolerance:** the divider also accepts `<<<<<<< REPLACE`, and every parse failure returns `diagnoseSearchReplace` — which names the missing marker and quotes the canonical shape. Two of the three markers name themselves, so a model reasons its way to `<<<<<<< REPLACE` for the middle one; measured in a sandbox run, it sent that same broken divider three times against one file because "Check the marker syntax" never showed the syntax. **Line endings:** `normalizeEol`/`detectEol`/`applyEol` — all matching happens in `\n` space and the file is written back in its own style. On a Windows checkout (`core.autocrlf=true`) every file is CRLF, which used to make single-line SEARCH match and MULTI-line SEARCH silently never match; a CRLF *diff* parsed to zero blocks. `eol.test.ts` locks both.
 - `tools/search.ts` — `list_files`, `search_files`. The search is a REAL regex
   search: it passes `regex: true`, which it did not until 2026-08-31 — the
   pattern was escaped to a literal, so `verify\\w+\\(` looked for those
