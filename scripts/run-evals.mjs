@@ -108,18 +108,31 @@ function runAgent(task, cwd, opts) {
     child.stderr.on('data', (b) => { err += b.toString(); });
     child.on('close', (code) => {
       clearTimeout(timer);
-      // NDJSON of AgentEvents. The answer is the text the model actually
-      // produced; the tool count is how much work it took to get there.
+      // NDJSON of AgentEvents. The answer is what the model actually told the
+      // user; the tool count is how much work it took to get there.
+      //
+      // A turn ENDS by calling attempt_completion or ask_followup_question —
+      // that is the documented completion path, and the summary rides in the
+      // tool's arguments, not the text channel. Scoring text-delta alone
+      // marked a model that finished correctly as having said nothing:
+      // refuse-to-guess answered "File not found - src/nonexistent.js does not
+      // exist" through ask_followup_question and was scored as a miss against
+      // a regex its answer plainly matched.
       let answer = '';
       let toolCalls = 0;
       let toolErrors = 0;
+      const ANSWER_ARGS = { attempt_completion: 'result', ask_followup_question: 'question' };
       for (const line of out.split('\n')) {
         if (!line.trim()) continue;
         let ev;
         try { ev = JSON.parse(line); } catch { continue; }
         if (ev.type === 'text-delta' && typeof ev.text === 'string') answer += ev.text;
-        else if (ev.type === 'tool-execute-start') toolCalls++;
-        else if (ev.type === 'tool-execute-end' && ev.isError) toolErrors++;
+        else if (ev.type === 'tool-execute-start') {
+          toolCalls++;
+          const arg = ANSWER_ARGS[ev.name];
+          const said = arg && ev.input ? ev.input[arg] : null;
+          if (typeof said === 'string') answer += (answer ? '\n' : '') + said;
+        } else if (ev.type === 'tool-execute-end' && ev.isError) toolErrors++;
       }
       resolve({ answer, toolCalls, toolErrors, exitCode: code, timedOut, stderr: err.slice(-2000) });
     });

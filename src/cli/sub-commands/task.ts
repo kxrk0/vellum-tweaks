@@ -177,7 +177,19 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   });
 
   await new Promise<void>((resolve, reject) => {
-    const off = agent.on((event: { type: string }) => {
+    const off = agent.on((event: { type: string; final?: boolean }) => {
+      // `turn-end` fires after EVERY loop iteration, not just the last one —
+      // agent.ts emits it with `final: false` when the stop reason was
+      // tool_use and runLoop is about to continue. Resolving on the first one
+      // meant this command exited after the model's opening tool call, every
+      // time: it read a file, the process called process.exit() mid-loop, and
+      // whatever partial text existed got reported as the answer. The eval
+      // harness drives this path, so nothing it measured was a finished run.
+      //
+      // The abrupt exit was also tearing the loop down under libuv, which
+      // aborted with "Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)"
+      // instead of exiting 1.
+      if (event.type === 'turn-end' && event.final === false) return;
       if (event.type === 'turn-end' || event.type === 'error' || event.type === 'aborted') {
         off();
         resolve();

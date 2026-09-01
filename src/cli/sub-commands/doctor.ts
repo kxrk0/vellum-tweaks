@@ -11,6 +11,7 @@ import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
+import { listKeyStatus } from '../bridge/secret-store';
 import type { DoctorOptions } from '../types';
 
 function chmod600(p: string): void {
@@ -155,18 +156,15 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
     `plugin  ${plugins.enabled}/${plugins.total} enabled`
   );
 
-  // ── Env-var coverage for hosted providers ─────────────────────
-  const envs: Array<[string, string]> = [
-    ['anthropic', 'ANTHROPIC_API_KEY'],
-    ['openai', 'OPENAI_API_KEY'],
-    ['google', 'GEMINI_API_KEY'],
-    ['openrouter', 'OPENROUTER_API_KEY'],
-    ['groq', 'GROQ_API_KEY'],
-    ['deepseek', 'DEEPSEEK_API_KEY'],
-  ];
-  const haveKey = envs
-    .map(([name, env]) => (process.env[env] ? name : null))
-    .filter((x): x is string => Boolean(x));
+  // ── Key coverage ──────────────────────────────────────────────
+  // Through listKeyStatus, not a hand-written env list: this scanned only
+  // `process.env` and had its own copy of the provider names, so `doctor`
+  // reported "(none set)" while `keys list` on the same machine showed a key
+  // on file. A health check that disagrees with the thing it is checking is
+  // worse than no health check.
+  const haveKey = listKeyStatus()
+    .filter((s) => s.source !== 'none')
+    .map((s) => `${s.provider} (${s.source})`);
   lines.push(`keys    ${haveKey.length ? haveKey.join(', ') : '(none set)'}`);
 
   process.stdout.write(lines.join('\n') + '\n');
