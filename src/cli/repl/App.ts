@@ -307,10 +307,12 @@ export function App(props: AppProps): ReactElement {
 
   function handleProviderPicked(id: ProviderId): void {
     setProviderPickerOpen(false);
-    if (id === 'ollama' || hasKey(id)) {
-      // Key already on file (or local — no key needed). If a bridge
-      // already exists, swap providers in place; either way, move on
-      // to the model picker.
+    if (hasKey(id)) {
+      // Key already on file. If a bridge already exists, swap providers in
+      // place; either way, move on to the model picker. Ollama used to skip
+      // this check on the belief it was a local daemon — it authenticates
+      // like the rest, so skipping it only moved the failure to the first
+      // request.
       if (bridge && bridge.provider !== id) {
         bridge.setProvider(id).catch((err: Error) =>
           pushNotice(`/provider failed: ${err.message}`, 'red')

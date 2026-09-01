@@ -24,20 +24,11 @@ import {
 import { createDiffHandler, type DiffHandler } from './diff-handler';
 import { createShellRunner } from './shell-runner';
 import { readSecret } from './secret-store';
+import { envVarFor } from './provider-catalog';
 
 import type { AgentEvent } from '../../main/agent/agent';
 import type { Message } from '../../main/providers/types';
 import type { ChatSession } from '../../main/persistence/chat-store';
-
-const ENV_MAP: Record<string, string> = {
-  anthropic: 'ANTHROPIC_API_KEY',
-  openai: 'OPENAI_API_KEY',
-  google: 'GEMINI_API_KEY',
-  openrouter: 'OPENROUTER_API_KEY',
-  groq: 'GROQ_API_KEY',
-  deepseek: 'DEEPSEEK_API_KEY',
-  ollama: '',
-};
 
 const NON_CLI_TOOL_NAMES = new Set([
   'take_screenshot',
@@ -179,13 +170,12 @@ function urlForSrc(rel: string): string {
 }
 
 function resolveApiKey(provider: ProviderId): string {
-  const envVar = ENV_MAP[provider];
+  const envVar = envVarFor(provider);
   if (envVar === undefined) {
     throw new Error(
       `Unknown provider: ${provider}. Valid: anthropic openai google openrouter groq deepseek ollama`
     );
   }
-  if (!envVar) return ''; // ollama
   // Env var first, then ~/.vellum/cli/secrets.json.
   const key = readSecret(provider);
   if (!key) {

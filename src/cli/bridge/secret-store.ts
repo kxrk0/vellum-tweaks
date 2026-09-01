@@ -13,23 +13,21 @@
  * Resolution order (highest precedence first):
  *   1. process.env[<PROVIDER>_API_KEY]
  *   2. secrets.json[provider]
- *   3. empty string (ollama treats empty as "no key needed")
+ *   3. empty string (no key configured — the caller reports it)
  */
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ProviderId } from '../types';
+import { PROVIDERS } from './provider-catalog';
 
-const ENV_MAP: Record<string, string> = {
-  anthropic: 'ANTHROPIC_API_KEY',
-  openai: 'OPENAI_API_KEY',
-  google: 'GEMINI_API_KEY',
-  openrouter: 'OPENROUTER_API_KEY',
-  groq: 'GROQ_API_KEY',
-  deepseek: 'DEEPSEEK_API_KEY',
-  ollama: '',
-};
+// Derived, not copied. This file used to carry its own map with
+// `ollama: ''` in it, which is how `OLLAMA_API_KEY` came to be a variable
+// nothing ever read.
+const ENV_MAP: Record<string, string> = Object.fromEntries(
+  PROVIDERS.map((p) => [p.id, p.envVar])
+);
 
 function secretsPath(): string {
   return path.join(os.homedir(), '.vellum', 'cli', 'secrets.json');
@@ -65,7 +63,6 @@ export function readSecret(provider: ProviderId): string {
 }
 
 export function hasKey(provider: ProviderId): boolean {
-  if (provider === 'ollama') return true; // local — no key needed
   return Boolean(readSecret(provider));
 }
 
@@ -91,16 +88,12 @@ export function deleteSecret(provider: ProviderId): void {
 export function listKeyStatus(): Array<{
   provider: ProviderId;
   envVar: string;
-  source: 'env' | 'file' | 'none' | 'local';
+  source: 'env' | 'file' | 'none';
 }> {
   const pool = readAll();
-  const out: Array<{ provider: ProviderId; envVar: string; source: 'env' | 'file' | 'none' | 'local' }> = [];
+  const out: Array<{ provider: ProviderId; envVar: string; source: 'env' | 'file' | 'none' }> = [];
   for (const [name, envVar] of Object.entries(ENV_MAP)) {
     const provider = name as ProviderId;
-    if (!envVar) {
-      out.push({ provider, envVar: '', source: 'local' });
-      continue;
-    }
     if (process.env[envVar]) out.push({ provider, envVar, source: 'env' });
     else if (pool[provider]) out.push({ provider, envVar, source: 'file' });
     else out.push({ provider, envVar, source: 'none' });

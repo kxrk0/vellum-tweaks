@@ -25,8 +25,7 @@ export async function runKeys(opts: KeysOptions): Promise<void> {
       for (const s of status) {
         const mark =
           s.source === 'env' ? '✓ env' :
-            s.source === 'file' ? '✓ file' :
-              s.source === 'local' ? '— local' : '·';
+            s.source === 'file' ? '✓ file' : '·';
         process.stdout.write(`  ${s.provider.padEnd(12)} ${mark}${s.envVar ? `  (${s.envVar})` : ''}\n`);
       }
       process.exit(0);

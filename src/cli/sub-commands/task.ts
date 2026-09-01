@@ -2,7 +2,7 @@
  * task — legacy single-shot `vellum --task <prompt>` execution path.
  *
  * Behaviour preserved verbatim from the pre-refactor bin/vellum-cli.mjs:
- *   1. Resolve API key from provider-specific env var
+ *   1. Resolve API key (env var, then ~/.vellum/cli/secrets.json)
  *   2. Build a stripped AgentDeps (no LSP, no MCP, no persistence)
  *   3. Wire stdin-free diff queue (auto-approve in agent mode, reject in ask)
  *   4. Wire child_process-backed terminal stub
@@ -14,16 +14,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import type { TaskOptions } from '../types';
-
-const ENV_MAP: Record<string, string> = {
-  anthropic: 'ANTHROPIC_API_KEY',
-  openai: 'OPENAI_API_KEY',
-  google: 'GEMINI_API_KEY',
-  openrouter: 'OPENROUTER_API_KEY',
-  groq: 'GROQ_API_KEY',
-  deepseek: 'DEEPSEEK_API_KEY',
-  ollama: '',
-};
+import { envVarFor } from '../bridge/provider-catalog';
+import { readSecret } from '../bridge/secret-store';
 
 const WRITE_TOOLS = new Set([
   'write_to_file',
@@ -49,15 +41,18 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const provider = opts.provider;
   const modeId = opts.mode ?? 'ask';
 
-  const envVar = ENV_MAP[provider];
+  const envVar = envVarFor(provider);
   if (envVar === undefined) {
     fatal(
       `Unknown provider: ${provider}. Valid: anthropic openai google openrouter groq deepseek ollama`
     );
   }
-  const apiKey = (envVar && process.env[envVar]) || '';
-  if (envVar && !apiKey) {
-    fatal(`Missing env var: ${envVar}`);
+  // readSecret, not process.env — this path read ONLY the environment, so a
+  // key put on file by `vellum keys set` was written to somewhere `vellum
+  // task` never looked. The eval harness drives this command.
+  const apiKey = readSecret(provider);
+  if (!apiKey) {
+    fatal(`No key for ${provider}. Set ${envVar} in your shell, or run: vellum keys set ${provider} <key>`);
   }
 
   // Resolve src/main directory at runtime.

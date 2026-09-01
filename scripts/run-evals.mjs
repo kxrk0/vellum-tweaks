@@ -13,8 +13,8 @@
  * CLI's task command, and is scored by checks a shell can answer — no model
  * judges another model's work. Nothing here writes to the real workspace.
  *
- *   node scripts/run-evals.mjs --provider ollama --model gpt-oss:120b
- *   node scripts/run-evals.mjs --provider ollama --model gemma4 --only small-edit
+ *   node scripts/run-evals.mjs --provider ollama --model gpt-oss:120b-cloud
+ *   node scripts/run-evals.mjs --provider ollama --model gpt-oss:20b-cloud --only small-edit
  *   node scripts/run-evals.mjs ... --json > run.json
  *
  * Exit code is the number of failed tasks, capped at 125, so CI can gate on it.

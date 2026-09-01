@@ -1041,8 +1041,7 @@ export const cliSlashCommands: CliSlash[] = [
         status.map((s) => {
           const mark =
             s.source === 'env' ? '✓ env' :
-              s.source === 'file' ? '✓ file' :
-                s.source === 'local' ? '— local' : '·';
+              s.source === 'file' ? '✓ file' : '·';
           return `  ${s.provider.padEnd(12)} ${mark}${s.envVar ? `  (${s.envVar})` : ''}`;
         })
       );

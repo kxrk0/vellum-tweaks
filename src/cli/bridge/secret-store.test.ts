@@ -58,8 +58,15 @@ describe('secret-store', () => {
     expect(hasKey('anthropic')).toBe(false);
   });
 
-  it('always reports ollama as keyed (local)', () => {
+  // The provider points at ollama.com and authenticates with a Bearer token.
+  // `hasKey` used to hard-code true for it on the belief it was a local
+  // daemon, so every preflight passed and the failure moved to a 401 on the
+  // first request — for the provider this setup actually runs on.
+  it('treats ollama like every other provider — no key, no key', () => {
+    expect(hasKey('ollama')).toBe(false);
+    process.env['OLLAMA_API_KEY'] = 'ok-test';
     expect(hasKey('ollama')).toBe(true);
+    expect(readSecret('ollama')).toBe('ok-test');
   });
 
   it('env var beats secrets file when both are set', () => {
@@ -91,7 +98,8 @@ describe('secret-store', () => {
     const openai = rows.find((r) => r.provider === 'openai')!;
     expect(anthropic.source).toBe('env');
     expect(deepseek.source).toBe('file');
-    expect(ollama.source).toBe('local');
+    expect(ollama.source).toBe('none');
+    expect(ollama.envVar).toBe('OLLAMA_API_KEY');
     expect(openai.source).toBe('none');
   });
 

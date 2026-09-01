@@ -6,6 +6,7 @@
 
 import type { ProviderId } from '../types';
 import { AnthropicProvider } from '../../main/providers/anthropic';
+import { OllamaProvider } from '../../main/providers/ollama';
 
 export type ProviderGroup = 'Popular' | 'Other';
 
@@ -16,10 +17,18 @@ export type ProviderGroup = 'Popular' | 'Other';
 // anthropic.ts (coding default first).
 const ANTHROPIC_MODELS = new AnthropicProvider().models.map((m) => m.id);
 
+// Same reasoning for Ollama, and here it was load-bearing: the CLI's list was
+// hand-written local model names (llama3.2, mistral) from back when Ollama
+// meant a daemon on :11434. The provider has pointed at ollama.com since, so
+// the picker offered models the endpoint does not serve.
+const OLLAMA_MODELS = new OllamaProvider().models.map((m) => m.id);
+
 export interface ProviderInfo {
   id: ProviderId;
   label: string;
-  /** Env var name (empty for ollama). */
+  /** Env var name. Every provider here authenticates — this is the ONE place
+   *  the mapping lives, because four hand-copied versions of it is how Ollama
+   *  came to be treated as keyless in three of them. */
   envVar: string;
   /** Short helper shown under the input box. */
   hint: string;
@@ -88,13 +97,21 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     id: 'ollama',
     label: 'Ollama',
-    envVar: '',
-    hint: 'Runs locally — http://localhost:11434 by default',
-    description: '(local, no key)',
+    envVar: 'OLLAMA_API_KEY',
+    hint: 'Keys at ollama.com/settings/keys — Bearer token',
+    description: '(API key)',
     group: 'Other',
-    models: ['llama3.2', 'qwen2.5-coder', 'mistral'],
+    models: OLLAMA_MODELS,
   },
 ];
+
+/**
+ * Env var name for a provider, or undefined when the id is not one we know.
+ * The single lookup every key path goes through.
+ */
+export function envVarFor(id: ProviderId): string | undefined {
+  return PROVIDERS.find((p) => p.id === id)?.envVar;
+}
 
 export function getProviderInfo(id: ProviderId): ProviderInfo | undefined {
   return PROVIDERS.find((p) => p.id === id);
