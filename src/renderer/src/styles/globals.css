@@ -4762,18 +4762,6 @@ select.vlm-settings-input {
 
 /* === Mic button (Phase 28A) — hold-to-record state ============== */
 
-.vlm-mic-btn.is-recording {
-  background: var(--danger);
-  color: #ffffff;
-  border-radius: 9px;
-  animation: vlm-mic-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes vlm-mic-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
-}
-
 /* ============================================================
    Onboarding Wizard — first-run fullscreen overlay
    ============================================================ */

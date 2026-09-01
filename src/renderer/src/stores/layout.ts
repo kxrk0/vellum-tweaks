@@ -19,8 +19,6 @@ interface LayoutState {
   toggleRecipePalette: () => void;
 
   // Codemod wizard.
-  codemodWizardOpen: boolean;
-  setCodemodWizardOpen: (open: boolean) => void;
 
   // Right tool rail (Agents Window) — expanded panel vs icon strip.
   // Persisted: the rail is a workbench surface, not a transient overlay.
@@ -80,8 +78,6 @@ export const useLayout = create<LayoutState>((set) => ({
   setRecipePaletteOpen: (open) => set({ recipePaletteOpen: open }),
   toggleRecipePalette: () => set((s) => ({ recipePaletteOpen: !s.recipePaletteOpen })),
 
-  codemodWizardOpen: false,
-  setCodemodWizardOpen: (open) => set({ codemodWizardOpen: open }),
 
   railOpen: initialRail.open,
   railTab: initialRail.tab,

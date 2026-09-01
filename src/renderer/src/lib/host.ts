@@ -67,10 +67,6 @@ import type {
   BackgroundDispatchRequest,
   RemoteRunner,
   SubagentSummary,
-  DebateConfig,
-  DebateResult,
-  DebateRound,
-  ConsensusResult,
   SnapshotSummary,
   FileChangeSummary,
   DependencyGraph,
@@ -102,8 +98,6 @@ import type {
   SpendBreakdown,
   SpendWindow,
   SpendDayPoint,
-  SecurityAgentDefinition,
-  SecurityRunRequest,
   PulseSnapshot,
   AppSettings,
   ToolApprovalRequest,
@@ -468,15 +462,6 @@ export interface VellumCodeApi {
     onUpdate(cb: (summaries: SubagentSummary[]) => void): () => void;
     onEvent(cb: (payload: { subagentId: string; event: AgentEvent }) => void): () => void;
   };
-  /** Debate mode — Phase 21B. */
-  debate: {
-    run(config: DebateConfig): Promise<DebateResult>;
-    onRound(cb: (round: DebateRound) => void): () => void;
-  };
-  /** Consensus prompting — Phase 21B. */
-  consensus: {
-    run(prompt: string, threadCount?: number, providerOverrides?: ProviderId[]): Promise<ConsensusResult>;
-  };
   /** Snapshots — Phase 22A/B. Per-turn workspace state for temporal rewind. */
   snapshots: {
     list(chatId: string): Promise<SnapshotSummary[]>;
@@ -539,10 +524,6 @@ export interface VellumCodeApi {
     get(id: string): Promise<Recipe | null>;
     save(recipe: Omit<Recipe, 'createdAt' | 'updatedAt'>): Promise<Recipe>;
     delete(id: string): Promise<void>;
-  };
-  /** Voice mode — Whisper transcription (Phase 28A). */
-  voice: {
-    transcribe(audioBase64: string, format: 'webm' | 'mp3' | 'wav'): Promise<string>;
   };
   /** Auto-updater bridge — electron-updater. */
   updater: {
@@ -648,11 +629,6 @@ export interface VellumCodeApi {
     /** Daily UTC token-usage series; empty buckets included so sparkline
      *  rendering doesn't need separate gap handling. Days capped at 90. */
     dailySeries(days: number): Promise<SpendDayPoint[]>;
-  };
-  /** Security review agents — curated LLM-based workspace scanners. */
-  securityAgents: {
-    list(): Promise<SecurityAgentDefinition[]>;
-    run(req: SecurityRunRequest): Promise<string>;
   };
   /** Vellum Pulse — live operational dashboard snapshot. */
   pulse: {

@@ -1,13 +1,12 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { Plus, FileText, X, Mic, MicOff, Loader2 } from 'lucide-react';
-import { cn } from '@/lib/cn';
+import { Plus, FileText, X } from 'lucide-react';
 import { draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
 
 /**
  * Composer parts — split out of ChatInput (slice 4 of the chat-surface file
  * split): attachment types + ingestion, the localStorage draft persistence
  * hook, the diff-as-spec sniffer, and the small toolbar widgets (EffortPill,
- * AttachPlusButton, AttachmentChip, MicButton) plus buildMessageText.
+ * AttachPlusButton, AttachmentChip) plus buildMessageText.
  */
 
 export interface AttachmentImage {
@@ -262,76 +261,6 @@ export function AttachmentChip({ att, onRemove }: { att: Attachment; onRemove: (
   );
 }
 
-// ── MicButton ──────────────────────────────────────────────────────────────
-
-/**
- * Push-to-talk mic button. States: idle → recording → transcribing → idle.
- *
- * CSS modifiers applied to the outer <button>:
- *   vlm-mic-btn                base
- *   vlm-mic-btn--recording     red glow, MicOff icon + pulsing dot
- *   vlm-mic-btn--transcribing  muted, Loader2 spinner
- *
- * The recording dot (.vlm-mic-btn__dot) sits as a sibling to the icon,
- * positioned absolutely via the relative wrapper so it doesn't push layout.
- */
-export const MicButton = memo(function MicButton({
-  isRecording,
-  isTranscribing,
-  busy,
-  onStart,
-  onStop,
-}: {
-  isRecording: boolean;
-  isTranscribing: boolean;
-  busy: boolean;
-  onStart: () => void;
-  onStop: () => void;
-}) {
-  const isDisabled = busy || isTranscribing;
-  const label = isRecording
-    ? 'Release to transcribe'
-    : isTranscribing
-    ? 'Transcribing…'
-    : 'Hold to record voice input';
-
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={isRecording}
-      disabled={isDisabled}
-      className={cn(
-        'vlm-mic-btn relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors',
-        isRecording
-          ? 'vlm-mic-btn--recording is-recording'
-          : isTranscribing
-          ? 'vlm-mic-btn--transcribing cursor-wait text-text-muted'
-          : 'text-text-tertiary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30'
-      )}
-      onMouseDown={isDisabled ? undefined : onStart}
-      onMouseUp={isRecording ? onStop : undefined}
-      onMouseLeave={isRecording ? onStop : undefined}
-      onTouchStart={(e) => { if (!isDisabled) { e.preventDefault(); onStart(); } }}
-      onTouchEnd={(e) => { if (isRecording) { e.preventDefault(); onStop(); } }}
-    >
-      {isRecording ? (
-        <>
-          <MicOff className="h-3.5 w-3.5" />
-          <span
-            className="vlm-mic-btn__dot pointer-events-none absolute -right-0.5 -top-0.5 h-2 w-2 animate-pulse rounded-full bg-red-500"
-            aria-hidden="true"
-          />
-        </>
-      ) : isTranscribing ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      ) : (
-        <Mic className="h-3.5 w-3.5" />
-      )}
-    </button>
-  );
-});
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

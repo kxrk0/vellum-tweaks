@@ -1256,46 +1256,6 @@ export interface ComposerResponsePayload {
    Debate mode + Consensus prompting (Phase 21B)
    ============================================================ */
 
-export interface DebateParticipant {
-  providerId: ProviderId;
-  modelId: string;
-}
-
-export interface DebateConfig {
-  prompt: string;
-  participants: DebateParticipant[];
-  /** Number of full debate rounds. Default 2. */
-  rounds?: number;
-}
-
-export interface DebateRound {
-  /** Label identifying the participant (e.g. "anthropic/claude-…"). */
-  participantId: string;
-  /** Round index, 1-based. */
-  round: number;
-  text: string;
-  /** Wall-clock ms for this response. */
-  ms: number;
-  /** Tokens consumed by this response, when the provider reported usage. */
-  inputTokens?: number;
-  outputTokens?: number;
-  /** USD cost derived from the model's per-MTok pricing, when known. */
-  costUsd?: number;
-}
-
-export interface DebateResult {
-  rounds: DebateRound[];
-  /** Highest-agreement passage when detectable via token overlap. */
-  consensus?: string;
-}
-
-export interface ConsensusResult {
-  choices: string[];
-  selected: string;
-  /** matchedCount / threadCount — 0 means no agreement found. */
-  confidence: number;
-}
-
 /* ============================================================
    Snapshot store — per-turn workspace state (Phase 22A)
    ============================================================ */
@@ -2109,24 +2069,6 @@ export interface SpendBreakdown {
 /* ============================================================
    Security agents — curated static scan agent definitions      */
 /* ============================================================ */
-
-export interface SecurityAgentDefinition {
-  id: string;
-  name: string;
-  description: string;
-  /** Lucide icon name. */
-  icon: string;
-  /** Prompt for the agent. */
-  systemPrompt: string;
-  /** Tools the agent should be allowed to use. */
-  allowedTools: string[];
-  /** Read-only mode? */
-  readOnly: boolean;
-}
-
-export interface SecurityRunRequest {
-  agentId: string;
-}
 
 /* ============================================================
    Process-wide app settings — read at boot before whenReady,

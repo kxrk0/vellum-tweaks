@@ -634,25 +634,6 @@ export const IPC = {
   },
 
   /**
-   * Debate mode — multi-participant model debate with live round streaming.
-   * run is invoke; Round is a broadcast per participant per round.
-   */
-  Debate: {
-    /** invoke(config: DebateConfig): Promise<DebateResult> */
-    Run: 'debate:run',
-    /** Main → renderer broadcast: DebateRound after each participant's turn. */
-    Round: 'debate:round'
-  },
-
-  /**
-   * Consensus prompting — parallel calls with token-overlap voting.
-   */
-  Consensus: {
-    /** invoke(prompt, threadCount?, providerOverrides?): Promise<ConsensusResult> */
-    Run: 'consensus:run'
-  },
-
-  /**
    * Snapshot store — per-turn workspace state capture for temporal rewind.
    * list/get are invoke; capture/restore/compare are invoke.
    */
@@ -760,16 +741,6 @@ export const IPC = {
     Delete: 'recipes:delete',
     /** Main → renderer broadcast: Recipe[] after any change. */
     Changed: 'recipes:changed'
-  },
-
-  /**
-   * Voice mode — Whisper transcription (Phase 28A).
-   * Renderer invokes Transcribe with a base64-encoded audio blob;
-   * main POSTs to the OpenAI Whisper API and returns the transcript text.
-   */
-  Voice: {
-    /** invoke({ audioBase64, format }): string — transcript text */
-    Transcribe: 'voice:transcribe'
   },
 
   /**
@@ -995,18 +966,6 @@ export const IPC = {
     /** invoke(days: number): SpendDayPoint[] — UTC daily token-usage
      *  series for the last N days (capped at 90), empty buckets included. */
     DailySeries: 'spend:daily-series',
-  },
-
-  /**
-   * Security review agents — curated LLM-based workspace scanners.
-   * List returns static agent definitions; Run dispatches one and
-   * streams output into a new chat session.
-   */
-  SecurityAgents: {
-    /** invoke(): SecurityAgentDefinition[] */
-    List: 'security-agents:list',
-    /** invoke(req: SecurityRunRequest): string — chatId of the created session */
-    Run: 'security-agents:run',
   },
 
   /**

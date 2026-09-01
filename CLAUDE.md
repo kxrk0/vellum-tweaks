@@ -86,7 +86,6 @@ know where to look.
   read-before-edit invariant stands on while `hasBeenRead` went on saying yes — so
   the model built a SEARCH block from memory, missed, and did it twice more before
   the stuck detector fired.
-- `agent/debate.ts` — multi-participant debate runner (Phase 21B).
 - `agent/file-state-tracker.ts` — read-before-edit invariant. Tracks file content snapshots. Module registry + `invalidateAllFileState()` — SnapshotStore.restore fires an onRestore hook (wired in main/index) that marks every tracked path stale on every live tracker (`markAllStale`, snapshots kept — edits re-read from disk). `forgetRead(path)` is
   the stronger neighbour, used by the Compactor: stale means "the bytes moved under
   us" and keeps the snapshot, forget means "the model no longer has the content" and
@@ -279,7 +278,6 @@ replay through those sets, so a chat from before this change still renders.
 - `tab/engine.ts` — `TabEngine` (Phase 17A). FIM-style autocompletion for Monaco; one-shot model call returning suggestion text.
 - `inline-ai/engine.ts` — `InlineAIEngine` (Phase 18, `Cmd+K`). Selection editing — user highlights, types instruction, model returns replacement, Monaco diffs in place.
 - `composer/queue.ts` — `ComposerQueue`. Multi-file change plan review (one tool call → many proposed diffs reviewed together before any applies).
-- `codemod/runner.ts` — `CodemodRunner` + Codemod types. Regex-based workspace-wide replace with preview.
 
 ### Snapshots + background + git
 - `snapshots/store.ts` — `SnapshotStore`. Per-turn workspace state capture (Phase 22A). `restore(snapshotId)` rewinds the file tree. Backs `/restore` slash + Esc-Esc rewind.
@@ -310,8 +308,7 @@ replay through those sets, so a chat from before this change still renders.
 - `ipc/remote.ts` — named `vellum serve` endpoints (URL in app-settings, bearer token in SecretStore under `remote-runner:<name>`). `/remote <name> <task>` POSTs `/v1/chat/send` (fire-and-forget 202); `/remote-peek <name>` reads the newest chat's `lastAssistant`. Plain fetch BY DESIGN (SSRF guard blocks loopback, which is where a tunnelled runner lives).
 - `env-manifest/loader.ts` — `.vellum/env.yaml` {setup[], allowedHosts[], env{}}: worktree setup commands (background/manager runs them, 120s/cmd), extra egress hosts (PrivacyManager.setManifestHosts), env vars. Fail-soft empty.
 
-### Voice + license + crash + updater
-- `voice/transcriber.ts` — `VoiceTranscriber`. OpenAI Whisper API for webm/mp3/wav audio.
+### License + crash + updater
 - `license/license-manager.ts` — `LicenseManager`. Token activation flow; persistent storage; status (free / pro / team).
 - `crash/crash-reporter.ts` — `CrashReporter`. Main-process and renderer crash capture; persists to `userData/crashes/`.
 - `updater/auto-updater.ts` — `AutoUpdaterService`. `electron-updater` bridge; near-real-time: 5-min poll + powerMonitor resume/unlock + focus (2-min throttle) + OS notification on update-downloaded. Takes a getWindow GETTER (a captured instance dies on recreate — "Object has been destroyed").
@@ -359,7 +356,7 @@ replay through those sets, so a chat from before this change still renders.
 3-column layout is gone. Hub mode:
 - Left: `HubSidebar` — Projects section, Chat session list, pinned chats float top
 - Center: `HubCenter` — `ChatTimeline` (virtualised), `ChatInput`, `ConversationStatusBar`
-- Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, debate overlay, conversation graph, recipe palette, command palette
+- Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, conversation graph, recipe palette, command palette
 - Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
 
 ### Zustand stores (`stores/`)
@@ -396,22 +393,20 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 - `hub/` — `HubLayout` (sidebar + center + `HubRightRail`), `HubTopBar` (brand + MenuBar + chat tab + back/forward nav — module-scope stacks — + rail toggle `[aria-pressed]`), `HubSidebar` (top block: New chat / Search — Automations and Customize went 2026-09-02: hooks and recipes already live in settings, and Customize was the account-row gear again; Repositories / Tasks / Chats / Archived (collapsed by default, with a count) — archived filters out task transcripts; license tier in the account row), `HubCenter` (welcome: ContextBar + composer + `SuggestedTasks` chips + rotating `SlashTipLine`; conversation: `TranscriptBanner` + `CommitAction` + composer + ContextBar below), `HubRightRail` (Agents Window rail, Cursor register: 40px icon strip with hover label pills ↔ resizable panel 280–720 `vlm-rail-width`; « MORPHS the strip into an in-place overview menu — Open Tabs = live terminal sessions, "On <repo>" tool rows with live +/− diff stats; tabs git/**browser**/terminal, plus `editor` ONLY while a file is open — it is reached by peeking and leaves with the last closed file, because a permanent Editor tab invited the window to be an editor; `files` (the folder tree, `RailFilesPanel`) was deleted 2026-09-02 as an IDE surface and `RETIRED_TABS` carries a persisted `files` to `git`; active tab = icon+label pill). The Browser tab is `PreviewPanel` — `browser` and `preview` were two tabs over the same hardened `preview` partition, both with an address bar, differing only in who chose the page; they merged 2026-08-31 and `RailTab`'s retired-name map carries a persisted `browser` across (`rail-tab-migration.test.ts`), `ChangesPanel` (toolbar: branch + in-panel `CommitAction`; embedded working-tree diff review: git:get-diff + 5s poller refresh, per-file folds, coloured hunks; THREE empty states, not one — `useGit.polled` separates "not polled yet" from "polled, and this folder has no repository", which used to be told its working tree was clean, and the no-repo state carries `git:init-repo`), `RailTerminalPane` (REAL embedded xterm on a DEDICATED PTY — `lib/rail-terminal-session.ts` localStorage id, the bottom dock FILTERS it from its reattach sweep so one PTY never feeds two xterms; cwd verified on mount, workspace change respawns), `ProjectsSection` (FolderGit2 rows), `ChatRowList` (running amber dot + live-tail tooltip + hover /tell + stop + pin), `TasksSection`, `TaskDiffOverlay`, `TaskLogOverlay`
 - `chat/ContextBar` — workspace ▾ (switcher) / branch ▾ (git:branches IPC + checkout w/ dirty-tree guard) / Local ▾ (remote runners → /remote prefill); `chat/CommitAction` — deterministic Create Branch & Commit (generateCommitMessage → vellum/<slug> → commit, NO agent turn). `AutomationsOverlay` was deleted 2026-09-02 — it duplicated the Hooks and Recipes settings sections behind a sidebar button
 - ~~`editor/`~~ — REMOVED in the Codex transformation (no Monaco IDE surfaces). Reading code happens in the rail editor (`RailEditorPane` + `useEditorTabs`, Monaco, editable) and the rail's Files tab. `peekFile()` from anywhere — tool cards, diagnostics rows, search hits — dispatches `vlm:peek-file`; `FileOpenListener` turns it into a rail tab and switches the rail to it. The old centred read-only `FilePeekOverlay` modal went in 29326ff3 (it covered the message you opened the file FOR); its dead CSS and i18n keys were swept 2026-08-31. A standalone "Editor Window" (second BrowserWindow, #/editor) shipped 0.1.45–0.1.49 and was REMOVED in 0.1.50 by user call ("editor window IDE için — iptal"): the identity is chat-first, no IDE surfaces. `WorkspaceService.onRootChanged` (listener infra) survives it.
-- `overlays/` — `QuickFileOverlay` (Ctrl+P), `WorkspaceSwitcherOverlay` (Ctrl+Shift+W), `ShortcutOverlay` (Ctrl+/), `ConversationSearchOverlay`, `SettingsOverlay`, `RecipePaletteOverlay`, `CommandPaletteOverlay` (Ctrl+Shift+P), `DebateOverlay` (Ctrl+Shift+D), `ConversationGraph` (Ctrl+Shift+G — Time Machine), `SpendBlockedModal`, `ShareOverlay`, `OutlineOverlay`, more
+- `overlays/` — `QuickFileOverlay` (Ctrl+P), `WorkspaceSwitcherOverlay` (Ctrl+Shift+W), `ShortcutOverlay` (Ctrl+/), `ConversationSearchOverlay`, `SettingsOverlay`, `RecipePaletteOverlay`, `CommandPaletteOverlay` (Ctrl+Shift+P), `ConversationGraph` (Ctrl+Shift+G — Time Machine), `SpendBlockedModal`, `ShareOverlay`, `OutlineOverlay`, more
 - `diff/` — `DiffPreviewOverlay` (Monaco diff editor, external-change guard, Apply/Edit/Reject)
 - `permissions/` — `ToolApprovalOverlay` (non-edit tool approval queue)
-- `settings/` — 20+ tabs: providers, models, MCP, hooks, snapshots, verify, audit, privacy, spend, permissions, plugins, marketplace, themes, accessibility, agents, voice, license, theme, etc.
+- `settings/` — 20+ tabs: providers, models, MCP, hooks, snapshots, verify, audit, privacy, spend, permissions, plugins, marketplace, themes, accessibility, agents, license, theme, etc.
 - `terminal/` — xterm.js pane wired to `TerminalManager`
-- `debug/` — DAP debugger pane (breakpoints, threads, scopes, variables, output)
 - `timetravel/` — `ConversationGraph` (turn-by-turn restore)
 - `context/` — `ContextInspectorOverlay` (token budget breakdown)
 - `pr/` — `PRDetailOverlay`, `PRPanel`
+- `debug/` — DAP debugger pane (breakpoints, threads, scopes, variables, output)
 - `codebase-map/` — dependency-graph viz
-- `codemod/` — wizard for regex codemods
 - `composer/` — multi-file plan review
 - `recipes/` — recipe editor + palette
 - `pulse/` — operational dashboard cards
 - `share/` — gone 2026-09-02 with `/share` (the gist path was the only thing behind it)
-- `security/` — security agent run UI
 - `marketplace/` — `MarketplaceBrowser`
 - `onboarding/` — `OnboardingWizard` + steps (Welcome, Providers, Workspace, Model, Theme), `FeatureTour`
 - `outline/` — symbol outline pane

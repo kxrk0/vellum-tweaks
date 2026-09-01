@@ -16,14 +16,10 @@ import { useChat } from '../stores/chat';
 export interface BootstrapDeps {
   /** Callback to open the settings modal — lives in App's local state. */
   openSettings: () => void;
-  /** Callback to open the debate overlay — lives in App's local state. */
-  openDebate?: () => void;
   /** Callback to open the conversation graph overlay. */
   openConversationGraph?: () => void;
   /** Callback to open the recipe palette overlay. */
   openRecipePalette?: () => void;
-  /** Callback to open the codemod wizard overlay. */
-  openCodemodWizard?: () => void;
 }
 
 export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
@@ -136,18 +132,6 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
   });
 
   reg({
-    id: 'agent.openDebate',
-    label: 'Open Debate Mode',
-    description: 'Open the debate overlay to run a multi-participant model debate',
-    group: 'Agent',
-    keybinding: { modifiers: ['cmd', 'shift'], key: 'd' },
-    visible: true,
-    run() {
-      deps.openDebate?.();
-    },
-  });
-
-  reg({
     id: 'view.openConversationGraph',
     label: 'Open Time Machine',
     description: 'Visualise all chat sessions and navigate your conversation history',
@@ -159,7 +143,7 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
     },
   });
 
-  // ── Recipes + Codemod ────────────────────────────────────────────────────
+  // ── Recipes ────────────────────────────────────────────────────
 
   reg({
     id: 'recipes.openPalette',
@@ -170,17 +154,6 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
     visible: true,
     run() {
       deps.openRecipePalette?.();
-    }
-  });
-
-  reg({
-    id: 'tools.codemodWizard',
-    label: 'Open Codemod Wizard',
-    description: 'Regex-based workspace transformation with live preview',
-    group: 'Agent',
-    visible: true,
-    run() {
-      deps.openCodemodWizard?.();
     }
   });
 

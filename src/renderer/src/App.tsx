@@ -29,7 +29,6 @@ import { handleDeepLink } from '@/lib/deep-link-handler';
 import { registerBuiltInCommands } from '@/lib/command-bootstrap';
 import { useSnapshots } from '@/stores/snapshots';
 import { RecipePalette } from './components/recipes/RecipePalette';
-import { CodemodWizard } from './components/codemod/CodemodWizard';
 import { ChangelogModal } from './components/updater/ChangelogModal';
 import { HubLayout } from './components/hub/HubLayout';
 import { ShortcutOverlay } from './components/overlays/ShortcutOverlay';
@@ -57,9 +56,6 @@ const OnboardingWizard = lazy(() =>
 );
 const ConversationGraph = lazy(() =>
   import('./components/timetravel/ConversationGraph').then((m) => ({ default: m.ConversationGraph }))
-);
-const DebateOverlay = lazy(() =>
-  import('./components/debate/DebateOverlay').then((m) => ({ default: m.DebateOverlay }))
 );
 
 /**
@@ -106,14 +102,11 @@ export function App() {
   const recipePaletteOpen         = useLayout((s) => s.recipePaletteOpen);
   const setRecipePaletteOpen      = useLayout((s) => s.setRecipePaletteOpen);
   const toggleRecipePalette       = useLayout((s) => s.toggleRecipePalette);
-  const codemodWizardOpen         = useLayout((s) => s.codemodWizardOpen);
-  const setCodemodWizardOpen      = useLayout((s) => s.setCodemodWizardOpen);
 
   // Modal fallback — used when no workspace is open (no EditorPane to embed into).
   const [showSettings, setShowSettings] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<'providers' | 'memory' | 'rules' | 'hooks' | 'spend-limits' | undefined>(undefined);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [debateOpen, setDebateOpen] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(
     () => localStorage.getItem('vellum.onboarding.complete') === '1'
   );
@@ -140,16 +133,14 @@ export function App() {
     setShowSettings(true);
   }, []);
 
-  const openDebate = useCallback(() => setDebateOpen(true), []);
   const openConversationGraph = useCallback(() => setConversationGraphOpen(true), [setConversationGraphOpen]);
 
   const openRecipePalette = useCallback(() => setRecipePaletteOpen(true), [setRecipePaletteOpen]);
-  const openCodemodWizard = useCallback(() => setCodemodWizardOpen(true), [setCodemodWizardOpen]);
 
   // Register built-in commands once on mount.
   useEffect(() => {
-    return registerBuiltInCommands({ openSettings, openDebate, openConversationGraph, openRecipePalette, openCodemodWizard });
-  }, [openSettings, openDebate, openConversationGraph, openRecipePalette, openCodemodWizard]);
+    return registerBuiltInCommands({ openSettings, openConversationGraph, openRecipePalette });
+  }, [openSettings, openConversationGraph, openRecipePalette]);
 
   // Advisory post-turn typecheck. Main runs it AFTER the turn has settled and
   // broadcasts only on failure; the model is never told, so it cannot answer
@@ -333,11 +324,6 @@ export function App() {
         toggleConversationGraph();
         return;
       }
-      if (isModifier && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
-        e.preventDefault();
-        setDebateOpen((o) => !o);
-        return;
-      }
       if (isModifier && e.shiftKey && (e.key === 'R' || e.key === 'r')) {
         e.preventDefault();
         toggleRecipePalette();
@@ -381,7 +367,6 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    setDebateOpen,
     toggleConversationGraph,
     toggleRecipePalette,
     activeChatId,
@@ -589,11 +574,6 @@ export function App() {
       <PreCommitChecklist />
       <WatcherToast />
       <ChangelogModal />
-      {debateOpen && (
-        <Suspense fallback={null}>
-          <DebateOverlay open={debateOpen} onClose={() => setDebateOpen(false)} />
-        </Suspense>
-      )}
       {conversationGraphOpen && (
         <Suspense fallback={null}>
           <ConversationGraph open={conversationGraphOpen} onClose={() => setConversationGraphOpen(false)} />
@@ -602,7 +582,6 @@ export function App() {
       <PRDetailOverlay />
       <CommandPaletteOverlay open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <RecipePalette open={recipePaletteOpen} onClose={() => setRecipePaletteOpen(false)} />
-      <CodemodWizard open={codemodWizardOpen} onClose={() => setCodemodWizardOpen(false)} />
       {rewindToast !== null && (
         <div className="vlm-rewind-toast" role="status" aria-live="polite">
           <RotateCcw className="h-3 w-3 shrink-0" />

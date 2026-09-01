@@ -91,8 +91,6 @@ import { SkillLoader } from './skills/loader';
 import { SkillExecutor } from './skills/executor';
 import { registerSkillHandlers } from './ipc/skills';
 import { registerAgentsHandlers } from './ipc/agents';
-import { DebateRunner } from './agent/debate';
-import { registerDebateHandlers } from './ipc/debate';
 import { SnapshotStore } from './snapshots/store';
 import { registerSnapshotHandlers } from './ipc/snapshots';
 import { invalidateAllFileState } from './agent/file-state-tracker';
@@ -109,8 +107,6 @@ import { GhService } from './gh/service';
 import { registerPrHandlers } from './ipc/pr';
 import { recipeStore } from './recipes/store';
 import { registerRecipeHandlers } from './ipc/recipes';
-import { VoiceTranscriber } from './voice/transcriber';
-import { registerVoiceHandlers } from './ipc/voice';
 import { AgentBrowser } from './browser/agent-browser';
 import { AutoUpdaterService } from './updater/auto-updater';
 import { registerUpdaterHandlers } from './ipc/updater';
@@ -142,7 +138,6 @@ import { ApiServer } from './api-server/server';
 import { buildHttpToolRunner } from './api-server/tool-runner';
 import { registerApiServerHandlers } from './ipc/api-server';
 import { registerSpendHandlers } from './ipc/spend';
-import { registerSecurityAgentHandlers } from './ipc/security-agents';
 import { OrgPolicyLoader } from './org/policy-loader';
 import { registerOrgPolicyHandlers } from './ipc/org-policy';
 import { PulseAggregator } from './pulse/aggregator';
@@ -847,8 +842,6 @@ if (!gotLock) {
     registerRecipeHandlers(recipeStore);
 
     // Voice mode — Phase 28A. Uses OpenAI Whisper for transcription.
-    const voiceTranscriber = new VoiceTranscriber(store);
-    registerVoiceHandlers(voiceTranscriber);
     subagentManagerInstance = chatResult.subagentManager;
     backgroundManagerInstance = chatResult.backgroundManager;
     registerSubagentHandlers(subagentManagerInstance);
@@ -915,7 +908,6 @@ if (!gotLock) {
     });
 
     // Security review agents — static definitions + subagent dispatch.
-    registerSecurityAgentHandlers(subagentManagerInstance);
 
     // Audit trail export — Phase 25B.
     registerAuditHandlers(getWindow(), chatPersistence, chatResult.getCurrentChatId);
@@ -1104,8 +1096,6 @@ if (!gotLock) {
     registerAgentsHandlers(getWindow(), workspace);
 
     // Debate runner — Phase 21B (multi-participant debate + consensus prompting).
-    const debateRunner = new DebateRunner(store, getWindow());
-    registerDebateHandlers(debateRunner);
 
     // Re-wire skill loader workspace on folder change.
     const _prevOnWorkspaceChangedSkills = onWorkspaceChanged;

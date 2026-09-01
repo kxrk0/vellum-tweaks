@@ -66,10 +66,6 @@ import type {
   ComposerResponsePayload,
   BackgroundTaskSummary,
   BackgroundDispatchRequest,
-  DebateConfig,
-  DebateResult,
-  DebateRound,
-  ConsensusResult,
   SnapshotSummary,
   FileChangeSummary,
   AIAuthorshipEntry,
@@ -105,8 +101,6 @@ import type {
   SpendBreakdown,
   SpendWindow,
   SpendDayPoint,
-  SecurityAgentDefinition,
-  SecurityRunRequest,
   LspMissingServerHint,
   InstalledExtension,
   ExtensionInstallResult,
@@ -995,34 +989,6 @@ export const api = {
   },
 
   /**
-   * Debate mode — Phase 21B.
-   * run kicks off a multi-participant debate and returns the full DebateResult;
-   * onRound subscribes to live round broadcasts emitted during the debate.
-   */
-  debate: {
-    run: (config: DebateConfig): Promise<DebateResult> =>
-      ipcRenderer.invoke(IPC.Debate.Run, config),
-    onRound: (cb: (round: DebateRound) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, round: DebateRound): void => cb(round);
-      ipcRenderer.on(IPC.Debate.Round, handler);
-      return () => ipcRenderer.off(IPC.Debate.Round, handler);
-    }
-  },
-
-  /**
-   * Consensus prompting — Phase 21B.
-   * run spawns N parallel calls and returns the voted result.
-   */
-  consensus: {
-    run: (
-      prompt: string,
-      threadCount?: number,
-      providerOverrides?: ProviderId[]
-    ): Promise<ConsensusResult> =>
-      ipcRenderer.invoke(IPC.Consensus.Run, prompt, threadCount, providerOverrides)
-  },
-
-  /**
    * Snapshot store — per-turn workspace state for temporal rewind (Phase 22A).
    * list/get/capture/restore/compare are invoke.
    */
@@ -1175,15 +1141,6 @@ export const api = {
       ipcRenderer.invoke(IPC.Recipes.Save, recipe),
     delete: (id: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Recipes.Delete, id),
-  },
-
-  /**
-   * Voice mode — Whisper transcription (Phase 28A).
-   * transcribe ships a base64-encoded audio blob to main, which calls OpenAI Whisper.
-   */
-  voice: {
-    transcribe: (audioBase64: string, format: 'webm' | 'mp3' | 'wav'): Promise<string> =>
-      ipcRenderer.invoke(IPC.Voice.Transcribe, { audioBase64, format })
   },
 
   /**
@@ -1502,20 +1459,6 @@ export const api = {
   },
 
   /**
-   * Security review agents — curated LLM-based workspace scanners.
-   * list returns the static agent catalogue;
-   * run dispatches an agent and returns its session id.
-   */
-  securityAgents: {
-    /** invoke(): SecurityAgentDefinition[] */
-    list: (): Promise<SecurityAgentDefinition[]> =>
-      ipcRenderer.invoke(IPC.SecurityAgents.List),
-    /** invoke(req): string — returns agentId of the dispatched session. */
-    run: (req: SecurityRunRequest): Promise<string> =>
-      ipcRenderer.invoke(IPC.SecurityAgents.Run, req),
-  },
-
-  /**
    * Vellum Pulse — live operational dashboard snapshot.
    * getSnapshot returns the current PulseSnapshot; onChanged subscribes to
    * debounced main → renderer broadcasts fired whenever any feeder store updates.
@@ -1698,7 +1641,7 @@ export const api = {
 } as const;
 
 /* eslint-disable-next-line @typescript-eslint/no-unused-vars */
-type _UnusedTypes = MemoryType | DebateRound;
+type _UnusedTypes = MemoryType;
 
 contextBridge.exposeInMainWorld('api', api);
 

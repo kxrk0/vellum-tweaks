@@ -16,7 +16,6 @@ import {
   splitTaskList,
   AttachPlusButton,
   AttachmentChip,
-  MicButton,
   buildMessageText,
 } from './chat/composer-parts';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -103,7 +102,7 @@ export function ChatInput() {
   const stashedDraftRef = useRef<string>('');
   const slashNavRef = useRef<SlashDropdownNav | null>(null);
   const mentionNavRef = useRef<MentionDropdownNav | null>(null);
-  const [width, panelRef] = usePanelWidth();
+  const [, panelRef] = usePanelWidth();
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
   // "Plan first" — armed by the `/plan` command (store-backed so the slash
@@ -294,94 +293,6 @@ export function ChatInput() {
   const [chatRecallExpanding, setChatRecallExpanding] = useState(false);
   const chatRecallExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ── Voice recording state ─────────────────────────────────────────
-  const [isRecording, setIsRecording] = useState(false);
-  const [isTranscribing, setIsTranscribing] = useState(false);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-
-  const startRecording = useCallback(async () => {
-    if (isRecording || isTranscribing) return;
-
-    // API key precheck — show requesting-permission state while IPC resolves.
-    setIsTranscribing(true);
-    let configured: string[] = [];
-    try {
-      configured = await window.api.secrets.listConfigured();
-    } catch {
-      // If the IPC itself fails, treat as no keys configured.
-    } finally {
-      setIsTranscribing(false);
-    }
-    if (!configured.includes('openai')) {
-      flashError('Voice transcription needs an OpenAI API key — opening settings.');
-      window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'providers' } }));
-      return;
-    }
-
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      flashError('Microphone permission denied');
-      return;
-    }
-    mediaStreamRef.current = stream;
-    audioChunksRef.current = [];
-    // Prefer webm; fall back to browser default (e.g. Safari uses audio/mp4).
-    const opts: MediaRecorderOptions = MediaRecorder.isTypeSupported('audio/webm')
-      ? { mimeType: 'audio/webm' }
-      : {};
-    const mr = new MediaRecorder(stream, opts);
-    mr.ondataavailable = (e) => {
-      if (e.data.size > 0) audioChunksRef.current.push(e.data);
-    };
-    mediaRecorderRef.current = mr;
-    mr.start();
-    setIsRecording(true);
-  }, [isRecording, isTranscribing]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const stopRecording = useCallback(() => {
-    const mr = mediaRecorderRef.current;
-    if (!mr || mr.state === 'inactive') return;
-    // Capture the resolved format before the recorder is nulled out.
-    const resolvedFormat: 'webm' | 'mp3' | 'wav' = mr.mimeType.includes('webm') ? 'webm' : 'wav';
-    mr.onstop = async () => {
-      const stream = mediaStreamRef.current;
-      stream?.getTracks().forEach((t) => t.stop());
-      mediaStreamRef.current = null;
-      mediaRecorderRef.current = null;
-
-      const blobType = resolvedFormat === 'webm' ? 'audio/webm' : 'audio/wav';
-      const blob = new Blob(audioChunksRef.current, { type: blobType });
-      audioChunksRef.current = [];
-      if (blob.size === 0) {
-        setIsRecording(false);
-        flashError('No audio captured — try again.');
-        return;
-      }
-
-      setIsRecording(false);
-      setIsTranscribing(true);
-      try {
-        const ab = await blob.arrayBuffer();
-        const base64 = btoa(String.fromCharCode(...new Uint8Array(ab)));
-        const transcript = await window.api.voice.transcribe(base64, resolvedFormat);
-        if (transcript) {
-          const cur = ref.current?.value ?? '';
-          setDraft(cur ? cur + ' ' + transcript : transcript);
-          flashError(`Transcribed ${transcript.length} chars`);
-        }
-      } catch {
-        flashError('Voice transcription failed. Check your OpenAI API key.');
-      } finally {
-        setIsTranscribing(false);
-      }
-    };
-    mr.stop();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
   // ── Slash command state ────────────────────────────────────────────
   const [slashOpen, setSlashOpen] = useState(false);
   const [slashQuery, setSlashQuery] = useState('');
@@ -397,7 +308,6 @@ export function ChatInput() {
   const [cmdError, setCmdError] = useState<string | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showMic = width >= 480;
 
   // Deferred copy of `draft` — React schedules updates to this value at low
   // priority. Slash / mention / diff detection all read from it instead of
@@ -1921,16 +1831,6 @@ export function ChatInput() {
                 >
                   <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
-              )}
-
-              {showMic && (
-                <MicButton
-                  isRecording={isRecording}
-                  isTranscribing={isTranscribing}
-                  busy={busy}
-                  onStart={startRecording}
-                  onStop={stopRecording}
-                />
               )}
 
               {busy ? (

@@ -45,7 +45,6 @@ const STATIC_BINDINGS: StaticBinding[] = [
   { description: 'kbd.starHover', keys: ['Star icon'] },
   { description: 'common.settings', keys: ['Ctrl', ','] },
   { description: 'kbd.timeMachine', keys: ['Ctrl', 'Shift', 'G'] },
-  { description: 'kbd.debate', keys: ['Ctrl', 'Shift', 'D'] },
   { description: 'kbd.recipes', keys: ['Ctrl', 'Shift', 'R'] },
   // Rollback
   { description: 'kbd.rollback', keys: ['Esc', 'Esc'] },
