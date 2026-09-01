@@ -206,5 +206,16 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     process.stdout.write('\n');
   }
 
-  process.exit(errorMessage ? 1 : 0);
+  // exitCode, not process.exit(). On the error path something under the
+  // agent — the provider's HTTP client closing its socket, by the timing — is
+  // still shutting down when the turn reports, and process.exit() tore libuv
+  // down underneath it:
+  //   Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), src\winsync.c
+  // which aborted the process into exit 127 where the contract says 1. Every
+  // failed run told whatever read the code (the eval harness does) the wrong
+  // thing. Measured: deferring exit by a tick did nothing, awaiting the agent
+  // did nothing, a 3s sleep removed it — so the handle is real and short-lived.
+  // Letting the loop drain is the fix that does not guess at the duration: the
+  // task path holds no long-lived handles, and both paths now settle in ~2s.
+  process.exitCode = errorMessage ? 1 : 0;
 }
