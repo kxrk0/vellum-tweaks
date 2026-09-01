@@ -34,10 +34,10 @@ and reports back — with the whole operation visible:
 - **Fleet** — background tasks in git worktrees with full transcripts
   (every task gets a real archived chat), persistent history across
   restarts, live log + diff overlays, follow-up runs that adopt the same
-  worktree, mode-aware dispatch, `/bestof` N-attempt judge, remote runners,
+  worktree, mode-aware dispatch, remote runners,
   and PRs end-to-end: review the diff, then merge or Create PR (push-first,
   `gh`-backed) from the task row or the diff overlay.
-- **Cockpit extras** — model council (`/council`), deep PR review
+- **Cockpit extras** — deep PR review
   (`/review-pr` with a confirmed-post gate), `/fix-tests` greening loop,
   welcome-screen suggested tasks from churn + git status, OS notifications
   when you're tabbed away, one-click memory suggestions distilled from
