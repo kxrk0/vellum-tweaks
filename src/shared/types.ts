@@ -1121,22 +1121,6 @@ export interface SuggestedTask {
    Model council — parallel second opinions                    */
 /* ============================================================ */
 
-export interface CouncilRequest {
-  prompt: string;
-  /** The chat's active provider/model — seated first on the council. */
-  primary: { provider: ProviderId; model: string };
-}
-
-export interface CouncilAnswer {
-  provider: ProviderId;
-  model: string;
-  /** Markdown answer text; empty when `error` is set. */
-  text: string;
-  /** Wall-clock latency in ms (present on success and failure alike). */
-  ms: number;
-  error?: string;
-}
-
 /** One gutter decoration entry returned by chat:get-ai-authorship-for-file. */
 export interface AIAuthorshipEntry {
   line: number;
@@ -1144,15 +1128,6 @@ export interface AIAuthorshipEntry {
   turnIndex: number;
   model: string;
   confidence?: number;
-}
-
-/** Per-file coverage data returned by coverage:get-file-coverage. */
-export interface FileCoverage {
-  path: string;
-  totalLines: number;
-  coveredLines: number;
-  uncoveredLines: number[];
-  partiallyCovered: number[];
 }
 
 /* ============================================================
@@ -2335,28 +2310,6 @@ export interface PreparedTheme {
 export type ReasoningEffort = 'low' | 'medium' | 'high';
 
 // ── Best-of-N ────────────────────────────────────────────────────────────────
-
-/** One parallel attempt in a best-of-N run. Each attempt executed in its own
- *  git worktree via the background manager; merge lands its branch. */
-export interface BestOfNAttempt {
-  taskId: string;
-  branch?: string;
-  status: 'completed' | 'failed' | 'aborted';
-  filesChanged: number;
-  insertions: number;
-  deletions: number;
-  /** Head of the unified diff — enough for the cards; full diff via task. */
-  diffPreview: string;
-  /** Judge score 0–10; 0 when the judge could not score the attempt. */
-  score: number;
-  rationale: string;
-  winner: boolean;
-}
-
-export interface BestOfNResult {
-  prompt: string;
-  attempts: BestOfNAttempt[];
-}
 
 /** A remote `vellum serve` endpoint reachable from this machine (typically
  *  127.0.0.1:<port> through an SSH tunnel — the API server itself binds

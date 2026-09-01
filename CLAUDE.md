@@ -280,7 +280,6 @@ replay through those sets, so a chat from before this change still renders.
 - `inline-ai/engine.ts` — `InlineAIEngine` (Phase 18, `Cmd+K`). Selection editing — user highlights, types instruction, model returns replacement, Monaco diffs in place.
 - `composer/queue.ts` — `ComposerQueue`. Multi-file change plan review (one tool call → many proposed diffs reviewed together before any applies).
 - `codemod/runner.ts` — `CodemodRunner` + Codemod types. Regex-based workspace-wide replace with preview.
-- `coverage/parser.ts` — Istanbul / lcov / vitest-json coverage report parsing.
 
 ### Snapshots + background + git
 - `snapshots/store.ts` — `SnapshotStore`. Per-turn workspace state capture (Phase 22A). `restore(snapshotId)` rewinds the file tree. Backs `/restore` slash + Esc-Esc rewind.
@@ -350,7 +349,6 @@ replay through those sets, so a chat from before this change still renders.
 ### Notifications + evidence
 - `core/notify.ts` — OS notifications, only-unfocused, gated by `appSettings.osNotifications`: task finished/failed, diff approval waiting, long (>30s) turn done. Click focuses the window.
 - `ui_meta` table (persistence) — renderer-only replay payloads OUTSIDE `messages.content_blocks` (which is canonical provider history): scope `tool` = ToolDisplay by tool_use_id (screenshots, diagnostics, search hits), scope `turn` = VerifyResult[] by assistant-row ordinal, scope `plan` key `current` = the chat's AgentPlan. GetHistory joins the first two back; `IPC.Plan.Get` reads the third on a session switch. Replay renders like live.
-- `ipc/council.ts` — `/council`: same prompt to ≤3 configured models in parallel (active model first, others' catalogue flagships), CouncilOverlay side-by-side, "Use this" feeds the composer.
 - `ipc/suggestions.ts` — welcome-screen chips from deterministic churn + git-status templates (no model call).
 
 ## Renderer architecture
@@ -412,7 +410,7 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 - `composer/` — multi-file plan review
 - `recipes/` — recipe editor + palette
 - `pulse/` — operational dashboard cards
-- `share/` — `ChatSharePlaceholder` (Phase B stub)
+- `share/` — gone 2026-09-02 with `/share` (the gist path was the only thing behind it)
 - `security/` — security agent run UI
 - `marketplace/` — `MarketplaceBrowser`
 - `onboarding/` — `OnboardingWizard` + steps (Welcome, Providers, Workspace, Model, Theme), `FeatureTour`

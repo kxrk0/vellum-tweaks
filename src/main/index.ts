@@ -81,9 +81,7 @@ import { SubagentManager } from './agent/subagent-manager';
 import { registerSubagentHandlers } from './ipc/subagents';
 import type { BackgroundManager } from './background/manager';
 import { registerBackgroundHandlers } from './ipc/background';
-import { registerBestOfNHandlers } from './ipc/best-of-n';
 import { registerRemoteHandlers } from './ipc/remote';
-import { registerCouncilHandlers } from './ipc/council';
 import { registerSuggestionsHandlers } from './ipc/suggestions';
 import { registerAgentBrowserHandlers } from './ipc/agent-browser';
 import { loadEnvManifest } from './env-manifest/loader';
@@ -101,7 +99,6 @@ import { invalidateAllFileState } from './agent/file-state-tracker';
 import { DependencyGraphParser } from './dependency-graph/parser';
 import { DependencyGraphStore } from './dependency-graph/store';
 import { registerGraphHandlers } from './ipc/graph';
-import { registerCoverageHandlers } from './ipc/coverage';
 import { VerificationRunner } from './verify/runner';
 import { registerVerifyHandlers } from './ipc/verify';
 import { registerAuditHandlers } from './ipc/audit';
@@ -110,7 +107,6 @@ import { ArchitectureValidator } from './architecture/validator';
 import { registerArchitectureHandlers } from './ipc/architecture';
 import { GhService } from './gh/service';
 import { registerPrHandlers } from './ipc/pr';
-import { registerShareHandlers } from './ipc/share';
 import { recipeStore } from './recipes/store';
 import { registerRecipeHandlers } from './ipc/recipes';
 import { VoiceTranscriber } from './voice/transcriber';
@@ -774,7 +770,6 @@ if (!gotLock) {
     const depGraphParser = new DependencyGraphParser(workspace);
     const depGraphStore = new DependencyGraphStore(depGraphParser, getWindow());
     registerGraphHandlers(depGraphStore);
-    registerCoverageHandlers(workspace);
 
     // Staged verification runner — Phase 24A.
     // terminalManager was assigned above in this same bootstrap sequence.
@@ -846,7 +841,6 @@ if (!gotLock) {
 
     // PR sidebar handlers — Phase 26A.
     registerPrHandlers(ghService, gitService, workspace);
-    registerShareHandlers(ghService);
 
     // Recipe store — Phase 27A.
     recipeStore.setWorkspace(workspace.getRoot());
@@ -859,9 +853,7 @@ if (!gotLock) {
     backgroundManagerInstance = chatResult.backgroundManager;
     registerSubagentHandlers(subagentManagerInstance);
     registerBackgroundHandlers(backgroundManagerInstance);
-    registerBestOfNHandlers(backgroundManagerInstance, gitService, store, workspace);
     registerRemoteHandlers(store);
-    registerCouncilHandlers(store, workspace);
     registerSuggestionsHandlers(gitService, workspace);
     registerAgentBrowserHandlers(agentBrowser);
 

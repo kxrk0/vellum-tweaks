@@ -567,13 +567,6 @@ export const IPC = {
     Snapshot: 'agent-browser:snapshot'
   },
 
-  /** Conversation sharing. */
-  Share: {
-    /** invoke(content, filename, description): string — create a SECRET
-     *  gist via the gh CLI and return its URL. */
-    CreateGist: 'share:create-gist'
-  },
-
   /** Chat code-block actions. */
   Snippet: {
     /** invoke(path, content): { applied, noop? } — route a chat code block
@@ -589,15 +582,6 @@ export const IPC = {
     /** send({ url, errors }) — the renderer reports the active preview so the
      *  agent's system prompt knows what's on screen + its console errors. */
     ReportState: 'preview:report-state'
-  },
-
-  /**
-   * Model council — the same prompt answered by up to three configured
-   * models in parallel, compared side by side before the main agent acts.
-   */
-  Council: {
-    /** invoke(req: CouncilRequest): CouncilAnswer[] */
-    Run: 'council:run'
   },
 
   /**
@@ -649,12 +633,6 @@ export const IPC = {
     Peek: 'remote:peek'
   },
 
-  /** Best-of-N — N parallel worktree attempts, judged, ranked. */
-  BestOfN: {
-    /** invoke(prompt: string, n: number): BestOfNResult — long-running. */
-    Run: 'bestofn:run'
-  },
-
   /**
    * Debate mode — multi-participant model debate with live round streaming.
    * run is invoke; Round is a broadcast per participant per round.
@@ -702,15 +680,6 @@ export const IPC = {
     Build: 'graph:build',
     /** Main → renderer broadcast: DependencyGraph after any build or incremental update. */
     Updated: 'graph:updated'
-  },
-
-  /**
-   * Coverage — parse latest workspace coverage report for heatmap overlay.
-   * All channels are renderer-invoke → main-handle.
-   */
-  Coverage: {
-    /** invoke(filePath: string): FileCoverage | null */
-    GetFileCoverage: 'coverage:get-file-coverage'
   },
 
   /**

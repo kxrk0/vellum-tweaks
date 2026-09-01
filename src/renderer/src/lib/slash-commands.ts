@@ -661,33 +661,6 @@ const remotePeekCommand: SlashCommand = {
   },
 };
 
-// /bestof — N parallel worktree attempts at the same task, judged + ranked.
-const bestofCommand: SlashCommand = {
-  id: 'bestof',
-  label: '/bestof',
-  description: 'Run 2–4 parallel attempts at a task and rank them (usage: /bestof 3 <task>)',
-  args: [
-    { name: 'n', description: 'Attempt count (2–4)', required: true },
-    { name: 'task', description: 'The task prompt', required: true },
-  ],
-  visible: true,
-  async handler({ rawArgs, clearDraft }) {
-    const m = /^([2-4])\s+([\s\S]+)$/.exec(rawArgs.trim());
-    if (!m) {
-      toast('error', 'Usage: /bestof <2-4> <task>');
-      return;
-    }
-    clearDraft();
-    toast('info', 'Best-of-N started — attempts run as background tasks.');
-    try {
-      const result = await window.api.bestOfN.run(m[2]!, Number(m[1]));
-      window.dispatchEvent(new CustomEvent('vlm:bestofn-result', { detail: result }));
-    } catch (err) {
-      toast('error', unwrapIpcError(err));
-    }
-  },
-};
-
 /** The PR-review agent brief — quality lives here. Exported so the PR panel's
  *  "AI Review" button reuses the exact same instructions. */
 export function buildPrReviewPrompt(prNumber: number): string {
@@ -866,33 +839,6 @@ const followUpCommand: SlashCommand = {
       });
       toast('success', 'Follow-up dispatched — continuing in the same worktree.');
       window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
-    } catch (err) {
-      toast('error', unwrapIpcError(err));
-    }
-  },
-};
-
-// /council — the same prompt answered by up to three configured models in
-// parallel; answers compared side by side, the chosen one feeds the composer.
-const councilCommand: SlashCommand = {
-  id: 'council',
-  label: '/council',
-  description: 'Ask up to 3 configured models the same question, compare side by side',
-  args: [{ name: 'prompt', description: 'The question to put to the council', required: true }],
-  visible: true,
-  aliases: ['second-opinion'],
-  async handler({ rawArgs, clearDraft }) {
-    const prompt = rawArgs.trim();
-    if (!prompt) {
-      toast('error', 'Usage: /council <question>');
-      return;
-    }
-    const { provider, model } = useChat.getState();
-    clearDraft();
-    toast('info', 'Council convened — asking configured models in parallel…');
-    try {
-      const answers = await window.api.council.run({ prompt, primary: { provider, model } });
-      window.dispatchEvent(new CustomEvent('vlm:council-result', { detail: { prompt, answers } }));
     } catch (err) {
       toast('error', unwrapIpcError(err));
     }
@@ -1392,23 +1338,6 @@ const copyLinkCommand: SlashCommand = {
     }
     clearDraft();
     toast('success', `Copied ${url}`);
-  }
-};
-
-const shareCommand: SlashCommand = {
-  id: 'share',
-  label: '/share',
-  description: 'Open the share overlay (preview + copy + download Markdown)',
-  visible: true,
-  aliases: ['export-clipboard', 'md-copy'],
-  async handler({ clearDraft }) {
-    const { turns } = useChat.getState();
-    if (turns.length === 0) {
-      toast('info', 'Empty conversation — nothing to share');
-      return;
-    }
-    clearDraft();
-    window.dispatchEvent(new CustomEvent('vlm:open-share'));
   }
 };
 
@@ -4389,7 +4318,6 @@ export const slashCommands: SlashCommand[] = [
   clearCommand,
   memoryCommand,
   exportMarkdownCommand,
-  shareCommand,
   mdQuickCopyCommand,
   cleanArchivedCommand,
   copyLinkCommand,
@@ -4415,13 +4343,11 @@ export const slashCommands: SlashCommand[] = [
   sessionsCommand,
   workspaceCommand,
   restoreCommand,
-  bestofCommand,
   reviewPrCommand,
   followUpCommand,
   fixTestsCommand,
   tellCommand,
   continueBgCommand,
-  councilCommand,
   remoteCommand,
   remotePeekCommand,
   designModeCommand,

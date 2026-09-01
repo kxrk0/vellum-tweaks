@@ -45,10 +45,6 @@ import { SpendBlockedModal } from './components/SpendBlockedModal';
 import { SlashHelpOverlay } from './components/SlashHelpOverlay';
 import { ToastOverlay } from './components/ToastOverlay';
 import { ConfirmHost } from './components/ConfirmDialog';
-import { ShareOverlay } from './components/share/ShareOverlay';
-import { BestOfNOverlay } from './components/overlays/BestOfNOverlay';
-import { CouncilOverlay } from './components/overlays/CouncilOverlay';
-import { serializeTurnsToMarkdown } from './lib/slash-commands';
 
 // Rarely-open, heavy surfaces load on first use instead of padding the boot
 // bundle: Settings drags in 20+ tab components, onboarding only ever shows
@@ -646,9 +642,6 @@ export function App() {
       <ErrorBoundary fallback={() => null}><SlashHelpOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><ToastOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><ConfirmHost /></ErrorBoundary>
-      <ErrorBoundary fallback={() => null}><ShareOverlay serialize={serializeTurnsToMarkdown} /></ErrorBoundary>
-      <ErrorBoundary fallback={() => null}><BestOfNOverlay /></ErrorBoundary>
-      <ErrorBoundary fallback={() => null}><CouncilOverlay /></ErrorBoundary>
     </>
   );
 

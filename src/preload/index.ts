@@ -74,7 +74,6 @@ import type {
   FileChangeSummary,
   AIAuthorshipEntry,
   DependencyGraph,
-  FileCoverage,
   VerifyConfig,
   VerifyResult,
   PreCommitChecklistPayload,
@@ -950,20 +949,6 @@ export const api = {
       ipcRenderer.invoke(IPC.Remote.Peek, name),
   },
 
-  bestOfN: {
-    /** invoke(prompt, n): BestOfNResult — long-running; attempts appear in
-     *  the background task list while it works. */
-    run: (prompt: string, n: number): Promise<import('@shared/types').BestOfNResult> =>
-      ipcRenderer.invoke(IPC.BestOfN.Run, prompt, n),
-  },
-
-  council: {
-    /** invoke(req): CouncilAnswer[] — the same prompt answered by up to
-     *  three configured models in parallel. */
-    run: (req: import('@shared/types').CouncilRequest): Promise<import('@shared/types').CouncilAnswer[]> =>
-      ipcRenderer.invoke(IPC.Council.Run, req),
-  },
-
   suggestions: {
     /** invoke(): SuggestedTask[] — welcome-screen chips from churn + git status. */
     get: (): Promise<import('@shared/types').SuggestedTask[]> =>
@@ -1075,15 +1060,6 @@ export const api = {
       ipcRenderer.on(IPC.Graph.Updated, handler);
       return () => ipcRenderer.off(IPC.Graph.Updated, handler);
     }
-  },
-
-  /**
-   * Coverage — per-file coverage data for the editor heatmap (Phase 23B).
-   */
-  coverage: {
-    /** invoke(filePath: string): FileCoverage | null */
-    getFileCoverage: (filePath: string): Promise<FileCoverage | null> =>
-      ipcRenderer.invoke(IPC.Coverage.GetFileCoverage, filePath)
   },
 
   /**
@@ -1571,12 +1547,6 @@ export const api = {
     /** Apply a chat code block to its file via the diff-approval queue. */
     apply: (path: string, content: string): Promise<{ applied: boolean; noop?: boolean }> =>
       ipcRenderer.invoke(IPC.Snippet.Apply, path, content),
-  },
-
-  share: {
-    /** Create a SECRET gist from the serialized transcript; returns its URL. */
-    createGist: (content: string, filename: string, description: string): Promise<string> =>
-      ipcRenderer.invoke(IPC.Share.CreateGist, content, filename, description),
   },
 
   preview: {

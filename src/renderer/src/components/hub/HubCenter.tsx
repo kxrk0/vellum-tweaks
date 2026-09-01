@@ -33,7 +33,6 @@ const SLASH_TIPS: ReadonlyArray<{ cmd: string; what: string }> = [
   { cmd: '/design', what: 'iterate on UI with screenshots' },
   { cmd: '/fix-tests', what: 'green the failing suite' },
   { cmd: '/review-pr', what: 'deep-review a pull request' },
-  { cmd: '/council', what: 'ask several models side by side' },
   { cmd: '/continue-bg', what: 'hand this conversation to a worktree task' },
 ];
 

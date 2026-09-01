@@ -65,7 +65,6 @@ import type {
   ComposerResponsePayload,
   BackgroundTaskSummary,
   BackgroundDispatchRequest,
-  BestOfNResult,
   RemoteRunner,
   SubagentSummary,
   DebateConfig,
@@ -76,7 +75,6 @@ import type {
   FileChangeSummary,
   DependencyGraph,
   AIAuthorshipEntry,
-  FileCoverage,
   VerifyConfig,
   VerifyResult,
   PreCommitChecklistPayload,
@@ -447,14 +445,6 @@ export interface VellumCodeApi {
     run(name: string, prompt: string): Promise<{ queued: boolean }>;
     peek(name: string): Promise<{ title: string; updated: number; messageCount: number; lastAssistant: string | null }>;
   };
-  /** Best-of-N — parallel worktree attempts, judged and ranked. */
-  bestOfN: {
-    run(prompt: string, n: number): Promise<BestOfNResult>;
-  };
-  /** Model council — parallel second opinions from configured models. */
-  council: {
-    run(req: import('@shared/types').CouncilRequest): Promise<import('@shared/types').CouncilAnswer[]>;
-  };
   /** Welcome-screen suggested tasks (churn + git status templates). */
   suggestions: {
     get(): Promise<import('@shared/types').SuggestedTask[]>;
@@ -500,10 +490,6 @@ export interface VellumCodeApi {
     get(): Promise<DependencyGraph | null>;
     build(): Promise<void>;
     onUpdated(cb: (graph: DependencyGraph | null) => void): () => void;
-  };
-  /** Coverage heatmap data — Phase 23B. */
-  coverage: {
-    getFileCoverage(filePath: string): Promise<FileCoverage | null>;
   };
   /** Staged verification — Phase 24A. */
   verify: {
@@ -685,10 +671,6 @@ export interface VellumCodeApi {
   /** Chat code-block "Apply" — routes through the diff-approval queue. */
   snippet: {
     apply(path: string, content: string): Promise<{ applied: boolean; noop?: boolean }>;
-  };
-  /** Conversation sharing — secret gist via the user's gh CLI auth. */
-  share: {
-    createGist(content: string, filename: string, description: string): Promise<string>;
   };
   /** Live preview — dev-server URLs for the rail's Preview tab. */
   preview: {
