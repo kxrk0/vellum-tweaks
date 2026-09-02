@@ -22,7 +22,7 @@ import { ExploreGroup, ActivityRows } from './chat/ExploreGroup';
 import { ActivityTicker } from './chat/ActivityTicker';
 import { LiveLine } from './chat/LiveLine';
 import { segmentBody, toolIdsOf } from '@/lib/activity-run';
-import { SubagentRow } from './chat/SubagentRow';
+import { SubagentRow, SubagentsFor } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
 import { host } from '@/lib/host';
@@ -90,12 +90,11 @@ function AssistantMessageInner({
   // Subagents spawned by `new_task` calls in this turn — rendered as
   // collapsible rows right under the tool calls (the floating dock is gone).
   const allSubagents = useSubagents((s) => s.subagents);
+  // Children with a known parent render under that call's row (SubagentsFor);
+  // only one whose parent is unknown still collects at the foot of the turn.
   const turnSubagents = useMemo(
-    () =>
-      allSubagents.filter(
-        (sa) => sa.parentToolId !== undefined && turn.toolCallIds.includes(sa.parentToolId)
-      ),
-    [allSubagents, turn.toolCallIds]
+    () => allSubagents.filter((sa) => sa.parentToolId === undefined),
+    [allSubagents]
   );
 
 
@@ -198,7 +197,12 @@ function AssistantMessageInner({
               return <ExploreGroup key={`s${i}`} members={seg.members} />;
             }
             if (seg.kind === 'tool') {
-              return <ToolCallCard key={`s${i}`} toolId={seg.id} />;
+              return (
+                <div key={`s${i}`} className="flex flex-col">
+                  <ToolCallCard toolId={seg.id} />
+                  <SubagentsFor toolId={seg.id} />
+                </div>
+              );
             }
             if (seg.kind === 'thinking') {
               return (
@@ -238,7 +242,14 @@ function AssistantMessageInner({
                   );
                 }
                 if (seg.kind === 'activity') return <ExploreGroup key={`s${i}`} members={seg.members} />;
-                if (seg.kind === 'tool') return <ToolCallCard key={`s${i}`} toolId={seg.id} />;
+                if (seg.kind === 'tool') {
+                  return (
+                    <div key={`s${i}`} className="flex flex-col">
+                      <ToolCallCard toolId={seg.id} />
+                      <SubagentsFor toolId={seg.id} />
+                    </div>
+                  );
+                }
                 if (seg.kind === 'thinking') {
                   return (
                     <ThinkingBlock

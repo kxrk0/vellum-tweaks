@@ -9610,6 +9610,7 @@ select.vlm-settings-input {
 /* A child agent is one row in the transcript's own register: kind, task,
    elapsed, chevron. Its steps and its answer sit behind the chevron. */
 .vlm-sub { display: flex; flex-direction: column; }
+.vlm-sub-list { display: flex; flex-direction: column; padding-left: 22px; }
 .vlm-sub-head { display: flex; align-items: center; gap: 4px; }
 .vlm-sub-toggle { display: flex; min-width: 0; max-width: 100%; }
 .vlm-sub-kind {

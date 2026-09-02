@@ -6,6 +6,7 @@ import { peekFile } from '@/lib/file-peek';
 import { isExploreTool, runClass, RUN_CLASS_ORDER, type RunClass } from '@/lib/explore-tools';
 import { toolIdsOf, type ActivityMember } from '@/lib/activity-run';
 import { describeToolEvent, ToolCallCard, TOOL_ICONS } from '../ToolCallCard';
+import { SubagentsFor } from './SubagentRow';
 import { parseDiffPreview, countDiff } from './diff-preview';
 import { pluralKey, useT, type TranslationKey } from '@/i18n';
 
@@ -278,6 +279,7 @@ export function ActivityRows({ members }: { members: ActivityMember[] }) {
         return (
           <div key={tool.id} className="vlm-explore-row-wrap vlm-explore-row-wrap--card">
             <ToolCallCard toolId={tool.id} />
+            {tool.name === 'new_task' && <SubagentsFor toolId={tool.id} />}
           </div>
         );
       }

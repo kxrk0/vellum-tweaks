@@ -49,6 +49,22 @@ function stepsOf(transcript: ChatTimelineState | undefined): ToolCallView[] {
   return out;
 }
 
+/** What the child is doing right now — its running call, or its open
+ *  thought — or null when nothing is in flight. */
+function liveStepOf(transcript: ChatTimelineState | undefined): { key: string; label: string } | null {
+  if (!transcript) return null;
+  const running = Object.values(transcript.toolCalls).find(
+    (c) => c.status === 'pending' || c.status === 'running'
+  );
+  if (running) return { key: `tool:${running.id}`, label: describeToolEvent(running, true) };
+  const last = transcript.turns[transcript.turns.length - 1];
+  if (last?.kind === 'assistant') {
+    const block = last.turn.body[last.turn.body.length - 1];
+    if (block?.kind === 'thinking' && !block.endedAt) return { key: 'thinking', label: t('status.thinking') };
+  }
+  return null;
+}
+
 function lastText(transcript: ChatTimelineState | undefined): string {
   if (!transcript) return '';
   for (let i = transcript.turns.length - 1; i >= 0; i--) {
@@ -74,6 +90,11 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
 
   const steps = stepsOf(transcript);
   const result = subagent.result?.trim() || lastText(transcript);
+  // While the child runs, the header is its live slot — the same rule as the
+  // parent's ticker: the step in flight, in its own words, rising in as it
+  // changes. The task sentence returns when the child is done.
+  const step = live ? liveStepOf(transcript) : null;
+  const headline = step ?? { key: 'task', label: taskOf(subagent.prompt) };
 
   const abort = async (): Promise<void> => {
     const ok = await confirm({
@@ -102,8 +123,11 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
         >
           <Layers className="vlm-tool-event-icon" strokeWidth={1.7} aria-hidden />
           <span className="vlm-sub-kind">{subagent.agentType}</span>
-          <span className={cn('vlm-tool-event-label vlm-sub-task', live && 'vlm-thinking-shimmer')}>
-            {taskOf(subagent.prompt)}
+          <span
+            key={headline.key}
+            className={cn('vlm-tool-event-label vlm-sub-task', live && 'vlm-status-word')}
+          >
+            {headline.label}{live ? '…' : ''}
           </span>
           {subagent.status === 'error' && (
             <AlertCircle className="vlm-explore-row-fail" strokeWidth={2} aria-label={subagent.error ?? 'error'} />
@@ -169,3 +193,19 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
 }
 
 export const SubagentRow = memo(SubagentRowInner);
+
+/**
+ * The child agents a `new_task` call spawned, rendered directly under that
+ * call's row — where they happened. They used to collect at the foot of the
+ * turn, so the dispatching row sat above and every later step of the parent
+ * grew above the child, out of order (user report 2026-09-02).
+ */
+export function SubagentsFor({ toolId }: { toolId: string }) {
+  const children = useSubagents((s) => s.subagents.filter((sa) => sa.parentToolId === toolId));
+  if (children.length === 0) return null;
+  return (
+    <div className="vlm-sub-list">
+      {children.map((sa) => <SubagentRow key={sa.id} subagent={sa} />)}
+    </div>
+  );
+}
