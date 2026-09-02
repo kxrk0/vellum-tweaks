@@ -146,13 +146,6 @@ export const tr: Record<TranslationKey, string> = {
   'verify.askFix': 'Düzeltme iste',
   'verify.fixPrompt': 'Son tur {stage} hatalı bıraktı. Hataları oku ve düzelt.',
   'turn.workedPlain': 'Çalıştı',
-  // Rotating status word shown while the model is working. Comma-separated;
-  // each entry is one word. Keep them short — the line is deliberately quiet.
-  'status.starting': 'Başlıyor',
-  'status.nextStep': 'Sonraki adıma karar veriyor',
-  'status.recovering': 'Başarısız {tool} çağrısını aşıyor',
-  'status.afterWrite': '{target} yazıldı — sırada ne var karar veriyor',
-  'status.nextStepDeep': '{count} adım oldu, sonrakine karar veriyor',
   'turn.filesChangedTitle': 'Bu turda yapılan değişiklikleri incele',
   'turn.verifyFixTitle': '{stage} başarısız — düzeltme istemi için tıkla',
   'turn.shotAfter': 'Sonra',

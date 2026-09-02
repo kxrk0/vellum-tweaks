@@ -146,13 +146,6 @@ export const pt: Record<TranslationKey, string> = {
   'verify.askFix': 'Pedir correção',
   'verify.fixPrompt': 'O último turno deixou {stage} a falhar. Lê os erros e corrige-os.',
   'turn.workedPlain': 'Trabalhou',
-  // Rotating status word shown while the model is working. Comma-separated;
-  // each entry is one word. Keep them short — the line is deliberately quiet.
-  'status.starting': 'Começando',
-  'status.nextStep': 'Decidindo o próximo passo',
-  'status.recovering': 'Contornando um {tool} que falhou',
-  'status.afterWrite': 'Escreveu {target} — decidindo o próximo',
-  'status.nextStepDeep': '{count} passos, decidindo o próximo',
   'turn.filesChangedTitle': 'Revisar as mudanças deste turno',
   'turn.verifyFixTitle': '{stage} falhou — clique para redigir um prompt de correção',
   'turn.shotAfter': 'Depois',

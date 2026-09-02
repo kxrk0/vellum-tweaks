@@ -152,16 +152,29 @@ describe('ActivityTicker', () => {
     vi.useRealTimers();
   });
 
-  it('shows the gap phase when nothing is in flight', () => {
+  it('keeps the last step on screen, in the past tense, while waiting for the model', () => {
     useChat.setState({ toolCalls: { a: call('a', 'read_file', 'success', { path: 'a.ts' }) } });
-    render(
+    const { container } = render(
       <ActivityTicker
         turn={turn({ toolCallIds: ['a'], body: [{ kind: 'tools', ids: ['a'] }] })}
         toolIds={['a']}
       />
     );
-    // No running call → the derived phase, not a tool name.
-    expect(screen.getByText(/Deciding the next step/)).toBeTruthy();
+    // Nothing in flight: no invented phrase. The step that just happened
+    // stays, said as done, and the spinner keeps turning.
+    expect(screen.getByText(/Read a\.ts/)).toBeTruthy();
+    expect(container.querySelector('.animate-spin')).toBeTruthy();
+    expect(screen.queryByText(/Deciding|Getting started/)).toBeNull();
+  });
+
+  it('renders nothing for a turn that only thinks', () => {
+    const { container } = render(
+      <ActivityTicker
+        turn={turn({ body: [{ kind: 'thinking', text: 'hm', startedAt: 1 }] })}
+        toolIds={[]}
+      />
+    );
+    expect(container.firstChild).toBeNull();
   });
 
   it('exposes the steps behind the chevron only when given them', () => {

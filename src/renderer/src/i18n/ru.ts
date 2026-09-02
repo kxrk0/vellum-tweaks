@@ -146,13 +146,6 @@ export const ru: Record<TranslationKey, string> = {
   'verify.askFix': 'Запросить исправление',
   'verify.fixPrompt': 'Последний ход оставил {stage} с ошибками. Прочитай ошибки и исправь их.',
   'turn.workedPlain': 'Работал',
-  // Rotating status word shown while the model is working. Comma-separated;
-  // each entry is one word. Keep them short — the line is deliberately quiet.
-  'status.starting': 'Начинает',
-  'status.nextStep': 'Выбирает следующий шаг',
-  'status.recovering': 'Обходит неудавшийся {tool}',
-  'status.afterWrite': 'Записан {target} — выбирает следующий шаг',
-  'status.nextStepDeep': 'Шагов: {count}, выбирает следующий',
   'turn.filesChangedTitle': 'Просмотреть изменения этого хода',
   'turn.verifyFixTitle': '{stage} не прошёл — клик создаст промпт исправления',
   'turn.shotAfter': 'После',

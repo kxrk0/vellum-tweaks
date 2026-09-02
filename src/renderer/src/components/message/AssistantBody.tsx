@@ -5,13 +5,12 @@ import { cn } from '@/lib/cn';
 import { useT } from '@/i18n';
 import { REMARK_PLUGINS, ANSWER_MARKDOWN, THINKING_MARKDOWN } from './markdown-config';
 import { useStreamedMarkdown, StreamedBody } from './streamed-markdown';
-import { useChat, type AssistantTurn } from '@/stores/chat';
 
 /**
  * Assistant body pieces — split out of MessageBubble (slice 2 of the file
  * split): the collapsible ThinkingBlock (+ its 250ms ticker), the streaming
  * AssistantText with smooth reveal / stable-prefix memoization / long-text
- * fold, and the StatusLine working indicator. All streaming-performance
+ * fold. All streaming-performance
  * rationale comments travel with the code.
  */
 
@@ -269,102 +268,3 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
  * The italic serif register is kept: thinking blocks use the same family, so
  * the model's inner voice reads as one voice throughout the timeline.
  */
-/** Tools whose completion means the workspace changed. */
-const PHASE_WRITE_TOOLS = new Set(['write_to_file', 'replace_in_file']);
-
-/** Past here a run is long enough that "how far in" is worth saying — a wait
- *  that looks identical at step 3 and step 30 is the thing that reads as
- *  frozen. */
-const LONG_RUN_STEPS = 8;
-
-/** Last segment of a path, for a line that has one row of space. */
-function tailOf(p: string): string {
-  const parts = p.replace(/\\/g, '/').split('/').filter(Boolean);
-  return parts[parts.length - 1] ?? p;
-}
-
-/**
- * What the turn is doing between steps, or null when something else on screen
- * is already carrying the wait.
- *
- * Every branch is derived from state that actually happened — the last call's
- * name, whether it failed, what it wrote, how many steps have run. None of it
- * is decoration. The line this replaced cycled six invented words on a timer,
- * and the correction for that is not a longer list of invented words: it is
- * saying the one true thing available at that moment. Where nothing
- * distinguishes the moment, the generic phrase is the honest answer.
- *
- * Exported because the activity header renders it: one slot, in one place, for
- * every state a run passes through.
- */
-export function useTurnPhase(turn: AssistantTurn): string | null {
-  const tt = useT();
-  // Subscribe to the MAP, derive outside the selector. Returning a fresh
-  // object from a zustand selector hands useSyncExternalStore a new snapshot
-  // on every render, and it re-renders forever — the component's own test hit
-  // "Maximum update depth exceeded" on the first assertion.
-  const toolCalls = useChat((s) => s.toolCalls);
-  const state = useMemo(() => {
-    let running = false;
-    // The last call that finished IS the reason for this pause, so it is the
-    // only one worth describing.
-    let lastDone: { name: string; isError?: boolean; path?: string } | null = null;
-    for (const id of turn.toolCallIds) {
-      const call = toolCalls[id];
-      if (!call) continue;
-      if (call.status === 'running' || call.status === 'pending') running = true;
-      else {
-        const p = call.finalInput?.['path'];
-        lastDone = {
-          name: call.name,
-          ...(call.isError ? { isError: true } : {}),
-          ...(typeof p === 'string' && p ? { path: p } : {}),
-        };
-      }
-    }
-    return { running, lastDone, steps: turn.toolCallIds.length };
-  }, [toolCalls, turn.toolCallIds]);
-
-  // A running tool names itself in that same slot — the group knows which one.
-  if (state.running) return null;
-  const body = turn.body;
-  const last = body.length > 0 ? body[body.length - 1] : undefined;
-  // The answer is its own proof of life; two moving things is one too many.
-  if (last?.kind === 'text' && last.text.trim()) return null;
-  // ThinkingBlock already shimmers its own header.
-  if (last?.kind === 'thinking' && !last.endedAt) return null;
-  if (!last) return tt('status.starting');
-
-  const done = state.lastDone;
-  // A failure is the most useful thing that can be said here: the pause has a
-  // cause, and it is the one the reader would otherwise have to expand rows to
-  // find.
-  if (done?.isError) return tt('status.recovering', { tool: done.name });
-  if (done && PHASE_WRITE_TOOLS.has(done.name) && done.path) {
-    return tt('status.afterWrite', { target: tailOf(done.path) });
-  }
-  if (state.steps >= LONG_RUN_STEPS) {
-    return tt('status.nextStepDeep', { count: state.steps });
-  }
-  return tt('status.nextStep');
-}
-
-/**
- * The phase on its own line — used only when a turn has no activity group to
- * host it (the very start of a turn, or a run made only of writes).
- */
-export function StatusLine({ turn }: { turn: AssistantTurn }) {
-  const phase = useTurnPhase(turn);
-  if (!phase) return null;
-
-  return (
-    // One atomic status region: a live region per row would have them
-    // announcing over each other. aria-atomic so the sentence is read whole
-    // rather than as the words that changed.
-    <div className="vlm-status-line" role="status" aria-live="polite" aria-atomic="true">
-      <span key={phase} className="vlm-status-word">
-        {phase}…
-      </span>
-    </div>
-  );
-}

@@ -4,7 +4,6 @@ import { useChat, type AssistantTurn, type ToolCallView } from '@/stores/chat';
 import { cn } from '@/lib/cn';
 import { pluralKey, useT } from '@/i18n';
 import { describeToolEvent } from '../ToolCallCard';
-import { useTurnPhase } from '../message/AssistantBody';
 
 /**
  * ActivityTicker — the ONE live line of a streaming turn.
@@ -26,13 +25,18 @@ import { useTurnPhase } from '../message/AssistantBody';
  * carry the same words, and keying on the words left the second one
  * motionless — the sandbox trace shows exactly that sequence.
  *
- * Two moments have nothing in flight and are not gaps either. An open
- * thinking block: its own header shimmers, but inside this ticker's collapsed
- * body nobody can see it, so the slot says "Thinking". And the answer
- * streaming: the answer is its own proof of life, so the ticker goes quiet —
- * spinner off, no moving word, just the count and the chevron — rather than
- * spinning "Getting started" above a reply that is already arriving, which is
- * what the phase hook's null used to fall through to.
+ * Every word in the slot is a thing that happened. The call in flight names
+ * itself; an open thinking block says "Thinking" (its own header shimmers,
+ * but inside this ticker's collapsed body nobody can see it); and the wait
+ * between a result and the model's next token keeps the LAST step on screen
+ * in the past tense — "Read package.json" — with the spinner still turning.
+ * That wait used to be filled with phrases ("Getting started", "Deciding the
+ * next step") that described nothing the harness knew; the reader watched
+ * fiction fade in and out between real steps. While the answer streams the
+ * ticker goes quiet — spinner off, no word, count and chevron only — because
+ * the answer is its own proof of life. A turn with no tool steps has no
+ * ticker at all: the thinking block is its own row, and one row does not
+ * need a second row announcing it.
  *
  * The full step list is still there, behind the chevron: the same rows the
  * settled fold shows, rendered by the parent so the two views cannot drift.
@@ -59,20 +63,19 @@ function ActivityTickerInner({ turn, toolIds, children }: Props) {
   const tt = useT();
   const toolCalls = useChat((s) => s.toolCalls);
   const tools = toolIds.map((id) => toolCalls[id]).filter((t): t is ToolCallView => Boolean(t));
-  const phase = useTurnPhase(turn);
-
   const running = tools.find((t) => t.status === 'pending' || t.status === 'running');
   const last = turn.body.length > 0 ? turn.body[turn.body.length - 1] : undefined;
   const thinkingOpen = !running && last?.kind === 'thinking' && !last.endedAt;
   const answering = !running && !thinkingOpen && last?.kind === 'text' && last.text.trim().length > 0;
+  const lastDone = [...tools].reverse().find((t) => t.status !== 'pending' && t.status !== 'running');
 
   const step: Step = running
     ? { key: `tool:${running.id}`, label: describeToolEvent(running, true) }
     : thinkingOpen
       ? { key: 'thinking', label: tt('status.thinking') }
-      : answering
-        ? { key: 'answer', label: null }
-        : { key: `phase:${phase ?? ''}`, label: phase ?? tt('status.starting') };
+      : answering || !lastDone
+        ? { key: 'quiet', label: null }
+        : { key: `done:${lastDone.id}`, label: describeToolEvent(lastDone, false) };
 
   // Two layers: the word arriving and the word leaving. Keyed on the step, so
   // a repeated label still moves.
@@ -100,8 +103,9 @@ function ActivityTickerInner({ turn, toolIds, children }: Props) {
   const errorCount = tools.filter((t) => t.isError || t.status === 'error').length;
   const steps = tools.length;
 
-  // A reply streaming with no steps behind it has nothing to tick.
-  if (answering && steps === 0) return null;
+  // No tool steps, no ticker. Thinking is its own row; a reply is its own
+  // proof of life.
+  if (steps === 0) return null;
 
   const quiet = answering;
   const title = slot.cur ?? tt(pluralKey('ticker.steps', steps), { count: steps });

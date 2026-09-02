@@ -145,13 +145,6 @@ export const zh: Record<TranslationKey, string> = {
   'verify.askFix': '请求修复',
   'verify.fixPrompt': '上一轮让 {stage} 失败了。请阅读错误并修复。',
   'turn.workedPlain': '已完成工作',
-  // Rotating status word shown while the model is working. Comma-separated;
-  // each entry is one word. Keep them short — the line is deliberately quiet.
-  'status.starting': '正在开始',
-  'status.nextStep': '正在决定下一步',
-  'status.recovering': '正在绕过失败的 {tool}',
-  'status.afterWrite': '已写入 {target}，正在决定下一步',
-  'status.nextStepDeep': '已进行 {count} 步，正在决定下一步',
   'turn.filesChangedTitle': '查看本轮的更改',
   'turn.verifyFixTitle': '{stage} 失败 — 点击生成修复提示',
   'turn.shotAfter': '之后',

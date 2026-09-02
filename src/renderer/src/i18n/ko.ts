@@ -145,13 +145,6 @@ export const ko: Record<TranslationKey, string> = {
   'verify.askFix': '수정 요청',
   'verify.fixPrompt': '마지막 턴에서 {stage}가 실패했습니다. 오류를 읽고 수정하세요.',
   'turn.workedPlain': '작업함',
-  // Rotating status word shown while the model is working. Comma-separated;
-  // each entry is one word. Keep them short — the line is deliberately quiet.
-  'status.starting': '시작하는 중',
-  'status.nextStep': '다음 단계를 정하는 중',
-  'status.recovering': '실패한 {tool} 우회하는 중',
-  'status.afterWrite': '{target} 작성함 — 다음을 정하는 중',
-  'status.nextStepDeep': '{count}단계째, 다음을 정하는 중',
   'turn.filesChangedTitle': '이 턴의 변경 사항 검토',
   'turn.verifyFixTitle': '{stage} 실패 — 클릭하여 수정 프롬프트 작성',
   'turn.shotAfter': '이후',

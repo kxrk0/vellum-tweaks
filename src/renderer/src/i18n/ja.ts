@@ -145,13 +145,6 @@ export const ja: Record<TranslationKey, string> = {
   'verify.askFix': '修正を依頼',
   'verify.fixPrompt': '直前のターンで {stage} が失敗しています。エラーを読んで修正してください。',
   'turn.workedPlain': '作業しました',
-  // Rotating status word shown while the model is working. Comma-separated;
-  // each entry is one word. Keep them short — the line is deliberately quiet.
-  'status.starting': '開始しています',
-  'status.nextStep': '次の手順を判断しています',
-  'status.recovering': '失敗した {tool} を回避しています',
-  'status.afterWrite': '{target} を書き込み、次を判断しています',
-  'status.nextStepDeep': '{count} ステップ目、次を判断しています',
   'turn.filesChangedTitle': 'このターンの変更をレビュー',
   'turn.verifyFixTitle': '{stage} 失敗 — クリックで修正プロンプトを作成',
   'turn.shotAfter': '変更後',

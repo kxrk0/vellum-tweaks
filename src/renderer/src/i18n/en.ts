@@ -153,13 +153,6 @@ export const en = {
   'verify.askFix': 'Ask for a fix',
   'verify.fixPrompt': 'The last turn left {stage} failing. Read the errors and fix them.',
   'turn.workedPlain': 'Worked',
-  // Rotating status word shown while the model is working. Comma-separated;
-  // each entry is one word. Keep them short — the line is deliberately quiet.
-  'status.starting': 'Getting started',
-  'status.nextStep': 'Deciding the next step',
-  'status.recovering': 'Working around a failed {tool}',
-  'status.afterWrite': 'Wrote {target} — deciding what\'s next',
-  'status.nextStepDeep': '{count} steps in, deciding the next',
   'turn.filesChangedTitle': 'Review the changes this turn made',
   'turn.verifyFixTitle': '{stage} failed — click to draft a fix prompt',
   'turn.shotAfter': 'After',
