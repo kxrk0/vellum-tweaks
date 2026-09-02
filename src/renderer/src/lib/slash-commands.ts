@@ -1660,7 +1660,7 @@ const pulseCommand: SlashCommand = {
       `- **Git**: ${gitLine}`,
       `- **LSP**: ${lspTotal} diagnostics (${snap.lsp.errors} errors / ${snap.lsp.warnings} warnings)`,
       `- **Scope**: ${scopeLine}`,
-      `- **Audit (last hour)**: ${snap.audit.llmRequestsLastHour} LLM · ${snap.audit.writesLastHour} writes · ${snap.audit.editsLastHour} edits · ${snap.audit.readsLastHour} reads · prompt cache ${snap.audit.promptCacheRate == null ? "not reported" : Math.round(snap.audit.promptCacheRate * 100) + "%"}`,
+      `- **Audit (last hour)**: ${snap.audit.llmRequestsLastHour} LLM · ${snap.audit.writesLastHour} writes · ${snap.audit.editsLastHour} edits · ${snap.audit.readsLastHour} reads · prompt cache ${snap.audit.promptCacheRate == null ? "not reported" : Math.round(snap.audit.promptCacheRate * 100) + "%"} · first token p50 ${snap.audit.ttftP50Ms == null ? "not measured" : snap.audit.ttftP50Ms < 1000 ? Math.round(snap.audit.ttftP50Ms) + " ms" : (snap.audit.ttftP50Ms / 1000).toFixed(1) + " s"}`,
       ...(snap.modelToolStats.length > 0
         ? [
             '- **Model reliability** (worst first, this workspace):',

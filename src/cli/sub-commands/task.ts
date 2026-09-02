@@ -13,8 +13,8 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
-import { execSync } from 'node:child_process';
 import type { TaskOptions } from '../types';
+import { createShellRunner } from '../bridge/shell-runner';
 import { envVarFor } from '../bridge/provider-catalog';
 import { readSecret } from '../bridge/secret-store';
 
@@ -108,31 +108,24 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     pendingCount: () => 0,
   };
 
-  const terminal = {
-    run: async (
-      command: string,
-      cwd?: string,
-      runOpts?: { timeoutMs?: number }
-    ): Promise<{ id: string; code: number; output: string; timedOut?: boolean }> => {
-      const runCwd = cwd ?? workspace.getRoot() ?? process.cwd();
-      try {
-        const output = execSync(command, {
-          cwd: runCwd,
-          timeout: runOpts?.timeoutMs ?? 30_000,
-          encoding: 'utf8',
-          stdio: ['pipe', 'pipe', 'pipe'],
-        });
-        return { id: 'cli-exec', code: 0, output: String(output) };
-      } catch (err) {
-        const e = err as { stdout?: Buffer; stderr?: Buffer; status?: number; signal?: string };
-        const output = String(e.stdout || '') + String(e.stderr || '');
-        return {
-          id: 'cli-exec',
-          code: e.status ?? 1,
-          output,
-          timedOut: e.signal === 'SIGTERM',
-        };
-      }
+  // The same runner the REPL uses: background mode included, so a dev
+  // server started here outlives the call instead of eating the timeout.
+  const terminal = createShellRunner(opts.workspace);
+
+  const jsonMode = Boolean(opts.json);
+
+  // A child agent's events go to the NDJSON stream under its id, so a
+  // caller reading `--json` sees the delegated work as well as the parent's.
+  const stubWindow = {
+    isDestroyed: () => false,
+    webContents: {
+      send: (channel: string, payload: unknown) => {
+        if (!jsonMode) return;
+        const p = payload as { subagentId?: string; event?: unknown };
+        if (p && typeof p === 'object' && p.subagentId && p.event) {
+          process.stdout.write(JSON.stringify({ type: 'subagent-event', channel, ...p }) + '\n');
+        }
+      },
     },
   };
 
@@ -143,16 +136,22 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     mode,
     tools,
     workspace,
-    mainWindow: null,
+    mainWindow: stubWindow,
     diffQueue,
     terminal,
   };
 
   const agent = new Agent(agentDeps);
 
+  // Without this, `new_task` answered "not available in the current mode" on
+  // the one path the evals drive, and delegate-survey passed only because the
+  // model gave up on delegating and read the files itself.
+  const subMod = await import(srcUrl('agent/subagent-manager.ts'));
+  const subagentManager = new subMod.SubagentManager(() => agentDeps, stubWindow);
+  agent.updateDeps({ subagentManager });
+
   let fullText = '';
   let errorMessage: string | null = null;
-  const jsonMode = Boolean(opts.json);
 
   agent.on((event: { type: string; text?: string; name?: string; isError?: boolean; result?: string; message?: string }) => {
     if (jsonMode) {

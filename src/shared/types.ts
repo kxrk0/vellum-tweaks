@@ -385,7 +385,18 @@ export type AgentEvent =
   | { type: 'tool-input-delta'; id: string; partialJson: string }
   | { type: 'tool-use-stop'; id: string; finalInput: Record<string, unknown> }
   | { type: 'tool-execute-start'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool-execute-end'; id: string; name: string; result: string; isError: boolean; display?: ToolDisplay }
+  | {
+      type: 'tool-execute-end';
+      id: string;
+      name: string;
+      result: string;
+      isError: boolean;
+      /** 'fault' = the tool failed; 'refusal' = the harness declined on purpose
+       *  (read-before-edit, keyboard prompt); 'exit' = the command ran and
+       *  returned non-zero. Only the first is the harness's own failure. */
+      errorKind?: 'fault' | 'refusal' | 'exit';
+      display?: ToolDisplay;
+    }
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'error'; message: string }
@@ -2426,6 +2437,13 @@ export interface PulseAudit {
    * it is buying anything.
    */
   promptCacheRate: number | null;
+  /**
+   * Median time-to-first-token over the last hour's requests, ms. Null when
+   * no request this hour carried the measurement. Request duration mixes the
+   * provider's queue with the length of the answer; this is the half the
+   * user waits through in silence, and the half prompt caching can change.
+   */
+  ttftP50Ms: number | null;
 }
 
 export interface PulseWatcherEntry {

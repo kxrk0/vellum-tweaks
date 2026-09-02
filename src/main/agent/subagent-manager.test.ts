@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/vellum-subagent-test' } }));
 
-import { lastAssistantText, subagentOutcome, narrowToolsForAgent } from './subagent-manager';
+import { lastAssistantText, subagentOutcome, narrowToolsForAgent, joinReport } from './subagent-manager';
 import { loadAgentDefs } from './agent-defs';
 import type { Message } from '../providers/types';
 
@@ -127,7 +127,20 @@ describe('subagentOutcome', () => {
     expect(o.result).toBe('three files');
   });
 
-  it('prefers the explicit completion over the prose', () => {
-    expect(subagentOutcome({ name: 'x', completionResult: 'done', lastText: 'draft' }).result).toBe('done');
+  it('sends the prose along with a sign-off that only describes it', () => {
+    const o = subagentOutcome({
+      name: 'explore',
+      completionResult: 'Listed and described all source files.',
+      lastText: '* src/math.js: add and subtract\n* src/util/strings.js: titleCase',
+    });
+    expect(o.result).toContain('src/util/strings.js');
+    expect(o.result).toContain('Listed and described');
+  });
+
+  it('does not repeat prose the sign-off already contains', () => {
+    expect(joinReport('Report:\n* a.js: x\n* b.js: y', '* a.js: x\n* b.js: y')).toBe('Report:\n* a.js: x\n* b.js: y');
+    expect(joinReport('done', undefined)).toBe('done');
+    expect(joinReport(undefined, 'draft')).toBe('draft');
+    expect(joinReport('  ', '')).toBeUndefined();
   });
 });

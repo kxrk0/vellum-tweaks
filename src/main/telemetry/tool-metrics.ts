@@ -65,7 +65,24 @@ const MODEL_SEP = '\u0000';
 /** A hint needs a real sample size before it may speak. */
 export const MIN_CALLS_FOR_HINT = 8;
 export const ERROR_RATE_FOR_HINT = 0.3;
+/**
+ * Tokens per call above which a tool's results are the context's main cost.
+ * The median agent turn here is ~7,700 tokens of input; a tool averaging
+ * 3,000 is nearly half a turn on every call, and the model that calls it has
+ * no way to know that unless something says so.
+ */
+export const TOKENS_PER_CALL_FOR_HINT = 3000;
 const MAX_HINTS = 3;
+
+/** What to do instead when a tool's results run heavy. Only tools with a
+ *  narrower way of asking are listed; a heavy write is the model's own text. */
+const NARROWER: Record<string, string> = {
+  read_file: 'pass start_line and end_line for the part you need',
+  search_files: 'tighten the pattern or scope it with a path',
+  list_files: 'list one directory at a time, or use name: for a lookup',
+  execute_command: 'pipe through tail, head or grep so only the relevant lines return',
+  web_fetch_markdown: 'fetch the specific page, not the index',
+};
 const FLUSH_DEBOUNCE_MS = 2000;
 
 /**
@@ -197,10 +214,28 @@ export class ToolMetricsStore {
           : `\`${tool}\` has failed ${pct}% of its ${s.calls} calls in this workspace — double-check inputs before calling it.`,
       });
     }
-    return out
+    const lines = out
       .sort((a, b) => b.rate - a.rate)
       .slice(0, MAX_HINTS)
       .map((h) => h.line);
+
+    // One line for the heaviest tool, when it is heavy. The reliability hints
+    // keep their slots; this rides after them so a broken tool is still named
+    // first.
+    let heaviest: { tool: string; tokens: number } | null = null;
+    for (const [tool, s] of Object.entries(bucket)) {
+      if (s.calls < MIN_CALLS_FOR_HINT || !NARROWER[tool]) continue;
+      const tokens = Math.round((s.totalOutChars ?? 0) / s.calls / CHARS_PER_TOKEN);
+      if (tokens < TOKENS_PER_CALL_FOR_HINT) continue;
+      if (!heaviest || tokens > heaviest.tokens) heaviest = { tool, tokens };
+    }
+    if (heaviest) {
+      const k = (heaviest.tokens / 1000).toFixed(1).replace(/\.0$/, '');
+      lines.push(
+        `\`${heaviest.tool}\` averages ${k}k tokens per call in this workspace — ${NARROWER[heaviest.tool]}.`
+      );
+    }
+    return lines;
   }
 
   /** Top rows for the Pulse dashboard, busiest first. */

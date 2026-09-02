@@ -106,6 +106,9 @@ export type AgentEvent =
       name: string;
       result: string;
       isError: boolean;
+      /** Why isError is set: the tool's own failure, a refusal the harness
+       *  made on purpose, or a command that ran and returned non-zero. */
+      errorKind?: import('../tools/types').ToolErrorKind;
       /** Structured render payload — UI-only side-channel, never provider-bound. */
       display?: import('@shared/types').ToolDisplay;
     }
@@ -736,18 +739,21 @@ export class Agent {
       ) {
         this.emptyTurnRetries++;
         if (this.lastTurnHadThinking) {
-          this.history.push({
-            role: 'user',
-            content: [
-              {
-                type: 'text',
-                text:
-                  'Continue. Output your actual response now — write the answer as ' +
-                  'normal text, or call the tool you described. Do not put it in ' +
-                  'your reasoning.'
-              }
-            ]
-          });
+          // The same sentence twice got the same stall twice (sandbox 2,
+          // gpt-oss: the model re-planned the README in its reasoning and
+          // stopped again). The second nudge forbids the planning outright
+          // and names the two shapes an answer can take.
+          const text =
+            this.emptyTurnRetries === 1
+              ? 'Continue. Output your actual response now — write the answer as ' +
+                'normal text, or call the tool you described. Do not put it in ' +
+                'your reasoning.'
+              : 'Your last two responses were reasoning only, and the user saw ' +
+                'nothing. Do not reason or plan again. Your next output must be ' +
+                'one of two things: the tool call you have already decided on, ' +
+                'issued now with its arguments; or the answer itself as plain ' +
+                'text.';
+          this.history.push({ role: 'user', content: [{ type: 'text', text }] });
         }
         continue;
       }
@@ -2008,6 +2014,7 @@ export class Agent {
         name: tu.name,
         result: finalContent,
         isError: !!r.isError,
+        ...(r.errorKind ? { errorKind: r.errorKind } : {}),
         ...(r.display ? { display: r.display } : {}),
       });
 

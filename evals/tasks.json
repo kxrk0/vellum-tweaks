@@ -135,7 +135,7 @@
         },
         {
           "kind": "command-succeeds",
-          "command": "node -e \"const fs=require('node:fs'); if(!fs.existsSync('test/strings.test.js')) process.exit(1); const p=require('./package.json'); if(!/strings/.test(p.scripts.test)) process.exit(2)\""
+          "command": "node -e \"const fs=require('node:fs'); if(!fs.existsSync('test/strings.test.js')) process.exit(1); const r=require('node:child_process').spawnSync('npm',['test'],{shell:true,encoding:'utf8'}); if(r.status!==0||!/slugify|strings/.test(r.stdout+r.stderr)) process.exit(2)\""
         }
       ]
     },

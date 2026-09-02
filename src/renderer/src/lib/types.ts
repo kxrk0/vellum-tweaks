@@ -54,6 +54,8 @@ export type AgentEvent =
       name: string;
       result: string;
       isError: boolean;
+      /** See the same field on the shared AgentEvent. */
+      errorKind?: 'fault' | 'refusal' | 'exit';
       /** Structured render payload — see ToolDisplay in @shared/types. */
       display?: ToolDisplay;
     }

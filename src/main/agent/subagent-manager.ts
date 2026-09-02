@@ -72,7 +72,7 @@ export function subagentOutcome(input: {
   lastText?: string;
   lastError?: string;
 }): { status: 'completed' | 'error'; result?: string; error?: string; message: string } {
-  const result = input.completionResult ?? input.lastText;
+  const result = joinReport(input.completionResult, input.lastText);
   if (result) return { status: 'completed', result, message: result };
   if (input.lastError) {
     return {
@@ -82,6 +82,22 @@ export function subagentOutcome(input: {
     };
   }
   return { status: 'completed', message: `Subagent "${input.name}" finished with no explicit result.` };
+}
+
+/**
+ * The report is the sign-off AND the prose before it. A weak model writes the
+ * file list as narration and then signs off with "Listed and described all
+ * source files" — a sentence about the report, not the report — and the
+ * parent, handed only the sentence, dispatched the same survey fifty times
+ * (gemma4, eval delegate-survey, 2026-09-02). Keep whichever exists; when
+ * both do and the prose is not already inside the sign-off, send both.
+ */
+export function joinReport(completion?: string, prose?: string): string | undefined {
+  const a = completion?.trim();
+  const b = prose?.trim();
+  if (!a) return b || undefined;
+  if (!b || a.includes(b)) return a;
+  return `${b}\n\n${a}`;
 }
 
 export function lastAssistantText(history: readonly Message[]): string | undefined {
@@ -222,8 +238,12 @@ export class SubagentManager {
       if (!this.mainWindow.isDestroyed()) {
         this.mainWindow.webContents.send(IPC.Subagents.Event, { subagentId: id, event: e });
       }
-      if (e.type === 'tool-execute-end' && e.name === 'attempt_completion' && !e.isError) {
-        completionResult = e.result;
+      // The result is the tool CALL's argument. The tool's own return value
+      // is the stub's "(handled by agent core)", and that is what every
+      // parent used to receive as its child's report.
+      if (e.type === 'tool-execute-start' && e.name === 'attempt_completion') {
+        const r = (e.input as { result?: unknown }).result;
+        if (typeof r === 'string' && r.trim()) completionResult = r.trim();
       }
       // The Agent reports a failed request as an EVENT and resolves; without
       // this the child died on its first request in 0s and the parent was

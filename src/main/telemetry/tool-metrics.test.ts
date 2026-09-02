@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ToolMetricsStore, MIN_CALLS_FOR_HINT, ALTERNATIVES } from './tool-metrics';
+import { ToolMetricsStore, MIN_CALLS_FOR_HINT, ALTERNATIVES, TOKENS_PER_CALL_FOR_HINT } from './tool-metrics';
 import { allTools } from '../tools/registry';
 
 const WS = 'C:/work/project';
@@ -66,6 +66,27 @@ describe('ToolMetricsStore.hints', () => {
   it('scopes to the workspace', () => {
     for (let i = 0; i < 10; i++) store.record(WS, 'replace_in_file', 10, true);
     expect(store.hints('D:/other')).toEqual([]);
+  });
+
+  it('names the tool whose results run heavy, with the narrower way to ask', () => {
+    const chars = TOKENS_PER_CALL_FOR_HINT * 4 * 2;
+    for (let i = 0; i < 10; i++) store.record(WS, 'read_file', 5, false, chars);
+    for (let i = 0; i < 10; i++) store.record(WS, 'list_files', 5, false, 200);
+    const hints = store.hints(WS);
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain('read_file');
+    expect(hints[0]).toContain('6k tokens');
+    expect(hints[0]).toContain('start_line');
+  });
+
+  it('a heavy write is not a heavy tool', () => {
+    for (let i = 0; i < 10; i++) store.record(WS, 'write_to_file', 5, false, 100_000);
+    expect(store.hints(WS)).toEqual([]);
+  });
+
+  it('a light tool below the floor says nothing', () => {
+    for (let i = 0; i < 10; i++) store.record(WS, 'read_file', 5, false, 2000);
+    expect(store.hints(WS)).toEqual([]);
   });
 
   it('caps at three hints, worst first', () => {

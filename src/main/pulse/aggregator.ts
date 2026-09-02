@@ -137,6 +137,8 @@ export class PulseAggregator {
       ts: number;
       inputTokens?: number;
       outputTokens?: number;
+      cacheReadTokens?: number;
+      ttftMs?: number;
     }> = [];
     try {
       const sinceTs = now - 60 * 60 * 1000;
@@ -315,7 +317,7 @@ export class PulseAggregator {
   }
 
   private buildAuditFromRecords(
-    records: Array<{ ts: number; inputTokens?: number; cacheReadTokens?: number }>
+    records: Array<{ ts: number; inputTokens?: number; cacheReadTokens?: number; ttftMs?: number }>
   ): PulseAudit {
     const cutoff = Date.now() - 60 * 60 * 1000;
     let writesLastHour = 0;
@@ -345,12 +347,18 @@ export class PulseAggregator {
       promptTokens += r.inputTokens;
     }
 
+    const ttfts = records
+      .map((r) => r.ttftMs)
+      .filter((t): t is number => typeof t === 'number' && t >= 0)
+      .sort((a, b) => a - b);
+
     return {
       writesLastHour,
       editsLastHour,
       readsLastHour,
       llmRequestsLastHour: records.length,
       promptCacheRate: reporting > 0 && promptTokens > 0 ? cachedTokens / promptTokens : null,
+      ttftP50Ms: ttfts.length > 0 ? ttfts[Math.floor((ttfts.length - 1) / 2)]! : null,
     };
   }
 

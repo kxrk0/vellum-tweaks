@@ -9,6 +9,8 @@ import type { PermissionMode } from '@shared/types';
 interface ModeOption {
   mode: PermissionMode;
   label: string;
+  /** The word on the trigger. The menu explains; the composer row only names. */
+  short: string;
   tagline: string;
   icon: typeof Hand;
   /** Hot state applies a warning-tinted treatment to the trigger pill. */
@@ -23,18 +25,21 @@ const MODES: ModeOption[] = [
   {
     mode: 'ask',
     label: 'Ask for approval',
+    short: 'Ask',
     tagline: 'Confirm edits, commands, network.',
     icon: Hand,
   },
   {
     mode: 'accept-edits',
     label: 'Approve for me',
+    short: 'Auto',
     tagline: 'Auto-approve edits; ask if risky.',
     icon: ShieldCheck,
   },
   {
     mode: 'bypass-permissions',
     label: 'Bypass permissions',
+    short: 'Bypass',
     tagline: 'Run everything, never ask.',
     icon: Zap,
     hot: true,
@@ -133,7 +138,7 @@ function PermissionModePillInner() {
           className={`h-3 w-3 shrink-0 ${current.hot ? 'text-[var(--perm-bypass)]' : ''}`}
           strokeWidth={2}
         />
-        <span className="vlm-perm-pill-label">{current.label}</span>
+        <span className="vlm-perm-pill-label">{current.short}</span>
         <ChevronDown className="h-3 w-3 shrink-0 opacity-70" strokeWidth={2} />
       </button>
 

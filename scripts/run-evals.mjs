@@ -123,6 +123,13 @@ function runAgent(task, cwd, opts) {
       const toolNames = [];
       const toolInputs = [];
       let toolErrors = 0;
+      // Errors the harness owns. A command that ran and returned non-zero
+      // (`exit`) is the world answering, and a refusal is the harness doing
+      // its job; neither says the tool failed. This is the number to watch.
+      let toolFaults = 0;
+      // The first line of every failed tool result, with the tool's name: an
+      // error RATE says a model struggles here, the text says with what.
+      const toolErrorTexts = [];
       const ANSWER_ARGS = { attempt_completion: 'result', ask_followup_question: 'question' };
       for (const line of out.split('\n')) {
         if (!line.trim()) continue;
@@ -136,9 +143,14 @@ function runAgent(task, cwd, opts) {
           const arg = ANSWER_ARGS[ev.name];
           const said = arg && ev.input ? ev.input[arg] : null;
           if (typeof said === 'string') answer += (answer ? '\n' : '') + said;
-        } else if (ev.type === 'tool-execute-end' && ev.isError) toolErrors++;
+        } else if (ev.type === 'tool-execute-end' && ev.isError) {
+          toolErrors++;
+          if (ev.errorKind !== 'exit' && ev.errorKind !== 'refusal') toolFaults++;
+          const first = String(ev.result ?? '').split('\n').find((l) => l.trim()) ?? '';
+          toolErrorTexts.push(`${ev.name} [${ev.errorKind ?? 'fault'}]: ${first.slice(0, 160)}`);
+        }
       }
-      resolve({ answer, toolCalls, toolNames, toolInputs, toolErrors, exitCode: code, timedOut, stderr: err.slice(-2000) });
+      resolve({ answer, toolCalls, toolNames, toolInputs, toolErrors, toolFaults, toolErrorTexts, exitCode: code, timedOut, stderr: err.slice(-2000) });
     });
   });
 }
@@ -218,7 +230,10 @@ async function main() {
         timedOut: run.timedOut,
         durationMs,
         toolCalls: run.toolCalls,
+        toolNames: run.toolNames,
         toolErrors: run.toolErrors,
+        toolFaults: run.toolFaults,
+        toolErrorTexts: run.toolErrorTexts,
         changed,
         checks,
         ...(passed ? {} : { answer: run.answer.slice(0, 400), stderr: run.stderr }),
@@ -244,6 +259,9 @@ async function main() {
     mode: opts.mode,
     passed: results.length - failures,
     total: results.length,
+    toolFaultRate:
+      results.reduce((n, r) => n + r.toolFaults, 0) /
+      Math.max(1, results.reduce((n, r) => n + r.toolCalls, 0)),
     toolErrorRate:
       results.reduce((n, r) => n + r.toolErrors, 0) /
       Math.max(1, results.reduce((n, r) => n + r.toolCalls, 0)),

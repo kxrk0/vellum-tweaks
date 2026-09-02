@@ -54,6 +54,21 @@ export function AuditCard() {
             : `${Math.round(audit.promptCacheRate * 100)}%`}
         </span>
       </div>
+
+      {/* The wait before the first token, median of the hour. Request time
+          also counts the answer's length; this is the part spent in silence. */}
+      <div className="mt-2 flex items-baseline justify-between">
+        <span className="vlm-mono-caps tracking-[0.12em] text-[10px] text-text-tertiary">
+          FIRST TOKEN
+        </span>
+        <span className="font-mono text-[11.5px] tabular-nums text-text-secondary">
+          {audit?.ttftP50Ms == null ? '—' : formatTtft(audit.ttftP50Ms)}
+        </span>
+      </div>
     </div>
   );
+}
+
+function formatTtft(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
