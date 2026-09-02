@@ -21,6 +21,7 @@ import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
 import { ExploreGroup } from './chat/ExploreGroup';
 import { ActivityTicker } from './chat/ActivityTicker';
+import { LiveLine } from './chat/LiveLine';
 import { segmentBody } from '@/lib/activity-run';
 import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
@@ -246,6 +247,9 @@ function AssistantMessageInner({
               )}
               {subagentsEl}
               {completionEl}
+              {/* The run's own status line, at the foot of what it has written
+                  so far — it moves down with the words. */}
+              <LiveLine />
             </>
           );
         }

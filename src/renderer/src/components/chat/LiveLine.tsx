@@ -1,0 +1,68 @@
+import { useEffect, useState } from 'react';
+import { Asterisk } from 'lucide-react';
+import { useChat, type ToolCallView } from '@/stores/chat';
+import { t } from '@/i18n';
+import { describeToolEvent } from '../ToolCallCard';
+
+/**
+ * LiveLine — "✳ 1m 12s · Running npm test" — the one place that says what
+ * the run is doing right now, in the Claude Code register: at the foot of
+ * the streaming reply, so it rides down the page with the words (user call
+ * 2026-09-02 — it sat under the composer first, and the eye had to leave
+ * the text to find it).
+ *
+ * Every phrase is derived from state, never from a timer: the tool in flight
+ * names itself; an open thinking block is "Thinking"; a streaming reply is
+ * "Writing"; and the gap between a result and the model's first token — the
+ * one moment nothing on screen is moving — is "Waiting for <model>", which is
+ * the literal truth of that moment and the only phrase that used to be
+ * missing. The ticker in the timeline shows tool STEPS; this line shows the
+ * turn's STATE. They read the same store, so they cannot disagree.
+ */
+export function LiveLine() {
+  const busy = useChat((s) => s.busy);
+  const model = useChat((s) => s.model);
+  const turns = useChat((s) => s.turns);
+  const toolCalls = useChat((s) => s.toolCalls);
+  const last = turns[turns.length - 1];
+  const turn = last?.kind === 'assistant' && last.turn.streaming ? last.turn : null;
+
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!turn?.startedAt) return;
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [turn?.startedAt]);
+
+  if (!busy || !turn) return null;
+
+  const running = turn.toolCallIds
+    .map((id) => toolCalls[id])
+    .find((t): t is ToolCallView => !!t && (t.status === 'pending' || t.status === 'running'));
+  const lastBlock = turn.body[turn.body.length - 1];
+  const phase = running
+    ? describeToolEvent(running, true)
+    : lastBlock?.kind === 'thinking' && !lastBlock.endedAt
+      ? t('status.thinking')
+      : lastBlock?.kind === 'text' && lastBlock.text.trim()
+        ? t('status.writing')
+        : t('status.waitingFor', { model });
+
+  const elapsed = turn.startedAt ? formatElapsed(Date.now() - turn.startedAt) : null;
+
+  return (
+    <span className="vlm-live-line" role="status" aria-live="polite" aria-atomic="true">
+      <Asterisk size={12} strokeWidth={2} className="vlm-live-line-mark" aria-hidden />
+      {elapsed && <span>{elapsed}</span>}
+      {elapsed && <span aria-hidden>·</span>}
+      <span className="vlm-live-line-phase">{phase}…</span>
+    </span>
+  );
+}
+
+/** "12s", "1m 05s" — the register of the settled "Worked 1m 5s" fold. */
+export function formatElapsed(ms: number): string {
+  const secs = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(secs / 60);
+  return mins > 0 ? `${mins}m ${String(secs % 60).padStart(2, '0')}s` : `${secs}s`;
+}

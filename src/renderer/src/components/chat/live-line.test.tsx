@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
-import { LiveLine, formatElapsed } from './ComposerStatusLine';
+import { LiveLine, formatElapsed } from './LiveLine';
 import { useChat, type ToolCallView, type AssistantTurn } from '@/stores/chat';
 
 /**

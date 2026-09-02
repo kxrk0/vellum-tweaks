@@ -12349,26 +12349,31 @@ select.vlm-settings-input {
 .vlm-composer-status-line:empty {
   display: none;
 }
-/* The live line — leftmost, the rest of the chips keep their right edge.
+/* The live line — at the foot of the streaming reply, in the mono whisper.
    The asterisk turns slowly: motion that says "still going" without a bar
    that would imply progress nobody can measure. */
-.vlm-csl-live {
-  margin-right: auto;
+.vlm-live-line {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+  margin-top: 4px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
   color: var(--text-tertiary);
 }
-.vlm-csl-live-mark {
+.vlm-live-line-mark {
   color: var(--text-secondary);
   animation: vlm-spin 3.2s linear infinite;
 }
-.vlm-csl-live-phase {
+.vlm-live-line-phase {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
-  .vlm-csl-live-mark { animation: none; }
+  .vlm-live-line-mark { animation: none; }
 }
 .vlm-csl-item {
   display: inline-flex;
