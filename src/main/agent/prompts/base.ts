@@ -28,6 +28,10 @@ export function shellReach(): string[] {
   return [
     '## The shell is a first-class tool',
     'There is no `git_diff`, `npm_install`, `run_tsc` or `gh_pr_list` tool. Anything the terminal can do, you do with `execute_command`: `git diff`, `git log --oneline -10`, `npm test`, `npx tsc --noEmit`, `gh pr list`, `mkdir -p`, `mv`. Reach for it freely — it is the normal way to inspect and act on the project, not a fallback.',
+    // Seen in a real chat: the model asked the user a question by running
+    // `powershell -command "Read-Host -Prompt '…'"` and sat in it until the
+    // timeout. The tool refuses those now; the rule says why, and what to do.
+    'Nobody is at the keyboard of this shell. A command that waits for input (`Read-Host`, `read -p`, `pause`, `input()`) never returns. To ask the user anything, call `ask_followup_question`.',
   ];
 }
 

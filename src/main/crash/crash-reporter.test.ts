@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/vellum-crash-test' }, BrowserWindow: class {} }));
 
-import { parseCrashLog, summarizeCrashes } from './crash-reporter';
+import { parseCrashLog, summarizeCrashes, CrashReporter } from './crash-reporter';
 
 const line = (id: string): string =>
   JSON.stringify({ id, ts: 1, source: 'main', type: 'uncaught', message: id });
@@ -75,5 +75,38 @@ describe('summarizeCrashes', () => {
 
   it('is empty for an empty log', () => {
     expect(summarizeCrashes([], NOW)).toEqual({ windowMs: 7 * DAY, total: 0, classes: [] });
+  });
+});
+
+describe('CrashReporter.record', () => {
+  const report = { source: 'main' as const, type: 'rejection' as const, message: 'boom' };
+
+  it('does not throw when the window is gone — which used to re-enter itself 185 times', async () => {
+    const reporter = new CrashReporter();
+    const send = vi.fn();
+    reporter.setWindow(() => ({ isDestroyed: () => true, webContents: { send } }) as never);
+    await expect(reporter.record(report)).resolves.toMatchObject({ message: 'boom' });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('survives a send that throws mid-way', async () => {
+    const reporter = new CrashReporter();
+    reporter.setWindow(() => ({
+      isDestroyed: () => false,
+      webContents: { send: () => { throw new Error('Object has been destroyed'); } },
+    }) as never);
+    await expect(reporter.record(report)).resolves.toMatchObject({ message: 'boom' });
+  });
+
+  it('reads the window through the getter each time, so a recreated window is found', async () => {
+    const reporter = new CrashReporter();
+    const send = vi.fn();
+    let win: unknown = null;
+    reporter.setWindow(() => win as never);
+    await reporter.record(report);
+    expect(send).not.toHaveBeenCalled();
+    win = { isDestroyed: () => false, webContents: { send } };
+    await reporter.record(report);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });

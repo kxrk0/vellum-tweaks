@@ -92,10 +92,12 @@ export function summarizeCrashes(
 }
 
 export class CrashReporter {
-  private window: BrowserWindow | null = null;
+  /** A getter, not an instance: the window is recreated on reopen, and a
+   *  captured one is "destroyed" from then on. */
+  private getWindow: () => BrowserWindow | null = () => null;
   private logPath = path.join(app.getPath('userData'), CRASH_LOG);
 
-  setWindow(window: BrowserWindow) { this.window = window; }
+  setWindow(get: () => BrowserWindow | null) { this.getWindow = get; }
 
   async record(report: Omit<CrashReport, 'id' | 'ts'>): Promise<CrashReport> {
     const full: CrashReport = {
@@ -107,7 +109,14 @@ export class CrashReporter {
       await fs.appendFile(this.logPath, JSON.stringify(full) + '\n', 'utf8');
       await this.trim();
     } catch { /* best effort */ }
-    this.window?.webContents.send('crash:reported', full);
+    // The broadcast must not be able to throw. It used to: with the window
+    // closed, `send` threw "Object has been destroyed", the rejection landed
+    // in the unhandledRejection handler, which called record() again — 185
+    // reports in one second, every one of them this method reporting itself.
+    try {
+      const win = this.getWindow();
+      if (win && !win.isDestroyed()) win.webContents.send('crash:reported', full);
+    } catch { /* the window went away mid-send — the log line is the record */ }
     return full;
   }
 

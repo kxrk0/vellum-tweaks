@@ -472,7 +472,7 @@ if (!gotLock) {
     });
 
     // Wire the crash reporter to the window so renderer-side crashes are broadcast.
-    crashReporter.setWindow(getWindow());
+    crashReporter.setWindow(() => mainWindow);
 
     // Privacy IPC — mainWindow is now available for Changed broadcasts.
     registerPrivacyHandlers(privacyManager, () => mainWindow);
