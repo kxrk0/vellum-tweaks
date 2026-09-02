@@ -308,7 +308,7 @@ function createWindow(): void {
     show: false,
     frame: false,
     titleBarStyle: 'hidden',
-    backgroundColor: '#262626',
+    backgroundColor: '#151515',
     autoHideMenuBar: true,
     icon: is.dev
       ? path.join(__dirname, '../../build/icon.png')

@@ -17,34 +17,34 @@
    ================================================================= */
 :root {
   /* ── Vellum dark identity — neutral, two levels ──────────────────
-     User swatches 2026-09-02, Claude Code's register: the sidebar is a
-     darker neutral and the chat canvas a lighter one, so the conversation
-     sits on a raised sheet beside a recessed rail. NEUTRAL — the warm cast
+     User swatches 2026-09-02, Claude Code's register: the chat canvas is
+     the darkest surface (#151515, user-specified) and the sidebar sits one
+     step above it, so the rail reads as a lighter shelf beside a deep
+     reading field. NEUTRAL — the warm cast
      of the previous ramp is withdrawn by user call ("kahverengi dediğime
      bakma"). Nothing is #000. Text is a near-neutral off-white that is also
      the accent (user call 2026-07-05: the accent is the strongest ink).
-     Contrast on the canvas: primary 12.0:1, secondary 6.6:1, tertiary
-     4.4:1, muted 2.4:1 (decorative only); every value is higher on the
-     sidebar. */
+     Contrast on the canvas: primary 14.8:1, secondary 7.9:1, tertiary
+     5.3:1, muted 2.9:1 (decorative only). */
 
-  /* The recessed rail — the sidebar only. Everything else ascends from base. */
+  /* The sidebar's own level — one step above the canvas, same as surface. */
   --bg-sidebar: #1A1A1A;
 
   /* Surface stack — neutral, ascending from the chat canvas */
-  --bg-base: #262626;
-  --bg-surface: #2C2C2C;
-  --bg-elevated: #333333;
-  --bg-overlay: #3B3B3B;
+  --bg-base: #151515;
+  --bg-surface: #1A1A1A;
+  --bg-elevated: #212121;
+  --bg-overlay: #2A2A2A;
 
   /* Borders — a graduated 3-step ramp */
-  --border-faint: #303030;
-  --border-default: #3B3B3B;
-  --border-strong: #525252;
+  --border-faint: #222222;
+  --border-default: #2C2C2C;
+  --border-strong: #444444;
 
   /* Text — near-neutral off-white headline + 3-step grey */
   --text-primary: #E9E7E3;
   --text-secondary: #ABABA8;
-  --text-tertiary: #838381;
+  --text-tertiary: #8A8A88;
   --text-muted: #5F5F5D;
 
   /* Brand accent — monochrome (user call 2026-07-05: the accent is simply
@@ -80,16 +80,16 @@
      modifiers keep working AND the whole app re-themes when a [data-theme]
      block redefines them. The hex vars above stay for raw var() consumers. */
   --bg-sidebar-rgb: 26 26 26;
-  --bg-base-rgb: 38 38 38;
-  --bg-surface-rgb: 44 44 44;
-  --bg-elevated-rgb: 51 51 51;
-  --bg-overlay-rgb: 59 59 59;
-  --border-faint-rgb: 48 48 48;
-  --border-default-rgb: 59 59 59;
-  --border-strong-rgb: 82 82 82;
+  --bg-base-rgb: 21 21 21;
+  --bg-surface-rgb: 26 26 26;
+  --bg-elevated-rgb: 33 33 33;
+  --bg-overlay-rgb: 42 42 42;
+  --border-faint-rgb: 34 34 34;
+  --border-default-rgb: 44 44 44;
+  --border-strong-rgb: 68 68 68;
   --text-primary-rgb: 233 231 227;
   --text-secondary-rgb: 171 171 168;
-  --text-tertiary-rgb: 131 131 129;
+  --text-tertiary-rgb: 138 138 136;
   --text-muted-rgb: 95 95 93;
   --accent-rgb: 233 231 227;
   --success-rgb: 134 173 149;
@@ -108,7 +108,7 @@
   --bg-surface: #F2F0EA;
   --bg-elevated: #F7F5F0;
   --bg-overlay: #FCFBF7;
-  --bg-sidebar: #E4E2DB;
+  --bg-sidebar: #F2F0EA;
 
   --border-faint: #DEDBD2;
   --border-default: #CDC9BE;
@@ -160,7 +160,7 @@
   --bg-surface: #0a0a0a;
   --bg-elevated: #141414;
   --bg-overlay: #1f1f1f;
-  --bg-sidebar: #000000;
+  --bg-sidebar: #0a0a0a;
 
   --border-faint: #3a3a3a;
   --border-default: #5e5e5e;
@@ -6239,7 +6239,7 @@ select.vlm-settings-input {
   border-radius: 8px;
   border: 1px solid #fff;
   background: #fff;
-  color: #262626;
+  color: #151515;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;

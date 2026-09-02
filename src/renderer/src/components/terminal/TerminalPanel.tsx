@@ -28,10 +28,10 @@ import { t, useT } from '@/i18n';
 // desaturated ANSI 16 (not the default garish set) pulled toward the same
 // neutral axis as the rest of the palette.
 const INK_GILT_THEME = {
-  background: '#262626',
+  background: '#151515',
   foreground: '#E6E8EA',
   cursor: '#E6E8EA',
-  cursorAccent: '#262626',
+  cursorAccent: '#151515',
   selectionBackground: 'rgba(230,232,234,0.18)',
   black: '#33373A',
   red: '#BE6660',
