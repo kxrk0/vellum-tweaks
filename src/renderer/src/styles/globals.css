@@ -11391,12 +11391,23 @@ select.vlm-settings-input {
    Action row at the top of ToolResultPreview — groups "Send to
    terminal" and the new Copy button.
    ================================================================ */
+/* The copy button floats over the result's top-right corner and appears
+   on hover. It used to be a row of its own above the text — a 28px band
+   with one small button on the far right and a gap where the result should
+   have started (user screenshot 2026-09-02). */
 .vlm-tool-event-result-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 6px;
-  margin-bottom: 6px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.vlm-tool-event-result:hover .vlm-tool-event-result-actions,
+.vlm-tool-event-result-actions:focus-within {
+  opacity: 1;
 }
 .vlm-tool-copy-btn {
   display: inline-flex;
