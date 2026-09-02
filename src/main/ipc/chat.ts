@@ -69,6 +69,7 @@ import { FileStateTracker } from '../agent/file-state-tracker';
 import { FileStateWatcher } from '../agent/file-watcher';
 import { WorkspaceSettingsLoader } from '../settings/workspace-settings';
 import { getActivePreview } from './preview';
+import { wrapContext } from '@shared/context-envelope';
 
 // ── @codebase mention retrieval ───────────────────────────────────────────────
 
@@ -211,6 +212,12 @@ async function applyAutoContext(
   indexEmbedder: import('../index/embedders/types').EmbeddingProvider | undefined
 ): Promise<string | null> {
   if (!vectorStore || !indexEmbedder || !text.trim()) return null;
+  // The keyless hashing embedder is lexical: its cosine says "shares words",
+  // and every message shares words with something. The score floor below
+  // was set for a semantic model; under the lexical one it let three chunks
+  // of node_modules onto the front of a user's message. Implicit retrieval
+  // waits for an embedder that means it.
+  if (indexEmbedder.id === 'local') return null;
   try {
     const embeddings = await indexEmbedder.embed([text.slice(0, AUTO_CONTEXT_QUERY_CHARS)]);
     const embedding = embeddings[0];
@@ -1077,11 +1084,12 @@ export function registerChatHandlers(
       noExplicitContext && loadAppSettingsSync().autoContext === true
         ? await applyAutoContext(codebase.visible, vectorStore, indexPipeline?.getEmbedder())
         : null;
-    const contextBlocks = [term.context, gitCtx.context, problems.context, docs.context].filter(Boolean);
-    let augmented = contextBlocks.length
-      ? `${contextBlocks.join('\n\n')}\n\n${codebase.augmented}`
-      : codebase.augmented;
-    if (autoBlock) augmented = `${autoBlock}\n\n---\n\n${augmented}`;
+    // Everything the harness adds rides in one envelope the renderer strips;
+    // the model reads it, the bubble shows only the user's words.
+    const contextBlocks = [autoBlock, term.context, gitCtx.context, problems.context, docs.context]
+      .filter((b): b is string => !!b);
+    const envelope = wrapContext(contextBlocks);
+    const augmented = envelope ? `${envelope}\n\n${codebase.augmented}` : codebase.augmented;
     const visible = codebase.visible;
     const hookText = visible || text;
 
@@ -1201,9 +1209,10 @@ export function registerChatHandlers(
       if (autoBlock) contextSegments.push(autoBlock);
     }
 
-    // Prepend all retrieved context as the first text block.
+    // Prepend all retrieved context as the first text block — in the envelope
+    // the renderer strips, so the bubble keeps only what the user typed.
     const finalBlocks: RichContentBlock[] = contextSegments.length > 0
-      ? [{ type: 'text', text: contextSegments.join('\n\n') }, ...rewrittenBlocks]
+      ? [{ type: 'text', text: wrapContext(contextSegments) }, ...rewrittenBlocks]
       : rewrittenBlocks;
 
     const textParts = finalBlocks

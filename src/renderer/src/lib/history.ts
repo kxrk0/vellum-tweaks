@@ -1,5 +1,6 @@
 import type { HistoryTurn } from '@shared/types';
 import type { Turn, TurnBlock, ToolCallView } from '@/stores/chat';
+import { stripContext } from '@shared/context-envelope';
 
 /**
  * Project a persisted HistoryTurn[] payload into the renderer's live
@@ -36,7 +37,7 @@ export function historyToTurns(history: HistoryTurn[]): {
 
   history.forEach((h, i) => {
     if (h.kind === 'user') {
-      turns.push({ kind: 'user', turn: { id: `u-${i}`, text: h.text, ts: now } });
+      turns.push({ kind: 'user', turn: { id: `u-${i}`, text: stripContext(h.text), ts: now } });
       return;
     }
     const toolCallIds: string[] = [];
