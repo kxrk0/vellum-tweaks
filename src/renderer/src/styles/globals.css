@@ -16,54 +16,57 @@
    the body — only the brand mark and the inverted CTA buttons.
    ================================================================= */
 :root {
-  /* ── Vellum dark identity — warm brown-black ─────────────────────
-     Claude Code's register (user call 2026-09-02): the surface stack is a
-     BROWN-black ramp — every neutral carries a few percent of red over green
-     over blue, so the canvas reads as ink and paper in the dark rather than
-     as a monitor turned off. Nothing is a pure grey and nothing is #000.
-     Text is the warm off-white that has been the accent all along, so the
-     ink and the brightest text are one colour; the status hues are pulled
-     toward the same warmth so a warning sits in the palette instead of on
-     top of it. Contrast on the base: primary 14.8:1, secondary 7.3:1,
-     tertiary 4.0:1, muted 2.3:1 (decorative only). */
+  /* ── Vellum dark identity — neutral, two levels ──────────────────
+     User swatches 2026-09-02, Claude Code's register: the sidebar is a
+     darker neutral and the chat canvas a lighter one, so the conversation
+     sits on a raised sheet beside a recessed rail. NEUTRAL — the warm cast
+     of the previous ramp is withdrawn by user call ("kahverengi dediğime
+     bakma"). Nothing is #000. Text is a near-neutral off-white that is also
+     the accent (user call 2026-07-05: the accent is the strongest ink).
+     Contrast on the canvas: primary 12.0:1, secondary 6.6:1, tertiary
+     4.4:1, muted 2.4:1 (decorative only); every value is higher on the
+     sidebar. */
 
-  /* Surface stack — brown-black, ascending */
-  --bg-base: #171512;
-  --bg-surface: #1D1A17;
-  --bg-elevated: #24201C;
-  --bg-overlay: #2B2722;
+  /* The recessed rail — the sidebar only. Everything else ascends from base. */
+  --bg-sidebar: #1A1A1A;
 
-  /* Borders — a graduated warm 3-step ramp */
-  --border-faint: #26221E;
-  --border-default: #332E28;
-  --border-strong: #4A433B;
+  /* Surface stack — neutral, ascending from the chat canvas */
+  --bg-base: #262626;
+  --bg-surface: #2C2C2C;
+  --bg-elevated: #333333;
+  --bg-overlay: #3B3B3B;
 
-  /* Text — warm off-white headline + 3-step warm grey */
-  --text-primary: #ECE7DC;
-  --text-secondary: #ABA396;
-  --text-tertiary: #7C756A;
-  --text-muted: #57514A;
+  /* Borders — a graduated 3-step ramp */
+  --border-faint: #303030;
+  --border-default: #3B3B3B;
+  --border-strong: #525252;
+
+  /* Text — near-neutral off-white headline + 3-step grey */
+  --text-primary: #E9E7E3;
+  --text-secondary: #ABABA8;
+  --text-tertiary: #838381;
+  --text-muted: #5F5F5D;
 
   /* Brand accent — monochrome (user call 2026-07-05: the accent is simply
      the strongest ink of each theme) */
-  --accent: #ECE7DC;
+  --accent: #E9E7E3;
   --accent-strong: #FFFFFF;
-  --accent-soft: rgba(236, 231, 220, 0.10);
-  --accent-line: rgba(236, 231, 220, 0.45);
+  --accent-soft: rgba(233, 231, 227, 0.10);
+  --accent-line: rgba(233, 231, 227, 0.45);
 
-  /* Status — desaturated and warmed, used sparingly */
-  --success: #7FA88E;
-  --warning: #C9A86A;
-  --danger: #C4675F;
+  /* Status — desaturated, used sparingly */
+  --success: #86AD95;
+  --warning: #CDAD72;
+  --danger: #CF7069;
 
-  /* Elevation — warm top hairline + soft shadow */
-  --hairline-top: rgba(236, 231, 220, 0.05);
+  /* Elevation — top hairline + soft shadow */
+  --hairline-top: rgba(233, 231, 227, 0.05);
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.55);
   --shadow-pop: 0 2px 4px rgba(0, 0, 0, 0.45), 0 18px 48px -16px rgba(0, 0, 0, 0.7);
 
   /* Illuminated rail — the signature active-state marker (ink + glow) */
-  --rail: linear-gradient(180deg, #FFFFFF 0%, #A39C90 100%);
-  --rail-glow: 0 0 8px rgba(236, 231, 220, 0.30);
+  --rail: linear-gradient(180deg, #FFFFFF 0%, #9C9C9A 100%);
+  --rail-glow: 0 0 8px rgba(233, 231, 227, 0.30);
 
   /* Motion */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -76,21 +79,22 @@
      colors through these (rgb(var(--x-rgb) / <alpha-value>)) so opacity
      modifiers keep working AND the whole app re-themes when a [data-theme]
      block redefines them. The hex vars above stay for raw var() consumers. */
-  --bg-base-rgb: 23 21 18;
-  --bg-surface-rgb: 29 26 23;
-  --bg-elevated-rgb: 36 32 28;
-  --bg-overlay-rgb: 43 39 34;
-  --border-faint-rgb: 38 34 30;
-  --border-default-rgb: 51 46 40;
-  --border-strong-rgb: 74 67 59;
-  --text-primary-rgb: 236 231 220;
-  --text-secondary-rgb: 171 163 150;
-  --text-tertiary-rgb: 124 117 106;
-  --text-muted-rgb: 87 81 74;
-  --accent-rgb: 236 231 220;
-  --success-rgb: 127 168 142;
-  --warning-rgb: 201 168 106;
-  --danger-rgb: 196 103 95;
+  --bg-sidebar-rgb: 26 26 26;
+  --bg-base-rgb: 38 38 38;
+  --bg-surface-rgb: 44 44 44;
+  --bg-elevated-rgb: 51 51 51;
+  --bg-overlay-rgb: 59 59 59;
+  --border-faint-rgb: 48 48 48;
+  --border-default-rgb: 59 59 59;
+  --border-strong-rgb: 82 82 82;
+  --text-primary-rgb: 233 231 227;
+  --text-secondary-rgb: 171 171 168;
+  --text-tertiary-rgb: 131 131 129;
+  --text-muted-rgb: 95 95 93;
+  --accent-rgb: 233 231 227;
+  --success-rgb: 134 173 149;
+  --warning-rgb: 205 173 114;
+  --danger-rgb: 207 112 105;
 }
 
 /* === Light theme ====================================================
@@ -104,6 +108,7 @@
   --bg-surface: #F2F0EA;
   --bg-elevated: #F7F5F0;
   --bg-overlay: #FCFBF7;
+  --bg-sidebar: #E4E2DB;
 
   --border-faint: #DEDBD2;
   --border-default: #CDC9BE;
@@ -155,6 +160,7 @@
   --bg-surface: #0a0a0a;
   --bg-elevated: #141414;
   --bg-overlay: #1f1f1f;
+  --bg-sidebar: #000000;
 
   --border-faint: #3a3a3a;
   --border-default: #5e5e5e;
@@ -6233,7 +6239,7 @@ select.vlm-settings-input {
   border-radius: 8px;
   border: 1px solid #fff;
   background: #fff;
-  color: #171512;
+  color: #262626;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -6617,7 +6623,7 @@ select.vlm-settings-input {
   width: 252px;
   flex-shrink: 0;
   min-height: 0;
-  background: var(--bg-surface);
+  background: var(--bg-sidebar);
   border-right: 1px solid var(--border-faint);
   overflow: hidden;
 }
