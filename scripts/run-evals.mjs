@@ -120,6 +120,8 @@ function runAgent(task, cwd, opts) {
       // a regex its answer plainly matched.
       let answer = '';
       let toolCalls = 0;
+      const toolNames = [];
+      const toolInputs = [];
       let toolErrors = 0;
       const ANSWER_ARGS = { attempt_completion: 'result', ask_followup_question: 'question' };
       for (const line of out.split('\n')) {
@@ -129,12 +131,14 @@ function runAgent(task, cwd, opts) {
         if (ev.type === 'text-delta' && typeof ev.text === 'string') answer += ev.text;
         else if (ev.type === 'tool-execute-start') {
           toolCalls++;
+          if (ev.name) toolNames.push(ev.name);
+          if (ev.name && ev.input && typeof ev.input === 'object') toolInputs.push({ name: ev.name, input: ev.input });
           const arg = ANSWER_ARGS[ev.name];
           const said = arg && ev.input ? ev.input[arg] : null;
           if (typeof said === 'string') answer += (answer ? '\n' : '') + said;
         } else if (ev.type === 'tool-execute-end' && ev.isError) toolErrors++;
       }
-      resolve({ answer, toolCalls, toolErrors, exitCode: code, timedOut, stderr: err.slice(-2000) });
+      resolve({ answer, toolCalls, toolNames, toolInputs, toolErrors, exitCode: code, timedOut, stderr: err.slice(-2000) });
     });
   });
 }
@@ -149,6 +153,18 @@ function runCheck(check, ctx) {
       return ctx.changed.length === 0;
     case 'file-unchanged':
       return !ctx.changed.includes(check.path);
+    // The model called this tool at least once — delegation, asking, etc.
+    case 'tool-called':
+      return ctx.toolNames.includes(check.tool);
+    case 'tool-not-called':
+      return !ctx.toolNames.includes(check.tool);
+    // Every call of `tool` carried a non-empty string in `arg` — the reason
+    // sentence the row label is built from, for example.
+    case 'tool-args-have': {
+      const calls = ctx.toolInputs.filter((c) => c.name === check.tool);
+      if (calls.length === 0) return false;
+      return calls.every((c) => typeof c.input[check.arg] === 'string' && c.input[check.arg].trim().length > 0);
+    }
     case 'command-succeeds':
       try {
         execSync(check.command, { cwd: ctx.cwd, stdio: 'pipe', timeout: 60_000 });
