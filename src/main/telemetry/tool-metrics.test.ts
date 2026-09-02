@@ -184,3 +184,46 @@ describe('per-model tool reliability', () => {
     expect(fresh.byModelSnapshot(WS)).toEqual([]);
   });
 });
+/**
+ * A hint is about the TOOL. Measured in this workspace, execute_command sat
+ * at 31% errors — every one a command the model ran that exited non-zero,
+ * which is the world answering, not the tool failing — and the old rate would
+ * have put "double-check inputs" in the system prompt for a tool that worked
+ * every time. Faults are the count that means something.
+ */
+describe('ToolMetricsStore faults vs errors', () => {
+  function fresh() {
+    const dir = mkdtempSync(path.join(tmpdir(), 'vlm-metrics-'));
+    return new ToolMetricsStore(path.join(dir, 'm.json'));
+  }
+
+  it('does not hint on a tool whose errors were exits or refusals', () => {
+    const store = fresh();
+    for (let i = 0; i < MIN_CALLS_FOR_HINT + 4; i++) {
+      // isError true, isFault false: the command failed, the tool did not.
+      store.record('/ws', 'execute_command', 10, true, 0, 'm', false);
+    }
+    expect(store.hints('/ws')).toEqual([]);
+  });
+
+  it('still hints on a tool whose errors were its own', () => {
+    const store = fresh();
+    for (let i = 0; i < MIN_CALLS_FOR_HINT + 4; i++) {
+      store.record('/ws', 'search_files', 10, true, 0, 'm', true);
+    }
+    expect(store.hints('/ws').join(' ')).toMatch(/search_files/);
+  });
+
+  it('keeps the raw error rate for the dashboard', () => {
+    const store = fresh();
+    for (let i = 0; i < 10; i++) store.record('/ws', 'execute_command', 10, i < 3, 0, 'm', false);
+    const row = store.snapshot('/ws').find((r) => r.tool === 'execute_command');
+    expect(row?.errorRate).toBeCloseTo(0.3);
+  });
+
+  it('defaults isFault to isError so old call sites keep their meaning', () => {
+    const store = fresh();
+    for (let i = 0; i < MIN_CALLS_FOR_HINT + 4; i++) store.record('/ws', 'read_file', 10, true);
+    expect(store.hints('/ws').join(' ')).toMatch(/read_file/);
+  });
+});

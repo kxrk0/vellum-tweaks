@@ -287,7 +287,20 @@ export interface ToolContext {
   currentToolUseId?: string;
 }
 
+/**
+ * Why a result is an error, when it is one.
+ *   - `fault`    - the tool itself failed: bad arguments, an exception, an
+ *                  unreadable path. The tool's reliability metric counts these.
+ *   - `refusal`  - the harness declined on purpose (read-before-edit, the
+ *                  stuck detector). Discipline, not failure.
+ *   - `exit`     - the command ran and the WORLD answered: non-zero, or too
+ *                  slow. The tool worked; the test suite did not pass.
+ * Absent means `fault` - every existing error site keeps its meaning.
+ */
+export type ToolErrorKind = 'fault' | 'refusal' | 'exit';
+
 export interface ToolResult {
+  errorKind?: ToolErrorKind;
   /** String content stitched into the next user turn's tool_result. */
   content: string;
   /** True if the tool encountered an error — model can attempt recovery. */

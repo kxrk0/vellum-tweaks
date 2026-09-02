@@ -29,6 +29,9 @@ import path from 'node:path';
 interface ToolStat {
   calls: number;
   errors: number;
+  /** Errors that were the tool's own doing - see ToolErrorKind. Optional on
+   *  read: files written before this field existed lack it. */
+  faults?: number;
   totalMs: number;
   /** Characters of tool result handed to the model, summed over calls.
    *  Optional on read: files written before this field existed lack it. */
@@ -117,13 +120,20 @@ export class ToolMetricsStore {
     durationMs: number,
     isError: boolean,
     outputChars = 0,
-    model?: string
+    model?: string,
+    /** True when the error is the TOOL's - not a refusal, not a non-zero exit. */
+    isFault: boolean = isError
   ): void {
     const ws = workspaceRoot ?? '<no-workspace>';
     const bump = (bucket: Record<string, ToolStat>): void => {
       const stat = (bucket[tool] ??= { calls: 0, errors: 0, totalMs: 0 });
+      // A stat written before `faults` existed carries only `errors`. Those
+      // errors were counted as faults back then, so that is what they still
+      // mean: seed faults from them once, then classify from here on.
+      if (stat.faults === undefined) stat.faults = stat.errors;
       stat.calls++;
       if (isError) stat.errors++;
+      if (isFault) stat.faults++;
       stat.totalMs += Math.max(0, durationMs);
       stat.totalOutChars = (stat.totalOutChars ?? 0) + Math.max(0, outputChars);
     };
@@ -170,7 +180,13 @@ export class ToolMetricsStore {
     const out: Array<{ rate: number; line: string }> = [];
     for (const [tool, s] of Object.entries(bucket)) {
       if (s.calls < MIN_CALLS_FOR_HINT) continue;
-      const rate = s.errors / s.calls;
+      // Faults, not errors. A command that exited non-zero and a write the
+      // harness refused are both `errors` in the raw count, and neither says
+      // anything about the tool - execute_command sat at 31% here, which would
+      // have put "double-check inputs" in the prompt for a tool that worked
+      // every time. Files written before `faults` existed fall back to the
+      // raw rate rather than to zero.
+      const rate = (s.faults ?? s.errors) / s.calls;
       if (rate < ERROR_RATE_FOR_HINT) continue;
       const pct = Math.round(rate * 100);
       const alt = ALTERNATIVES[tool];

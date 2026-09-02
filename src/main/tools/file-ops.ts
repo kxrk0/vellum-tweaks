@@ -522,6 +522,7 @@ export const writeToFileTool: Tool = {
             `Re-issue the write with the full intended content, or use replace_in_file for a ` +
             `targeted change.\n\n${numbered}`,
           isError: true,
+          errorKind: 'refusal',
         };
       }
       return {
@@ -667,6 +668,7 @@ export const replaceInFileTool: Tool = {
           `Refusing to edit "${relPath}": you have not read this file in the current session. ` +
           "Call read_file first so your SEARCH blocks match real content.",
         isError: true,
+        errorKind: 'refusal',
       };
     }
 

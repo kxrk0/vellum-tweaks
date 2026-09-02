@@ -223,6 +223,7 @@ export const executeCommandTool: Tool = {
           `Next: if this is a long-lived process (a dev server, watcher, REPL — it keeps running and never exits on its own), re-run it with background: "start" instead. ` +
           `If it was a genuinely slow but finite command (a big install or build), re-run it with a larger timeout_ms (up to 600000).`,
         isError: true,
+        errorKind: 'exit',
       };
     }
     if (code !== 0 && code !== null) {
@@ -231,6 +232,7 @@ export const executeCommandTool: Tool = {
           `Command exited with code ${code}.\n\n${output || '(no output)'}\n\n` +
           `Next: inspect the output above; fix the cause and retry, or call ask_followup_question if you need user input.`,
         isError: true,
+        errorKind: 'exit',
       };
     }
 

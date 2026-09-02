@@ -203,7 +203,8 @@ export interface AgentDeps {
       durationMs: number,
       isError: boolean,
       outputChars?: number,
-      model?: string
+      model?: string,
+      isFault?: boolean
     ): void;
   };
   /** Adaptive per-workspace tool hints, injected into the system prompt. */
@@ -2001,7 +2002,10 @@ export class Agent {
         Date.now() - toolStartMs,
         !!r.isError,
         finalContent.length,
-        this.deps.model
+        this.deps.model,
+        // A refusal is the harness's choice and an exit code is the world's
+        // answer; only a fault says something about the tool.
+        !!r.isError && r.errorKind !== 'refusal' && r.errorKind !== 'exit'
       );
       // Track result for the Tier-1/Tier-2 self-correction guard.
       this.recentResults.push({ fp: fingerprint, isError: !!r.isError });
