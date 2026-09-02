@@ -28,7 +28,6 @@ import { useStarred } from '@/stores/starred';
 import { host } from '@/lib/host';
 import { openReviewChanges } from '@/lib/open-changes';
 import { computePlanView } from '@/lib/plan-turn';
-import { usePendingQuestion } from '@/lib/pending-question';
 import { useT, pluralKey } from '@/i18n';
 import { ThinkingBlock, AssistantText } from './message/AssistantBody';
 import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
@@ -103,7 +102,6 @@ function AssistantMessageInner({
   // A turn that asked a question is PAUSED, not finished. Collapsing its work
   // to "Worked 14s" while the question is still on screen splits one run into
   // a spent half and a live half; the answer continues this turn's work.
-  const pendingQuestion = usePendingQuestion();
 
 
   // Star bookmark data — the hover toggle button was removed in the calm-UI
