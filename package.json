@@ -80,6 +80,7 @@
     "remark-gfm": "^4.0.0",
     "shiki": "^1.26.1",
     "simple-git": "^3.36.0",
+    "simple-icons": "^16.29.0",
     "tailwind-merge": "^2.6.0",
     "typescript": "^5.9.3",
     "web-tree-sitter": "^0.26.8",

@@ -6,6 +6,7 @@ import { useChat } from '@/stores/chat';
 import type { ProviderId } from '@/lib/types';
 import { Popover } from './Popover';
 import { useT } from '@/i18n';
+import { siAnthropic, siGoogle, siOpenrouter, siDeepseek, siOllama } from 'simple-icons';
 
 const PROVIDER_LABEL: Record<ProviderId, string> = {
   anthropic: 'Anthropic',
@@ -19,6 +20,9 @@ const PROVIDER_LABEL: Record<ProviderId, string> = {
 
 /** Single-letter sigil for compact-mode trigger, where the full
  *  provider name plus model id wouldn't fit. */
+/** Letter fallback for the two marks simple-icons does not carry: OpenAI
+ *  (withdrawn from the set) and Groq. A drawn imitation of a brand mark is a
+ *  fake; a monogram is not. */
 const PROVIDER_SIGIL: Record<ProviderId, string> = {
   anthropic: 'A',
   openai: 'O',
@@ -28,6 +32,30 @@ const PROVIDER_SIGIL: Record<ProviderId, string> = {
   deepseek: 'D',
   ollama: 'L'
 };
+
+/** Official marks, 24×24 paths from simple-icons, drawn in the current ink. */
+const PROVIDER_ICON: Partial<Record<ProviderId, string>> = {
+  anthropic: siAnthropic.path,
+  google: siGoogle.path,
+  openrouter: siOpenrouter.path,
+  deepseek: siDeepseek.path,
+  ollama: siOllama.path,
+};
+
+function ProviderMark({ id }: { id: ProviderId }) {
+  const path = PROVIDER_ICON[id];
+  return (
+    <span aria-hidden className="vlm-ctx-pill__sigil">
+      {path ? (
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+          <path d={path} />
+        </svg>
+      ) : (
+        PROVIDER_SIGIL[id]
+      )}
+    </span>
+  );
+}
 
 /** Tab order in the provider rail. Configured providers still sort first at
  *  render time so the user's own keys lead, but this fixes a stable order for
@@ -214,9 +242,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <span aria-hidden className="vlm-ctx-pill__sigil">
-          {PROVIDER_SIGIL[provider]}
-        </span>
+        <ProviderMark id={provider} />
         {hasWorkspaceKey && (
           <span
             aria-label={tt('picker.wsKeyAria')}
@@ -256,7 +282,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
           className="flex shrink-0 items-center gap-2 px-3 py-1.5 transition-colors hover:bg-[var(--vlm-soft-bg-hover)]"
           style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
         >
-          <span aria-hidden className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[viewProvider]}</span>
+          <ProviderMark id={viewProvider} />
           <span className="text-[12.5px] font-medium text-text-primary">
             {PROVIDER_LABEL[viewProvider] ?? viewProvider}
           </span>
@@ -289,7 +315,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
                   className={cn('vlm-popover-item w-full items-center', isView && 'is-active')}
                 >
                   {isView && <span aria-hidden className="vlm-popover-item-accent" />}
-                  <span aria-hidden className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[p]}</span>
+                  <ProviderMark id={p} />
                   <span className="flex-1 text-[12.5px] text-text-primary">{PROVIDER_LABEL[p]}</span>
                   {isConfigured ? (
                     <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-text-muted">
