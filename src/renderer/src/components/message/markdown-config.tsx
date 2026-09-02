@@ -6,6 +6,7 @@ import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
 import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
 import { remarkCallouts } from '@/lib/remark-callouts';
+import { ImageLightbox } from './ImageLightbox';
 
 const CALLOUT_ICONS: Record<string, LucideIcon> = {
   note: Info,
@@ -62,11 +63,7 @@ function MdImage({ src, alt }: { src?: string; alt?: string }) {
         />
         {alt && <figcaption className="vlm-md-figcaption">{alt}</figcaption>}
       </figure>
-      {zoomed && (
-        <div className="vlm-md-img-zoom" onClick={() => setZoomed(false)}>
-          <img src={src} alt={alt ?? ''} />
-        </div>
-      )}
+      {zoomed && <ImageLightbox src={src} alt={alt ?? ''} onClose={() => setZoomed(false)} />}
     </>
   );
 }

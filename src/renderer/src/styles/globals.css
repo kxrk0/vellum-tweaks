@@ -9272,23 +9272,30 @@ select.vlm-settings-input {
   font-size: 11.5px;
   color: var(--text-muted);
 }
-.vlm-md-img-zoom {
+/* Image lightbox — portalled to body, so it is centred on the window and not
+   on the virtualised row that spawned it; the page behind it goes soft. */
+.vlm-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 200;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 32px;
-  background: rgb(0 0 0 / 0.7);
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   cursor: zoom-out;
+  animation: vlm-fade-in 160ms ease-out both;
 }
-.vlm-md-img-zoom img {
-  max-width: 100%;
+.vlm-lightbox-img {
+  max-width: min(100%, 1400px);
   max-height: 100%;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-pop);
 }
+@keyframes vlm-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* Inline `code` — quiet neutral chip. Agent transcripts carry 3–4
    identifiers per line; a hued chip at that density shouts over the prose

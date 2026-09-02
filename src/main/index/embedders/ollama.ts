@@ -48,9 +48,14 @@ export class OllamaEmbedder implements EmbeddingProvider {
     return this.apiKey ? this.embedOpenAICompatible(texts) : this.embedNative(texts);
   }
 
-  /** ollama.com — OpenAI-compatible, batched, bearer-authenticated. */
+  /** ollama.com — the native batch endpoint, bearer-authenticated.
+   *  `/v1/embeddings` answers 404 there (measured 2026-09-02, the model
+   *  reported it from inside a chat); `/api/embed` takes an array and answers
+   *  `{embeddings}`. The base URL the settings carry is the `/v1` one the
+   *  chat provider uses, so the origin is taken from it. */
   private async embedOpenAICompatible(texts: string[]): Promise<Float32Array[]> {
-    const response = await fetch(`${this.baseUrl}/embeddings`, {
+    const origin = this.baseUrl.replace(/\/v1$/, '');
+    const response = await fetch(`${origin}/api/embed`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -62,14 +67,14 @@ export class OllamaEmbedder implements EmbeddingProvider {
       const body = await response.text().catch(() => '(no body)');
       throw new Error(`Ollama Cloud embeddings ${response.status}: ${body}`);
     }
-    const json = (await response.json()) as { data?: Array<{ embedding?: number[] }> };
-    const rows = json.data ?? [];
+    const json = (await response.json()) as { embeddings?: number[][] };
+    const rows = json.embeddings ?? [];
     if (rows.length !== texts.length) {
       throw new Error(
         `Ollama Cloud returned ${rows.length} embeddings for ${texts.length} inputs`
       );
     }
-    return rows.map((r) => Float32Array.from(r.embedding ?? []));
+    return rows.map((r) => Float32Array.from(r));
   }
 
   /** A local daemon — native endpoint, one text per call. */

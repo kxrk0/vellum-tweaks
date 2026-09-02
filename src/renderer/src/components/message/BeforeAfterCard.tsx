@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { t } from '@/i18n';
+import { ImageLightbox } from './ImageLightbox';
 
 export interface ShotRef {
   mediaType: string;
@@ -39,16 +40,11 @@ export function BeforeAfterCard({ before, after }: { before: ShotRef; after: Sho
         {frame(after, t('turn.shotAfter'))}
       </div>
       {zoomed && (
-        <div
-          className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/70 p-8"
-          onClick={() => setZoomed(null)}
-        >
-          <img
-            src={`data:${zoomed.mediaType};base64,${zoomed.base64}`}
-            alt={zoomed.caption ?? 'screenshot'}
-            className="max-h-full max-w-full rounded-lg border border-[var(--border)]"
-          />
-        </div>
+        <ImageLightbox
+          src={`data:${zoomed.mediaType};base64,${zoomed.base64}`}
+          alt={zoomed.caption ?? 'screenshot'}
+          onClose={() => setZoomed(null)}
+        />
       )}
     </>
   );
