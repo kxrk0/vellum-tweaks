@@ -11,6 +11,9 @@ export interface VectorEntry {
   language: string;
   embedding: number[]; // float32 array
   modelId: string;
+  /** Hash of the whole file the chunk came from; every chunk of a file
+   *  carries the same one, so one row answers "is this file current". */
+  contentHash?: string;
 }
 
 // ─── SQL row shape ────────────────────────────────────────────────────────────
@@ -95,6 +98,12 @@ export function migrateVecIndex(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS vec_workspace_path ON vec_index(workspace_id, path);
     CREATE INDEX IF NOT EXISTS vec_workspace_model ON vec_index(workspace_id, model_id);
   `);
+  // Added 2026-09-02 for the incremental reindex. A store written before it
+  // has the column but no hashes, so its first walk re-embeds everything once.
+  const cols = db.prepare(`PRAGMA table_info(vec_index)`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === 'content_hash')) {
+    db.exec(`ALTER TABLE vec_index ADD COLUMN content_hash TEXT`);
+  }
 }
 
 // ─── VectorStore ──────────────────────────────────────────────────────────────
@@ -108,15 +117,18 @@ export class VectorStore {
   private readonly stmtClear: Database.Statement;
   private readonly stmtLoadForSearch: Database.Statement;
   private readonly stmtForPath: Database.Statement;
+  private readonly stmtHashForPath: Database.Statement;
+  private readonly stmtCodePaths: Database.Statement;
+  private readonly stmtDropOtherModels: Database.Statement;
 
   constructor(private readonly db: Database.Database) {
     migrateVecIndex(db);
 
     this.stmtUpsert = db.prepare(`
       INSERT INTO vec_index
-        (chunk_id, workspace_id, path, start_line, end_line, kind, name, content, language, embedding, model_id, updated)
+        (chunk_id, workspace_id, path, start_line, end_line, kind, name, content, language, embedding, model_id, updated, content_hash)
       VALUES
-        (@chunkId, @workspaceId, @path, @startLine, @endLine, @kind, @name, @content, @language, @embedding, @modelId, @updated)
+        (@chunkId, @workspaceId, @path, @startLine, @endLine, @kind, @name, @content, @language, @embedding, @modelId, @updated, @contentHash)
       ON CONFLICT(chunk_id) DO UPDATE SET
         workspace_id = excluded.workspace_id,
         path         = excluded.path,
@@ -128,7 +140,23 @@ export class VectorStore {
         language     = excluded.language,
         embedding    = excluded.embedding,
         model_id     = excluded.model_id,
-        updated      = excluded.updated
+        updated      = excluded.updated,
+        content_hash = excluded.content_hash
+    `);
+
+    this.stmtHashForPath = db.prepare(`
+      SELECT content_hash FROM vec_index
+      WHERE workspace_id = ? AND path = ? AND model_id = ? LIMIT 1
+    `);
+    this.stmtCodePaths = db.prepare(`
+      SELECT DISTINCT path FROM vec_index
+      WHERE workspace_id = ? AND model_id = ? AND path NOT LIKE 'docs://%'
+    `);
+    // Chunks embedded by a model that is no longer the one searching are
+    // unreachable, and a full walk never touches them: they would sit in the
+    // file forever after every embedder change.
+    this.stmtDropOtherModels = db.prepare(`
+      DELETE FROM vec_index WHERE workspace_id = ? AND model_id <> ? AND path NOT LIKE 'docs://%'
     `);
 
     this.stmtDeleteByPath = db.prepare(`
@@ -181,6 +209,7 @@ export class VectorStore {
       language: entry.language,
       embedding: entry.embedding.length > 0 ? packEmbedding(entry.embedding) : null,
       modelId: entry.modelId,
+      contentHash: entry.contentHash ?? null,
       updated: Date.now()
     });
   }
@@ -188,6 +217,25 @@ export class VectorStore {
   /** Delete all entries for a path (used on file delete or re-index). */
   deleteByPath(path: string): void {
     this.stmtDeleteByPath.run(this.workspaceId ?? '', path);
+  }
+
+  /** The hash the stored chunks of `path` were embedded from, under `modelId`. */
+  hashForPath(path: string, modelId: string): string | null {
+    const row = this.stmtHashForPath.get(this.workspaceId ?? '', path, modelId) as
+      | { content_hash: string | null }
+      | undefined;
+    return row?.content_hash ?? null;
+  }
+
+  /** Every code path with chunks under `modelId` — the set a walk reconciles against. */
+  codePaths(modelId: string): string[] {
+    const rows = this.stmtCodePaths.all(this.workspaceId ?? '', modelId) as Array<{ path: string }>;
+    return rows.map((r) => r.path);
+  }
+
+  /** Remove code chunks embedded by any model other than `modelId`. Returns the count. */
+  dropOtherModels(modelId: string): number {
+    return Number(this.stmtDropOtherModels.run(this.workspaceId ?? '', modelId).changes);
   }
 
   /**

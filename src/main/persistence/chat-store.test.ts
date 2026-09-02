@@ -3,46 +3,7 @@ import Database from 'better-sqlite3';
 import { ChatPersistence, workspaceIdFromPath } from './chat-store';
 import { migrate } from './db';
 
-/**
- * better-sqlite3 is a native module compiled against a specific NODE_MODULE_VERSION.
- * The `postinstall` hook (`electron-builder install-app-deps`) rebuilds it for
- * Electron's Node ABI. When a developer's *system* Node is on a different ABI
- * (e.g. Node 22+ locally vs. Electron 33's Node 20 ABI), the binary can't load.
- * CI runs Node 20 which matches Electron 33, so this skip never fires there —
- * it only protects local dev so `npm test` doesn't fail with an opaque module-
- * version error.
- */
-/** Host-Node-ABI binding saved by scripts/rebuild-native.mjs — lets this
- *  suite RUN on dev machines where the stock binding is Electron-ABI,
- *  instead of skipping. */
-const hostBinding = ((): string | undefined => {
-  try {
-    const path = require('node:path') as typeof import('node:path');
-    const fs = require('node:fs') as typeof import('node:fs');
-    const pkgDir = path.dirname(require.resolve('better-sqlite3/package.json'));
-    const candidate = path.join(pkgDir, 'host-prebuild', 'better_sqlite3.node');
-    return fs.existsSync(candidate) ? candidate : undefined;
-  } catch {
-    return undefined;
-  }
-})();
-
-function openMemoryDb(): Database.Database {
-  return hostBinding
-    ? new Database(':memory:', { nativeBinding: hostBinding })
-    : new Database(':memory:');
-}
-
-const nativeSqliteAvailable = (() => {
-  try {
-    openMemoryDb().close();
-    return true;
-  } catch {
-    return false;
-  }
-})();
-
-const describeIfSqlite = nativeSqliteAvailable ? describe : describe.skip;
+import { openMemoryDb, describeIfSqlite } from './test-sqlite';
 
 function makeStore(): { db: Database.Database; store: ChatPersistence } {
   const db = openMemoryDb();

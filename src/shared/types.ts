@@ -294,7 +294,7 @@ export interface IndexStatus {
   progress: IndexProgress;
 }
 
-export type EmbedderProvider = 'openai' | 'voyage' | 'ollama' | 'local';
+export type EmbedderProvider = 'openai' | 'openrouter' | 'voyage' | 'ollama' | 'local';
 
 export interface EmbedderConfig {
   provider: EmbedderProvider;

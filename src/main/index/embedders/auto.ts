@@ -43,6 +43,10 @@ export async function resolveDefaultEmbedder(
   const openai = await key('openai');
   if (openai) return { provider: 'openai', apiKey: openai };
 
+  // The same model through OpenRouter, for the key this machine actually has.
+  const openrouter = await key('openrouter');
+  if (openrouter) return { provider: 'openrouter', apiKey: openrouter };
+
   // Ollama Cloud is NOT a candidate. Probed with a valid key on 2026-09-02:
   // `/v1/models` answers 200 and `/api/embed` answers 401 for every embedding
   // model — the account can chat there and cannot embed. It stays in Settings

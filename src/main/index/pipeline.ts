@@ -1,5 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import { createHash } from 'node:crypto';
 import type { BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type { IndexState, IndexProgress } from '@shared/types';
@@ -22,6 +23,11 @@ function isCodeFile(absPath: string): boolean {
   return CODE_EXTENSIONS.has(path.extname(absPath).toLowerCase());
 }
 
+/** The identity of a file's bytes for the incremental walk. */
+export function hashContent(content: string): string {
+  return createHash('sha1').update(content).digest('hex');
+}
+
 function extToLanguage(absPath: string): string {
   const ext = path.extname(absPath).toLowerCase();
   const map: Record<string, string> = {
@@ -42,6 +48,8 @@ export class IndexingPipeline {
   private total = 0;
   private rateHz: number | undefined;
   private cancelled = false;
+  /** Files the last full walk left alone because their hash had not moved. */
+  private lastSkipped = 0;
 
   constructor(
     private readonly chunker: Chunker,
@@ -71,7 +79,17 @@ export class IndexingPipeline {
     this.cancelled = true;
   }
 
-  /** Full re-index — walk workspace, chunk, embed, upsert. Streams progress. */
+  /**
+   * Full re-index — walk the workspace and bring the store up to date.
+   *
+   * Incremental by content hash: a file whose hash matches what its chunks
+   * were embedded from is left alone, a changed or new file is re-embedded,
+   * a file that is gone loses its chunks, and chunks left by a previous
+   * embedder are dropped. This used to `clear()` and re-embed everything on
+   * EVERY boot and every workspace switch; with the lexical hash that was a
+   * few seconds of CPU, with a paid model it is the whole repository through
+   * the API each launch — ~2M tokens here — for an index that had not changed.
+   */
   async runFullReindex(): Promise<void> {
     if (this.state === 'running') return;
     if (!this.embedder) {
@@ -79,9 +97,10 @@ export class IndexingPipeline {
       this.broadcast(IPC.Index.Error, 'No embedder configured.');
       return;
     }
+    const modelId = this.embedder.modelId;
 
     this.cancelled = false;
-    this.store.clear();
+    this.store.dropOtherModels(modelId);
 
     const allFiles = await this.workspace.getAllFiles().catch(() => []);
     const codeFiles = allFiles
@@ -90,10 +109,12 @@ export class IndexingPipeline {
 
     this.total = codeFiles.length;
     this.current = 0;
+    this.lastSkipped = 0;
     this.setState('running');
 
     const startTime = Date.now();
-    let chunksProcessed = 0;
+    let embedded = 0;
+    const seen = new Set<string>();
 
     for (const absPath of codeFiles) {
       if (this.cancelled) {
@@ -101,8 +122,25 @@ export class IndexingPipeline {
         return;
       }
 
+      const relPath = this.relPath(absPath);
+      seen.add(relPath);
       try {
-        await this.indexOne(absPath);
+        let content: string | null;
+        try {
+          content = await fs.readFile(absPath, 'utf-8');
+        } catch {
+          content = null; // deleted between listing and reading
+        }
+        if (content !== null) {
+          const hash = hashContent(content);
+          if (this.store.hashForPath(relPath, modelId) === hash) {
+            this.lastSkipped++;
+          } else {
+            this.store.deleteByPath(relPath);
+            await this.indexOne(absPath, content, hash);
+            embedded++;
+          }
+        }
       } catch (err) {
         // Non-fatal — log and continue.
         const msg = err instanceof Error ? err.message : String(err);
@@ -110,15 +148,29 @@ export class IndexingPipeline {
       }
 
       this.current++;
-      chunksProcessed++;
       const elapsed = (Date.now() - startTime) / 1000;
-      this.rateHz = elapsed > 0 ? chunksProcessed / elapsed : undefined;
+      this.rateHz = elapsed > 0 && embedded > 0 ? embedded / elapsed : undefined;
 
       this.broadcast(IPC.Index.Progress, this.getProgress());
     }
 
+    // Files that left the workspace since the last walk.
+    for (const stale of this.store.codePaths(modelId)) {
+      if (!seen.has(stale)) this.store.deleteByPath(stale);
+    }
+
     this.setState('idle');
     this.broadcast(IPC.Index.Progress, this.getProgress());
+  }
+
+  /** How many files the last full walk did not need to re-embed. */
+  skippedInLastWalk(): number {
+    return this.lastSkipped;
+  }
+
+  private relPath(absPath: string): string {
+    const root = this.workspace.getRoot();
+    return root ? path.relative(root, absPath).replace(/\\/g, '/') : absPath;
   }
 
   // ── External docs sources (@docs) ───────────────────────────────────────
@@ -175,9 +227,7 @@ export class IndexingPipeline {
     if (!this.embedder || !isCodeFile(absPath)) return;
 
     // Soft delete then re-embed.
-    const root = this.workspace.getRoot();
-    const relPath = root ? path.relative(root, absPath).replace(/\\/g, '/') : absPath;
-    this.store.deleteByPath(relPath);
+    this.store.deleteByPath(this.relPath(absPath));
 
     try {
       await this.indexOne(absPath);
@@ -189,19 +239,23 @@ export class IndexingPipeline {
 
   // ── Private ────────────────────────────────────────────────────────────────
 
-  private async indexOne(absPath: string): Promise<void> {
+  private async indexOne(absPath: string, known?: string, knownHash?: string): Promise<void> {
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const embedder = this.embedder!;
-    const root = this.workspace.getRoot();
-    const relPath = root ? path.relative(root, absPath).replace(/\\/g, '/') : absPath;
+    const relPath = this.relPath(absPath);
     const language = extToLanguage(absPath);
 
     let content: string;
-    try {
-      content = await fs.readFile(absPath, 'utf-8');
-    } catch {
-      return; // file deleted between listing and indexing
+    if (known !== undefined) {
+      content = known;
+    } else {
+      try {
+        content = await fs.readFile(absPath, 'utf-8');
+      } catch {
+        return; // file deleted between listing and indexing
+      }
     }
+    const contentHash = knownHash ?? hashContent(content);
 
     const chunks = await this.chunker.chunk(absPath, content, language);
     if (chunks.length === 0) return;
@@ -236,7 +290,8 @@ export class IndexingPipeline {
           content: chunk.content,
           language: chunk.language,
           embedding: Array.from(emb),
-          modelId: embedder.modelId
+          modelId: embedder.modelId,
+          contentHash,
         });
       }
     }

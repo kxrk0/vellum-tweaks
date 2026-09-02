@@ -37,8 +37,20 @@ describe('resolveDefaultEmbedder', () => {
     expect(await resolveDefaultEmbedder(secretsWith({}))).toEqual({ provider: 'local' });
   });
 
+  it('an OpenRouter key is a semantic embedder — the one this setup has', async () => {
+    expect(await resolveDefaultEmbedder(secretsWith({ openrouter: 'or-x' }))).toEqual({
+      provider: 'openrouter',
+      apiKey: 'or-x',
+    });
+  });
+
+  it('OpenAI direct still wins over OpenRouter when both are there', async () => {
+    const cfg = await resolveDefaultEmbedder(secretsWith({ openai: 'sk-x', openrouter: 'or-x' }));
+    expect(cfg.provider).toBe('openai');
+  });
+
   it('a provider key that is unrelated to embeddings does not qualify', async () => {
-    expect(await resolveDefaultEmbedder(secretsWith({ openrouter: 'or-x' }))).toEqual({ provider: 'local' });
+    expect(await resolveDefaultEmbedder(secretsWith({ groq: 'gsk-x' }))).toEqual({ provider: 'local' });
   });
 
   it('a throwing secret store degrades to null instead of breaking boot', async () => {
