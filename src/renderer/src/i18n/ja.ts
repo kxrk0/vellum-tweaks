@@ -529,7 +529,6 @@ export const ja: Record<TranslationKey, string> = {
   'provtab.openSettings': '設定を開く',
   'provtab.models': '{count} モデル',
   'provtab.validated': '{time} に検証',
-  'picker.recent': '最近',
   'picker.search': '{provider} を検索…',
   'picker.loading': 'モデルを読み込み中…',
   'picker.noMatches': '一致なし。',

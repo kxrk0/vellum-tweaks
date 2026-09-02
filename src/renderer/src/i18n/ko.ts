@@ -529,7 +529,6 @@ export const ko: Record<TranslationKey, string> = {
   'provtab.openSettings': '설정 열기',
   'provtab.models': '모델 {count}개',
   'provtab.validated': '{time} 검증됨',
-  'picker.recent': '최근',
   'picker.search': '{provider} 검색…',
   'picker.loading': '모델 불러오는 중…',
   'picker.noMatches': '일치 없음.',

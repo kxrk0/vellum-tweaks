@@ -538,7 +538,6 @@ export const en = {
   'provtab.openSettings': 'Open settings',
   'provtab.models': '{count} models',
   'provtab.validated': 'validated {time}',
-  'picker.recent': 'Recent',
   'picker.search': 'Search {provider}…',
   'picker.loading': 'Loading models…',
   'picker.noMatches': 'No matches.',

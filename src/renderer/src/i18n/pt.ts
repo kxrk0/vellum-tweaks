@@ -531,7 +531,6 @@ export const pt: Record<TranslationKey, string> = {
   'provtab.openSettings': 'Abrir configurações',
   'provtab.models': '{count} modelos',
   'provtab.validated': 'validado {time}',
-  'picker.recent': 'Recentes',
   'picker.search': 'Buscar em {provider}…',
   'picker.loading': 'Carregando modelos…',
   'picker.noMatches': 'Sem correspondências.',

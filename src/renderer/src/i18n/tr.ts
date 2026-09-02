@@ -531,7 +531,6 @@ export const tr: Record<TranslationKey, string> = {
   'provtab.openSettings': 'Ayarları aç',
   'provtab.models': '{count} model',
   'provtab.validated': '{time} doğrulandı',
-  'picker.recent': 'Son kullanılan',
   'picker.search': '{provider} ara…',
   'picker.loading': 'Modeller yükleniyor…',
   'picker.noMatches': 'Eşleşme yok.',

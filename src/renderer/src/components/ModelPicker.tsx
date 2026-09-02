@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, KeyRound, Search, Wrench } from 'lucide-react';
+import { ChevronDown, KeyRound, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { host, type ModelMetadataMsg } from '@/lib/host';
 import { useChat } from '@/stores/chat';
@@ -42,37 +42,6 @@ const ALL_PROVIDERS: ProviderId[] = [
   'ollama'
 ];
 
-const RECENTS_KEY = 'vellum.model.recents';
-const RECENTS_MAX = 5;
-
-interface RecentModel {
-  provider: ProviderId;
-  id: string;
-  name: string;
-}
-
-function loadRecents(): RecentModel[] {
-  try {
-    const raw = localStorage.getItem(RECENTS_KEY);
-    if (!raw) return [];
-    const arr = JSON.parse(raw) as RecentModel[];
-    return Array.isArray(arr) ? arr.filter((r) => r && r.provider && r.id).slice(0, RECENTS_MAX) : [];
-  } catch {
-    return [];
-  }
-}
-
-function recordRecent(entry: RecentModel): RecentModel[] {
-  const prev = loadRecents().filter((r) => !(r.provider === entry.provider && r.id === entry.id));
-  const next = [entry, ...prev].slice(0, RECENTS_MAX);
-  try {
-    localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
-  } catch {
-    /* storage unavailable — recents are best-effort */
-  }
-  return next;
-}
-
 interface Props {
   className?: string;
   /** When true, the trigger collapses to a sigil + short id. Used by
@@ -112,7 +81,6 @@ function ModelPickerInner({ className, compact = false }: Props) {
   const [query, setQuery] = useState('');
   // Keyboard-navigation cursor over the visible model list.
   const [activeIdx, setActiveIdx] = useState(0);
-  const [recents, setRecents] = useState<RecentModel[]>(() => loadRecents());
   const [hasWorkspaceKey, setHasWorkspaceKey] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -181,7 +149,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
   // them spikes paint time and (worse) makes Popover's ResizeObserver thrash
   // because the list height keeps recomputing. Show 60 visible; user can
   // search / "Show more" to reveal the rest.
-  const MAX_RENDERED = 60;
+  const MAX_RENDERED = 24;
   const [showAll, setShowAll] = useState(false);
   const visible = useMemo(
     () => (showAll || filtered.length <= MAX_RENDERED ? filtered : filtered.slice(0, MAX_RENDERED)),
@@ -204,13 +172,11 @@ function ModelPickerInner({ className, compact = false }: Props) {
     activeRef.current?.scrollIntoView({ block: 'nearest' });
   }, [activeIdx]);
 
-  const recentsForView = recents.filter((r) => configuredProviders.includes(r.provider));
 
   const activeModel = modelsByProvider[provider]?.find((m) => m.id === model);
   const triggerLabel = activeModel?.displayName ?? model;
 
-  const commit = (p: ProviderId, id: string, name: string): void => {
-    setRecents(recordRecent({ provider: p, id, name }));
+  const commit = (p: ProviderId, id: string): void => {
     // setModel switches both provider and model in the store; change-model
     // carries the provider so the session re-resolves the right key.
     setModel(p, id);
@@ -224,17 +190,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
       openProviderSettings();
       return;
     }
-    commit(viewProvider, m.id, m.displayName);
-  };
-
-  const pickRecent = (r: RecentModel): void => {
-    // A recent can point at any provider; if its key was since removed, just
-    // switch the view there so the user sees the add-key prompt.
-    if (!configuredProviders.includes(r.provider)) {
-      setViewProvider(r.provider);
-      return;
-    }
-    commit(r.provider, r.id, r.name);
+    commit(viewProvider, m.id);
   };
 
   const openProviderSettings = (): void => {
@@ -289,15 +245,15 @@ function ModelPickerInner({ className, compact = false }: Props) {
         anchorEl={triggerRef.current}
         side="top"
         align="start"
-        width={320}
-        maxHeight={440}
+        width={248}
+        maxHeight={320}
       >
         {/* Provider selector — one row that expands into the full provider
             list in place. No horizontal scroll. */}
         <button
           type="button"
           onClick={() => setProviderMenuOpen((o) => !o)}
-          className="flex shrink-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-[var(--vlm-soft-bg-hover)]"
+          className="flex shrink-0 items-center gap-2 px-3 py-1.5 transition-colors hover:bg-[var(--vlm-soft-bg-hover)]"
           style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
         >
           <span aria-hidden className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[viewProvider]}</span>
@@ -350,7 +306,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
         <>
         {/* Search header — minimal hairline */}
         <div
-          className="flex shrink-0 items-center gap-2 px-3 py-2"
+          className="flex shrink-0 items-center gap-2 px-3 py-1.5"
           style={{ borderBottom: '1px solid var(--vlm-soft-border)' }}
         >
           <Search className="h-3 w-3 shrink-0 text-text-muted" />
@@ -379,29 +335,6 @@ function ModelPickerInner({ className, compact = false }: Props) {
           </span>
         </div>
 
-        {/* Recents — cross-provider quick jump, only with an empty query. */}
-        {!query && recentsForView.length > 0 && (
-          <div className="shrink-0 border-b border-[var(--vlm-soft-border)] py-1">
-            <div className="px-3 pb-0.5 pt-1 font-mono text-[9px] uppercase tracking-[0.16em] text-text-muted">
-              {tt('picker.recent')}
-            </div>
-            {recentsForView.map((r) => (
-              <button
-                key={`${r.provider}:${r.id}`}
-                type="button"
-                onClick={() => pickRecent(r)}
-                className="vlm-popover-item w-full items-center"
-              >
-                <span aria-hidden className="vlm-ctx-pill__sigil">{PROVIDER_SIGIL[r.provider]}</span>
-                <span className="min-w-0 flex-1 truncate text-[12.5px] text-text-primary">{r.name}</span>
-                <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.14em] text-text-muted">
-                  {PROVIDER_LABEL[r.provider] ?? r.provider}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-
         {/* Scrollable list */}
         <div className="min-h-0 flex-1 overflow-y-auto py-1">
           {loading && (
@@ -424,45 +357,24 @@ function ModelPickerInner({ className, compact = false }: Props) {
                 type="button"
                 onClick={() => pick(m)}
                 onMouseEnter={() => setActiveIdx(idx)}
+                title={m.id}
                 className={cn(
-                  'vlm-popover-item w-full items-center',
+                  'vlm-popover-item vlm-popover-item--compact w-full',
                   isActive && 'is-active',
                   isCursor && 'bg-[var(--vlm-soft-bg-hover)]'
                 )}
               >
                 {isActive && <span aria-hidden className="vlm-popover-item-accent" />}
-                <div className="min-w-0 flex-1">
-                  <div className="vlm-popover-item-label truncate">{m.displayName}</div>
-                  <div className="vlm-popover-item-tagline truncate font-mono">{m.id}</div>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-0.5">
-                  {m.freeTier ? (
-                    <span
-                      className="rounded-md px-1.5 py-[1px] font-mono text-[8.5px] font-semibold uppercase tracking-[0.14em] tabular-nums"
-                      style={{
-                        background: 'rgba(255, 255, 255, 0.10)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {tt('picker.free')}
-                    </span>
-                  ) : Number.isFinite(m.inputCostPerMTok) ? (
-                    <span className="font-mono text-[9.5px] text-text-muted tabular-nums">
-                      ${m.inputCostPerMTok.toFixed(2)}/M
-                    </span>
-                  ) : null}
-                  <div className="flex items-center gap-1">
-                    {m.supportsFunctionCalling && (
-                      <Wrench
-                        className="h-2.5 w-2.5 text-text-muted"
-                        aria-label={tt('picker.toolUse')}
-                      />
-                    )}
-                    <span className="font-mono text-[9px] text-text-muted tabular-nums">
-                      {ctxLabel(m.contextWindow)}
-                    </span>
-                  </div>
-                </div>
+                <span className="vlm-popover-item-label min-w-0 flex-1 truncate">{m.displayName}</span>
+                {m.freeTier ? (
+                  <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.14em] text-text-muted">
+                    {tt('picker.free')}
+                  </span>
+                ) : Number.isFinite(m.inputCostPerMTok) ? (
+                  <span className="shrink-0 font-mono text-[9.5px] text-text-muted tabular-nums">
+                    ${m.inputCostPerMTok.toFixed(2)}
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -510,8 +422,3 @@ function shortenModelId(s: string): string {
   return slash > 0 ? s.slice(slash + 1) : s;
 }
 
-function ctxLabel(n: number): string {
-  if (n >= 1_000_000) return `${Math.round(n / 100_000) / 10}M`;
-  if (n >= 1000) return `${Math.round(n / 1000)}k`;
-  return `${n}`;
-}

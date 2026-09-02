@@ -531,7 +531,6 @@ export const ru: Record<TranslationKey, string> = {
   'provtab.openSettings': 'Открыть настройки',
   'provtab.models': 'моделей: {count}',
   'provtab.validated': 'проверено {time}',
-  'picker.recent': 'Недавние',
   'picker.search': 'Поиск в {provider}…',
   'picker.loading': 'Загрузка моделей…',
   'picker.noMatches': 'Нет совпадений.',

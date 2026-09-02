@@ -525,7 +525,6 @@ export const zh: Record<TranslationKey, string> = {
   'provtab.openSettings': '打开设置',
   'provtab.models': '{count} 个模型',
   'provtab.validated': '{time} 已验证',
-  'picker.recent': '最近',
   'picker.search': '搜索 {provider}…',
   'picker.loading': '正在加载模型…',
   'picker.noMatches': '无匹配项。',
