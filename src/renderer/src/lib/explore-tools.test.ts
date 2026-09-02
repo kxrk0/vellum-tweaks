@@ -1,64 +1,67 @@
 import { describe, expect, it } from 'vitest';
-import { segmentToolIds, isExploreTool, exploreBucket } from './explore-tools';
+import { isExploreTool, runClass, RUN_CLASS_ORDER } from './explore-tools';
 
-const NAMES: Record<string, string> = {
-  r1: 'read_file',
-  r2: 'read_file',
-  s1: 'search_files',
-  l1: 'list_files',
-  w1: 'write_to_file',
-  x1: 'execute_command',
-  m1: 'mcp.server.tool',
-};
-
-const nameOf = (id: string) => NAMES[id];
-
-describe('segmentToolIds', () => {
-  it('groups a consecutive explore run of 2+', () => {
-    expect(segmentToolIds(['r1', 's1', 'l1'], nameOf)).toEqual([
-      { kind: 'group', ids: ['r1', 's1', 'l1'] },
-    ]);
+/**
+ * Which calls render bodyless inside a run, and which verb a run's header
+ * counts them under. The explore set had drifted once: `search_code` shipped
+ * in the registry and was never added here, so the semantic search the agent
+ * was finally told to prefer rendered as a standalone card between folded
+ * reads.
+ */
+describe('explore membership', () => {
+  it('covers every read-only tool in the current registry', () => {
+    for (const name of [
+      'read_file', 'list_files', 'search_files', 'search_code',
+      'run_skill', 'web_search', 'web_fetch_markdown',
+    ]) {
+      expect(isExploreTool(name), name).toBe(true);
+    }
   });
 
-  it('keeps a lone explore call standalone', () => {
-    expect(segmentToolIds(['r1'], nameOf)).toEqual([{ kind: 'single', id: 'r1' }]);
+  it('leaves anything that changes the world out', () => {
+    // These carry a diff or a command's output — the reader needs to see them,
+    // not a count of them.
+    for (const name of [
+      'write_to_file', 'replace_in_file', 'execute_command',
+      'new_task', 'attempt_completion', 'ask_followup_question',
+      'take_screenshot', 'browser_navigate', 'browser_screenshot',
+    ]) {
+      expect(isExploreTool(name), name).toBe(false);
+    }
   });
 
-  it('a non-explore call splits the run', () => {
-    expect(segmentToolIds(['r1', 'w1', 'r2', 's1'], nameOf)).toEqual([
-      { kind: 'single', id: 'r1' },
-      { kind: 'single', id: 'w1' },
-      { kind: 'group', ids: ['r2', 's1'] },
-    ]);
-  });
-
-  it('unknown ids (no name yet) break the run instead of joining it', () => {
-    expect(segmentToolIds(['r1', 'r2', 'zz'], nameOf)).toEqual([
-      { kind: 'group', ids: ['r1', 'r2'] },
-      { kind: 'single', id: 'zz' },
-    ]);
-  });
-
-  it('mcp and shell calls stay standalone', () => {
-    expect(segmentToolIds(['m1', 'x1'], nameOf)).toEqual([
-      { kind: 'single', id: 'm1' },
-      { kind: 'single', id: 'x1' },
-    ]);
+  it('still covers retired tool names so old transcripts replay unchanged', () => {
+    for (const name of ['semantic_search', 'get_outline', 'find_references']) {
+      expect(isExploreTool(name), name).toBe(true);
+    }
   });
 });
 
-describe('explore classification', () => {
-  it('classifies the explore set', () => {
-    expect(isExploreTool('read_file')).toBe(true);
-    expect(isExploreTool('semantic_search')).toBe(true);
-    expect(isExploreTool('write_to_file')).toBe(false);
-    expect(isExploreTool('execute_command')).toBe(false);
+describe('runClass', () => {
+  it('places every current tool under the verb its header will count', () => {
+    expect(runClass('execute_command')).toBe('command');
+    expect(runClass('read_file')).toBe('read');
+    expect(runClass('web_fetch_markdown')).toBe('read');
+    expect(runClass('search_files')).toBe('search');
+    expect(runClass('search_code')).toBe('search');
+    expect(runClass('web_search')).toBe('search');
+    expect(runClass('list_files')).toBe('list');
+    expect(runClass('write_to_file')).toBe('create');
+    expect(runClass('replace_in_file')).toBe('edit');
+    expect(runClass('take_screenshot')).toBe('shot');
+    expect(runClass('browser_screenshot')).toBe('shot');
+    expect(runClass('new_task')).toBe('agent');
   });
 
-  it('buckets names for the counter', () => {
-    expect(exploreBucket('read_file')).toBe('read');
-    expect(exploreBucket('search_files')).toBe('search');
-    expect(exploreBucket('list_files')).toBe('list');
-    expect(exploreBucket('go_to_definition')).toBe('lookup');
+  it('counts a retired lookup as a read and an MCP call as other', () => {
+    expect(runClass('go_to_definition')).toBe('read');
+    expect(runClass('run_skill')).toBe('read');
+    expect(runClass('mcp.server.tool')).toBe('other');
+  });
+
+  it('orders the verbs the way the header prints them', () => {
+    expect(RUN_CLASS_ORDER[0]).toBe('command');
+    expect(RUN_CLASS_ORDER[RUN_CLASS_ORDER.length - 1]).toBe('other');
+    expect(new Set(RUN_CLASS_ORDER).size).toBe(RUN_CLASS_ORDER.length);
   });
 });

@@ -1,27 +1,21 @@
 import type { AssistantTurn } from '@/stores/chat';
-import { isExploreTool, isReadOnlyCommand } from './explore-tools';
 
 /**
  * Segment a turn's body into what the timeline actually draws.
  *
- * The problem this solves is visible the moment a model reasons between every
- * tool call: the body arrives as tools, thinking, tools, thinking, tools — and
- * because grouping only ever looked INSIDE one tools-block, every call came out
- * as its own row with a "Thought" row wedged between each pair. Six searches
- * read as thirteen rows of alternating stripes, and the counted fold that was
- * supposed to absorb them never formed, because no two calls were ever
- * adjacent.
+ * Everything the model does between two things it SAYS is one run. A read, a
+ * search, a write, a command, the reasoning between them — one line in the
+ * transcript: "Ran 15 commands (1 failed), created 2 files +389 −42 ›", with
+ * every step behind the chevron in the order it happened. The prose around it
+ * is the model's narration, and only narration divides the work.
  *
- * A run of context-gathering is one activity whether or not the model thought
- * partway through it. Explore-class calls and the thinking between them merge
- * into a single run, in the order they happened; anything that changes the
- * world — a write, a build, an install — breaks the run, because those carry a
- * diff or an output the reader has to actually see.
- *
- * `execute_command` is judged by its COMMAND, not by its name. It used to break
- * every run on principle, so `ls`, `pwd` and `find` each took a row and the
- * Thought between each pair took another: seven stripes for one stretch of
- * looking around. Reading the workspace through a shell is still reading.
+ * Two earlier rules are gone. Grouping used to look only INSIDE one
+ * tools-block, so a model that reasons between every call produced tools,
+ * thinking, tools, thinking — thirteen alternating rows for six searches,
+ * and never a fold. Then a write or a command broke the run on principle,
+ * which put a header above every stretch of reads and a card between them,
+ * and the live status walked down the page with each split. A run is judged
+ * by what surrounds it, not by what is in it.
  */
 
 export type ActivityMember =
@@ -32,21 +26,12 @@ export type RenderSegment =
   | { kind: 'text'; text: string; blockIndex: number }
   | { kind: 'tool'; id: string }
   | { kind: 'thinking'; text: string; startedAt: number; endedAt?: number }
-  /** Two or more members that belong to one stretch of context-gathering. */
+  /** Two or more members that belong to one stretch of work. */
   | { kind: 'activity'; members: ActivityMember[] };
 
 type Block = AssistantTurn['body'][number];
 
-export interface ToolFacts {
-  name: string;
-  /** The shell command, when this is an execute_command call. */
-  command?: string;
-}
-
-export function segmentBody(
-  body: readonly Block[],
-  toolFactsOf: (id: string) => ToolFacts | undefined
-): RenderSegment[] {
+export function segmentBody(body: readonly Block[]): RenderSegment[] {
   const out: RenderSegment[] = [];
   let run: ActivityMember[] = [];
 
@@ -66,7 +51,7 @@ export function segmentBody(
   body.forEach((block, blockIndex) => {
     if (block.kind === 'text') {
       // Whitespace between two tool groups is not the model speaking; letting
-      // it break the run would split one stretch of work into two folds.
+      // it break the run would split one stretch of work into two rows.
       if (!block.text.trim()) return;
       flush();
       out.push({ kind: 'text', text: block.text, blockIndex });
@@ -81,19 +66,7 @@ export function segmentBody(
       });
       return;
     }
-    for (const id of block.ids) {
-      const facts = toolFactsOf(id);
-      const gathers =
-        !!facts &&
-        (isExploreTool(facts.name) ||
-          (facts.name === 'execute_command' && isReadOnlyCommand(facts.command)));
-      if (gathers) {
-        run.push({ kind: 'tool', id });
-      } else {
-        flush();
-        out.push({ kind: 'tool', id });
-      }
-    }
+    for (const id of block.ids) run.push({ kind: 'tool', id });
   });
 
   flush();

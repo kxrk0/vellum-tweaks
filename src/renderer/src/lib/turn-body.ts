@@ -137,33 +137,6 @@ export function pickAnswerIndex(body: readonly TurnBlock[], signedOff = false): 
 }
 
 /**
- * Whether a finished turn earns the "Worked for X" fold.
- *
- * The fold exists to get tool activity out of the way of the answer. A turn
- * that only thought before replying has no activity to hide — and thinking is
- * already its own collapsible block, so folding it produced two nested
- * disclosures over a one-line reply, under a "Worked 47s" header that made a
- * greeting look like a job.
- *
- * @param activityBlocks the body minus the answer block
- * @param subagentCount  child agents this turn spawned
- */
-export function turnHasActivity(
-  activityBlocks: readonly TurnBlock[],
-  subagentCount: number
-): boolean {
-  if (subagentCount > 0) return true;
-  return activityBlocks.some((b) => {
-    if (b.kind === 'tools') return b.ids.length > 0;
-    // Reasoning is its own collapsible block wherever it sits, so it is not
-    // what the fold is for — this held before thinking moved into the body
-    // and has to keep holding now that it is here.
-    if (b.kind === 'thinking') return false;
-    return !!b.text;
-  });
-}
-
-/**
  * Separate the completion call from the turn's activity.
  *
  * `attempt_completion` is the turn's RESULT, not work done along the way, but

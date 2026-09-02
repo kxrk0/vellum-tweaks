@@ -9949,7 +9949,51 @@ select.vlm-settings-input {
   transform: rotate(90deg);
 }
 
-/* ── Explore activity group — collapsible tool-step cluster ───────────── */
+/* One quiet line under a settled reply: the files the turn changed, the
+   review panel one click away. */
+.vlm-turn-changed {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+.vlm-turn-changed:hover {
+  color: var(--text-secondary);
+}
+
+/* ── Activity run — one row per stretch of work ───────────────────────── */
+/* The header is a sentence of counts; the diff stat is the only colour in it. */
+.vlm-run-header {
+  display: flex;
+  width: 100%;
+}
+.vlm-run-header .vlm-tool-event-label {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.vlm-run-diffstat {
+  display: inline-flex;
+  gap: 6px;
+  flex-shrink: 0;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+.vlm-run-diffstat-add { color: var(--success); }
+.vlm-run-diffstat-del { color: var(--danger); }
+/* A write or a command inside the run keeps its card, at row weight. */
+.vlm-explore-row-wrap--card .vlm-tool-event-header {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
 .vlm-explore-group {
   display: flex;
   flex-direction: column;
@@ -12278,56 +12322,6 @@ select.vlm-settings-input {
   flex-shrink: 0;
 }
 
-/* "Worked for X" fold — Codex-style single header a finished turn's
-   activity (thinking + tools + interim narration) collapses behind.
-   Quiet text row; caret rotates open. */
-.vlm-worked-toggle {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  font-size: 13px;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  transition: color 120ms ease;
-}
-.vlm-worked-toggle:hover {
-  color: var(--text-secondary);
-}
-.vlm-worked-caret {
-  transition: transform 150ms ease;
-}
-.vlm-worked-toggle.is-open .vlm-worked-caret {
-  transform: rotate(90deg);
-}
-.vlm-worked-collapse {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 220ms var(--ease-out-soft);
-}
-.vlm-worked-collapse.is-open {
-  grid-template-rows: 1fr;
-}
-.vlm-worked-collapse-inner {
-  overflow: hidden;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .vlm-worked-collapse,
-  .vlm-worked-caret {
-    transition: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-}
 
 /* Review-changes overlay — filepeek shell around the full git diff HEAD. */
 .vlm-review-panel {

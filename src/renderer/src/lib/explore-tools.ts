@@ -1,10 +1,10 @@
 /**
  * Explore-class tools — read-only context gathering whose OUTPUT is for the
- * agent, not the human. The timeline renders these bodyless (opencode's
- * "Gathered context" register): consecutive runs collapse into one counted
- * group row, single calls render as a plain one-liner, and neither carries a
- * disclosure body — the model already consumed the content, and a human who
- * wants the file opens the FilePeek overlay from the row instead.
+ * agent, not the human. Inside an activity run these render bodyless (one
+ * line per call, no disclosure): the model already consumed the content, and
+ * a human who wants the file opens the peek from the row instead. Anything
+ * else — a write, a command, a screenshot — keeps its own card with the diff
+ * or the output behind it, because that is what the reader has to see.
  */
 
 export const EXPLORE_TOOLS: ReadonlySet<string> = new Set([
@@ -16,7 +16,7 @@ export const EXPLORE_TOOLS: ReadonlySet<string> = new Set([
   'run_skill',
   'web_search',
   'web_fetch_markdown',
-  // Retired names, kept so archived transcripts still fold the same way they
+  // Retired names, kept so archived transcripts still render the way they
   // did when they were recorded. Removing them would not lose a capability,
   // only re-render every old chat as a stack of standalone cards.
   'get_workspace_tree',
@@ -37,80 +37,37 @@ export function isExploreTool(name: string): boolean {
 }
 
 /**
- * Shell commands that only LOOK at the workspace.
- *
- * The rule for what breaks an activity run was always "anything that changes
- * the world" — but it was applied per TOOL, and `execute_command` was treated
- * as world-changing on the strength of its name. So `ls`, `pwd` and `find`
- * each got their own row, with a Thought row wedged between, and a stretch of
- * plain looking-around rendered as seven stripes instead of one line. What
- * changes the world is the COMMAND, not the tool that carries it.
- *
- * Every segment of a compound command has to qualify, and any redirection
- * disqualifies the whole thing: `ls > out.txt` writes a file. When in doubt the
- * answer is false — a command shown as its own row is a small cost, a mutation
- * hidden inside a counted fold is not.
+ * What a run's header counts. "Ran 15 commands (1 failed), read 3 files,
+ * created 2 files" — the verbs are the classes, in this order, and every tool
+ * the model can call lands in exactly one of them. Retired names are placed
+ * too, for the same replay reason as above.
  */
-const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
-  'ls', 'dir', 'pwd', 'cat', 'type', 'head', 'tail', 'find', 'grep', 'rg',
-  'wc', 'tree', 'stat', 'file', 'du', 'df', 'echo', 'which', 'where',
-  'whoami', 'date', 'basename', 'dirname', 'realpath', 'readlink', 'env',
-  'printenv', 'uname', 'hostname', 'sort', 'uniq', 'cut', 'awk', 'sed',
-]);
+export type RunClass =
+  | 'command'
+  | 'read'
+  | 'search'
+  | 'list'
+  | 'create'
+  | 'edit'
+  | 'shot'
+  | 'agent'
+  | 'other';
 
-/** Read-only subcommands of tools whose first word alone says nothing. */
-/** Global flags that consume the next word, so it is not the subcommand. */
-const VALUE_FLAGS: ReadonlySet<string> = new Set([
-  '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--prefix', '--workspace',
-]);
+export const RUN_CLASS_ORDER: readonly RunClass[] = [
+  'command', 'read', 'search', 'list', 'create', 'edit', 'shot', 'agent', 'other',
+];
 
-const READ_ONLY_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
-  git: new Set(['status', 'log', 'diff', 'show', 'branch', 'remote', 'rev-parse', 'blame', 'ls-files', 'describe']),
-  npm: new Set(['ls', 'list', 'view', 'outdated', 'why', 'config']),
-  pnpm: new Set(['ls', 'list', 'why', 'outdated']),
-  yarn: new Set(['list', 'why', 'info']),
-  docker: new Set(['ps', 'images', 'logs']),
-  kubectl: new Set(['get', 'describe', 'logs']),
-};
-
-export function isReadOnlyCommand(command: string | undefined): boolean {
-  if (!command) return false;
-  const cmd = command.trim();
-  if (!cmd) return false;
-  // A redirection makes any command a write, however innocent its verb.
-  if (/[12]?>>?[^&]|(^|\s)tee(\s|$)/.test(cmd)) return false;
-  // Substitutions can hide anything at all.
-  if (/\$\(|`/.test(cmd)) return false;
-
-  const segments = cmd.split(/\s*(?:&&|\|\||\||;)\s*/).filter((s) => s.trim());
-  if (segments.length === 0) return false;
-
-  return segments.every((seg) => {
-    const words = seg.trim().split(/\s+/);
-    const head = (words[0] ?? '').replace(/\.exe$/i, '').toLowerCase();
-    if (READ_ONLY_COMMANDS.has(head)) return true;
-    const subs = READ_ONLY_SUBCOMMANDS[head];
-    if (!subs) return false;
-    // Reach the subcommand past global flags — and past the VALUES those
-    // flags take, or `git -C /repo diff` reads /repo as the subcommand.
-    const rest = words.slice(1);
-    let k = 0;
-    while (k < rest.length && rest[k]!.startsWith('-')) {
-      const flag = rest[k]!;
-      k += VALUE_FLAGS.has(flag) && !flag.includes('=') ? 2 : 1;
-    }
-    const sub = rest[k];
-    return Boolean(sub && subs.has(sub.toLowerCase()));
-  });
-}
-
-/** Bucket an explore tool into the group-summary counters. */
-export function exploreBucket(name: string): 'read' | 'search' | 'list' | 'lookup' {
+export function runClass(name: string): RunClass {
   switch (name) {
+    case 'execute_command':
+    case 'open_terminal':
+      return 'command';
     case 'read_file':
     case 'read_package_json':
     case 'get_file_metadata':
     case 'web_fetch_markdown':
+    case 'fetch_url':
+    case 'show_file_to_user':
       return 'read';
     case 'search_files':
     case 'search_code':
@@ -122,38 +79,21 @@ export function exploreBucket(name: string): 'read' | 'search' | 'list' | 'looku
     case 'list_files':
     case 'get_workspace_tree':
       return 'list';
+    case 'write_to_file':
+      return 'create';
+    case 'replace_in_file':
+    case 'multi_edit_file':
+    case 'apply_unified_diff':
+    case 'delete_lines':
+      return 'edit';
+    case 'take_screenshot':
+    case 'browser_screenshot':
+    case 'browser_navigate':
+      return 'shot';
+    case 'new_task':
+      return 'agent';
     default:
-      return 'lookup';
+      // A retired lookup (get_outline, find_references…) is a read in spirit.
+      return isExploreTool(name) ? 'read' : 'other';
   }
-}
-
-/** Segment a tools-block id list into explore runs vs standalone cards.
- *  An explore run of 2+ becomes a counted group; a single explore call stays
- *  standalone (the one-liner card is already minimal). */
-export type ToolSegment =
-  | { kind: 'group'; ids: string[] }
-  | { kind: 'single'; id: string };
-
-export function segmentToolIds(
-  ids: readonly string[],
-  toolNameOf: (id: string) => string | undefined
-): ToolSegment[] {
-  const out: ToolSegment[] = [];
-  let run: string[] = [];
-  const flush = (): void => {
-    if (run.length >= 2) out.push({ kind: 'group', ids: run });
-    else for (const id of run) out.push({ kind: 'single', id });
-    run = [];
-  };
-  for (const id of ids) {
-    const name = toolNameOf(id);
-    if (name && isExploreTool(name)) {
-      run.push(id);
-    } else {
-      flush();
-      out.push({ kind: 'single', id });
-    }
-  }
-  flush();
-  return out;
 }

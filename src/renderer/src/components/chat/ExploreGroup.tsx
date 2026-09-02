@@ -1,52 +1,88 @@
 import { memo, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ChevronRight, Loader2, Telescope, AlertCircle } from 'lucide-react';
+import { ChevronRight, AlertCircle } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { cn } from '@/lib/cn';
 import { peekFile } from '@/lib/file-peek';
-import { exploreBucket } from '@/lib/explore-tools';
+import { isExploreTool, runClass, RUN_CLASS_ORDER, type RunClass } from '@/lib/explore-tools';
 import { toolIdsOf, type ActivityMember } from '@/lib/activity-run';
-import { describeToolEvent } from '../ToolCallCard';
+import { describeToolEvent, ToolCallCard } from '../ToolCallCard';
+import { parseDiffPreview, countDiff } from './diff-preview';
 import { pluralKey, useT, type TranslationKey } from '@/i18n';
 
 /**
- * ExploreGroup — one stretch of context-gathering rendered as ONE counted row
- * (opencode's "Gathered context" register):
+ * ExploreGroup — one stretch of work rendered as ONE row, in the Claude Code
+ * register:
  *
- *   ▸ Explored   4 read · 2 search · 1 list
+ *   Ran 15 commands (1 failed), created 2 files, edited a file  +389 −42  ›
  *
- * While any call is in flight the title shimmers as "Exploring…" and the
- * counts tick up live. Expanding reveals one BODYLESS line per call — verb +
- * target + arg chips; a row with a file path opens the FilePeek overlay.
- * A failed call carries one fail icon and keeps its reason in the row's
- * tooltip — the excerpt used to print under the row in red, which made the
- * loudest thing in the fold a message the model had already recovered from.
+ * The header is a sentence made of counts: every class of call the run
+ * contains, in a fixed order, with its failures named inside the verb they
+ * belong to, and the diff stat of everything it wrote. While a call is in
+ * flight the sentence shimmers and the counts tick up. Behind the chevron
+ * every step sits in the order it happened — reads as bare lines (the model
+ * already consumed the content; a human opens the peek from the row), writes
+ * and commands as their own cards with the diff or the output behind them,
+ * and the reasoning between them at the same row weight.
  */
-
 interface Props {
   /** Tools and the thinking between them, in the order they happened.
    *  A run of context-gathering is one activity whether or not the model
    *  reasoned partway through it — splitting on that produced a stripe of
    *  alternating rows and prevented the fold from ever forming. */
   members: ActivityMember[];
-  /** What the turn is doing between steps. Present only on the LAST group of a
-   *  streaming turn — the one whose header is the live slot right now. */
-  phaseLabel?: string | null;
 }
 
-const BUCKET_ORDER = ['read', 'search', 'list', 'lookup'] as const;
 
-function summaryCounts(
+const RUN_KEY: Record<RunClass, 'run.command' | 'run.read' | 'run.search' | 'run.list' | 'run.create' | 'run.edit' | 'run.shot' | 'run.agent' | 'run.other'> = {
+  command: 'run.command',
+  read: 'run.read',
+  search: 'run.search',
+  list: 'run.list',
+  create: 'run.create',
+  edit: 'run.edit',
+  shot: 'run.shot',
+  agent: 'run.agent',
+  other: 'run.other',
+};
+
+/** "Ran 2 commands (1 failed), read 3 files, created 1 file" */
+function summarizeRun(
   tools: ToolCallView[],
   tt: (key: TranslationKey, vars?: Record<string, string | number>) => string
 ): string {
-  const counts: Record<string, number> = {};
+  if (tools.length === 0) return tt('run.thinking');
+  const counts: Partial<Record<RunClass, number>> = {};
+  const failed: Partial<Record<RunClass, number>> = {};
   for (const t of tools) {
-    const bucket = exploreBucket(t.name);
-    counts[bucket] = (counts[bucket] ?? 0) + 1;
+    const c = runClass(t.name);
+    counts[c] = (counts[c] ?? 0) + 1;
+    if (t.isError || t.status === 'error') failed[c] = (failed[c] ?? 0) + 1;
   }
-  return BUCKET_ORDER.filter((b) => counts[b])
-    .map((b) => `${counts[b]} ${tt(`explore.bucket.${b}` as TranslationKey)}`)
-    .join(' · ');
+  const line = RUN_CLASS_ORDER.filter((c) => counts[c])
+    .map((c) => {
+      const n = counts[c]!;
+      const f = failed[c] ?? 0;
+      const part = tt(pluralKey(RUN_KEY[c], n), { count: n });
+      return f > 0 ? `${part} (${tt(pluralKey('run.failed', f), { count: f })})` : part;
+    })
+    .join(', ');
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
+
+/** Lines added and removed across every write in the run, or null when it
+ *  wrote nothing — the same parse the write's own card uses. */
+function diffStatOf(tools: ToolCallView[]): { added: number; removed: number } | null {
+  let added = 0;
+  let removed = 0;
+  let wrote = false;
+  for (const t of tools) {
+    if (t.name !== 'write_to_file' && t.name !== 'replace_in_file') continue;
+    wrote = true;
+    const d = countDiff(parseDiffPreview(t.name, t.finalInput, t.partialJson).lines);
+    added += d.added;
+    removed += d.removed;
+  }
+  return wrote ? { added, removed } : null;
 }
 
 /** Compact arg chips from the call input — the label already carries the
@@ -133,7 +169,7 @@ function errorExcerpt(tool: ToolCallView): string | null {
   return tool.result.split('\n')[0]!.slice(0, 140);
 }
 
-function ExploreGroupInner({ members, phaseLabel }: Props) {
+function ExploreGroupInner({ members }: Props) {
   const tt = useT();
   const toolCalls = useChat((s) => s.toolCalls);
   const [expanded, setExpanded] = useState(false);
@@ -168,61 +204,28 @@ function ExploreGroupInner({ members, phaseLabel }: Props) {
   const hasThinking = members.some((m) => m.kind === 'thinking');
   if (tools.length === 0 && !hasThinking) return null;
 
-  const errorCount = tools.filter((t) => t.isError || t.status === 'error').length;
-  const title = tt(running ? 'explore.exploring' : 'explore.explored');
-  // Whichever call is in flight names itself, through the same describer its
-  // row uses — so the tail and the row it becomes cannot say different things.
-  // ONE slot. While the run is live the header says what is happening right
-  // now — the call in flight, or the gap between calls — and settles to the
-  // counted summary when it ends. The status used to sit on its own line under
-  // the header, which meant two things moved and the live line walked further
-  // down the page with every step; here it never moves at all.
-  // Only the designated slot animates a label. While a turn streams the
-  // ActivityTicker owns that slot; a group rendered inside its expanded body
-  // keeps its counted header, or a second moving line would appear the moment
-  // the reader opened the steps.
-  const isSlot = phaseLabel !== undefined;
-  const liveTool = tools.find((t) => t.status === 'pending' || t.status === 'running');
-  const liveLabel = isSlot
-    ? (liveTool ? describeToolEvent(liveTool, true) : (phaseLabel ?? null))
-    : null;
+  const summary = summarizeRun(tools, tt);
+  const stat = diffStatOf(tools);
 
   return (
     <div className="vlm-explore-group">
       <button
         type="button"
-        className="vlm-tool-event-header"
+        className="vlm-tool-event-header vlm-run-header"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        aria-label={tt('explore.ariaSteps', { title, count: tools.length })}
+        aria-label={tt('explore.ariaSteps', { title: summary, count: tools.length })}
       >
-        {running ? (
-          <Loader2 className="vlm-tool-event-icon animate-spin" strokeWidth={1.7} />
-        ) : (
-          <Telescope className="vlm-tool-event-icon" strokeWidth={1.7} />
-        )}
-        {liveLabel ? (
-          // Keyed on its own text so React remounts the span and the rise-and-
-          // fade runs on every change: the slot holds still, the words move
-          // through it.
-          <span key={liveLabel} className="vlm-tool-event-label vlm-status-word">
-            {liveLabel}…
-          </span>
-        ) : (
-          <>
-            <span className={cn('vlm-tool-event-label', running && 'vlm-thinking-shimmer')}>
-              {title}
-            </span>
-            <span className="vlm-explore-counts">{summaryCounts(tools, tt)}</span>
-          </>
-        )}
-        {errorCount > 0 && (
+        <span className={cn('vlm-tool-event-label', running && 'vlm-thinking-shimmer')}>
+          {summary}
+        </span>
+        {stat && (stat.added > 0 || stat.removed > 0) && (
           <span
-            className="vlm-explore-error"
-            title={tt(pluralKey('explore.failed', errorCount), { count: errorCount })}
+            className="vlm-run-diffstat"
+            aria-label={tt('card.diffstatAria', { added: stat.added, removed: stat.removed })}
           >
-            <AlertCircle className="h-3 w-3" strokeWidth={2} />
-            {errorCount}
+            {stat.added > 0 && <span className="vlm-run-diffstat-add">+{stat.added}</span>}
+            {stat.removed > 0 && <span className="vlm-run-diffstat-del">−{stat.removed}</span>}
           </span>
         )}
         <ChevronRight className={cn('vlm-tool-event-chev', expanded && 'is-open')} />
@@ -248,6 +251,15 @@ function ExploreGroupInner({ members, phaseLabel }: Props) {
               }
               const tool = toolCalls[member.id];
               if (!tool) return null;
+              // The diff or the output is what the reader came for — the
+              // card carries it, at row weight, in its place in the order.
+              if (!isExploreTool(tool.name)) {
+                return (
+                  <div key={tool.id} className="vlm-explore-row-wrap vlm-explore-row-wrap--card">
+                    <ToolCallCard toolId={tool.id} />
+                  </div>
+                );
+              }
               const isRunning = tool.status === 'pending' || tool.status === 'running';
               const path = rowPath(tool);
               const chips = argChips(tool);

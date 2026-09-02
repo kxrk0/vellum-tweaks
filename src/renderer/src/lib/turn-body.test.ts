@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   healSplitWords,
-  turnHasActivity,
   splitCompletion,
   splitAfterSentence,
   pickAnswerIndex,
@@ -61,29 +60,6 @@ describe('healSplitWords', () => {
   });
 });
 
-describe('turnHasActivity', () => {
-  it('folds a turn that ran tools', () => {
-    expect(turnHasActivity([tools('t1')], 0)).toBe(true);
-  });
-
-  it('folds a turn that spawned subagents', () => {
-    expect(turnHasActivity([], 2)).toBe(true);
-  });
-
-  it('does NOT fold a turn that only thought before replying', () => {
-    // The reported case: a greeting rendered under "Worked 47s" with the
-    // thinking block nested inside it — two disclosures over one line.
-    expect(turnHasActivity([], 0)).toBe(false);
-  });
-
-  it('ignores an empty tool group — a fold with nothing in it is noise', () => {
-    expect(turnHasActivity([tools()], 0)).toBe(false);
-  });
-
-  it('folds interim narration that a tool call split off from the answer', () => {
-    expect(turnHasActivity([text('Reading the config first.')], 0)).toBe(true);
-  });
-});
 describe('splitCompletion', () => {
   const nameOf = (id: string) => (id.startsWith('done') ? 'attempt_completion' : 'read_file');
 

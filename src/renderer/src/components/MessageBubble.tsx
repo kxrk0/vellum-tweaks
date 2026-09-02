@@ -1,6 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import {
-  ChevronRight,
   Copy,
   Check,
   AlertTriangle,
@@ -14,7 +13,6 @@ import type { AssistantTurn } from '@/stores/chat';
 import { useChat } from '@/stores/chat';
 import {
   healSplitWords,
-  turnHasActivity,
   splitCompletion,
   pickAnswerIndex,
 } from '@/lib/turn-body';
@@ -23,8 +21,7 @@ import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
 import { ExploreGroup } from './chat/ExploreGroup';
 import { ActivityTicker } from './chat/ActivityTicker';
-import { segmentToolIds } from '@/lib/explore-tools';
-import { segmentBody, type ToolFacts } from '@/lib/activity-run';
+import { segmentBody } from '@/lib/activity-run';
 import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
@@ -48,31 +45,6 @@ const WRITE_TOOLS = new Set(['write_to_file', 'replace_in_file']);
 
 /* === Assistant bubble — full-width, contains thinking + text + tools */
 
-/**
- * One tools-block of a turn, segmented: consecutive explore-class calls
- * (reads/searches/lists) collapse into a counted ExploreGroup row; every
- * other call renders as its own card. Subscribes to the toolCalls map here —
- * one small component per block — so name lookups during segmentation don't
- * force the whole bubble to re-render on unrelated tool updates.
- */
-function ToolActivity({ ids }: { ids: string[] }) {
-  const toolCalls = useChat((s) => s.toolCalls);
-  const segments = segmentToolIds(ids, (id) => toolCalls[id]?.name);
-  return (
-    <>
-      {segments.map((seg) =>
-        seg.kind === 'group' ? (
-          <ExploreGroup
-            key={`g-${seg.ids[0]}`}
-            members={seg.ids.map((id) => ({ kind: 'tool' as const, id }))}
-          />
-        ) : (
-          <ToolCallCard key={seg.id} toolId={seg.id} />
-        )
-      )}
-    </>
-  );
-}
 
 
 function AssistantMessageInner({
@@ -127,16 +99,6 @@ function AssistantMessageInner({
     [allSubagents, turn.toolCallIds]
   );
 
-  // Codex-style "Worked for X" fold — once the turn completes, everything
-  // except the final answer (thinking, tool activity, interim narration,
-  // subagents) collapses behind a single header row. Live streaming keeps
-  // the full inline view; the fold snaps shut on the streaming→done edge.
-  const [activityOpen, setActivityOpen] = useState(turn.streaming);
-  const prevStreamingRef = useRef(turn.streaming);
-  useEffect(() => {
-    if (prevStreamingRef.current && !turn.streaming) setActivityOpen(false);
-    prevStreamingRef.current = turn.streaming;
-  }, [turn.streaming]);
 
   // A turn that asked a question is PAUSED, not finished. Collapsing its work
   // to "Worked 14s" while the question is still on screen splits one run into
@@ -187,21 +149,13 @@ function AssistantMessageInner({
         // so it comes out of the body here and the fold cannot swallow it.
         const nameOfTool = (id: string): string | undefined =>
           useChat.getState().toolCalls[id]?.name;
-        // segmentBody judges execute_command by its command, not its name — a
-        // shell that only looks at the workspace is still context-gathering.
-        const factsOfTool = (id: string): ToolFacts | undefined => {
-          const call = useChat.getState().toolCalls[id];
-          if (!call) return undefined;
-          const cmd = call.finalInput?.['command'];
-          return { name: call.name, ...(typeof cmd === 'string' ? { command: cmd } : {}) };
-        };
         const { activity: bodyWithoutCompletion, completionIds } = splitCompletion(
           healSplitWords(turn.body),
           nameOfTool
         );
         const body = bodyWithoutCompletion;
         const completionEl =
-          completionIds.length > 0 ? <ToolActivity ids={completionIds} /> : null;
+          completionIds.map((id) => <ToolCallCard key={id} toolId={id} />);
         /** Render ONE text block. Tools and thinking go through renderBlocks,
          *  which segments them; this only ever sees prose. */
         const renderBlock = (block: { kind: 'text'; text: string }, i: number) => {
@@ -238,7 +192,7 @@ function AssistantMessageInner({
          * included, in the order it happened.
          */
         const renderBlocks = (blocks: AssistantTurn['body']) => {
-          const segments = segmentBody(blocks, factsOfTool);
+          const segments = segmentBody(blocks);
           // No group is a live slot any more: while the turn streams the
           // ActivityTicker carries the one moving line, and after it ends
           // nothing is moving.
@@ -272,138 +226,83 @@ function AssistantMessageInner({
         // came AFTER it, which belong in the fold rather than below the reply.
         const activityBlocks =
           finalTextIdx === -1 ? body : body.filter((_, i) => i !== finalTextIdx);
-        // Thinking alone is NOT activity: it has its own collapsible block, so
-        // folding on it stacked two disclosures over a one-line reply.
-        const hasActivity = turnHasActivity(activityBlocks, turnSubagents.length);
-        const folded = !turn.streaming && hasActivity && !isPlanTurn && !awaitingAnswer;
-
-        if (!folded) {
-          if (turn.streaming && !turn.error && !turn.aborted) {
-            // One live line for the whole run. Every step flows through the
-            // ticker; the rows it collects are its expanded body, and the
-            // model's prose renders below it in order. Nothing walks down the
-            // page while the turn works.
-            const liveActivity = body.filter((b) => b.kind !== 'text');
-            const liveText = body
-              .map((b, i) => ({ b, i }))
-              .filter(({ b }) => b.kind === 'text');
-            return (
-              <>
-                {failoverEl}
-                <ActivityTicker turn={turn} toolIds={turn.toolCallIds}>
-                  {liveActivity.length > 0 ? renderBlocks(liveActivity) : undefined}
-                </ActivityTicker>
-                {liveText.map(({ b, i }) =>
-                  b.kind === 'text' ? renderBlock(b, i) : null
-                )}
-                {subagentsEl}
-                {completionEl}
-              </>
-            );
-          }
+        if (turn.streaming && !turn.error && !turn.aborted) {
+          // One live line for the whole run. Every step flows through the
+          // ticker; the rows it collects are its expanded body, and the
+          // model's prose renders below it in order. Nothing walks down the
+          // page while the turn works.
+          const liveActivity = body.filter((b) => b.kind !== 'text');
+          const liveText = body
+            .map((b, i) => ({ b, i }))
+            .filter(({ b }) => b.kind === 'text');
           return (
             <>
               {failoverEl}
-              {renderBlocks(body)}
+              <ActivityTicker turn={turn} toolIds={turn.toolCallIds}>
+                {liveActivity.length > 0 ? renderBlocks(liveActivity) : undefined}
+              </ActivityTicker>
+              {liveText.map(({ b, i }) =>
+                b.kind === 'text' ? renderBlock(b, i) : null
+              )}
               {subagentsEl}
               {completionEl}
             </>
           );
         }
 
+        // Settled: the transcript in the Claude Code register — narration and
+        // activity rows inline, in the order they happened, each row collapsed
+        // on its own. There is no outer fold: a stretch of work is already one
+        // line, and a second header over it said "Worked 14s" about rows that
+        // say what was worked. The answer comes last — tool calls that came
+        // after it belong before the reply, not under it. A plan turn and a
+        // turn paused on a question keep the raw order; their text is not an
+        // answer yet.
+        const reorder = !isPlanTurn && !awaitingAnswer && finalTextIdx !== -1;
+        const answer = reorder ? body[finalTextIdx]! : null;
+
         // Before/after receipt — when the turn captured 2+ screenshots
         // (the design loop's edit→look→judge cycle), show the first and
-        // last frame side by side under the fold header.
-        const shotPair = (() => {
-          const tc = useChat.getState().toolCalls;
-          const shots: Array<{ mediaType: string; base64: string; caption?: string }> = [];
-          for (const id of turn.toolCallIds) {
-            const d = tc[id]?.display;
-            if (d && d.kind === 'image') shots.push(d);
-          }
-          return shots.length >= 2 ? { before: shots[0]!, after: shots[shots.length - 1]! } : null;
-        })();
+        // last frame side by side. getState() is safe here: the turn is
+        // settled, so its tool calls no longer mutate.
+        const settledCalls = useChat.getState().toolCalls;
+        const shots: Array<{ mediaType: string; base64: string; caption?: string }> = [];
+        for (const id of turn.toolCallIds) {
+          const d = settledCalls[id]?.display;
+          if (d && d.kind === 'image') shots.push(d);
+        }
+        const shotPair = shots.length >= 2 ? { before: shots[0]!, after: shots[shots.length - 1]! } : null;
 
-        // Changed-files chip — the distinct files this turn touched, with the
-        // names in its tooltip and the review panel one click away. There used
-        // to be a second row of per-file chips under the turn saying the same
-        // thing; this is the one place it belongs. getState() is safe here:
-        // the turn is settled, so its tool calls no longer mutate.
+        // The distinct files this turn changed — one quiet line under the
+        // reply, the review panel one click away.
         const changedFiles = (() => {
-          const tc = useChat.getState().toolCalls;
           const paths = new Set<string>();
           for (const id of turn.toolCallIds) {
-            const t = tc[id];
+            const t = settledCalls[id];
             if (!t || t.isError || !WRITE_TOOLS.has(t.name)) continue;
             const p = t.finalInput?.['path'];
             if (typeof p === 'string' && p) paths.add(p);
           }
           return [...paths];
         })();
-        const changedFileCount = changedFiles.length;
-
-        const workedLabel = (() => {
-          if (turn.startedAt && turn.endedAt) {
-            const secs = Math.max(1, Math.round((turn.endedAt - turn.startedAt) / 1000));
-            const mins = Math.floor(secs / 60);
-            const duration = mins > 0 ? `${mins}m ${secs % 60}s` : `${secs}s`;
-            return tt('turn.worked', { duration });
-          }
-          return tt('turn.workedPlain');
-        })();
-        const toolCount = turn.toolCallIds.length;
 
         return (
           <>
-            <button
-              type="button"
-              className={cn('vlm-worked-toggle', activityOpen && 'is-open')}
-              onClick={() => setActivityOpen((o) => !o)}
-              aria-expanded={activityOpen}
-            >
-              <span>
-                {workedLabel}
-                {toolCount > 0 &&
-                  ` · ${tt(pluralKey('turn.tools', toolCount), { count: toolCount })}`}
-              </span>
-              {changedFileCount > 0 && (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  className="ml-2 inline-flex cursor-pointer items-center gap-1 font-mono text-[10.5px] text-[var(--text-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--text-secondary)]"
-                  title={[tt('turn.filesChangedTitle'), ...changedFiles].join(String.fromCharCode(10))}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openReviewChanges();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      openReviewChanges();
-                    }
-                  }}
-                >
-                  ◇ {tt(pluralKey('turn.filesChanged', changedFileCount), { count: changedFileCount })}
-                </span>
-              )}
-              <ChevronRight size={12} strokeWidth={2} className="vlm-worked-caret" aria-hidden />
-            </button>
+            {failoverEl}
+            {renderBlocks(reorder ? activityBlocks : body)}
+            {subagentsEl}
             {shotPair && <BeforeAfterCard before={shotPair.before} after={shotPair.after} />}
-            <div className={cn('vlm-worked-collapse', activityOpen && 'is-open')}>
-              <div className="vlm-worked-collapse-inner">
-                  {failoverEl}
-                {renderBlocks(activityBlocks)}
-                {subagentsEl}
-              </div>
-            </div>
-            {finalTextIdx !== -1 &&
-              (() => {
-                const answer = body[finalTextIdx]!;
-                // pickAnswerIndex only ever returns a text block; the guard is
-                // for the type, not for a case that happens.
-                return answer.kind === 'text' ? renderBlock(answer, finalTextIdx) : null;
-              })()}
+            {answer && answer.kind === 'text' && renderBlock(answer, finalTextIdx)}
+            {changedFiles.length > 0 && (
+              <button
+                type="button"
+                className="vlm-turn-changed"
+                title={[tt('turn.filesChangedTitle'), ...changedFiles].join(String.fromCharCode(10))}
+                onClick={openReviewChanges}
+              >
+                ◇ {tt(pluralKey('turn.filesChanged', changedFiles.length), { count: changedFiles.length })}
+              </button>
+            )}
             {completionEl}
           </>
         );
