@@ -31,7 +31,7 @@ export const OLLAMA_EMBED_MODEL = 'embeddinggemma';
 
 export async function resolveDefaultEmbedder(
   secrets: SecretStore
-): Promise<EmbedderConfig | null> {
+): Promise<EmbedderConfig> {
   const key = async (p: Parameters<SecretStore['getApiKey']>[0]): Promise<string | null> => {
     try {
       return await secrets.getApiKey(p);
@@ -43,19 +43,14 @@ export async function resolveDefaultEmbedder(
   const openai = await key('openai');
   if (openai) return { provider: 'openai', apiKey: openai };
 
-  const ollama = await key('ollama');
-  if (ollama) {
-    return {
-      provider: 'ollama',
-      apiKey: ollama,
-      ollamaUrl: OLLAMA_CLOUD_URL,
-      modelId: OLLAMA_EMBED_MODEL,
-    };
-  }
-
-  // A local daemon needs no key, so there is nothing to detect here — offering
-  // it unconditionally would hand every keyless machine an embedder that fails
-  // on first use. It stays available in Settings for anyone actually running
-  // one; `null` means search_code will say plainly that nobody is configured.
-  return null;
+  // Ollama Cloud is NOT a candidate. Probed with a valid key on 2026-09-02:
+  // `/v1/models` answers 200 and `/api/embed` answers 401 for every embedding
+  // model — the account can chat there and cannot embed. It stays in Settings
+  // for anyone whose plan differs.
+  //
+  // The floor is the in-process hashing embedder: lexical, keyless, always
+  // there. search_code used to say "nobody is configured" on every keyless
+  // machine, which is this one; now it answers, and a semantic model is an
+  // upgrade rather than a precondition.
+  return { provider: 'local' };
 }

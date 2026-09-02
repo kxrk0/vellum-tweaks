@@ -6387,64 +6387,48 @@ select.vlm-settings-input {
    Rose left edge, mono code body, two action buttons.
    No loud red background — just the marker.
    ============================================================ */
-.vlm-chat-error-block {
+/* A failed request is one line: the icon, the sentence, the way back. */
+.vlm-chat-error {
   display: flex;
-  border-radius: 12px;
-  border: 1px solid rgba(249, 113, 113, 0.2);
-  background: rgba(249, 113, 113, 0.04);
-  overflow: hidden;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
-
-.vlm-chat-error-edge {
-  width: 3px;
+.vlm-chat-error-icon {
   flex-shrink: 0;
-  background: rgba(249, 113, 113, 0.55);
-  border-radius: 12px 0 0 12px;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--danger);
 }
-
-.vlm-chat-error-btn-retry {
+.vlm-chat-error-text {
+  min-width: 0;
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.vlm-chat-error-text--more {
+  cursor: pointer;
+}
+.vlm-chat-error-retry {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 9px;
-  border: 1px solid var(--vlm-soft-border-hover);
-  background: var(--vlm-soft-bg-hover);
-  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  font-size: 11.5px;
-  color: var(--text-secondary);
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-tertiary);
   cursor: pointer;
-  transition:
-    background 120ms var(--ease-out-soft),
-    color 120ms var(--ease-out-soft);
+  transition: color 120ms ease;
 }
-.vlm-chat-error-btn-retry:hover {
-  background: rgba(255, 255, 255, 0.10);
+.vlm-chat-error-retry:hover {
   color: var(--text-primary);
-}
-
-.vlm-chat-error-btn-cheaper {
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  background: transparent;
-  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  font-size: 11.5px;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition:
-    background 120ms var(--ease-out-soft),
-    color 120ms var(--ease-out-soft),
-    border-color 120ms var(--ease-out-soft);
-}
-.vlm-chat-error-btn-cheaper:hover {
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  border-color: var(--border-faint);
 }
 
 /* === EmptyState horizontal suggestion chips ===================

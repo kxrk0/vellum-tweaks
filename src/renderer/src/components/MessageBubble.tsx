@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
   Copy,
   Check,
@@ -394,95 +394,29 @@ export const AssistantMessage = memo(
 
 function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const tt = useT();
-  // Long stack traces collapse behind a "Show details" toggle so the
-  // common case (one-liner like "401 Unauthorized") stays compact.
-  const isLong = message.length > 220 || message.includes('\n');
+  // One line. The eyebrow, the provider badge, the code box and the
+  // "try a cheaper model" button were four things around one sentence
+  // (user call 2026-09-02). The sentence, and the way back: that is all.
   const [open, setOpen] = useState(false);
-  const model = useChat((s) => s.model);
-  const provider = useChat((s) => s.provider);
-  const summary = isLong ? message.split('\n')[0]!.slice(0, 200) : message;
-
-  // "Try cheaper model" — pick a known lighter model for the current provider.
-  // Keys MUST be the ProviderId ('google', not 'gemini') or the lookup misses
-  // and the button silently never renders. Values must match a real model id in
-  // the provider catalogue so the cost/metadata lookup + API call both resolve.
-  const cheaperModelMap: Record<string, string> = {
-    anthropic: 'claude-haiku-4-5-20251001',
-    openai: 'gpt-4o-mini',
-    google: 'gemini-2.5-flash',
-  };
-  const cheaperModel = cheaperModelMap[provider];
-  const isCheaperAvailable = cheaperModel && cheaperModel !== model;
-
-  const handleCheaper = useCallback(() => {
-    if (!cheaperModel || !onRetry) return;
-    host.send({ type: 'change-model', provider, model: cheaperModel });
-    onRetry();
-  }, [cheaperModel, onRetry, provider]);
-
+  const first = message.split('\n')[0]!.trim();
+  const isLong = message.length > first.length || first.length > 160;
+  const shown = open ? message : first.slice(0, 160) + (first.length > 160 ? '…' : '');
   return (
-    <div
-      className="vlm-chat-error-block"
-      role="alert"
-    >
-      {/* Rose left-edge marker */}
-      <div className="vlm-chat-error-edge" aria-hidden />
-
-      <div className="min-w-0 flex-1 px-3 py-2.5">
-        {/* Header row */}
-        <div className="flex items-center gap-2 mb-1.5">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--danger)]" />
-          <span className="vlm-mono-caps text-[9.5px] text-[var(--danger)]">
-            {tt('msg.requestFailed')}
-          </span>
-          {provider && (
-            <span className="ml-auto rounded bg-bg-elevated border border-border-faint px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary">
-              {provider}
-            </span>
-          )}
-        </div>
-
-        {/* Error in mono code block */}
-        <pre className="vlm-code-block whitespace-pre-wrap text-[11.5px] text-text-secondary px-3 py-2">
-          {open ? message : summary}
-          {isLong && !open ? '…' : ''}
-        </pre>
-
-        {isLong && (
-          <button
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            className="mt-1 text-[11px] text-text-tertiary underline decoration-text-muted underline-offset-2 hover:text-text-primary"
-          >
-            {open ? tt('msg.hideDetails') : tt('msg.showDetails')}
-          </button>
-        )}
-
-        {/* Action row */}
-        {onRetry && (
-          <div className="mt-2.5 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onRetry}
-              className="vlm-chat-error-btn-retry"
-              title={tt('msg.retryTitle')}
-            >
-              <RotateCcw className="h-2.5 w-2.5" />
-              {tt('common.retry')}
-            </button>
-            {isCheaperAvailable && (
-              <button
-                type="button"
-                onClick={handleCheaper}
-                className="vlm-chat-error-btn-cheaper"
-                title={tt('msg.retryWith', { model: cheaperModel })}
-              >
-                {tt('msg.tryCheaper')}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+    <div className="vlm-chat-error" role="alert">
+      <AlertTriangle className="vlm-chat-error-icon" strokeWidth={1.8} aria-hidden />
+      <span
+        className={cn('vlm-chat-error-text', isLong && 'vlm-chat-error-text--more')}
+        title={isLong && !open ? tt('msg.showDetails') : undefined}
+        onClick={() => { if (isLong) setOpen((o) => !o); }}
+      >
+        {shown}
+      </span>
+      {onRetry && (
+        <button type="button" className="vlm-chat-error-retry" onClick={onRetry} title={tt('msg.retryTitle')}>
+          <RotateCcw className="h-3 w-3" strokeWidth={2} aria-hidden />
+          {tt('common.retry')}
+        </button>
+      )}
     </div>
   );
 }

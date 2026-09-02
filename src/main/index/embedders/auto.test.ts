@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { resolveDefaultEmbedder, OLLAMA_CLOUD_URL, OLLAMA_EMBED_MODEL } from './auto';
+import { resolveDefaultEmbedder } from './auto';
 import type { SecretStore } from '../../secrets';
 
 /**
@@ -23,17 +23,9 @@ describe('resolveDefaultEmbedder', () => {
     expect(cfg).toEqual({ provider: 'openai', apiKey: 'sk-x' });
   });
 
-  it('falls to Ollama Cloud — the managed endpoint, not localhost', async () => {
+  it('does NOT pick Ollama Cloud on an Ollama key — it refuses /api/embed (measured)', async () => {
     const cfg = await resolveDefaultEmbedder(secretsWith({ ollama: 'oll-x' }));
-    expect(cfg).toEqual({
-      provider: 'ollama',
-      apiKey: 'oll-x',
-      ollamaUrl: OLLAMA_CLOUD_URL,
-      modelId: OLLAMA_EMBED_MODEL,
-    });
-    // A key means the cloud. Pointing this at a local daemon would have been
-    // the same dead end in a different place.
-    expect(cfg!.ollamaUrl).toContain('ollama.com');
+    expect(cfg.provider).toBe('local');
   });
 
   it('prefers OpenAI over Ollama when both are configured', async () => {
@@ -41,14 +33,12 @@ describe('resolveDefaultEmbedder', () => {
     expect(cfg!.provider).toBe('openai');
   });
 
-  it('returns null with no keys, rather than a config that cannot be built', async () => {
-    // Offering the local daemon unconditionally would hand every keyless
-    // machine an embedder that fails on first use — the failure just moves.
-    expect(await resolveDefaultEmbedder(secretsWith({}))).toBeNull();
+  it('falls to the keyless local embedder with no keys — search_code always answers', async () => {
+    expect(await resolveDefaultEmbedder(secretsWith({}))).toEqual({ provider: 'local' });
   });
 
   it('a provider key that is unrelated to embeddings does not qualify', async () => {
-    expect(await resolveDefaultEmbedder(secretsWith({ openrouter: 'or-x' }))).toBeNull();
+    expect(await resolveDefaultEmbedder(secretsWith({ openrouter: 'or-x' }))).toEqual({ provider: 'local' });
   });
 
   it('a throwing secret store degrades to null instead of breaking boot', async () => {
@@ -57,6 +47,6 @@ describe('resolveDefaultEmbedder', () => {
         throw new Error('DPAPI unavailable');
       }),
     } as unknown as SecretStore;
-    expect(await resolveDefaultEmbedder(secrets)).toBeNull();
+    expect(await resolveDefaultEmbedder(secrets)).toEqual({ provider: 'local' });
   });
 });
