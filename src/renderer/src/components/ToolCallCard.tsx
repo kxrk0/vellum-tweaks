@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Copy,
   Check,
+  Layers,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat, type ToolCallView } from '@/stores/chat';
@@ -271,6 +272,7 @@ function renderTerminalText(text: string) {
 
 export const TOOL_ICONS: Record<string, typeof FileText> = {
   read_file: FileText,
+  new_task: Layers,
   write_to_file: FilePlus2,
   replace_in_file: Pencil,
   search_files: Search,

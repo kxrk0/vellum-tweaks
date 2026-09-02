@@ -11,6 +11,7 @@ import type { ToolCallView } from '@/stores/chat';
 import type { ChatTimelineState } from '@/lib/chat-reducer';
 import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
 import { formatElapsed } from './LiveLine';
+import { liveStepOf } from '@/lib/subagent-live';
 
 /**
  * SubagentRow — a child agent is one row, in the register of every other
@@ -47,22 +48,6 @@ function stepsOf(transcript: ChatTimelineState | undefined): ToolCallView[] {
     }
   }
   return out;
-}
-
-/** What the child is doing right now — its running call, or its open
- *  thought — or null when nothing is in flight. */
-function liveStepOf(transcript: ChatTimelineState | undefined): { key: string; label: string } | null {
-  if (!transcript) return null;
-  const running = Object.values(transcript.toolCalls).find(
-    (c) => c.status === 'pending' || c.status === 'running'
-  );
-  if (running) return { key: `tool:${running.id}`, label: describeToolEvent(running, true) };
-  const last = transcript.turns[transcript.turns.length - 1];
-  if (last?.kind === 'assistant') {
-    const block = last.turn.body[last.turn.body.length - 1];
-    if (block?.kind === 'thinking' && !block.endedAt) return { key: 'thinking', label: t('status.thinking') };
-  }
-  return null;
 }
 
 function lastText(transcript: ChatTimelineState | undefined): string {

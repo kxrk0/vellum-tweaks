@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { t } from '@/i18n';
 import { describeToolEvent } from '../ToolCallCard';
+import { useSubagents } from '@/stores/subagents';
+import { liveStepOf } from '@/lib/subagent-live';
 
 /**
  * LiveLine — "✳ 1m 12s · Running npm test" — the one place that says what
@@ -43,6 +45,8 @@ export function LiveLine() {
   const busy = useChat((s) => s.busy);
   const turns = useChat((s) => s.turns);
   const toolCalls = useChat((s) => s.toolCalls);
+  const subagents = useSubagents((s) => s.subagents);
+  const transcripts = useSubagents((s) => s.transcripts);
   const last = turns[turns.length - 1];
   const turn = last?.kind === 'assistant' && last.turn.streaming ? last.turn : null;
 
@@ -58,8 +62,17 @@ export function LiveLine() {
   const running = turn.toolCallIds
     .map((id) => toolCalls[id])
     .find((t): t is ToolCallView => !!t && (t.status === 'pending' || t.status === 'running'));
+  const liveChild = running
+    ? subagents.find((sa) => sa.parentToolId === running.id && (sa.status === 'running' || sa.status === 'pending'))
+    : undefined;
+  const childStep = liveChild ? liveStepOf(transcripts[liveChild.id])?.label ?? null : null;
   const lastBlock = turn.body[turn.body.length - 1];
-  const phase = running
+  // A running new_task is a child doing the work: say the child's step, not
+  // "Dispatching a subagent" for the whole of its run.
+  const child = running?.name === 'new_task' ? childStep : null;
+  const phase = child
+    ? child
+    : running
     ? describeToolEvent(running, true)
     : lastBlock?.kind === 'thinking' && !lastBlock.endedAt
       ? t('status.thinking')
