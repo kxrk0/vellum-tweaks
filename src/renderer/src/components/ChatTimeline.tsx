@@ -280,6 +280,24 @@ export function ChatTimeline() {
     el.scrollTop = el.scrollHeight;
   }, [turns]);
 
+  // The height the virtualizer measures arrives AFTER paint, and a settling
+  // turn changes height with no `turns` change to follow it: the ticker and
+  // the live line leave, the rows and the changed-files line arrive, the
+  // collapse plays out over 220ms. The pin above landed a few px short of the
+  // bottom and stayed there (user report 2026-09-02). Follow the measured
+  // height too — while pinned, every resize of the content re-pins.
+  useEffect(() => {
+    const inner = innerRef.current;
+    if (!inner || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (!stickyRef.current) return;
+      const el = scrollRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, []);
+
   if (turns.length === 0) {
     return (
       <div className="relative flex flex-1 flex-col overflow-hidden vlm-chat-surface" data-mode={currentMode}>
