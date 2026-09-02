@@ -127,9 +127,12 @@ function runAgent(task, cwd, opts) {
       // (`exit`) is the world answering, and a refusal is the harness doing
       // its job; neither says the tool failed. This is the number to watch.
       let toolFaults = 0;
+      const toolFaultInputs = [];
       // The first line of every failed tool result, with the tool's name: an
       // error RATE says a model struggles here, the text says with what.
       const toolErrorTexts = [];
+      // What the model sent, by call id, so a fault can show its input.
+      const inputsById = new Map();
       const ANSWER_ARGS = { attempt_completion: 'result', ask_followup_question: 'question' };
       for (const line of out.split('\n')) {
         if (!line.trim()) continue;
@@ -139,7 +142,10 @@ function runAgent(task, cwd, opts) {
         else if (ev.type === 'tool-execute-start') {
           toolCalls++;
           if (ev.name) toolNames.push(ev.name);
-          if (ev.name && ev.input && typeof ev.input === 'object') toolInputs.push({ name: ev.name, input: ev.input });
+          if (ev.name && ev.input && typeof ev.input === 'object') {
+            toolInputs.push({ name: ev.name, input: ev.input });
+            if (ev.id) inputsById.set(ev.id, ev.input);
+          }
           const arg = ANSWER_ARGS[ev.name];
           const said = arg && ev.input ? ev.input[arg] : null;
           if (typeof said === 'string') answer += (answer ? '\n' : '') + said;
@@ -148,9 +154,15 @@ function runAgent(task, cwd, opts) {
           if (ev.errorKind !== 'exit' && ev.errorKind !== 'refusal') toolFaults++;
           const first = String(ev.result ?? '').split('\n').find((l) => l.trim()) ?? '';
           toolErrorTexts.push(`${ev.name} [${ev.errorKind ?? 'fault'}]: ${first.slice(0, 160)}`);
+          // A fault is the harness rejecting what the model sent; without the
+          // input the rejection cannot be judged. Exits carry no input: the
+          // command is in toolInputs and the output is the story.
+          if (ev.errorKind !== 'exit' && ev.errorKind !== 'refusal' && inputsById.has(ev.id)) {
+            toolFaultInputs.push({ name: ev.name, input: inputsById.get(ev.id), error: first.slice(0, 300) });
+          }
         }
       }
-      resolve({ answer, toolCalls, toolNames, toolInputs, toolErrors, toolFaults, toolErrorTexts, exitCode: code, timedOut, stderr: err.slice(-2000) });
+      resolve({ answer, toolCalls, toolNames, toolInputs, toolErrors, toolFaults, toolFaultInputs, toolErrorTexts, exitCode: code, timedOut, stderr: err.slice(-2000) });
     });
   });
 }
@@ -234,6 +246,7 @@ async function main() {
         toolErrors: run.toolErrors,
         toolFaults: run.toolFaults,
         toolErrorTexts: run.toolErrorTexts,
+        ...(run.toolFaultInputs.length ? { toolFaultInputs: run.toolFaultInputs } : {}),
         changed,
         checks,
         ...(passed ? {} : { answer: run.answer.slice(0, 400), stderr: run.stderr }),
