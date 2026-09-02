@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRecap, goalFromHistory } from './turn-recap';
+import { buildRecap, buildCompletionNudge, goalFromHistory } from './turn-recap';
 import type { Message } from '../providers/types';
 
 describe('buildRecap', () => {
@@ -32,6 +32,20 @@ describe('buildRecap', () => {
   });
 });
 
+describe('buildCompletionNudge', () => {
+  it('states the record and asks for a summary that matches it', () => {
+    const out = buildCompletionNudge(['src/cli.js', 'src/commands/note.js']);
+    expect(out).toContain('src/cli.js, src/commands/note.js');
+    expect(out).toContain('Nothing else was written');
+    expect(out).toContain('attempt_completion');
+  });
+
+  it('counts files past the first few', () => {
+    const many = Array.from({ length: 11 }, (_, i) => `f${i}.ts`);
+    expect(buildCompletionNudge(many)).toContain('+3 more');
+  });
+});
+
 describe('goalFromHistory', () => {
   const user = (text: string): Message => ({ role: 'user', content: text });
 
@@ -40,7 +54,7 @@ describe('goalFromHistory', () => {
   });
 
   it('skips the harness own injections — they are not the goal', () => {
-    const history = [user('build the parser'), user('[auto-verify] typecheck failed'), user('[plan] continue')];
+    const history = [user('build the parser'), user('[auto-verify] typecheck failed'), user('[plan] continue'), user('[completion] You stopped')];
     expect(goalFromHistory(history)).toBe('build the parser');
   });
 

@@ -21,7 +21,7 @@ import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
-import { buildRecap, goalFromHistory, RECAP_EVERY } from './turn-recap';
+import { buildRecap, buildCompletionNudge, goalFromHistory, RECAP_EVERY } from './turn-recap';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
 import { logger } from '../core/logger';
 import { buildSystemPrompt, buildVolatileContext } from './prompts/system';
@@ -322,6 +322,12 @@ export class Agent {
   private lastTurnVisibleOutput = false;
   private lastTurnHadThinking = false;
   private emptyTurnRetries = 0;
+  /** The last iteration ended through attempt_completion / ask_followup_question
+   *  rather than by the model simply stopping — the two share stop reason
+   *  'end_turn' and only one of them has said the task is done. */
+  private lastTurnEndedByTool = false;
+  /** One completion nudge per run: the record is stated once, not argued. */
+  private completionNudged = false;
 
   /** Consecutive auto-compact failures. Two strikes and the loop stops
    *  retrying a call that has failed the same way twice. */
@@ -568,6 +574,7 @@ export class Agent {
     this.turnTrail = [];
     this.turnRoot = this.deps.workspace.getRoot();
     this.maxTokensContinues = 0;
+    this.completionNudged = false;
     this.failoverDone = false;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
     // can't spin the loop forever.
@@ -793,6 +800,27 @@ export class Agent {
           const nudge =
             'Your previous message was cut off at the output length limit. ' +
             'Continue exactly where you left off — do not repeat anything you already wrote.';
+          appendSteeringInput(this.history, nudge);
+          if (this.deps.chatPersistence && this.deps.currentChatId) {
+            this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
+          }
+          continue;
+        }
+
+        // The model stopped talking after changing files, without calling
+        // attempt_completion. Once per run, hand it the record of what was
+        // actually written and let it finish or correct its account — the
+        // prompt's completion self-check is prose, this is data. A turn that
+        // wrote nothing (an answer, an explanation) is not nudged.
+        if (
+          stopReason === 'end_turn' &&
+          !this.lastTurnEndedByTool &&
+          this.turnTouchedFiles.size > 0 &&
+          !this.completionNudged &&
+          !this.abortRequested
+        ) {
+          this.completionNudged = true;
+          const nudge = buildCompletionNudge([...this.turnTouchedFiles]);
           appendSteeringInput(this.history, nudge);
           if (this.deps.chatPersistence && this.deps.currentChatId) {
             this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
@@ -1076,6 +1104,7 @@ export class Agent {
       );
 
       let lastStopReason = 'end_turn';
+      this.lastTurnEndedByTool = false;
 
       this.steerAborted = false;
       this.streamPhase = true;
@@ -1342,6 +1371,7 @@ export class Agent {
             tu.name === 'ask_followup_question' || tu.name === 'attempt_completion'
         );
         if (terminalTool) {
+          this.lastTurnEndedByTool = true;
           return terminalTool.name === 'ask_followup_question'
             ? 'awaiting_user'
             : 'end_turn';

@@ -62,7 +62,8 @@ describe('ActivityTicker', () => {
     const first = container.querySelector('.vlm-ticker-word--in');
     expect(first).toBeTruthy();
 
-    // Same label, next step: a second read of the same file.
+    // Same label, next step: a second read of the same file. Store and props
+    // move together, as they do in the app — one step, one transition.
     act(() => {
       useChat.setState({
         toolCalls: {
@@ -70,13 +71,58 @@ describe('ActivityTicker', () => {
           b: call('b', 'read_file', 'running', { path: 'package.json' }),
         },
       });
+      rerender(<ActivityTicker turn={turn({ toolCallIds: ['a', 'b'] })} toolIds={['a', 'b']} />);
     });
-    rerender(<ActivityTicker turn={turn({ toolCallIds: ['a', 'b'] })} toolIds={['a', 'b']} />);
-    // Label text is unchanged, so keyed-on-text would not remount. The count
-    // still reflects the new step, and the slot keeps exactly one live word.
+    // Label text is unchanged, so keyed-on-text would not remount. The slot is
+    // keyed on the step: the first read leaves, the second arrives, one live
+    // word — and the count reflects the new step.
     expect(screen.getByText(/2 steps/)).toBeTruthy();
+    expect(container.querySelector('.vlm-ticker-word--out')?.textContent).toMatch(/package\.json/);
     expect(container.querySelectorAll('.vlm-ticker-word--in')).toHaveLength(1);
     vi.useRealTimers();
+  });
+
+  it('says it is thinking when the open thinking block is hidden behind it', () => {
+    useChat.setState({ toolCalls: { a: call('a', 'read_file', 'success', { path: 'a.ts' }) } });
+    render(
+      <ActivityTicker
+        turn={turn({
+          toolCallIds: ['a'],
+          body: [{ kind: 'tools', ids: ['a'] }, { kind: 'thinking', text: 'hm', startedAt: 1 }],
+        })}
+        toolIds={['a']}
+      />
+    );
+    // The block's own shimmer lives inside the collapsed body; the slot says it.
+    expect(screen.getByText(/Thinking/)).toBeTruthy();
+  });
+
+  it('goes quiet while the answer streams: no spinner, no word, the count stays', () => {
+    useChat.setState({ toolCalls: { a: call('a', 'read_file', 'success', { path: 'a.ts' }) } });
+    const { container } = render(
+      <ActivityTicker
+        turn={turn({
+          toolCallIds: ['a'],
+          body: [{ kind: 'tools', ids: ['a'] }, { kind: 'text', text: 'Here is the answer' }],
+        })}
+        toolIds={['a']}
+      />
+    );
+    expect(container.querySelector('.animate-spin')).toBeNull();
+    expect(container.querySelector('.vlm-ticker-word--in')).toBeNull();
+    expect(screen.getByText(/1 step/)).toBeTruthy();
+    // It used to fall through to "Getting started" above a reply already arriving.
+    expect(screen.queryByText(/Getting started/)).toBeNull();
+  });
+
+  it('renders nothing for a reply with no steps behind it', () => {
+    const { container } = render(
+      <ActivityTicker
+        turn={turn({ body: [{ kind: 'text', text: 'Just an answer' }] })}
+        toolIds={[]}
+      />
+    );
+    expect(container.firstChild).toBeNull();
   });
 
   it('lets the previous word leave when the label changes', () => {

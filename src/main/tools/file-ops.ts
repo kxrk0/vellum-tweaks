@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
 import { execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_process';
 import { promisify } from 'node:util';
+import * as vm from 'node:vm';
 import type { Tool, ToolContext } from './types';
 import { rejectionContent, editedApplyNote } from './types';
 import type { VerifyStage } from '@shared/types';
@@ -162,12 +163,19 @@ function syntaxCheckAfterWrite(relPath: string, content: string): string {
     // nothing in the file runs. Module syntax is not valid in a classic
     // script, so `import`/`export` at top level reports a false error — those
     // messages are recognised and ignored rather than reported.
+    //
+    // Only what the parser said counts. Any other throw is the CHECKER
+    // failing, not the file: under the CLI this module loads as an ES module,
+    // and reaching for `require` here threw "require is not defined" — which
+    // was then reported as a syntax problem in every CommonJS file the model
+    // wrote. Four times in one measured run, each telling it to read back a
+    // file that was fine.
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      new (require('node:vm').Script)(content, { filename: relPath });
+      new vm.Script(content, { filename: relPath });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (!/\b(import|export)\b/i.test(msg)) problem = msg;
+      if (err instanceof SyntaxError && !/\b(import|export)\b/i.test(err.message)) {
+        problem = err.message;
+      }
     }
   } else if (ext === 'css' || ext === 'scss' || ext === 'less') {
     const open = (content.match(/\{/g) ?? []).length;

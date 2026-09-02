@@ -1492,6 +1492,92 @@ describe('Agent.runLoop', () => {
   });
 });
 
+describe('Agent — stopping without attempt_completion after a write', () => {
+  // Rooted, so a write's path resolves to something repo-relative and lands
+  // in the turn's file record — the rootless default stub drops every path.
+  const rootedWorkspace = {
+    getRoot: () => 'C:/work/repo',
+    resolvePath: (p: string) => `C:/work/repo/${p}`,
+    adoptScratchRoot: async () => null,
+    getAllFiles: async () => [],
+    listFiles: async () => [],
+  } as unknown as import('../workspace/service').WorkspaceService;
+
+  const writeTool = (): Tool => ({
+    capability: 'write',
+    destructive: false,
+    definition: { name: 'write_to_file', description: 'stub', input_schema: { type: 'object', properties: {} } },
+    async execute() {
+      return { content: 'Wrote it.' };
+    },
+  });
+
+  const writeThenStop = (): StreamChunk[][] => [
+    [
+      { type: 'message-start' },
+      { type: 'tool-use-start', id: 'w1', name: 'write_to_file' },
+      { type: 'tool-use-stop', id: 'w1', finalInput: { path: 'src/a.ts', content: 'x' } },
+      { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+    ],
+    [
+      { type: 'message-start' },
+      { type: 'text-delta', text: 'Done: I changed src/a.ts and README.md.' },
+      { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+    ],
+  ];
+
+  it('hands the model the record of what it actually changed, once', async () => {
+    const { agent, provider, events } = makeAgent(writeThenStop(), {
+      tools: [writeTool()],
+      workspace: rootedWorkspace,
+    });
+    await agent.sendMessage('add a feature');
+
+    // Three requests: the write, the summary, and the reply to the nudge.
+    expect(provider.calls).toHaveLength(3);
+    const third = provider.calls[2]!;
+    const lastUser = [...third.messages].reverse().find((m) => m.role === 'user')!;
+    const text = typeof lastUser.content === 'string'
+      ? lastUser.content
+      : lastUser.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('\n');
+    expect(text).toContain('[completion]');
+    expect(text).toContain('src/a.ts');
+    expect(text).toContain('Nothing else was written');
+    // The nudge stays inside ONE run — one final close.
+    const finals = events.filter((e) => e.type === 'turn-end' && (e as { final?: boolean }).final === true);
+    expect(finals).toHaveLength(1);
+  });
+
+  it('does not nudge a turn that wrote nothing', async () => {
+    const { agent, provider } = makeAgent(
+      [[
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'The answer is 4.' },
+        { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+      ]],
+      { workspace: rootedWorkspace },
+    );
+    await agent.sendMessage('what is 2+2');
+    expect(provider.calls).toHaveLength(1);
+  });
+
+  it('does not nudge a run that ended through attempt_completion', async () => {
+    const done = makeStubTool('attempt_completion', 'ok');
+    const scripts: StreamChunk[][] = [
+      writeThenStop()[0]!,
+      [
+        { type: 'message-start' },
+        { type: 'tool-use-start', id: 'c1', name: 'attempt_completion' },
+        { type: 'tool-use-stop', id: 'c1', finalInput: { result: 'done' } },
+        { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+      ],
+    ];
+    const { agent, provider } = makeAgent(scripts, { tools: [writeTool(), done], workspace: rootedWorkspace });
+    await agent.sendMessage('add a feature');
+    expect(provider.calls).toHaveLength(2);
+  });
+});
+
 describe('Agent — a max_tokens cutoff stays inside one run', () => {
   it('does not split the run when the model is cut off and continues', async () => {
     // The reported case: gpt-oss hit the output cap mid-run. runLoop nudged it

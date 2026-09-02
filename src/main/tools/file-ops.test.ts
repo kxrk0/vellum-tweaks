@@ -240,6 +240,15 @@ describe('dependency-free syntax gate', () => {
     expect(esm.content).not.toContain('SYNTAX PROBLEM');
   });
 
+  it('stays silent on CommonJS: require belongs to the file, not to the parser', async () => {
+    const ctx = makeCtx();
+    const cjs = await writeToFileTool.execute(
+      { path: 'cmd.js', content: "const fs = require('node:fs');\nmodule.exports = { fs };\n" },
+      ctx,
+    );
+    expect(cjs.content).not.toContain('SYNTAX PROBLEM');
+  });
+
   it('flags malformed JSON and unbalanced CSS', async () => {
     const ctx = makeCtx();
     const json = await writeToFileTool.execute(
