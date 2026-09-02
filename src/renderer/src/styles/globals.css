@@ -7292,7 +7292,11 @@ select.vlm-settings-input {
 .vlm-hub-chat-list {
   list-style: none;
   margin: 0;
-  padding: 0 0 0 24px;
+  /* One step in from the repository row, not two: at 24px the chat rows ran
+     under the row's "+" and the time column crowded the hover actions
+     (user screenshot 2026-09-02). */
+  padding: 0 0 0 16px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -7303,6 +7307,7 @@ select.vlm-settings-input {
   align-items: center;
   gap: 8px;
   width: 100%;
+  min-width: 0;
   padding: 7px 10px 7px 8px;
   background: transparent;
   border: 0;
