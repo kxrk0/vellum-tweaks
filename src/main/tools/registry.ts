@@ -8,6 +8,7 @@ import { searchCodeTool } from './semantic-search';
 import { executeCommandTool } from './exec';
 import { askFollowupQuestionTool, attemptCompletionTool } from './interaction';
 import { newTaskTool } from './subagent-tools';
+import { updatePlanTool } from './plan-tool';
 import { takeScreenshotTool, browserNavigateTool, browserScreenshotTool } from './browser-tools';
 import { webSearchTool, webFetchMarkdownTool } from './web-tools';
 import { runSkillTool } from './skill-tool';
@@ -47,6 +48,7 @@ const ALL: Tool[] = [
   // Run anything else.
   executeCommandTool,
   // Structure a long job, and hand parts of it off.
+  updatePlanTool,
   newTaskTool,
   runSkillTool,
   // Reach outside the workspace.

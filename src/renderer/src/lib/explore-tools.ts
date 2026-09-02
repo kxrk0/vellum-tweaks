@@ -43,6 +43,7 @@ export function isExploreTool(name: string): boolean {
  * too, for the same replay reason as above.
  */
 export type RunClass =
+  | 'plan'
   | 'command'
   | 'read'
   | 'search'
@@ -54,7 +55,7 @@ export type RunClass =
   | 'other';
 
 export const RUN_CLASS_ORDER: readonly RunClass[] = [
-  'command', 'read', 'search', 'list', 'create', 'edit', 'shot', 'agent', 'other',
+  'plan', 'command', 'read', 'search', 'list', 'create', 'edit', 'shot', 'agent', 'other',
 ];
 
 export function runClass(name: string): RunClass {
@@ -90,6 +91,8 @@ export function runClass(name: string): RunClass {
     case 'browser_screenshot':
     case 'browser_navigate':
       return 'shot';
+    case 'update_plan':
+      return 'plan';
     case 'new_task':
       return 'agent';
     default:

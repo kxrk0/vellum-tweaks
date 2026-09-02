@@ -13252,3 +13252,48 @@ select.vlm-settings-input {
 }
 
 /* Structured tool-error card — headline first, detail folded. */
+
+/* update_plan row body — the list the model keeps, one line a step. */
+.vlm-plan-list {
+  margin: 4px 0 2px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.vlm-plan-step {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.vlm-plan-box {
+  position: relative;
+  top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--text-primary);
+}
+.vlm-plan-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--text-primary);
+}
+.vlm-plan-step[data-status='completed'] .vlm-plan-title {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--border-strong);
+}
+.vlm-plan-step[data-status='in_progress'] .vlm-plan-title {
+  color: var(--text-primary);
+}

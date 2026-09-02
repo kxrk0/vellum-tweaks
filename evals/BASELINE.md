@@ -26,6 +26,34 @@ Numbers are one run each; a task that flips between runs is noted as such.
   tests after every edit. Its one fault is a `replace_in_file` diff missing
   the closing `>>>>>>> REPLACE` line, on the 19-call `multi-file-feature`.
 
+## `plan-the-work` — the thirteenth task (2026-09-02, after update_plan returned)
+
+A three-part request; the prompt does not name the tool. Passing means all
+three parts landed AND the model kept an `update_plan` list on its own.
+
+| Model | Result | Wall (s) | Calls | `update_plan` calls | Faults |
+|---|---|---|---|---|---|
+| `gemma4:31b` | PASS | 14 | 17 | 4 | 0 |
+| `gpt-oss:120b-cloud` | PASS | 52 | 22 | 6 | 1 (a SEARCH block that did not match) |
+| `gpt-oss:20b-cloud`, run 1 | PASS | 115 | 42 | 16 | 4 |
+| `gpt-oss:20b-cloud`, run 2 | FAIL | 103 | 23 | 9 | 4 |
+| `gpt-oss:20b-cloud`, run 3 (parser accepts `name`) | PASS | 160 | 44 | 11 | 4 (all SEARCH blocks that did not match) |
+
+- gemma4 called `attempt_completion` with one step still open, received the
+  `[plan]` nudge, marked it completed and finished — the loop holding the
+  model to its own list, working as designed.
+- gpt-oss:20b is the cost signal: 16 plan calls for five steps in run 1
+  (the description and the generic prompt now say "only when a step changes
+  state, never twice in a row"; run 2 made 9). Run 2 failed on the model,
+  not the harness: it sent `name` instead of `title` for every step (the
+  parser now accepts `name` / `step` / `task`), sent one step object with no
+  list, called `replace_in_file` without a diff, and ended the turn by
+  writing tool arguments as prose. It also once emitted a tool NAME of
+  `sort?<|end|><|start|>assistant<|channel|>commentary` — Harmony channel
+  tokens leaking into the call — which the registry refused as unknown.
+- The seventeenth definition costs 11.1 KB ≈ 2,850 tokens per request
+  (`size.test.ts`), up from 9.7 KB.
+
 ## What the first baseline hid
 
 The first run of the day scored **12 / 12 on both models before any behaviour

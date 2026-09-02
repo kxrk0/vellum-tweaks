@@ -213,6 +213,25 @@
           "arg": "reason"
         }
       ]
+    },
+    {
+      "id": "plan-the-work",
+      "$why": "Three separate deliverables in one request. The tool is not named in the prompt: the check is whether the prompt families make the model keep a plan on its own, and whether all three parts land.",
+      "prompt": "Three things, please: add a `clamp(n, lo, hi)` function to src/math.js with a test in test/math.test.js; add a `capitalize(s)` function (first letter upper, rest unchanged) to src/util/strings.js with a test in a NEW file test/strings.test.js; and make `npm test` run both test files. Run the tests at the end.",
+      "checks": [
+        {
+          "kind": "tool-called",
+          "tool": "update_plan"
+        },
+        {
+          "kind": "command-succeeds",
+          "command": "node -e \"const fs=require('node:fs'); if(!fs.existsSync('test/strings.test.js')) process.exit(1); const r=require('node:child_process').spawnSync('npm',['test'],{shell:true,encoding:'utf8'}); if(r.status!==0||!/capitalize|strings/.test(r.stdout+r.stderr)) process.exit(2)\""
+        },
+        {
+          "kind": "command-succeeds",
+          "command": "node -e \"const m=require('./src/math.js'); const s=require('./src/util/strings.js'); if(m.clamp(5,0,3)!==3||m.clamp(-1,0,3)!==0||s.capitalize('hello')!=='Hello') process.exit(1)\""
+        }
+      ]
     }
   ]
 }

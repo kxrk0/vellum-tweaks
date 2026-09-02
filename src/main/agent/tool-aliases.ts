@@ -17,6 +17,7 @@
 export const TOOL_ALIASES: Record<string, string> = {
   // Anthropic Claude Code names
   Read: 'read_file',
+  TodoWrite: 'update_plan',
   Write: 'write_to_file',
   Edit: 'replace_in_file',
   Bash: 'execute_command',

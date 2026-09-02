@@ -123,7 +123,7 @@ know where to look.
 ### Diff approval
 - `diff/queue.ts` — `DiffApprovalQueue`. Every `write_to_file` / `replace_in_file` pauses here. Permission-engine-gated (mode `accept-edits` auto-approves edits, `ask` confirms). Surfaces `IPC.Diff.Request` to renderer; response decision drives apply / edit / reject.
 
-### Tools — sixteen, on purpose
+### Tools — seventeen, on purpose
 
 The registry once held 118. A long tool list does not sit quietly in the
 context; it competes for attention, and past ~20 definitions selection accuracy
@@ -186,6 +186,7 @@ tokens to deduplication alone.
   longer exists.
 - `tools/trim-output.ts` — `exceedsBudget` (32 KB OR 2000 lines — bytes and lines are different ways to be too big) + `truncateToolOutput`. Two shapes: `findFailureRegions` detects a failing run (vitest/jest/tsc/npm/pytest/go/rustc patterns, anchored to line starts) and keeps the banner + every failure ±6 lines + the summary, dropping the passes between — head-and-tail is right for a file and WRONG for a test run, where the banner and the count survive and the assertion that failed is exactly what gets thrown away. Everything else falls through to line-aware head/tail with the exact hidden range. Returns the ORIGINAL when trimming would not shrink it: a 2,010-narrow-line result costs more in marker text than it saves.
 - `tools/output-store.ts` — `ToolOutputStore`. Writes an overflowing result to `userData/tool-output/` before trimming and names the file in the preview, so the hidden middle is recoverable instead of lost. Reachable ONLY as `//tool-output/<file>` through `WorkspaceService.setManagedReadDir` — one flat directory, reads only, no listing, `resolvePath` doesn't know it so it stays unwritable. 7-day retention, swept on boot + hourly.
+- `tools/plan-tool.ts` — `update_plan`, the model's task list (TodoWrite / Cursor to-dos register): the COMPLETE list each call, pending → in_progress → completed. Removed 2026-08-17 as "prose, not a widget" because nothing rendered it; back 2026-09-02 for what the harness could not do with prose — `agent.ts` keeps the last list (`plan`), the recap reports it, and an `attempt_completion` with open steps gets them handed back once (`buildPlanNudge`, `planNudged`). The transcript row IS the tool call: `PlanChecklist` renders the input's steps, `runClass` 'plan', `run.plan.*` / `tool.plan.*` keys. Small on purpose — titles and statuses, an optional note; the old version demanded a summary paragraph every call, which was the resend cost the removal measured. Eval `plan-the-work` checks the model reaches for it unprompted on a three-part task.
 - `tools/subagent-tools.ts` — `new_task`. Dispatches `explore` (read-only survey) or `general-purpose`. Every prompt family tells the model to delegate repo-wide questions here so the file dumps land in a child's context, not the parent's.
 - `tools/skill-tool.ts` — `run_skill`. RETURNS the resolved skill text; it does not execute it. `SkillExecutor`'s inline path starts a fresh turn, and calling that from inside a tool would re-enter the loop already running.
 - `tools/web-tools.ts` — `web_search` (DDG HTML, no API key), `web_fetch_markdown` (Readability).

@@ -19,6 +19,7 @@ import {
   Copy,
   Check,
   Layers,
+  ListTodo,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat, type ToolCallView } from '@/stores/chat';
@@ -29,6 +30,7 @@ import { isExploreTool } from '@/lib/explore-tools';
 import { autoExpandShell, autoExpandDiffs, SHELL_TOOLS, DIFF_TOOLS } from '@/lib/tool-view-prefs';
 import { StreamingFilePreview } from './StreamingFilePreview';
 import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview';
+import { PlanChecklist } from './chat/PlanChecklist';
 import { AskFollowupCard } from './AskFollowupCard';
 import { GitDiffText } from './chat/GitDiffText';
 import { AttemptCompletionCard } from './AttemptCompletionCard';
@@ -281,6 +283,7 @@ export const TOOL_ICONS: Record<string, typeof FileText> = {
   open_terminal: TerminalSquare,
   ask_followup_question: HelpCircle,
   attempt_completion: Flag,
+  update_plan: ListTodo,
 };
 
 interface Props {
@@ -1588,6 +1591,8 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
       </div>
       {structured ? (
         structured
+      ) : toolName === 'update_plan' && !isError ? (
+        <PlanChecklist input={finalInput} />
       ) : DIFF_RESULT_TOOLS.has(toolName) && !isError && displayText.trim() ? (
         <GitDiffText text={displayText} />
       ) : toolName === 'web_search' && !isError && displayText.trim() ? (
@@ -1651,7 +1656,7 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
  * else (MCP, plugin, future tools) is "generic" and gets key=value chips.
  */
 const KNOWN_VERB_TOOLS: ReadonlySet<string> = new Set([
-  'read_file', 'write_to_file', 'replace_in_file', 'multi_edit_file',
+  'update_plan', 'read_file', 'write_to_file', 'replace_in_file', 'multi_edit_file',
   'apply_unified_diff', 'delete_lines', 'search_files', 'list_files',
   'execute_command', 'open_terminal', 'git_status', 'git_diff', 'git_log',
   'git_commit', 'git_blame', 'web_search', 'fetch_url', 'web_fetch_markdown',
@@ -1718,6 +1723,11 @@ export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverrid
     case 'replace_in_file':
     case 'multi_edit_file':
       return verb('tool.edit', { target: path ? shortenPath(path) : t('tool.target.file') });
+    case 'update_plan': {
+      const steps = Array.isArray(input['steps']) ? (input['steps'] as Array<{ status?: unknown } | string>) : [];
+      const done = steps.filter((st) => typeof st === 'object' && st !== null && st.status === 'completed').length;
+      return verb('tool.plan', { done, total: steps.length });
+    }
     case 'search_files':
       return pattern
         ? verb('tool.searchFor', { q: truncate(pattern, 36) })

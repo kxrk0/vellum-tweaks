@@ -21,7 +21,8 @@ import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
-import { buildRecap, buildCompletionNudge, goalFromHistory, RECAP_EVERY } from './turn-recap';
+import { buildRecap, buildCompletionNudge, buildPlanNudge, goalFromHistory, RECAP_EVERY } from './turn-recap';
+import { parsePlanSteps, openSteps, type PlanStep } from '../tools/plan-tool';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
 import { logger } from '../core/logger';
 import { buildSystemPrompt, buildVolatileContext } from './prompts/system';
@@ -331,6 +332,9 @@ export class Agent {
   private lastTurnEndedByTool = false;
   /** One completion nudge per run: the record is stated once, not argued. */
   private completionNudged = false;
+  /** The list the model last sent through update_plan — held across turns, the way a plan is. */
+  private plan: PlanStep[] | null = null;
+  private planNudged = false;
 
   /** Consecutive auto-compact failures. Two strikes and the loop stops
    *  retrying a call that has failed the same way twice. */
@@ -358,6 +362,18 @@ export class Agent {
   }
 
   /** Replace deps mid-session — used when the user changes mode or model. */
+  /** The plan as the recap reads it, or undefined when the model never sent one. */
+  private planProgress(): { total: number; completed: number; nextStep?: string } | undefined {
+    if (!this.plan || this.plan.length === 0) return undefined;
+    const open = openSteps(this.plan);
+    const next = this.plan.find((s) => s.status === 'in_progress') ?? open[0];
+    return {
+      total: this.plan.length,
+      completed: this.plan.length - open.length,
+      ...(next ? { nextStep: next.title } : {}),
+    };
+  }
+
   updateDeps(patch: Partial<AgentDeps>): void {
     this.deps = { ...this.deps, ...patch };
   }
@@ -578,6 +594,7 @@ export class Agent {
     this.turnRoot = this.deps.workspace.getRoot();
     this.maxTokensContinues = 0;
     this.completionNudged = false;
+    this.planNudged = false;
     this.failoverDone = false;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
     // can't spin the loop forever.
@@ -605,6 +622,7 @@ export class Agent {
           iteration: iter,
           goal: goalFromHistory(this.history),
           filesWritten: [...this.turnTouchedFiles],
+          plan: this.planProgress(),
           trail: this.turnTrail,
         });
         if (recap) {
@@ -811,6 +829,29 @@ export class Agent {
             this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
           }
           continue;
+        }
+
+        // The model declared the turn done while the plan it wrote still has
+        // open steps. Once per run, hand the open steps back — the case where
+        // a three-part request comes back with two parts done and a summary
+        // that reads as if all three were.
+        if (
+          stopReason === 'end_turn' &&
+          this.lastTurnEndedByTool &&
+          !this.planNudged &&
+          !this.abortRequested &&
+          this.plan
+        ) {
+          const open = openSteps(this.plan);
+          if (open.length > 0) {
+            this.planNudged = true;
+            const nudge = buildPlanNudge(open.map((s) => s.title));
+            appendSteeringInput(this.history, nudge);
+            if (this.deps.chatPersistence && this.deps.currentChatId) {
+              this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
+            }
+            continue;
+          }
         }
 
         // The model stopped talking after changing files, without calling
@@ -2083,6 +2124,11 @@ export class Agent {
         })) {
           this.turnTouchedFiles.add(rel);
         }
+      }
+
+      if (resolvedName === 'update_plan' && !r.isError) {
+        const steps = parsePlanSteps(tu.input['steps']);
+        if (steps) this.plan = steps;
       }
 
       return { content: finalContent, isError: !!r.isError };

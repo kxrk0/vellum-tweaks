@@ -34,7 +34,8 @@ interface Props {
 }
 
 
-const RUN_KEY: Record<RunClass, 'run.command' | 'run.read' | 'run.search' | 'run.list' | 'run.create' | 'run.edit' | 'run.shot' | 'run.agent' | 'run.other'> = {
+const RUN_KEY: Record<RunClass, 'run.plan' | 'run.command' | 'run.read' | 'run.search' | 'run.list' | 'run.create' | 'run.edit' | 'run.shot' | 'run.agent' | 'run.other'> = {
+  plan: 'run.plan',
   command: 'run.command',
   read: 'run.read',
   search: 'run.search',

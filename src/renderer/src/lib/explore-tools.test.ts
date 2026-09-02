@@ -59,8 +59,10 @@ describe('runClass', () => {
     expect(runClass('mcp.server.tool')).toBe('other');
   });
 
-  it('orders the verbs the way the header prints them', () => {
-    expect(RUN_CLASS_ORDER[0]).toBe('command');
+  it('orders the verbs the way the header prints them — the plan first, since it frames the rest', () => {
+    expect(RUN_CLASS_ORDER[0]).toBe('plan');
+    expect(RUN_CLASS_ORDER[1]).toBe('command');
+    expect(runClass('update_plan')).toBe('plan');
     expect(RUN_CLASS_ORDER[RUN_CLASS_ORDER.length - 1]).toBe('other');
     expect(new Set(RUN_CLASS_ORDER).size).toBe(RUN_CLASS_ORDER.length);
   });

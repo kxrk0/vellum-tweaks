@@ -104,3 +104,22 @@ export function goalFromHistory(history: readonly Message[], maxChars = 400): st
   }
   return '(the original request is no longer in history)';
 }
+
+/**
+ * The model called attempt_completion while its own plan still lists open
+ * steps. Hand the list back once. The prompt's "every step you said you
+ * would do is done or renegotiated" is prose; this is the data, and the
+ * model wrote it.
+ */
+export function buildPlanNudge(open: readonly string[]): string {
+  const shown = open.slice(0, MAX_FILES);
+  const lines = [
+    `[plan] You called attempt_completion, but your plan still has ${open.length} step${open.length === 1 ? '' : 's'} not completed:`,
+    ...shown.map((t) => `- ${t}`),
+  ];
+  if (open.length > shown.length) lines.push(`- and ${open.length - shown.length} more`);
+  lines.push(
+    'Finish them now. If a step is no longer needed, call update_plan with it completed or removed and say why in your result. Then call attempt_completion again.'
+  );
+  return lines.join('\n');
+}
