@@ -94,7 +94,8 @@ export function pickIncludedTier(
   models: readonly { id: string; freeTier?: boolean }[]
 ): { id: string } | undefined {
   const included = models.filter((m) => m.freeTier);
-  return included.find((m) => /20b/i.test(m.id)) ?? included[0];
+  // Not /20b/ — that matches 120b too.
+  return included.find((m) => /(^|[^0-9])20b/i.test(m.id)) ?? included[0];
 }
 
 /**
