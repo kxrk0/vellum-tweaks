@@ -16,53 +16,54 @@
    the body — only the brand mark and the inverted CTA buttons.
    ================================================================= */
 :root {
-  /* ── Vellum dark identity — cool neutral graphite ───────────────────
-     The surface stack was warm (a few % of yellow in every neutral) with an
-     amber warning on top; together they read as toy-bright rather than as a
-     tool. It is now a COOL neutral ramp — a 2–3% blue cast, never a pure grey,
-     because flat #1a1a1a reads cheap under a bright editor. Text is a cool
-     off-white (never #fff — the glare is what makes an interface look
-     generic), the accent stays fully monochrome (the strongest ink of the
-     theme; user call 2026-07-05), and the status hues are pulled toward the
-     neutral axis so a warning stops shouting. */
+  /* ── Vellum dark identity — warm brown-black ─────────────────────
+     Claude Code's register (user call 2026-09-02): the surface stack is a
+     BROWN-black ramp — every neutral carries a few percent of red over green
+     over blue, so the canvas reads as ink and paper in the dark rather than
+     as a monitor turned off. Nothing is a pure grey and nothing is #000.
+     Text is the warm off-white that has been the accent all along, so the
+     ink and the brightest text are one colour; the status hues are pulled
+     toward the same warmth so a warning sits in the palette instead of on
+     top of it. Contrast on the base: primary 14.8:1, secondary 7.3:1,
+     tertiary 4.0:1, muted 2.3:1 (decorative only). */
 
-  /* Surface stack — cool graphite */
-  --bg-base: #0A0B0C;
-  --bg-surface: #101113;
-  --bg-elevated: #16181A;
-  --bg-overlay: #1D1F22;
+  /* Surface stack — brown-black, ascending */
+  --bg-base: #171512;
+  --bg-surface: #1D1A17;
+  --bg-elevated: #24201C;
+  --bg-overlay: #2B2722;
 
-  /* Borders — a graduated cool 3-step ramp */
-  --border-faint: #191B1D;
-  --border-default: #24272A;
-  --border-strong: #363A3E;
+  /* Borders — a graduated warm 3-step ramp */
+  --border-faint: #26221E;
+  --border-default: #332E28;
+  --border-strong: #4A433B;
 
-  /* Text — cool off-white headline + 4-step neutral grey */
-  --text-primary: #E6E8EA;
-  --text-secondary: #A0A5AB;
-  --text-tertiary: #6F757C;
-  --text-muted: #4C5157;
+  /* Text — warm off-white headline + 3-step warm grey */
+  --text-primary: #ECE7DC;
+  --text-secondary: #ABA396;
+  --text-tertiary: #7C756A;
+  --text-muted: #57514A;
 
-  /* Brand accent — monochrome (user call 2026-07-05: full Codex-style
-     monochrome; the accent is simply the strongest ink of each theme) */
-  --accent: #E6E8EA;
+  /* Brand accent — monochrome (user call 2026-07-05: the accent is simply
+     the strongest ink of each theme) */
+  --accent: #ECE7DC;
   --accent-strong: #FFFFFF;
-  --accent-soft: rgba(230, 232, 234, 0.10);
-  --accent-line: rgba(230, 232, 234, 0.45);
+  --accent-soft: rgba(236, 231, 220, 0.10);
+  --accent-line: rgba(236, 231, 220, 0.45);
 
-  /* Status — desaturated toward the neutral axis, used sparingly */
-  --success: #74A08C;
-  --warning: #C2A36B;
-  --danger: #BE6660;
+  /* Status — desaturated and warmed, used sparingly */
+  --success: #7FA88E;
+  --warning: #C9A86A;
+  --danger: #C4675F;
 
-  /* Elevation — cool top hairline + soft shadow */
-  --hairline-top: rgba(230, 232, 234, 0.05);
+  /* Elevation — warm top hairline + soft shadow */
+  --hairline-top: rgba(236, 231, 220, 0.05);
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.55);
   --shadow-pop: 0 2px 4px rgba(0, 0, 0, 0.45), 0 18px 48px -16px rgba(0, 0, 0, 0.7);
 
   /* Illuminated rail — the signature active-state marker (ink + glow) */
-  --rail: linear-gradient(180deg, #FFFFFF 0%, #9AA0A6 100%);
-  --rail-glow: 0 0 8px rgba(230, 232, 234, 0.30);
+  --rail: linear-gradient(180deg, #FFFFFF 0%, #A39C90 100%);
+  --rail-glow: 0 0 8px rgba(236, 231, 220, 0.30);
 
   /* Motion */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -75,21 +76,21 @@
      colors through these (rgb(var(--x-rgb) / <alpha-value>)) so opacity
      modifiers keep working AND the whole app re-themes when a [data-theme]
      block redefines them. The hex vars above stay for raw var() consumers. */
-  --bg-base-rgb: 10 11 12;
-  --bg-surface-rgb: 16 17 19;
-  --bg-elevated-rgb: 22 24 26;
-  --bg-overlay-rgb: 29 31 34;
-  --border-faint-rgb: 25 27 29;
-  --border-default-rgb: 36 39 42;
-  --border-strong-rgb: 54 58 62;
-  --text-primary-rgb: 230 232 234;
-  --text-secondary-rgb: 160 165 171;
-  --text-tertiary-rgb: 111 117 124;
-  --text-muted-rgb: 76 81 87;
-  --accent-rgb: 230 232 234;
-  --success-rgb: 116 160 140;
-  --warning-rgb: 194 163 107;
-  --danger-rgb: 190 102 96;
+  --bg-base-rgb: 23 21 18;
+  --bg-surface-rgb: 29 26 23;
+  --bg-elevated-rgb: 36 32 28;
+  --bg-overlay-rgb: 43 39 34;
+  --border-faint-rgb: 38 34 30;
+  --border-default-rgb: 51 46 40;
+  --border-strong-rgb: 74 67 59;
+  --text-primary-rgb: 236 231 220;
+  --text-secondary-rgb: 171 163 150;
+  --text-tertiary-rgb: 124 117 106;
+  --text-muted-rgb: 87 81 74;
+  --accent-rgb: 236 231 220;
+  --success-rgb: 127 168 142;
+  --warning-rgb: 201 168 106;
+  --danger-rgb: 196 103 95;
 }
 
 /* === Light theme ====================================================
@@ -6232,7 +6233,7 @@ select.vlm-settings-input {
   border-radius: 8px;
   border: 1px solid #fff;
   background: #fff;
-  color: #0e0e0e;
+  color: #171512;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
