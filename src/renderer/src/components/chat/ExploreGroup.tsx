@@ -45,6 +45,19 @@ const RUN_KEY: Record<RunClass, 'run.command' | 'run.read' | 'run.search' | 'run
   other: 'run.other',
 };
 
+/**
+ * What the call in flight is doing, in the model's own words when it gave
+ * them. The write tools take a `reason` — one sentence saying what the change
+ * is for — and the run's header is where that sentence belongs: "Creating
+ * the landing page" says more than "Creating index.html", and both say more
+ * than a past-tense count over a row that is still running.
+ */
+function liveLabelOf(tool: ToolCallView): string {
+  const reason = tool.finalInput?.['reason'];
+  if (typeof reason === 'string' && reason.trim()) return reason.trim();
+  return describeToolEvent(tool, true);
+}
+
 /** "Ran 2 commands (1 failed), read 3 files, created 1 file" */
 function summarizeRun(
   tools: ToolCallView[],
@@ -204,7 +217,11 @@ function ExploreGroupInner({ members }: Props) {
   const hasThinking = members.some((m) => m.kind === 'thinking');
   if (tools.length === 0 && !hasThinking) return null;
 
-  const summary = summarizeRun(tools, tt);
+  // A call in flight owns the header: what it is doing, not what was done.
+  // The header used to say "Created 1 file" over a row still saying
+  // "Creating index.html" — a count in the past tense over live work.
+  const liveTool = tools.find((t) => t.status === 'pending' || t.status === 'running');
+  const summary = liveTool ? liveLabelOf(liveTool) : summarizeRun(tools, tt);
   const stat = diffStatOf(tools);
 
   return (

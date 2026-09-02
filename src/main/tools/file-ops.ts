@@ -453,7 +453,7 @@ export const writeToFileTool: Tool = {
       properties: {
         path: { type: 'string', description: 'Path relative to workspace root, or absolute.' },
         content: { type: 'string', description: 'Full file content to write.' },
-        reason: { type: 'string', description: 'Optional human-readable description shown in the diff preview.' }
+        reason: { type: 'string', description: 'One short sentence, in the language the user writes in, saying what this change does. Shown as the live status while it runs: "Creating the landing page", "Wiring the note command into the CLI".' }
       },
       required: ['path', 'content']
     }
@@ -657,7 +657,7 @@ export const replaceInFileTool: Tool = {
       properties: {
         path: { type: 'string', description: 'File path to edit, relative to workspace root or absolute.' },
         diff: { type: 'string', description: 'One or more SEARCH/REPLACE blocks.' },
-        reason: { type: 'string', description: 'Optional human-readable description shown in the diff preview.' }
+        reason: { type: 'string', description: 'One short sentence, in the language the user writes in, saying what this change does. Shown as the live status while it runs: "Creating the landing page", "Wiring the note command into the CLI".' }
       },
       required: ['path', 'diff']
     }

@@ -79,6 +79,30 @@ describe('the run header', () => {
     expect(screen.getByRole('button', { expanded: false }).textContent).toMatch(/^Thought it through/);
   });
 
+  it('says what the call in flight is doing — never a past-tense count over live work', () => {
+    useChat.setState({
+      toolCalls: {
+        ...useChat.getState().toolCalls,
+        live: call('live', 'write_to_file', { path: 'index.html', content: '<html>' }, { status: 'running' }),
+      },
+    });
+    render(<ExploreGroup members={[tool('a'), tool('live')]} />);
+    const text = screen.getByRole('button', { expanded: false }).textContent ?? '';
+    expect(text).toMatch(/^Creating index\.html/);
+    expect(text).not.toMatch(/Created/);
+  });
+
+  it('uses the reason the model gave for the change in flight', () => {
+    useChat.setState({
+      toolCalls: {
+        ...useChat.getState().toolCalls,
+        live: call('live', 'write_to_file', { path: 'index.html', content: '', reason: 'Creating the landing page' }, { status: 'running' }),
+      },
+    });
+    render(<ExploreGroup members={[tool('a'), tool('live')]} />);
+    expect(screen.getByRole('button', { expanded: false }).textContent).toMatch(/^Creating the landing page/);
+  });
+
   it('renders nothing when its tools have not arrived yet', () => {
     const { container } = render(<ExploreGroup members={[tool('zz')]} />);
     expect(container.firstChild).toBeNull();
