@@ -186,7 +186,12 @@ export const SubagentRow = memo(SubagentRowInner);
  * grew above the child, out of order (user report 2026-09-02).
  */
 export function SubagentsFor({ toolId }: { toolId: string }) {
-  const children = useSubagents((s) => s.subagents.filter((sa) => sa.parentToolId === toolId));
+  // Subscribe to the LIST and derive outside the selector. A selector that
+  // returns a fresh array hands useSyncExternalStore a new snapshot on every
+  // render, and the component re-renders forever ("Maximum update depth
+  // exceeded" — the user hit it on the first dispatch).
+  const all = useSubagents((s) => s.subagents);
+  const children = all.filter((sa) => sa.parentToolId === toolId);
   if (children.length === 0) return null;
   return (
     <div className="vlm-sub-list">
