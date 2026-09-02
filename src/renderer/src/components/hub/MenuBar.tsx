@@ -6,6 +6,7 @@ import { host } from '@/lib/host';
 import { toast } from '@/lib/toast';
 import { serializeTurnsToMarkdown } from '@/lib/slash-commands';
 import { cn } from '@/lib/cn';
+import { Ellipsis } from 'lucide-react';
 
 /**
  * MenuBar — a VS Code-style application menu (File / Edit / Selection / View /
@@ -189,17 +190,40 @@ const MENUS: Menu[] = [
   },
 ];
 
+/**
+ * One menu, not eight. File / Edit / Selection / View / Go / Run / Terminal /
+ * Help was the last piece of IDE chrome in a chat-first window (user call
+ * 2026-09-02). The groups above survive as separators; an item that several
+ * groups carried (Toggle Terminal, Keyboard Shortcuts) appears once.
+ */
+const ITEMS: MenuEntry[] = (() => {
+  const out: MenuEntry[] = [];
+  const seen = new Set<string>();
+  for (const menu of MENUS) {
+    let opened = false;
+    for (const entry of menu.items) {
+      if (entry === 'separator') continue;
+      if (seen.has(entry.label)) continue;
+      seen.add(entry.label);
+      if (!opened && out.length > 0) out.push('separator');
+      opened = true;
+      out.push(entry);
+    }
+  }
+  return out;
+})();
+
 export function MenuBar() {
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!openId) return;
+    if (!open) return;
     const onDown = (e: MouseEvent): void => {
-      if (barRef.current && !barRef.current.contains(e.target as Node)) setOpenId(null);
+      if (barRef.current && !barRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpenId(null);
+      if (e.key === 'Escape') setOpen(false);
     };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
@@ -207,52 +231,44 @@ export function MenuBar() {
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [openId]);
-
-  const runItem = (run: () => void): void => {
-    setOpenId(null);
-    run();
-  };
+  }, [open]);
 
   return (
-    <div ref={barRef} className="vlm-menubar app-region-no-drag" role="menubar">
-      {MENUS.map((menu) => (
-        <div key={menu.id} className="vlm-menubar-item">
-          <button
-            type="button"
-            className={cn('vlm-menubar-title', openId === menu.id && 'is-open')}
-            aria-haspopup="menu"
-            aria-expanded={openId === menu.id}
-            onClick={() => setOpenId((cur) => (cur === menu.id ? null : menu.id))}
-            // Once any menu is open, hovering a sibling switches to it (VS Code).
-            onMouseEnter={() => setOpenId((cur) => (cur !== null ? menu.id : cur))}
-          >
-            {menu.label}
-          </button>
-          {openId === menu.id && (
-            <div className="vlm-menubar-dropdown vlm-rise" role="menu">
-              {menu.items.map((entry, i) =>
-                entry === 'separator' ? (
-                  <div key={i} className="vlm-menubar-sep" role="separator" />
-                ) : (
-                  <button
-                    key={i}
-                    type="button"
-                    role="menuitem"
-                    className="vlm-menubar-menuitem"
-                    onClick={() => runItem(entry.run)}
-                  >
-                    <span className="vlm-menubar-menuitem-label">{entry.label}</span>
-                    {entry.shortcut && (
-                      <span className="vlm-menubar-menuitem-kbd">{entry.shortcut}</span>
-                    )}
-                  </button>
-                )
-              )}
-            </div>
-          )}
-        </div>
-      ))}
+    <div ref={barRef} className="vlm-menubar app-region-no-drag">
+      <div className="vlm-menubar-item">
+        <button
+          type="button"
+          className={cn('vlm-menubar-title', open && 'is-open')}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label="Menu"
+          onClick={() => setOpen((v) => !v)}
+        >
+          <Ellipsis className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+        </button>
+        {open && (
+          <div className="vlm-menubar-dropdown vlm-rise" role="menu">
+            {ITEMS.map((entry, i) =>
+              entry === 'separator' ? (
+                <div key={i} className="vlm-menubar-sep" role="separator" />
+              ) : (
+                <button
+                  key={i}
+                  type="button"
+                  role="menuitem"
+                  className="vlm-menubar-menuitem"
+                  onClick={() => { setOpen(false); entry.run(); }}
+                >
+                  <span className="vlm-menubar-menuitem-label">{entry.label}</span>
+                  {entry.shortcut && (
+                    <span className="vlm-menubar-menuitem-kbd">{entry.shortcut}</span>
+                  )}
+                </button>
+              )
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

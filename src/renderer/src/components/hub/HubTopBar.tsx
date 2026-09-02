@@ -1,10 +1,10 @@
 /**
- * HubTopBar — frameless 36px drag strip with a VS Code-style application menu.
+ * HubTopBar — frameless 36px drag strip.
  *
- * Left: faint brand wordmark for identity. Center-left: the MenuBar (File /
- * Edit / … / Help) integrated into the title bar like a classic desktop app.
+ * Left: faint brand wordmark for identity, then one overflow menu (the
+ * File / Edit / … / Help bar went 2026-09-02 — IDE chrome in a chat window).
  * Right: platform window controls. The bar is the window drag region except
- * the menu titles and controls (marked app-region-no-drag so they stay
+ * the menu trigger and controls (marked app-region-no-drag so they stay
  * clickable).
  */
 

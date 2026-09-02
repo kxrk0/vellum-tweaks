@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
-import { ArrowUp, X, Layers, ListChecks, Download, RotateCcw } from 'lucide-react';
+import { ArrowUp, X, ListChecks, Download } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { detectSecret } from '@/lib/secret-detect';
 import { planFirstPrompt } from '@/lib/plan-prompt';
@@ -13,7 +13,6 @@ import {
   looksLikeDiff,
   useDraftPersistence,
   readFileAsAttachment,
-  splitTaskList,
   AttachPlusButton,
   AttachmentChip,
   buildMessageText,
@@ -22,9 +21,6 @@ import { useChatSessions } from '@/stores/chat-sessions';
 import { useBackground } from '@/stores/background';
 import { applyScope, useScope } from '@/stores/scope';
 import { t, useT } from '@/i18n';
-import { toast } from '@/lib/toast';
-import { unwrapIpcError } from '@/lib/ipc-error';
-import { undoOnce } from '@/lib/undo-redo';
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
@@ -58,27 +54,9 @@ export function ChatInput() {
   const draft = useChat((s) => s.draft);
   const setDraft = useChat((s) => s.setDraft);
   const busy = useChat((s) => s.busy);
-  const workspaceRoot = useChat((s) => s.workspaceRoot);
   // Length only — subscribing to the turns array itself would re-render the
   // composer on every streaming delta.
-  const turnCount = useChat((s) => s.turns.length);
 
-  /** Rewind one agent turn — the same path /undo takes, so the two can never
-   *  disagree about what "one turn back" means. */
-  const undoLastTurn = async (): Promise<void> => {
-    const chatId = useChatSessions.getState().activeChatId;
-    if (!chatId) return;
-    try {
-      const r = await undoOnce(chatId);
-      if (r.ok) {
-        toast.success(t('chat.undoDone', { count: r.restored }));
-      } else {
-        toast.info(t('chat.undoNothing'));
-      }
-    } catch (err) {
-      toast.error(unwrapIpcError(err));
-    }
-  };
   // Spectating a RUNNING task's transcript: typing here would attach a
   // second agent to the same chat (the task's own agent is still writing
   // to it) — lock the composer until the task settles.
@@ -1088,43 +1066,6 @@ export function ChatInput() {
 
   // ── Send ─────────────────────────────────────────────────────────
 
-  // Fleet dispatch: hand the draft to a background agent in an isolated
-  // worktree instead of running it in this chat. The task lands in the
-  // sidebar fleet view; the composer is immediately free for the next
-  // thought — the Codex "delegate and keep typing" flow.
-  //
-  // Task-queue form: when EVERY non-empty line is a list item ("- x" /
-  // "* x" / "1. x", two or more), each item becomes its own parallel
-  // task — paste a checklist, get a fleet.
-  const dispatchToBackground = async (): Promise<void> => {
-    const text = draft.trim();
-    if (!text) return;
-    const prompts = splitTaskList(text) ?? [text];
-    // Dispatch under the composer's ACTIVE mode — a design-mode draft spawns
-    // a design-mode task (screenshot loop and all), not a generic agent.
-    const activeMode = useChat.getState().mode;
-    const dispatchMode = activeMode === 'design' || activeMode === 'agent' ? activeMode : 'agent';
-    try {
-      for (const prompt of prompts) {
-        await window.api.background.dispatch({
-          prompt: applyScope(activeChatId, prompt),
-          mode: dispatchMode,
-          isolate: true,
-          autoPr: false,
-        });
-      }
-      setDraft('');
-      toast.success(
-        prompts.length > 1
-          ? t('chat.sentToBackgroundMany', { count: prompts.length })
-          : t('chat.sentToBackground')
-      );
-      window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
-    } catch (err) {
-      toast.error(unwrapIpcError(err));
-    }
-  };
-
   const send = (): void => {
     const text = draft.trim();
     const hasContent = !!text || attachments.length > 0;
@@ -1791,39 +1732,6 @@ export function ChatInput() {
 
               <ContextGauge />
               <ModelPicker className="min-w-0" />
-
-              {/* Fleet dispatch needs a workspace (worktree isolation) —
-                  hidden without one; main refuses too as the backstop. */}
-              {!busy && workspaceRoot && (
-                <button
-                  type="button"
-                  onClick={() => void dispatchToBackground()}
-                  disabled={!draft.trim()}
-                  className="vlm-focus-ring vlm-press inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-tertiary transition-colors hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30"
-                  aria-label={t('chat.runInBackground')}
-                  title={t('chat.runInBackground')}
-                >
-                  <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </button>
-              )}
-
-              {/* Rewind the workspace one turn. The machinery has been here
-                  since snapshots shipped, reachable only through /undo and
-                  Esc-Esc — which means the one action a user wants most after
-                  an agent turn goes wrong was the one they had to already know
-                  about. Same 28px register as its neighbours; nothing to undo
-                  reports that rather than failing silently. */}
-              {!busy && workspaceRoot && turnCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => void undoLastTurn()}
-                  className="vlm-focus-ring vlm-press inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-tertiary transition-colors hover:text-text-primary"
-                  aria-label={t('chat.undoTurn')}
-                  title={t('chat.undoTurn')}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </button>
-              )}
 
               {busy ? (
                 <>

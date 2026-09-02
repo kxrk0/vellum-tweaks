@@ -6509,8 +6509,12 @@ select.vlm-settings-input {
   height: 100%;
 }
 .vlm-menubar-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 24px;
-  padding: 0 8px;
+  min-width: 24px;
+  padding: 0 6px;
   border: 0;
   border-radius: 7px;
   background: transparent;
