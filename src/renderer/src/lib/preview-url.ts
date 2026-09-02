@@ -27,3 +27,14 @@ export function basename(p: string): string {
 export function looksLikeHtmlPath(raw: string): boolean {
   return /\.html?$/i.test(raw) && !/^https?:\/\//i.test(raw);
 }
+
+/**
+ * Whether a preview URL is the user's own app — a dev server on this machine
+ * or a file the agent wrote. The runtime-issues tray only listens there: a
+ * third-party page's console is not ours to fix. Opened on youtube.com, the
+ * tray offered "Chrome does not support the Push API in incognito mode" as a
+ * fix request for the model (user screenshot 2026-09-02).
+ */
+export function isOwnAppUrl(url: string): boolean {
+  return /^(?:file:|https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[a-z0-9-]+\.localhost)(?::\d+)?(?:\/|$))/i.test(url);
+}

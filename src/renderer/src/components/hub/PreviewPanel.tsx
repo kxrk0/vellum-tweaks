@@ -2,6 +2,7 @@ import { createElement, useCallback, useEffect, useMemo, useRef, useState } from
 import { RotateCw, ExternalLink, Check, ChevronDown, Camera, Globe, FileCode2, Link2, TriangleAlert, MessageSquarePlus, ArrowLeft, ArrowRight } from 'lucide-react';
 import { usePreview, type PreviewSource } from '@/stores/preview';
 import { useT } from '@/i18n';
+import { isOwnAppUrl } from '@/lib/preview-url';
 
 /**
  * PreviewPanel — the rail's Browser tab.
@@ -87,9 +88,15 @@ export function PreviewPanel() {
   const [issuesOpen, setIssuesOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
+  // The tray listens only on the user's own app; a third-party page's console
+  // is not ours to fix. A ref, so the stable callback below reads the current
+  // page without re-binding the guest's listeners on every switch.
+  const activeUrlRef = useRef<string | undefined>(undefined);
+  activeUrlRef.current = active?.url;
   const pushIssue = useCallback((msg: string) => {
     const text = msg.trim();
     if (!text) return;
+    if (!activeUrlRef.current || !isOwnAppUrl(activeUrlRef.current)) return;
     setIssues((prev) => (prev.includes(text) ? prev : [...prev, text].slice(-50)));
   }, []);
 

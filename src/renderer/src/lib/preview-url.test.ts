@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
+import { isOwnAppUrl } from './preview-url';
 
 describe('toFileUrl', () => {
   it('resolves a workspace-relative path against the root', () => {
@@ -40,5 +41,18 @@ describe('looksLikeHtmlPath', () => {
     expect(looksLikeHtmlPath('http://localhost:3000/index.html')).toBe(false);
     expect(looksLikeHtmlPath('localhost:3000')).toBe(false);
     expect(looksLikeHtmlPath('styles.css')).toBe(false);
+  });
+});
+
+describe('isOwnAppUrl', () => {
+  it('is the dev server on this machine, or a file', () => {
+    for (const u of ['http://localhost:5173/', 'http://127.0.0.1:3000/x', 'http://app.localhost:3000', 'file:///C:/x/index.html', 'https://localhost:8443']) {
+      expect(isOwnAppUrl(u), u).toBe(true);
+    }
+  });
+  it('is not another site', () => {
+    for (const u of ['https://www.youtube.com/@x', 'https://google.com', 'http://localhost.evil.com/', 'https://example.com/localhost']) {
+      expect(isOwnAppUrl(u), u).toBe(false);
+    }
   });
 });
