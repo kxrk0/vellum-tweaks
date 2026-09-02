@@ -1,11 +1,11 @@
 import { memo, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ChevronRight, AlertCircle } from 'lucide-react';
+import { ChevronRight, AlertCircle, Brain, FileText } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { cn } from '@/lib/cn';
 import { peekFile } from '@/lib/file-peek';
 import { isExploreTool, runClass, RUN_CLASS_ORDER, type RunClass } from '@/lib/explore-tools';
 import { toolIdsOf, type ActivityMember } from '@/lib/activity-run';
-import { describeToolEvent, ToolCallCard } from '../ToolCallCard';
+import { describeToolEvent, ToolCallCard, TOOL_ICONS } from '../ToolCallCard';
 import { parseDiffPreview, countDiff } from './diff-preview';
 import { pluralKey, useT, type TranslationKey } from '@/i18n';
 
@@ -304,6 +304,7 @@ export function ActivityRows({ members }: { members: ActivityMember[] }) {
                 }
               : {})}
           >
+            <RowIcon icon={TOOL_ICONS[tool.name] ?? FileText} />
             <span
               className={cn('vlm-explore-row-label', isRunning && 'vlm-thinking-shimmer')}
             >
@@ -326,6 +327,12 @@ export function ActivityRows({ members }: { members: ActivityMember[] }) {
       })}
     </div>
   );
+}
+
+/** The step's own icon, at row weight — the same mark its card and the
+ *  ticker use, so a row reads the same wherever it appears. */
+function RowIcon({ icon: Icon }: { icon: typeof FileText }) {
+  return <Icon className="vlm-explore-row-icon" strokeWidth={1.7} aria-hidden />;
 }
 
 /**
@@ -380,6 +387,7 @@ function ThinkingRow({
         {/* `!endedAt` read a settled-with-no-duration row (endedAt: 0, which is
             how a replayed transcript arrives) as still running. Only an ABSENT
             end means live. */}
+        <RowIcon icon={Brain} />
         <span
           className={cn(
             'vlm-explore-row-label',

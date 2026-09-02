@@ -10128,6 +10128,12 @@ select.vlm-settings-input {
   width: 1px;
   background: var(--border-faint);
 }
+.vlm-explore-row-icon {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  color: var(--text-muted);
+}
 .vlm-explore-row {
   display: flex;
   align-items: baseline;
