@@ -343,8 +343,9 @@ export class WorkspaceService {
     }
 
     for (const name of children) {
-      // Always skip .git itself regardless of gitignore.
-      if (name === '.git') continue;
+      // Always skip .git and node_modules regardless of gitignore — a repo
+      // with no .gitignore still must not hand the model its dependencies.
+      if (name === '.git' || name === 'node_modules') continue;
 
       const fullPath = path.join(dir, name);
       const relPath = path.relative(root, fullPath).replace(/\\/g, '/');
@@ -747,11 +748,31 @@ function parseGitignore(raw: string): GitignoreRules {
   return { patterns };
 }
 
-function gitignorePatternToRegex(pat: string): RegExp {
+/**
+ * A gitignore pattern as a regex over the repo-relative path.
+ *
+ * Measured 2026-09-02: `node_modules/` and `dist/` — the trailing-slash
+ * form, which is how nearly every .gitignore writes a directory — did not
+ * match. The slash was kept in the regex, which then demanded a SECOND slash
+ * or the end of string after it, and the path being tested was
+ * `node_modules` with no slash at all. So both trees were walked in full, the
+ * file map and every search were dominated by them, and the model answered
+ * "inspect the project" by reading node_modules/zod. A trailing slash means
+ * "directory"; it is stripped here and the directory matches like a name.
+ * A leading slash anchors to the root. Everything else is as git defines
+ * it: a pattern with no inner slash matches any segment.
+ */
+export function gitignorePatternToRegex(pat: string): RegExp {
+  let p = pat.endsWith('/') ? pat.slice(0, -1) : pat;
+  const anchored = p.startsWith('/');
+  if (anchored) p = p.slice(1);
   // Escape regex special chars except * ? and /
-  let s = pat
+  let s = p
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\\\*/g, '__STAR__')
+    // `*` is not escaped above, so it is matched bare here. The old form
+    // looked for a backslash-star that never existed, so every `*` stayed a
+    // raw quantifier in the regex and `*.log` matched by accident.
+    .replace(/\*/g, '__STAR__')
     .replace(/\?/g, '[^/]');
 
   if (s.includes('__STAR____STAR__')) {
@@ -759,18 +780,20 @@ function gitignorePatternToRegex(pat: string): RegExp {
   }
   s = s.replace(/__STAR__/g, '[^/]*');
 
-  // Pattern without a slash matches against the basename only.
-  if (!pat.includes('/') || pat.endsWith('/')) {
+  // No inner slash and not anchored: any path segment. Otherwise: from root.
+  if (!anchored && !p.includes('/')) {
     return new RegExp(`(?:^|/)${s}(?:/|$)`);
   }
   return new RegExp(`^${s}(?:/|$)`);
 }
 
-function isGitignored(relPath: string, name: string, rules: GitignoreRules): boolean {
+export function isGitignored(relPath: string, name: string, rules: GitignoreRules): boolean {
+  void name;
   let ignored = false;
   for (const { regex, negated } of rules.patterns) {
-    const target = regex.source.includes('/') ? relPath : name;
-    if (regex.test(target)) ignored = !negated;
+    // Every regex is written over the relative path; segment patterns carry
+    // their own (^|/) so they match the basename wherever it sits.
+    if (regex.test(relPath)) ignored = !negated;
   }
   return ignored;
 }

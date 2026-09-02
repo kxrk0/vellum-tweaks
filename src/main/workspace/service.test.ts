@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
-import { WorkspaceService } from './service';
+import { WorkspaceService, gitignorePatternToRegex, isGitignored } from './service';
 
 describe('WorkspaceService.resolvePath', () => {
   const root = path.resolve('/tmp/vellum-resolve-test');
@@ -199,5 +199,41 @@ describe('WorkspaceService.listFiles path separators', () => {
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('gitignore patterns', () => {
+  const rules = (...pats: string[]) => ({
+    patterns: pats.map((p) => ({ regex: gitignorePatternToRegex(p.startsWith('!') ? p.slice(1) : p), negated: p.startsWith('!') })),
+  });
+  const ignored = (rel: string, ...pats: string[]) =>
+    isGitignored(rel, rel.split('/').pop()!, rules(...pats));
+
+  it('a trailing slash means a directory — node_modules/ and dist/ are ignored (the measured bug)', () => {
+    expect(ignored('node_modules', 'node_modules/')).toBe(true);
+    expect(ignored('node_modules/zod/src/api.ts', 'node_modules/')).toBe(true);
+    expect(ignored('dist', 'dist/')).toBe(true);
+    expect(ignored('dist/win-unpacked/app.js', 'dist/')).toBe(true);
+    expect(ignored('packages/app/dist', 'dist/')).toBe(true);
+  });
+
+  it('a bare name matches that segment anywhere', () => {
+    expect(ignored('src/deep/.DS_Store', '.DS_Store')).toBe(true);
+    expect(ignored('a/b/c.log', '*.log')).toBe(true);
+    expect(ignored('a/b/c.ts', '*.log')).toBe(false);
+  });
+
+  it('a leading slash anchors to the root', () => {
+    expect(ignored('build', '/build')).toBe(true);
+    expect(ignored('src/build', '/build')).toBe(false);
+  });
+
+  it('an inner slash is a path from the root, and ** spans directories', () => {
+    expect(ignored('src/a/b.test.ts', 'src/**/*.test.ts')).toBe(true);
+    expect(ignored('lib/a.test.ts', 'src/**/*.test.ts')).toBe(false);
+  });
+
+  it('a later negation wins', () => {
+    expect(ignored('dist/keep.txt', 'dist/', '!dist/keep.txt')).toBe(false);
   });
 });
