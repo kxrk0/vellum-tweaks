@@ -488,7 +488,13 @@ function ToolCallCardInner({ toolId }: Props) {
     !isError &&
     tool.result !== undefined &&
     !tool.result.includes('<!--vlm:verify-fix');
-  const hasBody = (tool.result !== undefined || !!fileDiff) && !boringEditSuccess && !trivialConfirmSuccess;
+  // A dispatch has nothing of its own to show: its result is the child's
+  // answer, and the child's row right under it renders that as prose. The
+  // disclosure here showed the same answer as raw markdown (user call
+  // 2026-09-02).
+  const childCarriesBody = tool.name === 'new_task';
+  const hasBody =
+    (tool.result !== undefined || !!fileDiff) && !boringEditSuccess && !trivialConfirmSuccess && !childCarriesBody;
   // Generic / MCP calls get key=value chips in the header instead of a JSON
   // body dump — same register as opencode's GenericTool.
   const inputChips = KNOWN_VERB_TOOLS.has(tool.name) ? [] : genericInputChips(tool.finalInput);
