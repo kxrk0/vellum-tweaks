@@ -215,7 +215,7 @@ export const it: Record<TranslationKey, string> = {
   'status.idle': 'Inattivo',
   'status.thinking': 'Sta pensando',
   'status.writing': 'Sta scrivendo',
-  'status.waitingFor': 'In attesa di {model}',
+  'status.waitingFor': 'In attesa di Vellum',
   'status.waiting': 'In attesa di te',
   'status.done': 'Fatto',
   'status.calling': 'Chiamata a {tool}',

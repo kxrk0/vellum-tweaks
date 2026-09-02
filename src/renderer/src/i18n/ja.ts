@@ -214,7 +214,7 @@ export const ja: Record<TranslationKey, string> = {
   'status.idle': '待機',
   'status.thinking': '思考中',
   'status.writing': '執筆中',
-  'status.waitingFor': '{model} を待機中',
+  'status.waitingFor': 'Vellum を待機中',
   'status.waiting': 'あなたを待っています',
   'status.done': '完了',
   'status.calling': '{tool} を呼び出し中',

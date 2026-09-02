@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Asterisk } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { t } from '@/i18n';
 import { describeToolEvent } from '../ToolCallCard';
@@ -14,14 +13,34 @@ import { describeToolEvent } from '../ToolCallCard';
  * Every phrase is derived from state, never from a timer: the tool in flight
  * names itself; an open thinking block is "Thinking"; a streaming reply is
  * "Writing"; and the gap between a result and the model's first token — the
- * one moment nothing on screen is moving — is "Waiting for <model>", which is
- * the literal truth of that moment and the only phrase that used to be
- * missing. The ticker in the timeline shows tool STEPS; this line shows the
+ * one moment nothing on screen is moving — is "Waiting for Vellum": the
+ * product answers, whichever model it is running (user call 2026-09-02 — a
+ * 40-character model id in the status line was noise). The ticker in the timeline shows tool STEPS; this line shows the
  * turn's STATE. They read the same store, so they cannot disagree.
  */
+/**
+ * The V — the app's own mark in the status line, where a spinning asterisk
+ * read as Claude Code's. Two strokes of different weight meeting at the
+ * foot, so it is a letter and not a chevron; it breathes rather than turns.
+ */
+function VellumMark() {
+  return (
+    <svg
+      className="vlm-live-line-mark"
+      width="12"
+      height="12"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden
+    >
+      <path d="M2.5 2.5 L8 13.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M8 13.5 L13.5 2.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function LiveLine() {
   const busy = useChat((s) => s.busy);
-  const model = useChat((s) => s.model);
   const turns = useChat((s) => s.turns);
   const toolCalls = useChat((s) => s.toolCalls);
   const last = turns[turns.length - 1];
@@ -46,13 +65,13 @@ export function LiveLine() {
       ? t('status.thinking')
       : lastBlock?.kind === 'text' && lastBlock.text.trim()
         ? t('status.writing')
-        : t('status.waitingFor', { model });
+        : t('status.waitingFor');
 
   const elapsed = turn.startedAt ? formatElapsed(Date.now() - turn.startedAt) : null;
 
   return (
     <span className="vlm-live-line" role="status" aria-live="polite" aria-atomic="true">
-      <Asterisk size={12} strokeWidth={2} className="vlm-live-line-mark" aria-hidden />
+      <VellumMark />
       {elapsed && <span>{elapsed}</span>}
       {elapsed && <span aria-hidden>·</span>}
       <span className="vlm-live-line-phase">{phase}…</span>

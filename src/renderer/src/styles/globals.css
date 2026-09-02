@@ -12350,8 +12350,8 @@ select.vlm-settings-input {
   display: none;
 }
 /* The live line — at the foot of the streaming reply, in the mono whisper.
-   The asterisk turns slowly: motion that says "still going" without a bar
-   that would imply progress nobody can measure. */
+   The V breathes: motion that says "still going" without a bar that would
+   imply progress nobody can measure. */
 .vlm-live-line {
   display: inline-flex;
   align-items: center;
@@ -12363,8 +12363,13 @@ select.vlm-settings-input {
   color: var(--text-tertiary);
 }
 .vlm-live-line-mark {
+  flex-shrink: 0;
   color: var(--text-secondary);
-  animation: vlm-spin 3.2s linear infinite;
+  animation: vlm-live-breathe 1.8s ease-in-out infinite;
+}
+@keyframes vlm-live-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
 }
 .vlm-live-line-phase {
   min-width: 0;

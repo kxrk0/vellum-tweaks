@@ -222,7 +222,7 @@ export const en = {
   'status.idle': 'Idle',
   'status.thinking': 'Thinking',
   'status.writing': 'Writing',
-  'status.waitingFor': 'Waiting for {model}',
+  'status.waitingFor': 'Waiting for Vellum',
   'status.waiting': 'Waiting for you',
   'status.done': 'Done',
   'status.calling': 'Calling {tool}',

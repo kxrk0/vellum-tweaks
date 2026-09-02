@@ -214,7 +214,7 @@ export const zh: Record<TranslationKey, string> = {
   'status.idle': '空闲',
   'status.thinking': '思考中',
   'status.writing': '书写中',
-  'status.waitingFor': '等待 {model}',
+  'status.waitingFor': '等待 Vellum',
   'status.waiting': '等待您',
   'status.done': '完成',
   'status.calling': '正在调用 {tool}',

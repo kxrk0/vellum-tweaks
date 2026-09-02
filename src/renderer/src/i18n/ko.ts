@@ -214,7 +214,7 @@ export const ko: Record<TranslationKey, string> = {
   'status.idle': '대기',
   'status.thinking': '생각 중',
   'status.writing': '작성 중',
-  'status.waitingFor': '{model} 대기 중',
+  'status.waitingFor': 'Vellum 대기 중',
   'status.waiting': '입력 대기 중',
   'status.done': '완료',
   'status.calling': '{tool} 호출 중',

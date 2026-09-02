@@ -25,9 +25,9 @@ beforeEach(() => {
 });
 
 describe('LiveLine', () => {
-  it('names the wait for the model when nothing is on screen yet', () => {
+  it('names the wait — for Vellum, not for a model id — when nothing is on screen yet', () => {
     render(<LiveLine />);
-    expect(screen.getByRole('status').textContent).toMatch(/Waiting for gpt-oss:120b-cloud/);
+    expect(screen.getByRole('status').textContent).toMatch(/Waiting for Vellum/);
     expect(screen.getByRole('status').textContent).toMatch(/5s/);
   });
 
