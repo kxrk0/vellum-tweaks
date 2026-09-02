@@ -8,6 +8,7 @@ import { rejectionContent, editedApplyNote } from './types';
 import type { VerifyStage } from '@shared/types';
 import type { OutlineSymbol } from '../lsp/lsp-host';
 import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
+import { sendIfAlive } from '../core/send-if-alive';
 
 const execFileAsync = promisify(execFile);
 
@@ -302,7 +303,7 @@ async function lspPreflight(
     // model sees it in the tool result; the user sees it under the composer.
     try {
       const { IPC } = await import('@shared/ipc-channels');
-      ctx.mainWindow?.webContents.send(IPC.Diagnostics.Preflight, {
+      sendIfAlive(ctx.mainWindow, IPC.Diagnostics.Preflight, {
         path: relPath,
         count: fresh.length,
         preview: shown.map((d) => `L${d.line}: ${d.text}`),

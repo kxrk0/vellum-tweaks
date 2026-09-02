@@ -1009,6 +1009,7 @@ export class Agent {
 
     // Audit log — capture turn start time before the stream starts.
     const auditTs = Date.now();
+    let auditTtftMs: number | undefined;
     let auditInputTokens: number | undefined;
     let auditOutputTokens: number | undefined;
     let auditCacheReadTokens: number | undefined;
@@ -1158,6 +1159,7 @@ export class Agent {
       // starting at the wrong end.
       const shape = timing.shape();
       if (shape) {
+        auditTtftMs = shape.ttftMs;
         const line = `stream ${this.deps.model}: ${describeShape(shape)}`;
         if (looksBuffered(shape)) logger.warn(`${line} — arrived buffered, not streamed`);
         else logger.info(line);
@@ -1273,6 +1275,7 @@ export class Agent {
           redactionCount,
           promptSha256: LLMAuditLog.hashPrompt(promptText),
           durationMs: Date.now() - auditTs,
+          ...(auditTtftMs !== undefined ? { ttftMs: auditTtftMs } : {}),
           status: 'success',
         });
       }

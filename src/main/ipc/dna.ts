@@ -3,6 +3,7 @@ import type { BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type { ProjectDNA } from '@shared/types';
 import type { DNAScanner } from '../dna/scanner';
+import { sendIfAlive } from '../core/send-if-alive';
 
 /**
  * IPC handlers for Project DNA (Phase 15C).
@@ -28,7 +29,7 @@ export function registerDnaHandlers(
     if (!root) return;
     const dna = await scanner.scan(root);
     await scanner.save(dna);
-    mainWindow.webContents.send(IPC.DNA.Changed, dna);
+    sendIfAlive(mainWindow, IPC.DNA.Changed, dna);
   });
 
   // Persist user edits and broadcast.

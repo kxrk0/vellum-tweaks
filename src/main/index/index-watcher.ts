@@ -6,6 +6,7 @@ import type { Chunker } from './chunker';
 import type { VectorStore, VectorEntry } from './vector-store';
 import type { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
+import { sendIfAlive } from '../core/send-if-alive';
 
 // ─── EmbeddingProvider stub ───────────────────────────────────────────────────
 // Phase 13B will supply the real implementation. The interface is defined here
@@ -247,7 +248,7 @@ export class IndexWatcher {
 
   private broadcast(progress: IndexProgress): void {
     try {
-      this.mainWindow?.webContents.send('index:progress', progress);
+      sendIfAlive(this.mainWindow, 'index:progress', progress);
     } catch {
       // Window may be destroyed; ignore.
     }

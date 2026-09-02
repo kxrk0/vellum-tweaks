@@ -1853,6 +1853,10 @@ export interface AuditLLMRequest {
   redactionCount: number;
   promptSha256: string; // hex
   durationMs?: number;
+  /** Milliseconds from request to the first text token. The one latency the
+   *  user feels directly, and until this field the log could not tell a slow
+   *  model from a slow first byte. Absent on a turn with no text. */
+  ttftMs?: number;
   status: 'success' | 'error' | 'blocked';
   errorKind?: string; // e.g. 'rate-limit', 'local-only', 'auth'
 }

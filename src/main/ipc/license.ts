@@ -1,6 +1,7 @@
 import { ipcMain, BrowserWindow } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
 import type { LicenseManager } from '../license/license-manager';
+import { sendIfAlive } from '../core/send-if-alive';
 
 export function registerLicenseHandlers(
   manager: LicenseManager,
@@ -19,6 +20,6 @@ export function registerLicenseHandlers(
 
   manager.onChange(() => {
     const win = getMainWindow();
-    win?.webContents.send(IPC.License.StatusChanged, manager.getStatus());
+    sendIfAlive(win, IPC.License.StatusChanged, manager.getStatus());
   });
 }

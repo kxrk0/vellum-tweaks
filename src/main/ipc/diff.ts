@@ -4,6 +4,7 @@ import { IPC } from '@shared/ipc-channels';
 import type { DiffRequestPayload, DiffResponsePayload } from '@shared/types';
 import type { DiffApprovalQueue } from '../diff/queue';
 import type { FileStateWatcher } from '../agent/file-watcher';
+import { sendIfAlive } from '../core/send-if-alive';
 
 /**
  * registerDiffHandlers — wires the renderer↔main channels for diff approval.
@@ -55,6 +56,6 @@ export function registerDiffHandlers(
     }
 
     const refreshed: DiffRequestPayload = { ...pending, current: freshContent };
-    mainWindow.webContents.send(IPC.Diff.Request, refreshed);
+    sendIfAlive(mainWindow, IPC.Diff.Request, refreshed);
   });
 }

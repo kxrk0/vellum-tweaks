@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { IPC } from '@shared/ipc-channels';
 import type { ToolApprovalRequest, ToolApprovalDecision } from '@shared/types';
 import type { PermissionEngine } from './permission-engine';
+import { sendIfAlive } from '../core/send-if-alive';
 
 /**
  * ToolApprovalQueue — serialises non-edit tool calls through a renderer
@@ -59,7 +60,7 @@ export class ToolApprovalQueue {
       }
 
       this.pending.set(id, resolve);
-      this.mainWindow.webContents.send(IPC.ToolApproval.Request, full);
+      sendIfAlive(this.mainWindow, IPC.ToolApproval.Request, full);
     });
   }
 

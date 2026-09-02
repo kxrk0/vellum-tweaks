@@ -5,6 +5,7 @@ import type {
   DiagnosticsRequestPayload,
   DiagnosticsResponsePayload
 } from '@shared/types';
+import { sendIfAlive } from '../core/send-if-alive';
 
 /**
  * DiagnosticsBridge — main-side counterpart to the renderer's Monaco
@@ -53,7 +54,7 @@ export class DiagnosticsBridge {
       });
 
       const payload: DiagnosticsRequestPayload = { id, pathFilter };
-      this.mainWindow.webContents.send(IPC.Diagnostics.Request, payload);
+      sendIfAlive(this.mainWindow, IPC.Diagnostics.Request, payload);
     });
   }
 

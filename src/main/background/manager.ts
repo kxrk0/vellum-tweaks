@@ -18,6 +18,7 @@ import { loadEnvManifest } from '../env-manifest/loader';
 import { getDb } from '../persistence/db';
 import { workspaceIdFromPath } from '../persistence/chat-store';
 import { notifyUser } from '../core/notify';
+import { sendIfAlive } from '../core/send-if-alive';
 
 const execFileAsync = promisify(execFile);
 const execAsync = promisify(exec);
@@ -640,6 +641,6 @@ export class BackgroundManager {
       error: t.error,
       chatId: t.chatId
     }));
-    this.mainWindow.webContents.send(IPC.Background.Update, summaries);
+    sendIfAlive(this.mainWindow, IPC.Background.Update, summaries);
   }
 }

@@ -2,6 +2,7 @@ import { ipcMain, BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type { PermissionRule, PermissionRuleSet } from '@shared/types';
 import type { PermissionRulesStore } from '../permissions/rules-store';
+import { sendIfAlive } from '../core/send-if-alive';
 
 /**
  * Register IPC handlers for the fine-grained permission rules store.
@@ -23,7 +24,7 @@ export function registerPermissionRulesHandlers(
     IPC.PermissionRules.SaveGlobal,
     async (_e, rules: Array<Omit<PermissionRule, 'source'>>): Promise<void> => {
       await store.saveGlobal(rules);
-      getWindow()?.webContents.send(IPC.PermissionRules.Changed, store.getRuleSet());
+      sendIfAlive(getWindow(), IPC.PermissionRules.Changed, store.getRuleSet());
     }
   );
 
@@ -31,7 +32,7 @@ export function registerPermissionRulesHandlers(
     IPC.PermissionRules.SaveWorkspace,
     async (_e, rules: Array<Omit<PermissionRule, 'source'>>): Promise<void> => {
       await store.saveWorkspace(rules);
-      getWindow()?.webContents.send(IPC.PermissionRules.Changed, store.getRuleSet());
+      sendIfAlive(getWindow(), IPC.PermissionRules.Changed, store.getRuleSet());
     }
   );
 }
