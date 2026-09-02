@@ -237,79 +237,93 @@ function ExploreGroupInner({ members }: Props) {
 
       <div className={cn('vlm-cot-collapse', expanded && 'is-open')} aria-hidden={!expanded}>
         <div className="overflow-hidden">
-          <div className="vlm-explore-rows">
-            {members.map((member, memberIndex) => {
-              if (member.kind === 'thinking') {
-                // Reasoning inside a run is a step like any other. It keeps the
-                // place it happened in — that is what putting it in the member
-                // list rather than merging the text achieves — but it does not
-                // get a heavier row than the calls around it.
-                return (
-                  <ThinkingRow
-                    key={`t${memberIndex}`}
-                    text={member.text}
-                    startedAt={member.startedAt}
-                    endedAt={member.endedAt}
-                  />
-                );
-              }
-              const tool = toolCalls[member.id];
-              if (!tool) return null;
-              // The diff or the output is what the reader came for — the
-              // card carries it, at row weight, in its place in the order.
-              if (!isExploreTool(tool.name)) {
-                return (
-                  <div key={tool.id} className="vlm-explore-row-wrap vlm-explore-row-wrap--card">
-                    <ToolCallCard toolId={tool.id} />
-                  </div>
-                );
-              }
-              const isRunning = tool.status === 'pending' || tool.status === 'running';
-              const path = rowPath(tool);
-              const chips = argChips(tool);
-              const meta = resultMeta(tool, tt);
-              const error = errorExcerpt(tool);
-              const clickable = !!path && !isRunning;
-              return (
-                <div key={tool.id} className="vlm-explore-row-wrap">
-                  <div
-                    className={cn('vlm-explore-row', clickable && 'vlm-explore-row--link')}
-                    {...(error ? { title: error } : {})}
-                    {...(clickable
-                      ? {
-                          role: 'button',
-                          tabIndex: 0,
-                          ...(error ? {} : { title: tt('explore.preview', { path }) }),
-                          onClick: () => peekFile(path),
-                          onKeyDown: (e: ReactKeyboardEvent) => {
-                            if (e.key === 'Enter') peekFile(path);
-                          },
-                        }
-                      : {})}
-                  >
-                    <span
-                      className={cn('vlm-explore-row-label', isRunning && 'vlm-thinking-shimmer')}
-                    >
-                      {describeToolEvent(tool, isRunning)}
-                    </span>
-                    {error && (
-                      <AlertCircle
-                        className="vlm-explore-row-fail"
-                        strokeWidth={2}
-                        aria-label={tt('explore.rowFailed')}
-                      />
-                    )}
-                    {chips.map((chip, i) => (
-                      <span key={i} className="vlm-explore-row-arg">{chip}</span>
-                    ))}
-                    {meta && <span className="vlm-explore-row-meta">{meta}</span>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <ActivityRows members={members} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * ActivityRows — every member of a run, in the order it happened: reads as
+ * bare lines, writes and commands as their own cards, reasoning at row
+ * weight. The settled group and the live ticker both render these, so the
+ * rows a reader opens mid-run are the rows they find when it ends.
+ */
+export function ActivityRows({ members }: { members: ActivityMember[] }) {
+  const tt = useT();
+  const toolCalls = useChat((s) => s.toolCalls);
+  return (
+    <div className="vlm-explore-rows">
+    {members.map((member, memberIndex) => {
+      if (member.kind === 'thinking') {
+        // Reasoning inside a run is a step like any other. It keeps the
+        // place it happened in — that is what putting it in the member
+        // list rather than merging the text achieves — but it does not
+        // get a heavier row than the calls around it.
+        return (
+          <ThinkingRow
+            key={`t${memberIndex}`}
+            text={member.text}
+            startedAt={member.startedAt}
+            endedAt={member.endedAt}
+          />
+        );
+      }
+      const tool = toolCalls[member.id];
+      if (!tool) return null;
+      // The diff or the output is what the reader came for — the
+      // card carries it, at row weight, in its place in the order.
+      if (!isExploreTool(tool.name)) {
+        return (
+          <div key={tool.id} className="vlm-explore-row-wrap vlm-explore-row-wrap--card">
+            <ToolCallCard toolId={tool.id} />
+          </div>
+        );
+      }
+      const isRunning = tool.status === 'pending' || tool.status === 'running';
+      const path = rowPath(tool);
+      const chips = argChips(tool);
+      const meta = resultMeta(tool, tt);
+      const error = errorExcerpt(tool);
+      const clickable = !!path && !isRunning;
+      return (
+        <div key={tool.id} className="vlm-explore-row-wrap">
+          <div
+            className={cn('vlm-explore-row', clickable && 'vlm-explore-row--link')}
+            {...(error ? { title: error } : {})}
+            {...(clickable
+              ? {
+                  role: 'button',
+                  tabIndex: 0,
+                  ...(error ? {} : { title: tt('explore.preview', { path }) }),
+                  onClick: () => peekFile(path),
+                  onKeyDown: (e: ReactKeyboardEvent) => {
+                    if (e.key === 'Enter') peekFile(path);
+                  },
+                }
+              : {})}
+          >
+            <span
+              className={cn('vlm-explore-row-label', isRunning && 'vlm-thinking-shimmer')}
+            >
+              {describeToolEvent(tool, isRunning)}
+            </span>
+            {error && (
+              <AlertCircle
+                className="vlm-explore-row-fail"
+                strokeWidth={2}
+                aria-label={tt('explore.rowFailed')}
+              />
+            )}
+            {chips.map((chip, i) => (
+              <span key={i} className="vlm-explore-row-arg">{chip}</span>
+            ))}
+            {meta && <span className="vlm-explore-row-meta">{meta}</span>}
+          </div>
+        </div>
+      );
+      })}
     </div>
   );
 }

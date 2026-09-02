@@ -93,48 +93,7 @@ export function healSplitWords(body: readonly TurnBlock[]): TurnBlock[] {
  * Narration the model writes before acting ("Creating script.js.") is one
  * short clause; a reply the reader is meant to keep is not.
  */
-const ANSWER_MIN_CHARS = 120;
 
-/**
- * Index of the block that is this turn's answer, or -1 when it has none.
- *
- * When the turn signed off with `attempt_completion`, THAT is the answer and
- * nothing else competes with it: every text block before it is narration
- * written on the way. Skipping this let a turn print its running commentary
- * above its own summary, outside the fold, as though the two were one reply.
- *
- * Without a sign-off the answer is the last text block — a turn that ends on
- * the tool call it just described still has one, and folding it away left
- * nothing but "Worked 12s". But a block with work AFTER it is only the answer
- * when it reads like one. Lifting a short mid-run narration out of the fold
- * printed it BELOW the very card it was announcing: "Created script.js" and
- * then, under it, "Creating script.js."
- *
- * @param signedOff the turn called `attempt_completion`
- */
-export function pickAnswerIndex(body: readonly TurnBlock[], signedOff = false): number {
-  if (signedOff) return -1;
-  let idx = -1;
-  for (let i = body.length - 1; i >= 0; i--) {
-    const b = body[i]!;
-    if (b.kind === 'text' && b.text) {
-      idx = i;
-      break;
-    }
-  }
-  if (idx === -1) return -1;
-  // Empty groups and blank text runs are not work — a trailing empty block
-  // must not make a closing reply look like mid-run narration.
-  const workFollows = body
-    .slice(idx + 1)
-    .some((b) =>
-      b.kind === 'tools' ? b.ids.length > 0 : b.kind === 'thinking' ? false : !!b.text.trim()
-    );
-  if (!workFollows) return idx;
-  const block = body[idx]!;
-  if (block.kind !== 'text') return idx;
-  return block.text.trim().length >= ANSWER_MIN_CHARS ? idx : -1;
-}
 
 /**
  * Separate the completion call from the turn's activity.

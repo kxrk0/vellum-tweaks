@@ -14,15 +14,14 @@ import { useChat } from '@/stores/chat';
 import {
   healSplitWords,
   splitCompletion,
-  pickAnswerIndex,
 } from '@/lib/turn-body';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
-import { ExploreGroup } from './chat/ExploreGroup';
+import { ExploreGroup, ActivityRows } from './chat/ExploreGroup';
 import { ActivityTicker } from './chat/ActivityTicker';
 import { LiveLine } from './chat/LiveLine';
-import { segmentBody } from '@/lib/activity-run';
+import { segmentBody, toolIdsOf } from '@/lib/activity-run';
 import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
@@ -105,8 +104,7 @@ function AssistantMessageInner({
   // to "Worked 14s" while the question is still on screen splits one run into
   // a spent half and a live half; the answer continues this turn's work.
   const pendingQuestion = usePendingQuestion();
-  const awaitingAnswer =
-    !!pendingQuestion && turn.toolCallIds.includes(pendingQuestion.id);
+
 
   // Star bookmark data — the hover toggle button was removed in the calm-UI
   // pass (to be redesigned); already-starred turns keep their accent edge.
@@ -219,35 +217,43 @@ function AssistantMessageInner({
           });
         };
 
-        // The fold splits the body at the final answer: that block stays
-        // visible, everything else is "activity". Mid-run narration does not
-        // qualify — see pickAnswerIndex.
-        const finalTextIdx = pickAnswerIndex(body, completionIds.length > 0);
-        // Everything except the answer is activity — including tool calls that
-        // came AFTER it, which belong in the fold rather than below the reply.
-        const activityBlocks =
-          finalTextIdx === -1 ? body : body.filter((_, i) => i !== finalTextIdx);
         if (turn.streaming && !turn.error && !turn.aborted) {
-          // One live line for the whole run. Every step flows through the
-          // ticker; the rows it collects are its expanded body, and the
-          // model's prose renders below it in order. Nothing walks down the
-          // page while the turn works.
-          const liveActivity = body.filter((b) => b.kind !== 'text');
-          const liveText = body
-            .map((b, i) => ({ b, i }))
-            .filter(({ b }) => b.kind === 'text');
+          // Chronological, exactly as it will settle. The row for the run in
+          // flight is born where the run started and moves there — its
+          // header is the one live slot — so nothing jumps when the turn
+          // ends. It used to sit at the foot of the reply while streaming and
+          // then leap to its place in the order (user report 2026-09-02).
+          const segments = segmentBody(body);
+          const lastActivity = segments.reduce(
+            (found, seg, i) => (seg.kind === 'activity' ? i : found),
+            -1
+          );
           return (
             <>
               {failoverEl}
-              {liveText.map(({ b, i }) =>
-                b.kind === 'text' ? renderBlock(b, i) : null
-              )}
-              {/* The ticker rides at the foot of what the model has said so
-                  far, not pinned above it — the run advances from the bottom
-                  (user call 2026-09-02). */}
-              <ActivityTicker turn={turn} toolIds={turn.toolCallIds}>
-                {liveActivity.length > 0 ? renderBlocks(liveActivity) : undefined}
-              </ActivityTicker>
+              {segments.map((seg, i) => {
+                if (seg.kind === 'activity' && i === lastActivity) {
+                  return (
+                    <ActivityTicker key={`s${i}`} turn={turn} toolIds={toolIdsOf(seg.members)}>
+                      <ActivityRows members={seg.members} />
+                    </ActivityTicker>
+                  );
+                }
+                if (seg.kind === 'activity') return <ExploreGroup key={`s${i}`} members={seg.members} />;
+                if (seg.kind === 'tool') return <ToolCallCard key={`s${i}`} toolId={seg.id} />;
+                if (seg.kind === 'thinking') {
+                  return (
+                    <ThinkingBlock
+                      key={`s${i}`}
+                      text={seg.text}
+                      streaming={thinkingStreaming && seg.endedAt === undefined}
+                      startedAt={seg.startedAt || undefined}
+                      endedAt={seg.endedAt}
+                    />
+                  );
+                }
+                return renderBlock({ kind: 'text', text: seg.text }, seg.blockIndex);
+              })}
               {subagentsEl}
               {completionEl}
               {/* The run's own status line, at the foot of what it has written
@@ -257,29 +263,18 @@ function AssistantMessageInner({
           );
         }
 
-        // Settled: the transcript in the Claude Code register — narration and
-        // activity rows inline, in the order they happened, each row collapsed
-        // on its own. There is no outer fold: a stretch of work is already one
-        // line, and a second header over it said "Worked 14s" about rows that
-        // say what was worked. The answer comes last — tool calls that came
-        // after it belong before the reply, not under it. A plan turn and a
-        // turn paused on a question keep the raw order; their text is not an
-        // answer yet.
-        const reorder = !isPlanTurn && !awaitingAnswer && finalTextIdx !== -1;
-        const answer = reorder ? body[finalTextIdx]! : null;
-
-        // Before/after receipt — when the turn captured 2+ screenshots
-        // (the design loop's edit→look→judge cycle), show the first and
-        // last frame side by side. getState() is safe here: the turn is
-        // settled, so its tool calls no longer mutate.
+        // Settled: the same order, each row collapsed on its own, no outer
+        // fold — a stretch of work is already one line. getState() is safe
+        // here: the turn is settled, so its tool calls no longer mutate.
         const settledCalls = useChat.getState().toolCalls;
+        // Before/after receipt — when the turn captured 2+ screenshots (the
+        // design loop's edit→look→judge cycle), the first and last frame.
         const shots: Array<{ mediaType: string; base64: string; caption?: string }> = [];
         for (const id of turn.toolCallIds) {
           const d = settledCalls[id]?.display;
           if (d && d.kind === 'image') shots.push(d);
         }
         const shotPair = shots.length >= 2 ? { before: shots[0]!, after: shots[shots.length - 1]! } : null;
-
         // The distinct files this turn changed — one quiet line under the
         // reply, the review panel one click away.
         const changedFiles = (() => {
@@ -296,10 +291,9 @@ function AssistantMessageInner({
         return (
           <>
             {failoverEl}
-            {renderBlocks(reorder ? activityBlocks : body)}
+            {renderBlocks(body)}
             {subagentsEl}
             {shotPair && <BeforeAfterCard before={shotPair.before} after={shotPair.after} />}
-            {answer && answer.kind === 'text' && renderBlock(answer, finalTextIdx)}
             {changedFiles.length > 0 && (
               <button
                 type="button"

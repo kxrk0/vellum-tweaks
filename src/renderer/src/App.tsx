@@ -202,15 +202,25 @@ export function App() {
   // Bootstrap background task manager — fetch initial list + subscribe to updates.
   useEffect(() => {
     let unsub: (() => void) | undefined;
-    bootstrapBackground().then((fn) => { unsub = fn; }).catch(() => {/* no-op — main may not have the handler yet */});
-    return () => { unsub?.(); };
+    let gone = false;
+    // The bootstrap is async and StrictMode runs the effect twice: the first
+    // cleanup fired before the promise resolved, so its subscription leaked —
+    // two listeners, every delta applied twice, every word doubled in the
+    // subagent transcript (user screenshot 2026-09-02).
+    bootstrapBackground().then((fn) => { if (gone) fn(); else unsub = fn; }).catch(() => {/* no-op — main may not have the handler yet */});
+    return () => { gone = true; unsub?.(); };
   }, []);
 
   // Bootstrap subagent dock — mirror of main's SubagentManager (Multitask mode).
   useEffect(() => {
     let unsub: (() => void) | undefined;
-    bootstrapSubagents().then((fn) => { unsub = fn; }).catch(() => {/* no-op */});
-    return () => { unsub?.(); };
+    let gone = false;
+    // The bootstrap is async and StrictMode runs the effect twice: the first
+    // cleanup fired before the promise resolved, so its subscription leaked —
+    // two listeners, every delta applied twice, every word doubled in the
+    // subagent transcript (user screenshot 2026-09-02).
+    bootstrapSubagents().then((fn) => { if (gone) fn(); else unsub = fn; }).catch(() => {/* no-op */});
+    return () => { gone = true; unsub?.(); };
   }, []);
 
   // Prefetch snapshots for the active chat so rewind/double-Esc can act immediately.

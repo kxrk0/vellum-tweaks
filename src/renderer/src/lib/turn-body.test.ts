@@ -3,8 +3,7 @@ import {
   healSplitWords,
   splitCompletion,
   splitAfterSentence,
-  pickAnswerIndex,
-} from './turn-body';
+  } from './turn-body';
 import type { TurnBlock } from '@/stores/chat';
 
 const text = (t: string): TurnBlock => ({ kind: 'text', text: t });
@@ -155,52 +154,3 @@ describe('splitAfterSentence', () => {
   });
 });
 
-describe('pickAnswerIndex', () => {
-  it('takes the last text block when the turn ends on text', () => {
-    expect(pickAnswerIndex([tools('t1'), text('Bitti, dosya hazır.')])).toBe(1);
-  });
-
-  it('keeps a substantial reply that a tool call follows', () => {
-    // The turn described its change and then wrote the file. Folding that
-    // away left nothing but "Worked 12s".
-    const answer = 'x'.repeat(200);
-    expect(pickAnswerIndex([text('önce'), text(answer), tools('t1')])).toBe(1);
-  });
-
-  it('does NOT treat short mid-run narration as the answer', () => {
-    // The reported case: "Creating script.js." was lifted out of the fold and
-    // printed BELOW the "Created script.js" card it was announcing.
-    const body = [
-      text('Creating style.css.'),
-      tools('t1'),
-      text('Creating script.js.'),
-      tools('t2'),
-    ];
-    expect(pickAnswerIndex(body)).toBe(-1);
-  });
-
-  it('returns -1 for a turn with no text at all', () => {
-    expect(pickAnswerIndex([tools('t1')])).toBe(-1);
-    expect(pickAnswerIndex([])).toBe(-1);
-  });
-
-  it('ignores an empty trailing text block', () => {
-    expect(pickAnswerIndex([text('Tamamlandı.'), text('')])).toBe(0);
-  });
-});
-
-describe('pickAnswerIndex — a sign-off wins', () => {
-  it('claims no text block as the answer when the turn signed off', () => {
-    // The reported case: the model wrote two narration sentences into ONE
-    // block ("…hazırlıyorum.\n\nindex.html dosyasını güncelliyorum."), which
-    // cleared the length bar and printed above its own attempt_completion
-    // summary, outside the fold, as if the two were one reply.
-    const body = [
-      text('Sade bir sürüm hazırlıyorum. '.repeat(6)),
-      tools('t1'),
-    ];
-    expect(pickAnswerIndex(body, true)).toBe(-1);
-    // Same body without a sign-off keeps the old behaviour.
-    expect(pickAnswerIndex(body, false)).toBe(0);
-  });
-});
