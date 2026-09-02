@@ -4,6 +4,8 @@ import { t } from '@/i18n';
 import { describeToolEvent } from '../ToolCallCard';
 import { useSubagents } from '@/stores/subagents';
 import { liveStepOf } from '@/lib/subagent-live';
+import type { SubagentSummary } from '@shared/types';
+import type { ChatTimelineState } from '@/lib/chat-reducer';
 
 /**
  * LiveLine — "✳ 1m 12s · Running npm test" — the one place that says what
@@ -41,6 +43,23 @@ function VellumMark() {
   );
 }
 
+/** The phase of a dispatch, from the parent's side of it. */
+function dispatchPhase(
+  call: ToolCallView,
+  subagents: readonly SubagentSummary[],
+  transcripts: Record<string, ChatTimelineState | undefined>
+): string {
+  const kindRaw = call.finalInput?.['subagent_type'];
+  const kind = typeof kindRaw === 'string' && kindRaw.trim() ? kindRaw.trim() : 'explore';
+  const child = subagents.find((sa) => sa.parentToolId === call.id);
+  if (!child) return t('live.briefing', { kind });
+  if (child.status === 'running' || child.status === 'pending') {
+    const step = liveStepOf(transcripts[child.id]);
+    return step ? `${kind}: ${step.label}` : t('live.childStarting', { kind });
+  }
+  return t('live.childReport', { kind });
+}
+
 export function LiveLine() {
   const busy = useChat((s) => s.busy);
   const turns = useChat((s) => s.turns);
@@ -62,14 +81,11 @@ export function LiveLine() {
   const running = turn.toolCallIds
     .map((id) => toolCalls[id])
     .find((t): t is ToolCallView => !!t && (t.status === 'pending' || t.status === 'running'));
-  const liveChild = running
-    ? subagents.find((sa) => sa.parentToolId === running.id && (sa.status === 'running' || sa.status === 'pending'))
-    : undefined;
-  const childStep = liveChild ? liveStepOf(transcripts[liveChild.id])?.label ?? null : null;
+  // A running new_task is a child doing the work. The row above already says
+  // "Dispatching a subagent"; this line tells the phase of that event, in
+  // order: the brief, the start, the child's own steps, the report.
+  const child = running?.name === 'new_task' ? dispatchPhase(running, subagents, transcripts) : null;
   const lastBlock = turn.body[turn.body.length - 1];
-  // A running new_task is a child doing the work: say the child's step, not
-  // "Dispatching a subagent" for the whole of its run.
-  const child = running?.name === 'new_task' ? childStep : null;
   const phase = child
     ? child
     : running

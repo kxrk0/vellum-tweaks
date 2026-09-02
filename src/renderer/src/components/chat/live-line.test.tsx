@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import { LiveLine, formatElapsed } from './LiveLine';
 import { useChat, type ToolCallView, type AssistantTurn } from '@/stores/chat';
+import { useSubagents } from '@/stores/subagents';
 
 /**
  * The live line under the composer: elapsed · what the run is doing.
@@ -54,6 +55,24 @@ describe('LiveLine', () => {
     useChat.setState({ busy: false, turns: [] });
     render(<LiveLine />);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('LiveLine — a dispatch has phases', () => {
+  it('says whom it is briefing before the child exists, then reads the report once it is done', () => {
+    useChat.setState({
+      turns: [assistant({ toolCallIds: ['d'] })],
+      toolCalls: { d: call('d', 'new_task', 'running', { subagent_type: 'explore', prompt: 'look around' }) },
+    });
+    const { unmount } = render(<LiveLine />);
+    expect(screen.getByRole('status').textContent).toMatch(/Briefing the explore agent/);
+    unmount();
+    useSubagents.setState({
+      subagents: [{ id: 's1', parentToolId: 'd', agentType: 'explore', prompt: 'x', mode: 'ask', model: 'm', status: 'completed', startedAt: 1, endedAt: 2 } as never],
+      transcripts: {},
+    });
+    render(<LiveLine />);
+    expect(screen.getByRole('status').textContent).toMatch(/Reading the explore agent report/);
   });
 });
 
