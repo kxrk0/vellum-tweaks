@@ -1789,14 +1789,6 @@ export function ChatInput() {
 
               <div className="min-w-0 flex-1" />
 
-              {busy && (
-                <span
-                  aria-hidden
-                  className="vlm-input-busy-spinner mr-0.5"
-                  title="Working…"
-                />
-              )}
-
               <ContextGauge />
               <ModelPicker className="min-w-0" />
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitPullRequest, Workflow, Layers, TriangleAlert, Bookmark } from 'lucide-react';
-import { useChat } from '@/stores/chat';
+import { GitPullRequest, Workflow, Layers, TriangleAlert, Bookmark, Asterisk } from 'lucide-react';
+import { useChat, type ToolCallView } from '@/stores/chat';
+import { describeToolEvent } from '../ToolCallCard';
 import { useDiff } from '@/stores/diff';
 import { useBackground } from '@/stores/background';
 import { useSubagents } from '@/stores/subagents';
@@ -22,6 +23,67 @@ import { unwrapIpcError } from '@/lib/ipc-error';
  *   - live subagent count    → only when >0 (click = scroll to row)
  *   - MCP health             → only when servers are configured (click = settings)
  */
+
+/**
+ * LiveLine — "✳ 1m 12s · Running npm test" — the one place that says what
+ * the run is doing right now, in the Claude Code register: under the
+ * composer, where the eye rests between messages.
+ *
+ * Every phrase is derived from state, never from a timer: the tool in flight
+ * names itself; an open thinking block is "Thinking"; a streaming reply is
+ * "Writing"; and the gap between a result and the model's first token — the
+ * one moment nothing on screen is moving — is "Waiting for <model>", which is
+ * the literal truth of that moment and the only phrase that used to be
+ * missing. The ticker in the timeline shows tool STEPS; this line shows the
+ * turn's STATE. They read the same store, so they cannot disagree.
+ */
+export function LiveLine() {
+  const busy = useChat((s) => s.busy);
+  const model = useChat((s) => s.model);
+  const turns = useChat((s) => s.turns);
+  const toolCalls = useChat((s) => s.toolCalls);
+  const last = turns[turns.length - 1];
+  const turn = last?.kind === 'assistant' && last.turn.streaming ? last.turn : null;
+
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!turn?.startedAt) return;
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [turn?.startedAt]);
+
+  if (!busy || !turn) return null;
+
+  const running = turn.toolCallIds
+    .map((id) => toolCalls[id])
+    .find((t): t is ToolCallView => !!t && (t.status === 'pending' || t.status === 'running'));
+  const lastBlock = turn.body[turn.body.length - 1];
+  const phase = running
+    ? describeToolEvent(running, true)
+    : lastBlock?.kind === 'thinking' && !lastBlock.endedAt
+      ? t('status.thinking')
+      : lastBlock?.kind === 'text' && lastBlock.text.trim()
+        ? t('status.writing')
+        : t('status.waitingFor', { model });
+
+  const elapsed = turn.startedAt ? formatElapsed(Date.now() - turn.startedAt) : null;
+
+  return (
+    <span className="vlm-csl-item vlm-csl-live" role="status" aria-live="polite" aria-atomic="true">
+      <Asterisk size={12} strokeWidth={2} className="vlm-csl-live-mark" aria-hidden />
+      {elapsed && <span>{elapsed}</span>}
+      {elapsed && <span aria-hidden>·</span>}
+      <span className="vlm-csl-live-phase">{phase}…</span>
+    </span>
+  );
+}
+
+/** "12s", "1m 05s" — the register of the settled "Worked 1m 5s" fold. */
+export function formatElapsed(ms: number): string {
+  const secs = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(secs / 60);
+  return mins > 0 ? `${mins}m ${String(secs % 60).padStart(2, '0')}s` : `${secs}s`;
+}
 
 /**
  * DiagChip — new TypeScript errors the agent's edits introduced, fed by the
@@ -280,6 +342,7 @@ function MemoryChip() {
 export function ComposerStatusLine() {
   return (
     <div className="vlm-composer-status-line" aria-hidden={false}>
+      <LiveLine />
       <DiagChip />
       <MemoryChip />
       <DiffBadge />

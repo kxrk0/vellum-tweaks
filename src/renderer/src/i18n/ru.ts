@@ -204,6 +204,7 @@ export const ru: Record<TranslationKey, string> = {
   'status.idle': 'Ожидание',
   'status.thinking': 'Думает',
   'status.writing': 'Пишет',
+  'status.waitingFor': 'Ожидание {model}',
   'status.waiting': 'Ждёт вас',
   'status.done': 'Готово',
   'status.calling': 'Вызывает {tool}',

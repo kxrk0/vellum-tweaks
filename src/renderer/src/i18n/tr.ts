@@ -204,6 +204,7 @@ export const tr: Record<TranslationKey, string> = {
   'status.idle': 'Boşta',
   'status.thinking': 'Düşünüyor',
   'status.writing': 'Yazıyor',
+  'status.waitingFor': '{model} bekleniyor',
   'status.waiting': 'Seni bekliyor',
   'status.done': 'Bitti',
   'status.calling': '{tool} çağrılıyor',

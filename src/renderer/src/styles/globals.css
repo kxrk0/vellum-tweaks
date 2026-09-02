@@ -9745,17 +9745,6 @@ select.vlm-settings-input {
 
 /* Tiny grey ring spinner shown to the LEFT of the model picker while
    the agent is mid-turn. Codex's exact micro-interaction. */
-.vlm-input-busy-spinner {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.18);
-  border-top-color: rgba(255, 255, 255, 0.55);
-  animation: vlm-spin 0.9s linear infinite;
-  flex-shrink: 0;
-}
-
 /* Permission pill — Codex's "Default permissions / Auto-review / Full access"
    trigger. Hot state (Full access) gets a warning-tinted treatment so the
    user always knows when the agent can run anything unsupervised. */
@@ -12243,6 +12232,27 @@ select.vlm-settings-input {
 }
 .vlm-composer-status-line:empty {
   display: none;
+}
+/* The live line — leftmost, the rest of the chips keep their right edge.
+   The asterisk turns slowly: motion that says "still going" without a bar
+   that would imply progress nobody can measure. */
+.vlm-csl-live {
+  margin-right: auto;
+  gap: 6px;
+  color: var(--text-tertiary);
+}
+.vlm-csl-live-mark {
+  color: var(--text-secondary);
+  animation: vlm-spin 3.2s linear infinite;
+}
+.vlm-csl-live-phase {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-csl-live-mark { animation: none; }
 }
 .vlm-csl-item {
   display: inline-flex;
