@@ -623,8 +623,6 @@ export const tr: Record<TranslationKey, string> = {
   'sub.abortFailed': 'Durdurma başarısız.',
   'sub.starting': 'Başlıyor…',
   'sub.noTranscript': 'Transkript yok.',
-  'sub.copyResult': 'Alt ajan sonucunu kopyala',
-  'sub.resultCopied': 'Alt ajan sonucu kopyalandı.',
 
   'bg.abortTitle': 'Arka plan görevini durdur',
   'bg.merge': 'Birleştir',

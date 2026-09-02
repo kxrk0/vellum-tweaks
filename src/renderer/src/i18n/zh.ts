@@ -616,8 +616,6 @@ export const zh: Record<TranslationKey, string> = {
   'sub.abortFailed': '中止失败。',
   'sub.starting': '启动中…',
   'sub.noTranscript': '无记录。',
-  'sub.copyResult': '复制子智能体结果',
-  'sub.resultCopied': '已复制子智能体结果。',
 
   'bg.abortTitle': '中止后台任务',
   'bg.merge': '合并',

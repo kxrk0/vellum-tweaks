@@ -623,8 +623,6 @@ export const ru: Record<TranslationKey, string> = {
   'sub.abortFailed': 'Прерывание не удалось.',
   'sub.starting': 'Запуск…',
   'sub.noTranscript': 'Нет транскрипта.',
-  'sub.copyResult': 'Копировать результат субагента',
-  'sub.resultCopied': 'Результат субагента скопирован.',
 
   'bg.abortTitle': 'Прервать фоновую задачу',
   'bg.merge': 'Слить',

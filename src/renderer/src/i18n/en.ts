@@ -630,8 +630,6 @@ export const en = {
   'sub.abortFailed': 'Abort failed.',
   'sub.starting': 'Starting…',
   'sub.noTranscript': 'No transcript.',
-  'sub.copyResult': 'Copy subagent result',
-  'sub.resultCopied': 'Copied subagent result.',
 
   'bg.abortTitle': 'Abort the background task',
   'bg.merge': 'Merge',

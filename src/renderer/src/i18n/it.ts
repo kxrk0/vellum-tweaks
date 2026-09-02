@@ -623,8 +623,6 @@ export const it: Record<TranslationKey, string> = {
   'sub.abortFailed': 'Interruzione fallita.',
   'sub.starting': 'Avvio…',
   'sub.noTranscript': 'Nessuna trascrizione.',
-  'sub.copyResult': 'Copia il risultato del subagente',
-  'sub.resultCopied': 'Risultato del subagente copiato.',
 
   'bg.abortTitle': 'Interrompi l\'attività in background',
   'bg.merge': 'Unisci',

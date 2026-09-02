@@ -621,8 +621,6 @@ export const ko: Record<TranslationKey, string> = {
   'sub.abortFailed': '중단 실패.',
   'sub.starting': '시작 중…',
   'sub.noTranscript': '기록 없음.',
-  'sub.copyResult': '서브에이전트 결과 복사',
-  'sub.resultCopied': '서브에이전트 결과 복사됨.',
 
   'bg.abortTitle': '백그라운드 작업 중단',
   'bg.merge': '병합',

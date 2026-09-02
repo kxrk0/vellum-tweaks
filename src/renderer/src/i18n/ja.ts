@@ -621,8 +621,6 @@ export const ja: Record<TranslationKey, string> = {
   'sub.abortFailed': '中止に失敗しました。',
   'sub.starting': '起動中…',
   'sub.noTranscript': 'トランスクリプトなし。',
-  'sub.copyResult': 'サブエージェントの結果をコピー',
-  'sub.resultCopied': 'サブエージェントの結果をコピーしました。',
 
   'bg.abortTitle': 'バックグラウンドタスクを中止',
   'bg.merge': 'マージ',
