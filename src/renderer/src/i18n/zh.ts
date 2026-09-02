@@ -159,6 +159,8 @@ export const zh: Record<TranslationKey, string> = {
   'turn.filesChanged.many': '更改了 {count} 个文件',
   'turn.filesChanged.one': '更改了 {count} 个文件',
   'turn.ariaTook': '本轮耗时 {duration}',
+  'ticker.steps.one': '1 步',
+  'ticker.steps.many': '{count} 步',
   'turn.tools.one': '1 个工具',
   'turn.tools.many': '{count} 个工具',
   'turn.files.one': '1 个文件',

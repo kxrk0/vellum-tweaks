@@ -109,7 +109,7 @@ describe('the header is the one live slot', () => {
     // The status used to sit on its own row beneath the header, so two things
     // moved and the live line walked further down the page with every step.
     useChat.setState({ toolCalls: running() as never });
-    const { container } = render(<ExploreGroup members={pair} />);
+    const { container } = render(<ExploreGroup members={pair} phaseLabel={null} />);
     const header = container.querySelector('.vlm-tool-event-header')!;
     expect(header.textContent).toMatch(/agent\.ts/);
     // Nothing renders below the header while it is running.
@@ -118,7 +118,7 @@ describe('the header is the one live slot', () => {
 
   it('the live label replaces the counts, so the slot holds one thing at a time', () => {
     useChat.setState({ toolCalls: running() as never });
-    const { container } = render(<ExploreGroup members={pair} />);
+    const { container } = render(<ExploreGroup members={pair} phaseLabel={null} />);
     expect(container.querySelector('.vlm-explore-counts')).toBeNull();
   });
 
@@ -150,9 +150,20 @@ describe('the header is the one live slot', () => {
     expect(header.textContent).not.toMatch(/Deciding/);
   });
 
-  it('keys the slot on its text so each state animates in place', () => {
+  // Since the ActivityTicker took over the live line, a group is the slot only
+  // when it is handed the phase. One rendered inside the ticker's expanded
+  // steps keeps its counted header — or opening the steps would put a second
+  // moving line on screen.
+  it('does not animate a label unless it is the designated slot', () => {
     useChat.setState({ toolCalls: running() as never });
     const { container } = render(<ExploreGroup members={pair} />);
+    expect(container.querySelector('.vlm-tool-event-label.vlm-status-word')).toBeNull();
+    expect(container.querySelector('.vlm-explore-counts')).toBeTruthy();
+  });
+
+  it('keys the slot on its text so each state animates in place', () => {
+    useChat.setState({ toolCalls: running() as never });
+    const { container } = render(<ExploreGroup members={pair} phaseLabel={null} />);
     // vlm-status-word carries the rise-and-fade; without the class the change
     // would be an instant text swap.
     expect(container.querySelector('.vlm-tool-event-label.vlm-status-word')).toBeTruthy();

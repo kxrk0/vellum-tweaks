@@ -159,6 +159,8 @@ export const ja: Record<TranslationKey, string> = {
   'turn.filesChanged.many': '{count}件のファイルを変更',
   'turn.filesChanged.one': '{count}件のファイルを変更',
   'turn.ariaTook': 'このターンは {duration} かかりました',
+  'ticker.steps.one': '1 ステップ',
+  'ticker.steps.many': '{count} ステップ',
   'turn.tools.one': 'ツール 1 件',
   'turn.tools.many': 'ツール {count} 件',
   'turn.files.one': 'ファイル 1 件',

@@ -167,6 +167,8 @@ export const en = {
   'turn.filesChanged.many': '{count} files changed',
   'turn.filesChanged.one': '{count} file changed',
   'turn.ariaTook': 'Turn took {duration}',
+  'ticker.steps.one': '1 step',
+  'ticker.steps.many': '{count} steps',
   'turn.tools.one': '1 tool',
   'turn.tools.many': '{count} tools',
   'turn.files.one': '1 file',

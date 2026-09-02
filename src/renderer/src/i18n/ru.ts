@@ -160,6 +160,8 @@ export const ru: Record<TranslationKey, string> = {
   'turn.filesChanged.many': 'изменено файлов: {count}',
   'turn.filesChanged.one': 'изменён {count} файл',
   'turn.ariaTook': 'Ход занял {duration}',
+  'ticker.steps.one': '1 шаг',
+  'ticker.steps.many': '{count} шагов',
   'turn.tools.one': '1 инструмент',
   'turn.tools.many': 'Инструментов: {count}',
   'turn.files.one': '1 файл',

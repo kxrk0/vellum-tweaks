@@ -160,6 +160,8 @@ export const tr: Record<TranslationKey, string> = {
   'turn.filesChanged.many': '{count} dosya değişti',
   'turn.filesChanged.one': '{count} dosya değişti',
   'turn.ariaTook': 'Tur {duration} sürdü',
+  'ticker.steps.one': '1 adım',
+  'ticker.steps.many': '{count} adım',
   'turn.tools.one': '1 araç',
   'turn.tools.many': '{count} araç',
   'turn.files.one': '1 dosya',

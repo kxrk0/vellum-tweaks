@@ -159,6 +159,8 @@ export const ko: Record<TranslationKey, string> = {
   'turn.filesChanged.many': '파일 {count}개 변경됨',
   'turn.filesChanged.one': '파일 {count}개 변경됨',
   'turn.ariaTook': '이 턴은 {duration} 걸렸습니다',
+  'ticker.steps.one': '1단계',
+  'ticker.steps.many': '{count}단계',
   'turn.tools.one': '도구 1개',
   'turn.tools.many': '도구 {count}개',
   'turn.files.one': '파일 1개',

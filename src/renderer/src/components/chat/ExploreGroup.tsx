@@ -177,10 +177,15 @@ function ExploreGroupInner({ members, phaseLabel }: Props) {
   // counted summary when it ends. The status used to sit on its own line under
   // the header, which meant two things moved and the live line walked further
   // down the page with every step; here it never moves at all.
+  // Only the designated slot animates a label. While a turn streams the
+  // ActivityTicker owns that slot; a group rendered inside its expanded body
+  // keeps its counted header, or a second moving line would appear the moment
+  // the reader opened the steps.
+  const isSlot = phaseLabel !== undefined;
   const liveTool = tools.find((t) => t.status === 'pending' || t.status === 'running');
-  const liveLabel = liveTool
-    ? describeToolEvent(liveTool, true)
-    : (phaseLabel ?? null);
+  const liveLabel = isSlot
+    ? (liveTool ? describeToolEvent(liveTool, true) : (phaseLabel ?? null))
+    : null;
 
   return (
     <div className="vlm-explore-group">

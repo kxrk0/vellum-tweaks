@@ -634,6 +634,66 @@ body {
     vlm-status-sweep 2.6s linear infinite;
 }
 
+/* === Activity ticker — the one live line of a streaming turn ==========
+   Two words share one slot: the arriving one rises in, the leaving one lifts
+   out and fades. The slot is one line tall and clips, so nothing around it
+   moves. Keyed on a step counter upstream, so a repeated label still moves. */
+.vlm-ticker {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vlm-ticker-header {
+  /* The header is inline-flex elsewhere; the ticker needs its slot to take
+     the remaining width so a long command can truncate instead of wrapping. */
+  display: flex;
+  width: 100%;
+}
+.vlm-ticker-slot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 1.4em;
+  line-height: 1.4;
+  overflow: hidden;
+}
+.vlm-ticker-word {
+  position: absolute;
+  inset: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.vlm-ticker-word--in {
+  animation: vlm-ticker-in 220ms cubic-bezier(0.4, 0, 0.2, 1) both,
+             vlm-status-sweep 2.6s linear infinite;
+}
+.vlm-ticker-word--out {
+  color: var(--text-muted);
+  animation: vlm-ticker-out 220ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  pointer-events: none;
+}
+@keyframes vlm-ticker-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes vlm-ticker-out {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(-8px); }
+}
+.vlm-ticker-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 2px 22px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-ticker-word--in, .vlm-ticker-word--out { animation: none; }
+  .vlm-ticker-word--out { display: none; }
+}
+
 @keyframes vlm-status-sweep {
   0%   { background-position: 150% 0; }
   100% { background-position: -150% 0; }

@@ -22,6 +22,7 @@ import { useChatSessions } from '@/stores/chat-sessions';
 import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
 import { ExploreGroup } from './chat/ExploreGroup';
+import { ActivityTicker } from './chat/ActivityTicker';
 import { segmentToolIds } from '@/lib/explore-tools';
 import { segmentBody, type ToolFacts } from '@/lib/activity-run';
 import { SubagentRow } from './chat/SubagentRow';
@@ -32,7 +33,7 @@ import { openReviewChanges } from '@/lib/open-changes';
 import { computePlanView } from '@/lib/plan-turn';
 import { usePendingQuestion } from '@/lib/pending-question';
 import { useT, pluralKey } from '@/i18n';
-import { ThinkingBlock, AssistantText, StatusLine, useTurnPhase } from './message/AssistantBody';
+import { ThinkingBlock, AssistantText } from './message/AssistantBody';
 import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
 import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
 import { BeforeAfterCard } from './message/BeforeAfterCard';
@@ -96,11 +97,6 @@ function AssistantMessageInner({
     turn.streaming &&
     !!turn.thinkingStartedAt &&
     !turn.thinkingEndedAt;
-
-  // What the turn is doing between steps. It is handed to the last activity
-  // group, whose header is the one slot every state flows through — the line
-  // holds its place and only its words change.
-  const phaseLabel = useTurnPhase(turn);
 
   const handleRetry = lastUserText
     ? () => { host.send({ type: 'send-message', text: lastUserText }); }
@@ -241,23 +237,14 @@ function AssistantMessageInner({
          * merges a stretch of context-gathering into one counted row, thinking
          * included, in the order it happened.
          */
-        const renderBlocks = (blocks: AssistantTurn['body'], live = false) => {
+        const renderBlocks = (blocks: AssistantTurn['body']) => {
           const segments = segmentBody(blocks, factsOfTool);
-          // The live slot belongs to the LAST activity group — the one still
-          // running. Giving it to every group would put the same sentence in
-          // several headers at once.
-          const slotIndex = live
-            ? segments.map((sg) => sg.kind).lastIndexOf('activity')
-            : -1;
+          // No group is a live slot any more: while the turn streams the
+          // ActivityTicker carries the one moving line, and after it ends
+          // nothing is moving.
           return segments.map((seg, i) => {
             if (seg.kind === 'activity') {
-              return (
-                <ExploreGroup
-                  key={`s${i}`}
-                  members={seg.members}
-                  {...(i === slotIndex ? { phaseLabel } : {})}
-                />
-              );
+              return <ExploreGroup key={`s${i}`} members={seg.members} />;
             }
             if (seg.kind === 'tool') {
               return <ToolCallCard key={`s${i}`} toolId={seg.id} />;
@@ -291,20 +278,35 @@ function AssistantMessageInner({
         const folded = !turn.streaming && hasActivity && !isPlanTurn && !awaitingAnswer;
 
         if (!folded) {
-          const hasActivityGroup = segmentBody(body, factsOfTool).some(
-            (sg) => sg.kind === 'activity'
-          );
+          if (turn.streaming && !turn.error && !turn.aborted) {
+            // One live line for the whole run. Every step flows through the
+            // ticker; the rows it collects are its expanded body, and the
+            // model's prose renders below it in order. Nothing walks down the
+            // page while the turn works.
+            const liveActivity = body.filter((b) => b.kind !== 'text');
+            const liveText = body
+              .map((b, i) => ({ b, i }))
+              .filter(({ b }) => b.kind === 'text');
+            return (
+              <>
+                {failoverEl}
+                <ActivityTicker turn={turn} toolIds={turn.toolCallIds}>
+                  {liveActivity.length > 0 ? renderBlocks(liveActivity) : undefined}
+                </ActivityTicker>
+                {liveText.map(({ b, i }) =>
+                  b.kind === 'text' ? renderBlock(b, i) : null
+                )}
+                {subagentsEl}
+                {completionEl}
+              </>
+            );
+          }
           return (
             <>
               {failoverEl}
-              {renderBlocks(body, turn.streaming)}
+              {renderBlocks(body)}
               {subagentsEl}
               {completionEl}
-              {/* Only when no group exists to host it: the very start of a
-                  turn, or a run made only of writes. */}
-              {turn.streaming && !turn.error && !turn.aborted && !hasActivityGroup && (
-                <StatusLine turn={turn} />
-              )}
             </>
           );
         }
