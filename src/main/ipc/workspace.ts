@@ -15,8 +15,14 @@ const MAX_RECENTS = 10;
 
 async function loadRecents(): Promise<string[]> {
   try {
-    const data = await fs.readFile(RECENTS_FILE, 'utf-8');
-    return JSON.parse(data) as string[];
+    const data = JSON.parse(await fs.readFile(RECENTS_FILE, 'utf-8')) as string[];
+    // A folder that no longer exists is not a place to go back to. The
+    // switcher used to list every path ever opened, deleted ones included,
+    // and picking one answered with "Could not open".
+    const alive = await Promise.all(
+      data.map(async (p) => ((await fs.stat(p).then((st) => st.isDirectory()).catch(() => false)) ? p : null))
+    );
+    return alive.filter((p): p is string => p !== null);
   } catch {
     return [];
   }

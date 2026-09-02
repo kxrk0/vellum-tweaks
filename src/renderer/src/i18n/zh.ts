@@ -509,10 +509,10 @@ export const zh: Record<TranslationKey, string> = {
   'ctxbar.noRunners': '未配置远程运行器',
   'ctxbar.switched': '已切换到 {branch}',
   'ctxbar.dirtyBlocks': '{count} 项未提交的更改 — 切换前请先提交',
-  'ctxbar.openWorkspace': '打开工作区',
-  'ctxbar.chooseProject': '选择项目',
-  'ctxbar.scratch': '临时工作区',
   'ctxbar.local': '本地',
+  'picker.aria': '选择仓库',
+  'picker.empty': '还没有仓库',
+  'picker.openFolder': '打开文件夹…',
   'mention.semanticSection': '语义相关',
   'mention.loading': '加载中…',
 
@@ -1224,7 +1224,6 @@ export const zh: Record<TranslationKey, string> = {
   'hubc.headline': '今天做点什么？',
   'hubc.headlineIn': '在 ',
   'hubc.headlineTail': ' 里做点什么？',
-  'hubc.openFolderCta': '打开文件夹开始',
 
   'settings.restoreDefaults': '恢复本节默认值',
   'slashHelp.filterPlaceholder': '按 id、标签、别名或描述过滤…',

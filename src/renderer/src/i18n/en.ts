@@ -522,10 +522,10 @@ export const en = {
   'ctxbar.noRunners': 'No remote runners configured',
   'ctxbar.switched': 'Switched to {branch}',
   'ctxbar.dirtyBlocks': '{count} uncommitted changes — commit before switching',
-  'ctxbar.openWorkspace': 'Open workspace',
-  'ctxbar.chooseProject': 'Choose a project',
-  'ctxbar.scratch': 'Scratch',
   'ctxbar.local': 'Local',
+  'picker.aria': 'Choose a repository',
+  'picker.empty': 'No repositories yet',
+  'picker.openFolder': 'Open a folder…',
   'mention.semanticSection': 'Related by meaning',
   'mention.loading': 'Loading…',
 
@@ -1238,7 +1238,6 @@ export const en = {
   'hubc.headline': 'What should we get done?',
   'hubc.headlineIn': 'What should we get done in ',
   'hubc.headlineTail': '?',
-  'hubc.openFolderCta': 'Open a folder to start',
 
   'settings.restoreDefaults': 'Restore section defaults',
   'slashHelp.filterPlaceholder': 'Filter by id, label, alias, or description…',

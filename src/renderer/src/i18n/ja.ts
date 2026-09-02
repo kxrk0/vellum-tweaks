@@ -513,10 +513,10 @@ export const ja: Record<TranslationKey, string> = {
   'ctxbar.noRunners': 'リモートランナー未設定',
   'ctxbar.switched': '{branch} に切り替えました',
   'ctxbar.dirtyBlocks': '未コミットの変更が {count} 件 — 切り替える前にコミットしてください',
-  'ctxbar.openWorkspace': 'ワークスペースを開く',
-  'ctxbar.chooseProject': 'プロジェクトを選択',
-  'ctxbar.scratch': '一時作業',
   'ctxbar.local': 'ローカル',
+  'picker.aria': 'リポジトリを選択',
+  'picker.empty': 'リポジトリはまだありません',
+  'picker.openFolder': 'フォルダを開く…',
   'mention.semanticSection': '意味的に関連',
   'mention.loading': '読み込み中…',
 
@@ -1229,7 +1229,6 @@ export const ja: Record<TranslationKey, string> = {
   'hubc.headline': '今日は何をしましょう？',
   'hubc.headlineIn': '今日は ',
   'hubc.headlineTail': ' で何をしましょう？',
-  'hubc.openFolderCta': 'フォルダを開いて開始',
 
   'settings.restoreDefaults': 'セクションの既定値を復元',
   'slashHelp.filterPlaceholder': 'ID・ラベル・エイリアス・説明で絞り込み…',

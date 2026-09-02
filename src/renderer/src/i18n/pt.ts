@@ -515,10 +515,10 @@ export const pt: Record<TranslationKey, string> = {
   'ctxbar.noRunners': 'Nenhum runner remoto configurado',
   'ctxbar.switched': 'Mudou para {branch}',
   'ctxbar.dirtyBlocks': '{count} alterações não confirmadas — faça commit antes de trocar',
-  'ctxbar.openWorkspace': 'Abrir workspace',
-  'ctxbar.chooseProject': 'Escolher projeto',
-  'ctxbar.scratch': 'Área temporária',
   'ctxbar.local': 'Local',
+  'picker.aria': 'Escolha um repositório',
+  'picker.empty': 'Nenhum repositório ainda',
+  'picker.openFolder': 'Abrir pasta…',
   'mention.semanticSection': 'Relacionado por significado',
   'mention.loading': 'Carregando…',
 
@@ -1231,7 +1231,6 @@ export const pt: Record<TranslationKey, string> = {
   'hubc.headline': 'O que vamos fazer?',
   'hubc.headlineIn': 'O que vamos fazer em ',
   'hubc.headlineTail': '?',
-  'hubc.openFolderCta': 'Abra uma pasta para começar',
 
   'settings.restoreDefaults': 'Restaurar padrões da seção',
   'slashHelp.filterPlaceholder': 'Filtrar por id, rótulo, alias ou descrição…',

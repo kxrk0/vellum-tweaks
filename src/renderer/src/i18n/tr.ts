@@ -515,10 +515,10 @@ export const tr: Record<TranslationKey, string> = {
   'ctxbar.noRunners': 'Tanımlı uzak çalıştırıcı yok',
   'ctxbar.switched': '{branch} dalına geçildi',
   'ctxbar.dirtyBlocks': '{count} kaydedilmemiş değişiklik — geçmeden önce commit et',
-  'ctxbar.openWorkspace': 'Workspace aç',
-  'ctxbar.chooseProject': 'Proje seç',
-  'ctxbar.scratch': 'Geçici alan',
   'ctxbar.local': 'Yerel',
+  'picker.aria': 'Bir depo seç',
+  'picker.empty': 'Henüz depo yok',
+  'picker.openFolder': 'Klasör aç…',
   'mention.semanticSection': 'Anlamca ilgili',
   'mention.loading': 'Yükleniyor…',
 
@@ -1231,7 +1231,6 @@ export const tr: Record<TranslationKey, string> = {
   'hubc.headline': 'Ne halledelim?',
   'hubc.headlineIn': 'Bugün ',
   'hubc.headlineTail': ' içinde ne halledelim?',
-  'hubc.openFolderCta': 'Başlamak için bir klasör aç',
 
   'settings.restoreDefaults': 'Bölüm varsayılanlarını geri yükle',
   'slashHelp.filterPlaceholder': 'Kimlik, etiket, takma ad veya açıklamaya göre filtrele…',

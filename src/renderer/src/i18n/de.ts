@@ -515,10 +515,10 @@ export const de: Record<TranslationKey, string> = {
   'ctxbar.noRunners': 'Keine Remote-Runner konfiguriert',
   'ctxbar.switched': 'Zu {branch} gewechselt',
   'ctxbar.dirtyBlocks': '{count} nicht committete Änderungen — vor dem Wechsel committen',
-  'ctxbar.openWorkspace': 'Workspace öffnen',
-  'ctxbar.chooseProject': 'Projekt wählen',
-  'ctxbar.scratch': 'Notizbereich',
   'ctxbar.local': 'Lokal',
+  'picker.aria': 'Repository wählen',
+  'picker.empty': 'Noch keine Repositories',
+  'picker.openFolder': 'Ordner öffnen…',
   'mention.semanticSection': 'Inhaltlich verwandt',
   'mention.loading': 'Lädt…',
 
@@ -1231,7 +1231,6 @@ export const de: Record<TranslationKey, string> = {
   'hubc.headline': 'Was erledigen wir?',
   'hubc.headlineIn': 'Was erledigen wir in ',
   'hubc.headlineTail': '?',
-  'hubc.openFolderCta': 'Ordner öffnen und loslegen',
 
   'settings.restoreDefaults': 'Abschnitts-Standardwerte wiederherstellen',
   'slashHelp.filterPlaceholder': 'Nach ID, Label, Alias oder Beschreibung filtern…',

@@ -513,10 +513,10 @@ export const ko: Record<TranslationKey, string> = {
   'ctxbar.noRunners': '설정된 원격 러너 없음',
   'ctxbar.switched': '{branch}(으)로 전환됨',
   'ctxbar.dirtyBlocks': '커밋되지 않은 변경 {count}개 — 전환하기 전에 커밋하세요',
-  'ctxbar.openWorkspace': '워크스페이스 열기',
-  'ctxbar.chooseProject': '프로젝트 선택',
-  'ctxbar.scratch': '임시 작업',
   'ctxbar.local': '로컬',
+  'picker.aria': '저장소 선택',
+  'picker.empty': '아직 저장소가 없습니다',
+  'picker.openFolder': '폴더 열기…',
   'mention.semanticSection': '의미상 관련',
   'mention.loading': '불러오는 중…',
 
@@ -1229,7 +1229,6 @@ export const ko: Record<TranslationKey, string> = {
   'hubc.headline': '오늘 뭐를 해볼까요?',
   'hubc.headlineIn': '오늘 ',
   'hubc.headlineTail': '에서 뭐를 해볼까요?',
-  'hubc.openFolderCta': '폴더를 열어 시작',
 
   'settings.restoreDefaults': '섹션 기본값 복원',
   'slashHelp.filterPlaceholder': 'ID, 레이블, 별칭 또는 설명으로 필터…',

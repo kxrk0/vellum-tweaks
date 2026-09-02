@@ -27,6 +27,7 @@ import { TasksSection } from './TasksSection';
 import { ChatRowList } from './ChatRowList';
 import { UpdateButton } from '@/components/updater/UpdateButton';
 import { useT } from '@/i18n';
+import { addProjectFromFolder } from '@/lib/add-project';
 
 function pathTail(p: string | null | undefined): string {
   if (!p) return '';
@@ -170,7 +171,6 @@ export function HubSidebar() {
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const licenseTier = useLicenseStore((s) => s.status.tier);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
-  const createProject = useProjects((s) => s.createProject);
   const setActiveProjectId = useProjects((s) => s.setActiveProjectId);
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
 
@@ -185,19 +185,11 @@ export function HubSidebar() {
   }, []);
 
   // "+" on the Projects section → pick a folder, create a project named after
-  // it, attach the workspace, kick off a DNA scan. No name prompt, no modal.
+  // it, attach the workspace, kick off a DNA scan. The welcome picker's last
+  // row is the same act, so both call the same function.
   const handleAddProject = useCallback(async () => {
-    const wsApi = window.api?.workspace;
-    if (!wsApi) return;
-    const chosen = await wsApi.openFolder();
-    if (!chosen) return;
-    const name = chosen.split(/[\\/]/).filter(Boolean).pop() ?? chosen;
-    const project = await createProject(name, chosen);
-    if (!project) return;
-    // openFolder already set + hot-reloaded the main root; just mirror it.
-    setWorkspaceRoot(chosen);
-    void window.api?.dna?.run();
-  }, [createProject, setWorkspaceRoot]);
+    await addProjectFromFolder();
+  }, []);
 
   // New Agent is a CLEAN slate: it used to keep whatever repo was bound, so a
   // fresh chat silently inherited the last project and there was no way to

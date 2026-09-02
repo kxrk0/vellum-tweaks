@@ -515,10 +515,10 @@ export const fr: Record<TranslationKey, string> = {
   'ctxbar.noRunners': 'Aucun runner distant configuré',
   'ctxbar.switched': 'Basculé sur {branch}',
   'ctxbar.dirtyBlocks': '{count} modifications non validées — validez avant de changer',
-  'ctxbar.openWorkspace': 'Ouvrir un espace de travail',
-  'ctxbar.chooseProject': 'Choisir un projet',
-  'ctxbar.scratch': 'Espace temporaire',
   'ctxbar.local': 'Local',
+  'picker.aria': 'Choisir un dépôt',
+  'picker.empty': 'Aucun dépôt pour l\'instant',
+  'picker.openFolder': 'Ouvrir un dossier…',
   'mention.semanticSection': 'Lié par le sens',
   'mention.loading': 'Chargement…',
 
@@ -1231,7 +1231,6 @@ export const fr: Record<TranslationKey, string> = {
   'hubc.headline': 'Que fait-on aujourd\'hui ?',
   'hubc.headlineIn': 'Que fait-on dans ',
   'hubc.headlineTail': ' ?',
-  'hubc.openFolderCta': 'Ouvrez un dossier pour commencer',
 
   'settings.restoreDefaults': 'Restaurer les valeurs par défaut de la section',
   'slashHelp.filterPlaceholder': 'Filtrer par id, libellé, alias ou description…',

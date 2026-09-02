@@ -21,6 +21,7 @@ import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
 import { ContextBar } from '../chat/ContextBar';
+import { ProjectPicker } from './ProjectPicker';
 import { PendingQuestion } from '../chat/PendingQuestion';
 import { TerminalPanel } from '../terminal/TerminalPanel';
 import { t } from '@/i18n';
@@ -191,7 +192,9 @@ export function HubCenter() {
             </h1>
 
             <div className="vlm-hub-input-wrap">
-              <ContextBar className="vlm-ctxbar--above" />
+              {/* No repository bound: the list of known ones IS the welcome.
+                  With one bound, the branch row leads the composer. */}
+              {workspaceRoot ? <ContextBar className="vlm-ctxbar--above" /> : <ProjectPicker />}
               <ChatInput />
             </div>
 

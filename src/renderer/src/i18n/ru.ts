@@ -515,10 +515,10 @@ export const ru: Record<TranslationKey, string> = {
   'ctxbar.noRunners': 'Удалённые раннеры не настроены',
   'ctxbar.switched': 'Переключено на {branch}',
   'ctxbar.dirtyBlocks': '{count} незафиксированных изменений — сделайте коммит перед переключением',
-  'ctxbar.openWorkspace': 'Открыть рабочую область',
-  'ctxbar.chooseProject': 'Выбрать проект',
-  'ctxbar.scratch': 'Черновик',
   'ctxbar.local': 'Локально',
+  'picker.aria': 'Выберите репозиторий',
+  'picker.empty': 'Репозиториев пока нет',
+  'picker.openFolder': 'Открыть папку…',
   'mention.semanticSection': 'Связано по смыслу',
   'mention.loading': 'Загрузка…',
 
@@ -1231,7 +1231,6 @@ export const ru: Record<TranslationKey, string> = {
   'hubc.headline': 'Что сделаем?',
   'hubc.headlineIn': 'Что сделаем в ',
   'hubc.headlineTail': '?',
-  'hubc.openFolderCta': 'Откройте папку, чтобы начать',
 
   'settings.restoreDefaults': 'Восстановить значения раздела',
   'slashHelp.filterPlaceholder': 'Фильтр по id, названию, алиасу или описанию…',
