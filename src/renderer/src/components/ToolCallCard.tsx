@@ -1676,6 +1676,11 @@ function genericInputChips(input: Record<string, unknown> | undefined): string[]
  */
 export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverride?: string): string {
   const input = tool.finalInput ?? {};
+  // The model's own sentence about the call wins over the generated one —
+  // "Installing the test runner" says what "Ran npm install" cannot. Same
+  // words live and settled: it describes the intent, not the tense.
+  const reason = input.reason;
+  if (typeof reason === 'string' && reason.trim()) return reason.trim();
   // For file mutations the caller passes the path parsed from the (possibly
   // still-streaming) input, so "Creating <path>" shows the real path the
   // moment it arrives — not "Creating file" until the call finishes.

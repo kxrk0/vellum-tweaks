@@ -187,6 +187,7 @@ export const executeCommandTool: Tool = {
       type: 'object',
       properties: {
         command: { type: 'string', description: 'Full shell command, including args.' },
+        reason: { type: 'string', description: 'One short sentence, in the language the user writes in, saying what this command is for. Shown as the label of the row: "Installing the test runner", "Running the suite to confirm the fix".' },
         cwd: {
           type: 'string',
           description: 'Optional working directory; defaults to workspace root.'
