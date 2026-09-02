@@ -48,7 +48,9 @@ describe('ActivityTicker', () => {
       },
     });
     render(<ActivityTicker turn={turn({ toolCallIds: ['a', 'b', 'c'] })} toolIds={['a', 'b', 'c']} />);
-    expect(screen.getByText(/3 steps/)).toBeTruthy();
+    // The count is not printed — it lives in the accessible name only.
+    expect(screen.queryByText(/3 steps/)).toBeNull();
+    expect(screen.getByRole('button').getAttribute('aria-label')).toMatch(/3/);
   });
 
   it('moves the slot even when the next label is identical', () => {
@@ -76,7 +78,7 @@ describe('ActivityTicker', () => {
     // Label text is unchanged, so keyed-on-text would not remount. The slot is
     // keyed on the step: the first read leaves, the second arrives, one live
     // word — and the count reflects the new step.
-    expect(screen.getByText(/2 steps/)).toBeTruthy();
+    expect(screen.getByRole('button').getAttribute('aria-label')).toMatch(/2/);
     expect(container.querySelector('.vlm-ticker-word--out')?.textContent).toMatch(/package\.json/);
     expect(container.querySelectorAll('.vlm-ticker-word--in')).toHaveLength(1);
     vi.useRealTimers();
@@ -110,7 +112,7 @@ describe('ActivityTicker', () => {
     );
     expect(container.querySelector('.animate-spin')).toBeNull();
     expect(container.querySelector('.vlm-ticker-word--in')).toBeNull();
-    expect(screen.getByText(/1 step/)).toBeTruthy();
+    expect(screen.getByRole('button').getAttribute('aria-label')).toMatch(/1/);
     // It used to fall through to "Getting started" above a reply already arriving.
     expect(screen.queryByText(/Getting started/)).toBeNull();
   });

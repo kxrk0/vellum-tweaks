@@ -38,8 +38,10 @@ import { describeToolEvent } from '../ToolCallCard';
  * ticker at all: the thinking block is its own row, and one row does not
  * need a second row announcing it.
  *
- * The full step list is still there, behind the chevron: the same rows the
- * settled fold shows, rendered by the parent so the two views cannot drift.
+ * The full step list is still there, behind the chevron — which sits right
+ * after the word, the way every other row's does; the step count that used
+ * to hold the far right said nothing the rows do not (user call 2026-09-02).
+ * The count survives in the aria-label.
  */
 
 interface Props {
@@ -100,7 +102,6 @@ function ActivityTickerInner({ turn, toolIds, children }: Props) {
   }, [step.key]);
 
   const [expanded, setExpanded] = useState(false);
-  const errorCount = tools.filter((t) => t.isError || t.status === 'error').length;
   const steps = tools.length;
 
   // No tool steps, no ticker. Thinking is its own row; a reply is its own
@@ -135,12 +136,6 @@ function ActivityTickerInner({ turn, toolIds, children }: Props) {
             </span>
           )}
         </span>
-        {steps > 0 && (
-          <span className="vlm-explore-counts">
-            {tt(pluralKey('ticker.steps', steps), { count: steps })}
-            {errorCount > 0 && ` · ${tt(pluralKey('explore.failed', errorCount), { count: errorCount })}`}
-          </span>
-        )}
         {children !== undefined && (
           <ChevronRight className={cn('vlm-tool-event-chev', expanded && 'is-open')} />
         )}

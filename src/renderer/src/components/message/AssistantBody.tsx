@@ -248,23 +248,3 @@ export function AssistantText({ text, streaming }: { text: string; streaming: bo
   );
 }
 
-/**
- * What the model is doing, right now, in one line.
- *
- * This used to cycle six decorative words — "Spelunking, Weaving, Pondering" —
- * on a five-second timer, which is motion without information: the word
- * changed on a clock rather than on anything the agent did, so a run that was
- * reading files and a run that was stuck looked identical. Worse, it sat in an
- * `aria-live` region, so a screen reader was read a new invented word every
- * five seconds for the length of the turn.
- *
- * Now it says what is actually happening, derived from live state with no
- * model call: the running tool's own label while a tool is in flight,
- * otherwise the phase of the turn. It falls silent whenever something else on
- * screen is already carrying the wait — a streaming answer, or a thinking
- * block, which shimmers on its own. One live region per turn, one moving
- * thing at a time.
- *
- * The italic serif register is kept: thinking blocks use the same family, so
- * the model's inner voice reads as one voice throughout the timeline.
- */

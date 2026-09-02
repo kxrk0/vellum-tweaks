@@ -9,6 +9,7 @@ import {
   MAX_SETTLE_MS,
 } from './exec';
 import type { ToolContext, TerminalRunner } from './types';
+import { keyboardPromptIn } from './exec';
 import type { WorkspaceService } from '../workspace/service';
 
 // ---------- helpers ----------
@@ -380,5 +381,28 @@ describe('executeCommandTool background', () => {
     const result = await executeCommandTool.execute({ command: 'ls', background: '' }, ctx);
     expect(result.content).toBe('ok');
     expect(terminalRun).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a prompt with nobody at the keyboard', () => {
+  it('refuses Read-Host before the shell is touched, and names ask_followup_question', async () => {
+    const { ctx, terminalRun } = makeCtx();
+    const r = await executeCommandTool.execute(
+      { command: 'powershell -command "Read-Host -Prompt \'Devam etmeden önce onaylıyor musun?\'"' },
+      ctx,
+    );
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBe('refusal');
+    expect(r.content).toContain('ask_followup_question');
+    expect(terminalRun).not.toHaveBeenCalled();
+  });
+
+  it('knows the shapes a prompt takes, and leaves ordinary commands alone', () => {
+    expect(keyboardPromptIn('read -p "Continue? " ans')).toBe('read -p');
+    expect(keyboardPromptIn('cmd /c pause')).toBe('pause');
+    expect(keyboardPromptIn('python -c "x = input(\'name: \')"')).toBe('input()');
+    expect(keyboardPromptIn('npm test')).toBeNull();
+    expect(keyboardPromptIn('grep -rn "read -p" src')).toBeNull();
+    expect(keyboardPromptIn('git log --oneline -5')).toBeNull();
   });
 });

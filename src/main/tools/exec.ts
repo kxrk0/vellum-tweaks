@@ -36,6 +36,27 @@ export function clampTimeoutMs(value: unknown): number {
   return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.floor(n)));
 }
 
+/**
+ * A command that reads from the keyboard never returns here: the PTY has no
+ * user at it. Seen in a real chat — the model ran
+ * `powershell -command "Read-Host -Prompt 'Devam etmeden önce …'"` to ask
+ * the user a question, and sat in it until the 10-minute timeout. The refusal
+ * names the way to ask.
+ */
+const KEYBOARD_PROMPTS: ReadonlyArray<[RegExp, string]> = [
+  [/\bRead-Host\b/i, 'Read-Host'],
+  [/\$host\.ui\.(?:prompt|readline)/i, '$host.UI.Prompt'],
+  [/\bConsole\.ReadLine\b/i, 'Console.ReadLine'],
+  [/(?:^|[;&|(]\s*)read\s+(?:-[a-z]+\s+)*-p\b/i, 'read -p'],
+  [/(?:^|[\s;&|(])pause(?:\s|$)/i, 'pause'],
+  [/\binput\s*\(/, 'input()'],
+];
+
+export function keyboardPromptIn(command: string): string | null {
+  for (const [re, name] of KEYBOARD_PROMPTS) if (re.test(command)) return name;
+  return null;
+}
+
 /** Clamp the background settle window into [1s, 60s], defaulting to 5s. */
 export function clampSettleMs(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(value);
@@ -202,6 +223,17 @@ export const executeCommandTool: Tool = {
     }
 
     const command = String(input['command']);
+    const prompt = keyboardPromptIn(command);
+    if (prompt) {
+      return {
+        content:
+          `execute_command: "${prompt}" waits for a keyboard, and there is nobody at this shell — ` +
+          'the command would never return and the run would stall until the timeout. ' +
+          'To ask the user something, call ask_followup_question.',
+        isError: true,
+        errorKind: 'refusal',
+      };
+    }
     const cwd =
       (input['cwd'] as string | undefined) ||
       ctx.workspace.getRoot() ||

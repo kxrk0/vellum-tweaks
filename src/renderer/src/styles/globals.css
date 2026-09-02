@@ -651,22 +651,24 @@ body {
   min-width: 0;
 }
 .vlm-ticker-header {
-  /* The header is inline-flex elsewhere; the ticker needs its slot to take
-     the remaining width so a long command can truncate instead of wrapping. */
-  display: flex;
-  width: 100%;
+  /* Inline, like every other row: the word, then the chevron beside it. The
+     slot is sized by the word that is IN it (in normal flow); only the word
+     leaving is taken out of flow, so the chevron never jumps while a word
+     fades. */
+  display: inline-flex;
+  max-width: 100%;
 }
 .vlm-ticker-slot {
   position: relative;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
   height: 1.4em;
   line-height: 1.4;
   overflow: hidden;
 }
 .vlm-ticker-word {
-  position: absolute;
-  inset: 0;
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -678,6 +680,8 @@ body {
              vlm-status-sweep 2.6s linear infinite;
 }
 .vlm-ticker-word--out {
+  position: absolute;
+  inset: 0;
   color: var(--text-muted);
   animation: vlm-ticker-out 220ms cubic-bezier(0.4, 0, 0.2, 1) both;
   pointer-events: none;
@@ -2600,6 +2604,18 @@ select.vlm-settings-input {
 }
 
 /* Reveal on wrapper hover — pointer-events also flip so buttons are hittable. */
+/* Breathing room around the user's message: a clear step down from the
+   reply above it, a smaller one to the work that answers it. The timeline
+   rows carry only 8px between them, which put the next turn's first tool
+   row directly under the bubble. The first row of a chat keeps no top gap. */
+.vlm-user-message-wrapper {
+  margin-top: 22px;
+  margin-bottom: 10px;
+}
+[data-index="0"] > * > .vlm-user-message-wrapper,
+[data-index="0"] .vlm-user-message-wrapper {
+  margin-top: 0;
+}
 .vlm-user-message-wrapper:hover .vlm-user-message-actions {
   opacity: 1;
   pointer-events: auto;
@@ -10173,13 +10189,12 @@ select.vlm-settings-input {
 }
 
 /* A reasoning step's text, revealed under its row inside an activity run.
-   Serif italic because that is the model's inner voice everywhere else in the
-   timeline; quiet because it sits among tool rows and must not outweigh the
-   work it was reasoning about. */
+   Plain sans, upright (user call 2026-09-02: the thinking voice is the same
+   face as everything else, only quieter); quiet because it sits among tool
+   rows and must not outweigh the work it was reasoning about. */
 .vlm-explore-row-thought {
   padding: 2px 6px 6px 22px;
-  font-family: 'Newsreader Variable', Georgia, serif;
-  font-style: italic;
+  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--text-muted);
