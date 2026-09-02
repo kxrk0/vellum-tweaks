@@ -7555,21 +7555,21 @@ select.vlm-settings-input {
 
 .vlm-hub-input-wrap {
   width: 100%;
-  /* 768px matches the timeline column — Codex-clarity width call. The side
+  /* 820px matches the timeline column (768 read as narrow; user call 2026-09-02). The side
      padding mirrors the timeline's px-4, so the composer's edges align with
      message content (user call: markdown output flush with the input). */
-  max-width: 768px;
+  max-width: 820px;
   padding: 0 16px;
 }
 
 .vlm-hub-input-wrap--conversation {
-  /* Same 768px column as the timeline content, centered. --vlm-sb is the
+  /* Same 820px column as the timeline content, centered. --vlm-sb is the
      measured half-gutter of the timeline's symmetric scrollbar (published
      from ChatTimeline) — padding by the same amount keeps the composer on
      the message column's exact axis at every window width. */
   margin: 0 auto;
   padding: 0 calc(16px + var(--vlm-sb, 0px)) 16px;
-  max-width: calc(768px + 2 * var(--vlm-sb, 0px));
+  max-width: calc(820px + 2 * var(--vlm-sb, 0px));
 }
 
 /* Conversation state */

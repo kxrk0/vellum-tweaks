@@ -1754,7 +1754,7 @@ export function ChatInput() {
                     : tt('chat.placeholder')
               }
               disabled={spectatingRunningTask}
-              className="block w-full resize-none bg-transparent px-[16px] pt-[12px] pb-2 text-[13.5px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
+              className="block w-full resize-none bg-transparent px-[14px] pt-[12px] pb-2 text-[13.5px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
               style={{ maxHeight: '220px' }}
             />
 

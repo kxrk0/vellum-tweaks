@@ -53,15 +53,6 @@ export function registerSuggestionsHandlers(
       });
     }
 
-    // Fallback so a fresh clone still gets one useful chip.
-    if (out.length === 0) {
-      out.push({
-        label: 'Map this codebase',
-        prompt:
-          'Explore this repository and give me an architecture tour: the main subsystems, how data flows between them, where the entry points are, and the three files I should read first.',
-      });
-    }
-
     return out.slice(0, MAX_SUGGESTIONS);
   });
 }

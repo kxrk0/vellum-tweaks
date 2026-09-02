@@ -51,6 +51,17 @@ export function ContextBar({ className }: { className?: string }) {
 
   const [branchMenu, setBranchMenu] = useState<{ current: string; branches: string[] } | null>(null);
   const [runnerMenu, setRunnerMenu] = useState<string[] | null>(null);
+  // The Local pill is a switch between runners. With none configured it was
+  // a menu that said "no runners" — chrome with nothing behind it.
+  const [hasRunners, setHasRunners] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    window.api?.appSettings
+      ?.get()
+      .then((settings) => { if (!cancelled) setHasRunners((settings.remoteRunners ?? []).length > 0); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   // Any click outside closes whichever dropdown is open.
@@ -161,6 +172,7 @@ export function ContextBar({ className }: { className?: string }) {
           )}
         </div>
       )}
+      {hasRunners && (
       <div className="relative">
         <Pill icon={Monitor} label={tt('ctxbar.local')} onClick={() => void openRunners()} />
         {runnerMenu && (
@@ -191,6 +203,7 @@ export function ContextBar({ className }: { className?: string }) {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
