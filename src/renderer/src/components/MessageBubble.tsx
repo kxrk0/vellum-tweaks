@@ -239,12 +239,15 @@ function AssistantMessageInner({
           return (
             <>
               {failoverEl}
-              <ActivityTicker turn={turn} toolIds={turn.toolCallIds}>
-                {liveActivity.length > 0 ? renderBlocks(liveActivity) : undefined}
-              </ActivityTicker>
               {liveText.map(({ b, i }) =>
                 b.kind === 'text' ? renderBlock(b, i) : null
               )}
+              {/* The ticker rides at the foot of what the model has said so
+                  far, not pinned above it — the run advances from the bottom
+                  (user call 2026-09-02). */}
+              <ActivityTicker turn={turn} toolIds={turn.toolCallIds}>
+                {liveActivity.length > 0 ? renderBlocks(liveActivity) : undefined}
+              </ActivityTicker>
               {subagentsEl}
               {completionEl}
               {/* The run's own status line, at the foot of what it has written
