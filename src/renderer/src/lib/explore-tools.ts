@@ -93,6 +93,8 @@ export function runClass(name: string): RunClass {
       return 'shot';
     case 'update_plan':
       return 'plan';
+    case 'sessions':
+      return 'search';
     case 'new_task':
       return 'agent';
     default:

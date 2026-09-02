@@ -43,6 +43,9 @@ import type { HookManager } from '../hooks/manager';
 import type { GitService } from '../git/service';
 import type { LspHost } from '../lsp/lsp-host';
 import { workspaceIdFromPath, type ChatPersistence } from '../persistence/chat-store';
+import { projectForWorkspaceId } from './projects';
+import { existsSync } from 'node:fs';
+import type { SessionControl } from '../tools/types';
 import type { ChatSession } from '@shared/types';
 import type { VectorStore } from '../index/vector-store';
 import type { IndexingPipeline } from '../index/pipeline';
@@ -902,6 +905,7 @@ export function registerChatHandlers(
       lsp,
       chatPersistence: chatPersistence ?? undefined,
       currentChatId: currentChatId ?? undefined,
+      sessions: sessionControl,
       indexEmbedder: indexPipeline?.getEmbedder(),
       vectorStore,
       secrets: store,
@@ -1441,31 +1445,98 @@ export function registerChatHandlers(
   // of parallel sessions. Plain text only by design: the full enrichment
   // pipeline (@mentions, auto-context, scope, hooks) belongs to the active
   // session's dispatch; background nudges are quick steering instructions.
-  ipcMain.handle(
-    IPC.ChatSessions.SendTo,
-    (_e, chatId: string, text: string): { ok: boolean; queued: boolean; error?: string } => {
-      const trimmed = text.trim();
-      if (!trimmed) return { ok: false, queued: false, error: 'Empty message.' };
-      if (chatId === currentChatId) {
-        void dispatchUserText(trimmed);
-        return { ok: true, queued: false };
-      }
-      const parked = agentSessions.get(chatId);
-      if (!parked) {
-        return { ok: false, queued: false, error: 'Session is not live — open it first.' };
-      }
-      if (runningChats.has(chatId)) {
-        const queued = parked.agent.enqueueUserInput(trimmed);
-        return queued
-          ? { ok: true, queued: true }
-          : { ok: false, queued: false, error: 'Turn just ended — open the chat and send normally.' };
-      }
-      void parked.agent.sendMessage(trimmed).catch((err) => {
-        logger.error('SendTo background turn failed:', err);
-      });
+  function sendToSession(chatId: string, text: string): { ok: boolean; queued: boolean; error?: string } {
+    const trimmed = text.trim();
+    if (!trimmed) return { ok: false, queued: false, error: 'Empty message.' };
+    if (chatId === currentChatId) {
+      void dispatchUserText(trimmed);
       return { ok: true, queued: false };
     }
+    const parked = agentSessions.get(chatId);
+    if (!parked) {
+      return { ok: false, queued: false, error: 'Session is not live — open it first.' };
+    }
+    if (runningChats.has(chatId)) {
+      const queued = parked.agent.enqueueUserInput(trimmed);
+      return queued
+        ? { ok: true, queued: true }
+        : { ok: false, queued: false, error: 'Turn just ended — open the chat and send normally.' };
+    }
+    void parked.agent.sendMessage(trimmed).catch((err) => {
+      logger.error('SendTo background turn failed:', err);
+    });
+    return { ok: true, queued: false };
+  }
+
+  ipcMain.handle(
+    IPC.ChatSessions.SendTo,
+    (_e, chatId: string, text: string): { ok: boolean; queued: boolean; error?: string } =>
+      sendToSession(chatId, text)
   );
+
+  // The `sessions` tool's view: what the sidebar knows, in the model's hands.
+  const sessionControl: SessionControl = {
+    get current() {
+      return currentChatId;
+    },
+    list(limit) {
+      if (!chatPersistence) return [];
+      return chatPersistence
+        .listAllChats(limit)
+        .filter((c) => !c.archived)
+        .map((c) => ({
+          id: c.id,
+          title: c.title,
+          updated: c.updated,
+          workspaceName: c.workspaceId ? (projectForWorkspaceId(c.workspaceId)?.name ?? null) : null,
+          running: runningChats.has(c.id),
+          messageCount: c.messageCount,
+        }));
+    },
+    resolve(prefix) {
+      if (!chatPersistence) return null;
+      const all = chatPersistence.listAllChats(500);
+      const exact = all.find((c) => c.id === prefix);
+      if (exact) return exact.id;
+      const hits = all.filter((c) => c.id.startsWith(prefix));
+      return hits.length === 1 ? hits[0]!.id : null;
+    },
+    read(chatId, turns) {
+      if (!chatPersistence) return [];
+      const history = chatPersistence.loadHistory(chatId);
+      const out: Array<{ role: 'user' | 'assistant'; text: string; tools?: string[] }> = [];
+      for (const m of history) {
+        if (m.role !== 'user' && m.role !== 'assistant') continue;
+        const blocks: Array<Record<string, unknown>> =
+          typeof m.content === 'string'
+            ? [{ type: 'text', text: m.content }]
+            : (m.content as unknown as Array<Record<string, unknown>>);
+        const text = blocks
+          .filter((b) => b['type'] === 'text' && typeof b['text'] === 'string')
+          .map((b) => b['text'] as string)
+          .join('\n')
+          .trim();
+        const tools = blocks
+          .filter((b) => b['type'] === 'tool_use' && typeof b['name'] === 'string')
+          .map((b) => b['name'] as string);
+        // A tool_result frame is a user message with no words of the user's.
+        if (!text && tools.length === 0) continue;
+        if (m.role === 'user' && !text) continue;
+        out.push({ role: m.role, text, ...(tools.length > 0 ? { tools } : {}) });
+      }
+      return out.slice(-turns);
+    },
+    search(query, limit) {
+      if (!chatPersistence) return [];
+      const titles = new Map(chatPersistence.listAllChats(500).map((c) => [c.id, c.title] as const));
+      return chatPersistence
+        .searchChats(query, limit)
+        .map((h) => ({ chatId: h.chatId, title: titles.get(h.chatId) ?? '(untitled)', snippet: h.snippet }));
+    },
+    async send(chatId, text) {
+      return sendToSession(chatId, text);
+    },
+  };
 
   ipcMain.handle(
     IPC.ChatSessions.AbortSession,
@@ -1592,6 +1663,10 @@ export function registerChatHandlers(
       // matched no project (a hash) AND was truthy (so it failed the flat
       // Chats `!workspaceId` filter), making the new chat invisible. Empty
       // string is the canonical project-less id.
+      // A sandbox belongs to the chat that made it. Creating a new chat
+      // while one is bound detaches, so the new chat starts project-less and
+      // gets its own folder on its first tool instead of the previous chat's.
+      if (workspace.isScratchPath(workspace.getRoot())) workspace.clearRoot();
       const root = workspace.getRoot();
       const wid = root ? workspaceIdFromPath(root) : '';
       const session = chatPersistence.createChat(wid);
@@ -1599,6 +1674,26 @@ export function registerChatHandlers(
       return session;
     }
   );
+
+  /**
+   * The root follows the chat. A chat bound to a repository brings that
+   * repository; a project-less chat brings its own sandbox when it has made
+   * one, and detaches otherwise so it does not inherit another chat's.
+   */
+  function rebindRootFor(session: ChatSession): void {
+    const current = workspace.getRoot();
+    if (session.workspaceId) {
+      const project = projectForWorkspaceId(session.workspaceId);
+      if (project?.workspaceRoot && project.workspaceRoot !== current) workspace.setRoot(project.workspaceRoot);
+      return;
+    }
+    const sandbox = workspace.sessionRoot(session.id);
+    if (existsSync(sandbox)) {
+      if (sandbox !== current) workspace.setRoot(sandbox);
+    } else if (workspace.isScratchPath(current)) {
+      workspace.clearRoot();
+    }
+  }
 
   ipcMain.handle(IPC.ChatSessions.Switch, async (_e, chatId: string): Promise<void> => {
     if (!chatPersistence) return;
@@ -1623,6 +1718,7 @@ export function registerChatHandlers(
 
     currentChatId = chatId;
     saveAppSettings({ lastActiveChatId: chatId });
+    rebindRootFor(session);
 
     const parked = agentSessions.get(chatId);
     if (parked) {

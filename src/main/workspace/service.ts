@@ -418,13 +418,32 @@ export class WorkspaceService {
   }
 
   /**
+   * One sandbox per session. A chat started with no project used to adopt
+   * the SHARED default folder, so the second such chat found the first one's
+   * files and the user could not tell which chat had made what. Each
+   * project-less chat now gets `~/VellumCode/sessions/<id>`; the folder is
+   * created on the first tool that needs a root, not on chat creation, so an
+   * abandoned "New Agent" leaves nothing behind.
+   */
+  sessionRoot(chatId: string): string {
+    return path.join(this.scratchRoot(), 'sessions', chatId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12));
+  }
+
+  /** True for the default folder and everything under it — never a project the user chose. */
+  isScratchPath(absPath: string | null): boolean {
+    if (!absPath) return false;
+    const base = this.scratchRoot();
+    return absPath === base || absPath.startsWith(base + path.sep);
+  }
+
+  /**
    * Make the default working folder the bound workspace, creating it if
    * needed. Called the first time an agent writes with no project open, so
    * everything downstream — terminal cwd, the editor, git, the file tree —
    * agrees on where the work is.
    */
-  async adoptScratchRoot(): Promise<string> {
-    const root = this.scratchRoot();
+  async adoptScratchRoot(chatId?: string): Promise<string> {
+    const root = chatId ? this.sessionRoot(chatId) : this.scratchRoot();
     await fs.mkdir(root, { recursive: true });
     // Make it a repository. Everything Vellum offers about CHANGE — the diff
     // review, commits, the changed-files chip — is built on git, so a working

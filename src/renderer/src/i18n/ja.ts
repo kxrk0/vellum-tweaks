@@ -255,6 +255,8 @@ export const ja: Record<TranslationKey, string> = {
   'tool.edit.done': '{target} を編集済み',
   'tool.plan.live': '計画を更新中',
   'tool.plan.done': '計画 {done}/{total}',
+  'tool.sessions.live': 'セッションを確認中 ({action})',
+  'tool.sessions.done': 'セッション: {action}',
   'tool.patch.live': '{target} をパッチ中',
   'tool.patch.done': '{target} をパッチ済み',
   'tool.searchFor.live': '「{q}」を検索中',

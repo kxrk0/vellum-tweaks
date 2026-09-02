@@ -255,6 +255,8 @@ export const ko: Record<TranslationKey, string> = {
   'tool.edit.done': '{target} 편집됨',
   'tool.plan.live': '계획 업데이트 중',
   'tool.plan.done': '계획 {done}/{total}',
+  'tool.sessions.live': '세션 확인 중 ({action})',
+  'tool.sessions.done': '세션: {action}',
   'tool.patch.live': '{target} 패치 중',
   'tool.patch.done': '{target} 패치됨',
   'tool.searchFor.live': '"{q}" 검색 중',

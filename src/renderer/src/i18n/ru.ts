@@ -256,6 +256,8 @@ export const ru: Record<TranslationKey, string> = {
   'tool.edit.done': 'Изменён {target}',
   'tool.plan.live': 'Обновление плана',
   'tool.plan.done': 'План {done}/{total}',
+  'tool.sessions.live': 'Проверка сессий ({action})',
+  'tool.sessions.done': 'Сессии: {action}',
   'tool.patch.live': 'Патчит {target}',
   'tool.patch.done': 'Пропатчен {target}',
   'tool.searchFor.live': 'Ищет «{q}»',

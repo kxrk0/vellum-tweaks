@@ -23,6 +23,16 @@ function workspaceIdFor(absPath: string | null): string | null {
   return crypto.createHash('sha1').update(absPath).digest('hex').slice(0, 12);
 }
 
+/** The project whose root hashes to `workspaceId`, for rebinding the root on a session switch. */
+export function projectForWorkspaceId(workspaceId: string): Project | null {
+  return readProjects().find((p) => p.workspaceId === workspaceId && !!p.workspaceRoot) ?? null;
+}
+
+/** True when the user added this folder as a repository. */
+export function isRegisteredProjectPath(absPath: string): boolean {
+  return readProjects().some((p) => p.workspaceRoot === absPath);
+}
+
 function readProjects(): Project[] {
   try {
     const raw = fs.readFileSync(projectsFilePath(), 'utf8');

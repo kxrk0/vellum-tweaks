@@ -258,6 +258,9 @@ export interface ToolContext {
    * Set when chatPersistence is wired in.
    */
   currentChatId?: string;
+  /** The other sessions in this app, for the `sessions` tool. Built by the
+   *  chat IPC layer, which alone knows which sessions are live. */
+  sessions?: SessionControl;
   /**
    * Dependency graph store — import-based codebase map (Phase 23A).
    * Present when a workspace is open and the graph has been built.
@@ -319,4 +322,25 @@ export interface ToolResult {
    * never into persistence. See ToolDisplay in @shared/types.
    */
   display?: ToolDisplay;
+}
+
+/** What the `sessions` tool can see and do. Every method is synchronous
+ *  except send, which may start a turn. */
+export interface SessionControl {
+  /** The chat the calling agent belongs to. */
+  current: string | null;
+  list(limit: number): Array<{
+    id: string;
+    title: string;
+    updated: number;
+    workspaceName: string | null;
+    running: boolean;
+    messageCount: number;
+  }>;
+  /** A full id from a unique prefix, or null. */
+  resolve(prefix: string): string | null;
+  /** The last `turns` user/assistant turns, oldest first. */
+  read(chatId: string, turns: number): Array<{ role: 'user' | 'assistant'; text: string; tools?: string[] }>;
+  search(query: string, limit: number): Array<{ chatId: string; title: string; snippet: string }>;
+  send(chatId: string, text: string): Promise<{ ok: boolean; queued: boolean; error?: string }>;
 }

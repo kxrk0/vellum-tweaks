@@ -255,6 +255,8 @@ export const zh: Record<TranslationKey, string> = {
   'tool.edit.done': '已编辑 {target}',
   'tool.plan.live': '正在更新计划',
   'tool.plan.done': '计划 {done}/{total}',
+  'tool.sessions.live': '正在查看会话 ({action})',
+  'tool.sessions.done': '会话：{action}',
   'tool.patch.live': '正在修补 {target}',
   'tool.patch.done': '已修补 {target}',
   'tool.searchFor.live': '正在搜索"{q}"',

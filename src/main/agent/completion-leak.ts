@@ -64,6 +64,31 @@ export function salvageCompletionLeak(full: string): CompletionSalvage | null {
 }
 
 export function extractCompletionLeak(text: string): CompletionLeak | null {
+  // The leak can arrive inside a ```json fence — gpt-oss wrote a
+  // "Completed" heading and the two-key object as a code block (user
+  // screenshot 2026-09-02). When the fence closes the message and the object
+  // is the strong signature, the fence is part of the leak.
+  const fenced = /\}\s*\n[ \t]{0,3}```[ \t]*$/.test(text);
+  if (fenced) {
+    const closeAt = text.lastIndexOf('```');
+    const body = text.slice(0, closeAt);
+    const openers = [...body.matchAll(/(?:^|\n)[ \t]{0,3}```[^\n]*\n/g)];
+    const open = openers[openers.length - 1];
+    if (!open || open.index === undefined) return null;
+    const insideStart = open.index + open[0].length;
+    const inside = body.slice(insideStart).replace(/\s+$/, '');
+    // The fence body is parsed on its own so the fence-parity rule below does
+    // not see the opener it sits in; the object must be the whole body.
+    const inner = extractCompletionLeak(inside);
+    if (!inner || !inner.strong || inner.find.trim() !== inside.trim()) return null;
+    // A block introduced with a colon ("Example:", "The call looks like:") is
+    // content the model is SHOWING; the leak follows a heading or a sentence
+    // ("**Tamamlandı**", "I scanned the project.") and is not introduced.
+    if (/:\s*$/.test(body.slice(0, open.index))) return null;
+    let start = open.index + (open[0].startsWith('\n') ? 1 : 0);
+    while (start > 0 && /\s/.test(text[start - 1]!)) start--;
+    return { find: text.slice(start), input: inner.input, strong: true };
+  }
   if (!/\}\s*$/.test(text)) return null;
   // Scan candidate `{` positions nearest-to-end first so the smallest
   // trailing object that parses wins — never strips more prose than needed.

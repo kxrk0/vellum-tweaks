@@ -263,6 +263,8 @@ export const en = {
   'tool.edit.done': 'Edited {target}',
   'tool.plan.live': 'Updating the plan',
   'tool.plan.done': 'Plan {done}/{total}',
+  'tool.sessions.live': 'Checking sessions ({action})',
+  'tool.sessions.done': 'Sessions: {action}',
   'tool.patch.live': 'Patching {target}',
   'tool.patch.done': 'Patched {target}',
   'tool.searchFor.live': 'Searching for "{q}"',

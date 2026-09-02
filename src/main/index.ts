@@ -150,7 +150,7 @@ import { registerExtensionHandlers } from './ipc/extensions';
 import { ExtensionHostManager } from './extensions/host-manager';
 import { registerExtHostHandlers } from './ipc/exthost';
 import { DiscordPresence, VELLUM_DISCORD_CLIENT_ID } from './integrations/discord-presence';
-import { registerProjectHandlers } from './ipc/projects';
+import { registerProjectHandlers, isRegisteredProjectPath } from './ipc/projects';
 
 // Crash reporter — instantiated before app.whenReady so uncaught exceptions
 // during module initialisation are captured.
@@ -420,7 +420,15 @@ if (!gotLock) {
     if (_appSettingsAtBoot.lastWorkspace) {
       try {
         const fsSync = await import('node:fs');
-        if (fsSync.existsSync(_appSettingsAtBoot.lastWorkspace)) {
+        // Only a folder the user added as a repository comes back as the
+        // root. The last root could also be a folder opened once through the
+        // switcher or a session sandbox — restoring those made a chat with
+        // no project answer "we are in the project root" about a folder the
+        // sidebar never showed (user screenshot 2026-09-02).
+        if (
+          fsSync.existsSync(_appSettingsAtBoot.lastWorkspace) &&
+          isRegisteredProjectPath(_appSettingsAtBoot.lastWorkspace)
+        ) {
           workspace.setRoot(_appSettingsAtBoot.lastWorkspace);
           logger.info(`Auto-restored workspace: ${_appSettingsAtBoot.lastWorkspace}`);
         }
@@ -633,7 +641,7 @@ if (!gotLock) {
       // Flag the scratch folder: the renderer binds it as the working root
       // (the agent has to write somewhere) but must NOT file it under the
       // user's repositories — those are folders they chose.
-      const isScratch = absolutePath === workspace.scratchRoot();
+      const isScratch = workspace.isScratchPath(absolutePath);
       if (win && !win.isDestroyed())
         win.webContents.send(IPC.Workspace.RootChanged, absolutePath, isScratch);
     };

@@ -177,6 +177,8 @@ export interface AgentDeps {
   chatPersistence?: ChatPersistence;
   /** Active chat id — required when chatPersistence is set. */
   currentChatId?: string;
+  /** The other sessions, for the `sessions` tool (desktop only). */
+  sessions?: import('../tools/types').SessionControl;
   /** Embedding provider for semantic_search / find_similar_code tools. */
   indexEmbedder?: EmbeddingProvider;
   /** Vector store for semantic_search / find_similar_code tools. */
@@ -1947,7 +1949,7 @@ export class Agent {
       // cannot provide one (a stub, a restricted host) must fall through to
       // the tool's own "no workspace" handling rather than failing the turn.
       try {
-        await this.deps.workspace.adoptScratchRoot?.();
+        await this.deps.workspace.adoptScratchRoot?.(this.deps.currentChatId);
       } catch {
         /* fall through — the tool reports the missing workspace itself */
       }
@@ -2004,6 +2006,7 @@ export class Agent {
         composerQueue: this.deps.composerQueue,
         snapshotStore: this.deps.snapshotStore,
         chatPersistence: this.deps.chatPersistence,
+        sessions: this.deps.sessions,
         currentChatId: this.deps.currentChatId,
         dependencyGraph: this.deps.dependencyGraph,
         architectureValidator: this.deps.architectureValidator,

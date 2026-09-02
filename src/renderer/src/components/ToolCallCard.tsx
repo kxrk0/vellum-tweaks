@@ -20,6 +20,7 @@ import {
   Check,
   Layers,
   ListTodo,
+  MessagesSquare,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat, type ToolCallView } from '@/stores/chat';
@@ -284,6 +285,7 @@ export const TOOL_ICONS: Record<string, typeof FileText> = {
   ask_followup_question: HelpCircle,
   attempt_completion: Flag,
   update_plan: ListTodo,
+  sessions: MessagesSquare,
 };
 
 interface Props {
@@ -1656,7 +1658,7 @@ function ToolResultPreview({ toolName, result, isError, finalInput, display }: T
  * else (MCP, plugin, future tools) is "generic" and gets key=value chips.
  */
 const KNOWN_VERB_TOOLS: ReadonlySet<string> = new Set([
-  'update_plan', 'read_file', 'write_to_file', 'replace_in_file', 'multi_edit_file',
+  'update_plan', 'sessions', 'read_file', 'write_to_file', 'replace_in_file', 'multi_edit_file',
   'apply_unified_diff', 'delete_lines', 'search_files', 'list_files',
   'execute_command', 'open_terminal', 'git_status', 'git_diff', 'git_log',
   'git_commit', 'git_blame', 'web_search', 'fetch_url', 'web_fetch_markdown',
@@ -1723,6 +1725,10 @@ export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverrid
     case 'replace_in_file':
     case 'multi_edit_file':
       return verb('tool.edit', { target: path ? shortenPath(path) : t('tool.target.file') });
+    case 'sessions': {
+      const act = typeof input['action'] === 'string' ? input['action'] : 'list';
+      return verb('tool.sessions', { action: act });
+    }
     case 'update_plan': {
       const steps = Array.isArray(input['steps']) ? (input['steps'] as Array<{ status?: unknown } | string>) : [];
       const done = steps.filter((st) => typeof st === 'object' && st !== null && st.status === 'completed').length;

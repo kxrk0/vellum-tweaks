@@ -478,7 +478,7 @@ export const writeToFileTool: Tool = {
       // report success and then `python snake_game.py` would fail on a file
       // that exists.
       if (target.scope === 'scratch') {
-        await ctx.workspace.adoptScratchRoot();
+        await ctx.workspace.adoptScratchRoot(ctx.currentChatId);
         target = ctx.workspace.resolveWriteTarget(relPath);
       }
     } catch (err) {

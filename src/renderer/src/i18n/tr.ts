@@ -256,6 +256,8 @@ export const tr: Record<TranslationKey, string> = {
   'tool.edit.done': '{target} düzenlendi',
   'tool.plan.live': 'Plan güncelleniyor',
   'tool.plan.done': 'Plan {done}/{total}',
+  'tool.sessions.live': 'Oturumlara bakılıyor ({action})',
+  'tool.sessions.done': 'Oturumlar: {action}',
   'tool.patch.live': '{target} yamalanıyor',
   'tool.patch.done': '{target} yamalandı',
   'tool.searchFor.live': '"{q}" aranıyor',

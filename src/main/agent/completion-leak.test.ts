@@ -47,7 +47,9 @@ describe('extractCompletionLeak', () => {
     expect(extractCompletionLeak(text)).toBeNull();
   });
 
-  it('ignores a fenced example even when the fence is closed after it', () => {
+  it('ignores a fenced example introduced with a colon, even with the signature and the fence closed', () => {
+    // The colon is the signal: a block that is INTRODUCED is being shown. The
+    // fenced leak (see the salvage suite) follows a heading, not an intro.
     const text = 'Example:\n```json\n{ "result": "not a leak", "command_to_run": "" }\n```';
     expect(extractCompletionLeak(text)).toBeNull();
   });
@@ -149,5 +151,21 @@ describe('salvageCompletionLeak', () => {
 
   it('returns null for a plain answer with no leak', () => {
     expect(salvageCompletionLeak('Just a normal reply.')).toBeNull();
+  });
+
+  it('strips a strong leak the model wrapped in a closed ```json fence at the end', () => {
+    const text = 'Projeyi taradım; iki dosya görüldü.\n\n**Tamamlandı**\n\n```json\n{\n  "command_to_run": "",\n  "result": "Projede sadece AGENTS.md var."\n}\n```';
+    const leak = extractCompletionLeak(text);
+    expect(leak?.strong).toBe(true);
+    expect(leak?.input.result).toBe('Projede sadece AGENTS.md var.');
+    const salvaged = salvageCompletionLeak(text);
+    expect(salvaged?.rebuilt).not.toContain('```');
+    expect(salvaged?.rebuilt).toContain('iki dosya görüldü');
+    expect(salvaged?.rebuilt).toContain('Projede sadece AGENTS.md var.');
+  });
+
+  it('leaves a fenced JSON that is not the completion signature alone', () => {
+    const text = 'Here is the config:\n\n```json\n{\n  "name": "x",\n  "result": "y"\n}\n```';
+    expect(extractCompletionLeak(text)).toBeNull();
   });
 });

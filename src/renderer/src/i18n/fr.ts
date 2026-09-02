@@ -256,6 +256,8 @@ export const fr: Record<TranslationKey, string> = {
   'tool.edit.done': 'A modifié {target}',
   'tool.plan.live': 'Mise à jour du plan',
   'tool.plan.done': 'Plan {done}/{total}',
+  'tool.sessions.live': 'Consultation des sessions ({action})',
+  'tool.sessions.done': 'Sessions : {action}',
   'tool.patch.live': 'Corrige {target}',
   'tool.patch.done': 'A corrigé {target}',
   'tool.searchFor.live': 'Recherche « {q} »',

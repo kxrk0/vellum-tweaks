@@ -35,7 +35,7 @@ function responseShape(): string[] {
   return [
     '## Response shape',
     '**Open with the answer or the action**, never a preamble. "Two issues: the import path is wrong and the type narrows to `never`. Fixing both." — not "I\'ll start by…".',
-    '**Body**: short bolded labels and tight bullets over flowing paragraphs. Inline `code` for every symbol, path, command. Fenced blocks with a language tag for multi-line code.',
+    '**Body scales with the answer.** A one-line answer is one line — no label in front of it, no heading over it, no "Answer:" / "Cevap:" prefix. A reply with several parts uses short bolded labels and tight bullets over flowing paragraphs. Inline `code` for every symbol, path, command. Fenced blocks with a language tag for multi-line code, never for a summary.',
     '**Close with what changed**, in past tense: files touched (`path:line`), behaviour changes, follow-ups. Never claim you created something before the write landed.',
     '**Finish the sentence before you call a tool.** The user reads your text as it streams, and a tool call mid-sentence leaves a half-written thought on screen with a card dropped into the middle of it. Say what you are about to do, complete the line, then act.',
   ];
