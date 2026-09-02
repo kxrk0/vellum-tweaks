@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 import { useSubagents } from '@/stores/subagents';
 import type { SubagentSummary } from '@shared/types';
 import type { ToolCallView } from '@/stores/chat';
+import type { ChatTimelineState } from '@/lib/chat-reducer';
 import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
 import { formatElapsed } from './LiveLine';
 
@@ -35,12 +36,12 @@ function taskOf(prompt: string): string {
 }
 
 /** The child's steps in the order they happened, from its own transcript. */
-function stepsOf(transcript: { turns: Array<{ kind: string; turn: { toolCallIds?: string[] } }>; toolCalls: Record<string, ToolCallView> } | undefined): ToolCallView[] {
+function stepsOf(transcript: ChatTimelineState | undefined): ToolCallView[] {
   if (!transcript) return [];
   const out: ToolCallView[] = [];
   for (const tn of transcript.turns) {
     if (tn.kind !== 'assistant') continue;
-    for (const id of tn.turn.toolCallIds ?? []) {
+    for (const id of tn.turn.toolCallIds) {
       const call = transcript.toolCalls[id];
       if (call && call.name !== 'attempt_completion') out.push(call);
     }
@@ -48,7 +49,7 @@ function stepsOf(transcript: { turns: Array<{ kind: string; turn: { toolCallIds?
   return out;
 }
 
-function lastText(transcript: { turns: Array<{ kind: string; turn: { text?: string } }> } | undefined): string {
+function lastText(transcript: ChatTimelineState | undefined): string {
   if (!transcript) return '';
   for (let i = transcript.turns.length - 1; i >= 0; i--) {
     const tn = transcript.turns[i]!;
