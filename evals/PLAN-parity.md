@@ -37,5 +37,5 @@ report. Fixed in f496fc60. The lesson is in `BASELINE.md`.
 - Every message-level colour audited: diff stat and failure icon remain the only colour in the transcript.
 
 ## 5. Ship
-- e2e smoke: welcome → send → tool row → settled; run in CI.
-- Release notes from the commits since v0.1.62; the release itself only on the user's word.
+- e2e smoke: welcome → send → tool row → settled; run in CI. **Deferred:** the seven Playwright tests in `e2e/app.spec.ts` already run in CI and cover welcome, composer, slash dropdown, sidebar, rail; a send-to-settled test needs a fake provider wired into the app under an env flag, and an e2e that was never run locally (launching the app steals the user's screen — ask first) would be a test shipped on faith. The eval suite is the loop's proof today: three models, twelve tasks, `evals/BASELINE.md`.
+- Release notes from the commits since v0.1.62; the release itself only on the user's word. **Deferred to the release** — the log since the tag is the draft.

@@ -8305,10 +8305,13 @@ select.vlm-settings-input {
   .vlm-rail-xmenu, .vlm-rail-xmenu > * { animation: none; }
 }
 .vlm-rail-xmenu-head {
-  padding: 6px 9px 3px;
-  font-size: 11px;
-  font-weight: 550;
-  color: var(--text-tertiary);
+  padding: 8px 9px 3px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 .vlm-rail-xmenu-head + .vlm-rail-xmenu-head,
 .vlm-rail-xmenu-item + .vlm-rail-xmenu-head { margin-top: 4px; }
