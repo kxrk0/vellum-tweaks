@@ -269,7 +269,7 @@ function renderTerminalText(text: string) {
   return hasAnsi(text) ? <AnsiText text={text} /> : text;
 }
 
-const TOOL_ICONS: Record<string, typeof FileText> = {
+export const TOOL_ICONS: Record<string, typeof FileText> = {
   read_file: FileText,
   write_to_file: FilePlus2,
   replace_in_file: Pencil,

@@ -110,7 +110,7 @@ describe('ActivityTicker', () => {
         toolIds={['a']}
       />
     );
-    expect(container.querySelector('.animate-spin')).toBeNull();
+    expect(container.querySelector('.vlm-tool-event-icon')).toBeNull();
     expect(container.querySelector('.vlm-ticker-word--in')).toBeNull();
     expect(screen.getByRole('button').getAttribute('aria-label')).toMatch(/1/);
     // It used to fall through to "Getting started" above a reply already arriving.
@@ -165,7 +165,7 @@ describe('ActivityTicker', () => {
     // Nothing in flight: no invented phrase. The step that just happened
     // stays, said as done, and the spinner keeps turning.
     expect(screen.getByText(/Read a\.ts/)).toBeTruthy();
-    expect(container.querySelector('.animate-spin')).toBeTruthy();
+    expect(container.querySelector('.vlm-ticker-word--in .vlm-tool-event-icon')).toBeTruthy();
     expect(screen.queryByText(/Deciding|Getting started/)).toBeNull();
   });
 

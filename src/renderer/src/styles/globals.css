@@ -668,7 +668,9 @@ body {
   overflow: hidden;
 }
 .vlm-ticker-word {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

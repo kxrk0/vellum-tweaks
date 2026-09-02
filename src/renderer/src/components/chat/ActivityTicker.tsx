@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronRight, Brain, FileText } from 'lucide-react';
 import { useChat, type AssistantTurn, type ToolCallView } from '@/stores/chat';
 import { cn } from '@/lib/cn';
 import { pluralKey, useT } from '@/i18n';
-import { describeToolEvent } from '../ToolCallCard';
+import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
 
 /**
  * ActivityTicker — the ONE live line of a streaming turn.
@@ -59,6 +59,9 @@ interface Step {
   key: string;
   /** What the slot says. Null when the answer is streaming: nothing to say. */
   label: string | null;
+  /** The step's own icon — the tool's, or the brain for a thought. It rides
+   *  with the word: in with it, out with it. No spinner ahead of the slot. */
+  icon: typeof FileText | null;
 }
 
 function ActivityTickerInner({ turn, toolIds, children }: Props) {
@@ -72,27 +75,29 @@ function ActivityTickerInner({ turn, toolIds, children }: Props) {
   const lastDone = [...tools].reverse().find((t) => t.status !== 'pending' && t.status !== 'running');
 
   const step: Step = running
-    ? { key: `tool:${running.id}`, label: describeToolEvent(running, true) }
+    ? { key: `tool:${running.id}`, label: describeToolEvent(running, true), icon: TOOL_ICONS[running.name] ?? FileText }
     : thinkingOpen
-      ? { key: 'thinking', label: tt('status.thinking') }
+      ? { key: 'thinking', label: tt('status.thinking'), icon: Brain }
       : answering || !lastDone
-        ? { key: 'quiet', label: null }
-        : { key: `done:${lastDone.id}`, label: describeToolEvent(lastDone, false) };
+        ? { key: 'quiet', label: null, icon: null }
+        : { key: `done:${lastDone.id}`, label: describeToolEvent(lastDone, false), icon: TOOL_ICONS[lastDone.name] ?? FileText };
 
   // Two layers: the word arriving and the word leaving. Keyed on the step, so
   // a repeated label still moves.
-  const [slot, setSlot] = useState<{ key: string; cur: string | null; prev: string | null }>({
-    key: step.key,
-    cur: step.label,
-    prev: null,
-  });
+  const [slot, setSlot] = useState<{
+    key: string;
+    cur: string | null;
+    curIcon: typeof FileText | null;
+    prev: string | null;
+    prevIcon: typeof FileText | null;
+  }>({ key: step.key, cur: step.label, curIcon: step.icon, prev: null, prevIcon: null });
   const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (step.key === slot.key) return;
-    setSlot((s) => ({ key: step.key, cur: step.label, prev: s.cur }));
+    setSlot((s) => ({ key: step.key, cur: step.label, curIcon: step.icon, prev: s.cur, prevIcon: s.curIcon }));
     if (clearTimer.current) clearTimeout(clearTimer.current);
     clearTimer.current = setTimeout(() => {
-      setSlot((s) => (s.prev === null ? s : { ...s, prev: null }));
+      setSlot((s) => (s.prev === null ? s : { ...s, prev: null, prevIcon: null }));
     }, EXIT_MS);
     return () => {
       if (clearTimer.current) clearTimeout(clearTimer.current);
@@ -108,8 +113,9 @@ function ActivityTickerInner({ turn, toolIds, children }: Props) {
   // proof of life.
   if (steps === 0) return null;
 
-  const quiet = answering;
   const title = slot.cur ?? tt(pluralKey('ticker.steps', steps), { count: steps });
+  const PrevIcon = slot.prevIcon;
+  const CurIcon = slot.curIcon;
 
   return (
     <div className="vlm-ticker">
@@ -120,18 +126,16 @@ function ActivityTickerInner({ turn, toolIds, children }: Props) {
         aria-expanded={expanded}
         aria-label={tt('explore.ariaSteps', { title, count: steps })}
       >
-        <Loader2
-          className={cn('vlm-tool-event-icon', !quiet && 'animate-spin')}
-          strokeWidth={1.7}
-        />
         <span className="vlm-ticker-slot" aria-live="polite" aria-atomic="true">
           {slot.prev !== null && (
             <span key={`out-${slot.key}`} className="vlm-ticker-word vlm-ticker-word--out" aria-hidden>
+              {PrevIcon && <PrevIcon className="vlm-tool-event-icon" strokeWidth={1.7} />}
               {slot.prev}…
             </span>
           )}
           {slot.cur !== null && (
             <span key={`in-${slot.key}`} className="vlm-ticker-word vlm-ticker-word--in vlm-status-word">
+              {CurIcon && <CurIcon className="vlm-tool-event-icon" strokeWidth={1.7} />}
               {slot.cur}…
             </span>
           )}
