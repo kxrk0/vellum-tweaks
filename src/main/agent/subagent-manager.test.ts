@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/vellum-subagent-test' } }));
 
-import { lastAssistantText, narrowToolsForAgent } from './subagent-manager';
+import { lastAssistantText, subagentOutcome, narrowToolsForAgent } from './subagent-manager';
 import { loadAgentDefs } from './agent-defs';
 import type { Message } from '../providers/types';
 
@@ -110,5 +110,24 @@ describe('built-in explore def', () => {
     const names = narrowToolsForAgent(stub, explore!.tools).map((t) => t.definition.name);
     expect(names).toContain('attempt_completion');
     expect(names).not.toContain('write_to_file');
+  });
+});
+
+describe('subagentOutcome', () => {
+  it('reports a child that died on its first request as a failure, with the reason', () => {
+    const o = subagentOutcome({ name: 'explore', lastError: '402 this model requires a subscription' });
+    expect(o.status).toBe('error');
+    expect(o.message).toContain('failed before producing anything');
+    expect(o.message).toContain('subscription');
+  });
+
+  it('keeps the result when the child produced one, even if something errored along the way', () => {
+    const o = subagentOutcome({ name: 'explore', lastText: 'three files', lastError: 'a tool failed' });
+    expect(o.status).toBe('completed');
+    expect(o.result).toBe('three files');
+  });
+
+  it('prefers the explicit completion over the prose', () => {
+    expect(subagentOutcome({ name: 'x', completionResult: 'done', lastText: 'draft' }).result).toBe('done');
   });
 });

@@ -57,6 +57,33 @@ export function narrowToolsForAgent<T extends { capability: string; definition: 
   return tools.filter((t) => t.capability === 'interact' || allow.has(t.definition.name));
 }
 
+/**
+ * What a finished child amounts to, for the parent and for the row.
+ *
+ * The explicit attempt_completion result wins; the last prose is the
+ * fallback so a child that just answered keeps its work. A child that
+ * produced nothing AND reported an error is a FAILURE — the parent is told
+ * why, so it can pick another model or do the work itself, instead of
+ * reading "no explicit result" and guessing.
+ */
+export function subagentOutcome(input: {
+  name: string;
+  completionResult?: string;
+  lastText?: string;
+  lastError?: string;
+}): { status: 'completed' | 'error'; result?: string; error?: string; message: string } {
+  const result = input.completionResult ?? input.lastText;
+  if (result) return { status: 'completed', result, message: result };
+  if (input.lastError) {
+    return {
+      status: 'error',
+      error: input.lastError,
+      message: `Subagent "${input.name}" failed before producing anything: ${input.lastError}`,
+    };
+  }
+  return { status: 'completed', message: `Subagent "${input.name}" finished with no explicit result.` };
+}
+
 export function lastAssistantText(history: readonly Message[]): string | undefined {
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
@@ -190,6 +217,7 @@ export class SubagentManager {
     // Forward the child's event stream to the renderer (live transcript) and
     // capture its final attempt_completion result for the parent.
     let completionResult: string | undefined;
+    let lastError: string | undefined;
     agent.on((e) => {
       if (!this.mainWindow.isDestroyed()) {
         this.mainWindow.webContents.send(IPC.Subagents.Event, { subagentId: id, event: e });
@@ -197,6 +225,10 @@ export class SubagentManager {
       if (e.type === 'tool-execute-end' && e.name === 'attempt_completion' && !e.isError) {
         completionResult = e.result;
       }
+      // The Agent reports a failed request as an EVENT and resolves; without
+      // this the child died on its first request in 0s and the parent was
+      // told it "finished with no explicit result" (user screenshot 2026-09-02).
+      if (e.type === 'error') lastError = e.message;
     });
 
     const timeoutController = new AbortController();
@@ -232,15 +264,18 @@ export class SubagentManager {
         return `Subagent "${def.name}" was aborted.`;
       }
 
-      // Prefer the explicit attempt_completion result; fall back to the final
-      // assistant prose so a subagent that just answered (no attempt_completion)
-      // doesn't silently lose its work.
-      const result = completionResult ?? lastAssistantText(agent.getHistory());
-      session.status = 'completed';
-      session.result = result;
+      const outcome = subagentOutcome({
+        name: def.name,
+        completionResult,
+        lastText: lastAssistantText(agent.getHistory()),
+        lastError,
+      });
+      session.status = outcome.status;
+      session.result = outcome.result;
+      session.error = outcome.error;
       session.endedAt = Date.now();
       this.broadcast();
-      return result ?? `Subagent "${def.name}" finished with no explicit result.`;
+      return outcome.message;
     } catch (err) {
       session.status = 'error';
       session.error = err instanceof Error ? err.message : String(err);

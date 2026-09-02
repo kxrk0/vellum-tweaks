@@ -52,7 +52,14 @@ export async function resolveFastModel(
   if (currentKey) {
     const p = getProvider(currentProvider);
     if (p && p.models.length > 0) {
-      const cheapest = pickCheapestDependable(p.models);
+      // Ollama Cloud's catalogue carries `freeTier` for the models every plan
+      // includes; the rest need a subscription this account may not have.
+      // Measured 2026-09-02: the cheapest "paid" pick was kimi-k2.7-code,
+      // which answered "this model requires a subscription" — and the
+      // explore subagent, which asks for `fast`, died on its first request.
+      const cheapest =
+        (currentProvider === 'ollama' ? pickIncludedTier(p.models) : undefined) ??
+        pickCheapestDependable(p.models);
       if (cheapest) {
         return {
           fastProvider: p,
@@ -76,6 +83,18 @@ export async function resolveFastModel(
  */
 export function isFreeTierModel(id: string): boolean {
   return /(^|[:/\-])free($|[:/\-])/i.test(id);
+}
+
+/**
+ * The smallest model a provider includes in every plan — Ollama's
+ * `freeTier` entries. The 20B is preferred: it is the fast one, and "fast"
+ * is what the caller asked for.
+ */
+export function pickIncludedTier(
+  models: readonly { id: string; freeTier?: boolean }[]
+): { id: string } | undefined {
+  const included = models.filter((m) => m.freeTier);
+  return included.find((m) => /20b/i.test(m.id)) ?? included[0];
 }
 
 /**

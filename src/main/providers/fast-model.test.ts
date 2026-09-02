@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isFreeTierModel, pickCheapestDependable } from './fast-model';
+import { isFreeTierModel, pickCheapestDependable, pickIncludedTier } from './fast-model';
 
 describe('isFreeTierModel', () => {
   it.each([
@@ -20,6 +20,22 @@ describe('isFreeTierModel', () => {
     'codefree-mini',
   ])('leaves %s alone', (id) => {
     expect(isFreeTierModel(id)).toBe(false);
+  });
+});
+
+describe('pickIncludedTier', () => {
+  it('prefers the 20B among the included models, and never a subscription model', () => {
+    const pick = pickIncludedTier([
+      { id: 'kimi-k2.7-code', freeTier: false },
+      { id: 'gpt-oss:120b-cloud', freeTier: true },
+      { id: 'gpt-oss:20b-cloud', freeTier: true },
+    ]);
+    expect(pick?.id).toBe('gpt-oss:20b-cloud');
+  });
+
+  it('falls back to any included model, or nothing', () => {
+    expect(pickIncludedTier([{ id: 'gemma4:31b', freeTier: true }])?.id).toBe('gemma4:31b');
+    expect(pickIncludedTier([{ id: 'kimi-k2.7-code', freeTier: false }])).toBeUndefined();
   });
 });
 
