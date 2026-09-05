@@ -8,7 +8,7 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
-import { ChevronRight, ChevronDown, FolderGit2, Plus, Pencil, Copy, Pin, PinOff, Trash2 } from 'lucide-react';
+import { ChevronDown, Folder, Plus, Pencil, Copy, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat, type Turn, type ToolCallView } from '@/stores/chat';
@@ -147,6 +147,9 @@ function ProjectRow({ project, isActive, onSelect }: {
   // repo it was no longer about. Open this project's most recent chat, or
   // start clean when it has none.
   const handleSelectProject = useCallback(() => {
+    // The row is its own fold: the active repository's row folds and unfolds
+    // its chats, any other row opens that repository (mock v4 — no chevron).
+    if (isActive) { setExpanded((v) => !v); return; }
     void (async () => {
       await bindProjectRoot();
       onSelect(project.id);
@@ -162,7 +165,7 @@ function ProjectRow({ project, isActive, onSelect }: {
         host.send({ type: 'reset-chat' });
       }
     })();
-  }, [project.id, onSelect, bindProjectRoot, sessions, loadTurns, setActiveChatId]);
+  }, [isActive, project.id, onSelect, bindProjectRoot, sessions, loadTurns, setActiveChatId]);
 
   // Start a chat already bound to THIS project. New Agent is deliberately a
   // clean slate now, so this row is where a project-scoped chat begins.
@@ -177,11 +180,6 @@ function ProjectRow({ project, isActive, onSelect }: {
       host.send({ type: 'reset-chat' });
     })();
   }, [bindProjectRoot, onSelect, project.id, setActiveChatId]);
-
-  const handleToggleExpand = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    setExpanded((v) => !v);
-  }, []);
 
   const handleSelectChat = useCallback((chatId: string) => {
     void (async () => {
@@ -219,18 +217,7 @@ function ProjectRow({ project, isActive, onSelect }: {
         onContextMenu={renaming ? undefined : (e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
         aria-expanded={expanded}
       >
-        <button
-          type="button"
-          className="vlm-hub-project-expand-btn"
-          onClick={handleToggleExpand}
-          aria-label={expanded ? tt('common.collapse') : tt('common.expand')}
-          tabIndex={-1}
-        >
-          <ChevronRight className={`h-3 w-3 transition-transform duration-150 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`} />
-        </button>
-        <FolderGit2
-          className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-[var(--text-secondary)]' : 'text-[var(--text-muted)]'}`}
-        />
+        <Folder className="vlm-hub-project-icon" strokeWidth={1.8} aria-hidden />
         {renaming ? (
           <div className="min-w-0 flex-1">
             <RenameInput

@@ -1316,8 +1316,6 @@ export const pt: Record<TranslationKey, string> = {
   'changes.discardTitle': 'Descartar mudanças',
   'topbar.toggleRail': 'Alternar trilho de ferramentas',
   'topbar.toggleSidebar': 'Alternar barra lateral',
-  'topbar.forward': 'Próximo chat',
-  'topbar.back': 'Chat anterior',
   'commitAction.done': '{hash} commitado em {branch}',
   'commitAction.moreAria': 'Mais opções de commit',
   'commitAction.commitHere': 'Commit em {branch}',

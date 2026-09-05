@@ -1316,8 +1316,6 @@ export const de: Record<TranslationKey, string> = {
   'changes.discardTitle': 'Änderungen verwerfen',
   'topbar.toggleRail': 'Werkzeugleiste umschalten',
   'topbar.toggleSidebar': 'Seitenleiste umschalten',
-  'topbar.forward': 'Nächster Chat',
-  'topbar.back': 'Vorheriger Chat',
   'commitAction.done': '{hash} auf {branch} committet',
   'commitAction.moreAria': 'Weitere Commit-Optionen',
   'commitAction.commitHere': 'Auf {branch} committen',

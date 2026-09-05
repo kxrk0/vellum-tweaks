@@ -1323,8 +1323,6 @@ export const en = {
   'changes.discardTitle': 'Discard changes',
   'topbar.toggleRail': 'Toggle tool rail',
   'topbar.toggleSidebar': 'Toggle sidebar',
-  'topbar.forward': 'Next chat',
-  'topbar.back': 'Previous chat',
   'commitAction.done': 'Committed {hash} on {branch}',
   'commitAction.moreAria': 'More commit options',
   'commitAction.commitHere': 'Commit to {branch}',

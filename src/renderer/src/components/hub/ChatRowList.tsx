@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { MessageSquare, MessageSquarePlus, CornerUpLeft, Pencil, Archive, ArchiveRestore, Copy, Trash2, Pin, PinOff, Square } from 'lucide-react';
+import { MessageSquarePlus, CornerUpLeft, Pencil, Archive, ArchiveRestore, Copy, Trash2, Pin, PinOff, Square } from 'lucide-react';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { usePinnedChats } from '@/stores/pinned-chats';
@@ -150,7 +150,6 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
           <li key={sess.id}>
             {renamingId === sess.id ? (
               <div className="vlm-hub-chat-row is-renaming">
-                <MessageSquare className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
                 <div className="min-w-0 flex-1">
                   <RenameInput
                     initialValue={sess.title || tt('hub.untitledChat')}
@@ -176,16 +175,10 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                   }
                 >
                   {runningIds.has(sess.id) ? (
-                    <span
-                      aria-hidden
-                      className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full"
-                      style={{ background: 'var(--warning)' }}
-                    />
+                    <span aria-hidden className="vlm-hub-chat-live" />
                   ) : pinned.has(sess.id) ? (
                     <Pin className="h-3 w-3 shrink-0 text-[var(--text-secondary)]" />
-                  ) : (
-                    <MessageSquare className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-                  )}
+                  ) : null}
                   <span className="vlm-hub-chat-title">{sess.title || tt('hub.untitledChat')}</span>
                   <span className="vlm-hub-chat-time transition-opacity group-hover:opacity-0">
                     {timeAgo(sess.updated)}

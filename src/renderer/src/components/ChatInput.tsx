@@ -1695,7 +1695,7 @@ export function ChatInput() {
                     : tt('chat.placeholder')
               }
               disabled={spectatingRunningTask}
-              className="block w-full resize-none bg-transparent px-[14px] pt-[12px] pb-2 text-[13.5px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
+              className="block w-full resize-none bg-transparent px-[16px] pt-[14px] pb-3 text-[14px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
               style={{ maxHeight: '220px' }}
             />
 
@@ -1703,7 +1703,7 @@ export function ChatInput() {
                Right: model + mic + send. The @/#// shortcut chips were
                dropped — the user types those characters directly and the
                mention/slash dropdowns still trigger on those keystrokes. */}
-            <div className="flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
+            <div className="flex min-w-0 items-center gap-2 px-3 pb-2.5">
               <AttachPlusButton onFiles={ingestFiles} />
               <PermissionModePill />
               {planFirst && (
@@ -1739,7 +1739,7 @@ export function ChatInput() {
                     <button
                       type="button"
                       onClick={send}
-                      className="vlm-focus-ring vlm-press ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--vlm-soft-border)] bg-transparent text-text-secondary [transition:background_160ms_var(--ease-out-soft),border-color_160ms_var(--ease-out-soft),color_160ms_var(--ease-out-soft)] hover:border-[var(--vlm-soft-border-hover)] hover:bg-[var(--vlm-soft-bg)] hover:text-text-primary"
+                      className="vlm-focus-ring vlm-send vlm-send--queue"
                       aria-label="Queue message for the running agent"
                       title="Queue message (Enter)"
                     >
@@ -1749,7 +1749,7 @@ export function ChatInput() {
                   <button
                     type="button"
                     onClick={() => host.send({ type: 'abort' })}
-                    className="vlm-focus-ring vlm-press group ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg)] text-text-secondary [transition:background_160ms_var(--ease-out-soft),border-color_160ms_var(--ease-out-soft),color_160ms_var(--ease-out-soft)] hover:border-[var(--vlm-soft-border-hover)] hover:bg-[var(--vlm-soft-bg-hover)] hover:text-text-primary"
+                    className="vlm-focus-ring vlm-send vlm-send--stop"
                     aria-label="Stop generation"
                     title="Stop (Esc)"
                   >
@@ -1764,12 +1764,7 @@ export function ChatInput() {
                   type="button"
                   onClick={send}
                   disabled={!canSend}
-                  className={cn(
-                    'vlm-focus-ring vlm-press ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all',
-                    canSend
-                      ? 'bg-[var(--text-primary)] text-bg-base'
-                      : 'cursor-not-allowed bg-bg-elevated text-text-muted'
-                  )}
+                  className={cn('vlm-focus-ring vlm-send', !canSend && 'is-idle')}
                   aria-label="Send"
                   title="Send (Enter)"
                 >

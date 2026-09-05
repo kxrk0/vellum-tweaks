@@ -1316,8 +1316,6 @@ export const fr: Record<TranslationKey, string> = {
   'changes.discardTitle': 'Abandonner les modifications',
   'topbar.toggleRail': "Basculer le rail d'outils",
   'topbar.toggleSidebar': 'Basculer la barre latérale',
-  'topbar.forward': 'Chat suivant',
-  'topbar.back': 'Chat précédent',
   'commitAction.done': '{hash} commité sur {branch}',
   'commitAction.moreAria': 'Autres options de commit',
   'commitAction.commitHere': 'Commiter sur {branch}',

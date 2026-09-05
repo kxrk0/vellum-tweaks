@@ -1309,8 +1309,6 @@ export const zh: Record<TranslationKey, string> = {
   'changes.discardTitle': '放弃更改',
   'topbar.toggleRail': '切换工具栏',
   'topbar.toggleSidebar': '切换侧边栏',
-  'topbar.forward': '下一个对话',
-  'topbar.back': '上一个对话',
   'commitAction.done': '已在 {branch} 提交 {hash}',
   'commitAction.moreAria': '更多提交选项',
   'commitAction.commitHere': '提交到 {branch}',

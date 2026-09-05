@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useCallback, useMemo, useState } from 'react';
-import { SquarePen, Search, Settings as SettingsIcon, ChevronDown } from 'lucide-react';
+import { Plus, Search, Settings as SettingsIcon, ChevronDown } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { standaloneSessions } from '@/lib/session-visibility';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -218,12 +218,14 @@ export function HubSidebar() {
       <div className="vlm-hub-sidebar-top">
         <div className="vlm-hub-sidebar-actions">
           <button type="button" className="vlm-hub-side-action" onClick={handleNewChat}>
-            <SquarePen className="h-[14px] w-[14px] shrink-0" strokeWidth={1.75} />
+            <Plus className="h-[13px] w-[13px] shrink-0" strokeWidth={1.8} />
             <span className="vlm-hub-side-action-label">{tt('hub.newChat')}</span>
+            <kbd className="vlm-hub-side-kbd">^N</kbd>
           </button>
           <button type="button" className="vlm-hub-side-action" onClick={openConversationSearch}>
-            <Search className="h-[14px] w-[14px] shrink-0" strokeWidth={1.75} />
+            <Search className="h-[13px] w-[13px] shrink-0" strokeWidth={1.8} />
             <span className="vlm-hub-side-action-label">{tt('hub.search')}</span>
+            <kbd className="vlm-hub-side-kbd">^⇧F</kbd>
           </button>
         </div>
       </div>
@@ -237,7 +239,7 @@ export function HubSidebar() {
 
       <div className="vlm-hub-sidebar-bottom">
         <div className="vlm-hub-account-row">
-          <BrandMark size={22} />
+          <BrandMark size={24} tone="quiet" />
           <span className="vlm-hub-account-meta">
             <span className="vlm-hub-account-name">Vellum Code</span>
             <span className="vlm-hub-account-sub" title={workspaceRoot ?? undefined}>

@@ -1314,8 +1314,6 @@ export const ko: Record<TranslationKey, string> = {
   'changes.discardTitle': '변경 사항 버리기',
   'topbar.toggleRail': '도구 레일 전환',
   'topbar.toggleSidebar': '사이드바 전환',
-  'topbar.forward': '다음 채팅',
-  'topbar.back': '이전 채팅',
   'commitAction.done': '{branch}에 {hash} 커밋됨',
   'commitAction.moreAria': '기타 커밋 옵션',
   'commitAction.commitHere': '{branch}에 커밋',

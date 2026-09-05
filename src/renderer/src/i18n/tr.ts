@@ -1316,8 +1316,6 @@ export const tr: Record<TranslationKey, string> = {
   'changes.discardTitle': 'Değişiklikleri at',
   'topbar.toggleRail': 'Araç şeridini aç/kapat',
   'topbar.toggleSidebar': 'Kenar çubuğunu aç/kapat',
-  'topbar.forward': 'Sonraki sohbet',
-  'topbar.back': 'Önceki sohbet',
   'commitAction.done': '{branch} üzerinde {hash} commitlendi',
   'commitAction.moreAria': 'Diğer commit seçenekleri',
   'commitAction.commitHere': '{branch} dalına commitle',

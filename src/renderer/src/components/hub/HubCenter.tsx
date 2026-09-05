@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Archive } from 'lucide-react';
+import { Archive } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useBackground } from '@/stores/background';
@@ -126,7 +126,7 @@ function SuggestedTasks({ workspaceRoot }: { workspaceRoot: string | null }) {
   if (tasks.length === 0) return null;
 
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+    <div className="vlm-hub-chips">
       {tasks.map((task) => (
         <button
           key={task.label}
@@ -136,10 +136,9 @@ function SuggestedTasks({ workspaceRoot }: { workspaceRoot: string | null }) {
               new CustomEvent('vlm:fill-chat-input', { detail: { text: task.prompt } })
             )
           }
-          className="vlm-focus-ring inline-flex items-center gap-1.5 rounded-full border border-[var(--border-faint)] px-3 py-1.5 text-[12px] text-text-tertiary transition-colors duration-300 hover:border-[var(--border)] hover:text-text-secondary"
+          className="vlm-focus-ring vlm-hub-chip"
         >
           {task.label}
-          <ArrowUpRight size={11} strokeWidth={1.75} aria-hidden />
         </button>
       ))}
     </div>
@@ -201,8 +200,9 @@ export function HubCenter() {
 
             <div className="vlm-hub-input-wrap">
               {/* No repository bound: the list of known ones IS the welcome.
-                  With one bound, the branch row leads the composer. */}
-              {workspaceRoot ? <ContextBar className="vlm-ctxbar--above" /> : <ProjectPicker />}
+                  With one bound, the status line above already names the
+                  branch, so nothing sits between the headline and the input. */}
+              {!workspaceRoot && <ProjectPicker />}
               <ChatInput />
             </div>
 

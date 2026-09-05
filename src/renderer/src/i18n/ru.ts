@@ -1316,8 +1316,6 @@ export const ru: Record<TranslationKey, string> = {
   'changes.discardTitle': 'Отменить изменения',
   'topbar.toggleRail': 'Переключить панель инструментов',
   'topbar.toggleSidebar': 'Переключить боковую панель',
-  'topbar.forward': 'Следующий чат',
-  'topbar.back': 'Предыдущий чат',
   'commitAction.done': '{hash} закоммичен в {branch}',
   'commitAction.moreAria': 'Другие варианты коммита',
   'commitAction.commitHere': 'Коммит в {branch}',

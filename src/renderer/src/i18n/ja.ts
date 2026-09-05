@@ -1314,8 +1314,6 @@ export const ja: Record<TranslationKey, string> = {
   'changes.discardTitle': '変更を破棄',
   'topbar.toggleRail': 'ツールレールを切り替え',
   'topbar.toggleSidebar': 'サイドバーを切り替え',
-  'topbar.forward': '次のチャット',
-  'topbar.back': '前のチャット',
   'commitAction.done': '{branch} に {hash} をコミット',
   'commitAction.moreAria': 'その他のコミット操作',
   'commitAction.commitHere': '{branch} にコミット',
