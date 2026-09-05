@@ -12,8 +12,6 @@ import {
   Database,
   FileCode,
   FlaskConical,
-  FolderGit2,
-  Globe,
   ListChecks,
   Package,
   Package2,
@@ -27,19 +25,16 @@ import {
   ShieldCheck,
   Sparkles,
   TerminalSquare,
-  User,
   Wand2
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export const SECTION_ICONS: Record<string, LucideIcon> = {
-  account:          User,
   general:          Settings,
   appearance:       Palette,
   privacy:          Shield,
   'spend-limits':   CreditCard,
   providers:        Boxes,
-  workspace:        FolderGit2,
   agents:           Bot,
   memory:           Brain,
   rules:            ScrollText,
@@ -52,8 +47,6 @@ export const SECTION_ICONS: Record<string, LucideIcon> = {
   marketplace:      Package,
   extensions:       Package2,
   mcp:              Plug,
-  web:              Globe,
-  'api-server':     Activity,
   hooks:            Anchor,
   terminal:         TerminalSquare,
   architecture:     Building2,

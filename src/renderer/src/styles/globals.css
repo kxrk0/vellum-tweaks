@@ -1229,11 +1229,11 @@ textarea.vlm-settings-input {
   grid-column: 1;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border-faint);
-  padding: 10px 8px;
+  padding: 8px 8px 10px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   font-size: 12.5px;
 }
 
@@ -1242,7 +1242,7 @@ textarea.vlm-settings-input {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 6px 8px 10px;
+  padding: 4px 8px 8px;
 }
 .vlm-settings-user-avatar {
   display: inline-grid;
@@ -1286,7 +1286,7 @@ textarea.vlm-settings-input {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-muted);
-  padding: 14px 8px 4px;
+  padding: 10px 8px 3px;
 }
 
 /* Nav items — icon + label, no left-bar marker */
@@ -1295,8 +1295,8 @@ textarea.vlm-settings-input {
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 6px 8px;
-  margin-bottom: 2px;
+  padding: 5px 8px;
+  margin: 0;
   border-radius: 9px;
   border: none;
   background: transparent;
@@ -13616,3 +13616,55 @@ textarea.vlm-settings-input { height: auto; padding: 8px 10px; resize: vertical;
   .vlm-select-menu, .vlm-settings-rail-item.is-active::before { animation: none; }
   .vlm-settings-rail-item:hover { transform: none; }
 }
+
+/* Settings carries no dark cards: inside the modal a surface card is a
+   hairline frame on the base, no fill, no gradient edge, no shadow
+   (user screenshot 2026-09-06, Spend Limits). */
+.vlm-settings-modal .vlm-surface-card {
+  background: transparent;
+  border: 1px solid var(--border-faint);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.vlm-settings-modal .vlm-cta {
+  height: 26px;
+  border-radius: 999px;
+  background: var(--text-primary);
+  color: var(--bg-base);
+  box-shadow: none;
+}
+
+/* Providers: one plain block a provider, hairlines between. */
+.vlm-provider { padding: 14px 0; border-bottom: 1px solid var(--border-faint); }
+.vlm-provider:last-child { border-bottom: 0; }
+.vlm-provider-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.vlm-provider-name { font-size: 13.5px; font-weight: 500; color: var(--text-primary); }
+.vlm-provider-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.vlm-provider-state.is-active { color: var(--text-primary); }
+.vlm-provider-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--success); }
+.vlm-provider-state.is-active .vlm-provider-dot { background: var(--text-primary); }
+.vlm-provider-meta { font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: 10.5px; color: var(--text-muted); }
+.vlm-provider-tagline { margin: 2px 0 0; font-size: 12.5px; color: var(--text-tertiary); }
+.vlm-provider-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color 140ms var(--ease-out-soft);
+}
+.vlm-provider-link:hover { color: var(--text-primary); }
+.vlm-provider-link.is-danger:hover { color: var(--danger); }
+.vlm-settings-btn:disabled { opacity: 0.45; cursor: default; }
+.vlm-settings-btn:disabled:hover { border-color: var(--border-default); color: var(--text-secondary); }
