@@ -7331,7 +7331,7 @@ select.vlm-settings-input {
 .vlm-hub-welcome {
   display: grid;
   place-content: center;
-  justify-items: start;
+  justify-items: center;
   flex: 1;
   padding: 28px 40px 40px;
   gap: 0;
@@ -7339,14 +7339,22 @@ select.vlm-settings-input {
 }
 
 .vlm-hub-headline {
+  /* Centred over the input, in the live line's register: the same weight
+     and the same sweep of light the transcript uses for a call in flight
+     (user call 2026-09-06). */
   font-size: 22px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.3;
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
-  text-align: left;
+  letter-spacing: -0.005em;
+  text-align: center;
   max-width: 640px;
   margin: 0 0 6px;
+  background: linear-gradient(90deg, var(--text-tertiary) 0%, var(--text-primary) 50%, var(--text-tertiary) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: vlm-thinking-shimmer 2.4s linear infinite;
 }
 
 /* First-run entrance — the welcome is the one calm moment before work starts,
@@ -13313,7 +13321,7 @@ select.vlm-settings-input {
   margin: 0 0 22px;
   font-size: 13.5px;
   color: var(--text-tertiary);
-  text-align: left;
+  text-align: center;
 }
 
 /* ── The frame, mock v4 (2026-09-05) ──────────────────────────────────── */
@@ -13390,7 +13398,7 @@ select.vlm-settings-input {
 .vlm-hub-chats-section .vlm-hub-chat-row { padding-left: 8px; }
 .vlm-hub-chats-section .vlm-hub-chat-row.is-active::before { display: none; }
 
-.vlm-hub-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; }
+.vlm-hub-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 14px 0 0; }
 .vlm-hub-chip {
   border: 1px solid var(--border-faint);
   border-radius: 999px;
@@ -13526,6 +13534,7 @@ select.vlm-settings-input {
   margin-left: 3px;
   vertical-align: -0.12em;
   background: var(--text-secondary);
+  -webkit-text-fill-color: initial;
   animation: vlm-caret 1s steps(2) infinite;
 }
 @keyframes vlm-caret { to { visibility: hidden; } }
@@ -13534,4 +13543,5 @@ select.vlm-settings-input {
 .vlm-hub-foot .vlm-hub-tipline { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) {
   .vlm-hub-caret { animation: none; }
+  .vlm-hub-headline { animation: none; -webkit-text-fill-color: var(--text-primary); background: none; }
 }
