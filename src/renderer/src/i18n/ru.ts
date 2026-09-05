@@ -530,6 +530,7 @@ export const ru: Record<TranslationKey, string> = {
   'switch.choose': 'Выберите проект',
   'switch.none': 'Нет подходящих проектов',
   'switch.aria': 'Проекты',
+  'switch.noProject': 'Работать без проекта',
   'mention.semanticSection': 'Связано по смыслу',
   'mention.loading': 'Загрузка…',
 
@@ -1235,6 +1236,12 @@ export const ru: Record<TranslationKey, string> = {
   'hubc.headline': 'Что сделаем?',
   'hubc.headlineIn': 'Что сделаем в ',
   'hubc.headlineTail': '?',
+  'hubc.type.1': 'Починить падающий тест в {project}',
+  'hubc.type.2': 'Объяснить, как устроен {project}',
+  'hubc.type.3': 'Безопасно переписать рискованное место',
+  'hubc.type.4': 'Написать тесты, которые ты откладываешь',
+  'hubc.type.b1': 'Открой папку или просто спроси',
+  'hubc.type.b2': 'Набросать маленький инструмент с нуля',
 
   'settings.restoreDefaults': 'Восстановить значения раздела',
   'slashHelp.filterPlaceholder': 'Фильтр по id, названию, алиасу или описанию…',

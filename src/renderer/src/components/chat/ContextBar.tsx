@@ -7,6 +7,7 @@ import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 import { ProjectSwitch } from '../hub/ProjectSwitch';
+import { opensDown } from '@/lib/open-direction';
 
 /**
  * ContextBar — the quiet row under the composer: `[W] wootch-app ⌄ / ⎇ main`
@@ -49,6 +50,7 @@ export function ContextBar({ className }: { className?: string }) {
   const dirtyCount = useGit((s) => s.status?.files.length ?? 0);
 
   const [branchMenu, setBranchMenu] = useState<{ current: string; branches: string[] } | null>(null);
+  const [down, setDown] = useState(false);
   const [runnerMenu, setRunnerMenu] = useState<string[] | null>(null);
   // The Local pill is a switch between runners. With none configured it was
   // a menu that said "no runners" — chrome with nothing behind it.
@@ -79,6 +81,7 @@ export function ContextBar({ className }: { className?: string }) {
   const openBranches = async (): Promise<void> => {
     setRunnerMenu(null);
     if (branchMenu) { setBranchMenu(null); return; }
+    setDown(opensDown(wrapRef.current));
     try {
       setBranchMenu(await window.api.git.branches());
     } catch (err) {
@@ -134,7 +137,7 @@ export function ContextBar({ className }: { className?: string }) {
         <div className="relative">
           <Pill icon={GitBranch} label={branch} onClick={() => void openBranches()} />
           {branchMenu && (
-            <div className="vlm-ctxbar-menu" role="menu">
+            <div className={`vlm-ctxbar-menu${down ? ' is-down' : ''}`} role="menu">
               {dirtyCount > 0 && (
                 <>
                   <button

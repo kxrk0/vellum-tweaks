@@ -524,6 +524,7 @@ export const zh: Record<TranslationKey, string> = {
   'switch.choose': '选择项目',
   'switch.none': '没有匹配的项目',
   'switch.aria': '项目',
+  'switch.noProject': '不在项目中工作',
   'mention.semanticSection': '语义相关',
   'mention.loading': '加载中…',
 
@@ -1228,6 +1229,12 @@ export const zh: Record<TranslationKey, string> = {
   'hubc.headline': '今天做点什么？',
   'hubc.headlineIn': '在 ',
   'hubc.headlineTail': ' 里做点什么？',
+  'hubc.type.1': '修复 {project} 中失败的测试',
+  'hubc.type.2': '解释 {project} 的结构',
+  'hubc.type.3': '安全地重构有风险的部分',
+  'hubc.type.4': '写下你一直拖延的测试',
+  'hubc.type.b1': '打开一个文件夹，或者直接提问',
+  'hubc.type.b2': '从零开始画一个小工具',
 
   'settings.restoreDefaults': '恢复本节默认值',
   'slashHelp.filterPlaceholder': '按 id、标签、别名或描述过滤…',

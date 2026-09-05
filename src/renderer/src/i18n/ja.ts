@@ -528,6 +528,7 @@ export const ja: Record<TranslationKey, string> = {
   'switch.choose': 'プロジェクトを選択',
   'switch.none': '一致するプロジェクトがありません',
   'switch.aria': 'プロジェクト',
+  'switch.noProject': 'プロジェクトなしで作業',
   'mention.semanticSection': '意味的に関連',
   'mention.loading': '読み込み中…',
 
@@ -1233,6 +1234,12 @@ export const ja: Record<TranslationKey, string> = {
   'hubc.headline': '今日は何をしましょう？',
   'hubc.headlineIn': '今日は ',
   'hubc.headlineTail': ' で何をしましょう？',
+  'hubc.type.1': '{project} の失敗しているテストを直す',
+  'hubc.type.2': '{project} の構成を説明する',
+  'hubc.type.3': '危ういところを安全にリファクタする',
+  'hubc.type.4': '先延ばしにしているテストを書く',
+  'hubc.type.b1': 'フォルダを開くか、そのまま聞く',
+  'hubc.type.b2': '小さなツールをゼロから作る',
 
   'settings.restoreDefaults': 'セクションの既定値を復元',
   'slashHelp.filterPlaceholder': 'ID・ラベル・エイリアス・説明で絞り込み…',

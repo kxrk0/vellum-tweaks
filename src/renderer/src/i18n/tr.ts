@@ -530,6 +530,7 @@ export const tr: Record<TranslationKey, string> = {
   'switch.choose': 'Proje seç',
   'switch.none': 'Eşleşen proje yok',
   'switch.aria': 'Projeler',
+  'switch.noProject': 'Projesiz çalış',
   'mention.semanticSection': 'Anlamca ilgili',
   'mention.loading': 'Yükleniyor…',
 
@@ -1235,6 +1236,12 @@ export const tr: Record<TranslationKey, string> = {
   'hubc.headline': 'Ne halledelim?',
   'hubc.headlineIn': 'Bugün ',
   'hubc.headlineTail': ' içinde ne halledelim?',
+  'hubc.type.1': '{project} içindeki bozuk testi düzelt',
+  'hubc.type.2': '{project} nasıl kurulu, anlat',
+  'hubc.type.3': 'Riskli bir yeri güvenle yeniden yaz',
+  'hubc.type.4': 'Ertelediğin testleri yaz',
+  'hubc.type.b1': 'Bir klasör aç ya da sadece sor',
+  'hubc.type.b2': 'Sıfırdan küçük bir araç çiz',
 
   'settings.restoreDefaults': 'Bölüm varsayılanlarını geri yükle',
   'slashHelp.filterPlaceholder': 'Kimlik, etiket, takma ad veya açıklamaya göre filtrele…',

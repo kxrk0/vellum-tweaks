@@ -530,6 +530,7 @@ export const fr: Record<TranslationKey, string> = {
   'switch.choose': 'Choisir un projet',
   'switch.none': 'Aucun projet ne correspond',
   'switch.aria': 'Projets',
+  'switch.noProject': 'Travailler sans projet',
   'mention.semanticSection': 'Lié par le sens',
   'mention.loading': 'Chargement…',
 
@@ -1235,6 +1236,12 @@ export const fr: Record<TranslationKey, string> = {
   'hubc.headline': 'Que fait-on aujourd\'hui ?',
   'hubc.headlineIn': 'Que fait-on dans ',
   'hubc.headlineTail': ' ?',
+  'hubc.type.1': 'Corriger le test qui échoue dans {project}',
+  'hubc.type.2': 'Expliquer comment {project} s’assemble',
+  'hubc.type.3': 'Refactoriser quelque chose de risqué, sans casse',
+  'hubc.type.4': 'Écrire les tests que tu repousses',
+  'hubc.type.b1': 'Ouvre un dossier, ou pose simplement une question',
+  'hubc.type.b2': 'Esquisser un petit outil de zéro',
 
   'settings.restoreDefaults': 'Restaurer les valeurs par défaut de la section',
   'slashHelp.filterPlaceholder': 'Filtrer par id, libellé, alias ou description…',

@@ -21,6 +21,7 @@ import { useChatSessions } from '@/stores/chat-sessions';
 import { useBackground } from '@/stores/background';
 import { applyScope, useScope } from '@/stores/scope';
 import { useT } from '@/i18n';
+import { ContextBar } from './chat/ContextBar';
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
@@ -83,6 +84,12 @@ export function ChatInput() {
   const [, panelRef] = usePanelWidth();
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
+  // The composer rests as one quiet line until the pointer or the caret
+  // reaches it; it wakes into the full card and stays awake while it holds
+  // anything (user call 2026-09-05). While a turn runs it stays awake, so
+  // the stop button never hides.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   // "Plan first" — armed by the `/plan` command (store-backed so the slash
   // handler can set it). When armed, the next message is wrapped so the agent
   // writes a plan to approve before executing ([PLAN_READY] → PlanReviewCard).
@@ -742,6 +749,10 @@ export function ChatInput() {
         el.style.height = prev;
       } else {
         el.style.height = target;
+      }
+      // Past the ceiling the text scrolls inside; keep the newest line in view.
+      if (el.scrollHeight > el.clientHeight && el.selectionEnd === el.value.length) {
+        el.scrollTop = el.scrollHeight;
       }
     });
     return () => cancelAnimationFrame(raf);
@@ -1409,9 +1420,13 @@ export function ChatInput() {
           {/* Soft composer surface — transparent gray, soft border, large radius */}
           <div
             className={cn(
-              'vlm-soft-card-lg relative flex flex-col overflow-hidden',
+              'vlm-soft-card-lg vlm-composer relative flex flex-col overflow-hidden',
+              !(hovered || focused || busy || dragging || draft.length > 0 || attachments.length > 0) && 'is-rest',
               dragging && 'vlm-composer-dragover'
             )}
+            onMouseEnter={() => setHovered(true)}
+            onMouseLeave={() => setHovered(false)}
+            onClick={() => ref.current?.focus()}
             onDragEnter={onDragEnter}
             onDragLeave={onDragLeave}
             onDragOver={onDragOver}
@@ -1659,6 +1674,8 @@ export function ChatInput() {
               }}
               onKeyDown={onKey}
               onPaste={onPaste}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
               rows={2}
               placeholder={
                 spectatingRunningTask
@@ -1676,9 +1693,11 @@ export function ChatInput() {
                Right: model + mic + send. The @/#// shortcut chips were
                dropped — the user types those characters directly and the
                mention/slash dropdowns still trigger on those keystrokes. */}
+            <div className="vlm-composer-actions">
             <div className="flex min-w-0 items-center gap-2 px-3 pb-2.5">
               <AttachPlusButton onFiles={ingestFiles} />
               <PermissionModePill />
+              <ContextBar className="vlm-ctxbar--inline" />
               {planFirst && (
                 <span
                   className="vlm-plan-armed"
@@ -1744,6 +1763,7 @@ export function ChatInput() {
                   <ArrowUp className="h-3.5 w-3.5" strokeWidth={2.5} />
                 </button>
               )}
+            </div>
             </div>
           </div>{/* /composer surface */}
         </div>{/* /wrapperRef */}

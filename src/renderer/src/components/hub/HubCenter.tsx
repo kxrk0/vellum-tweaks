@@ -20,7 +20,7 @@ import { useBackground } from '@/stores/background';
 import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
-import { ContextBar } from '../chat/ContextBar';
+import { TypedHeadline } from './TypedHeadline';
 import { useGit } from '@/stores/git';
 import { PendingQuestion } from '../chat/PendingQuestion';
 import { TerminalPanel } from '../terminal/TerminalPanel';
@@ -169,25 +169,11 @@ export function HubCenter() {
                   answering belongs where the answer is typed. */}
               <PendingQuestion />
               <ChatInput />
-              {/* The branch and the runner, under the composer in the quiet
-                  register (user call 2026-09-05: above it, the row was the
-                  first thing the eye met before the input). */}
-              <ContextBar className="vlm-ctxbar--below" />
             </div>
           </>
         ) : (
           <div className="vlm-hub-welcome">
-            <h1 className="vlm-hub-headline">
-              {activeProject && workspaceRoot ? (
-                <>
-                  {t('hubc.headlineIn')}
-                  <span className="vlm-hub-headline-project">{activeProject.name}</span>
-                  {t('hubc.headlineTail')}
-                </>
-              ) : (
-                t('hubc.headline')
-              )}
-            </h1>
+            <TypedHeadline project={activeProject && workspaceRoot ? activeProject.name : null} />
             {workspaceRoot && gitStatus && (
               <div className="vlm-hub-status">
                 {gitStatus.branch}
@@ -197,15 +183,15 @@ export function HubCenter() {
 
             <div className="vlm-hub-input-wrap">
               <ChatInput />
-              {/* Under the input: the repository switch, then the branch —
-                  the project list that used to sit ABOVE the input took the
-                  welcome over (user screenshot 2026-09-05). */}
-              <ContextBar className="vlm-ctxbar--below" />
             </div>
 
             <SuggestedTasks workspaceRoot={workspaceRoot} />
+          </div>
+        )}
+        {/* The slash tip is the room's footer, not part of the question. */}
+        {!hasMessages && (
+          <div className="vlm-hub-foot">
             <SlashTipLine />
-
           </div>
         )}
         {/* Terminal is always reachable — a collapsed bar docks at the bottom on

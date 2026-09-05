@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Check, Plus, Search } from 'lucide-react';
+import { ChevronDown, Check, Plus, Search, Folder, X } from 'lucide-react';
+import { opensDown } from '@/lib/open-direction';
+import { host } from '@/lib/host';
 import { useProjects } from '@/stores/projects';
 import { useChat } from '@/stores/chat';
 import { useT } from '@/i18n';
@@ -34,6 +36,7 @@ export function ProjectSwitch() {
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
   const [open, setOpen] = useState(false);
+  const [down, setDown] = useState(false);
   const [query, setQuery] = useState('');
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -74,12 +77,25 @@ export function ProjectSwitch() {
     await addProjectFromFolder();
   };
 
+  // Work outside any project: the chat gets its own sandbox on its first
+  // tool call (WorkspaceService.adoptScratchRoot), the same clean slate as
+  // New Agent. The sidebar's rows bind a project; this is the way back out.
+  const leave = (): void => {
+    setOpen(false);
+    setQuery('');
+    void window.api?.workspace?.closeRoot?.().catch(() => {});
+    setWorkspaceRoot(null);
+    setActiveProjectId(null);
+    useChat.getState().resetChat();
+    host.send({ type: 'reset-chat' });
+  };
+
   return (
     <div ref={wrapRef} className="relative">
       <button
         type="button"
         className={cn('vlm-switch-pill', open && 'is-open')}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { setDown(opensDown(wrapRef.current)); setOpen((v) => !v); }}
         aria-haspopup="listbox"
         aria-expanded={open}
         title={current?.workspaceRoot}
@@ -89,7 +105,7 @@ export function ProjectSwitch() {
         <ChevronDown size={11} strokeWidth={2} className="opacity-60" aria-hidden />
       </button>
       {open && (
-        <div className="vlm-switch-menu" role="listbox" aria-label={tt('switch.aria')}>
+        <div className={cn('vlm-switch-menu', down && 'is-down')} role="listbox" aria-label={tt('switch.aria')}>
           <label className="vlm-switch-search">
             <Search size={12} strokeWidth={1.75} aria-hidden />
             <input
@@ -115,17 +131,25 @@ export function ProjectSwitch() {
                 onClick={() => void bind(p)}
                 title={p.workspaceRoot}
               >
-                <Initial name={p.name} />
+                <Folder size={13} strokeWidth={1.75} className="vlm-switch-row-icon" aria-hidden />
                 <span className="vlm-switch-row-name">{p.name}</span>
                 {p.id === current?.id && <Check size={11} strokeWidth={2} aria-hidden />}
               </button>
             ))}
             {shown.length === 0 && <div className="vlm-switch-empty">{tt('switch.none')}</div>}
           </div>
-          <button type="button" className="vlm-switch-row vlm-switch-add" onClick={() => void add()}>
-            <Plus size={12} strokeWidth={1.75} aria-hidden />
-            <span className="vlm-switch-row-name">{tt('switch.add')}</span>
-          </button>
+          <div className="vlm-switch-foot">
+            <button type="button" className="vlm-switch-row" onClick={() => void add()}>
+              <Plus size={13} strokeWidth={1.75} className="vlm-switch-row-icon" aria-hidden />
+              <span className="vlm-switch-row-name">{tt('switch.add')}</span>
+            </button>
+            {current && (
+              <button type="button" className="vlm-switch-row" onClick={leave}>
+                <X size={13} strokeWidth={1.75} className="vlm-switch-row-icon" aria-hidden />
+                <span className="vlm-switch-row-name">{tt('switch.noProject')}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

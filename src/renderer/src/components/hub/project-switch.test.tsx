@@ -42,12 +42,13 @@ describe('ProjectSwitch', () => {
     render(<ProjectSwitch />);
     fireEvent.click(screen.getByRole('button', { expanded: false }));
     const options = screen.getAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['Vvellum', 'Sshopify']);
+    expect(options.map((o) => o.textContent)).toEqual(['vellum', 'shopify']);
     expect(options[1]?.getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByText('notes')).toBeNull();
     fireEvent.change(screen.getByPlaceholderText('Search projects'), { target: { value: 'vel' } });
     expect(screen.getAllByRole('option')).toHaveLength(1);
     expect(screen.getByText('Add project')).toBeTruthy();
+    expect(screen.getByText('Don’t work in a project')).toBeTruthy();
   });
 
   it('closes on Escape', () => {

@@ -530,6 +530,7 @@ export const pt: Record<TranslationKey, string> = {
   'switch.choose': 'Escolher um projeto',
   'switch.none': 'Nenhum projeto corresponde',
   'switch.aria': 'Projetos',
+  'switch.noProject': 'Trabalhar sem projeto',
   'mention.semanticSection': 'Relacionado por significado',
   'mention.loading': 'Carregando…',
 
@@ -1235,6 +1236,12 @@ export const pt: Record<TranslationKey, string> = {
   'hubc.headline': 'O que vamos fazer?',
   'hubc.headlineIn': 'O que vamos fazer em ',
   'hubc.headlineTail': '?',
+  'hubc.type.1': 'Corrigir o teste que falha em {project}',
+  'hubc.type.2': 'Explicar como {project} se encaixa',
+  'hubc.type.3': 'Refatorar algo arriscado, com segurança',
+  'hubc.type.4': 'Escrever os testes que você adia',
+  'hubc.type.b1': 'Abra uma pasta ou apenas pergunte',
+  'hubc.type.b2': 'Esboçar uma ferramenta pequena do zero',
 
   'settings.restoreDefaults': 'Restaurar padrões da seção',
   'slashHelp.filterPlaceholder': 'Filtrar por id, rótulo, alias ou descrição…',

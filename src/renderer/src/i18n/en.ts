@@ -537,6 +537,7 @@ export const en = {
   'switch.choose': 'Choose a project',
   'switch.none': 'No projects match',
   'switch.aria': 'Projects',
+  'switch.noProject': 'Don’t work in a project',
   'mention.semanticSection': 'Related by meaning',
   'mention.loading': 'Loading…',
 
@@ -1242,6 +1243,12 @@ export const en = {
   'hubc.headline': 'What should we get done?',
   'hubc.headlineIn': 'What should we get done in ',
   'hubc.headlineTail': '?',
+  'hubc.type.1': 'Fix the failing test in {project}',
+  'hubc.type.2': 'Explain how {project} fits together',
+  'hubc.type.3': 'Refactor something risky, safely',
+  'hubc.type.4': 'Write the tests you keep postponing',
+  'hubc.type.b1': 'Open a folder, or just ask',
+  'hubc.type.b2': 'Sketch a small tool from scratch',
 
   'settings.restoreDefaults': 'Restore section defaults',
   'slashHelp.filterPlaceholder': 'Filter by id, label, alias, or description…',

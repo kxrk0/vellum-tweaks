@@ -7367,9 +7367,6 @@ select.vlm-settings-input {
 }
 
 
-.vlm-hub-headline-project {
-  color: var(--text-primary);
-}
 
 /* Projects skeleton — shown while the first project list loads so a returning
    user never sees a false "No projects yet" flash before data arrives. */
@@ -8768,7 +8765,15 @@ select.vlm-settings-input {
      one vertical axis with the composer content above/below it. */
   padding: 0 12px;
 }
-.vlm-ctxbar--below { margin-top: 8px; padding: 0 6px; gap: 6px; }
+/* Inside the composer's action row, after the mode pill. */
+.vlm-ctxbar--inline { padding: 0; gap: 4px; min-width: 0; }
+.vlm-ctxbar--inline .vlm-ctxbar-pill { height: 24px; font-size: 12px; color: var(--text-tertiary); }
+.vlm-ctxbar--inline .vlm-ctxbar-pill:hover { color: var(--text-primary); }
+.vlm-ctxbar-menu.is-down { bottom: auto; top: calc(100% + 6px); animation-name: vlm-pop-down; }
+@keyframes vlm-pop-down {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
 .vlm-ctxbar-sep { color: var(--text-muted); font-size: 12px; }
 .vlm-ctxbar-pill.is-static { cursor: default; }
 .vlm-ctxbar-pill.is-static:hover { background: transparent; color: var(--text-tertiary); }
@@ -13260,14 +13265,15 @@ select.vlm-settings-input {
   right: 0;
   bottom: -1px;
   height: 1px;
+  z-index: 5;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--text-secondary), transparent);
-  background-size: 40% 100%;
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--text-primary) 55%, transparent) 40%, var(--text-primary) 50%, color-mix(in srgb, var(--text-primary) 55%, transparent) 60%, transparent 100%);
+  background-size: 34% 100%;
   background-repeat: no-repeat;
-  animation: vlm-topbar-run 1.8s linear infinite;
+  animation: vlm-topbar-run 2.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 @keyframes vlm-live-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
-@keyframes vlm-topbar-run { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+@keyframes vlm-topbar-run { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .vlm-topbar-live-dot, .vlm-topbar-light { animation: none; }
   .vlm-topbar-light { display: none; }
@@ -13457,25 +13463,26 @@ select.vlm-settings-input {
 .vlm-switch-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vlm-switch-menu {
   position: absolute;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 8px);
   left: 0;
   z-index: 40;
-  width: 260px;
-  padding: 4px;
-  background: var(--bg-overlay);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: var(--shadow-panel);
-  animation: vlm-pop-up 100ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  width: 264px;
+  padding: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  animation: vlm-pop-up 120ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
+.vlm-switch-menu.is-down { bottom: auto; top: calc(100% + 8px); animation-name: vlm-pop-down; }
 .vlm-switch-search {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 7px 8px 9px;
   color: var(--text-muted);
-  border-bottom: 1px solid var(--border-faint);
-  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-default);
+  margin: 0 0 6px;
 }
 .vlm-switch-search input {
   flex: 1;
@@ -13492,22 +13499,56 @@ select.vlm-settings-input {
 .vlm-switch-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   width: 100%;
-  padding: 5px 8px;
+  padding: 6px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
   font-family: inherit;
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
 }
-.vlm-switch-row:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-switch-row:hover { background: var(--bg-overlay); color: var(--text-primary); }
 .vlm-switch-row.is-current { color: var(--text-primary); }
+.vlm-switch-row-icon { flex: none; color: var(--text-muted); }
+.vlm-switch-row:hover .vlm-switch-row-icon { color: var(--text-secondary); }
 .vlm-switch-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vlm-switch-add { margin-top: 4px; border-top: 1px solid var(--border-faint); border-radius: 0 0 6px 6px; padding-top: 8px; color: var(--text-tertiary); }
-.vlm-switch-add svg { width: 12px; height: 12px; margin: 0 2px; }
+.vlm-switch-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-default); display: flex; flex-direction: column; gap: 1px; }
+.vlm-switch-foot .vlm-switch-row { color: var(--text-tertiary); }
 .vlm-switch-empty { padding: 8px; font-size: 12px; color: var(--text-muted); }
-@media (prefers-reduced-motion: reduce) { .vlm-switch-menu { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vlm-switch-menu, .vlm-ctxbar-menu.is-down { animation: none; } }
+
+/* ── The composer rests until touched (2026-09-05) ───────────────────── */
+.vlm-composer textarea { transition: height 180ms var(--ease-out-soft); }
+.vlm-composer-actions {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 200ms var(--ease-out-soft), opacity 160ms var(--ease-out-soft);
+  opacity: 1;
+}
+.vlm-composer-actions > div { min-height: 0; overflow: hidden; }
+.vlm-composer.is-rest { cursor: text; }
+.vlm-composer.is-rest textarea { height: 24px !important; padding-top: 12px; padding-bottom: 12px; overflow: hidden; }
+.vlm-composer.is-rest .vlm-composer-actions { grid-template-rows: 0fr; opacity: 0; }
+/* The typed headline and its caret. */
+.vlm-hub-caret {
+  display: inline-block;
+  width: 2px;
+  height: 0.95em;
+  margin-left: 3px;
+  vertical-align: -0.12em;
+  background: var(--text-secondary);
+  animation: vlm-caret 1s steps(2) infinite;
+}
+@keyframes vlm-caret { to { visibility: hidden; } }
+/* The welcome's footer: the slash tip, out of the question's way. */
+.vlm-hub-foot { display: flex; justify-content: center; padding: 0 0 14px; }
+.vlm-hub-foot .vlm-hub-tipline { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-composer textarea, .vlm-composer-actions { transition: none; }
+  .vlm-hub-caret { animation: none; }
+}

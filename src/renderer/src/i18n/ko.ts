@@ -528,6 +528,7 @@ export const ko: Record<TranslationKey, string> = {
   'switch.choose': '프로젝트 선택',
   'switch.none': '일치하는 프로젝트 없음',
   'switch.aria': '프로젝트',
+  'switch.noProject': '프로젝트 없이 작업',
   'mention.semanticSection': '의미상 관련',
   'mention.loading': '불러오는 중…',
 
@@ -1233,6 +1234,12 @@ export const ko: Record<TranslationKey, string> = {
   'hubc.headline': '오늘 뭐를 해볼까요?',
   'hubc.headlineIn': '오늘 ',
   'hubc.headlineTail': '에서 뭐를 해볼까요?',
+  'hubc.type.1': '{project}의 실패하는 테스트 고치기',
+  'hubc.type.2': '{project} 구조 설명하기',
+  'hubc.type.3': '위험한 부분을 안전하게 리팩터링',
+  'hubc.type.4': '미뤄 둔 테스트 작성하기',
+  'hubc.type.b1': '폴더를 열거나 그냥 물어보세요',
+  'hubc.type.b2': '작은 도구를 처음부터 만들기',
 
   'settings.restoreDefaults': '섹션 기본값 복원',
   'slashHelp.filterPlaceholder': 'ID, 레이블, 별칭 또는 설명으로 필터…',
