@@ -26,32 +26,32 @@ beforeEach(() => {
 });
 
 describe('ProjectSwitch', () => {
-  it('names the bound repository by its initial and name', () => {
+  it('is gone once a repository is bound; the sidebar names it from then on', () => {
     render(<ProjectSwitch />);
-    const pill = screen.getByRole('button', { expanded: false });
-    expect(pill.textContent).toBe('Sshopify');
+    expect(screen.queryByRole('button', { expanded: false })).toBeNull();
   });
 
   it('asks for a project when nothing is bound', () => {
     useChat.setState({ workspaceRoot: null });
+    useProjects.setState({ declined: false });
     render(<ProjectSwitch />);
     expect(screen.getByText('Choose a project')).toBeTruthy();
   });
 
-  it('opens a searchable list of the repositories that have a folder, the bound one checked', () => {
+  it('opens a searchable list of the repositories that have a folder', () => {
+    useChat.setState({ workspaceRoot: null });
     render(<ProjectSwitch />);
     fireEvent.click(screen.getByRole('button', { expanded: false }));
     const options = screen.getAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual(['vellum', 'shopify']);
-    expect(options[1]?.getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByText('notes')).toBeNull();
     fireEvent.change(screen.getByPlaceholderText('Search projects'), { target: { value: 'vel' } });
     expect(screen.getAllByRole('option')).toHaveLength(1);
     expect(screen.getByText('Add project')).toBeTruthy();
-    expect(screen.getByText('Don’t work in a project')).toBeTruthy();
   });
 
   it('closes on Escape', () => {
+    useChat.setState({ workspaceRoot: null });
     render(<ProjectSwitch />);
     fireEvent.click(screen.getByRole('button', { expanded: false }));
     fireEvent.keyDown(screen.getByPlaceholderText('Search projects'), { key: 'Escape' });

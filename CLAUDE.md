@@ -75,7 +75,7 @@ classes + register their IPC handlers via a function called from
 know where to look.
 
 ### Agent + prompts
-- `agent/agent.ts` — `Agent` class, the single-session controller. `runLoop()` ≤50 iterations with a 15-minute wall-clock watchdog. Per-iter: `singleTurn()` → provider.stream → emit AgentEvents → if `stop_reason==='tool_use'` execute tools → recurse. Stuck-detector aborts after 3 identical-input failures. (`agent.ts:195`, deps `AgentDeps:90`)
+- `agent/agent.ts` — `Agent` class, the single-session controller. `runLoop()` has NO step cap (user call 2026-09-06) — a 60-minute wall-clock watchdog, the stuck-detector and spend limits are the guards. Per-iter: `singleTurn()` → provider.stream → emit AgentEvents → if `stop_reason==='tool_use'` execute tools → recurse. Stuck-detector aborts after 3 identical-input failures. (`agent.ts:195`, deps `AgentDeps:90`)
 - `agent/agent-defs.ts` — `AgentDef` static catalogue + custom-agent loading (frontmatter + body parser).
 - `agent/claudemd-loader.ts` — global + ancestor + project + local cascade for `CLAUDE.md` **and** `AGENTS.md`; chokidar watcher; emits to system prompt.
 - `agent/compactor.ts` — auto-compact when context fills (≥75% by default). Tier-1 prune fires at 60% fill OR `PRUNE_FLOOR_TOKENS` (20k) absolute — the ratio gate alone was structurally dead: every Ollama model reports a 131k window, so 60% = 78k while the heaviest chat in 1,057 audited requests peaked at 51k, and late-chat requests carried 25-36k of stale tool bodies nothing ever clipped. Fill ratio measures capacity; the bill measures tokens. Replaces `agent.history` in place. `splitPriorSummary` lifts the PREVIOUS summary out before building the transcript and passes it to `buildCompactionPrompt` separately — left in place it got summarised again every pass, decaying the original goal. Writer and reader share `COMPACTION_MARKER`. `capSummary` bounds the summariser's output at `MAX_SUMMARY_RATIO` (0.5) of the block it replaces, floor `MIN_SUMMARY_TOKENS` — nothing checked this before, and a verbose local model can return a "summary" the size of the transcript, leaving the fill ratio where it was so the next turn compacts again forever. The cut lands on a paragraph or line boundary and says it was truncated. In `agent.ts`, two consecutive auto-compact failures stop the loop retrying (`MAX_AUTO_COMPACT_FAILURES`) and surface one visible error instead of burning a model call per turn in silence.
@@ -452,7 +452,7 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 ## Important conventions
 
 ### Agent loop discipline
-- `MAX_ITER = 50` iterations per `sendMessage` (raised from 25 so the agent can finish longer multi-file tasks autonomously; the wall-clock + stuck-detector + spend limits are the real guards). Wall-clock budget 15 minutes (added recently for hung-tool defence).
+- No iteration cap per `sendMessage` (the 50-step ceiling went 2026-09-06 — it stopped a Todo app one verification short, and a task is as many steps as it takes). Wall-clock budget 60 minutes (hung-tool defence), stuck-detector, spend limits.
 - Streaming events are coalesced into a `requestAnimationFrame` flush in App.tsx so fast providers (50–200 chunks/s) don't melt the renderer.
 - Auto-compact fires between iterations when context ≥ 75% full.
 - Stuck-detector: 3 identical-input tool failures in a row → abort with `'tool-stuck'` error.

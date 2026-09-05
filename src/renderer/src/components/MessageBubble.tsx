@@ -265,7 +265,10 @@ function AssistantMessageInner({
         return (
           <>
             {failoverEl}
-            {turnHadSteps && !turn.error && !turn.aborted && <TurnHeader turn={turn} />}
+            {/* The clock stays over a turn that ended in an error or an abort:
+                it worked for that long, and hiding the head left the last
+                "Working for" the eye had seen standing. */}
+            {turnHadSteps && <TurnHeader turn={turn} />}
             {renderBlocks(body)}
             {subagentsEl}
             {/* The sign-off IS the answer: it streams in as the last thing

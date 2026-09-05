@@ -574,18 +574,16 @@ export class Agent {
     // Each iteration is one round-trip with the model. We keep going as
     // long as the model returns stop_reason 'tool_use' — that means it
     // wants to call tools. Once we get 'end_turn' (or an error) we exit.
-    // Cap at 50 iterations: a real multi-file refactor / investigation
-    // routinely makes 30+ tool calls, and stopping at 25 cut the agent off
-    // mid-task. The REAL guards against runaway are the 15-min wall-clock
-    // watchdog, the stuck-detector (3 identical failures), spend limits, and
-    // auto-compaction — none of which this cap relaxes; it's just a runaway
-    // backstop for a broken model that never returns end_turn.
-    const MAX_ITER = 50;
+    // There is no step cap (user call 2026-09-06: a real task is as many
+    // steps as it takes, and a 50-step ceiling stopped a Todo app one
+    // verification short). The guards against a runaway are the ones that
+    // measure something real: the wall-clock watchdog below, the
+    // stuck-detector (3 identical failures), spend limits, auto-compaction.
     // Wall-clock watchdog. A hung tool (network call without timeout,
     // a stuck PTY, a misbehaving MCP server) can pin the loop forever.
-    // Bound total runtime at 15 minutes; abort + surface the cause so
-    // the user knows what happened.
-    const MAX_WALLCLOCK_MS = 15 * 60 * 1000;
+    // Bound total runtime at an hour; abort + surface the cause so the
+    // user knows what happened.
+    const MAX_WALLCLOCK_MS = 60 * 60 * 1000;
     const loopStart = Date.now();
     this.stuck = false;
     this.abortRequested = false;
@@ -600,7 +598,7 @@ export class Agent {
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
     // can't spin the loop forever.
     const MAX_EMPTY_RETRIES = 2;
-    for (let iter = 0; iter < MAX_ITER; iter++) {
+    for (let iter = 0; ; iter++) {
       // User-requested abort takes priority over everything else. abort()
       // fires the in-flight controller (caught mid-stream by singleTurn's catch)
       // AND sets this sticky flag — which we check here so an abort that landed
@@ -863,13 +861,6 @@ export class Agent {
         return stopReason;
       }
     }
-    this.emit({
-      type: 'error',
-      message:
-        'Hit the 50-step limit for one message. Stopping to avoid a runaway loop — ' +
-        'send "continue" to keep going, or break the task into smaller steps.'
-    });
-    return 'max_iter';
   }
 
   /** Collapse image blocks in all but the newest image-bearing tool_result

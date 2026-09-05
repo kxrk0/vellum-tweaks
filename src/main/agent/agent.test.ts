@@ -622,11 +622,11 @@ describe('Agent.runLoop', () => {
     expect(ask.calls).toHaveLength(1);
   });
 
-  it('hits the 50-iteration cap and emits an error event', async () => {
+  it('has no step cap: a run of 55 tool calls runs all 55', async () => {
     const tool = makeStubTool('read_file', () => Promise.resolve(`r-${Math.random()}`));
-    // Build identical scripts that each request the same tool (more than the
-    // 50-iter cap). We vary the input so the recent-tool-calls loop guard does
-    // not kick in.
+    // Fifty-five iterations that each request the same tool, inputs varied so
+    // the stuck detector stays quiet. A 50-step ceiling used to stop this at
+    // 50 with an error; a task is as many steps as it takes.
     const scripts: StreamChunk[][] = [];
     for (let i = 0; i < 55; i++) {
       scripts.push([
@@ -644,16 +644,44 @@ describe('Agent.runLoop', () => {
         },
       ]);
     }
+    scripts.push([
+      { type: 'message-start' },
+      { type: 'text-delta', text: 'done' },
+      { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+    ]);
     const { agent, provider, events } = makeAgent(scripts, { tools: [tool] });
 
-    await agent.sendMessage('infinite');
+    await agent.sendMessage('long');
 
-    // 50 turns then error — provider.stream called 50 times.
-    expect(provider.calls.length).toBe(50);
-    const err = events.find((e) => e.type === 'error') as
-      | Extract<AgentEvent, { type: 'error' }>
-      | undefined;
-    expect(err?.message).toMatch(/50-step limit/i);
+    expect(provider.calls.length).toBe(56);
+    expect(events.find((e) => e.type === 'error')).toBeUndefined();
+  });
+
+  it('the wall clock is the guard against a run that never ends', async () => {
+    // Each call moves the clock 25 minutes; the third iteration finds the
+    // hour gone and the loop stops with a message that names the budget.
+    const realNow = Date.now;
+    let offset = 0;
+    const spy = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
+    const tool = makeStubTool('read_file', () => { offset += 25 * 60_000; return Promise.resolve('r'); });
+    const scripts: StreamChunk[][] = [];
+    for (let i = 0; i < 10; i++) {
+      scripts.push([
+        { type: 'message-start' },
+        { type: 'tool-use-start', id: `tu_${i}`, name: 'read_file' },
+        { type: 'tool-use-stop', id: `tu_${i}`, finalInput: { path: `f${i}.ts` } },
+        { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+      ]);
+    }
+    const { agent, provider, events } = makeAgent(scripts, { tools: [tool] });
+    try {
+      await agent.sendMessage('forever');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(provider.calls.length).toBeLessThan(10);
+    const err = events.find((e) => e.type === 'error') as Extract<AgentEvent, { type: 'error' }> | undefined;
+    expect(err?.message).toMatch(/60-minute wall-clock/);
   });
 
   it('a fully-empty completion re-streams and recovers (no synthetic user turn)', async () => {

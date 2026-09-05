@@ -98,24 +98,24 @@ export function ProjectSwitch() {
   };
 
   // "Choose a project" is an invitation for a chat that has nowhere to be.
-  // Once the reader has answered — a project bound, or a sandbox chosen on
-  // purpose — the invitation fades and the pill is gone (user call
-  // 2026-09-06). A folder bound outside every project (a session sandbox)
-  // counts as answered too.
+  // Once the reader has answered — a project bound, a sandbox chosen on
+  // purpose, or any folder bound — the invitation fades and the pill is
+  // gone (user call 2026-09-06, twice: a bound project showing here as a
+  // pill read as a bug). The sidebar names the project from then on.
   const invited = !current && !declined && !workspaceRoot;
-  const [gone, setGone] = useState(!current && !invited);
+  const [gone, setGone] = useState(!invited);
   useEffect(() => {
-    if (current || invited) { setGone(false); return; }
+    if (invited) { setGone(false); return; }
     const t = window.setTimeout(() => setGone(true), 220);
     return () => window.clearTimeout(t);
-  }, [current, invited]);
+  }, [invited]);
   if (gone) return null;
 
   return (
     <div ref={wrapRef} className="relative">
       <button
         type="button"
-        className={cn('vlm-switch-pill', open && 'is-open', !current && !invited && 'is-leaving')}
+        className={cn('vlm-switch-pill', open && 'is-open', !invited && 'is-leaving')}
         onClick={() => { setPlace(anchoredMenuStyle(wrapRef.current, MENU_WIDTH)); setOpen((v) => !v); }}
         aria-haspopup="listbox"
         aria-expanded={open}
