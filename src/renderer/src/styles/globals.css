@@ -1331,7 +1331,7 @@ textarea.vlm-settings-input {
 /* ── Content pane ─────────────────────────────────────────────── */
 .vlm-settings-content {
   grid-column: 2;
-  padding: 32px 40px;
+  padding: 26px 28px 32px 28px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -1339,8 +1339,11 @@ textarea.vlm-settings-input {
    centred in the pane, so the visual centre is identical across all tabs
    regardless of each tab's own wrapper. */
 .vlm-settings-content > * {
-  max-width: 820px;
-  margin-inline: auto;
+  /* The rows take the pane's width. A 820px cap centred in an 878px pane
+     left a band on the right and read as a narrow column inside a wide
+     one (user screenshots 2026-09-06). */
+  max-width: none;
+  margin-inline: 0;
 }
 
 /* ── Setting cards ─────────────────────────────────────────────── */
@@ -1374,7 +1377,7 @@ textarea.vlm-settings-input {
   font-size: 12.5px;
   color: var(--text-tertiary);
   margin-top: 2px;
-  max-width: 420px;
+  max-width: 560px;
   line-height: 1.55;
 }
 
