@@ -56,7 +56,7 @@ export const ja: Record<TranslationKey, string> = {
   'terminal.copied': 'クリップボードにコピーしました',
   'terminal.explainPrompt': 'このターミナル出力で何が起きたか、どう直すかを説明して：',
 
-  'chat.placeholder': '計画して作る — / でスキル、@ でコンテキスト',
+  'chat.placeholder': '質問、計画、実装…',
   'chat.dropToAttach': 'ドロップで添付',
   'chat.placeholderBusy': 'エージェント作業中 — Enter でメッセージをキューに追加',
   'chat.placeholderSpectating': 'タスク実行中 — ライブで見守り、操作はタスク行から、または完了を待つ',

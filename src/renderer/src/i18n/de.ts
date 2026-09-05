@@ -57,7 +57,7 @@ export const de: Record<TranslationKey, string> = {
   'terminal.explainPrompt':
     'Erkläre, was in dieser Terminalausgabe passiert ist und wie man es behebt:',
 
-  'chat.placeholder': 'Planen, bauen — / für Skills, @ für Kontext',
+  'chat.placeholder': 'Fragen, planen, bauen…',
   'chat.dropToAttach': 'Zum Anhängen loslassen',
   'chat.placeholderBusy': 'Agent arbeitet — Enter stellt deine Nachricht in die Warteschlange',
   'chat.placeholderSpectating': 'Task läuft — live zusehen; steuern über die Task-Zeile oder auf Abschluss warten',

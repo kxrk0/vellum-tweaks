@@ -75,7 +75,7 @@ function TranscriptBanner() {
   if (!task) return null;
   const running = task.status === 'running' || task.status === 'pending';
   return (
-    <div className="relative mx-auto mb-2 flex w-full max-w-[820px] items-center gap-2 overflow-hidden rounded-lg border border-[var(--border-faint)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] text-text-tertiary">
+    <div className="relative mx-auto mb-2 flex w-full max-w-[720px] items-center gap-2 overflow-hidden rounded-lg border border-[var(--border-faint)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] text-text-tertiary">
       {running && <div className="vlm-busy-line" aria-hidden />}
       <Archive size={12} className="shrink-0" aria-hidden />
       <span className="min-w-0 flex-1 truncate">

@@ -20,7 +20,7 @@ import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
 import { ExploreGroup, ActivityRows } from './chat/ExploreGroup';
 import { ActivityTicker } from './chat/ActivityTicker';
-import { LiveLine } from './chat/LiveLine';
+import { formatElapsed, LiveLine } from './chat/LiveLine';
 import { segmentBody, toolIdsOf } from '@/lib/activity-run';
 import { SubagentRow, SubagentsFor } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
@@ -286,6 +286,11 @@ function AssistantMessageInner({
         const shotPair = shots.length >= 2 ? { before: shots[0]!, after: shots[shots.length - 1]! } : null;
         // The distinct files this turn changed — one quiet line under the
         // reply, the review panel one click away.
+        const turnHadSteps = body.some((b) => b.kind !== 'text' && b.kind !== 'thinking');
+        const elapsedLabel =
+          !turn.streaming && turn.startedAt && turn.endedAt && turn.endedAt - turn.startedAt >= 1000
+            ? formatElapsed(turn.endedAt - turn.startedAt)
+            : '';
         const changedFiles = (() => {
           const paths = new Set<string>();
           for (const id of turn.toolCallIds) {
@@ -303,7 +308,7 @@ function AssistantMessageInner({
             {renderBlocks(body)}
             {subagentsEl}
             {shotPair && <BeforeAfterCard before={shotPair.before} after={shotPair.after} />}
-            {changedFiles.length > 0 && (
+            {changedFiles.length > 0 ? (
               <button
                 type="button"
                 className="vlm-turn-changed"
@@ -311,7 +316,13 @@ function AssistantMessageInner({
                 onClick={openReviewChanges}
               >
                 ◇ {tt(pluralKey('turn.filesChanged', changedFiles.length), { count: changedFiles.length })}
+                {elapsedLabel ? ` · ${elapsedLabel}` : ''}
               </button>
+            ) : (
+              // A turn that only read and answered ended with nothing under
+              // it — no files, no time — and read as left hanging (user
+              // screenshot 2026-09-05). The same quiet line, with the time.
+              elapsedLabel && turnHadSteps && <span className="vlm-turn-changed">◇ {elapsedLabel}</span>
             )}
             {completionEl}
           </>

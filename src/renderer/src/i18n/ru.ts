@@ -57,7 +57,7 @@ export const ru: Record<TranslationKey, string> = {
   'terminal.explainPrompt':
     'Объясни, что произошло в этом выводе терминала и как это исправить:',
 
-  'chat.placeholder': 'Планируй и строй — / навыки, @ контекст',
+  'chat.placeholder': 'Спросите, спланируйте, соберите…',
   'chat.dropToAttach': 'Отпустите, чтобы прикрепить',
   'chat.placeholderBusy': 'Агент работает — Enter поставит сообщение в очередь',
   'chat.placeholderSpectating': 'Задача выполняется — смотрите вживую; управляйте из строки задачи или дождитесь завершения',

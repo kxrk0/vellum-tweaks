@@ -56,7 +56,7 @@ export const ko: Record<TranslationKey, string> = {
   'terminal.copied': '클립보드에 복사됨',
   'terminal.explainPrompt': '이 터미널 출력에서 무슨 일이 있었고 어떻게 고치는지 설명해줘:',
 
-  'chat.placeholder': '계획하고 만들기 — / 스킬, @ 컨텍스트',
+  'chat.placeholder': '질문, 계획, 구현…',
   'chat.dropToAttach': '놓으면 첨부됩니다',
   'chat.placeholderBusy': '에이전트 작업 중 — Enter로 메시지를 대기열에 추가',
   'chat.placeholderSpectating': '작업 실행 중 — 실시간으로 지켜보기; 작업 행에서 조종하거나 완료를 기다리세요',

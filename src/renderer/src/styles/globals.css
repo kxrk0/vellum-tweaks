@@ -7555,21 +7555,23 @@ select.vlm-settings-input {
 
 .vlm-hub-input-wrap {
   width: 100%;
-  /* 820px matches the timeline column (768 read as narrow; user call 2026-09-02). The side
-     padding mirrors the timeline's px-4, so the composer's edges align with
-     message content (user call: markdown output flush with the input). */
-  max-width: 820px;
+  /* 720px matches the timeline column: about 75 characters a line at the
+     body size, the top of the 65–75 reading measure. 820 ran to 110 and the
+     answer read as a wall (user screenshot 2026-09-05). The side padding
+     mirrors the timeline's px-4, so the composer's edges align with message
+     content (user call: markdown output flush with the input). */
+  max-width: 720px;
   padding: 0 16px;
 }
 
 .vlm-hub-input-wrap--conversation {
-  /* Same 820px column as the timeline content, centered. --vlm-sb is the
+  /* Same 720px column as the timeline content, centered. --vlm-sb is the
      measured half-gutter of the timeline's symmetric scrollbar (published
      from ChatTimeline) — padding by the same amount keeps the composer on
      the message column's exact axis at every window width. */
   margin: 0 auto;
   padding: 0 calc(16px + var(--vlm-sb, 0px)) 16px;
-  max-width: calc(820px + 2 * var(--vlm-sb, 0px));
+  max-width: calc(720px + 2 * var(--vlm-sb, 0px));
 }
 
 /* Conversation state */
@@ -7986,7 +7988,13 @@ select.vlm-settings-input {
    tucked content below — so it structures the answer the way the model
    meant it to. (:has is fine — Electron Chromium.) */
 .vlm-md-p:has(> .vlm-md-strong:only-child) {
-  margin: 16px 0 6px;
+  margin: 18px 0 6px;
+}
+.vlm-md-p:has(> .vlm-md-strong:only-child) > .vlm-md-strong {
+  /* h3's size and ink, so a 600-line survey has places to hold on to
+     without asking the model for `##`. */
+  font-size: 14px;
+  letter-spacing: -0.01em;
 }
 .vlm-md-p:has(> .vlm-md-strong:only-child):first-child {
   margin-top: 0;
@@ -9300,30 +9308,23 @@ select.vlm-settings-input {
 }
 @keyframes vlm-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* Inline `code` — quiet neutral chip. Agent transcripts carry 3–4
-   identifiers per line; a hued chip at that density shouts over the prose
-   (the earlier rose tint read as an error state). Mono face + a whisper of
-   elevation differentiates enough; box-decoration clone keeps a wrapped
-   chip padded on both fragments instead of smearing open-ended. */
+/* Inline `code` — the mono face and the strongest ink, nothing else. Agent
+   transcripts carry 3–4 identifiers per line; as chips (fill, padding,
+   radius) that density cut every sentence into pieces (user screenshot
+   2026-09-05). The face change is the whole signal, as in Cursor's
+   transcript. Unit line-height keeps identifier-dense lines on the prose
+   leading. */
 .vlm-md-inline-code {
   display: inline;
-  padding: 1.5px 5px;
+  padding: 0;
   font-family: var(--font-mono);
-  /* 11.5px + unit line-height: identifier-dense lines (3–4 chips each)
-     keep the prose leading instead of pushing rows apart. */
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1;
-  color: rgba(255, 255, 255, 0.92);
-  background: rgba(255, 255, 255, 0.07);
-  border-radius: 5px;
+  color: var(--text-primary);
+  background: transparent;
+  border-radius: 0;
   white-space: pre-wrap;
   word-break: break-word;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-:root[data-theme='light'] .vlm-md-inline-code {
-  color: rgba(20, 18, 14, 0.85);
-  background: rgba(20, 18, 14, 0.06);
 }
 
 /* GFM table — soft bordered panel; the wrapper scrolls horizontally so a

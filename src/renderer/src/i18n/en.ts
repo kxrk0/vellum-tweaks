@@ -64,7 +64,7 @@ export const en = {
   'terminal.explainPrompt':
     'Explain what happened in this terminal output and how to fix it:',
 
-  'chat.placeholder': 'Plan, build — / for skills, @ for context',
+  'chat.placeholder': 'Ask, plan, build…',
   'chat.dropToAttach': 'Drop to attach',
   'chat.placeholderBusy': 'Agent is working — Enter queues your message',
   'chat.placeholderSpectating': 'Task is running — watch live; steer from the task row, or wait for it to finish',
