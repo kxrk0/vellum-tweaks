@@ -7221,7 +7221,14 @@ select.vlm-settings-input {
 
 .vlm-hub-project-row:hover,
 .vlm-hub-project-row:focus-visible {
-  background: var(--bg-elevated);
+  /* A repository row is a heading over its chats, not a peer of them. With
+     a fill of its own it sat flush against the active chat's fill one step
+     below — two rounded slabs touching (user screenshot 2026-09-05). The
+     hover brightens the words; only chat rows carry a fill. */
+  color: var(--text-primary);
+}
+.vlm-hub-project-row:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
 .vlm-hub-project-row.is-active {
@@ -7299,7 +7306,7 @@ select.vlm-settings-input {
   /* One step in from the repository row, not two: at 24px the chat rows ran
      under the row's "+" and the time column crowded the hover actions
      (user screenshot 2026-09-02). */
-  padding: 0 0 0 16px;
+  padding: 2px 4px 0 16px;
   min-width: 0;
   display: flex;
   flex-direction: column;
