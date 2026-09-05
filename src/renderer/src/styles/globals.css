@@ -12391,15 +12391,7 @@ textarea.vlm-settings-input {
   transform-origin: center;
 }
 
-/* Borderless + fully-rounded Settings. Every border edge — the "white"
-   outlines on the shell, cards, inputs, dividers, the rail divider and
-   avatar ring — renders invisible (depth comes from bg layering + the
-   shell's drop shadow, not strokes). Interactive controls become pills;
-   big panels keep the bumped radius — 999 would oval them. */
-/* Divider that survives the flatten rule below (border-color: transparent
-   kills every real border inside the settings modal): a background-gradient
-   hairline along the top edge instead of a border. Pair with the same
-   padding the border-t carried. */
+/* A hairline drawn as a background, for edges a border cannot carry. */
 .vlm-settings-divider {
   background-image: linear-gradient(90deg, transparent, var(--border-faint), transparent);
   background-repeat: no-repeat;
@@ -12409,8 +12401,6 @@ textarea.vlm-settings-input {
 .vlm-settings-divider--bottom {
   background-position: bottom;
 }
-
-.vlm-settings-modal,
 
 /* Flatten the gradient-bordered surface cards inside Settings — kill the
    ::before gradient border + ::after top highlight so every card reads flat
