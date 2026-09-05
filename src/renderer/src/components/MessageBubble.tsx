@@ -62,6 +62,9 @@ function AssistantMessageInner({
   lastUserText: string | null;
 }) {
   const tt = useT();
+  // The settled turn's steps fold under "Worked for"; the reader opens them.
+  const [stepsOpen, setStepsOpen] = useState(false);
+
   const handleRetry = lastUserText
     ? () => { host.send({ type: 'send-message', text: lastUserText }); }
     : undefined;
@@ -193,13 +196,13 @@ function AssistantMessageInner({
           // answer and every text before it is narration — including the
           // last one, which used to stand in full next to the sign-off and
           // then shrink at turn end.
-          let answerIndex = -1;
-          if (completionIds.length === 0) {
-            for (let i = segments.length - 1; i >= 0; i--) {
-              if (segments[i]!.kind === 'text') { answerIndex = i; break; }
-            }
-          }
-          return segments.map((seg, i) => {
+          // And a text with a step after it is narration even while the turn
+          // streams: only the text that ENDS the body can be the answer
+          // (screenshot 2026-09-06 — a full paragraph stood between two
+          // steps because it was the last text, not the last thing).
+          const lastSeg = segments[segments.length - 1];
+          const answerIndex = completionIds.length === 0 && lastSeg?.kind === 'text' ? segments.length - 1 : -1;
+          const nodes = segments.map((seg, i) => {
             if (seg.kind === 'activity') {
               return <ExploreGroup key={`s${i}`} members={seg.members} />;
             }
@@ -225,6 +228,10 @@ function AssistantMessageInner({
             }
             return renderBlock({ kind: 'text', text: seg.text }, seg.blockIndex);
           });
+          return {
+            activity: nodes.filter((_, i) => i !== answerIndex),
+            answer: answerIndex === -1 ? null : nodes[answerIndex],
+          };
         };
 
         // Live and settled draw the same thing in the same order: a run in
@@ -268,8 +275,21 @@ function AssistantMessageInner({
             {/* The clock stays over a turn that ended in an error or an abort:
                 it worked for that long, and hiding the head left the last
                 "Working for" the eye had seen standing. */}
-            {turnHadSteps && <TurnHeader turn={turn} />}
-            {renderBlocks(body)}
+            {(() => {
+              const { activity, answer } = renderBlocks(body);
+              // Live: the head is a clock and every step is open beneath it.
+              // Settled: the head is the fold — the steps close under it and
+              // only the answer stands (user call 2026-09-06). A turn with
+              // no steps has nothing to fold.
+              const open = turn.streaming || stepsOpen;
+              return (
+                <>
+                  {turnHadSteps && <TurnHeader turn={turn} open={open} onToggle={() => setStepsOpen((v) => !v)} />}
+                  {(open || !turnHadSteps) && <div className="vlm-turn-steps">{activity}</div>}
+                  {answer}
+                </>
+              );
+            })()}
             {subagentsEl}
             {/* The sign-off IS the answer: it streams in as the last thing
                 the model says, so it comes before the receipts. Rendered

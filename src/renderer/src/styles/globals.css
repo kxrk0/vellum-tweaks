@@ -13011,13 +13011,29 @@ textarea.vlm-settings-input {
 /* ── The Codex register (2026-09-05) ─────────────────────────────────── */
 /* "Working for 12s" over a turn that does things: the clock, a hairline. */
 .vlm-turn-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
   padding: 0 0 6px;
+  border: 0;
   border-bottom: 1px solid var(--border-faint);
+  border-radius: 0;
   margin: 0 0 4px;
+  background: transparent;
   color: var(--text-tertiary);
+  font-family: inherit;
   font-size: 13px;
+  text-align: left;
 }
 .vlm-turn-head.is-live { color: var(--text-secondary); }
+.vlm-turn-head--fold { cursor: pointer; transition: color 140ms var(--ease-out-soft); }
+.vlm-turn-head--fold:hover { color: var(--text-secondary); }
+.vlm-turn-head-chev { flex: none; color: var(--text-muted); transition: transform 200ms var(--ease-out-soft); }
+.vlm-turn-head--fold.is-open .vlm-turn-head-chev { transform: rotate(90deg); }
+.vlm-turn-steps { display: flex; flex-direction: column; gap: 12px; }
+.vlm-turn-head--fold.is-open + .vlm-turn-steps { animation: vlm-rise 200ms var(--ease-out-soft) both; }
+@media (prefers-reduced-motion: reduce) { .vlm-turn-head--fold.is-open + .vlm-turn-steps { animation: none; } }
 
 
 /* The closing card: "Created 3 files +43 −0 · Undo · Review", one row a file. */
