@@ -81,11 +81,6 @@ export const en = {
   'chat.queuedCancelTitle': 'Drop queued messages',
   'chat.stop': 'Stop (Esc)',
   'chat.queue': 'Queue message (Enter)',
-  'chat.resumeBanner': 'This session was interrupted mid-task.',
-  'chat.resumeAction': 'Resume',
-  'chat.resumeDismiss': 'Dismiss',
-  'chat.resumePrompt':
-    'Continue where you left off — the previous run was interrupted before it finished. Re-check the last action\'s result before proceeding.',
 
   'peek.openFailed': 'Couldn\'t open {path}',
 

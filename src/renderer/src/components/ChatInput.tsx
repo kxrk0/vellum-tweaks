@@ -20,7 +20,7 @@ import {
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useBackground } from '@/stores/background';
 import { applyScope, useScope } from '@/stores/scope';
-import { t, useT } from '@/i18n';
+import { useT } from '@/i18n';
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
@@ -92,8 +92,6 @@ export function ChatInput() {
   const incrementQueuedSteering = useChat((s) => s.incrementQueuedSteering);
   const clearQueuedSteering = useChat((s) => s.clearQueuedSteering);
   const tt = useT();
-  const resumeSuggested = useChat((s) => s.resumeSuggested);
-  const setResumeSuggested = useChat((s) => s.setResumeSuggested);
   const dragCounterRef = useRef(0);
 
   // ── Draft persistence (localStorage, debounced 500ms) ─────────────
@@ -1362,31 +1360,6 @@ export function ChatInput() {
   return (
     <div ref={panelRef} className="bg-transparent">
       <div className="w-full pb-3 pt-2">
-        {resumeSuggested && !busy && (
-          <div className="mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--vlm-soft-border)] bg-[var(--vlm-soft-bg)] px-3 py-1.5">
-            <span className="vlm-mono-caps text-text-tertiary">{tt('chat.resumeBanner')}</span>
-            <span className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setResumeSuggested(false);
-                  appendUserTurn(tt('chat.resumeAction'));
-                  host.send({ type: 'send-message', text: t('chat.resumePrompt') });
-                }}
-                className="vlm-focus-ring vlm-mono-caps rounded-full border border-[var(--vlm-soft-border)] px-2 py-0.5 text-text-primary hover:border-[var(--vlm-soft-border-hover)]"
-              >
-                {tt('chat.resumeAction')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setResumeSuggested(false)}
-                className="vlm-focus-ring vlm-mono-caps rounded-full px-2 py-0.5 text-text-muted hover:text-text-secondary"
-              >
-                {tt('chat.resumeDismiss')}
-              </button>
-            </span>
-          </div>
-        )}
         {queuedSteering > 0 && (
           <div className="mb-1.5 flex items-center justify-end gap-2 pr-1">
             <span className="vlm-mono-caps text-text-tertiary">

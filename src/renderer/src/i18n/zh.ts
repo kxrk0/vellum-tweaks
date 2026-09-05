@@ -73,11 +73,6 @@ export const zh: Record<TranslationKey, string> = {
   'chat.queuedCancelTitle': '丢弃排队的消息',
   'chat.stop': '停止 (Esc)',
   'chat.queue': '消息入队 (Enter)',
-  'chat.resumeBanner': '此会话在任务中途被中断。',
-  'chat.resumeAction': '继续',
-  'chat.resumeDismiss': '忽略',
-  'chat.resumePrompt':
-    '从上次中断处继续 — 之前的运行在完成前被打断。继续之前先复查最后一步操作的结果。',
 
   'peek.openFailed': '无法打开 {path}',
 

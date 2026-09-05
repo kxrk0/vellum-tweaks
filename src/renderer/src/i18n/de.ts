@@ -74,11 +74,6 @@ export const de: Record<TranslationKey, string> = {
   'chat.queuedCancelTitle': 'Wartende Nachrichten verwerfen',
   'chat.stop': 'Stopp (Esc)',
   'chat.queue': 'Nachricht einreihen (Enter)',
-  'chat.resumeBanner': 'Diese Sitzung wurde mitten in einer Aufgabe unterbrochen.',
-  'chat.resumeAction': 'Fortsetzen',
-  'chat.resumeDismiss': 'Verwerfen',
-  'chat.resumePrompt':
-    'Mach dort weiter, wo du aufgehört hast — der vorherige Lauf wurde vor dem Abschluss unterbrochen. Prüfe zuerst das Ergebnis der letzten Aktion.',
 
   'peek.openFailed': '{path} konnte nicht geöffnet werden',
 

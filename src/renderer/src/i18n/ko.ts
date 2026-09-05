@@ -73,11 +73,6 @@ export const ko: Record<TranslationKey, string> = {
   'chat.queuedCancelTitle': '대기 중인 메시지 삭제',
   'chat.stop': '중지 (Esc)',
   'chat.queue': '메시지 대기열에 추가 (Enter)',
-  'chat.resumeBanner': '이 세션은 작업 도중 중단되었습니다.',
-  'chat.resumeAction': '재개',
-  'chat.resumeDismiss': '닫기',
-  'chat.resumePrompt':
-    '중단한 곳부터 계속하세요 — 이전 실행이 완료 전에 중단되었습니다. 진행하기 전에 마지막 작업 결과를 다시 확인하세요.',
 
   'peek.openFailed': '{path}을(를) 열 수 없습니다',
 

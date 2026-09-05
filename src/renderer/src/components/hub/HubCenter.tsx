@@ -166,16 +166,14 @@ export function HubCenter() {
             </div>
             <div className="vlm-hub-input-wrap vlm-hub-input-wrap--conversation">
               <TranscriptBanner />
-              {/* One context row, above the composer (Cursor register). It used
-                  to sit below AND repeat inside the composer card, with a
-                  standing commit button on top — three rows of chrome around
-                  one input. Committing lives in Review Changes, which the
-                  turn's "N files changed" chip opens. */}
-              <ContextBar className="vlm-ctxbar--above" />
               {/* An open question branches off the composer, directly above it —
                   answering belongs where the answer is typed. */}
               <PendingQuestion />
               <ChatInput />
+              {/* The branch and the runner, under the composer in the quiet
+                  register (user call 2026-09-05: above it, the row was the
+                  first thing the eye met before the input). */}
+              <ContextBar className="vlm-ctxbar--below" />
             </div>
           </>
         ) : (

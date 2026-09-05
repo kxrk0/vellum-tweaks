@@ -74,11 +74,6 @@ export const fr: Record<TranslationKey, string> = {
   'chat.queuedCancelTitle': 'Supprimer les messages en file',
   'chat.stop': 'Arrêter (Échap)',
   'chat.queue': 'Mettre le message en file (Entrée)',
-  'chat.resumeBanner': 'Cette session a été interrompue en pleine tâche.',
-  'chat.resumeAction': 'Reprendre',
-  'chat.resumeDismiss': 'Ignorer',
-  'chat.resumePrompt':
-    'Reprenez là où vous en étiez — l\'exécution précédente a été interrompue avant la fin. Vérifiez d\'abord le résultat de la dernière action.',
 
   'peek.openFailed': 'Impossible d\'ouvrir {path}',
 

@@ -73,11 +73,6 @@ export const ja: Record<TranslationKey, string> = {
   'chat.queuedCancelTitle': '待機中のメッセージを破棄',
   'chat.stop': '停止 (Esc)',
   'chat.queue': 'メッセージをキューへ (Enter)',
-  'chat.resumeBanner': 'このセッションはタスクの途中で中断されました。',
-  'chat.resumeAction': '再開',
-  'chat.resumeDismiss': '閉じる',
-  'chat.resumePrompt':
-    '中断したところから続けてください — 前回の実行は完了前に中断されました。続ける前に最後の操作の結果を再確認してください。',
 
   'peek.openFailed': '{path} を開けませんでした',
 

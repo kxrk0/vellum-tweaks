@@ -74,11 +74,6 @@ export const pt: Record<TranslationKey, string> = {
   'chat.queuedCancelTitle': 'Descartar mensagens na fila',
   'chat.stop': 'Parar (Esc)',
   'chat.queue': 'Enfileirar mensagem (Enter)',
-  'chat.resumeBanner': 'Esta sessão foi interrompida no meio de uma tarefa.',
-  'chat.resumeAction': 'Retomar',
-  'chat.resumeDismiss': 'Dispensar',
-  'chat.resumePrompt':
-    'Continue de onde parou — a execução anterior foi interrompida antes de terminar. Verifique o resultado da última ação antes de prosseguir.',
 
   'peek.openFailed': 'Não foi possível abrir {path}',
 

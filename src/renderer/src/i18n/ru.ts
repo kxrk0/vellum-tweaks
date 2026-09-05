@@ -74,11 +74,6 @@ export const ru: Record<TranslationKey, string> = {
   'chat.queuedCancelTitle': 'Удалить сообщения из очереди',
   'chat.stop': 'Стоп (Esc)',
   'chat.queue': 'В очередь (Enter)',
-  'chat.resumeBanner': 'Эта сессия была прервана посреди задачи.',
-  'chat.resumeAction': 'Продолжить',
-  'chat.resumeDismiss': 'Скрыть',
-  'chat.resumePrompt':
-    'Продолжи с того места, где остановился — предыдущий запуск был прерван до завершения. Сначала перепроверь результат последнего действия.',
 
   'peek.openFailed': 'Не удалось открыть {path}',
 

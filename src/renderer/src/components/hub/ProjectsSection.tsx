@@ -13,7 +13,7 @@ import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat, type Turn, type ToolCallView } from '@/stores/chat';
 import { usePinnedProjects } from '@/stores/pinned-projects';
-import { historyToTurns, isInterruptedHistory } from '@/lib/history';
+import { historyToTurns } from '@/lib/history';
 import { ChatRowList } from './ChatRowList';
 import { useGit } from '@/stores/git';
 import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
@@ -71,9 +71,6 @@ export async function openSession(
     const history = await api.getHistory(chatId);
     const { turns, toolCalls } = historyToTurns(history);
     loadTurns(turns, toolCalls);
-    // Interrupted mid-run (quit/crash while the agent worked)? Offer to
-    // resume — the composer renders the banner.
-    useChat.getState().setResumeSuggested(isInterruptedHistory(history));
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error('[hub] getHistory failed for', chatId, err);

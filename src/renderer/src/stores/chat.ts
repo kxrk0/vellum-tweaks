@@ -200,15 +200,10 @@ interface ChatState {
    *  Drives the composer's "queued" chip; decremented on 'user-injected',
    *  cleared when the turn ends/aborts (main drops its queue then too). */
   queuedSteering: number;
-  /** Set when a loaded session looks interrupted mid-run (last persisted
-   *  action was a tool call, no closing answer) — drives the composer's
-   *  "resume?" banner. Cleared on the next turn start or dismissal. */
-  resumeSuggested: boolean;
 
   // Mutators
   incrementQueuedSteering(): void;
   clearQueuedSteering(): void;
-  setResumeSuggested(v: boolean): void;
   setDraft(s: string): void;
   setPlanFirst(v: boolean): void;
   setMode(m: ModeId): void;
@@ -279,11 +274,9 @@ export const useChat = create<ChatState>((set) => ({
   contextInspectorOpen: false,
   streamingTokenRate: 0,
   queuedSteering: 0,
-  resumeSuggested: false,
 
   incrementQueuedSteering: () => set((s) => ({ queuedSteering: s.queuedSteering + 1 })),
   clearQueuedSteering: () => set({ queuedSteering: 0 }),
-  setResumeSuggested: (v) => set({ resumeSuggested: v }),
 
   setDraft: (s) => set({ draft: s }),
   setPlanFirst: (v) => set({ planFirst: v }),
@@ -369,8 +362,6 @@ export const useChat = create<ChatState>((set) => ({
     let busyUpdate: boolean | undefined;
     if (event.type === 'turn-started') {
       busyUpdate = true;
-      // A new run supersedes any "resume the interrupted one?" suggestion.
-      set({ resumeSuggested: false });
     } else if (event.type === 'error' || event.type === 'aborted') {
       busyUpdate = false;
     } else if (event.type === 'turn-end' && event.final !== false) {

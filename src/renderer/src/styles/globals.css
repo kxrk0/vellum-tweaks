@@ -7543,7 +7543,8 @@ select.vlm-settings-input {
   background: var(--bg-sidebar);
   border: 1px solid var(--border-default);
   border-radius: 16px;
-  transition: border-color 200ms var(--ease-out-soft), box-shadow 200ms var(--ease-out-soft);
+  /* No hover or focus treatment: the border is one constant line (user
+     call 2026-09-05, the second time — the mock's glow was withdrawn). */
 }
 
 .vlm-soft-icon-btn {
@@ -8838,7 +8839,15 @@ select.vlm-settings-input {
      one vertical axis with the composer content above/below it. */
   padding: 0 12px;
 }
-.vlm-ctxbar--above { margin-bottom: 6px; }
+.vlm-ctxbar--below { margin-top: 4px; padding: 0 6px; }
+.vlm-ctxbar--below .vlm-ctxbar-pill {
+  height: 20px;
+  padding: 0 6px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.vlm-ctxbar--below .vlm-ctxbar-pill:hover { color: var(--text-secondary); background: transparent; }
 
 /* === Open question — the composer's upper half ======================
    The agent's question used to be a bordered card in the timeline: eyebrow,
@@ -13457,10 +13466,6 @@ select.vlm-settings-input {
 }
 .vlm-hub-chip:hover { color: var(--text-primary); border-color: var(--border-strong); transform: translateY(-1px); }
 
-.vlm-soft-card-lg:hover, .vlm-soft-card-lg:focus-within {
-  border-color: var(--border-strong);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--text-primary) 3.5%, transparent), 0 12px 30px -20px rgba(0, 0, 0, 0.8);
-}
 .vlm-send {
   display: inline-grid;
   place-items: center;

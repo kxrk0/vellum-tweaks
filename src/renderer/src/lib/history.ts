@@ -11,22 +11,6 @@ import { stripContext } from '@shared/context-envelope';
  * live, not a text-only stub. Shared by every entry point that opens a
  * stored session: auto-resume on launch, sidebar click, project list.
  */
-/**
- * Was this session interrupted mid-run (app quit / crash while the agent was
- * still working)? Heuristic: a finished conversation ends with assistant
- * TEXT; an interrupted one ends with the model's last action being a tool
- * call — the persisted body's final block is a tools group (or, on legacy
- * rows without a body, tool calls with no answer text).
- */
-export function isInterruptedHistory(history: HistoryTurn[]): boolean {
-  const last = history[history.length - 1];
-  if (!last || last.kind !== 'assistant') return false;
-  if (last.body && last.body.length > 0) {
-    return last.body[last.body.length - 1]!.kind === 'tools';
-  }
-  return (last.toolCalls?.length ?? 0) > 0 && !last.text?.trim();
-}
-
 export function historyToTurns(history: HistoryTurn[]): {
   turns: Turn[];
   toolCalls: Record<string, ToolCallView>;
