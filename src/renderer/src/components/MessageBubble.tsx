@@ -204,6 +204,15 @@ function AssistantMessageInner({
               return <ExploreGroup key={`s${i}`} members={seg.members} />;
             }
             if (seg.kind === 'tool') {
+              // A sign-off the turn outlived: the summary it wrote too early,
+              // as a quiet line where it happened.
+              const call = useChat.getState().toolCalls[seg.id];
+              if (call?.name === 'attempt_completion') {
+                const result = call.finalInput?.['result'];
+                return typeof result === 'string' && result.trim()
+                  ? <NarrationLine key={`s${i}`} text={result} />
+                  : null;
+              }
               // A lone step is a stretch of one — the same line.
               return <ExploreGroup key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} />;
             }

@@ -13723,6 +13723,26 @@ body { user-select: none; }
   animation: vlm-rise 240ms var(--ease-out-soft) both;
 }
 .vlm-hub-input-wrap:has(.vlm-todo) .vlm-soft-card-lg { border-top-left-radius: 0; border-top-right-radius: 0; }
+/* The composer's own top padding is the seam the dock sits on; with a dock
+   above, the two meet edge to edge (screenshot 2026-09-06). */
+.vlm-hub-input-wrap:has(.vlm-todo) .vlm-composer-outer { padding-top: 0; }
+.vlm-todo-live { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.vlm-todo-live-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: linear-gradient(90deg, var(--text-secondary) 0%, var(--text-secondary) 40%, #ffffff 50%, var(--text-secondary) 60%, var(--text-secondary) 100%);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: vlm-headline-shine 3.6s linear infinite;
+}
+.vlm-todo-live .vlm-todo-count { flex: none; font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: 10.5px; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .vlm-todo-live-text { animation: none; -webkit-text-fill-color: var(--text-secondary); background: none; } }
 .vlm-todo-head {
   display: flex;
   align-items: center;

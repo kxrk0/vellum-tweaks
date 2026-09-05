@@ -39,15 +39,23 @@ export function PlanDock() {
   const done = steps.filter((s) => s.status === 'completed').length;
   const [folded, setFolded] = useState<boolean | null>(null);
   if (steps.length === 0) return null;
-  const underWay = done > 0 && done < steps.length;
-  const open = folded === null ? underWay || steps.some((s) => s.status === 'in_progress') : !folded;
+  const live = steps.find((s) => s.status === 'in_progress') ?? null;
+  // Folded by default: the head names the step under way, in the light the
+  // welcome's question wears (user call 2026-09-06). Open only on request.
+  const open = folded === null ? false : !folded;
+  const count = tt(pluralKey('todo.count', steps.length), { done, count: steps.length });
 
   return (
     <section className="vlm-todo" aria-label={tt('todo.aria')}>
       <button type="button" className="vlm-todo-head" onClick={() => setFolded(open)} aria-expanded={open}>
-        <span className="vlm-todo-count">
-          {tt(pluralKey('todo.count', steps.length), { done, count: steps.length })}
-        </span>
+        {live && !open ? (
+          <span className="vlm-todo-live">
+            <span className="vlm-todo-live-text">{live.title}</span>
+            <span className="vlm-todo-count">{count}</span>
+          </span>
+        ) : (
+          <span className="vlm-todo-count">{count}</span>
+        )}
         <ChevronDown size={12} strokeWidth={2} className={cn('vlm-todo-chev', open && 'is-open')} aria-hidden />
       </button>
       {open && (

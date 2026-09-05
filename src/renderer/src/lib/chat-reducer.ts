@@ -50,6 +50,8 @@ export function shouldStartThinkingTimer(
  * it still behaves that way. This is also what the turn is persisted as, so the
  * live view and the reloaded view finally agree.
  */
+const TERMINAL_TOOLS = new Set(['attempt_completion', 'ask_followup_question']);
+
 function pushTextBlock(
   body: TurnBlock[],
   text: string,
@@ -65,6 +67,13 @@ function pushTextBlock(
     const block = body[i]!;
     if (block.kind !== 'tools') break;
     if (!block.ids.every((id) => (toolCalls[id]?.status ?? 'pending') === 'pending')) break;
+    // A sign-off or a question is handled by the agent core and never
+    // "executes", so it stays pending for good. Text that arrives after one
+    // is a NEW iteration — the plan nudge sent the model back to work — not
+    // the rest of a sentence the call interrupted. Merging it back landed
+    // fresh narration above the sign-off, out of order (screenshot
+    // 2026-09-06).
+    if (block.ids.some((id) => TERMINAL_TOOLS.has(toolCalls[id]?.name ?? ''))) break;
     i--;
   }
   const target = i >= 0 ? body[i] : undefined;

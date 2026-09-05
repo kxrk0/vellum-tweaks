@@ -108,10 +108,16 @@ export function splitCompletion(
   body: readonly TurnBlock[],
   nameOf: (id: string) => string | undefined
 ): { activity: TurnBlock[]; completionIds: string[] } {
+  // Only a sign-off in the turn's LAST block is the answer. A sign-off the
+  // turn outlived — the plan nudge sent the model back to work after it —
+  // stays where it happened, as the premature "done" it was; lifting it to
+  // the end put a stale summary under work that was still going on
+  // (screenshot 2026-09-06).
+  const last = body[body.length - 1];
   const completionIds: string[] = [];
   const activity: TurnBlock[] = [];
   for (const b of body) {
-    if (b.kind !== 'tools') {
+    if (b.kind !== 'tools' || b !== last) {
       activity.push(b);
       continue;
     }
@@ -122,12 +128,5 @@ export function splitCompletion(
     }
     if (rest.length > 0) activity.push({ kind: 'tools', ids: rest });
   }
-  // A turn can still declare itself finished more than once — a model that
-  // signs off, is steered by the user mid-run and signs off again. Only the
-  // last one describes the turn as it actually ended; stacking them printed
-  // the same summary twice in slightly different words.
-  return {
-    activity,
-    completionIds: completionIds.length > 1 ? completionIds.slice(-1) : completionIds,
-  };
+  return { activity, completionIds: completionIds.slice(-1) };
 }

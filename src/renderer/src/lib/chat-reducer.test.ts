@@ -187,6 +187,22 @@ describe('text interleaved with pending tool calls', () => {
     expect(turn.body.filter((b) => b.kind === 'text')).toHaveLength(2);
   });
 
+  it('starts a new run after a sign-off, which never executes and so stays pending', () => {
+    const state = apply(base(), [
+      { type: 'text-delta', text: 'Done with the work.' },
+      { type: 'tool-use-start', id: 'c1', name: 'attempt_completion' },
+      { type: 'tool-use-stop', id: 'c1', finalInput: { result: 'Built it.' } },
+      { type: 'text-delta', text: 'The plan has an open step; continuing.' },
+    ] as AgentEvent[]);
+
+    const turn = lastAssistant(state);
+    expect(turn.body).toEqual([
+      { kind: 'text', text: 'Done with the work.' },
+      { kind: 'tools', ids: ['c1'] },
+      { kind: 'text', text: 'The plan has an open step; continuing.' },
+    ]);
+  });
+
   it('leaves the ordinary streamed paragraph exactly as it was', () => {
     const state = apply(base(), [
       { type: 'text-delta', text: 'Hello ' },

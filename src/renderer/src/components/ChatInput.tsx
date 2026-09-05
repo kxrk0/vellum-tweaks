@@ -1365,7 +1365,7 @@ export function ChatInput() {
 
   return (
     <div ref={panelRef} className="bg-transparent">
-      <div className="w-full pb-3 pt-2">
+      <div className="vlm-composer-outer w-full pb-3 pt-2">
         {queuedSteering > 0 && (
           <div className="mb-1.5 flex items-center justify-end gap-2 pr-1">
             <span className="vlm-mono-caps text-text-tertiary">

@@ -86,16 +86,21 @@ describe('splitCompletion', () => {
     expect(completionIds).toEqual([]);
   });
 
-  it('keeps only the last sign-off when the turn declared itself done twice', () => {
-    // A model steered back to work after signing off signs off again — the
-    // end-of-turn nudges that caused this are gone, but a transcript from
-    // before they were removed still replays through here.
+  it('a sign-off the turn outlived stays where it happened; only the last block can be the answer', () => {
+    // The plan nudge sends a model back to work after it signed off. The
+    // first sign-off was premature — it is activity now, in its place.
     const { activity, completionIds } = splitCompletion(
       [tools('done1'), tools('read1'), tools('done2')],
       nameOf
     );
-    expect(activity).toEqual([tools('read1')]);
+    expect(activity).toEqual([tools('done1'), tools('read1')]);
     expect(completionIds).toEqual(['done2']);
+  });
+
+  it('a sign-off followed by more work is no answer at all', () => {
+    const { activity, completionIds } = splitCompletion([text('a'), tools('done1'), text('b')], nameOf);
+    expect(activity).toEqual([text('a'), tools('done1'), text('b')]);
+    expect(completionIds).toEqual([]);
   });
 });
 
