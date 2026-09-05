@@ -189,9 +189,15 @@ function AssistantMessageInner({
           // it (user screenshot 2026-09-05: six paragraphs of narration
           // between six identical writes). While the turn streams the last
           // text is still full, since it may yet become the answer.
+          // When the turn signs off through attempt_completion, THAT is the
+          // answer and every text before it is narration — including the
+          // last one, which used to stand in full next to the sign-off and
+          // then shrink at turn end.
           let answerIndex = -1;
-          for (let i = segments.length - 1; i >= 0; i--) {
-            if (segments[i]!.kind === 'text') { answerIndex = i; break; }
+          if (completionIds.length === 0) {
+            for (let i = segments.length - 1; i >= 0; i--) {
+              if (segments[i]!.kind === 'text') { answerIndex = i; break; }
+            }
           }
           return segments.map((seg, i) => {
             if (seg.kind === 'activity') {
@@ -253,9 +259,13 @@ function AssistantMessageInner({
             {turnHadSteps && !turn.error && !turn.aborted && <TurnHeader turn={turn} />}
             {renderBlocks(body)}
             {subagentsEl}
+            {/* The sign-off IS the answer: it streams in as the last thing
+                the model says, so it comes before the receipts. Rendered
+                after them, the files card popped in ABOVE the words still
+                arriving at turn end (user report 2026-09-06). */}
+            {completionEl}
             {!turn.streaming && shotPair && <BeforeAfterCard before={shotPair.before} after={shotPair.after} />}
             {!turn.streaming && changedFiles.length > 0 && <TurnFilesCard files={changedFiles} edited={edited} />}
-            {completionEl}
           </>
         );
       })()}

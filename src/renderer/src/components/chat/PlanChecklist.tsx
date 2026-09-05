@@ -8,15 +8,15 @@ import { Check } from 'lucide-react';
 
 type Status = 'pending' | 'in_progress' | 'completed';
 
-interface Step {
+export interface PlanStep {
   title: string;
   status: Status;
 }
 
-function stepsOf(input: Record<string, unknown> | null | undefined): Step[] {
+export function stepsOf(input: Record<string, unknown> | null | undefined): PlanStep[] {
   const raw = input?.['steps'];
   if (!Array.isArray(raw)) return [];
-  const out: Step[] = [];
+  const out: PlanStep[] = [];
   for (const item of raw) {
     if (typeof item === 'string') {
       if (item.trim()) out.push({ title: item.trim(), status: 'pending' });

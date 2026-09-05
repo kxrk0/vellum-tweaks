@@ -13147,7 +13147,6 @@ textarea.vlm-settings-input {
 }
 .vlm-run-line:hover .vlm-run-open, .vlm-run-line:focus-visible .vlm-run-open { opacity: 1; }
 .vlm-run-open-chev { width: 12px; height: 12px; }
-.vlm-run-plan { padding: 2px 0 4px 21px; }
 .vlm-run-stat, .vlm-run-exit {
   flex: none;
   display: inline-flex;
@@ -13712,3 +13711,71 @@ body { user-select: none; }
 
 /* The project pill leaving: a short fade before it unmounts. */
 .vlm-switch-pill.is-leaving { opacity: 0; transform: translateX(-4px); pointer-events: none; transition: opacity 200ms var(--ease-out-soft), transform 200ms var(--ease-out-soft); }
+
+/* ── The plan docks over the composer (2026-09-06) ──────────────────── */
+.vlm-todo {
+  margin: 0 0 -1px;
+  border: 1px solid var(--border-default);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--bg-sidebar);
+  overflow: hidden;
+  animation: vlm-rise 240ms var(--ease-out-soft) both;
+}
+.vlm-hub-input-wrap:has(.vlm-todo) .vlm-soft-card-lg { border-top-left-radius: 0; border-top-right-radius: 0; }
+.vlm-todo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 14px 8px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: color 140ms var(--ease-out-soft);
+}
+.vlm-todo-head:hover { color: var(--text-secondary); }
+.vlm-todo-chev { color: var(--text-muted); transition: transform 200ms var(--ease-out-soft); }
+.vlm-todo-chev.is-open { transform: rotate(180deg); }
+.vlm-todo-list {
+  margin: 0;
+  padding: 0 16px 10px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.vlm-todo-step {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.vlm-todo-box {
+  position: relative;
+  top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--text-primary);
+}
+.vlm-todo-step[data-status='completed'] .vlm-todo-box { border-color: var(--text-muted); }
+.vlm-todo-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--text-primary); animation: vlm-live-pulse 1.6s ease-in-out infinite; }
+.vlm-todo-title { min-width: 0; overflow-wrap: anywhere; }
+.vlm-todo-step[data-status='completed'] .vlm-todo-title { color: var(--text-muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
+.vlm-todo-step[data-status='in_progress'] .vlm-todo-title { color: var(--text-primary); }
+@media (prefers-reduced-motion: reduce) { .vlm-todo { animation: none; } .vlm-todo-dot { animation: none; } }

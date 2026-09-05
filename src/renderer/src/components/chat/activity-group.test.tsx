@@ -96,10 +96,10 @@ describe('the line', () => {
     expect(container.querySelectorAll('.vlm-run > *')).toHaveLength(1);
   });
 
-  it('the plan is the one thing beneath a line', () => {
+  it('a plan update is a line too; the list itself docks over the composer', () => {
     const { container } = render(<ExploreGroup members={[tool('p'), tool('a')]} />);
     expect(line().textContent).toMatch(/^Updated the plan, read 1 file/);
-    expect(container.querySelectorAll('.vlm-plan-step')).toHaveLength(2);
+    expect(container.querySelectorAll('.vlm-run > *')).toHaveLength(1);
   });
 
   it('renders nothing when its tools have not arrived yet', () => {

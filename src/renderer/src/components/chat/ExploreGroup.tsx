@@ -6,7 +6,6 @@ import { cn } from '@/lib/cn';
 import { toolIdsOf, type ActivityMember } from '@/lib/activity-run';
 import { summarizeRun, dominantClass, diffStatOf, exitCodeOf, RUN_CLASS_ICON } from '@/lib/run-summary';
 import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
-import { PlanChecklist } from './PlanChecklist';
 import { useT } from '@/i18n';
 
 /**
@@ -22,8 +21,8 @@ import { useT } from '@/i18n';
  * exit code, a call in flight ends the sentence with what it is doing under
  * its own icon. A stretch of reasoning with no call is the same line with
  * its first words. Nothing opens in place: the line opens the stretch in the
- * rail's Inspect tab. The plan checklist is the one thing allowed beneath a
- * line, because it is the reader's map.
+ * rail's Inspect tab. The plan is not here either — it docks over the
+ * composer (`PlanDock`), where the reader's map belongs.
  */
 interface Props {
   members: ActivityMember[];
@@ -79,7 +78,6 @@ function ExploreGroupInner({ members }: Props) {
 
   const stat = diffStatOf(settled);
   const exit = live ? null : exitCodeOf(tools);
-  const lastPlan = [...tools].reverse().find((t) => t.name === 'update_plan' && !t.isError && t.status !== 'error');
   const moving = Boolean(live) || thinkingLive;
 
   return (
@@ -105,12 +103,6 @@ function ExploreGroupInner({ members }: Props) {
           <ChevronRight className="vlm-run-open-chev" strokeWidth={2} />
         </span>
       </button>
-
-      {lastPlan && (
-        <div className="vlm-run-plan">
-          <PlanChecklist input={lastPlan.finalInput} />
-        </div>
-      )}
     </div>
   );
 }
