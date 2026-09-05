@@ -1224,8 +1224,8 @@ export class Agent {
       }
 
       // A tool the model typed in its chat template's own syntax — Gemma 4's
-      // `<tool_call:name{…}<tool_call|>` — at the end of the text, with no
-      // native call streamed. The call is complete, so it becomes the call:
+      // `<tool_call:name{…}<tool_call|>` or `<call:name k:v/>` — in the text,
+      // with no native call streamed. The call is complete, so it becomes the call:
       // synthetic tool uses the loop executes as if the provider had parsed
       // them, and the typed form leaves the transcript and the history.
       if (toolUses.length === 0 && textParts.length > 0 && lastStopReason === 'end_turn') {
@@ -1234,7 +1234,7 @@ export class Agent {
         if (typed) {
           textParts.length = 0;
           if (typed.kept) textParts.push(typed.kept);
-          this.emit({ type: 'text-replace-tail', find: typed.find, replace: '' });
+          this.emit({ type: 'text-replace-tail', find: typed.find, replace: typed.replace });
           typed.calls.forEach((call, i) => {
             const id = `typed-${Date.now().toString(36)}-${i}`;
             toolUses.push({ id, name: call.name, input: call.input });
