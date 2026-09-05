@@ -8769,7 +8769,7 @@ select.vlm-settings-input {
 .vlm-ctxbar--inline { padding: 0; gap: 4px; min-width: 0; }
 .vlm-ctxbar--inline .vlm-ctxbar-pill { height: 24px; font-size: 12px; color: var(--text-tertiary); }
 .vlm-ctxbar--inline .vlm-ctxbar-pill:hover { color: var(--text-primary); }
-.vlm-ctxbar-menu.is-down { bottom: auto; top: calc(100% + 6px); animation-name: vlm-pop-down; }
+.vlm-ctxbar-menu.is-down { animation-name: vlm-pop-down; }
 @keyframes vlm-pop-down {
   from { opacity: 0; transform: translateY(-4px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -8903,10 +8903,7 @@ select.vlm-settings-input {
 }
 
 .vlm-ctxbar-menu {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  z-index: 40;
+  z-index: 60;
   min-width: 180px;
   max-height: 260px;
   overflow-y: auto;
@@ -13298,8 +13295,11 @@ select.vlm-settings-input {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 10px;
   color: var(--success);
-  margin-left: 4px;
 }
+/* A tab carrying its badge is wider than an icon; the fixed 26px squeezed
+   the count into the next tab's icon (user screenshot 2026-09-06). */
+.vlm-rail-tab:has(.vlm-rail-tab-badge):not(.is-active) { width: auto; padding: 0 8px 0 7px; gap: 4px; }
+.vlm-rail-tab.is-active .vlm-rail-tab-badge { margin-left: 2px; }
 .vlm-rail-icon .vlm-rail-tab-badge {
   position: absolute;
   top: 4px;
@@ -13462,11 +13462,7 @@ select.vlm-settings-input {
 .vlm-switch-pill:hover .vlm-switch-initial, .vlm-switch-pill.is-open .vlm-switch-initial { background: var(--bg-overlay); }
 .vlm-switch-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vlm-switch-menu {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 40;
-  width: 264px;
+  z-index: 60;
   padding: 6px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
@@ -13474,7 +13470,7 @@ select.vlm-settings-input {
   box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   animation: vlm-pop-up 120ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
-.vlm-switch-menu.is-down { bottom: auto; top: calc(100% + 8px); animation-name: vlm-pop-down; }
+.vlm-switch-menu.is-down { animation-name: vlm-pop-down; }
 .vlm-switch-search {
   display: flex;
   align-items: center;
@@ -13522,60 +13518,6 @@ select.vlm-settings-input {
 .vlm-switch-empty { padding: 8px; font-size: 12px; color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) { .vlm-switch-menu, .vlm-ctxbar-menu.is-down { animation: none; } }
 
-/* ── The composer rests until touched (2026-09-05) ───────────────────── */
-.vlm-composer textarea { transition: height 320ms cubic-bezier(0.22, 0.61, 0.36, 1), padding 320ms cubic-bezier(0.22, 0.61, 0.36, 1); }
-.vlm-composer { transition: border-color 320ms cubic-bezier(0.22, 0.61, 0.36, 1); }
-.vlm-composer-actions {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 320ms cubic-bezier(0.22, 0.61, 0.36, 1), opacity 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
-  opacity: 1;
-}
-.vlm-composer-actions > div { min-height: 0; overflow: hidden; }
-.vlm-composer.is-rest { cursor: text; border-color: var(--border-faint); }
-/* One line of 14px text at 1.55 is 22px; with 12px above and below the
-   rest bar is 46px, and the placeholder sits on its centre line. */
-.vlm-composer.is-rest textarea {
-  height: 46px !important;
-  padding: 12px 120px 12px 16px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.vlm-composer.is-rest .vlm-composer-actions { grid-template-rows: 0fr; opacity: 0; }
-.vlm-composer-rest-hint {
-  position: absolute;
-  top: 0;
-  right: 14px;
-  height: 46px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateX(4px);
-  transition: opacity 220ms cubic-bezier(0.22, 0.61, 0.36, 1) 80ms, transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-.vlm-composer.is-rest .vlm-composer-rest-hint { opacity: 1; transform: none; }
-.vlm-composer-rest-model {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
-  color: var(--text-muted);
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.vlm-composer-rest-key {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  color: var(--text-muted);
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
-  padding: 0 5px;
-  line-height: 1.6;
-}
-.vlm-composer:not(.is-rest) { border-color: var(--border-default); }
 /* The typed headline and its caret. */
 .vlm-hub-caret {
   display: inline-block;
@@ -13591,9 +13533,5 @@ select.vlm-settings-input {
 .vlm-hub-foot { display: flex; justify-content: center; padding: 0 0 14px; }
 .vlm-hub-foot .vlm-hub-tipline { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .vlm-composer textarea, .vlm-composer-actions, .vlm-composer-rest-hint { transition: none; }
   .vlm-hub-caret { animation: none; }
 }
-/* The welcome keeps the composer's awake height reserved, so the cluster
-   does not re-centre by 30px every time the card rests or wakes. */
-.vlm-hub-welcome .vlm-hub-input-wrap { min-height: 114px; }

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { GitBranch, Monitor, ChevronDown, Check, FileDiff } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useGit } from '@/stores/git';
@@ -7,7 +8,7 @@ import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 import { ProjectSwitch } from '../hub/ProjectSwitch';
-import { opensDown } from '@/lib/open-direction';
+import { anchoredMenuStyle } from '@/lib/open-direction';
 
 /**
  * ContextBar — the quiet row under the composer: `[W] wootch-app ⌄ / ⎇ main`
@@ -20,6 +21,8 @@ import { opensDown } from '@/lib/open-direction';
  * dirty-tree guard answers with a readable error), Local lists configured
  * remote runners and pre-fills /remote for one.
  */
+
+const MENU_WIDTH = 200;
 
 function Pill({
   icon: Icon,
@@ -50,7 +53,8 @@ export function ContextBar({ className }: { className?: string }) {
   const dirtyCount = useGit((s) => s.status?.files.length ?? 0);
 
   const [branchMenu, setBranchMenu] = useState<{ current: string; branches: string[] } | null>(null);
-  const [down, setDown] = useState(false);
+  const [place, setPlace] = useState<CSSProperties>({});
+  const menuRef = useRef<HTMLDivElement>(null);
   const [runnerMenu, setRunnerMenu] = useState<string[] | null>(null);
   // The Local pill is a switch between runners. With none configured it was
   // a menu that said "no runners" — chrome with nothing behind it.
@@ -64,12 +68,15 @@ export function ContextBar({ className }: { className?: string }) {
     return () => { cancelled = true; };
   }, []);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const branchRef = useRef<HTMLDivElement>(null);
+  const runnerRef = useRef<HTMLDivElement>(null);
 
   // Any click outside closes whichever dropdown is open.
   useEffect(() => {
     if (!branchMenu && !runnerMenu) return;
     const close = (e: MouseEvent): void => {
-      if (!wrapRef.current?.contains(e.target as Node)) {
+      const inside = wrapRef.current?.contains(e.target as Node) || menuRef.current?.contains(e.target as Node);
+      if (!inside) {
         setBranchMenu(null);
         setRunnerMenu(null);
       }
@@ -81,7 +88,7 @@ export function ContextBar({ className }: { className?: string }) {
   const openBranches = async (): Promise<void> => {
     setRunnerMenu(null);
     if (branchMenu) { setBranchMenu(null); return; }
-    setDown(opensDown(wrapRef.current));
+    setPlace(anchoredMenuStyle(branchRef.current, MENU_WIDTH));
     try {
       setBranchMenu(await window.api.git.branches());
     } catch (err) {
@@ -115,6 +122,7 @@ export function ContextBar({ className }: { className?: string }) {
   const openRunners = async (): Promise<void> => {
     setBranchMenu(null);
     if (runnerMenu) { setRunnerMenu(null); return; }
+    setPlace(anchoredMenuStyle(runnerRef.current, MENU_WIDTH));
     try {
       const settings = await window.api.appSettings.get();
       setRunnerMenu((settings.remoteRunners ?? []).map((r) => r.name));
@@ -134,10 +142,10 @@ export function ContextBar({ className }: { className?: string }) {
         </span>
       )}
       {branch && (
-        <div className="relative">
+        <div className="relative" ref={branchRef}>
           <Pill icon={GitBranch} label={branch} onClick={() => void openBranches()} />
-          {branchMenu && (
-            <div className={`vlm-ctxbar-menu${down ? ' is-down' : ''}`} role="menu">
+          {branchMenu && createPortal(
+            <div ref={menuRef} className={`vlm-ctxbar-menu${'top' in place ? ' is-down' : ''}`} style={place} role="menu">
               {dirtyCount > 0 && (
                 <>
                   <button
@@ -176,15 +184,16 @@ export function ContextBar({ className }: { className?: string }) {
                   </button>
                 );
               })}
-            </div>
+            </div>,
+            document.body
           )}
         </div>
       )}
       {hasRunners && (
-      <div className="relative">
+      <div className="relative" ref={runnerRef}>
         <Pill icon={Monitor} label={tt('ctxbar.local')} onClick={() => void openRunners()} />
-        {runnerMenu && (
-          <div className="vlm-ctxbar-menu" role="menu">
+        {runnerMenu && createPortal(
+          <div ref={menuRef} className={`vlm-ctxbar-menu${'top' in place ? ' is-down' : ''}`} style={place} role="menu">
             <button type="button" role="menuitem" className="vlm-ctxbar-menu-item" onClick={() => setRunnerMenu(null)}>
               <span className="min-w-0 flex-1 truncate">{tt('ctxbar.local')}</span>
               <Check size={11} strokeWidth={2} aria-hidden />
@@ -208,7 +217,8 @@ export function ContextBar({ className }: { className?: string }) {
             {runnerMenu.length === 0 && (
               <div className="vlm-ctxbar-menu-empty">{tt('ctxbar.noRunners')}</div>
             )}
-          </div>
+          </div>,
+          document.body
         )}
       </div>
       )}

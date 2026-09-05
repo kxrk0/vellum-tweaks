@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Check, Plus, Search, Folder, X } from 'lucide-react';
-import { opensDown } from '@/lib/open-direction';
+import { anchoredMenuStyle } from '@/lib/open-direction';
 import { host } from '@/lib/host';
 import { useProjects } from '@/stores/projects';
 import { useChat } from '@/stores/chat';
@@ -19,6 +20,7 @@ import type { Project } from '@shared/types';
  */
 
 type Bound = Project & { workspaceRoot: string };
+const MENU_WIDTH = 264;
 
 export function initialOf(name: string): string {
   const ch = name.trim().charAt(0);
@@ -36,7 +38,8 @@ export function ProjectSwitch() {
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
   const [open, setOpen] = useState(false);
-  const [down, setDown] = useState(false);
+  const [place, setPlace] = useState<CSSProperties>({});
+  const menuRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -55,7 +58,8 @@ export function ProjectSwitch() {
     if (!open) return;
     inputRef.current?.focus();
     const close = (e: MouseEvent): void => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      const inside = wrapRef.current?.contains(e.target as Node) || menuRef.current?.contains(e.target as Node);
+      if (!inside) setOpen(false);
     };
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
@@ -95,7 +99,7 @@ export function ProjectSwitch() {
       <button
         type="button"
         className={cn('vlm-switch-pill', open && 'is-open')}
-        onClick={() => { setDown(opensDown(wrapRef.current)); setOpen((v) => !v); }}
+        onClick={() => { setPlace(anchoredMenuStyle(wrapRef.current, MENU_WIDTH)); setOpen((v) => !v); }}
         aria-haspopup="listbox"
         aria-expanded={open}
         title={current?.workspaceRoot}
@@ -104,8 +108,8 @@ export function ProjectSwitch() {
         <span className="vlm-switch-name">{current ? current.name : tt('switch.choose')}</span>
         <ChevronDown size={11} strokeWidth={2} className="opacity-60" aria-hidden />
       </button>
-      {open && (
-        <div className={cn('vlm-switch-menu', down && 'is-down')} role="listbox" aria-label={tt('switch.aria')}>
+      {open && createPortal(
+        <div ref={menuRef} className={cn('vlm-switch-menu', 'top' in place && 'is-down')} style={place} role="listbox" aria-label={tt('switch.aria')}>
           <label className="vlm-switch-search">
             <Search size={12} strokeWidth={1.75} aria-hidden />
             <input
@@ -150,7 +154,8 @@ export function ProjectSwitch() {
               </button>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

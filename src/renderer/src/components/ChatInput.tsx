@@ -23,12 +23,8 @@ import { applyScope, useScope } from '@/stores/scope';
 import { useT } from '@/i18n';
 import { ContextBar } from './chat/ContextBar';
 
-/** Every popover the composer owns that renders outside its card. */
-const OPEN_POPOVER = '.vlm-popover-card, .vlm-ctxbar-menu, .vlm-switch-menu';
-/** How long the pointer and caret must both be gone before the card rests. */
-const REST_DELAY_MS = 480;
 import { host } from '@/lib/host';
-import { ModelPicker, shortenModelId } from './ModelPicker';
+import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
 import { SlashDropdown } from './SlashDropdown';
 import type { SlashDropdownNav } from './SlashDropdown';
@@ -89,33 +85,6 @@ export function ChatInput() {
   const [, panelRef] = usePanelWidth();
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
-  // The composer rests as one quiet line until the pointer or the caret
-  // reaches it; it wakes into the full card and stays awake while it holds
-  // anything (user call 2026-09-05). While a turn runs it stays awake, so
-  // the stop button never hides.
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [rest, setRest] = useState(true);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const wantAwake = hovered || focused || busy || dragging || draft.length > 0 || attachments.length > 0;
-  // Resting is decided late and checked twice: after the pointer and the
-  // caret have both left, wait a beat, then only rest if no popover the
-  // composer owns is open — the model picker, the mode pill, the slash and
-  // mention lists and the context menus all render OUTSIDE the card, so
-  // the pointer moving into one of them read as leaving (user screenshot
-  // 2026-09-06). While one is open, look again every so often.
-  useEffect(() => {
-    if (wantAwake) { setRest(false); return; }
-    let timer = 0;
-    const check = (): void => {
-      const popoverOpen = document.querySelector(OPEN_POPOVER) !== null;
-      const focusInside = cardRef.current?.contains(document.activeElement) ?? false;
-      if (popoverOpen || focusInside) { timer = window.setTimeout(check, 300); return; }
-      setRest(true);
-    };
-    timer = window.setTimeout(check, REST_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [wantAwake]);
   // "Plan first" — armed by the `/plan` command (store-backed so the slash
   // handler can set it). When armed, the next message is wrapped so the agent
   // writes a plan to approve before executing ([PLAN_READY] → PlanReviewCard).
@@ -1445,19 +1414,10 @@ export function ChatInput() {
 
           {/* Soft composer surface — transparent gray, soft border, large radius */}
           <div
-            ref={cardRef}
             className={cn(
-              'vlm-soft-card-lg vlm-composer relative flex flex-col overflow-hidden',
-              rest && 'is-rest',
+              'vlm-soft-card-lg relative flex flex-col overflow-hidden',
               dragging && 'vlm-composer-dragover'
             )}
-            onMouseEnter={() => setHovered(true)}
-            onMouseLeave={() => setHovered(false)}
-            onFocusCapture={() => setFocused(true)}
-            onBlurCapture={(e) => {
-              if (!cardRef.current?.contains(e.relatedTarget as Node | null)) setFocused(false);
-            }}
-            onClick={() => { if (rest) ref.current?.focus(); }}
             onDragEnter={onDragEnter}
             onDragLeave={onDragLeave}
             onDragOver={onDragOver}
@@ -1466,12 +1426,6 @@ export function ChatInput() {
             {/* Thinking line — a 1px ink glint drifting along the top edge
                 while the agent works; the composer breathes without a spinner. */}
             {busy && <div className="vlm-composer-busy-line" aria-hidden />}
-            {/* At rest the card is one line: the placeholder, and on the right
-                the model it will answer with and the key that sends. */}
-            <div className="vlm-composer-rest-hint" aria-hidden>
-              <span className="vlm-composer-rest-model">{shortenModelId(model)}</span>
-              <kbd className="vlm-composer-rest-key">⏎</kbd>
-            </div>
             {/* Drop hint — the glow says "target", this says what happens. */}
             {dragging && (
               <div className="vlm-composer-drop-hint" aria-hidden>
@@ -1728,7 +1682,6 @@ export function ChatInput() {
                Right: model + mic + send. The @/#// shortcut chips were
                dropped — the user types those characters directly and the
                mention/slash dropdowns still trigger on those keystrokes. */}
-            <div className="vlm-composer-actions">
             <div className="flex min-w-0 items-center gap-2 px-3 pb-2.5">
               <AttachPlusButton onFiles={ingestFiles} />
               <PermissionModePill />
@@ -1798,7 +1751,6 @@ export function ChatInput() {
                   <ArrowUp className="h-3.5 w-3.5" strokeWidth={2.5} />
                 </button>
               )}
-            </div>
             </div>
           </div>{/* /composer surface */}
         </div>{/* /wrapperRef */}
