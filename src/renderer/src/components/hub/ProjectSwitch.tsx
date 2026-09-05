@@ -35,6 +35,8 @@ export function ProjectSwitch() {
   const tt = useT();
   const projects = useProjects((s) => s.projects);
   const setActiveProjectId = useProjects((s) => s.setActiveProjectId);
+  const declined = useProjects((s) => s.declined);
+  const setDeclined = useProjects((s) => s.setDeclined);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
   const [open, setOpen] = useState(false);
@@ -90,15 +92,30 @@ export function ProjectSwitch() {
     void window.api?.workspace?.closeRoot?.().catch(() => {});
     setWorkspaceRoot(null);
     setActiveProjectId(null);
+    setDeclined(true);
     useChat.getState().resetChat();
     host.send({ type: 'reset-chat' });
   };
+
+  // "Choose a project" is an invitation for a chat that has nowhere to be.
+  // Once the reader has answered — a project bound, or a sandbox chosen on
+  // purpose — the invitation fades and the pill is gone (user call
+  // 2026-09-06). A folder bound outside every project (a session sandbox)
+  // counts as answered too.
+  const invited = !current && !declined && !workspaceRoot;
+  const [gone, setGone] = useState(!current && !invited);
+  useEffect(() => {
+    if (current || invited) { setGone(false); return; }
+    const t = window.setTimeout(() => setGone(true), 220);
+    return () => window.clearTimeout(t);
+  }, [current, invited]);
+  if (gone) return null;
 
   return (
     <div ref={wrapRef} className="relative">
       <button
         type="button"
-        className={cn('vlm-switch-pill', open && 'is-open')}
+        className={cn('vlm-switch-pill', open && 'is-open', !current && !invited && 'is-leaving')}
         onClick={() => { setPlace(anchoredMenuStyle(wrapRef.current, MENU_WIDTH)); setOpen((v) => !v); }}
         aria-haspopup="listbox"
         aria-expanded={open}

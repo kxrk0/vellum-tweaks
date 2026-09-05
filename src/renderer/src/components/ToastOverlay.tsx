@@ -169,15 +169,13 @@ export function ToastOverlay() {
             role={t.tone === 'error' ? 'alert' : 'status'}
             aria-live={t.tone === 'error' ? 'assertive' : 'polite'}
             className={cn(
-              'vlm-toast pointer-events-auto group flex items-start gap-2 px-3.5 py-2.5 max-w-[420px]',
+              'vlm-toast pointer-events-auto group flex items-center gap-3 max-w-[460px]',
               TONE_CLASSES[t.tone],
               t.leaving ? 'vlm-toast-leaving' : 'vlm-toast-entering',
             )}
           >
-            <Icon size={13} className="mt-px shrink-0" aria-hidden />
-            <span className="flex-1 text-[12px] leading-snug text-text-primary">
-              {t.message}
-            </span>
+            <Icon size={13} strokeWidth={1.75} className="shrink-0" aria-hidden />
+            <span className="vlm-toast-text">{t.message}</span>
             {t.action && (
               <button
                 type="button"
@@ -185,7 +183,7 @@ export function ToastOverlay() {
                   try { t.action!.onClick(); } catch { /* swallow action errors so the toast still dismisses */ }
                   dismiss(t.id);
                 }}
-                className="vlm-focus-ring shrink-0 rounded border border-border-faint px-1.5 py-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-secondary hover:border-border hover:text-text-primary"
+                className="vlm-focus-ring vlm-toast-action"
               >
                 {t.action.label}
               </button>
@@ -195,7 +193,7 @@ export function ToastOverlay() {
               onClick={() => dismiss(t.id)}
               aria-label="Dismiss"
               title="Dismiss"
-              className="vlm-focus-ring mt-px grid h-4 w-4 shrink-0 place-items-center rounded text-text-muted opacity-0 transition-opacity duration-150 group-hover:opacity-60 hover:bg-bg-overlay hover:text-text-primary hover:opacity-100"
+              className="vlm-focus-ring vlm-toast-close"
             >
               <X size={11} aria-hidden />
             </button>

@@ -46,9 +46,13 @@ interface ProjectsState {
   projects: Project[];
   activeProjectId: string | null;
   loading: boolean;
+  /** The reader chose to work outside any project; the composer's project
+   *  pill leaves until a project is bound again (user call 2026-09-06). */
+  declined: boolean;
 
   setProjects(projects: Project[]): void;
   setActiveProjectId(id: string | null): void;
+  setDeclined(v: boolean): void;
 
   /**
    * Fetch all projects from main and subscribe to change broadcasts.
@@ -71,13 +75,15 @@ export const useProjects = create<ProjectsState>((set, get) => ({
   projects: [],
   activeProjectId: loadActiveProjectId(),
   loading: false,
+  declined: false,
 
   setProjects: (projects) => set({ projects }),
 
   setActiveProjectId: (id) => {
     saveActiveProjectId(id);
-    set({ activeProjectId: id });
+    set({ activeProjectId: id, ...(id ? { declined: false } : {}) });
   },
+  setDeclined: (v) => set({ declined: v }),
 
   bootstrap: () => {
     if (typeof window === 'undefined' || !window.api?.projects) {

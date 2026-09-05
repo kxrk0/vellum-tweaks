@@ -317,7 +317,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
                   key={p}
                   type="button"
                   onClick={() => { setViewProvider(p); setProviderMenuOpen(false); }}
-                  className={cn('vlm-popover-item w-full items-center', isView && 'is-active')}
+                  className={cn('vlm-popover-item vlm-popover-item--compact', isView && 'is-active')}
                 >
                   {isView && <span aria-hidden className="vlm-popover-item-accent" />}
                   <ProviderMark id={p} />

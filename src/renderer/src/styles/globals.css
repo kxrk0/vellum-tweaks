@@ -12262,20 +12262,51 @@ textarea.vlm-settings-input {
 /* Toast surface — these classes are what ToastOverlay renders; they were
    lost in a refactor and toasts floated as BARE text. Ink language: a
    neutral overlay card, the tone speaks only through the edge + icon. */
+/* A toast is one line on the elevated surface: an icon, the words, and
+   at most one action as a pill (mono dark, user call 2026-09-06). */
 .vlm-toast {
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-overlay);
-  box-shadow: var(--shadow-panel);
+  padding: 9px 10px 9px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.45;
 }
-.vlm-toast-success { border-color: color-mix(in srgb, var(--success) 35%, var(--border)); }
-.vlm-toast-success > svg { color: var(--success); }
-.vlm-toast-error { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.vlm-toast > svg { color: var(--text-tertiary); }
+.vlm-toast-success > svg { color: var(--text-primary); }
+.vlm-toast-error { border-color: color-mix(in srgb, var(--danger) 45%, var(--border-strong)); }
 .vlm-toast-error > svg { color: var(--danger); }
-.vlm-toast-info > svg { color: var(--text-tertiary); }
+.vlm-toast-text { flex: 1; min-width: 0; color: var(--text-primary); }
+.vlm-toast-action {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-base);
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+}
+.vlm-toast-action:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.vlm-toast-close {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 160ms var(--ease-out-soft), background 160ms var(--ease-out-soft);
+}
+.vlm-toast-close:hover { color: var(--text-primary); background: var(--bg-overlay); }
 
 @keyframes vlm-toast-in {
   from { opacity: 0; transform: translateY(8px); }
@@ -13668,3 +13699,16 @@ textarea.vlm-settings-input { height: auto; padding: 8px 10px; resize: vertical;
 .vlm-provider-link.is-danger:hover { color: var(--danger); }
 .vlm-settings-btn:disabled { opacity: 0.45; cursor: default; }
 .vlm-settings-btn:disabled:hover { border-color: var(--border-default); color: var(--text-secondary); }
+
+/* ── Text is not selectable outside the conversation (2026-09-06) ────
+   Chrome, menus, the sidebar and settings labels used to highlight on a
+   stray drag. What the reader wrote and what the model answered stays
+   selectable, as does anything typed into, a terminal and an editor. */
+body { user-select: none; }
+.vlm-hub-timeline-wrap, .prose-vellum, textarea, input, [contenteditable="true"],
+.xterm, .monaco-editor, .vlm-inspect-body, .vlm-inspect-thought, pre, code {
+  user-select: text;
+}
+
+/* The project pill leaving: a short fade before it unmounts. */
+.vlm-switch-pill.is-leaving { opacity: 0; transform: translateX(-4px); pointer-events: none; transition: opacity 200ms var(--ease-out-soft), transform 200ms var(--ease-out-soft); }
