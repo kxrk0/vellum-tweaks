@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRecap, buildCompletionNudge, goalFromHistory } from './turn-recap';
+import { buildRecap, goalFromHistory } from './turn-recap';
 import type { Message } from '../providers/types';
 
 describe('buildRecap', () => {
@@ -29,20 +29,6 @@ describe('buildRecap', () => {
     const out = buildRecap({ ...base, trail: ['a.ts'], plan: { total: 5, completed: 2, nextStep: 'wire IPC' } })!;
     expect(out).toContain('2/5 steps done');
     expect(out).toContain('wire IPC');
-  });
-});
-
-describe('buildCompletionNudge', () => {
-  it('states the record and asks for a summary that matches it', () => {
-    const out = buildCompletionNudge(['src/cli.js', 'src/commands/note.js']);
-    expect(out).toContain('src/cli.js, src/commands/note.js');
-    expect(out).toContain('Nothing else was written');
-    expect(out).toContain('attempt_completion');
-  });
-
-  it('counts files past the first few', () => {
-    const many = Array.from({ length: 11 }, (_, i) => `f${i}.ts`);
-    expect(buildCompletionNudge(many)).toContain('+3 more');
   });
 });
 

@@ -21,7 +21,7 @@ import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
-import { buildRecap, buildCompletionNudge, buildPlanNudge, goalFromHistory, RECAP_EVERY } from './turn-recap';
+import { buildRecap, buildPlanNudge, goalFromHistory, RECAP_EVERY } from './turn-recap';
 import { parsePlanSteps, openSteps, type PlanStep } from '../tools/plan-tool';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
 import { logger } from '../core/logger';
@@ -333,7 +333,6 @@ export class Agent {
    *  'end_turn' and only one of them has said the task is done. */
   private lastTurnEndedByTool = false;
   /** One completion nudge per run: the record is stated once, not argued. */
-  private completionNudged = false;
   /** The list the model last sent through update_plan — held across turns, the way a plan is. */
   private plan: PlanStep[] | null = null;
   private planNudged = false;
@@ -595,7 +594,6 @@ export class Agent {
     this.turnTrail = [];
     this.turnRoot = this.deps.workspace.getRoot();
     this.maxTokensContinues = 0;
-    this.completionNudged = false;
     this.planNudged = false;
     this.failoverDone = false;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
@@ -833,13 +831,18 @@ export class Agent {
           continue;
         }
 
-        // The model declared the turn done while the plan it wrote still has
-        // open steps. Once per run, hand the open steps back — the case where
-        // a three-part request comes back with two parts done and a summary
-        // that reads as if all three were.
+        // The turn ended — by attempt_completion or by prose — while the plan
+        // the model wrote still has open steps. Once per run, hand them back:
+        // the case where a three-part request comes back with two parts done
+        // and a summary that reads as if all three were. This is the ONLY
+        // end-of-turn nudge. A "you stopped without attempt_completion" nudge
+        // used to fire on any prose close after a write; the model had
+        // finished properly in Turkish, and the nudge bought a second
+        // reasoning block and a second summary in English (screenshot
+        // 2026-09-02). Data the model wrote can be held against it; a missing
+        // ceremony cannot.
         if (
           stopReason === 'end_turn' &&
-          this.lastTurnEndedByTool &&
           !this.planNudged &&
           !this.abortRequested &&
           this.plan
@@ -854,27 +857,6 @@ export class Agent {
             }
             continue;
           }
-        }
-
-        // The model stopped talking after changing files, without calling
-        // attempt_completion. Once per run, hand it the record of what was
-        // actually written and let it finish or correct its account — the
-        // prompt's completion self-check is prose, this is data. A turn that
-        // wrote nothing (an answer, an explanation) is not nudged.
-        if (
-          stopReason === 'end_turn' &&
-          !this.lastTurnEndedByTool &&
-          this.turnTouchedFiles.size > 0 &&
-          !this.completionNudged &&
-          !this.abortRequested
-        ) {
-          this.completionNudged = true;
-          const nudge = buildCompletionNudge([...this.turnTouchedFiles]);
-          appendSteeringInput(this.history, nudge);
-          if (this.deps.chatPersistence && this.deps.currentChatId) {
-            this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
-          }
-          continue;
         }
 
         return stopReason;
@@ -2130,8 +2112,13 @@ export class Agent {
       }
 
       if (resolvedName === 'update_plan' && !r.isError) {
-        const steps = parsePlanSteps(tu.input['steps']);
-        if (steps) this.plan = steps;
+        const raw = tu.input['steps'];
+        // An empty list is the model clearing its plan: nothing left open.
+        if (Array.isArray(raw) && raw.length === 0) this.plan = [];
+        else {
+          const steps = parsePlanSteps(raw);
+          if (steps) this.plan = steps;
+        }
       }
 
       return { content: finalContent, isError: !!r.isError };

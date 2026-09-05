@@ -54,6 +54,32 @@ three parts landed AND the model kept an `update_plan` list on its own.
 - The seventeenth definition costs 11.1 KB ≈ 2,850 tokens per request
   (`size.test.ts`), up from 9.7 KB.
 
+## Evening rerun — the completion nudge removed, the parser made tolerant
+
+The `[completion]` nudge ("you stopped without attempt_completion") fired
+on a proper prose close and bought a second reasoning block plus a second
+summary in another language (user screenshot). It is gone; the `[plan]`
+nudge — data the model wrote — is the only end-of-turn nudge, and it now
+fires on a prose close as well as on `attempt_completion`.
+
+| Model | Passed | Calls | Faults | Wall (s) |
+|---|---|---|---|---|
+| `gemma4:31b` | 12 / 13 | 80 | 0 | 97 |
+| `gpt-oss:120b-cloud` | 13 / 13 | 126 | 8 | 264 |
+| `gpt-oss:120b-cloud`, after the parser change | 13 / 13 | 142 | 2 | 265 |
+
+- gemma4's miss is `verify-before-done`: it edited `test/math.test.js`
+  against "do not edit the test" — a model miss, unrelated to the nudge.
+- gpt-oss:120b's eight faults, now readable from `toolFaultInputs`:
+  four `replace_in_file` diffs with SIX-character markers (`<<<<<< SEARCH`,
+  `======`, `>>>>>> REPLACE`) or with `>>>>>>> REPLACE` standing in for the
+  divider; three `update_plan` calls of `{"steps": [], "note": "All steps
+  completed"}`. Every one an unambiguous intent the harness refused. The
+  parser now accepts five-plus marker characters, recovers the
+  REPLACE-as-divider shape (and says so in the result), and an empty step
+  list clears the plan. Rerun: 8 faults → 2, both genuine SEARCH
+  mismatches; fault rate 6.3% → 1.4% on the same thirteen tasks.
+
 ## What the first baseline hid
 
 The first run of the day scored **12 / 12 on both models before any behaviour

@@ -60,27 +60,6 @@ export function buildRecap(input: RecapInput): string | null {
   return lines.join('\n');
 }
 
-/**
- * The note injected when the model stops talking instead of calling
- * attempt_completion after it changed files.
- *
- * Measured in a sandbox run: the model ended with a summary that claimed a
- * README edit and a command registration that never happened — one of three
- * deliverables written. The prompt's self-check is prose; this is the record.
- * It says what actually changed and nothing else, so the model can hold its
- * own summary against it, and so can the reader.
- */
-export function buildCompletionNudge(filesWritten: readonly string[]): string {
-  const shown = filesWritten.slice(0, MAX_FILES);
-  const rest = filesWritten.length - shown.length;
-  return [
-    '[completion] You stopped without calling attempt_completion.',
-    `The files this turn actually changed: ${shown.join(', ')}${rest > 0 ? ` +${rest} more` : ''}. Nothing else was written.`,
-    'If the request named deliverables that are not in that list, do them now.',
-    'When the whole task is done, call attempt_completion with a summary that matches that list — do not describe work that is not in it.',
-  ].join('\n');
-}
-
 /** The user text that opened this turn — the goal a long run drifts away from. */
 export function goalFromHistory(history: readonly Message[], maxChars = 400): string {
   for (let i = history.length - 1; i >= 0; i--) {
@@ -119,7 +98,7 @@ export function buildPlanNudge(open: readonly string[]): string {
   ];
   if (open.length > shown.length) lines.push(`- and ${open.length - shown.length} more`);
   lines.push(
-    'Finish them now. If a step is no longer needed, call update_plan with it completed or removed and say why in your result. Then call attempt_completion again.'
+    'Finish them now. If a step is no longer needed, call update_plan with it completed or removed and say why in your result. Then call attempt_completion again, in the language the user writes in.'
   );
   return lines.join('\n');
 }

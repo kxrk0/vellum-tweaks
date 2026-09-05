@@ -1492,9 +1492,7 @@ describe('Agent.runLoop', () => {
   });
 });
 
-describe('Agent — stopping without attempt_completion after a write', () => {
-  // Rooted, so a write's path resolves to something repo-relative and lands
-  // in the turn's file record — the rootless default stub drops every path.
+describe('Agent — how a turn is allowed to end', () => {
   const rootedWorkspace = {
     getRoot: () => 'C:/work/repo',
     resolvePath: (p: string) => `C:/work/repo/${p}`,
@@ -1512,69 +1510,74 @@ describe('Agent — stopping without attempt_completion after a write', () => {
     },
   });
 
-  const writeThenStop = (): StreamChunk[][] => [
-    [
-      { type: 'message-start' },
-      { type: 'tool-use-start', id: 'w1', name: 'write_to_file' },
-      { type: 'tool-use-stop', id: 'w1', finalInput: { path: 'src/a.ts', content: 'x' } },
-      { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
-    ],
-    [
-      { type: 'message-start' },
-      { type: 'text-delta', text: 'Done: I changed src/a.ts and README.md.' },
-      { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
-    ],
+  const planTool = (): Tool => ({
+    capability: 'interact',
+    destructive: false,
+    definition: { name: 'update_plan', description: 'stub', input_schema: { type: 'object', properties: {} } },
+    async execute() {
+      return { content: 'Plan 1/2' };
+    },
+  });
+
+  const writeCall = (): StreamChunk[] => [
+    { type: 'message-start' },
+    { type: 'tool-use-start', id: 'w1', name: 'write_to_file' },
+    { type: 'tool-use-stop', id: 'w1', finalInput: { path: 'src/a.ts', content: 'x' } },
+    { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
   ];
-
-  it('hands the model the record of what it actually changed, once', async () => {
-    const { agent, provider, events } = makeAgent(writeThenStop(), {
-      tools: [writeTool()],
-      workspace: rootedWorkspace,
-    });
-    await agent.sendMessage('add a feature');
-
-    // Three requests: the write, the summary, and the reply to the nudge.
-    expect(provider.calls).toHaveLength(3);
-    const third = provider.calls[2]!;
-    const lastUser = [...third.messages].reverse().find((m) => m.role === 'user')!;
-    const text = typeof lastUser.content === 'string'
+  const proseClose = (text: string): StreamChunk[] => [
+    { type: 'message-start' },
+    { type: 'text-delta', text },
+    { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+  ];
+  const lastUserText = (call: { messages: Array<{ role: string; content: unknown }> }): string => {
+    const lastUser = [...call.messages].reverse().find((m) => m.role === 'user')!;
+    return typeof lastUser.content === 'string'
       ? lastUser.content
-      : lastUser.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('\n');
-    expect(text).toContain('[completion]');
-    expect(text).toContain('src/a.ts');
-    expect(text).toContain('Nothing else was written');
-    // The nudge stays inside ONE run — one final close.
+      : (lastUser.content as Array<{ type: string; text?: string }>).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('\n');
+  };
+
+  it('a write followed by a prose close is a finished turn — no nudge, no second summary', async () => {
+    // The model wrote its summary and stopped. Asking it for attempt_completion
+    // on top bought a second reasoning block and a second summary in another
+    // language (user screenshot 2026-09-02).
+    const { agent, provider, events } = makeAgent(
+      [writeCall(), proseClose('index.html oluşturuldu ve içeriği kontrol edildi.')],
+      { tools: [writeTool()], workspace: rootedWorkspace },
+    );
+    await agent.sendMessage('bana tek html landing page tasarla');
+    expect(provider.calls).toHaveLength(2);
     const finals = events.filter((e) => e.type === 'turn-end' && (e as { final?: boolean }).final === true);
     expect(finals).toHaveLength(1);
   });
 
-  it('does not nudge a turn that wrote nothing', async () => {
-    const { agent, provider } = makeAgent(
-      [[
-        { type: 'message-start' },
-        { type: 'text-delta', text: 'The answer is 4.' },
-        { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
-      ]],
-      { workspace: rootedWorkspace },
-    );
-    await agent.sendMessage('what is 2+2');
-    expect(provider.calls).toHaveLength(1);
-  });
-
-  it('does not nudge a run that ended through attempt_completion', async () => {
-    const done = makeStubTool('attempt_completion', 'ok');
+  it('a prose close with plan steps still open gets the open steps back, once', async () => {
     const scripts: StreamChunk[][] = [
-      writeThenStop()[0]!,
       [
         { type: 'message-start' },
-        { type: 'tool-use-start', id: 'c1', name: 'attempt_completion' },
-        { type: 'tool-use-stop', id: 'c1', finalInput: { result: 'done' } },
+        { type: 'tool-use-start', id: 'p1', name: 'update_plan' },
+        { type: 'tool-use-stop', id: 'p1', finalInput: { steps: [
+          { title: 'Add clamp', status: 'completed' },
+          { title: 'Add the test', status: 'pending' },
+        ] } },
         { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
       ],
+      proseClose('Done: clamp added.'),
+      proseClose('Right — the test too. Done.'),
     ];
-    const { agent, provider } = makeAgent(scripts, { tools: [writeTool(), done], workspace: rootedWorkspace });
-    await agent.sendMessage('add a feature');
-    expect(provider.calls).toHaveLength(2);
+    const { agent, provider } = makeAgent(scripts, { tools: [planTool()], workspace: rootedWorkspace });
+    await agent.sendMessage('add clamp and a test');
+    expect(provider.calls).toHaveLength(3);
+    const text = lastUserText(provider.calls[2]!);
+    expect(text).toContain('[plan]');
+    expect(text).toContain('Add the test');
+    expect(text).not.toContain('Add clamp');
+  });
+
+  it('a turn that wrote nothing and kept no plan is left alone', async () => {
+    const { agent, provider } = makeAgent([proseClose('The answer is 4.')], { workspace: rootedWorkspace });
+    await agent.sendMessage('what is 2+2');
+    expect(provider.calls).toHaveLength(1);
   });
 });
 

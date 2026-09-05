@@ -683,13 +683,22 @@ export const replaceInFileTool: Tool = {
 
     try {
       const onDisk = await fs.readFile(filePath, 'utf-8');
-      const blocks = parseSearchReplace(diff);
+      let blocks = parseSearchReplace(diff);
+      let recoveredNote = '';
 
       if (blocks.length === 0) {
-        return {
-          content: diagnoseSearchReplace(diff),
-          isError: true
-        };
+        const recovered = recoverSearchReplace(diff);
+        if (recovered.blocks.length === 0) {
+          return {
+            content: diagnoseSearchReplace(diff),
+            isError: true
+          };
+        }
+        blocks = recovered.blocks;
+        recoveredNote =
+          ` Note: the diff had no "=======" divider and ">>>>>>> REPLACE" was read as the divider for ${blocks.length} block(s)` +
+          (recovered.skipped > 0 ? `; ${recovered.skipped} block(s) with no replacement text were skipped` : '') +
+          '. The divider between the search text and the replacement is "=======".';
       }
 
       // Match in normalised space; restore the file's own ending before it is
@@ -752,7 +761,7 @@ export const replaceInFileTool: Tool = {
           ctx.fileStateTracker?.recordRead(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, proposed);
-          return { content: `Applied ${blocks.length} block(s) to ${filePath}.${reanchorNote}${preflightNote}${syntaxNote}${verifyMarker}` };
+          return { content: `Applied ${blocks.length} block(s) to ${filePath}.${recoveredNote}${reanchorNote}${preflightNote}${syntaxNote}${verifyMarker}` };
         }
         case 'edit': {
           const written = applyEol(response.edited ?? proposed, eol);
@@ -957,7 +966,12 @@ function fuzzyReplace(haystack: string, needle: string, replacement: string): st
  * closer IS the divider, so accepting the variant costs nothing a stricter
  * parser was buying.
  */
-const SR_BLOCK_RE = /<{7,}[ \t]*SEARCH\n([\s\S]*?)\n(?:={7,}|<{7,}[ \t]*REPLACE)\n([\s\S]*?)\n>{7,}[ \t]*REPLACE/g;
+// Five or more marker characters, not seven. gpt-oss:120b sent `<<<<<< SEARCH`,
+// `======` and `>>>>>> REPLACE` — six each — and every one was refused with a
+// message about a missing marker that was, to the eye, right there (eval
+// 2026-09-02: four of its eight faults that day). Five keeps a Markdown
+// `====` title underline from reading as a divider.
+const SR_BLOCK_RE = /<{5,}[ \t]*SEARCH\n([\s\S]*?)\n(?:={5,}|<{5,}[ \t]*REPLACE)\n([\s\S]*?)\n>{5,}[ \t]*REPLACE/g;
 
 export function parseSearchReplace(diff: string): SearchReplaceBlock[] {
   const blocks: SearchReplaceBlock[] = [];
@@ -967,6 +981,46 @@ export function parseSearchReplace(diff: string): SearchReplaceBlock[] {
     blocks.push({ search: m[1] ?? '', replace: m[2] ?? '' });
   }
   return blocks;
+}
+
+const SR_OPEN_LINE = /^[ \t]*<{5,}[ \t]*SEARCH[ \t]*$/;
+const SR_CLOSE_LINE = /^[ \t]*>{5,}[ \t]*REPLACE[ \t]*$/;
+
+/**
+ * A diff with no `=======` at all, where `>>>>>>> REPLACE` was used as the
+ * divider — the other shape the same model sends:
+ *
+ *   <<<<<<< SEARCH        <<<<<<< SEARCH
+ *   old                   old
+ *   >>>>>>> REPLACE       >>>>>>> REPLACE
+ *   new                   new
+ *   (end of diff)         >>>>>>> REPLACE
+ *
+ * The position is unambiguous in both: whatever follows the first REPLACE
+ * marker of a block is the replacement, up to the next opener or a closing
+ * REPLACE marker. Only tried when the strict parse found nothing; a segment
+ * with no replacement text is reported, not guessed at.
+ */
+export function recoverSearchReplace(diff: string): { blocks: SearchReplaceBlock[]; skipped: number } {
+  const lines = normalizeEol(diff).split('\n');
+  const blocks: SearchReplaceBlock[] = [];
+  let skipped = 0;
+  let i = 0;
+  while (i < lines.length) {
+    if (!SR_OPEN_LINE.test(lines[i]!)) { i++; continue; }
+    i++;
+    const search: string[] = [];
+    while (i < lines.length && !SR_CLOSE_LINE.test(lines[i]!) && !SR_OPEN_LINE.test(lines[i]!)) search.push(lines[i++]!);
+    if (i >= lines.length || !SR_CLOSE_LINE.test(lines[i]!)) { skipped++; continue; }
+    i++; // the REPLACE marker standing in for the divider
+    const replace: string[] = [];
+    while (i < lines.length && !SR_CLOSE_LINE.test(lines[i]!) && !SR_OPEN_LINE.test(lines[i]!)) replace.push(lines[i++]!);
+    if (i < lines.length && SR_CLOSE_LINE.test(lines[i]!)) i++;
+    while (replace.length > 0 && replace[replace.length - 1]!.trim() === '') replace.pop();
+    if (search.length === 0 || replace.length === 0) { skipped++; continue; }
+    blocks.push({ search: search.join('\n'), replace: replace.join('\n') });
+  }
+  return { blocks, skipped };
 }
 
 /** The canonical shape, quoted back whenever a diff fails to parse. */
@@ -988,9 +1042,9 @@ const SR_FORMAT = [
  */
 export function diagnoseSearchReplace(diff: string): string {
   const d = normalizeEol(diff);
-  const hasOpen = /<{7,}[ \t]*SEARCH/.test(d);
-  const hasDivider = /^(?:={7,}|<{7,}[ \t]*REPLACE)$/m.test(d);
-  const hasClose = /^>{7,}[ \t]*REPLACE/m.test(d);
+  const hasOpen = /<{5,}[ \t]*SEARCH/.test(d);
+  const hasDivider = /^(?:={5,}|<{5,}[ \t]*REPLACE)$/m.test(d);
+  const hasClose = /^>{5,}[ \t]*REPLACE/m.test(d);
 
   let why: string;
   if (!hasOpen && !hasDivider && !hasClose) {

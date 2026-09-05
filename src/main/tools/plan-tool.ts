@@ -118,15 +118,21 @@ export const updatePlanTool: Tool = {
     },
   },
   async execute(input: Record<string, unknown>, _ctx: ToolContext): Promise<ToolResult> {
+    const note = typeof input['note'] === 'string' ? input['note'].trim() : '';
+    // `{"steps": [], "note": "All steps completed"}` — gpt-oss:120b's way of
+    // saying the list is done (three times in one eval run). It is a clear
+    // statement, not a malformed one; the loop reads it as no open steps.
+    if (Array.isArray(input['steps']) && input['steps'].length === 0) {
+      return { content: `Plan cleared${note ? `: ${note}` : ''}.` };
+    }
     const steps = parsePlanSteps(input['steps']);
     if (!steps) {
       return {
-        content: 'update_plan: "steps" must be a non-empty array of { title, status } objects.',
+        content: 'update_plan: "steps" must be an array of { title, status } objects (an empty array clears the plan).',
         isError: true,
         errorKind: 'fault',
       };
     }
-    const note = typeof input['note'] === 'string' ? input['note'].trim() : '';
     return { content: renderPlan(steps, note || undefined) };
   },
 };

@@ -91,8 +91,14 @@ describe('update_plan tool', () => {
     expect(r.content).toContain('[ ] A');
   });
 
-  it('refuses an empty list as a fault of the call', async () => {
-    const r = await updatePlanTool.execute({ steps: [] }, ctx);
+  it('an empty list clears the plan — the model saying it is done', async () => {
+    const r = await updatePlanTool.execute({ steps: [], note: 'All steps completed' }, ctx);
+    expect(r.isError).toBeFalsy();
+    expect(r.content).toContain('Plan cleared: All steps completed');
+  });
+
+  it('a list that is not a list is still a fault', async () => {
+    const r = await updatePlanTool.execute({ steps: 'do the thing' }, ctx);
     expect(r.isError).toBe(true);
     expect(r.errorKind).toBe('fault');
   });
