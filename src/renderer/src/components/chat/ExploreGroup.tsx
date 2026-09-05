@@ -1,38 +1,36 @@
 import { memo, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ChevronRight, AlertCircle, Brain, FileText } from 'lucide-react';
+import { ChevronRight, Brain, FileText, Layers } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
+import { useSubagents } from '@/stores/subagents';
+import { useInspect } from '@/stores/inspect';
 import { cn } from '@/lib/cn';
 import { peekFile } from '@/lib/file-peek';
-import { isExploreTool, runClass, RUN_CLASS_ORDER, type RunClass } from '@/lib/explore-tools';
+import { formatElapsed } from '@/lib/format-elapsed';
+import { runClass, RUN_CLASS_ORDER, type RunClass } from '@/lib/explore-tools';
 import { toolIdsOf, type ActivityMember } from '@/lib/activity-run';
-import { describeToolEvent, ToolCallCard, TOOL_ICONS } from '../ToolCallCard';
-import { SubagentsFor } from './SubagentRow';
+import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
 import { parseDiffPreview, countDiff } from './diff-preview';
 import { pluralKey, useT, type TranslationKey } from '@/i18n';
 
 /**
- * ExploreGroup — one stretch of work rendered as ONE row, in the Claude Code
- * register:
+ * ExploreGroup — one stretch of work, in the Codex register (user call
+ * 2026-09-05):
  *
- *   Ran 15 commands (1 failed), created 2 files, edited a file  +389 −42  ›
+ *   Updated the plan, created 3 files, ran 2 commands  +43  ›
  *
- * The header is a sentence made of counts: every class of call the run
- * contains, in a fixed order, with its failures named inside the verb they
- * belong to, and the diff stat of everything it wrote. While a call is in
- * flight the sentence shimmers and the counts tick up. Behind the chevron
- * every step sits in the order it happened — reads as bare lines (the model
- * already consumed the content; a human opens the peek from the row), writes
- * and commands as their own cards with the diff or the output behind them,
- * and the reasoning between them at the same row weight.
+ * The header is a sentence of counts with the diff stat of everything the
+ * stretch wrote. While a call is in flight the sentence ends with what it is
+ * doing ("…, creating a file") and the rows are open; when the stretch
+ * settles they close, unless the reader had opened them. Behind the chevron
+ * every step sits in the order it happened as ONE line each — icon, what it
+ * did, its stat or its exit code and first line of output — and no row opens
+ * in place. A file name opens the file; anything with a body opens in the
+ * rail's Inspect tab. Four levels of accordion used to grow the page with
+ * every click; now the transcript's height is the transcript's.
  */
 interface Props {
-  /** Tools and the thinking between them, in the order they happened.
-   *  A run of context-gathering is one activity whether or not the model
-   *  reasoned partway through it — splitting on that produced a stripe of
-   *  alternating rows and prevented the fold from ever forming. */
   members: ActivityMember[];
 }
-
 
 const RUN_KEY: Record<RunClass, 'run.plan' | 'run.command' | 'run.read' | 'run.search' | 'run.list' | 'run.create' | 'run.edit' | 'run.shot' | 'run.agent' | 'run.other'> = {
   plan: 'run.plan',
@@ -71,59 +69,29 @@ function summarizeRun(
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
-/** Lines added and removed across every write in the run, or null when it
- *  wrote nothing — the same parse the write's own card uses. */
+const WRITE_TOOLS = new Set(['write_to_file', 'replace_in_file']);
+
+function statOf(tool: ToolCallView): { added: number; removed: number } | null {
+  if (!WRITE_TOOLS.has(tool.name)) return null;
+  return countDiff(parseDiffPreview(tool.name as 'write_to_file' | 'replace_in_file', tool.finalInput, tool.partialJson).lines);
+}
+
+/** Lines added and removed across every write in the run, or null. */
 function diffStatOf(tools: ToolCallView[]): { added: number; removed: number } | null {
   let added = 0;
   let removed = 0;
   let wrote = false;
   for (const t of tools) {
-    if (t.name !== 'write_to_file' && t.name !== 'replace_in_file') continue;
+    const s = statOf(t);
+    if (!s) continue;
     wrote = true;
-    const d = countDiff(parseDiffPreview(t.name, t.finalInput, t.partialJson).lines);
-    added += d.added;
-    removed += d.removed;
+    added += s.added;
+    removed += s.removed;
   }
   return wrote ? { added, removed } : null;
 }
 
-/** Compact arg chips from the call input — the label already carries the
- *  primary target (path/pattern), so only show the secondary primitives. */
-function argChips(tool: ToolCallView): string[] {
-  const input = tool.finalInput;
-  if (!input) return [];
-  // `command` joins the list because the label already reads "Ran ls -la …";
-  // a chip repeating it put the same string on the row twice.
-  const skip = new Set(['path', 'pattern', 'query', 'symbol', 'name', 'filePath', 'command']);
-  return Object.entries(input)
-    .filter(([key]) => !skip.has(key))
-    .flatMap(([key, value]) => {
-      if (typeof value === 'string' && value.length <= 40) return [`${key}=${value}`];
-      // Numbers name a real distinction — start_line=420 says which window was
-      // read. Booleans do not: the only one in the whole registry is
-      // `list_files.recursive`, whose own schema says "Default true", so the
-      // chip spent a word restating the default next to a label that had
-      // already said what happened.
-      if (typeof value === 'number') return [`${key}=${value}`];
-      return [];
-    })
-    .slice(0, 2);
-}
-
-/** Result-derived suffix: "12 matches", "34 files" — from the structured
- *  display payload when the tool attached one. */
-function resultMeta(
-  tool: ToolCallView,
-  tt: (key: TranslationKey, vars?: Record<string, string | number>) => string
-): string | null {
-  const d = tool.display;
-  if (!d) return null;
-  if (d.kind === 'search-results') return tt(pluralKey('explore.matches', d.total), { count: d.total });
-  if (d.kind === 'file-tree') {
-    return tt(d.truncated ? 'explore.entriesMore' : 'explore.entries', { count: d.entries.length });
-  }
-  return null;
-}
+const isLive = (t: ToolCallView): boolean => t.status === 'pending' || t.status === 'running';
 
 /**
  * Tools whose `path` argument names a FILE. The rest take a directory
@@ -147,8 +115,6 @@ function rowPath(tool: ToolCallView): string | null {
   if (!FILE_PATH_TOOLS.has(tool.name)) return null;
   const p = tool.finalInput?.['path'];
   if (typeof p !== 'string' || p.length === 0) return null;
-  // A file tool can still be handed a directory by a confused model; a path
-  // with no extension in its last segment is not worth opening.
   const base = p.split(/[\\/]/).filter(Boolean).pop() ?? '';
   return base.includes('.') && base !== '.' && base !== '..' ? p : null;
 }
@@ -156,61 +122,61 @@ function rowPath(tool: ToolCallView): string | null {
 /** Test hook — the linking rule is the part worth locking. */
 export const rowPathForTest = rowPath;
 
-/**
- * The failure, for the row's tooltip.
- *
- * It used to render as a red line under the row. Inside a fold whose whole
- * point is that a stretch of looking around reads as ONE thing, a two-line
- * paragraph of ENOENT per failed call is the loudest element on screen — and
- * the reader almost never needs it, because the model already read it and
- * recovered. The row now carries a single fail icon and keeps the text on
- * hover, so nothing is lost and nothing shouts.
- */
-function errorExcerpt(tool: ToolCallView): string | null {
+/** "exit 1" and the first line of output worth reading, for a failed command. */
+function failureOf(tool: ToolCallView): { code: string | null; line: string } | null {
   if (!(tool.isError || tool.status === 'error') || !tool.result) return null;
-  return tool.result.split('\n')[0]!.slice(0, 140);
+  const lines = tool.result.split('\n').map((l) => l.trim()).filter(Boolean);
+  const codeMatch = /exited with code (\d+)/.exec(lines[0] ?? '');
+  const rest = codeMatch ? lines.slice(1) : lines;
+  const line =
+    rest.find((l) => !/^(Next:|Command exited|\[|---)/.test(l) && l.length > 2) ?? rest[0] ?? '';
+  return { code: codeMatch ? `exit ${codeMatch[1]}` : null, line: line.slice(0, 160) };
+}
+
+/** Result-derived suffix: "12 matches", "34 files". */
+function resultMeta(
+  tool: ToolCallView,
+  tt: (key: TranslationKey, vars?: Record<string, string | number>) => string
+): string | null {
+  const d = tool.display;
+  if (!d) return null;
+  if (d.kind === 'search-results') return tt(pluralKey('explore.matches', d.total), { count: d.total });
+  if (d.kind === 'file-tree') {
+    return tt(d.truncated ? 'explore.entriesMore' : 'explore.entries', { count: d.entries.length });
+  }
+  return null;
+}
+
+function firstSentence(text: string, max = 110): string {
+  const first = text.split('\n').find((l) => l.trim()) ?? '';
+  const sentence = first.split(/(?<=[.!?])\s/)[0] ?? first;
+  return sentence.length > max ? `${sentence.slice(0, max - 1)}…` : sentence;
 }
 
 function ExploreGroupInner({ members }: Props) {
   const tt = useT();
   const toolCalls = useChat((s) => s.toolCalls);
-  const [expanded, setExpanded] = useState(false);
-
   const tools = toolIdsOf(members)
     .map((id) => toolCalls[id])
     .filter((t): t is ToolCallView => Boolean(t));
 
-  // Title hysteresis — asymmetric so the header can never contradict the rows.
-  // Entering the running state commits immediately (leading edge): if any row
-  // is shimmering, the header must say "Exploring" that same frame. Leaving it
-  // is deferred 250ms (trailing edge) to swallow the sub-250ms gaps that made
-  // the header flash Explored→Exploring — a cached read finishing between
-  // paints, or the lull between agent iterations. A symmetric debounce could
-  // stall forever under a fast burst, freezing the header on "Explored" while
-  // rows visibly ran; the leading edge closes that hole.
-  const derivedRunning = tools.some((t) => t.status === 'pending' || t.status === 'running');
-  const [running, setRunning] = useState(derivedRunning);
-  useEffect(() => {
-    if (derivedRunning === running) return;
-    if (derivedRunning) {
-      setRunning(true);
-      return;
-    }
-    const t = setTimeout(() => setRunning(false), 250);
-    return () => clearTimeout(t);
-  }, [derivedRunning, running]);
+  const live = tools.find(isLive);
+  // Open while the stretch runs; closed once it settles — unless the reader
+  // decided, in which case the reader wins from then on.
+  const [touched, setTouched] = useState<boolean | null>(null);
+  const expanded = touched ?? Boolean(live);
 
-  // Render when there is something to SHOW. Asking only about tools dropped a
-  // run of pure reasoning on the floor; asking only about members drew an
-  // empty header for a call whose event has not landed yet. Both, then.
   const hasThinking = members.some((m) => m.kind === 'thinking');
   if (tools.length === 0 && !hasThinking) return null;
 
-  // A call in flight owns the header: what it is doing, not what was done.
-  // The header used to say "Created 1 file" over a row still saying
-  // "Creating index.html" — a count in the past tense over live work.
-  const liveTool = tools.find((t) => t.status === 'pending' || t.status === 'running');
-  const summary = liveTool ? describeToolEvent(liveTool, true) : summarizeRun(tools, tt);
+  const settled = tools.filter((t) => !isLive(t));
+  const livePhrase = live ? describeToolEvent(live, true) : '';
+  const summary =
+    settled.length === 0 && live
+      ? livePhrase
+      : live
+        ? `${summarizeRun(settled, tt)}, ${livePhrase.charAt(0).toLowerCase()}${livePhrase.slice(1)}`
+        : summarizeRun(tools, tt);
   const stat = diffStatOf(tools);
 
   return (
@@ -218,13 +184,11 @@ function ExploreGroupInner({ members }: Props) {
       <button
         type="button"
         className="vlm-tool-event-header vlm-run-header"
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => setTouched(!expanded)}
         aria-expanded={expanded}
         aria-label={tt('explore.ariaSteps', { title: summary, count: tools.length })}
       >
-        <span className={cn('vlm-tool-event-label', running && 'vlm-thinking-shimmer')}>
-          {summary}
-        </span>
+        <span className={cn('vlm-tool-event-label', live && 'vlm-thinking-shimmer')}>{summary}</span>
         {stat && (stat.added > 0 || stat.removed > 0) && (
           <span
             className="vlm-run-diffstat"
@@ -247,114 +211,141 @@ function ExploreGroupInner({ members }: Props) {
 }
 
 /**
- * ActivityRows — every member of a run, in the order it happened: reads as
- * bare lines, writes and commands as their own cards, reasoning at row
- * weight. The settled group and the live ticker both render these, so the
- * rows a reader opens mid-run are the rows they find when it ends.
+ * ActivityRows — every member of a run, in the order it happened, one line
+ * each. `bare` draws a lone step outside a run, with no indent or tree line.
  */
-export function ActivityRows({ members }: { members: ActivityMember[] }) {
-  const tt = useT();
+export function ActivityRows({ members, bare = false }: { members: ActivityMember[]; bare?: boolean }) {
   const toolCalls = useChat((s) => s.toolCalls);
   return (
-    <div className="vlm-explore-rows">
-    {members.map((member, memberIndex) => {
-      if (member.kind === 'thinking') {
-        // Reasoning inside a run is a step like any other. It keeps the
-        // place it happened in — that is what putting it in the member
-        // list rather than merging the text achieves — but it does not
-        // get a heavier row than the calls around it.
-        return (
-          <ThinkingRow
-            key={`t${memberIndex}`}
-            text={member.text}
-            startedAt={member.startedAt}
-            endedAt={member.endedAt}
-          />
-        );
-      }
-      const tool = toolCalls[member.id];
-      if (!tool) return null;
-      // The diff or the output is what the reader came for — the
-      // card carries it, at row weight, in its place in the order.
-      if (!isExploreTool(tool.name)) {
-        return (
-          <div key={tool.id} className="vlm-explore-row-wrap vlm-explore-row-wrap--card">
-            <ToolCallCard toolId={tool.id} />
-            {tool.name === 'new_task' && <SubagentsFor toolId={tool.id} />}
-          </div>
-        );
-      }
-      const isRunning = tool.status === 'pending' || tool.status === 'running';
-      const path = rowPath(tool);
-      const chips = argChips(tool);
-      const meta = resultMeta(tool, tt);
-      const error = errorExcerpt(tool);
-      const clickable = !!path && !isRunning;
-      return (
-        <div key={tool.id} className="vlm-explore-row-wrap">
-          <div
-            className={cn('vlm-explore-row', clickable && 'vlm-explore-row--link')}
-            {...(error ? { title: error } : {})}
-            {...(clickable
-              ? {
-                  role: 'button',
-                  tabIndex: 0,
-                  ...(error ? {} : { title: tt('explore.preview', { path }) }),
-                  onClick: () => peekFile(path),
-                  onKeyDown: (e: ReactKeyboardEvent) => {
-                    if (e.key === 'Enter') peekFile(path);
-                  },
-                }
-              : {})}
-          >
-            <RowIcon icon={TOOL_ICONS[tool.name] ?? FileText} />
-            <span
-              className={cn('vlm-explore-row-label', isRunning && 'vlm-thinking-shimmer')}
-            >
-              {describeToolEvent(tool, isRunning)}
-            </span>
-            {error && (
-              <AlertCircle
-                className="vlm-explore-row-fail"
-                strokeWidth={2}
-                aria-label={tt('explore.rowFailed')}
-              />
-            )}
-            {chips.map((chip, i) => (
-              <span key={i} className="vlm-explore-row-arg">{chip}</span>
-            ))}
-            {meta && <span className="vlm-explore-row-meta">{meta}</span>}
-          </div>
-        </div>
-      );
+    <div className={cn('vlm-explore-rows', bare && 'vlm-explore-rows--bare')}>
+      {members.map((member, memberIndex) => {
+        if (member.kind === 'thinking') {
+          return (
+            <ThinkingRow
+              key={`t${memberIndex}`}
+              text={member.text}
+              startedAt={member.startedAt}
+              endedAt={member.endedAt}
+            />
+          );
+        }
+        const tool = toolCalls[member.id];
+        if (!tool) return null;
+        return <StepRow key={tool.id} tool={tool} />;
       })}
     </div>
   );
 }
 
-/** The step's own icon, at row weight — the same mark its card and the
- *  ticker use, so a row reads the same wherever it appears. */
+/** One step, one line: icon, what it did, its stat or its failure. */
+function StepRow({ tool }: { tool: ToolCallView }) {
+  const tt = useT();
+  const running = isLive(tool);
+  const path = rowPath(tool);
+  const stat = statOf(tool);
+  const failure = failureOf(tool);
+  const meta = resultMeta(tool, tt);
+  const hasBody = tool.result !== undefined || !!stat;
+  const openInspect = useInspect((s) => s.open);
+
+  if (tool.name === 'new_task') return <AgentRow tool={tool} />;
+
+  // A file name opens the file; a step with a body opens in the rail.
+  const onOpen = path && !running ? () => peekFile(path) : hasBody && !running ? () => openInspect(tool.id) : null;
+  const label = describeToolEvent(tool, running);
+
+  return (
+    <div className="vlm-explore-row-wrap">
+      <div
+        className={cn('vlm-explore-row', onOpen && 'vlm-explore-row--link')}
+        {...(onOpen
+          ? {
+              role: 'button',
+              tabIndex: 0,
+              title: path ? tt('explore.preview', { path }) : tt('explore.inspect'),
+              onClick: onOpen,
+              onKeyDown: (e: ReactKeyboardEvent) => {
+                if (e.key === 'Enter') onOpen();
+              },
+            }
+          : {})}
+      >
+        <RowIcon icon={TOOL_ICONS[tool.name] ?? FileText} />
+        <span className={cn('vlm-explore-row-label', running && 'vlm-thinking-shimmer')}>{label}</span>
+        {stat && !running && (stat.added > 0 || stat.removed > 0) && (
+          <span className="vlm-explore-row-stat">
+            {stat.added > 0 && <span className="vlm-run-diffstat-add">+{stat.added}</span>}
+            {stat.removed > 0 && <span className="vlm-run-diffstat-del">−{stat.removed}</span>}
+          </span>
+        )}
+        {meta && !failure && <span className="vlm-explore-row-meta">{meta}</span>}
+        {failure && (
+          <>
+            <span className="vlm-explore-row-exit">{failure.code ?? tt('explore.rowFailed')}</span>
+            {failure.line && <span className="vlm-explore-row-excerpt">{failure.line}</span>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A dispatch is one line: the agent's kind, how long it ran, its last
+ * sentence. Its steps live in the rail's Inspect tab, not under the row.
+ */
+function AgentRow({ tool }: { tool: ToolCallView }) {
+  const tt = useT();
+  const all = useSubagents((s) => s.subagents);
+  const openInspect = useInspect((s) => s.open);
+  const children = all.filter((sa) => sa.parentToolId === tool.id);
+  const running = isLive(tool) || children.some((c) => c.status === 'pending' || c.status === 'running');
+  // The elapsed count ticks while a child runs.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [running]);
+  const parts = children.map((c) => {
+    const elapsed = formatElapsed((c.endedAt ?? Date.now()) - c.startedAt);
+    const tail = c.result?.trim() ? ` — ${firstSentence(c.result)}` : '';
+    return `${c.agentType}, ${elapsed}${tail}`;
+  });
+  const label =
+    children.length === 0
+      ? describeToolEvent(tool, running)
+      : tt(pluralKey('run.agentLine', children.length), { count: children.length, detail: parts.join('; ') });
+  return (
+    <div className="vlm-explore-row-wrap">
+      <div
+        className="vlm-explore-row vlm-explore-row--link"
+        role="button"
+        tabIndex={0}
+        title={tt('explore.inspect')}
+        onClick={() => openInspect(tool.id)}
+        onKeyDown={(e: ReactKeyboardEvent) => {
+          if (e.key === 'Enter') openInspect(tool.id);
+        }}
+      >
+        <RowIcon icon={Layers} />
+        <span className={cn('vlm-explore-row-label', running && 'vlm-thinking-shimmer')}>{label}</span>
+      </div>
+    </div>
+  );
+}
+
+/** The step's own icon, at row weight. */
 function RowIcon({ icon: Icon }: { icon: typeof FileText }) {
   return <Icon className="vlm-explore-row-icon" strokeWidth={1.7} aria-hidden />;
 }
 
 /**
- * A reasoning step inside an activity run — "Thought 3s", expanding in place
- * to the reasoning itself.
- *
- * Deliberately the same row weight as a tool line. A full ThinkingBlock here
- * would make the model's aside louder than the work it was reasoning about,
- * which is the stripe this whole change exists to remove.
+ * A reasoning step — "Thinking 3s…", one line. The text opens in place: the
+ * one exception to "rows never open", kept until the Inspect tab can show
+ * reasoning too, because reasoning has nowhere else to go.
  */
-function ThinkingRow({
-  text,
-  startedAt,
-  endedAt,
-}: {
-  text: string;
-  startedAt: number;
-  endedAt?: number;
-}) {
+function ThinkingRow({ text, startedAt, endedAt }: { text: string; startedAt: number; endedAt?: number }) {
   const tt = useT();
   const [open, setOpen] = useState(false);
   const secs =
@@ -367,11 +358,7 @@ function ThinkingRow({
   return (
     <div className="vlm-explore-row-wrap">
       <div
-        className={cn(
-          'vlm-explore-row',
-          'vlm-explore-row--thought',
-          hasBody && 'vlm-explore-row--link'
-        )}
+        className={cn('vlm-explore-row', 'vlm-explore-row--thought', hasBody && 'vlm-explore-row--link')}
         {...(hasBody
           ? {
               role: 'button',
@@ -387,18 +374,9 @@ function ThinkingRow({
             }
           : {})}
       >
-        {/* `!endedAt` read a settled-with-no-duration row (endedAt: 0, which is
-            how a replayed transcript arrives) as still running. Only an ABSENT
-            end means live. */}
+        {/* Only an ABSENT end means live; a replayed transcript arrives with endedAt: 0. */}
         <RowIcon icon={Brain} />
-        <span
-          className={cn(
-            'vlm-explore-row-label',
-            endedAt === undefined && 'vlm-thinking-shimmer'
-          )}
-        >
-          {label}
-        </span>
+        <span className={cn('vlm-explore-row-label', endedAt === undefined && 'vlm-thinking-shimmer')}>{label}</span>
       </div>
       {open && hasBody && <div className="vlm-explore-row-thought">{text}</div>}
     </div>

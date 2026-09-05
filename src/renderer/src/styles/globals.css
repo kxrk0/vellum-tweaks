@@ -645,69 +645,6 @@ body {
    Two words share one slot: the arriving one rises in, the leaving one lifts
    out and fades. The slot is one line tall and clips, so nothing around it
    moves. Keyed on a step counter upstream, so a repeated label still moves. */
-.vlm-ticker {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.vlm-ticker-header {
-  /* Inline, like every other row: the word, then the chevron beside it. The
-     slot is sized by the word that is IN it (in normal flow); only the word
-     leaving is taken out of flow, so the chevron never jumps while a word
-     fades. */
-  display: inline-flex;
-  max-width: 100%;
-}
-.vlm-ticker-slot {
-  position: relative;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  height: 1.4em;
-  line-height: 1.4;
-  overflow: hidden;
-}
-.vlm-ticker-word {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 13.5px;
-  line-height: 1.4;
-}
-.vlm-ticker-word--in {
-  animation: vlm-ticker-in 220ms cubic-bezier(0.4, 0, 0.2, 1) both,
-             vlm-status-sweep 2.6s linear infinite;
-}
-.vlm-ticker-word--out {
-  position: absolute;
-  inset: 0;
-  color: var(--text-muted);
-  animation: vlm-ticker-out 220ms cubic-bezier(0.4, 0, 0.2, 1) both;
-  pointer-events: none;
-}
-@keyframes vlm-ticker-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes vlm-ticker-out {
-  from { opacity: 1; transform: translateY(0); }
-  to   { opacity: 0; transform: translateY(-8px); }
-}
-.vlm-ticker-steps {
-  /* The rows inside carry their own 21px indent and tree line; a second
-     indent here put the live rows 16px right of where the same rows sit
-     once the turn settles (user screenshot 2026-09-05). */
-  display: flex;
-  flex-direction: column;
-}
-@media (prefers-reduced-motion: reduce) {
-  .vlm-ticker-word--in, .vlm-ticker-word--out { animation: none; }
-  .vlm-ticker-word--out { display: none; }
-}
-
 @keyframes vlm-status-sweep {
   0%   { background-position: 150% 0; }
   100% { background-position: -150% 0; }
@@ -10001,26 +9938,6 @@ select.vlm-settings-input {
   transform: rotate(90deg);
 }
 
-/* One quiet line under a settled reply: the files the turn changed, the
-   review panel one click away. */
-.vlm-turn-changed {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  letter-spacing: 0.02em;
-  color: var(--text-muted);
-  text-decoration: underline dotted;
-  text-underline-offset: 2px;
-  cursor: pointer;
-  transition: color 120ms ease;
-}
-.vlm-turn-changed:hover {
-  color: var(--text-secondary);
-}
-
 /* ── Activity run — one row per stretch of work ───────────────────────── */
 /* The header is a sentence of counts; the diff stat is the only colour in it. */
 .vlm-run-header {
@@ -10041,23 +9958,6 @@ select.vlm-settings-input {
 }
 .vlm-run-diffstat-add { color: var(--success); }
 .vlm-run-diffstat-del { color: var(--danger); }
-/* A write or a command inside the run keeps its card, at row weight — and
-   at the row's exact geometry: the same 6px inset, the same 13px icon, the
-   same baseline, so the icons of every member sit on one vertical line. The
-   header's own 0-left padding and 14px icon put card rows 6px left of the
-   thinking and plan rows beside them (user screenshot 2026-09-05). */
-.vlm-explore-row-wrap--card .vlm-tool-event-header {
-  padding: 3px 6px;
-  align-items: baseline;
-}
-.vlm-explore-row-wrap--card .vlm-tool-event-header > .vlm-tool-event-icon {
-  width: 13px;
-  height: 13px;
-  align-self: center;
-}
-.vlm-explore-row-wrap--card .vlm-tool-event {
-  display: block;
-}
 .vlm-explore-group {
   display: flex;
   flex-direction: column;
@@ -12357,37 +12257,12 @@ select.vlm-settings-input {
 .vlm-composer-status-line:empty {
   display: none;
 }
-/* The live line — at the foot of the streaming reply, in the mono whisper.
-   The V breathes: motion that says "still going" without a bar that would
-   imply progress nobody can measure. */
-.vlm-live-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  letter-spacing: 0.02em;
-  color: var(--text-tertiary);
-}
-.vlm-live-line-mark {
-  flex-shrink: 0;
-  color: var(--text-secondary);
-  animation: vlm-live-breathe 1.8s ease-in-out infinite;
-}
 @keyframes vlm-live-breathe {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
 }
-.vlm-live-line-phase {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 @media (prefers-reduced-motion: reduce) {
-  .vlm-live-line-mark { animation: none; }
-}
+  }
 .vlm-csl-item {
   display: inline-flex;
   align-items: center;
@@ -13317,4 +13192,135 @@ select.vlm-settings-input {
 }
 .vlm-plan-step[data-status='in_progress'] .vlm-plan-title {
   color: var(--text-primary);
+}
+
+/* ── The Codex register (2026-09-05) ─────────────────────────────────── */
+/* "Working for 12s" over a turn that does things: the clock, a hairline. */
+.vlm-turn-head {
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--border-faint);
+  margin: 0 0 4px;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+.vlm-turn-head.is-live { color: var(--text-secondary); }
+
+/* A lone step outside a run: the same row, no indent, no tree line. */
+.vlm-explore-rows--bare { padding-left: 0; }
+.vlm-explore-rows--bare::before { display: none; }
+
+/* One line a step: the stat, or the exit code and the first line of output. */
+.vlm-explore-row-stat {
+  display: inline-flex;
+  gap: 6px;
+  flex-shrink: 0;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+.vlm-explore-row-exit {
+  flex-shrink: 0;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--danger);
+}
+.vlm-explore-row-excerpt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+/* The closing card: "Created 3 files +43 −0 · Undo · Review", one row a file. */
+.vlm-turn-card {
+  margin-top: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--bg-sidebar);
+  overflow: hidden;
+}
+.vlm-turn-card-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+}
+.vlm-turn-card-ic {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+}
+.vlm-turn-card-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+.vlm-turn-card-sum {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.vlm-turn-card-acts { display: flex; gap: 6px; }
+.vlm-turn-card-acts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: background 140ms var(--ease-out-soft), color 140ms var(--ease-out-soft);
+}
+.vlm-turn-card-acts button.is-primary { border-color: var(--border-strong); color: var(--text-primary); }
+.vlm-turn-card-acts button:hover { background: var(--bg-elevated); color: var(--text-primary); }
+.vlm-turn-card-acts button:disabled { opacity: 0.5; cursor: default; }
+.vlm-turn-card-files { border-top: 1px solid var(--border-faint); }
+.vlm-turn-card-file {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  border-top: 1px solid var(--border-faint);
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+.vlm-turn-card-file:first-child { border-top: 0; }
+.vlm-turn-card-file:hover { background: var(--bg-elevated); color: var(--text-primary); }
+.vlm-turn-card-dir { color: var(--text-muted); }
+.vlm-turn-card-stat {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+/* The rail's Inspect tab. */
+.vlm-inspect { padding: 10px 12px; }
+.vlm-inspect-empty {
+  padding: 24px 16px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  max-width: 34ch;
 }

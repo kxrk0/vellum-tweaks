@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitBranch, Globe, SquareTerminal, FileCode2, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { GitBranch, Globe, SquareTerminal, FileCode2, ScanSearch, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { useLayout, type RailTab } from '@/stores/layout';
 import { useEditorTabs } from '@/stores/editor-tabs';
 import { useChat } from '@/stores/chat';
@@ -10,6 +10,7 @@ import type { TerminalSessionMeta } from '@shared/types';
 import { ChangesPanel } from './ChangesPanel';
 import { RailEditorPane } from './RailEditorPane';
 import { PreviewPanel } from './PreviewPanel';
+import { InspectPanel } from './InspectPanel';
 import { RailTerminalPane } from './RailTerminalPane';
 import { getRailTerminalSessionId } from '@/lib/rail-terminal-session';
 import { useT } from '@/i18n';
@@ -24,7 +25,7 @@ import { useT } from '@/i18n';
  * rail — opening it never shifts message content.
  */
 
-type TabDef = { id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.browser' | 'rail.terminal' | 'rail.editor' };
+type TabDef = { id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.browser' | 'rail.terminal' | 'rail.editor' | 'rail.inspect' };
 
 /**
  * The work surfaces an agent window needs: what changed, what it looks like,
@@ -33,6 +34,7 @@ type TabDef = { id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rai
  * finds them itself.
  */
 const TABS: ReadonlyArray<TabDef> = [
+  { id: 'inspect', icon: ScanSearch, labelKey: 'rail.inspect' },
   { id: 'git', icon: GitBranch, labelKey: 'rail.git' },
   { id: 'preview', icon: Globe, labelKey: 'rail.browser' },
   { id: 'terminal', icon: SquareTerminal, labelKey: 'rail.terminal' },
@@ -335,6 +337,7 @@ export function HubRightRail() {
           <div className="vlm-rail-empty">{tt('rail.noWorkspace')}</div>
         ) : (
           <>
+        {tab === 'inspect' && <InspectPanel />}
         {tab === 'git' && <ChangesPanel />}
         {tab === 'preview' && <PreviewPanel />}
         {/* A DEDICATED session — the dock filters its id out of the reattach

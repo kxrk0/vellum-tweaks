@@ -10,7 +10,7 @@ import type { SubagentSummary } from '@shared/types';
 import type { ToolCallView } from '@/stores/chat';
 import type { ChatTimelineState } from '@/lib/chat-reducer';
 import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
-import { formatElapsed } from './LiveLine';
+import { formatElapsed } from '@/lib/format-elapsed';
 import { liveStepOf } from '@/lib/subagent-live';
 
 /**

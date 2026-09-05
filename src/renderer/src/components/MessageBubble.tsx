@@ -19,16 +19,16 @@ import { useChatSessions } from '@/stores/chat-sessions';
 import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
 import { ExploreGroup, ActivityRows } from './chat/ExploreGroup';
-import { ActivityTicker } from './chat/ActivityTicker';
-import { formatElapsed, LiveLine } from './chat/LiveLine';
-import { segmentBody, toolIdsOf } from '@/lib/activity-run';
-import { SubagentRow, SubagentsFor } from './chat/SubagentRow';
+import { TurnHeader } from './chat/TurnHeader';
+import { TurnFilesCard, type ChangedFile } from './chat/TurnFilesCard';
+import { parseDiffPreview, countDiff } from './chat/diff-preview';
+import { segmentBody } from '@/lib/activity-run';
+import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
 import { host } from '@/lib/host';
-import { openReviewChanges } from '@/lib/open-changes';
 import { computePlanView } from '@/lib/plan-turn';
-import { useT, pluralKey } from '@/i18n';
+import { useT } from '@/i18n';
 import { ThinkingBlock, AssistantText } from './message/AssistantBody';
 import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
 import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
@@ -197,12 +197,8 @@ function AssistantMessageInner({
               return <ExploreGroup key={`s${i}`} members={seg.members} />;
             }
             if (seg.kind === 'tool') {
-              return (
-                <div key={`s${i}`} className="flex flex-col">
-                  <ToolCallCard toolId={seg.id} />
-                  <SubagentsFor toolId={seg.id} />
-                </div>
-              );
+              // A lone step is one line too — the same row it would be inside a run.
+              return <ActivityRows key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} bare />;
             }
             if (seg.kind === 'thinking') {
               return (
@@ -219,62 +215,11 @@ function AssistantMessageInner({
           });
         };
 
-        if (turn.streaming && !turn.error && !turn.aborted) {
-          // Chronological, exactly as it will settle. The row for the run in
-          // flight is born where the run started and moves there — its
-          // header is the one live slot — so nothing jumps when the turn
-          // ends. It used to sit at the foot of the reply while streaming and
-          // then leap to its place in the order (user report 2026-09-02).
-          const segments = segmentBody(body);
-          const lastActivity = segments.reduce(
-            (found, seg, i) => (seg.kind === 'activity' ? i : found),
-            -1
-          );
-          return (
-            <>
-              {failoverEl}
-              {segments.map((seg, i) => {
-                if (seg.kind === 'activity' && i === lastActivity) {
-                  return (
-                    <ActivityTicker key={`s${i}`} turn={turn} toolIds={toolIdsOf(seg.members)}>
-                      <ActivityRows members={seg.members} />
-                    </ActivityTicker>
-                  );
-                }
-                if (seg.kind === 'activity') return <ExploreGroup key={`s${i}`} members={seg.members} />;
-                if (seg.kind === 'tool') {
-                  return (
-                    <div key={`s${i}`} className="flex flex-col">
-                      <ToolCallCard toolId={seg.id} />
-                      <SubagentsFor toolId={seg.id} />
-                    </div>
-                  );
-                }
-                if (seg.kind === 'thinking') {
-                  return (
-                    <ThinkingBlock
-                      key={`s${i}`}
-                      text={seg.text}
-                      streaming={thinkingStreaming && seg.endedAt === undefined}
-                      startedAt={seg.startedAt || undefined}
-                      endedAt={seg.endedAt}
-                    />
-                  );
-                }
-                return renderBlock({ kind: 'text', text: seg.text }, seg.blockIndex);
-              })}
-              {subagentsEl}
-              {completionEl}
-              {/* The run's own status line, at the foot of what it has written
-                  so far — it moves down with the words. */}
-              <LiveLine />
-            </>
-          );
-        }
-
-        // Settled: the same order, each row collapsed on its own, no outer
-        // fold — a stretch of work is already one line. getState() is safe
-        // here: the turn is settled, so its tool calls no longer mutate.
+        // Live and settled draw the same thing in the same order: a run in
+        // flight is open with its live step as its last row, and closes in
+        // place when it settles. Nothing jumps. The cards below are for a
+        // settled turn only; reading the store directly is fine because a
+        // settled turn's calls no longer mutate.
         const settledCalls = useChat.getState().toolCalls;
         // Before/after receipt — when the turn captured 2+ screenshots (the
         // design loop's edit→look→judge cycle), the first and last frame.
@@ -286,44 +231,33 @@ function AssistantMessageInner({
         const shotPair = shots.length >= 2 ? { before: shots[0]!, after: shots[shots.length - 1]! } : null;
         // The distinct files this turn changed — one quiet line under the
         // reply, the review panel one click away.
-        const turnHadSteps = body.some((b) => b.kind !== 'text' && b.kind !== 'thinking');
-        const elapsedLabel =
-          !turn.streaming && turn.startedAt && turn.endedAt && turn.endedAt - turn.startedAt >= 1000
-            ? formatElapsed(turn.endedAt - turn.startedAt)
-            : '';
-        const changedFiles = (() => {
-          const paths = new Set<string>();
+        const turnHadSteps = turn.toolCallIds.length > 0;
+        // The files this turn changed, with the lines each write added and
+        // removed — the closing card's rows.
+        let edited = false;
+        const changedFiles: ChangedFile[] = (() => {
+          const byPath = new Map<string, ChangedFile>();
           for (const id of turn.toolCallIds) {
             const t = settledCalls[id];
             if (!t || t.isError || !WRITE_TOOLS.has(t.name)) continue;
             const p = t.finalInput?.['path'];
-            if (typeof p === 'string' && p) paths.add(p);
+            if (typeof p !== 'string' || !p) continue;
+            if (t.name === 'replace_in_file') edited = true;
+            const d = countDiff(parseDiffPreview(t.name as 'write_to_file' | 'replace_in_file', t.finalInput, t.partialJson).lines);
+            const cur = byPath.get(p) ?? { path: p, added: 0, removed: 0 };
+            byPath.set(p, { path: p, added: cur.added + d.added, removed: cur.removed + d.removed });
           }
-          return [...paths];
+          return [...byPath.values()];
         })();
 
         return (
           <>
             {failoverEl}
+            {turnHadSteps && !turn.error && !turn.aborted && <TurnHeader turn={turn} />}
             {renderBlocks(body)}
             {subagentsEl}
-            {shotPair && <BeforeAfterCard before={shotPair.before} after={shotPair.after} />}
-            {changedFiles.length > 0 ? (
-              <button
-                type="button"
-                className="vlm-turn-changed"
-                title={[tt('turn.filesChangedTitle'), ...changedFiles].join(String.fromCharCode(10))}
-                onClick={openReviewChanges}
-              >
-                ◇ {tt(pluralKey('turn.filesChanged', changedFiles.length), { count: changedFiles.length })}
-                {elapsedLabel ? ` · ${elapsedLabel}` : ''}
-              </button>
-            ) : (
-              // A turn that only read and answered ended with nothing under
-              // it — no files, no time — and read as left hanging (user
-              // screenshot 2026-09-05). The same quiet line, with the time.
-              elapsedLabel && turnHadSteps && <span className="vlm-turn-changed">◇ {elapsedLabel}</span>
-            )}
+            {!turn.streaming && shotPair && <BeforeAfterCard before={shotPair.before} after={shotPair.after} />}
+            {!turn.streaming && changedFiles.length > 0 && <TurnFilesCard files={changedFiles} edited={edited} />}
             {completionEl}
           </>
         );

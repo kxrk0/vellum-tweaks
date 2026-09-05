@@ -290,6 +290,8 @@ export const TOOL_ICONS: Record<string, typeof FileText> = {
 
 interface Props {
   toolId: string;
+  /** Always expanded, with no way to close — the rail's Inspect tab. */
+  forceOpen?: boolean;
 }
 
 /**
@@ -356,7 +358,7 @@ function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) 
   );
 }
 
-function ToolCallCardInner({ toolId }: Props) {
+function ToolCallCardInner({ toolId, forceOpen = false }: Props) {
   const tt = useT();
   const tool = useChat((s) => s.toolCalls[toolId]);
   // Cards start collapsed — the header line ("Created x", "+154") is enough
@@ -367,12 +369,13 @@ function ToolCallCardInner({ toolId }: Props) {
   // One disclosure per row. The diff used to have a second one — its own
   // "Show diff" button under the card — so a write showed two ways to open
   // roughly the same thing. The header's chevron owns both now.
-  const [open, setOpen] = useState<boolean>(
+  const [openState, setOpen] = useState<boolean>(
     () =>
       !!tool &&
       ((SHELL_TOOLS.has(tool.name) && autoExpandShell()) ||
         (DIFF_TOOLS.has(tool.name) && autoExpandDiffs()))
   );
+  const open = forceOpen || openState;
   const toggleOpen = useCallback(() => setOpen((o) => !o), []);
   const isError = tool?.isError === true || tool?.status === 'error';
   // An error no longer forces the body open. A failed tool call is the agent's

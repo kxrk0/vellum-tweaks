@@ -67,10 +67,10 @@ describe('i18n', () => {
   });
 
   it('pluralKey picks .one for 1 and .many otherwise', () => {
-    expect(pluralKey('ticker.steps', 1)).toBe('ticker.steps.one');
-    expect(pluralKey('ticker.steps', 0)).toBe('ticker.steps.many');
-    expect(pluralKey('ticker.steps', 7)).toBe('ticker.steps.many');
-    expect(t(pluralKey('ticker.steps', 7), { count: 7 })).toBe('7 steps');
+    expect(pluralKey('run.plan', 1)).toBe('run.plan.one');
+    expect(pluralKey('run.plan', 0)).toBe('run.plan.many');
+    expect(pluralKey('run.plan', 7)).toBe('run.plan.many');
+    expect(t(pluralKey('run.plan', 7), { count: 7 })).toBe('updated the plan 7 times');
   });
 
   it('every .one plural key has a .many sibling and vice versa', () => {

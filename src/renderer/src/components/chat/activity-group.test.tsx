@@ -79,17 +79,20 @@ describe('the run header', () => {
     expect(screen.getByRole('button', { expanded: false }).textContent).toMatch(/^Thought it through/);
   });
 
-  it('says what the call in flight is doing — never a past-tense count over live work', () => {
+  it('ends the sentence with what the call in flight is doing, and opens the rows while it runs', () => {
     useChat.setState({
       toolCalls: {
         ...useChat.getState().toolCalls,
         live: call('live', 'write_to_file', { path: 'index.html', content: '<html>' }, { status: 'running' }),
       },
     });
-    render(<ExploreGroup members={[tool('a'), tool('live')]} />);
-    const text = screen.getByRole('button', { expanded: false }).textContent ?? '';
-    expect(text).toMatch(/^Creating index\.html/);
-    expect(text).not.toMatch(/Created/);
+    const { container } = render(<ExploreGroup members={[tool('a'), tool('live')]} />);
+    const header = screen.getByRole('button', { expanded: true });
+    expect(header.textContent).toMatch(/^Read 1 file, creating index\.html/);
+    // The live step is the last row of the open list, shimmering.
+    const rows = [...container.querySelectorAll('.vlm-explore-rows .vlm-explore-row-label')];
+    expect(rows[rows.length - 1]?.textContent).toMatch(/Creating index\.html/);
+    expect(rows[rows.length - 1]?.className).toMatch(/shimmer/);
   });
 
   it('uses the reason the model gave for the change in flight', () => {
@@ -99,8 +102,8 @@ describe('the run header', () => {
         live: call('live', 'write_to_file', { path: 'index.html', content: '', reason: 'Creating the landing page' }, { status: 'running' }),
       },
     });
-    render(<ExploreGroup members={[tool('a'), tool('live')]} />);
-    expect(screen.getByRole('button', { expanded: false }).textContent).toMatch(/^Creating the landing page/);
+    render(<ExploreGroup members={[tool('live')]} />);
+    expect(screen.getByRole('button', { expanded: true }).textContent).toMatch(/^Creating the landing page/);
   });
 
   it('renders nothing when its tools have not arrived yet', () => {
@@ -133,11 +136,25 @@ describe('the steps behind the chevron', () => {
     expect(screen.getByText('the reasoning itself')).toBeTruthy();
   });
 
-  it('a write keeps its own card — the diff is what the reader came for', () => {
+  it('a write is one line with its stat — no card, nothing opens in place', () => {
     const { container } = render(<ExploreGroup members={[tool('a'), tool('w')]} />);
     fireEvent.click(screen.getByRole('button', { expanded: false }));
-    expect(container.querySelector('.vlm-explore-row-wrap--card .vlm-tool-event')).toBeTruthy();
-    expect(screen.getAllByText(/x\.ts/).length).toBeGreaterThan(0);
+    expect(container.querySelector('.vlm-tool-event')).toBeNull();
+    const row = [...container.querySelectorAll('.vlm-explore-row')].find((r) => /x\.ts/.test(r.textContent ?? ''));
+    expect(row?.querySelector('.vlm-explore-row-stat')?.textContent).toBe('+3');
+  });
+
+  it('a failed command shows its exit code and the first line of output on the row', () => {
+    useChat.setState({
+      toolCalls: {
+        ...useChat.getState().toolCalls,
+        t: call('t', 'execute_command', { command: 'npx tsc' }, { status: 'error', isError: true, result: 'Command exited with code 1.\n\nThis is not the tsc command you are looking for\n' }),
+      },
+    });
+    const { container } = render(<ExploreGroup members={[tool('a'), tool('t')]} />);
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    expect(container.querySelector('.vlm-explore-row-exit')?.textContent).toBe('exit 1');
+    expect(container.querySelector('.vlm-explore-row-excerpt')?.textContent).toMatch(/not the tsc command/);
   });
 
   it('does not chip a boolean argument', () => {
@@ -148,13 +165,11 @@ describe('the steps behind the chevron', () => {
 });
 
 describe('a failed read', () => {
-  it('marks its row with the fail icon and keeps the reason on hover, never printed', () => {
+  it('counts as a failure in the sentence and shows its reason as the row excerpt', () => {
     const { container } = render(<ExploreGroup members={[tool('a'), tool('e')]} />);
     expect(screen.getByRole('button', { expanded: false }).textContent).toMatch(/Read 2 files \(1 failed\)/);
     fireEvent.click(screen.getByRole('button', { expanded: false }));
-    expect(container.querySelector('.vlm-explore-row-fail')).toBeTruthy();
-    expect(container.querySelector('[title*="ENOENT"]')).toBeTruthy();
-    expect(screen.queryByText(/ENOENT/)).toBeNull();
+    expect(container.querySelector('.vlm-explore-row-excerpt')?.textContent).toMatch(/ENOENT/);
   });
 });
 
