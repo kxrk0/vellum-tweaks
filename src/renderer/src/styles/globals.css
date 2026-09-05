@@ -7325,9 +7325,11 @@ select.vlm-settings-input {
 }
 
 .vlm-hub-headline {
-  /* Centred over the input, in the live line's register: the same weight
-     and the same sweep of light the transcript uses for a call in flight
-     (user call 2026-09-06). */
+  /* Centred over the input, in the live line's register. The words type
+     in plain; once a phrase stands the light sweeps across it three times
+     (`.is-shine`), then it erases and the next one types (user call
+     2026-09-06). A narrow, bright band on a quiet ground reads as light;
+     the tertiary-to-primary wash before it barely showed. */
   font-size: 22px;
   font-weight: 400;
   line-height: 1.3;
@@ -7335,12 +7337,21 @@ select.vlm-settings-input {
   text-align: center;
   max-width: 640px;
   margin: 0 0 6px;
-  background: linear-gradient(90deg, var(--text-tertiary) 0%, var(--text-primary) 50%, var(--text-tertiary) 100%);
-  background-size: 200% 100%;
+  color: var(--text-secondary);
+}
+.vlm-hub-headline.is-shine {
+  background: linear-gradient(90deg, var(--text-secondary) 0%, var(--text-secondary) 38%, #ffffff 50%, var(--text-secondary) 62%, var(--text-secondary) 100%);
+  background-size: 260% 100%;
+  background-position: 130% 0;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: vlm-thinking-shimmer 2.4s linear infinite;
+  animation: vlm-headline-shine 900ms cubic-bezier(0.45, 0, 0.55, 1) 3;
+  will-change: background-position;
+}
+@keyframes vlm-headline-shine {
+  from { background-position: 130% 0; }
+  to   { background-position: -130% 0; }
 }
 
 /* First-run entrance — the welcome is the one calm moment before work starts,
@@ -7356,14 +7367,13 @@ select.vlm-settings-input {
 .vlm-hub-welcome > :nth-child(1) { animation-delay: 40ms; }
 .vlm-hub-welcome > :nth-child(2) { animation-delay: 130ms; }
 .vlm-hub-welcome > :nth-child(3) { animation-delay: 220ms; }
-/* The headline rises once AND keeps its sweep of light: the entrance rule
-   above matched it with the same specificity later in the cascade and
-   replaced the shimmer, so the light never moved (screenshot 2026-09-06). */
-.vlm-hub-welcome > .vlm-hub-headline {
-  animation: vlm-welcome-rise 520ms var(--ease-out-soft) 40ms both, vlm-thinking-shimmer 2.4s linear infinite;
-}
+/* The headline types in — that is its entrance — so the rise rule above
+   must not touch it: with equal specificity later in the cascade it had
+   replaced the light's animation (screenshot 2026-09-06). */
+.vlm-hub-welcome > .vlm-hub-headline { animation: none; }
+.vlm-hub-welcome > .vlm-hub-headline.is-shine { animation: vlm-headline-shine 900ms cubic-bezier(0.45, 0, 0.55, 1) 3; }
 @media (prefers-reduced-motion: reduce) {
-  .vlm-hub-welcome > *, .vlm-hub-welcome > .vlm-hub-headline { animation: none; }
+  .vlm-hub-welcome > *, .vlm-hub-welcome > .vlm-hub-headline.is-shine { animation: none; }
 }
 
 
@@ -13535,5 +13545,5 @@ select.vlm-settings-input {
 .vlm-hub-foot .vlm-hub-tipline { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) {
   .vlm-hub-caret { animation: none; }
-  .vlm-hub-headline { animation: none; -webkit-text-fill-color: var(--text-primary); background: none; }
+  .vlm-hub-headline.is-shine { animation: none; -webkit-text-fill-color: var(--text-primary); background: none; }
 }
