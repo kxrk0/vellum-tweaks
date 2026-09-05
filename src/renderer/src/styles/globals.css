@@ -697,10 +697,11 @@ body {
   to   { opacity: 0; transform: translateY(-8px); }
 }
 .vlm-ticker-steps {
+  /* The rows inside carry their own 21px indent and tree line; a second
+     indent here put the live rows 16px right of where the same rows sit
+     once the turn settles (user screenshot 2026-09-05). */
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 4px 0 2px 22px;
 }
 @media (prefers-reduced-motion: reduce) {
   .vlm-ticker-word--in, .vlm-ticker-word--out { animation: none; }
@@ -10040,10 +10041,22 @@ select.vlm-settings-input {
 }
 .vlm-run-diffstat-add { color: var(--success); }
 .vlm-run-diffstat-del { color: var(--danger); }
-/* A write or a command inside the run keeps its card, at row weight. */
+/* A write or a command inside the run keeps its card, at row weight — and
+   at the row's exact geometry: the same 6px inset, the same 13px icon, the
+   same baseline, so the icons of every member sit on one vertical line. The
+   header's own 0-left padding and 14px icon put card rows 6px left of the
+   thinking and plan rows beside them (user screenshot 2026-09-05). */
 .vlm-explore-row-wrap--card .vlm-tool-event-header {
-  padding-top: 3px;
-  padding-bottom: 3px;
+  padding: 3px 6px;
+  align-items: baseline;
+}
+.vlm-explore-row-wrap--card .vlm-tool-event-header > .vlm-tool-event-icon {
+  width: 13px;
+  height: 13px;
+  align-self: center;
+}
+.vlm-explore-row-wrap--card .vlm-tool-event {
+  display: block;
 }
 .vlm-explore-group {
   display: flex;
