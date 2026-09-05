@@ -444,7 +444,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
 // keystroke (which re-renders ChatInput) doesn't re-run the picker.
 export const ModelPicker = memo(ModelPickerInner);
 
-function shortenModelId(s: string): string {
+export function shortenModelId(s: string): string {
   // Many provider catalogues prefix the org/family ("openai/gpt-4o",
   // "anthropic/claude-sonnet-4-6"). When we display in the trigger we
   // strip the prefix to save space — the provider sigil already

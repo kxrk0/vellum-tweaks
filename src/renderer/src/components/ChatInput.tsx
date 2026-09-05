@@ -23,7 +23,7 @@ import { applyScope, useScope } from '@/stores/scope';
 import { useT } from '@/i18n';
 import { ContextBar } from './chat/ContextBar';
 import { host } from '@/lib/host';
-import { ModelPicker } from './ModelPicker';
+import { ModelPicker, shortenModelId } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
 import { SlashDropdown } from './SlashDropdown';
 import type { SlashDropdownNav } from './SlashDropdown';
@@ -1435,6 +1435,12 @@ export function ChatInput() {
             {/* Thinking line — a 1px ink glint drifting along the top edge
                 while the agent works; the composer breathes without a spinner. */}
             {busy && <div className="vlm-composer-busy-line" aria-hidden />}
+            {/* At rest the card is one line: the placeholder, and on the right
+                the model it will answer with and the key that sends. */}
+            <div className="vlm-composer-rest-hint" aria-hidden>
+              <span className="vlm-composer-rest-model">{shortenModelId(model)}</span>
+              <kbd className="vlm-composer-rest-key">⏎</kbd>
+            </div>
             {/* Drop hint — the glow says "target", this says what happens. */}
             {dragging && (
               <div className="vlm-composer-drop-hint" aria-hidden>

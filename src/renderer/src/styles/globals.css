@@ -13531,9 +13531,50 @@ select.vlm-settings-input {
   opacity: 1;
 }
 .vlm-composer-actions > div { min-height: 0; overflow: hidden; }
-.vlm-composer.is-rest { cursor: text; }
-.vlm-composer.is-rest textarea { height: 24px !important; padding-top: 12px; padding-bottom: 12px; overflow: hidden; }
+.vlm-composer.is-rest { cursor: text; border-color: var(--border-faint); }
+/* One line of 14px text at 1.55 is 22px; with 12px above and below the
+   rest bar is 46px, and the placeholder sits on its centre line. */
+.vlm-composer.is-rest textarea {
+  height: 46px !important;
+  padding: 12px 120px 12px 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .vlm-composer.is-rest .vlm-composer-actions { grid-template-rows: 0fr; opacity: 0; }
+.vlm-composer-rest-hint {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(4px);
+  transition: opacity 160ms var(--ease-out-soft), transform 200ms var(--ease-out-soft);
+}
+.vlm-composer.is-rest .vlm-composer-rest-hint { opacity: 1; transform: none; }
+.vlm-composer-rest-model {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vlm-composer-rest-key {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  color: var(--text-muted);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  padding: 0 5px;
+  line-height: 1.6;
+}
+.vlm-composer:not(.is-rest) { border-color: var(--border-default); }
 /* The typed headline and its caret. */
 .vlm-hub-caret {
   display: inline-block;
@@ -13549,6 +13590,6 @@ select.vlm-settings-input {
 .vlm-hub-foot { display: flex; justify-content: center; padding: 0 0 14px; }
 .vlm-hub-foot .vlm-hub-tipline { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .vlm-composer textarea, .vlm-composer-actions { transition: none; }
+  .vlm-composer textarea, .vlm-composer-actions, .vlm-composer-rest-hint { transition: none; }
   .vlm-hub-caret { animation: none; }
 }
