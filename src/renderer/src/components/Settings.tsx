@@ -234,7 +234,7 @@ export function Settings({ onClose, initialTab }: Props) {
       {/* Centered card */}
       <div
         ref={rootRef}
-        className="vlm-settings-modal relative flex w-full max-w-[1120px] h-[90vh] max-h-[960px] min-h-[420px] flex-col overflow-hidden"
+        className="vlm-settings-modal relative flex w-full max-w-[1120px] h-[calc(100vh-48px)] max-h-[960px] min-h-[420px] flex-col overflow-hidden"
       >
         {/* Header with close button */}
         <header className="vlm-settings-head">
