@@ -22,6 +22,11 @@ import { useBackground } from '@/stores/background';
 import { applyScope, useScope } from '@/stores/scope';
 import { useT } from '@/i18n';
 import { ContextBar } from './chat/ContextBar';
+
+/** Every popover the composer owns that renders outside its card. */
+const OPEN_POPOVER = '.vlm-popover-card, .vlm-ctxbar-menu, .vlm-switch-menu';
+/** How long the pointer and caret must both be gone before the card rests. */
+const REST_DELAY_MS = 480;
 import { host } from '@/lib/host';
 import { ModelPicker, shortenModelId } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
@@ -90,6 +95,27 @@ export function ChatInput() {
   // the stop button never hides.
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [rest, setRest] = useState(true);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const wantAwake = hovered || focused || busy || dragging || draft.length > 0 || attachments.length > 0;
+  // Resting is decided late and checked twice: after the pointer and the
+  // caret have both left, wait a beat, then only rest if no popover the
+  // composer owns is open — the model picker, the mode pill, the slash and
+  // mention lists and the context menus all render OUTSIDE the card, so
+  // the pointer moving into one of them read as leaving (user screenshot
+  // 2026-09-06). While one is open, look again every so often.
+  useEffect(() => {
+    if (wantAwake) { setRest(false); return; }
+    let timer = 0;
+    const check = (): void => {
+      const popoverOpen = document.querySelector(OPEN_POPOVER) !== null;
+      const focusInside = cardRef.current?.contains(document.activeElement) ?? false;
+      if (popoverOpen || focusInside) { timer = window.setTimeout(check, 300); return; }
+      setRest(true);
+    };
+    timer = window.setTimeout(check, REST_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [wantAwake]);
   // "Plan first" — armed by the `/plan` command (store-backed so the slash
   // handler can set it). When armed, the next message is wrapped so the agent
   // writes a plan to approve before executing ([PLAN_READY] → PlanReviewCard).
@@ -1419,14 +1445,19 @@ export function ChatInput() {
 
           {/* Soft composer surface — transparent gray, soft border, large radius */}
           <div
+            ref={cardRef}
             className={cn(
               'vlm-soft-card-lg vlm-composer relative flex flex-col overflow-hidden',
-              !(hovered || focused || busy || dragging || draft.length > 0 || attachments.length > 0) && 'is-rest',
+              rest && 'is-rest',
               dragging && 'vlm-composer-dragover'
             )}
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
-            onClick={() => ref.current?.focus()}
+            onFocusCapture={() => setFocused(true)}
+            onBlurCapture={(e) => {
+              if (!cardRef.current?.contains(e.relatedTarget as Node | null)) setFocused(false);
+            }}
+            onClick={() => { if (rest) ref.current?.focus(); }}
             onDragEnter={onDragEnter}
             onDragLeave={onDragLeave}
             onDragOver={onDragOver}
@@ -1680,8 +1711,6 @@ export function ChatInput() {
               }}
               onKeyDown={onKey}
               onPaste={onPaste}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
               rows={2}
               placeholder={
                 spectatingRunningTask

@@ -13523,11 +13523,12 @@ select.vlm-settings-input {
 @media (prefers-reduced-motion: reduce) { .vlm-switch-menu, .vlm-ctxbar-menu.is-down { animation: none; } }
 
 /* ── The composer rests until touched (2026-09-05) ───────────────────── */
-.vlm-composer textarea { transition: height 180ms var(--ease-out-soft); }
+.vlm-composer textarea { transition: height 320ms cubic-bezier(0.22, 0.61, 0.36, 1), padding 320ms cubic-bezier(0.22, 0.61, 0.36, 1); }
+.vlm-composer { transition: border-color 320ms cubic-bezier(0.22, 0.61, 0.36, 1); }
 .vlm-composer-actions {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 200ms var(--ease-out-soft), opacity 160ms var(--ease-out-soft);
+  transition: grid-template-rows 320ms cubic-bezier(0.22, 0.61, 0.36, 1), opacity 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
   opacity: 1;
 }
 .vlm-composer-actions > div { min-height: 0; overflow: hidden; }
@@ -13553,7 +13554,7 @@ select.vlm-settings-input {
   pointer-events: none;
   opacity: 0;
   transform: translateX(4px);
-  transition: opacity 160ms var(--ease-out-soft), transform 200ms var(--ease-out-soft);
+  transition: opacity 220ms cubic-bezier(0.22, 0.61, 0.36, 1) 80ms, transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .vlm-composer.is-rest .vlm-composer-rest-hint { opacity: 1; transform: none; }
 .vlm-composer-rest-model {
@@ -13593,3 +13594,6 @@ select.vlm-settings-input {
   .vlm-composer textarea, .vlm-composer-actions, .vlm-composer-rest-hint { transition: none; }
   .vlm-hub-caret { animation: none; }
 }
+/* The welcome keeps the composer's awake height reserved, so the cluster
+   does not re-centre by 30px every time the card rests or wakes. */
+.vlm-hub-welcome .vlm-hub-input-wrap { min-height: 114px; }
