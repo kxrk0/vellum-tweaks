@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseSearchReplace, recoverSearchReplace, diagnoseSearchReplace } from './file-ops';
+import { parseSearchReplace, recoverSearchReplace, diagnoseSearchReplace, unifiedBodyToBlock } from './file-ops';
 
 /**
  * Every shape below is one gpt-oss:120b sent on 2026-09-02 and the strict
@@ -40,6 +40,18 @@ describe('recoverSearchReplace — REPLACE used as the divider', () => {
     const r = recoverSearchReplace(diff);
     expect(r.blocks).toEqual([{ search: 'module.exports = { add, subtract };', replace: 'module.exports = { add, subtract, clamp };' }]);
     expect(r.skipped).toBe(1);
+  });
+
+  it('reads a unified-diff body between the markers as the edit it describes', () => {
+    const diff = '<<<<<<< SEARCH\n function subtract(a, b) {\n-  return b - a;\n+  return a - b;\n }\n>>>>>>> REPLACE';
+    const r = recoverSearchReplace(diff);
+    expect(r.blocks).toEqual([{ search: 'function subtract(a, b) {\n  return b - a;\n}', replace: 'function subtract(a, b) {\n  return a - b;\n}' }]);
+    expect(r.skipped).toBe(0);
+  });
+
+  it('a body with no +/- lines is not a diff', () => {
+    expect(unifiedBodyToBlock([' a', ' b'])).toBeNull();
+    expect(unifiedBodyToBlock(['function f() {', '-  x', '}'])).toBeNull();
   });
 
   it('recovers nothing from a diff with no markers, so the diagnosis still speaks', () => {

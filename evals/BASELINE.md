@@ -80,6 +80,31 @@ fires on a prose close as well as on `attempt_completion`.
   list clears the plan. Rerun: 8 faults → 2, both genuine SEARCH
   mismatches; fault rate 6.3% → 1.4% on the same thirteen tasks.
 
+## 2026-09-05 — unique-or-refused matching, drift levels
+
+`replace_in_file` used to edit the FIRST of two occurrences and say nothing.
+`findSearchMatch` now refuses a SEARCH that resolves to more than one place
+(naming the lines) and otherwise resolves through strict-to-relaxed levels:
+exact, trailing whitespace, indentation, collapsed whitespace, unescaped
+`
+`, block anchor. Same thirteen tasks.
+
+| Model | Passed | Calls | Faults | SEARCH mismatches | Wall (s) |
+|---|---|---|---|---|---|
+| `gemma4:31b` | 13 / 13 | 81 | 0 | 0 | 113 |
+| `gpt-oss:120b-cloud` | 12 / 13 | 122 | 2 | **0** (was 2) | 220 |
+| `gpt-oss:20b-cloud` | 11 / 13 | 100 | 10 | 0 | 381 |
+
+- gpt-oss:120b's remaining two: an `update_plan` step keyed `action` (the
+  parser now reads that too) and a stuck-detector skip on a repeated read.
+  Its miss (`label-the-work`) is one call without the `reason` argument.
+- gpt-oss:20b's ten are not the matcher's: five calls with a required field
+  missing (`command`, `diff`, `steps`), an invented tool `target_new?`, and
+  three diffs with no divider — two of them a unified-diff BODY between the
+  markers (` ctx` / `-old` / `+new`), which `unifiedBodyToBlock` now reads.
+  Its fault count across five runs today: 1, 4, 4, 4, 10 — the variance is
+  the model's.
+
 ## What the first baseline hid
 
 The first run of the day scored **12 / 12 on both models before any behaviour

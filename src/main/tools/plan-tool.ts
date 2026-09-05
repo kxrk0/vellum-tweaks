@@ -31,7 +31,7 @@ export interface PlanStep {
 export const MAX_PLAN_STEPS = 20;
 const MAX_TITLE_CHARS = 120;
 /** The keys a model reaches for when it means `title`. */
-const TITLE_KEYS = ['title', 'name', 'step', 'task', 'text', 'description'] as const;
+const TITLE_KEYS = ['title', 'name', 'step', 'task', 'action', 'text', 'description'] as const;
 
 function coerceStatus(raw: unknown): PlanStepStatus {
   return raw === 'in_progress' || raw === 'completed' || raw === 'done' ? (raw === 'done' ? 'completed' : raw) : 'pending';

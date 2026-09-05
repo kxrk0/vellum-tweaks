@@ -429,3 +429,12 @@ describe('describeMatchFailures', () => {
     expect(msg).toMatch(/read_file/);
   });
 });
+
+describe('describeMatchFailures — an ambiguous SEARCH', () => {
+  it('says nothing was edited and where the SEARCH matched', () => {
+    const msg = describeMatchFailures([{ search: '}', nearest: null, ambiguous: [3, 7] }], 1);
+    expect(msg).toContain('matches 2 places (lines 3, 7)');
+    expect(msg).toContain('nothing was edited');
+    expect(msg).toContain('exactly one place');
+  });
+});

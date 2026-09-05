@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises';
 import { execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_process';
 import { promisify } from 'node:util';
 import * as vm from 'node:vm';
+import { findSearchMatch, applySearchMatch } from './search-match';
 import type { Tool, ToolContext } from './types';
 import { rejectionContent, editedApplyNote } from './types';
 import type { VerifyStage } from '@shared/types';
@@ -706,30 +707,32 @@ export const replaceInFileTool: Tool = {
       const eol = detectEol(onDisk);
       const current = normalizeEol(onDisk);
       let proposed = current;
-      const failures: Array<{ search: string; nearest: NearestRegion | null }> = [];
+      const failures: MatchFailure[] = [];
       let reanchored = 0;
+      let relaxed = 0;
 
       for (const b of blocks) {
-        if (proposed.includes(b.search)) {
-          proposed = proposed.replace(b.search, b.replace);
+        const match = findSearchMatch(proposed, b.search);
+        if (match.kind === 'match') {
+          proposed = applySearchMatch(proposed, match, b.replace);
+          if (match.level !== 'exact') relaxed++;
           continue;
         }
-        // Whitespace-tolerant retry via shared helper.
-        const fuzzy = fuzzyReplace(proposed, b.search, b.replace);
-        if (fuzzy !== null) {
-          proposed = fuzzy;
+        if (match.kind === 'ambiguous') {
+          failures.push({ search: b.search, nearest: null, ambiguous: match.lines });
           continue;
         }
         // Fast-model re-anchor: repair the stale SEARCH text against the real
         // buffer instead of failing the whole call. Capped per call; the
-        // repaired anchor is guaranteed verbatim-present by reanchorSearch.
+        // repaired anchor must itself resolve to exactly one place.
         if (ctx.secrets && reanchored < MAX_REANCHOR_BLOCKS_PER_CALL) {
           const repaired = await reanchorSearch(proposed, b.search, b.replace, {
             secrets: ctx.secrets,
             signal: ctx.signal,
           });
-          if (repaired !== null && proposed.includes(repaired)) {
-            proposed = proposed.replace(repaired, b.replace);
+          const again = repaired !== null ? findSearchMatch(proposed, repaired) : null;
+          if (again && again.kind === 'match') {
+            proposed = applySearchMatch(proposed, again, b.replace);
             reanchored++;
             continue;
           }
@@ -740,7 +743,9 @@ export const replaceInFileTool: Tool = {
       if (failures.length > 0) {
         return { content: describeMatchFailures(failures, blocks.length), isError: true };
       }
-      const reanchorNote = reanchored > 0 ? ` (${reanchored} block(s) re-anchored via fast model)` : '';
+      const reanchorNote =
+        (reanchored > 0 ? ` (${reanchored} block(s) re-anchored via fast model)` : '') +
+        (relaxed > 0 ? ` (${relaxed} block(s) matched after whitespace or indentation differences — copy from the file exactly next time)` : '');
 
       // No-op: all blocks were identity replacements.
       if (proposed === current) {
@@ -893,15 +898,27 @@ export function nearestRegion(haystack: string, needle: string): NearestRegion |
 }
 
 /** The rejection a model can act on: what missed, and where the file differs. */
-export function describeMatchFailures(
-  failures: ReadonlyArray<{ search: string; nearest: NearestRegion | null }>,
-  total: number
-): string {
+export interface MatchFailure {
+  search: string;
+  nearest: NearestRegion | null;
+  /** 1-based line numbers where the SEARCH matched — more than one, so none was edited. */
+  ambiguous?: number[];
+}
+
+export function describeMatchFailures(failures: ReadonlyArray<MatchFailure>, total: number): string {
   const out: string[] = [`Failed to match ${failures.length}/${total} block(s).`];
   for (const f of failures) {
     const head = f.search.split('\n').find((l) => l.trim()) ?? '';
+    const label = `SEARCH starting "${head.trim().slice(0, 60)}${head.trim().length > 60 ? '…' : ''}"`;
     out.push('');
-    out.push(`SEARCH starting "${head.trim().slice(0, 60)}${head.trim().length > 60 ? '…' : ''}" is not in the file.`);
+    if (f.ambiguous && f.ambiguous.length > 0) {
+      // Nothing was edited: the old matcher took the first occurrence and
+      // said nothing, which rewrote the wrong function.
+      out.push(`${label} matches ${f.ambiguous.length} places (lines ${f.ambiguous.join(', ')}), so nothing was edited.`);
+      out.push('Include enough surrounding lines that the SEARCH matches exactly one place.');
+      continue;
+    }
+    out.push(`${label} is not in the file.`);
     if (f.nearest) {
       const width = String(f.nearest.startLine + f.nearest.lines.length - 1).length;
       out.push(`Closest region, lines ${f.nearest.startLine}-${f.nearest.startLine + f.nearest.lines.length - 1}:`);
@@ -914,38 +931,6 @@ export function describeMatchFailures(
     }
   }
   return out.join('\n');
-}
-
-/**
- * Whitespace-tolerant search-and-replace. Returns the new buffer when a
- * contiguous line range matches `needle` after collapsing runs of spaces
- * / tabs and trimming, or null when no match is found. Preserves the
- * file's trailing newline by length-checking instead of truthy-checking
- * the joined-after slice.
- */
-function fuzzyReplace(haystack: string, needle: string, replacement: string): string | null {
-  const norm = (s: string): string => s.replace(/[ \t]+/g, ' ').trim();
-  const targetNorm = norm(needle);
-  if (targetNorm.length === 0) return null;
-
-  const sourceLines = haystack.split('\n');
-  for (let i = 0; i < sourceLines.length; i++) {
-    for (let j = i; j < sourceLines.length; j++) {
-      const candidate = sourceLines.slice(i, j + 1).join('\n');
-      if (norm(candidate) === targetNorm) {
-        const hasBefore = i > 0;
-        const hasAfter = j + 1 < sourceLines.length;
-        const beforeText = sourceLines.slice(0, i).join('\n');
-        const afterText = sourceLines.slice(j + 1).join('\n');
-        return (
-          (hasBefore ? beforeText + '\n' : '') +
-          replacement +
-          (hasAfter ? '\n' + afterText : '')
-        );
-      }
-    }
-  }
-  return null;
 }
 
 /**
@@ -1001,6 +986,26 @@ const SR_CLOSE_LINE = /^[ \t]*>{5,}[ \t]*REPLACE[ \t]*$/;
  * REPLACE marker. Only tried when the strict parse found nothing; a segment
  * with no replacement text is reported, not guessed at.
  */
+/** ` ctx` / `-old` / `+new` lines → the block they describe; null unless every
+ *  line is prefixed and at least one changes. */
+export function unifiedBodyToBlock(lines: readonly string[]): SearchReplaceBlock | null {
+  const body = [...lines];
+  while (body.length > 0 && body[body.length - 1]!.trim() === '') body.pop();
+  if (body.length === 0) return null;
+  let changed = 0;
+  const search: string[] = [];
+  const replace: string[] = [];
+  for (const line of body) {
+    const tag = line[0];
+    if (tag === ' ') { search.push(line.slice(1)); replace.push(line.slice(1)); }
+    else if (tag === '-') { search.push(line.slice(1)); changed++; }
+    else if (tag === '+') { replace.push(line.slice(1)); changed++; }
+    else return null;
+  }
+  if (changed === 0 || search.length === 0) return null;
+  return { search: search.join('\n'), replace: replace.join('\n') };
+}
+
 export function recoverSearchReplace(diff: string): { blocks: SearchReplaceBlock[]; skipped: number } {
   const lines = normalizeEol(diff).split('\n');
   const blocks: SearchReplaceBlock[] = [];
@@ -1017,6 +1022,13 @@ export function recoverSearchReplace(diff: string): { blocks: SearchReplaceBlock
     while (i < lines.length && !SR_CLOSE_LINE.test(lines[i]!) && !SR_OPEN_LINE.test(lines[i]!)) replace.push(lines[i++]!);
     if (i < lines.length && SR_CLOSE_LINE.test(lines[i]!)) i++;
     while (replace.length > 0 && replace[replace.length - 1]!.trim() === '') replace.pop();
+    if (replace.length === 0) {
+      // gpt-oss:20b writes a unified-diff BODY between the markers — ` ctx`,
+      // `-old`, `+new` — with no divider and nothing after the closer (eval
+      // 2026-09-05, twice in one run). The two sides are derivable exactly.
+      const asDiff = unifiedBodyToBlock(search);
+      if (asDiff) { blocks.push(asDiff); continue; }
+    }
     if (search.length === 0 || replace.length === 0) { skipped++; continue; }
     blocks.push({ search: search.join('\n'), replace: replace.join('\n') });
   }
