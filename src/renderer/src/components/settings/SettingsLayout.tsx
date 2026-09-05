@@ -148,17 +148,17 @@ export function SettingsLayout({
         </div>
 
         {/* Search */}
-        <div className="relative mb-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+        <label className="vlm-settings-search">
+          <Search size={13} strokeWidth={1.75} aria-hidden />
           <input
             ref={searchInputRef}
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={t('settings.searchPlaceholder')}
-            className="h-8 w-full rounded-md border border-border-faint bg-bg-elevated pl-8 pr-3 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
           />
-        </div>
+          <kbd className="vlm-hub-side-kbd">^F</kbd>
+        </label>
 
         {noMatches && (
           <div className="mt-4 px-2 text-center text-[11px] leading-relaxed text-text-muted">

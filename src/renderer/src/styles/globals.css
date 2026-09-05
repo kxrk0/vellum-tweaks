@@ -1186,20 +1186,7 @@ select:focus-visible,
 /* White left-edge slab — the app-wide active-slab convention. */
 /* === Shared settings form input ================================
    Matches the existing provider-row key field. */
-.vlm-settings-input {
-  display: block;
-  width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 9px;
-  border: 1px solid var(--border-default);
-  background: var(--bg-elevated);
-  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  font-size: 12.5px;
-  color: var(--text-primary);
-  outline: none;
-  transition: border-color 120ms var(--ease-out-soft);
-}
+
 .vlm-settings-input::placeholder {
   color: var(--text-muted);
 }
@@ -1211,15 +1198,6 @@ textarea.vlm-settings-input {
   height: auto;
   padding: 8px 10px;
   resize: vertical;
-}
-/* select variant */
-select.vlm-settings-input {
-  cursor: pointer;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23525252'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 8px center;
-  padding-right: 24px;
 }
 
 /* === Settings — toggle on-state (matches brand accent) ======= */
@@ -1242,42 +1220,41 @@ select.vlm-settings-input {
    ============================================================ */
 .vlm-settings-layout {
   display: grid;
-  grid-template-columns: 200px 1fr;
+  grid-template-columns: 240px 1fr;
   height: 100%;
 }
 
 /* ── Rail ─────────────────────────────────────────────────────── */
 .vlm-settings-rail {
   grid-column: 1;
+  background: var(--bg-sidebar);
   border-right: 1px solid var(--border-faint);
-  padding: 12px 10px 14px 16px;
+  padding: 10px 8px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 2px;
+  font-size: 12.5px;
 }
 
 /* User card — avatar + email + tier, sits above search */
 .vlm-settings-user-card {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 6px 8px;
-  margin-bottom: 2px;
+  gap: 9px;
+  padding: 6px 8px 10px;
 }
 .vlm-settings-user-avatar {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--bg-overlay);
-  border: 1px solid var(--border-default);
-  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 11px;
   font-weight: 600;
-  color: var(--text-secondary);
-  letter-spacing: -0.01em;
+  color: var(--text-primary);
   flex-shrink: 0;
 }
 .vlm-settings-user-info {
@@ -1286,82 +1263,75 @@ select.vlm-settings-input {
   overflow: hidden;
 }
 .vlm-settings-user-email {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--text-primary);
-  letter-spacing: -0.005em;
+  font-size: 12.5px;
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .vlm-settings-user-tier {
-  font-family: 'Geist Mono Variable', monospace;
-  font-size: 9.5px;
-  font-weight: 500;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
   color: var(--text-muted);
   margin-top: 1px;
 }
 
 /* Group headings */
 .vlm-settings-rail-group {
-  font-family: 'Geist Mono Variable', monospace;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 400;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  letter-spacing: 0.16em;
-  color: var(--text-tertiary);
-  padding: 4px 10px;
-  margin-top: 4px;
+  color: var(--text-muted);
+  padding: 14px 8px 4px;
 }
 
 /* Nav items — icon + label, no left-bar marker */
 .vlm-settings-rail-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   width: 100%;
-  height: 26px;
-  margin-bottom: 4px;
-  padding: 0 8px;
+  padding: 6px 8px;
+  margin-bottom: 2px;
   border-radius: 9px;
   border: none;
   background: transparent;
-  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  font-size: 12px;
-  font-weight: 450;
-  letter-spacing: -0.008em;
+  font-family: inherit;
+  font-size: 12.5px;
   color: var(--text-secondary);
   cursor: pointer;
   text-align: left;
-  transition:
-    background 120ms var(--ease-out-soft),
-    color 120ms var(--ease-out-soft);
+  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft), transform 160ms var(--ease-out-soft);
 }
 .vlm-settings-rail-item:hover {
-  background: var(--vlm-soft-bg);
-  color: var(--text-primary);
-}
-.vlm-settings-rail-item.is-active {
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-weight: 500;
+  transform: translateX(2px);
+}
+.vlm-settings-rail-item.is-active {
+  position: relative;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
 }
 /* No ::before left-bar on is-active — clean Cursor style */
 
 /* Icon inside nav item */
 .vlm-settings-rail-icon {
-  width: 16px;
-  height: 16px;
+  width: 13px;
+  height: 13px;
   flex-shrink: 0;
+  color: var(--text-muted);
   transition: color 120ms var(--ease-out-soft);
 }
 
 /* ── Content pane ─────────────────────────────────────────────── */
 .vlm-settings-content {
   grid-column: 2;
-  padding: 28px 28px 28px 24px;
+  padding: 32px 40px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -1375,11 +1345,11 @@ select.vlm-settings-input {
 
 /* ── Setting cards ─────────────────────────────────────────────── */
 .vlm-settings-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-faint);
-  border-radius: 16px;
-  padding: 2px 14px;
-  margin-bottom: 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin-bottom: 28px;
 }
 
 /* ── Setting rows ──────────────────────────────────────────────── */
@@ -1387,24 +1357,25 @@ select.vlm-settings-input {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 0;
+  gap: 24px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--border-faint);
 }
 .vlm-settings-row:last-child {
   border-bottom: none;
 }
 .vlm-settings-row-label {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--text-primary);
   letter-spacing: -0.005em;
 }
 .vlm-settings-row-desc {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-tertiary);
-  margin-top: 1px;
-  max-width: 380px;
-  line-height: 1.5;
+  margin-top: 2px;
+  max-width: 420px;
+  line-height: 1.55;
 }
 
 /* === Compact density =================================================
@@ -1435,18 +1406,16 @@ select.vlm-settings-input {
 .vlm-settings-restore-btn {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  height: 26px;
   padding: 0 12px;
-  border-radius: 9px;
-  border: 1px solid var(--border-faint);
-  background: transparent;
-  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  font-size: 11.5px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-base);
+  font-family: inherit;
+  font-size: 12px;
   color: var(--text-tertiary);
   cursor: pointer;
-  transition:
-    border-color 120ms var(--ease-out-soft),
-    color 120ms var(--ease-out-soft);
+  transition: border-color 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
 }
 .vlm-settings-restore-btn:hover {
   border-color: var(--border-default);
@@ -1457,38 +1426,40 @@ select.vlm-settings-input {
 .vlm-toggle {
   position: relative;
   display: inline-block;
-  width: 36px;
+  width: 34px;
   height: 20px;
-  border-radius: 14px;
-  border: none;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
   outline: none;
   cursor: pointer;
-  transition: background 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background 200ms cubic-bezier(0.22, 0.61, 0.36, 1), border-color 200ms cubic-bezier(0.22, 0.61, 0.36, 1);
   flex-shrink: 0;
 }
 .vlm-toggle[data-checked='true'] {
-  background: var(--switch-on);
+  background: var(--text-primary);
+  border-color: var(--text-primary);
 }
 .vlm-toggle:focus-visible {
   box-shadow: 0 0 0 2px var(--switch-on-soft);
 }
 .vlm-toggle[data-checked='true']:hover {
-  filter: saturate(1.15);
+  background: var(--text-secondary);
+  border-color: var(--text-secondary);
 }
 .vlm-toggle-thumb {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  transition: transform 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  background: var(--text-tertiary);
+  transition: transform 200ms cubic-bezier(0.22, 0.61, 0.36, 1), background 200ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .vlm-toggle-thumb[data-checked='true'] {
-  transform: translateX(16px);
+  transform: translateX(14px);
+  background: var(--bg-base);
 }
 
 /* === Memory cards =============================================
@@ -3848,7 +3819,6 @@ select.vlm-settings-input {
   flex-direction: column;
 }
 
-.vlm-acc-select,
 .vlm-acc-input {
   height: 28px;
   padding: 0 8px;
@@ -3863,15 +3833,11 @@ select.vlm-settings-input {
   box-sizing: border-box;
   width: 100%;
 }
-.vlm-acc-select:focus,
 .vlm-acc-input:focus {
   border-color: var(--border-strong);
 }
 .vlm-acc-input::placeholder {
   color: var(--text-muted);
-}
-.vlm-acc-select option {
-  background: var(--bg-overlay);
 }
 
 .vlm-acc-checkbox-row {
@@ -7325,11 +7291,10 @@ select.vlm-settings-input {
 }
 
 .vlm-hub-headline {
-  /* Centred over the input, in the live line's register. The words type
-     in plain; once a phrase stands the light sweeps across it three times
-     (`.is-shine`), then it erases and the next one types (user call
-     2026-09-06). A narrow, bright band on a quiet ground reads as light;
-     the tertiary-to-primary wash before it barely showed. */
+  /* Centred over the input, in the live line's register: a narrow bright
+     band sweeps the words on its own clock, slowly, whatever the words are
+     doing (user call 2026-09-06 — a light tied to the typing phases looked
+     out of step and hurried). */
   font-size: 22px;
   font-weight: 400;
   line-height: 1.3;
@@ -7338,20 +7303,17 @@ select.vlm-settings-input {
   max-width: 640px;
   margin: 0 0 6px;
   color: var(--text-secondary);
-}
-.vlm-hub-headline.is-shine {
-  background: linear-gradient(90deg, var(--text-secondary) 0%, var(--text-secondary) 38%, #ffffff 50%, var(--text-secondary) 62%, var(--text-secondary) 100%);
-  background-size: 260% 100%;
-  background-position: 130% 0;
+  background: linear-gradient(90deg, var(--text-secondary) 0%, var(--text-secondary) 40%, #ffffff 50%, var(--text-secondary) 60%, var(--text-secondary) 100%);
+  background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: vlm-headline-shine 900ms cubic-bezier(0.45, 0, 0.55, 1) 3;
+  animation: vlm-headline-shine 3.6s linear infinite;
   will-change: background-position;
 }
 @keyframes vlm-headline-shine {
-  from { background-position: 130% 0; }
-  to   { background-position: -130% 0; }
+  from { background-position: 150% 0; }
+  to   { background-position: -150% 0; }
 }
 
 /* First-run entrance — the welcome is the one calm moment before work starts,
@@ -7370,10 +7332,9 @@ select.vlm-settings-input {
 /* The headline types in — that is its entrance — so the rise rule above
    must not touch it: with equal specificity later in the cascade it had
    replaced the light's animation (screenshot 2026-09-06). */
-.vlm-hub-welcome > .vlm-hub-headline { animation: none; }
-.vlm-hub-welcome > .vlm-hub-headline.is-shine { animation: vlm-headline-shine 900ms cubic-bezier(0.45, 0, 0.55, 1) 3; }
+.vlm-hub-welcome > .vlm-hub-headline { animation: vlm-headline-shine 3.6s linear infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .vlm-hub-welcome > *, .vlm-hub-welcome > .vlm-hub-headline.is-shine { animation: none; }
+  .vlm-hub-welcome > *, .vlm-hub-welcome > .vlm-hub-headline { animation: none; }
 }
 
 
@@ -12422,7 +12383,10 @@ select.vlm-settings-input {
 }
 
 .vlm-settings-modal {
-  box-shadow: inset 0 1px 0 var(--hairline-top), var(--shadow-pop);
+  background: var(--bg-base);
+  border: 1px solid var(--border-default);
+  border-radius: 16px;
+  box-shadow: 0 40px 90px -50px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.03);
   animation: vlm-settings-pop 180ms var(--ease-out-soft);
   transform-origin: center;
 }
@@ -12447,22 +12411,6 @@ select.vlm-settings-input {
 }
 
 .vlm-settings-modal,
-.vlm-settings-modal * {
-  border-color: transparent;
-}
-/* Action buttons keep a soft, faint white outline — restores definition for
-   the small ghost buttons (Check now, Replay tour, Export/Import, Add rule)
-   that the blanket strip removed, without re-bordering cards/inputs/nav
-   (those have border-width:0, so a colour alone stays invisible). */
-.vlm-settings-modal button {
-  border-color: var(--vlm-soft-border-hover);
-}
-.vlm-settings-modal :is(input, select, button) {
-  border-radius: 999px;
-}
-.vlm-settings-modal textarea {
-  border-radius: 16px;
-}
 
 /* Flatten the gradient-bordered surface cards inside Settings — kill the
    ::before gradient border + ::after top highlight so every card reads flat
@@ -13545,5 +13493,136 @@ select.vlm-settings-input {
 .vlm-hub-foot .vlm-hub-tipline { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) {
   .vlm-hub-caret { animation: none; }
-  .vlm-hub-headline.is-shine { animation: none; -webkit-text-fill-color: var(--text-primary); background: none; }
+  .vlm-hub-headline { animation: none; -webkit-text-fill-color: var(--text-primary); background: none; }
+}
+
+/* ── Settings in the frame's register (2026-09-06) ────────────────────── */
+.vlm-settings-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  flex-shrink: 0;
+  padding: 0 10px 0 14px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-faint);
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+.vlm-settings-head-title b { color: var(--text-primary); font-weight: 500; }
+.vlm-settings-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  color: var(--text-muted);
+  cursor: text;
+  transition: background 160ms var(--ease-out-soft);
+}
+.vlm-settings-search:hover, .vlm-settings-search:focus-within { background: var(--bg-elevated); }
+.vlm-settings-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+.vlm-settings-search input::placeholder { color: var(--text-muted); }
+.vlm-settings-search input::-webkit-search-cancel-button { display: none; }
+.vlm-settings-rail-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--text-primary);
+  animation: vlm-line-grow 260ms var(--ease-out-soft) both;
+}
+.vlm-settings-rail-item.is-active .vlm-settings-rail-icon, .vlm-settings-rail-item:hover .vlm-settings-rail-icon { color: var(--text-secondary); }
+.vlm-settings-card > .vlm-settings-row:last-child { border-bottom: 0; }
+.vlm-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-base);
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+}
+.vlm-settings-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.vlm-settings-btn.is-danger:hover { border-color: var(--danger); color: var(--danger); }
+.vlm-settings-restore-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.vlm-settings-input:focus { border-color: var(--border-strong); }
+.vlm-settings-input::placeholder { color: var(--text-muted); }
+textarea.vlm-settings-input { height: auto; padding: 8px 10px; resize: vertical; border-radius: 10px; }
+
+/* ── Select: the app's own list box ──────────────────────────────────── */
+.vlm-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-base);
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 160ms var(--ease-out-soft), background 160ms var(--ease-out-soft);
+}
+.vlm-select:hover, .vlm-select.is-open { border-color: var(--border-strong); }
+.vlm-select:disabled { opacity: 0.5; cursor: default; }
+.vlm-select-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vlm-select-chev { flex: none; color: var(--text-muted); transition: transform 200ms var(--ease-out-soft); }
+.vlm-select.is-open .vlm-select-chev { transform: rotate(180deg); }
+.vlm-select-menu {
+  z-index: 1200;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  animation: vlm-pop-up 120ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.vlm-select-menu.is-down { animation-name: vlm-pop-down; }
+.vlm-select-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.vlm-select-row.is-active { background: var(--bg-overlay); color: var(--text-primary); }
+.vlm-select-row.is-current { color: var(--text-primary); }
+.vlm-select-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vlm-select-row-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vlm-select-row-hint { font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: 10.5px; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-select-menu, .vlm-settings-rail-item.is-active::before { animation: none; }
+  .vlm-settings-rail-item:hover { transform: none; }
 }

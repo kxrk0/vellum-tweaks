@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Select } from '@/components/Select';
 import {
   Check,
   ChevronDown,
@@ -159,27 +160,21 @@ function FrontmatterPanel({
           {/* Row: disable-model-invocation + context */}
           <div className="flex gap-3">
             <ModalField label={t('skillstab.context')} className="flex-1">
-              <select
+              <Select
                 value={draft.context}
-                onChange={(e) => setField('context', e.target.value as '' | 'fork')}
-                className="vlm-settings-input"
-              >
-                <option value="">inline (default)</option>
-                <option value="fork">fork (subagent)</option>
-              </select>
+                onChange={(v) => setField('context', v as '' | 'fork')}
+                options={[{ value: '', label: 'inline (default)' }, { value: 'fork', label: 'fork (subagent)' }]}
+                className="w-full"
+              />
             </ModalField>
 
             <ModalField label={t('skillstab.effort')} className="flex-1">
-              <select
+              <Select
                 value={draft.effort}
-                onChange={(e) => setField('effort', e.target.value as FrontmatterDraft['effort'])}
-                className="vlm-settings-input"
-              >
-                <option value="">default</option>
-                <option value="low">low</option>
-                <option value="medium">medium</option>
-                <option value="high">high</option>
-              </select>
+                onChange={(v) => setField('effort', v as FrontmatterDraft['effort'])}
+                options={[{ value: '', label: 'default' }, { value: 'low', label: 'low' }, { value: 'medium', label: 'medium' }, { value: 'high', label: 'high' }]}
+                className="w-full"
+              />
             </ModalField>
           </div>
 

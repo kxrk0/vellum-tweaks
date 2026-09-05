@@ -5,13 +5,15 @@ import {
   useCallback,
   type ReactElement
 } from 'react';
+import { Select } from '@/components/Select';
 import {
   Plus,
   X,
   GitBranch,
   ExternalLink,
   StopCircle,
-  GitMerge,  ChevronRight
+  GitMerge,
+  ChevronRight
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useBackground } from '@/stores/background';
@@ -281,15 +283,7 @@ function DispatchModal({ onClose, onDispatched }: DispatchModalProps): ReactElem
           <div className="vlm-acc-modal-row">
             <div className="vlm-acc-field">
               <label className="vlm-acc-field-label">{t('agentstab.mode')}</label>
-              <select
-                className="vlm-acc-select"
-                value={mode}
-                onChange={(e) => setMode(e.target.value as ModeId)}
-              >
-                {MODES.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
+              <Select value={mode} onChange={(v) => setMode(v as ModeId)} options={MODES.map((m) => ({ value: m, label: m }))} className="w-full" />
             </div>
 
             <div className="vlm-acc-field">

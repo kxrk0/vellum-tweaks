@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Select } from '@/components/Select';
 import { Pin, Pencil, Trash2, X, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { MemoryEntry, MemoryIndex, MemoryType } from '@shared/types';
@@ -117,17 +118,12 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
 
           <div className="flex gap-3">
             <Field label={t('memtab.type')} className="flex-1">
-              <select
+              <Select
                 value={type}
-                onChange={(e) => setType(e.target.value as MemoryType)}
-                className="vlm-settings-input"
-              >
-                {ALL_TYPES.map((ty) => (
-                  <option key={ty} value={ty}>
-                    {t(TYPE_META[ty].label)}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setType(v as MemoryType)}
+                options={ALL_TYPES.map((ty) => ({ value: ty, label: t(TYPE_META[ty].label) }))}
+                className="w-full"
+              />
             </Field>
 
             <Field label={t('memtab.pinned')} className="w-auto justify-center">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Select } from '@/components/Select';
 import {
   Check,
   ChevronDown,
@@ -437,17 +438,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
 
           <div className="flex gap-3">
             <ModalField label="Event" className="flex-1">
-              <select
-                value={event}
-                onChange={(e) => setEvent(e.target.value as HookEvent)}
-                className="vlm-settings-input"
-              >
-                {HOOK_EVENTS.map((ev) => (
-                  <option key={ev} value={ev}>
-                    {ev}
-                  </option>
-                ))}
-              </select>
+              <Select value={event} onChange={(v) => setEvent(v as HookEvent)} options={HOOK_EVENTS.map((ev) => ({ value: ev, label: ev }))} className="w-full" />
             </ModalField>
             <ModalField label="Matcher (regex)" className="flex-1">
               <input
@@ -549,17 +540,13 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
               </ModalField>
               <div className="flex gap-3">
                 <ModalField label="Method" className="w-[100px]">
-                  <select
+                  <Select
                     value={httpMethod}
-                    onChange={(e) =>
-                      setHttpMethod(e.target.value as 'POST' | 'PUT' | 'PATCH')
-                    }
-                    className="vlm-settings-input"
-                  >
-                    <option value="POST">POST</option>
-                    <option value="PUT">PUT</option>
-                    <option value="PATCH">PATCH</option>
-                  </select>
+                    onChange={(v) => setHttpMethod(v as 'POST' | 'PUT' | 'PATCH')}
+                    options={['POST', 'PUT', 'PATCH'].map((m) => ({ value: m, label: m }))}
+                    className="w-full"
+                    menuWidth={120}
+                  />
                 </ModalField>
                 <ModalField label="Timeout ms" className="flex-1">
                   <input
@@ -597,20 +584,12 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
                   />
                 </ModalField>
                 <ModalField label="Provider" className="flex-1">
-                  <select
+                  <Select
                     value={promptProvider}
-                    onChange={(e) =>
-                      setPromptProvider(e.target.value as ProviderId | '')
-                    }
-                    className="vlm-settings-input"
-                  >
-                    <option value="">{t('hookstab.auto')}</option>
-                    {PROVIDER_IDS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setPromptProvider(v as ProviderId | '')}
+                    options={[{ value: '', label: t('hookstab.auto') }, ...PROVIDER_IDS.map((p) => ({ value: p, label: p }))]}
+                    className="w-full"
+                  />
                 </ModalField>
               </div>
             </>

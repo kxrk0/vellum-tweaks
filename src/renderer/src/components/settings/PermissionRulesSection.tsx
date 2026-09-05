@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Select } from '@/components/Select';
 import { Plus, Trash2, Pencil, Shield, X, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
@@ -151,17 +152,12 @@ function RuleForm({ initial, onSave, onCancel }: RuleFormProps) {
         placeholder={t('permtab.patternPlaceholder')}
         className="min-w-0 flex-1 bg-transparent font-mono text-[11.5px] text-text-primary outline-none placeholder:text-text-muted"
       />
-      <select
+      <Select
         value={effect}
-        onChange={(e) => setEffect(e.target.value as PermissionRule['effect'])}
-        className="rounded border border-border-faint bg-bg-surface px-2 py-0.5 text-[11.5px] text-text-secondary outline-none"
-      >
-        {EFFECT_OPTIONS.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
-      </select>
+        onChange={(v) => setEffect(v as PermissionRule['effect'])}
+        options={EFFECT_OPTIONS.map((o) => ({ value: o, label: o }))}
+        menuWidth={140}
+      />
       <button
         type="submit"
         className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-surface hover:text-text-primary"

@@ -1,4 +1,5 @@
 import { cn } from '@/lib/cn';
+import { Select } from '@/components/Select';
 
 interface RowBase {
   label: string;
@@ -64,32 +65,17 @@ export function SettingsRow(props: SettingsRowProps) {
             value={props.value}
             onChange={(e) => props.onChange(e.target.value)}
             placeholder={props.placeholder}
-            className="h-7 w-40 rounded-md border border-border-faint bg-bg-elevated px-2.5 text-[12px] text-text-primary outline-none focus:border-border-strong"
+            className="vlm-settings-input w-44"
           />
         )}
         {props.variant === 'select' && (
-          <select
-            value={props.value}
-            onChange={(e) => props.onChange(e.target.value)}
-            className="vlm-settings-input h-7 w-44 cursor-pointer text-[12px]"
-          >
-            {props.options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          <Select value={props.value} onChange={props.onChange} options={props.options} className="min-w-[176px]" />
         )}
         {props.variant === 'button' && (
           <button
             type="button"
             onClick={props.onClick}
-            className={cn(
-              'inline-flex h-7 items-center rounded-md border px-3 text-[11.5px] transition-colors',
-              props.destructive
-                ? 'border-border-faint text-text-tertiary hover:border-danger/40 hover:text-danger'
-                : 'border-border-faint text-text-tertiary hover:border-border-default hover:text-text-secondary'
-            )}
+            className={cn('vlm-settings-btn', props.destructive && 'is-danger')}
           >
             {props.buttonLabel}
           </button>

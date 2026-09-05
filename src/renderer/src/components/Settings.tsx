@@ -17,6 +17,7 @@ import { useWorkspaceSettings } from '@/stores/workspaceSettings';
 import { PROVIDERS, type ProviderEntry } from '@/lib/providers';
 import type { ProviderId } from '@/lib/types';
 import { BrandMark } from './BrandMark';
+import { Select } from './Select';
 import { MemoryTab } from './settings/MemoryTab';
 import { RulesTab } from './settings/RulesTab';
 import { HooksTab } from './settings/HooksTab';
@@ -250,22 +251,15 @@ export function Settings({ onClose, initialTab }: Props) {
       {/* Centered card */}
       <div
         ref={rootRef}
-        className="vlm-settings-modal relative flex w-full max-w-[1120px] h-[82vh] max-h-[840px] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border-default bg-bg-base"
+        className="vlm-settings-modal relative flex w-full max-w-[1120px] h-[82vh] max-h-[840px] min-h-[420px] flex-col overflow-hidden"
       >
         {/* Header with close button */}
-        <header className="vlm-settings-divider--bottom vlm-settings-divider flex h-11 shrink-0 items-center gap-2 px-5">
-          <BrandMark size={22} />
-          <div className="font-display text-[13px] font-semibold tracking-[-0.01em] text-text-primary">
-            Settings
-          </div>
+        <header className="vlm-settings-head">
+          <BrandMark size={18} />
+          <span className="vlm-settings-head-title"><b>Vellum</b> Settings</span>
           <div className="flex-1" />
-          <button
-            type="button"
-            onClick={onClose}
-            className="vlm-focus-ring grid h-7 w-7 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-            aria-label="Close settings"
-          >
-            <X className="h-3.5 w-3.5" />
+          <button type="button" onClick={onClose} className="vlm-topbar-nav" aria-label="Close settings">
+            <X size={13} strokeWidth={1.75} />
           </button>
         </header>
 
@@ -869,16 +863,11 @@ function WorkspaceTab() {
                 Active provider when this workspace opens.
               </div>
             </div>
-            <select
+            <Select
               value={draftProvider}
-              onChange={(e) => { setDraftProvider(e.target.value as ProviderId | ''); mark(); }}
-              className="h-8 rounded-md border border-border bg-bg-elevated px-2 text-[12.5px] text-text-primary outline-none focus:border-border-strong"
-            >
-              <option value="">Use global</option>
-              {PROVIDERS.map((p) => (
-                <option key={p.id} value={p.id}>{p.label}</option>
-              ))}
-            </select>
+              onChange={(v) => { setDraftProvider(v as ProviderId | ''); mark(); }}
+              options={[{ value: '', label: 'Use global' }, ...PROVIDERS.map((p) => ({ value: p.id, label: p.label }))]}
+            />
           </div>
 
           {/* Default model */}

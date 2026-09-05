@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Select } from '@/components/Select';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
@@ -169,15 +170,7 @@ function InlineEditor({ initial, onSave, onCancel }: InlineEditorProps) {
           {/* Mode + Model row */}
           <div className="flex gap-3">
             <Field label={t('agentstab.mode')} className="flex-1">
-              <select
-                value={draft.mode}
-                onChange={(e) => set('mode', e.target.value)}
-                className="vlm-settings-input"
-              >
-                {MODES.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
+              <Select value={draft.mode} onChange={(v) => set('mode', v)} options={MODES.map((m) => ({ value: m, label: m }))} className="w-full" />
             </Field>
 
             <Field label={t('agentstab.model')} className="flex-1">
@@ -204,14 +197,12 @@ function InlineEditor({ initial, onSave, onCancel }: InlineEditorProps) {
 
           {/* Scope */}
           <Field label={t('agentstab.scope')}>
-            <select
+            <Select
               value={draft.scope}
-              onChange={(e) => set('scope', e.target.value as 'project' | 'user')}
-              className="vlm-settings-input"
-            >
-              <option value="project">{t('agentstab.scopeProject')}</option>
-              <option value="user">{t('agentstab.scopeUser')}</option>
-            </select>
+              onChange={(v) => set('scope', v as 'project' | 'user')}
+              options={[{ value: 'project', label: t('agentstab.scopeProject') }, { value: 'user', label: t('agentstab.scopeUser') }]}
+              className="w-full"
+            />
           </Field>
 
           {/* Instructions */}
