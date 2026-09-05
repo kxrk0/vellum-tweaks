@@ -150,7 +150,6 @@ export const pt: Record<TranslationKey, string> = {
   'explore.matches.one': '1 correspondência',
   'explore.matches.many': '{count} correspondências',
   'explore.entries': '{count} itens',
-  'explore.rowFailed': 'Esta etapa falhou',
   'explore.entriesMore': '{count}+ itens',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
@@ -177,9 +176,6 @@ export const pt: Record<TranslationKey, string> = {
   'explore.inspect': 'Abrir no painel',
   'explore.created': 'Criado:',
   'explore.edited': 'Editado:',
-  'explore.moreFiles.one': '+1 mais',
-  'explore.moreFiles.many': '+{count} mais',
-  'explore.moreFailures': '+{count} falhas a mais',
   'explore.inspectShort': 'inspecionar',
   'inspect.live': 'ao vivo',
   'inspect.running': 'em execução',

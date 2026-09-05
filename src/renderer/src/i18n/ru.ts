@@ -150,7 +150,6 @@ export const ru: Record<TranslationKey, string> = {
   'explore.matches.one': '1 совпадение',
   'explore.matches.many': 'Совпадений: {count}',
   'explore.entries': 'Записей: {count}',
-  'explore.rowFailed': 'Этот шаг не удался',
   'explore.entriesMore': 'Записей: {count}+',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
@@ -177,9 +176,6 @@ export const ru: Record<TranslationKey, string> = {
   'explore.inspect': 'Открыть в панели',
   'explore.created': 'Создано:',
   'explore.edited': 'Изменено:',
-  'explore.moreFiles.one': '+1 ещё',
-  'explore.moreFiles.many': '+{count} ещё',
-  'explore.moreFailures': '+{count} ошибок ещё',
   'explore.inspectShort': 'просмотр',
   'inspect.live': 'live',
   'inspect.running': 'выполняется',

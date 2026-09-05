@@ -149,7 +149,6 @@ export const zh: Record<TranslationKey, string> = {
   'explore.matches.one': '1 个匹配',
   'explore.matches.many': '{count} 个匹配',
   'explore.entries': '{count} 个条目',
-  'explore.rowFailed': '此步骤失败',
   'explore.entriesMore': '{count}+ 个条目',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
@@ -176,9 +175,6 @@ export const zh: Record<TranslationKey, string> = {
   'explore.inspect': '在面板中打开',
   'explore.created': '已创建:',
   'explore.edited': '已编辑:',
-  'explore.moreFiles.one': '+1 个',
-  'explore.moreFiles.many': '+{count} 个',
-  'explore.moreFailures': '+{count} 个失败',
   'explore.inspectShort': '检查',
   'inspect.live': '实时',
   'inspect.running': '运行中',

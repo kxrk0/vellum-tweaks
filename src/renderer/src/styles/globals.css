@@ -7161,7 +7161,10 @@ select.vlm-settings-input {
 
 .vlm-hub-project-row:hover,
 .vlm-hub-project-row:focus-visible {
-  background: var(--bg-elevated);
+  /* No fill: a filled repository row sat flush against the active chat's
+     fill one step below — two slabs touching (screenshot 2026-09-05, again).
+     The words brighten and the row slides; the "+" appears. */
+  color: var(--text-primary);
   transform: translateX(2px);
 }
 .vlm-hub-project-row:focus-visible {
@@ -13223,54 +13226,36 @@ select.vlm-settings-input {
 .vlm-run-line:hover .vlm-run-open, .vlm-run-line:focus-visible .vlm-run-open { opacity: 1; }
 .vlm-run-open-chev { width: 12px; height: 12px; }
 .vlm-run-plan { padding: 2px 0 4px 21px; }
-.vlm-run-mark {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 3px 0 3px 21px;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 13px;
-  text-align: left;
-}
-.vlm-run-mark--fail, .vlm-run-mark--more { cursor: pointer; border-radius: 6px; }
-.vlm-run-mark--fail:hover .vlm-run-excerpt { color: var(--text-secondary); }
-.vlm-run-mark--more { color: var(--text-muted); font-size: 12px; }
-.vlm-run-mark-icon { width: 13px; height: 13px; flex: none; color: var(--text-muted); }
-.vlm-run-mark-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vlm-run-file {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--text-secondary);
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.vlm-run-file:hover { color: var(--text-primary); text-decoration-color: var(--text-secondary); }
 .vlm-run-stat, .vlm-run-exit {
   flex: none;
   display: inline-flex;
   gap: 6px;
+  margin-left: 6px;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 11px;
   letter-spacing: 0.02em;
 }
 .vlm-run-exit { color: var(--danger); }
-.vlm-run-excerpt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11.5px;
+/* The model's words between two steps: one quiet line among them. */
+.vlm-run-narration {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 6px;
+  margin: 0 -6px;
   color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 1.5;
 }
+.vlm-run-narration .vlm-run-icon { margin-top: 3px; }
+.vlm-run-narration-text {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vlm-run + .vlm-run-narration, .vlm-run-narration + .vlm-run { margin-top: -8px; }
 
 /* Inspect: the stretch in full. */
 .vlm-inspect { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }

@@ -157,7 +157,6 @@ export const en = {
   'explore.matches.one': '1 match',
   'explore.matches.many': '{count} matches',
   'explore.entries': '{count} entries',
-  'explore.rowFailed': 'This step failed',
   'explore.entriesMore': '{count}+ entries',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
@@ -184,9 +183,6 @@ export const en = {
   'explore.inspect': 'Open in the rail',
   'explore.created': 'Created',
   'explore.edited': 'Edited',
-  'explore.moreFiles.one': '+1 more',
-  'explore.moreFiles.many': '+{count} more',
-  'explore.moreFailures': '+{count} more failures',
   'explore.inspectShort': 'inspect',
   'inspect.live': 'live',
   'inspect.running': 'running',

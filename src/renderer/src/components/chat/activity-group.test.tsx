@@ -5,10 +5,9 @@ import { useChat, type ToolCallView } from '@/stores/chat';
 import { useInspect } from '@/stores/inspect';
 
 /**
- * One stretch of work is ONE line (v4, 2026-09-05). The line is a sentence of
- * counts; nothing opens in place — the line opens the stretch in the rail's
- * Inspect tab. Only the files it created, the files it edited and a failed
- * command surface under it, one row each.
+ * One stretch of work is ONE line and nothing sits under it (2026-09-05).
+ * A write names its file, a failure carries its exit code, reasoning alone
+ * is its duration and first words. The line opens Inspect.
  */
 
 const call = (
@@ -29,10 +28,11 @@ beforeEach(() => {
       c: call('c', 'search_code', { query: 'where are uploads validated' }),
       w: call('w', 'write_to_file', { path: 'src/x.ts', content: 'one\ntwo\nthree' }),
       w2: call('w2', 'write_to_file', { path: 'src/y.ts', content: 'a' }),
+      w3: call('w3', 'write_to_file', { path: 'src/z.ts', content: 'a' }),
+      wagain: call('wagain', 'write_to_file', { path: 'src/x.ts', content: 'one\ntwo' }),
       r: call('r', 'replace_in_file', { path: 'src/z.ts', diff: '<<<<<<< SEARCH\nold\n=======\nnew\nnewer\n>>>>>>> REPLACE' }),
       x: call('x', 'execute_command', { command: 'npm test' }, { result: 'ok' }),
       f: call('f', 'execute_command', { command: 'npx tsc' }, { status: 'error', isError: true, result: 'Command exited with code 1.\n\nThis is not the tsc command you are looking for\n' }),
-      e: call('e', 'read_file', { path: 'missing.ts' }, { status: 'error', isError: true, result: 'ENOENT: no such file' }),
       p: call('p', 'update_plan', { steps: [{ title: 'Add clamp', status: 'completed' }, { title: 'Add the test', status: 'in_progress' }] }, { result: 'Plan 1/2' }),
     },
   });
@@ -47,14 +47,32 @@ describe('the line', () => {
     expect(line().textContent).toMatch(/^Read 1 file, searched 2 times/);
   });
 
-  it('names a failure inside the verb it happened to', () => {
-    render(<ExploreGroup members={[tool('x'), tool('f'), tool('a')]} />);
-    expect(line().textContent).toMatch(/Ran 2 commands \(1 failed\), read 1 file/);
+  it('names the files a write touched, with the stat', () => {
+    const { container } = render(<ExploreGroup members={[tool('a'), tool('w'), tool('w2')]} />);
+    expect(line().textContent).toMatch(/^Read 1 file, created x\.ts, y\.ts/);
+    expect(container.querySelector('.vlm-run-stat')?.textContent).toBe('+4');
   });
 
-  it('counts only the tools, not the thinking', () => {
-    render(<ExploreGroup members={[tool('a'), { kind: 'thinking', text: 'hm', startedAt: 1, endedAt: 2 }, tool('b')]} />);
-    expect(line().textContent).toMatch(/^Read 1 file, searched once/);
+  it('three writes to one file are one file', () => {
+    render(<ExploreGroup members={[tool('w'), tool('wagain'), tool('wagain')]} />);
+    expect(line().textContent).toMatch(/^Created x\.ts/);
+  });
+
+  it('falls back to a count past two files', () => {
+    render(<ExploreGroup members={[tool('w'), tool('w2'), tool('w3')]} />);
+    expect(line().textContent).toMatch(/^Created 3 files/);
+  });
+
+  it('an edit is its own verb, with removed lines in the stat', () => {
+    const { container } = render(<ExploreGroup members={[tool('r')]} />);
+    expect(line().textContent).toMatch(/^Edited z\.ts/);
+    expect(container.querySelector('.vlm-run-diffstat-del')?.textContent).toBe('−1');
+  });
+
+  it('carries the exit code of a failed command', () => {
+    const { container } = render(<ExploreGroup members={[tool('x'), tool('f'), tool('a')]} />);
+    expect(line().textContent).toMatch(/Ran 2 commands \(1 failed\), read 1 file/);
+    expect(container.querySelector('.vlm-run-exit')?.textContent).toBe('exit 1');
   });
 
   it('ends with what the call in flight is doing, and shimmers', () => {
@@ -66,69 +84,26 @@ describe('the line', () => {
     expect(container.querySelector('.vlm-run-text')?.className).toMatch(/shimmer/);
   });
 
-  it('a lone call in flight is the whole sentence, with the reason the model gave', () => {
-    useChat.setState({
-      toolCalls: { ...useChat.getState().toolCalls, live: call('live', 'write_to_file', { path: 'index.html', content: '', reason: 'Creating the landing page' }, { status: 'running' }) },
-    });
-    render(<ExploreGroup members={[tool('live')]} />);
-    expect(line().textContent).toMatch(/^Creating the landing page/);
+  it('reasoning alone is its duration and first words', () => {
+    render(<ExploreGroup members={[{ kind: 'thinking', text: 'My search blocks were identical to the original.  I need to fix the tags.', startedAt: 1000, endedAt: 4200 }]} />);
+    expect(line().textContent).toMatch(/^Thought for 3s — My search blocks were identical/);
   });
 
-  it('opens the stretch in Inspect instead of expanding', () => {
-    const { container } = render(<ExploreGroup members={[tool('a'), tool('b')]} />);
+  it('opens the stretch in Inspect; nothing sits under the line', () => {
+    const { container } = render(<ExploreGroup members={[tool('a'), tool('w'), tool('f')]} />);
     fireEvent.click(line());
-    expect(useInspect.getState().members).toEqual([tool('a'), tool('b')]);
-    expect(container.querySelector('.vlm-explore-row')).toBeNull();
-    expect(container.querySelector('.vlm-tool-event')).toBeNull();
+    expect(useInspect.getState().members).toEqual([tool('a'), tool('w'), tool('f')]);
+    expect(container.querySelectorAll('.vlm-run > *')).toHaveLength(1);
+  });
+
+  it('the plan is the one thing beneath a line', () => {
+    const { container } = render(<ExploreGroup members={[tool('p'), tool('a')]} />);
+    expect(line().textContent).toMatch(/^Updated the plan, read 1 file/);
+    expect(container.querySelectorAll('.vlm-plan-step')).toHaveLength(2);
   });
 
   it('renders nothing when its tools have not arrived yet', () => {
     const { container } = render(<ExploreGroup members={[tool('zz')]} />);
     expect(container.firstChild).toBeNull();
-  });
-});
-
-describe('what surfaces under the line', () => {
-  it('the files it created, with the stat, each name a link', () => {
-    const { container } = render(<ExploreGroup members={[tool('a'), tool('w'), tool('w2')]} />);
-    const mark = container.querySelector('.vlm-run-mark');
-    expect(mark?.textContent).toMatch(/Created x\.ts, y\.ts/);
-    expect(mark?.querySelector('.vlm-run-stat')?.textContent).toBe('+4');
-    expect(mark?.querySelectorAll('.vlm-run-file')).toHaveLength(2);
-  });
-
-  it('the files it edited, as their own row', () => {
-    const { container } = render(<ExploreGroup members={[tool('w'), tool('r')]} />);
-    const marks = [...container.querySelectorAll('.vlm-run-mark')].map((m) => m.textContent ?? '');
-    expect(marks[0]).toMatch(/^Created x\.ts/);
-    expect(marks[1]).toMatch(/^Edited z\.ts/);
-    expect(marks[1]).toMatch(/\+2/);
-    expect(marks[1]).toMatch(/−1/);
-  });
-
-  it('a failed command: the exit code and the first line of output', () => {
-    const { container } = render(<ExploreGroup members={[tool('a'), tool('f')]} />);
-    expect(container.querySelector('.vlm-run-exit')?.textContent).toBe('exit 1');
-    expect(container.querySelector('.vlm-run-excerpt')?.textContent).toMatch(/not the tsc command/);
-    fireEvent.click(container.querySelector('.vlm-run-mark--fail')!);
-    expect(useInspect.getState().selected).toBe('f');
-  });
-
-  it('a failed read surfaces its reason the same way', () => {
-    const { container } = render(<ExploreGroup members={[tool('a'), tool('e')]} />);
-    expect(container.querySelector('.vlm-run-excerpt')?.textContent).toMatch(/ENOENT/);
-  });
-
-  it('the plan, as its checklist — the one exception', () => {
-    const { container } = render(<ExploreGroup members={[tool('p'), tool('a')]} />);
-    expect(line().textContent).toMatch(/^Updated the plan, read 1 file/);
-    const steps = [...container.querySelectorAll('.vlm-plan-step')];
-    expect(steps).toHaveLength(2);
-    expect(steps[0]?.getAttribute('data-status')).toBe('completed');
-  });
-
-  it('reads, searches and lists never surface', () => {
-    const { container } = render(<ExploreGroup members={[tool('a'), tool('b'), tool('x')]} />);
-    expect(container.querySelector('.vlm-run-mark')).toBeNull();
   });
 });

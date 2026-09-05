@@ -150,7 +150,6 @@ export const tr: Record<TranslationKey, string> = {
   'explore.matches.one': '1 eşleşme',
   'explore.matches.many': '{count} eşleşme',
   'explore.entries': '{count} öğe',
-  'explore.rowFailed': 'Bu adım başarısız oldu',
   'explore.entriesMore': '{count}+ öğe',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
@@ -177,9 +176,6 @@ export const tr: Record<TranslationKey, string> = {
   'explore.inspect': 'Rail’de aç',
   'explore.created': 'Oluşturuldu:',
   'explore.edited': 'Düzenlendi:',
-  'explore.moreFiles.one': '+1 daha',
-  'explore.moreFiles.many': '+{count} daha',
-  'explore.moreFailures': '+{count} hata daha',
   'explore.inspectShort': 'incele',
   'inspect.live': 'canlı',
   'inspect.running': 'çalışıyor',

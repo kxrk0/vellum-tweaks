@@ -29,7 +29,8 @@ import { useStarred } from '@/stores/starred';
 import { host } from '@/lib/host';
 import { computePlanView } from '@/lib/plan-turn';
 import { useT } from '@/i18n';
-import { ThinkingBlock, AssistantText } from './message/AssistantBody';
+import { AssistantText } from './message/AssistantBody';
+import { NarrationLine } from './chat/NarrationLine';
 import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
 import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
 import { BeforeAfterCard } from './message/BeforeAfterCard';
@@ -61,14 +62,6 @@ function AssistantMessageInner({
   lastUserText: string | null;
 }) {
   const tt = useT();
-  // Whether thinking is still actively streaming — we use this to drive
-  // the live shimmer + auto-expand. It's "in progress" if thinking has
-  // started but no closing event has fired yet.
-  const thinkingStreaming =
-    turn.streaming &&
-    !!turn.thinkingStartedAt &&
-    !turn.thinkingEndedAt;
-
   const handleRetry = lastUserText
     ? () => { host.send({ type: 'send-message', text: lastUserText }); }
     : undefined;
@@ -189,9 +182,17 @@ function AssistantMessageInner({
          */
         const renderBlocks = (blocks: AssistantTurn['body']) => {
           const segments = segmentBody(blocks);
-          // No group is a live slot any more: while the turn streams the
-          // ActivityTicker carries the one moving line, and after it ends
-          // nothing is moving.
+          // The turn is one flat flow of lines and ends in prose. Only the
+          // LAST text segment is the answer; every text segment before it is
+          // the model talking to itself between calls ("I'll rewrite it
+          // correctly now") and reads as a quiet line like the steps around
+          // it (user screenshot 2026-09-05: six paragraphs of narration
+          // between six identical writes). While the turn streams the last
+          // text is still full, since it may yet become the answer.
+          let answerIndex = -1;
+          for (let i = segments.length - 1; i >= 0; i--) {
+            if (segments[i]!.kind === 'text') { answerIndex = i; break; }
+          }
           return segments.map((seg, i) => {
             if (seg.kind === 'activity') {
               return <ExploreGroup key={`s${i}`} members={seg.members} />;
@@ -201,15 +202,11 @@ function AssistantMessageInner({
               return <ExploreGroup key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} />;
             }
             if (seg.kind === 'thinking') {
-              return (
-                <ThinkingBlock
-                  key={`s${i}`}
-                  text={seg.text}
-                  streaming={thinkingStreaming && seg.endedAt === undefined}
-                  startedAt={seg.startedAt || undefined}
-                  endedAt={seg.endedAt}
-                />
-              );
+              // Reasoning on its own is a line too: its duration and first words.
+              return <ExploreGroup key={`s${i}`} members={[seg]} />;
+            }
+            if (i !== answerIndex && !isPlanTurn && seg.text.trim()) {
+              return <NarrationLine key={`s${i}`} text={seg.text} />;
             }
             return renderBlock({ kind: 'text', text: seg.text }, seg.blockIndex);
           });

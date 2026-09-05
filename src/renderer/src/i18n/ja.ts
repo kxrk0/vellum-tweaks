@@ -149,7 +149,6 @@ export const ja: Record<TranslationKey, string> = {
   'explore.matches.one': '1 件一致',
   'explore.matches.many': '{count} 件一致',
   'explore.entries': '{count} 件',
-  'explore.rowFailed': 'このステップは失敗しました',
   'explore.entriesMore': '{count}+ 件',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
@@ -176,9 +175,6 @@ export const ja: Record<TranslationKey, string> = {
   'explore.inspect': 'パネルで開く',
   'explore.created': '作成:',
   'explore.edited': '編集:',
-  'explore.moreFiles.one': '+1 件',
-  'explore.moreFiles.many': '+{count} 件',
-  'explore.moreFailures': '+{count} 件の失敗',
   'explore.inspectShort': '検査',
   'inspect.live': 'ライブ',
   'inspect.running': '実行中',

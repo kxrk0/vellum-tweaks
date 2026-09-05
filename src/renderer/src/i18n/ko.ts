@@ -149,7 +149,6 @@ export const ko: Record<TranslationKey, string> = {
   'explore.matches.one': '1건 일치',
   'explore.matches.many': '{count}건 일치',
   'explore.entries': '{count}개 항목',
-  'explore.rowFailed': '이 단계가 실패했습니다',
   'explore.entriesMore': '{count}+개 항목',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
@@ -176,9 +175,6 @@ export const ko: Record<TranslationKey, string> = {
   'explore.inspect': '패널에서 열기',
   'explore.created': '생성:',
   'explore.edited': '편집:',
-  'explore.moreFiles.one': '+1개',
-  'explore.moreFiles.many': '+{count}개',
-  'explore.moreFailures': '+{count}개 실패',
   'explore.inspectShort': '검사',
   'inspect.live': '실시간',
   'inspect.running': '실행 중',
