@@ -162,8 +162,30 @@ function mutateLastAssistant(
 
 export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Partial<ChatTimelineState> {
   switch (event.type) {
-    case 'turn-started':
+    case 'turn-started': {
+      // A run that stopped to ask continues when the answer comes: the
+      // same turn reopens, its clock resumes where it paused, and the
+      // question and answer stay in the flow of steps. A fresh "Worked
+      // for" under the old one broke one run in two (screenshot 2026-09-06).
+      const last = state.turns[state.turns.length - 1];
+      if (last && last.kind === 'assistant' && !last.turn.streaming) {
+        const askId = last.turn.toolCallIds[last.turn.toolCallIds.length - 1];
+        if (askId && state.toolCalls[askId]?.name === 'ask_followup_question') {
+          return mutateLastAssistant(state, (a) => {
+            const now = Date.now();
+            const paused = a.endedAt ? now - a.endedAt : 0;
+            return {
+              ...a,
+              streaming: true,
+              startedAt: (a.startedAt ?? now) + paused,
+              endedAt: undefined,
+              stopReason: undefined,
+            };
+          });
+        }
+      }
       return openAssistantTurn(state);
+    }
 
     case 'message-start': {
       const last = state.turns[state.turns.length - 1];

@@ -102,6 +102,21 @@ describe('the line', () => {
     expect(container.querySelectorAll('.vlm-run > *')).toHaveLength(1);
   });
 
+  it('a question is its own words, and the answer beside them once given', () => {
+    useChat.setState({
+      toolCalls: {
+        ...useChat.getState().toolCalls,
+        q: call('q', 'ask_followup_question', { question: 'Delete everything first?' }),
+        qa: call('qa', 'ask_followup_question', { question: 'Delete everything first?' }, { result: 'Yes' }),
+      },
+    });
+    render(<ExploreGroup members={[tool('q')]} />);
+    expect(line().textContent).toMatch(/^Delete everything first\?/);
+    cleanup();
+    render(<ExploreGroup members={[tool('qa')]} />);
+    expect(line().textContent).toMatch(/^Delete everything first\? — Yes/);
+  });
+
   it('renders nothing when its tools have not arrived yet', () => {
     const { container } = render(<ExploreGroup members={[tool('zz')]} />);
     expect(container.firstChild).toBeNull();

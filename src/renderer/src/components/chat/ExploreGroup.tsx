@@ -53,7 +53,13 @@ function ExploreGroupInner({ members }: Props) {
 
   let sentence: string;
   let Icon: typeof FileText;
-  if (tools.length === 0) {
+  const ask = tools.length === 1 && tools[0]!.name === 'ask_followup_question' ? tools[0]! : null;
+  if (ask) {
+    // A question is its own words, and the answer beside them once given.
+    const q = typeof ask.finalInput?.['question'] === 'string' ? (ask.finalInput['question'] as string).trim() : '';
+    sentence = ask.result ? `${q} — ${ask.result}` : q || describeToolEvent(ask, false);
+    Icon = TOOL_ICONS['ask_followup_question'] ?? FileText;
+  } else if (tools.length === 0) {
     // Reasoning alone: how long, then its first words.
     const first = thoughts[0]!;
     const last = thoughts[thoughts.length - 1]!;

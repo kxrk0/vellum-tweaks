@@ -13052,7 +13052,7 @@ textarea.vlm-settings-input {
 .vlm-turn-steps.is-shut .vlm-turn-steps-inner { opacity: 0; transform: translateY(-4px); transition-delay: 0ms; }
 /* Nothing in the flow of steps is selectable: lines, the head, the cards,
    the dock. What the model wrote and what the reader typed still is. */
-.vlm-turn-head, .vlm-run, .vlm-run-narration, .vlm-turn-card, .vlm-todo, .vlm-inspect-steps { user-select: none; }
+.vlm-turn-head, .vlm-run, .vlm-turn-card, .vlm-todo, .vlm-inspect-steps { user-select: none; }
 @media (prefers-reduced-motion: reduce) { .vlm-turn-steps, .vlm-turn-steps-inner { transition: none; } }
 
 
@@ -13196,26 +13196,6 @@ textarea.vlm-settings-input {
   letter-spacing: 0.02em;
 }
 .vlm-run-exit { color: var(--danger); }
-/* The model's words between two steps: one quiet line among them. */
-.vlm-run-narration {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 4px 6px;
-  margin: 0 -6px;
-  color: var(--text-tertiary);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.vlm-run-narration .vlm-run-icon { margin-top: 3px; }
-.vlm-run-narration-text {
-  min-width: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.vlm-run + .vlm-run-narration, .vlm-run-narration + .vlm-run { margin-top: -8px; }
 
 /* Inspect: the stretch in full. */
 .vlm-inspect { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }

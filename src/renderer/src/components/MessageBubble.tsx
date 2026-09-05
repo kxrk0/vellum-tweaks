@@ -30,7 +30,6 @@ import { host } from '@/lib/host';
 import { computePlanView } from '@/lib/plan-turn';
 import { useT } from '@/i18n';
 import { AssistantText } from './message/AssistantBody';
-import { NarrationLine } from './chat/NarrationLine';
 import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
 import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
 import { BeforeAfterCard } from './message/BeforeAfterCard';
@@ -213,7 +212,7 @@ function AssistantMessageInner({
               if (call?.name === 'attempt_completion') {
                 const result = call.finalInput?.['result'];
                 return typeof result === 'string' && result.trim()
-                  ? <NarrationLine key={`s${i}`} text={result} />
+                  ? <AssistantText key={`s${i}`} text={result} streaming={false} />
                   : null;
               }
               // A lone step is a stretch of one — the same line.
@@ -223,9 +222,9 @@ function AssistantMessageInner({
               // Reasoning on its own is a line too: its duration and first words.
               return <ExploreGroup key={`s${i}`} members={[seg]} />;
             }
-            if (i !== answerIndex && !isPlanTurn && seg.text.trim()) {
-              return <NarrationLine key={`s${i}`} text={seg.text} />;
-            }
+            // What the model says between steps is prose like any other
+            // (user call 2026-09-06: "if it is not a thinking chunk, it is
+            // plain chat"); the fold is what keeps it out of the way later.
             return renderBlock({ kind: 'text', text: seg.text }, seg.blockIndex);
           });
           return {

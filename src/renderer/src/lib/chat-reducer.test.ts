@@ -203,6 +203,23 @@ describe('text interleaved with pending tool calls', () => {
     ]);
   });
 
+  it('reopens the turn that asked when the answer starts a new run', () => {
+    const state = apply(base(), [
+      { type: 'text-delta', text: 'One thing first.' },
+      { type: 'tool-use-start', id: 'q1', name: 'ask_followup_question' },
+      { type: 'tool-use-stop', id: 'q1', finalInput: { question: 'Delete everything?' } },
+      { type: 'turn-end', stopReason: 'end_turn', final: true },
+      { type: 'turn-started' },
+      { type: 'message-start' },
+      { type: 'text-delta', text: 'Deleting.' },
+    ] as AgentEvent[]);
+    expect(state.turns).toHaveLength(1);
+    const turn = lastAssistant(state);
+    expect(turn.streaming).toBe(true);
+    expect(turn.endedAt).toBeUndefined();
+    expect(turn.body.map((b) => b.kind)).toEqual(['text', 'tools', 'text']);
+  });
+
   it('leaves the ordinary streamed paragraph exactly as it was', () => {
     const state = apply(base(), [
       { type: 'text-delta', text: 'Hello ' },

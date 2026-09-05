@@ -22,6 +22,7 @@ import { useBackground } from '@/stores/background';
 import { applyScope, useScope } from '@/stores/scope';
 import { useT } from '@/i18n';
 import { ContextBar } from './chat/ContextBar';
+import { findPendingQuestion } from '@/lib/pending-question';
 
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
@@ -1144,7 +1145,13 @@ export function ChatInput() {
       if (att.kind === 'file') displayParts.push(`[file: ${att.name}]`);
       else displayParts.push(`[image: ${att.name}]`);
     }
-    appendUserTurn(displayParts.join('\n'));
+    // An answer to the question the run is waiting on belongs to that
+    // question, and the run continues; anything else is a new message.
+    if (findPendingQuestion(useChat.getState().turns, useChat.getState().toolCalls) && attachments.length === 0) {
+      useChat.getState().answerQuestion(displayParts.join('\n'));
+    } else {
+      appendUserTurn(displayParts.join('\n'));
+    }
 
     // Per-chat scope sticky: prepend the saved scope note to the outgoing
     // text so the agent sees it on every turn, without polluting the

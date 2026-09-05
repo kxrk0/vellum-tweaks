@@ -218,6 +218,10 @@ interface ChatState {
   setInit(state: { version: string; mode: ModeId; provider: ProviderId; model: string; configuredProviders: ProviderId[]; workspaceRoot: string | null; busy: boolean }): void;
 
   appendUserTurn(text: string): void;
+  /** Record the reader's answer on the pending ask_followup_question call
+   *  instead of opening a user bubble: the answer belongs to the question,
+   *  and the run that asked it continues (user call 2026-09-06). */
+  answerQuestion(text: string): void;
   applyAgentEvent(event: AgentEvent): void;
   resetChat(): void;
   /** Replace the entire turn list (and the tool-call map that backs the
@@ -327,6 +331,17 @@ export const useChat = create<ChatState>((set) => ({
     set((s) => ({
       turns: [...s.turns, { kind: 'user', turn: { id, text, ts: Date.now() } }]
     }));
+  },
+
+  answerQuestion: (text) => {
+    set((s) => {
+      const last = s.turns[s.turns.length - 1];
+      if (!last || last.kind !== 'assistant') return {};
+      const id = last.turn.toolCallIds[last.turn.toolCallIds.length - 1];
+      const call = id ? s.toolCalls[id] : undefined;
+      if (!call || call.name !== 'ask_followup_question') return {};
+      return { toolCalls: { ...s.toolCalls, [id!]: { ...call, status: 'success', result: text } } };
+    });
   },
 
   applyAgentEvent: (event) => {
