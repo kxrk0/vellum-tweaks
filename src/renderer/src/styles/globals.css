@@ -7366,77 +7366,6 @@ select.vlm-settings-input {
   .vlm-hub-welcome > * { animation: none; }
 }
 
-/* Project picker — the welcome without a repository. One frame, a plain
-   list: name in ink, parent folder in the mono whisper, the hover marked by
-   a left edge, never a fill. The last row is the door to a new folder. */
-.vlm-picker {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  margin-bottom: 10px;
-  border: 1px solid var(--border-default);
-  border-radius: 16px;
-  background: var(--bg-sidebar);
-  overflow: hidden;
-}
-.vlm-picker-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  padding: 0 14px;
-  border: 0;
-  border-left: 2px solid transparent;
-  background: transparent;
-  font-family: inherit;
-  font-size: 13px;
-  color: var(--text-secondary);
-  text-align: left;
-  cursor: pointer;
-  transition: color 130ms ease, border-color 130ms ease, background 130ms ease;
-}
-.vlm-picker-row + .vlm-picker-row,
-.vlm-picker-empty + .vlm-picker-row {
-  border-top: 1px solid var(--border-faint);
-}
-.vlm-picker-row:hover,
-.vlm-picker-row:focus-visible {
-  border-left-color: var(--accent);
-  background: var(--vlm-soft-bg);
-  color: var(--text-primary);
-  outline: none;
-}
-.vlm-picker-icon {
-  flex-shrink: 0;
-  color: var(--text-tertiary);
-}
-.vlm-picker-name {
-  min-width: 0;
-  flex: 0 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.vlm-picker-path {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: right;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  letter-spacing: 0.02em;
-  color: var(--text-muted);
-}
-.vlm-picker-row--open {
-  color: var(--text-tertiary);
-}
-.vlm-picker-empty {
-  padding: 12px 14px;
-  font-size: 12.5px;
-  color: var(--text-tertiary);
-}
 
 .vlm-hub-headline-project {
   color: var(--text-primary);
@@ -8839,7 +8768,10 @@ select.vlm-settings-input {
      one vertical axis with the composer content above/below it. */
   padding: 0 12px;
 }
-.vlm-ctxbar--below { margin-top: 4px; padding: 0 6px; }
+.vlm-ctxbar--below { margin-top: 8px; padding: 0 6px; gap: 6px; }
+.vlm-ctxbar-sep { color: var(--text-muted); font-size: 12px; }
+.vlm-ctxbar-pill.is-static { cursor: default; }
+.vlm-ctxbar-pill.is-static:hover { background: transparent; color: var(--text-tertiary); }
 .vlm-ctxbar--below .vlm-ctxbar-pill {
   height: 20px;
   padding: 0 6px;
@@ -13490,3 +13422,92 @@ select.vlm-settings-input {
   .vlm-hub-side-action:hover, .vlm-hub-project-row:hover, .vlm-hub-chat-row:hover, .vlm-hub-chip:hover, .vlm-send:hover { transform: none; }
   .vlm-hub-chat-live { animation: none; }
 }
+
+/* ── The project switch under the composer (2026-09-05) ─────────────── */
+.vlm-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+.vlm-switch-pill:hover, .vlm-switch-pill.is-open { background: var(--bg-elevated); color: var(--text-primary); }
+.vlm-switch-initial {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+}
+.vlm-switch-pill:hover .vlm-switch-initial, .vlm-switch-pill.is-open .vlm-switch-initial { background: var(--bg-overlay); }
+.vlm-switch-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vlm-switch-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 260px;
+  padding: 4px;
+  background: var(--bg-overlay);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-panel);
+  animation: vlm-pop-up 100ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.vlm-switch-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-faint);
+  margin-bottom: 4px;
+}
+.vlm-switch-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+.vlm-switch-search input::placeholder { color: var(--text-muted); }
+.vlm-switch-list { max-height: 240px; overflow-y: auto; }
+.vlm-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.vlm-switch-row:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-switch-row.is-current { color: var(--text-primary); }
+.vlm-switch-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vlm-switch-add { margin-top: 4px; border-top: 1px solid var(--border-faint); border-radius: 0 0 6px 6px; padding-top: 8px; color: var(--text-tertiary); }
+.vlm-switch-add svg { width: 12px; height: 12px; margin: 0 2px; }
+.vlm-switch-empty { padding: 8px; font-size: 12px; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .vlm-switch-menu { animation: none; } }

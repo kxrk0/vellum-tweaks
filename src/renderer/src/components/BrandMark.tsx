@@ -21,7 +21,7 @@ export function BrandMark({ size = 28, tone = 'ink', className }: Props) {
       style={{ width: size, height: size, borderRadius: Math.round(size * 0.33) }}
       aria-hidden
     >
-      <svg viewBox="0 0 32 32" style={{ width: size * 0.6, height: size * 0.6 }} fill="none">
+      <svg viewBox="0 0 32 32" style={{ width: size * 0.72, height: size * 0.72 }} fill="none">
         <path d="M4 5 L10 5 L16 19 L22 5 L28 5 L16 27 Z" fill="currentColor" />
       </svg>
     </span>

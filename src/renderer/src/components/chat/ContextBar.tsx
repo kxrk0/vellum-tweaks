@@ -6,20 +6,18 @@ import { useLayout } from '@/stores/layout';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
+import { ProjectSwitch } from '../hub/ProjectSwitch';
 
 /**
- * ContextBar — the row above the composer: branch ▾ · Local ▾.
+ * ContextBar — the quiet row under the composer: `[W] wootch-app ⌄ / ⎇ main`
+ * (opencode's register, user call 2026-09-05). The project switch leads;
+ * after the slash the branch, or "No Git" when the folder has no
+ * repository; then the runner switch when any runner is configured.
  *
- * The workspace pill that used to lead this row is gone (user call
- * 2026-09-02): the sidebar's Repositories section is where a project is
- * chosen, the headline names the one that is bound, and a third place to
- * switch folders — one that also listed every folder ever opened — said the
- * same thing a click away. With no workspace bound the bar renders nothing;
- * the welcome screen's ProjectPicker is the door then.
- *
- * Both pills are live: branch lists local branches and checks out (the
- * main-side dirty-tree guard answers with a readable error), Local lists
- * configured remote runners and pre-fills /remote for one.
+ * The pills are live: the switch binds another repository or opens a new
+ * folder, branch lists local branches and checks out (the main-side
+ * dirty-tree guard answers with a readable error), Local lists configured
+ * remote runners and pre-fills /remote for one.
  */
 
 function Pill({
@@ -44,6 +42,7 @@ export function ContextBar({ className }: { className?: string }) {
   const tt = useT();
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const branch = useGit((s) => s.status?.branch ?? null);
+  const polled = useGit((s) => s.polled);
   // A checkout with local edits is refused by the main-side guard. Knowing the
   // count here lets the menu say so BEFORE the click, instead of answering a
   // click with an error for something that was never going to work.
@@ -76,8 +75,6 @@ export function ContextBar({ className }: { className?: string }) {
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
   }, [branchMenu, runnerMenu]);
-
-  if (!workspaceRoot) return null;
 
   const openBranches = async (): Promise<void> => {
     setRunnerMenu(null);
@@ -125,6 +122,14 @@ export function ContextBar({ className }: { className?: string }) {
 
   return (
     <div ref={wrapRef} className={`vlm-ctxbar ${className ?? ''}`}>
+      <ProjectSwitch />
+      {workspaceRoot && <span className="vlm-ctxbar-sep" aria-hidden>/</span>}
+      {workspaceRoot && polled && !branch && (
+        <span className="vlm-ctxbar-pill is-static">
+          <GitBranch size={12} strokeWidth={1.75} aria-hidden />
+          <span className="vlm-ctxbar-label">{tt('ctxbar.noGit')}</span>
+        </span>
+      )}
       {branch && (
         <div className="relative">
           <Pill icon={GitBranch} label={branch} onClick={() => void openBranches()} />

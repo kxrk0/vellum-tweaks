@@ -21,7 +21,6 @@ import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
 import { ContextBar } from '../chat/ContextBar';
-import { ProjectPicker } from './ProjectPicker';
 import { useGit } from '@/stores/git';
 import { PendingQuestion } from '../chat/PendingQuestion';
 import { TerminalPanel } from '../terminal/TerminalPanel';
@@ -197,11 +196,11 @@ export function HubCenter() {
             )}
 
             <div className="vlm-hub-input-wrap">
-              {/* No repository bound: the list of known ones IS the welcome.
-                  With one bound, the status line above already names the
-                  branch, so nothing sits between the headline and the input. */}
-              {!workspaceRoot && <ProjectPicker />}
               <ChatInput />
+              {/* Under the input: the repository switch, then the branch —
+                  the project list that used to sit ABOVE the input took the
+                  welcome over (user screenshot 2026-09-05). */}
+              <ContextBar className="vlm-ctxbar--below" />
             </div>
 
             <SuggestedTasks workspaceRoot={workspaceRoot} />

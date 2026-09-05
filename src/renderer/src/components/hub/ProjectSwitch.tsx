@@ -1,0 +1,133 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Check, Plus, Search } from 'lucide-react';
+import { useProjects } from '@/stores/projects';
+import { useChat } from '@/stores/chat';
+import { useT } from '@/i18n';
+import { cn } from '@/lib/cn';
+import { addProjectFromFolder } from '@/lib/add-project';
+import type { Project } from '@shared/types';
+
+/**
+ * ProjectSwitch — `[V] wootch-app ⌄` under the composer (user call
+ * 2026-09-05, opencode's register). The pill names the bound repository
+ * by its initial and its name; the menu above it is a search box, every
+ * repository that has a folder with a check on the bound one, and the
+ * door to a new folder last. It replaces the ProjectPicker list that sat
+ * between the headline and the input and took the welcome over.
+ */
+
+type Bound = Project & { workspaceRoot: string };
+
+export function initialOf(name: string): string {
+  const ch = name.trim().charAt(0);
+  return ch ? ch.toLocaleUpperCase() : '·';
+}
+
+function Initial({ name }: { name: string }) {
+  return <span className="vlm-switch-initial" aria-hidden>{initialOf(name)}</span>;
+}
+
+export function ProjectSwitch() {
+  const tt = useT();
+  const projects = useProjects((s) => s.projects);
+  const setActiveProjectId = useProjects((s) => s.setActiveProjectId);
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const setWorkspaceRoot = useChat((s) => s.setWorkspaceRoot);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const known = useMemo(
+    () => projects.filter((p): p is Bound => Boolean(p.workspaceRoot)),
+    [projects]
+  );
+  const current = known.find((p) => p.workspaceRoot === workspaceRoot) ?? null;
+  const shown = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase();
+    return q ? known.filter((p) => p.name.toLocaleLowerCase().includes(q)) : known;
+  }, [known, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+    const close = (e: MouseEvent): void => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [open]);
+
+  const bind = async (project: Bound): Promise<void> => {
+    setOpen(false);
+    setQuery('');
+    if (project.workspaceRoot === workspaceRoot) return;
+    const root = await window.api?.workspace?.openAtPath(project.workspaceRoot);
+    if (!root) return;
+    setWorkspaceRoot(root);
+    setActiveProjectId(project.id);
+  };
+
+  const add = async (): Promise<void> => {
+    setOpen(false);
+    setQuery('');
+    await addProjectFromFolder();
+  };
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        className={cn('vlm-switch-pill', open && 'is-open')}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={current?.workspaceRoot}
+      >
+        {current ? <Initial name={current.name} /> : null}
+        <span className="vlm-switch-name">{current ? current.name : tt('switch.choose')}</span>
+        <ChevronDown size={11} strokeWidth={2} className="opacity-60" aria-hidden />
+      </button>
+      {open && (
+        <div className="vlm-switch-menu" role="listbox" aria-label={tt('switch.aria')}>
+          <label className="vlm-switch-search">
+            <Search size={12} strokeWidth={1.75} aria-hidden />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') { setOpen(false); setQuery(''); }
+                if (e.key === 'Enter' && shown[0]) void bind(shown[0]);
+              }}
+              placeholder={tt('switch.search')}
+              spellCheck={false}
+            />
+          </label>
+          <div className="vlm-switch-list">
+            {shown.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="option"
+                aria-selected={p.id === current?.id}
+                className={cn('vlm-switch-row', p.id === current?.id && 'is-current')}
+                onClick={() => void bind(p)}
+                title={p.workspaceRoot}
+              >
+                <Initial name={p.name} />
+                <span className="vlm-switch-row-name">{p.name}</span>
+                {p.id === current?.id && <Check size={11} strokeWidth={2} aria-hidden />}
+              </button>
+            ))}
+            {shown.length === 0 && <div className="vlm-switch-empty">{tt('switch.none')}</div>}
+          </div>
+          <button type="button" className="vlm-switch-row vlm-switch-add" onClick={() => void add()}>
+            <Plus size={12} strokeWidth={1.75} aria-hidden />
+            <span className="vlm-switch-row-name">{tt('switch.add')}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
