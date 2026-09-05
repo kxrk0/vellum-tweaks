@@ -13031,9 +13031,29 @@ textarea.vlm-settings-input {
 .vlm-turn-head--fold:hover { color: var(--text-secondary); }
 .vlm-turn-head-chev { flex: none; color: var(--text-muted); transition: transform 200ms var(--ease-out-soft); }
 .vlm-turn-head--fold.is-open .vlm-turn-head-chev { transform: rotate(90deg); }
-.vlm-turn-steps { display: flex; flex-direction: column; gap: 12px; }
-.vlm-turn-head--fold.is-open + .vlm-turn-steps { animation: vlm-rise 200ms var(--ease-out-soft) both; }
-@media (prefers-reduced-motion: reduce) { .vlm-turn-head--fold.is-open + .vlm-turn-steps { animation: none; } }
+/* The fold animates both ways: a grid row from 1fr to 0fr and back, the
+   inner block fading with it. Same curve as everything else that moves. */
+.vlm-turn-steps {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 360ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.vlm-turn-steps.is-shut { grid-template-rows: 0fr; }
+.vlm-turn-steps-inner {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 260ms cubic-bezier(0.22, 0.61, 0.36, 1) 60ms, transform 360ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.vlm-turn-steps.is-shut .vlm-turn-steps-inner { opacity: 0; transform: translateY(-4px); transition-delay: 0ms; }
+/* Nothing in the flow of steps is selectable: lines, the head, the cards,
+   the dock. What the model wrote and what the reader typed still is. */
+.vlm-turn-head, .vlm-run, .vlm-run-narration, .vlm-turn-card, .vlm-todo, .vlm-inspect-steps { user-select: none; }
+@media (prefers-reduced-motion: reduce) { .vlm-turn-steps, .vlm-turn-steps-inner { transition: none; } }
 
 
 /* The closing card: "Created 3 files +43 −0 · Undo · Review", one row a file. */

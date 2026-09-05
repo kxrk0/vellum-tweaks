@@ -285,7 +285,11 @@ function AssistantMessageInner({
               return (
                 <>
                   {turnHadSteps && <TurnHeader turn={turn} open={open} onToggle={() => setStepsOpen((v) => !v)} />}
-                  {(open || !turnHadSteps) && <div className="vlm-turn-steps">{activity}</div>}
+                  {/* The steps stay mounted so the fold can animate both ways:
+                      a grid row that goes 1fr → 0fr and back. */}
+                  <div className={cn('vlm-turn-steps', open || !turnHadSteps ? 'is-open' : 'is-shut')} aria-hidden={!(open || !turnHadSteps)}>
+                    <div className="vlm-turn-steps-inner">{activity}</div>
+                  </div>
                   {answer}
                 </>
               );
