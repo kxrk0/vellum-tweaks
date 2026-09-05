@@ -62,6 +62,7 @@ import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError, isRetryableProviderError } from '../providers/retry';
 import { salvageCompletionLeak } from './completion-leak';
 import { findToolArgLeak } from './tool-arg-leak';
+import { extractTextualToolCalls } from './textual-tool-call';
 import { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { SpendManager } from '../spend/spend-manager';
@@ -1219,6 +1220,29 @@ export class Agent {
           textParts.length = 0;
           if (salvage.rebuilt) textParts.push(salvage.rebuilt);
           this.emit({ type: 'text-replace-tail', find: salvage.find, replace: salvage.replace });
+        }
+      }
+
+      // A tool the model typed in its chat template's own syntax — Gemma 4's
+      // `<tool_call:name{…}<tool_call|>` — at the end of the text, with no
+      // native call streamed. The call is complete, so it becomes the call:
+      // synthetic tool uses the loop executes as if the provider had parsed
+      // them, and the typed form leaves the transcript and the history.
+      if (toolUses.length === 0 && textParts.length > 0 && lastStopReason === 'end_turn') {
+        const known = new Set(this.deps.tools.map((t) => t.definition.name));
+        const typed = extractTextualToolCalls(textParts.join(''), known);
+        if (typed) {
+          textParts.length = 0;
+          if (typed.kept) textParts.push(typed.kept);
+          this.emit({ type: 'text-replace-tail', find: typed.find, replace: '' });
+          typed.calls.forEach((call, i) => {
+            const id = `typed-${Date.now().toString(36)}-${i}`;
+            toolUses.push({ id, name: call.name, input: call.input });
+            this.emit({ type: 'tool-use-start', id, name: call.name });
+            this.emit({ type: 'tool-use-stop', id, finalInput: call.input });
+          });
+          lastStopReason = 'tool_use';
+          logger.info(`typed tool call salvaged from ${this.deps.model}: ${typed.calls.map((c) => c.name).join(', ')}`);
         }
       }
 

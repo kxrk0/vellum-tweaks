@@ -1622,3 +1622,50 @@ describe('Agent — a max_tokens cutoff stays inside one run', () => {
     expect(events.filter((e) => e.type === 'turn-started')).toHaveLength(1);
   });
 });
+
+describe('Agent — a tool call typed in the chat template runs as the call it is', () => {
+  it('turns a trailing <tool_call:…> into an executed tool use and strips it from the text', async () => {
+    const seen: string[] = [];
+    const reader: Tool = {
+      capability: 'read',
+      destructive: false,
+      definition: { name: 'read_file', description: 'stub', input_schema: { type: 'object', properties: {} } },
+      async execute(input) {
+        seen.push(String(input['path']));
+        return { content: 'const a = 1;' };
+      },
+    };
+    const scripts: StreamChunk[][] = [
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'Bakıyorum.\n<tool_call:read_file{path:<|">src/a.ts<|">}<tool_call|>' },
+        { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+      ],
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'a is 1.' },
+        { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+      ],
+    ];
+    const { agent, provider, events } = makeAgent(scripts, {
+      tools: [reader],
+      workspace: {
+        getRoot: () => 'C:/work/repo',
+        resolvePath: (p: string) => `C:/work/repo/${p}`,
+        adoptScratchRoot: async () => null,
+        getAllFiles: async () => [],
+        listFiles: async () => [],
+      } as unknown as import('../workspace/service').WorkspaceService,
+    });
+    await agent.sendMessage('what is a');
+    expect(seen).toEqual(['src/a.ts']);
+    expect(provider.calls).toHaveLength(2);
+    const history = agent.getHistory();
+    const first = history.find((m) => m.role === 'assistant')!;
+    const blocks = first.content as Array<{ type: string; text?: string; name?: string }>;
+    expect(blocks.find((b) => b.type === 'text')?.text).toBe('Bakıyorum.');
+    expect(blocks.find((b) => b.type === 'tool_use')?.name).toBe('read_file');
+    expect(events.some((e) => e.type === 'text-replace-tail')).toBe(true);
+    expect(events.some((e) => e.type === 'tool-execute-end' && (e as { name?: string }).name === 'read_file')).toBe(true);
+  });
+});
