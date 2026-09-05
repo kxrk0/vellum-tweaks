@@ -16,8 +16,10 @@ import { MenuBar } from './MenuBar';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { useLayout } from '@/stores/layout';
+import { useProjects } from '@/stores/projects';
 import { openSession } from './ProjectsSection';
 import { useT } from '@/i18n';
+import { cn } from '@/lib/cn';
 
 /**
  * Chat navigation history — back/forward over activeChatId transitions
@@ -59,6 +61,14 @@ function ChatNav() {
   const title = activeChatId
     ? sessions.find((s) => s.id === activeChatId)?.title || tt('hub.untitledChat')
     : null;
+  // Where you are: the repository, then the chat. The bar used to show the
+  // chat alone, so two chats in two repositories read the same.
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const projects = useProjects((s) => s.projects);
+  const repo = workspaceRoot
+    ? projects.find((p) => p.workspaceRoot === workspaceRoot)?.name ?? workspaceRoot.split(/[\\/]/).filter(Boolean).pop() ?? null
+    : null;
+  const busy = useChat((s) => s.busy);
 
   return (
     <div className="app-region-no-drag flex items-center gap-1 pl-1">
@@ -82,9 +92,11 @@ function ChatNav() {
       >
         <ArrowRight size={13} strokeWidth={1.75} />
       </button>
+      {repo && <span className="vlm-topbar-crumb" title={workspaceRoot ?? undefined}>{repo}</span>}
+      {repo && title && <span className="vlm-topbar-crumb-sep" aria-hidden>›</span>}
       {title && (
-        <span className="vlm-topbar-chat-tab" title={title}>
-          <MessageSquare size={11} strokeWidth={1.75} aria-hidden />
+        <span className={cn('vlm-topbar-chat-tab', busy && 'is-live')} title={title}>
+          {busy ? <span className="vlm-topbar-live-dot" aria-hidden /> : <MessageSquare size={11} strokeWidth={1.75} aria-hidden />}
           {title}
         </span>
       )}
@@ -94,6 +106,7 @@ function ChatNav() {
 
 export function HubTopBar() {
   const tt = useT();
+  const busy = useChat((s) => s.busy);
   const railOpen = useLayout((s) => s.railOpen);
   const setRailOpen = useLayout((s) => s.setRailOpen);
   const sidebarOpen = useLayout((s) => s.sidebarOpen);
@@ -146,6 +159,9 @@ export function HubTopBar() {
       <div className="app-region-no-drag">
         <WindowControls />
       </div>
+      {/* A run is a light travelling under the bar — the one moving thing in
+          the chrome, gone the moment the turn ends. */}
+      {busy && <span className="vlm-topbar-light" aria-hidden />}
     </header>
   );
 }

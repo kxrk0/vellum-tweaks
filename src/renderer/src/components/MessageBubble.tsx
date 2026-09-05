@@ -18,7 +18,7 @@ import {
 import { useChatSessions } from '@/stores/chat-sessions';
 import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
-import { ExploreGroup, ActivityRows } from './chat/ExploreGroup';
+import { ExploreGroup } from './chat/ExploreGroup';
 import { TurnHeader } from './chat/TurnHeader';
 import { TurnFilesCard, type ChangedFile } from './chat/TurnFilesCard';
 import { parseDiffPreview, countDiff } from './chat/diff-preview';
@@ -197,8 +197,8 @@ function AssistantMessageInner({
               return <ExploreGroup key={`s${i}`} members={seg.members} />;
             }
             if (seg.kind === 'tool') {
-              // A lone step is one line too — the same row it would be inside a run.
-              return <ActivityRows key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} bare />;
+              // A lone step is a stretch of one — the same line.
+              return <ExploreGroup key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} />;
             }
             if (seg.kind === 'thinking') {
               return (

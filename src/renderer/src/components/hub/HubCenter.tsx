@@ -22,9 +22,10 @@ import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
 import { ContextBar } from '../chat/ContextBar';
 import { ProjectPicker } from './ProjectPicker';
+import { useGit } from '@/stores/git';
 import { PendingQuestion } from '../chat/PendingQuestion';
 import { TerminalPanel } from '../terminal/TerminalPanel';
-import { t } from '@/i18n';
+import { t, pluralKey } from '@/i18n';
 import type { SuggestedTask } from '@shared/types';
 
 /** Rotating slash hint under the empty-state composer — one quiet line,
@@ -149,6 +150,7 @@ export function HubCenter() {
   const turns = useChat((s) => s.turns);
   const hasMessages = turns.length > 0;
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const gitStatus = useGit((s) => s.status);
 
   const projects = useProjects((s) => s.projects);
   const activeProjectId = useProjects((s) => s.activeProjectId);
@@ -190,6 +192,12 @@ export function HubCenter() {
                 t('hubc.headline')
               )}
             </h1>
+            {workspaceRoot && gitStatus && (
+              <div className="vlm-hub-status">
+                {gitStatus.branch}
+                {gitStatus.files.length > 0 && ` · ${t(pluralKey('hubc.uncommitted', gitStatus.files.length), { count: gitStatus.files.length })}`}
+              </div>
+            )}
 
             <div className="vlm-hub-input-wrap">
               {/* No repository bound: the list of known ones IS the welcome.

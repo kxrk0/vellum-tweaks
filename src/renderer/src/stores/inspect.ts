@@ -1,23 +1,29 @@
 import { create } from 'zustand';
 import { useLayout } from './layout';
+import type { ActivityMember } from '@/lib/activity-run';
 
 /**
- * The step the reader asked to see in full. A transcript row never opens in
- * place any more (user call 2026-09-05: four levels of accordion grew the
- * page with every click); clicking one selects it here, and the rail's
- * Inspect tab shows its diff, its output or its child transcript.
+ * The stretch of work the reader asked to see, and the step in it they
+ * picked. A transcript stretch is one line and never opens in place (user
+ * call 2026-09-05); its steps, and each step's diff, output or reasoning,
+ * live in the rail's Inspect tab.
  */
 interface InspectState {
-  toolId: string | null;
-  open: (toolId: string) => void;
+  members: ActivityMember[];
+  selected: string | null;
+  /** Show a stretch; `selectId` picks a step (a thinking step is `t<index>`). */
+  openRun: (members: ActivityMember[], selectId?: string) => void;
+  select: (id: string | null) => void;
   clear: () => void;
 }
 
 export const useInspect = create<InspectState>((set) => ({
-  toolId: null,
-  open: (toolId) => {
-    set({ toolId });
+  members: [],
+  selected: null,
+  openRun: (members, selectId) => {
+    set({ members, selected: selectId ?? null });
     useLayout.getState().setRailTab('inspect');
   },
-  clear: () => set({ toolId: null }),
+  select: (id) => set({ selected: id }),
+  clear: () => set({ members: [], selected: null }),
 }));

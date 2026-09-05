@@ -15,6 +15,7 @@ import { useChat, type Turn, type ToolCallView } from '@/stores/chat';
 import { usePinnedProjects } from '@/stores/pinned-projects';
 import { historyToTurns, isInterruptedHistory } from '@/lib/history';
 import { ChatRowList } from './ChatRowList';
+import { useGit } from '@/stores/git';
 import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
 import { RenameInput } from '@/components/chat/ChatSessionStrip';
 import type { Project } from '@shared/types';
@@ -95,6 +96,7 @@ function ProjectRow({ project, isActive, onSelect }: {
   isActive: boolean;
   onSelect: (id: string) => void;
 }) {
+  const branch = useGit((st) => (isActive ? st.status?.branch ?? null : null));
   const [expanded, setExpanded] = useState(isActive);
   const [showAll, setShowAll] = useState(false);
 
@@ -239,6 +241,9 @@ function ProjectRow({ project, isActive, onSelect }: {
           </div>
         ) : (
           <span className="vlm-hub-project-name">{project.name}</span>
+        )}
+        {!renaming && isActive && branch && (
+          <span className="vlm-hub-project-branch">{branch}</span>
         )}
         {!renaming && isPinned && (
           <span className="vlm-hub-project-pin-dot" aria-label={tt('hub.pinned')} />

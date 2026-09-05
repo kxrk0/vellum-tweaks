@@ -1,5 +1,8 @@
 /**
- * ToastOverlay — bottom-right stack of transient notifications.
+ * ToastOverlay — transient notifications, stacked centred just above the
+ * composer (mock v4, 2026-09-05): a toast answers something the reader did
+ * at the composer — undo, copy, a queued message — so it appears where their
+ * eyes already are, not in the far corner of a 1480px window.
  *
  * Listens for `vlm:toast` CustomEvents anywhere in the renderer:
  *   window.dispatchEvent(
@@ -154,7 +157,7 @@ export function ToastOverlay() {
 
   return (
     <div
-      className="fixed bottom-4 right-4 z-[1100] flex flex-col gap-2 pointer-events-none"
+      className="fixed bottom-[104px] left-1/2 z-[1100] flex -translate-x-1/2 flex-col items-center gap-2 pointer-events-none"
       aria-live="polite"
       aria-atomic="false"
     >

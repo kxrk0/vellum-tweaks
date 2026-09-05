@@ -5,6 +5,7 @@ import { useEditorTabs } from '@/stores/editor-tabs';
 import { useChat } from '@/stores/chat';
 import { usePreview } from '@/stores/preview';
 import { useProjects } from '@/stores/projects';
+import { useGit } from '@/stores/git';
 import { useTerminal } from '@/stores/terminal';
 import type { TerminalSessionMeta } from '@shared/types';
 import { ChangesPanel } from './ChangesPanel';
@@ -63,6 +64,7 @@ function openTerminalDock(): void {
 }
 
 export function HubRightRail() {
+  const dirty = useGit((st) => st.status?.files.length ?? 0);
   const tt = useT();
   const [width, setWidth] = useState<number>(() => {
     const n = Number(localStorage.getItem(RAIL_W_LS));
@@ -207,6 +209,7 @@ export function HubRightRail() {
               >
                 <Icon size={16} strokeWidth={1.75} />
                 {id === 'preview' && previewUnseen && <span className="vlm-rail-tab-dot" />}
+                {id === 'git' && dirty > 0 && <span className="vlm-rail-tab-badge">{dirty}</span>}
                 <span className="vlm-rail-tip">{id === 'terminal' ? terminalLabel : tt(labelKey)}</span>
               </button>
             ))}
@@ -318,6 +321,7 @@ export function HubRightRail() {
                 </span>
               )}
               {id === 'preview' && previewUnseen && !active && <span className="vlm-rail-tab-dot" />}
+              {id === 'git' && dirty > 0 && <span className="vlm-rail-tab-badge">{dirty}</span>}
             </button>
           );
         })}
