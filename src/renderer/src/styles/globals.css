@@ -370,18 +370,14 @@ body {
    light-from-above model, so the drop shadow reinforces the frosted
    edge rather than muddying it. */
 @layer components {
-  .vlm-surface-card,
-  .vlm-settings-card {
+  .vlm-surface-card {
     box-shadow: var(--shadow-panel);
   }
   /* A card nested inside another card would cast its drop shadow onto
      the parent's own frosted surface — double elevation reads murky.
      The inner card's gradient border + hairline already define its
      edge, so it stays flat; only the outermost card lifts. */
-  .vlm-surface-card .vlm-surface-card,
-  .vlm-surface-card .vlm-settings-card,
-  .vlm-settings-card .vlm-surface-card,
-  .vlm-settings-card .vlm-settings-card {
+  .vlm-surface-card .vlm-surface-card {
     box-shadow: none;
   }
 }
@@ -13685,6 +13681,12 @@ textarea.vlm-settings-input { height: auto; padding: 8px 10px; resize: vertical;
   border: 1px solid var(--border-faint);
   border-radius: 12px;
   box-shadow: none;
+}
+/* Fields in the settings are hairline frames on the pane, not dark wells:
+   the elevated fill read as a black slab under a transparent card (user
+   screenshot 2026-09-06, Privacy). */
+.vlm-settings-modal :is(input, textarea) {
+  background: transparent;
 }
 .vlm-settings-modal .vlm-cta {
   height: 26px;
