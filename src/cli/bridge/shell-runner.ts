@@ -23,14 +23,19 @@ import { parseDevServerUrls } from '../../main/terminal/dev-server-parse';
 
 export interface ShellRunResult {
   id: string;
-  code: number;
+  code: number | null;
   output: string;
   timedOut?: boolean;
+  detached?: boolean;
+  urls?: string[];
 }
 
 export interface ShellRunOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** A command that prints a local URL and is still alive a moment later is a
+   *  server: the run returns `detached: true` and it becomes a background session. */
+  detachOnServe?: boolean;
 }
 
 export interface BackgroundStart {
@@ -68,6 +73,7 @@ const FORCE_RESOLVE_MS = 1500; // after a kill, settle even if 'close' never lan
 const DEFAULT_SETTLE_MS = 5000; // how long a background start waits for a word
 const DEV_SERVER_TTL_MS = 30 * 60 * 1000; // a sniffed URL is stale after 30 min
 const DEFAULT_TAIL_LINES = 200;
+const SERVE_GRACE_MS = 2000; // a URL printed and still alive this long later is a server
 
 /**
  * Kill a process and everything it spawned.
@@ -177,10 +183,39 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
         let settled = false;
         let killEscalateTimer: NodeJS.Timeout | null = null;
         let forceResolveTimer: NodeJS.Timeout | null = null;
+        // See TerminalManager.run: a foreground server that printed its URL
+        // and is still up SERVE_GRACE_MS later becomes a background session.
+        let serveTimer: NodeJS.Timeout | null = null;
+        let detachedSession: BackgroundSession | null = null;
+        const servedUrls: string[] = [];
+        let markClosed = (): void => {};
+        const closed = new Promise<void>((resolve) => { markClosed = resolve; });
+        const detachAsServer = (): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(killTimer);
+          opts?.signal?.removeEventListener('abort', onAbort);
+          const id = `cli-bg-${++seq}`;
+          detachedSession = { child, command, startedAt: Date.now(), buffer: output, running: true, closed };
+          sessions.set(id, detachedSession);
+          resolve({ id, code: null, output, detached: true, urls: [...servedUrls] });
+        };
 
         function append(chunk: Buffer): void {
-          if (truncated) return;
           const text = chunk.toString('utf8');
+          if (detachedSession) {
+            appendBg(detachedSession, text);
+            return;
+          }
+          if (opts?.detachOnServe && !serveTimer) {
+            const urls = parseDevServerUrls(text);
+            if (urls.length > 0) {
+              servedUrls.push(...urls);
+              serveTimer = setTimeout(detachAsServer, SERVE_GRACE_MS);
+              serveTimer.unref?.();
+            }
+          }
+          if (truncated) return;
           if (output.length + text.length > MAX_OUTPUT_BYTES) {
             output += text.slice(0, MAX_OUTPUT_BYTES - output.length);
             output += '\n…(output truncated)';
@@ -197,6 +232,7 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
           if (settled) return;
           settled = true;
           clearTimeout(killTimer);
+          if (serveTimer) clearTimeout(serveTimer);
           if (killEscalateTimer) clearTimeout(killEscalateTimer);
           if (forceResolveTimer) clearTimeout(forceResolveTimer);
           opts?.signal?.removeEventListener('abort', onAbort);
@@ -235,10 +271,21 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
         }
 
         child.on('error', (err) => {
+          if (detachedSession) {
+            appendBg(detachedSession, `\n${err.message}`);
+            detachedSession.running = false;
+            markClosed();
+            return;
+          }
           settle({ id: 'cli-exec', code: 1, output: `${output}\n${err.message}` });
         });
 
         child.on('close', (code, signal) => {
+          if (detachedSession) {
+            detachedSession.running = false;
+            markClosed();
+            return;
+          }
           settle({ id: 'cli-exec', code: code ?? (signal ? 1 : 0), output, timedOut });
         });
       });

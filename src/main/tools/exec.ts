@@ -182,7 +182,7 @@ export const executeCommandTool: Tool = {
     // Timeout numbers live in timeout_ms, not here as well.
     description:
       'Run a shell command in the workspace root and return its combined output (capped at 256 KB). Blocks until the command exits. This is how you reach git, gh, npm, tsc, tests, and every other CLI — they have no dedicated tools. ' +
-      'For a process that never exits on its own — a dev server, a watcher, `npm run dev`, `vite`, `tail -f` — set `background` instead of letting it burn the timeout.',
+      'For a process that never exits on its own — a dev server, a watcher, `npm run dev`, `vite`, `tail -f` — set `background` instead of letting it burn the timeout. A blocking run that prints a local URL and keeps running is moved to the background for you and returns its session_id.',
     input_schema: {
       type: 'object',
       properties: {
@@ -241,11 +241,22 @@ export const executeCommandTool: Tool = {
       process.cwd();
     const timeoutMs = clampTimeoutMs(input['timeout_ms']);
 
-    const { code, output, timedOut } = await ctx.terminal.run(command, cwd, {
+    const { id, code, output, timedOut, detached, urls } = await ctx.terminal.run(command, cwd, {
       signal: ctx.signal,
       timeoutMs,
       onData: ctx.emitToolOutput,
+      detachOnServe: true,
     });
+
+    if (detached) {
+      const urlLine = urls && urls.length > 0 ? `\nURL: ${urls.join(', ')}` : '';
+      return {
+        content:
+          `The command is a server: it printed a local URL and is still running, so it was moved to the background. session_id: ${id}${urlLine}\n\n` +
+          `${output || '(no output)'}\n\n` +
+          `It keeps running. background: "output" reads more, background: "stop" ends it. Do not start it again.`,
+      };
+    }
 
     if (timedOut) {
       const secs = Math.round(timeoutMs / 1000);

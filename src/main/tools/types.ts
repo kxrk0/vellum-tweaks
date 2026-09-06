@@ -36,8 +36,12 @@ export interface TerminalRunner {
       signal?: AbortSignal;
       timeoutMs?: number;
       onData?: (chunk: string) => void;
+      /** A command that prints a local URL and is still alive SERVE_GRACE_MS
+       *  later is a server: the run returns with `detached: true` and the
+       *  process goes on as a background session under the same id. */
+      detachOnServe?: boolean;
     }
-  ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean }>;
+  ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean; detached?: boolean; urls?: string[] }>;
   /** Start a process and return once it has had a moment to speak, leaving it
    *  running. Optional only for stubs and any future runner that genuinely
    *  cannot outlive a call — both real runners implement it (the desktop app

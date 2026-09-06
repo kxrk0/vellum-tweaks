@@ -86,6 +86,22 @@ describe('shell-runner background', () => {
   const printThenBlock = (text: string): string =>
     isWin ? `echo ${text} & ping -n 11 127.0.0.1` : `printf '${text}\n'; sleep 10`;
 
+  it('a foreground run that prints a URL and stays up becomes a background session', async () => {
+    const runner = createShellRunner(process.cwd());
+    const result = await runner.run(printThenBlock('http://127.0.0.1:8124'), undefined, {
+      timeoutMs: 20_000,
+      detachOnServe: true,
+    });
+    track(runner, result.id);
+
+    expect(result.detached).toBe(true);
+    expect(result.urls).toEqual(['http://localhost:8124']);
+    expect(runner.listBackground()).toEqual([
+      expect.objectContaining({ id: result.id, running: true }),
+    ]);
+    expect(runner.backgroundTail(result.id)).toContain('8124');
+  }, 15000);
+
   it('starts a long-lived process and reports it as running', async () => {
     const runner = createShellRunner(process.cwd());
     const started = await runner.startBackground(printThenBlock('up-and-away'), undefined, 1500);

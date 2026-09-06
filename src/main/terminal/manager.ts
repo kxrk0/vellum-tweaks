@@ -122,6 +122,9 @@ const OUTPUT_CAP = 256 * 1024; // 256 KB absolute cap per run()
 const BUFFER_TAIL = 64 * 1024; // rolling tail for session buffer
 const OUTPUT_FLUSH_MS = 8; // coalesce PTY output into one IPC message per ~8ms
 const KILL_ESCALATE_MS = 2000; // SIGTERM grace before escalating to SIGKILL (POSIX)
+/** How long a command that printed a local URL must stay alive before the
+ *  run lets go of it and it becomes a background session. */
+export const SERVE_GRACE_MS = 2000;
 
 /** Strip CSI sequences, OSC titles and bare CRs — terminal bytes are for a
  *  terminal; a model reading them pays tokens for cursor moves. */
@@ -918,8 +921,9 @@ export class TerminalManager {
       signal?: AbortSignal;
       timeoutMs?: number;
       onData?: (chunk: string) => void;
+      detachOnServe?: boolean;
     } = {}
-  ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean }> {
+  ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean; detached?: boolean; urls?: string[] }> {
     // Resolve the shell BEFORE we enter the Promise constructor — the
     // constructor body is sync, so async resolution has to happen up here.
     const agentShell = await resolveAgentShell();
@@ -965,6 +969,14 @@ export class TerminalManager {
           if (opts.onData) {
             try { opts.onData(data); } catch { /* consumer error — ignore */ }
           }
+          if (opts.detachOnServe && !serveTimer && !settled) {
+            const urls = parseDevServerUrls(data);
+            if (urls.length > 0) {
+              servedUrls.push(...urls);
+              serveTimer = setTimeout(detachAsServer, SERVE_GRACE_MS);
+              serveTimer.unref?.();
+            }
+          }
         }
         origSendOutput(sid, data);
       };
@@ -977,6 +989,22 @@ export class TerminalManager {
       let settled = false;
       let killEscalateTimer: NodeJS.Timeout | null = null;
       let forceResolveTimer: NodeJS.Timeout | null = null;
+      // A server run in the foreground (`npx http-server`, `npm run dev`
+      // without `background`) used to sit in the call until the timeout
+      // killed it — the model got "did not finish", the user waited ten
+      // minutes (user report 2026-09-06). The URL it printed is the tell:
+      // once it is serving and still alive a moment later, the call returns
+      // and the process carries on as a background session.
+      let serveTimer: NodeJS.Timeout | null = null;
+      const servedUrls: string[] = [];
+      const detachAsServer = (): void => {
+        if (settled || killed || !this.sessions.has(id)) return;
+        settled = true;
+        if (timeoutHandle) clearTimeout(timeoutHandle);
+        if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
+        this.background.set(id, { command, startedAt: Date.now() });
+        resolve({ id, code: null, output: fullOutput, detached: true, urls: [...servedUrls] });
+      };
       const killSession = (reason: 'abort' | 'timeout'): void => {
         if (killed) return;
         killed = true;
@@ -1066,6 +1094,7 @@ export class TerminalManager {
         // later force-kill can't land on a recycled pid.
         if (killEscalateTimer) clearTimeout(killEscalateTimer);
         if (forceResolveTimer) clearTimeout(forceResolveTimer);
+        if (serveTimer) clearTimeout(serveTimer);
         if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
         resolve({ id, code, output: fullOutput, timedOut });
       };

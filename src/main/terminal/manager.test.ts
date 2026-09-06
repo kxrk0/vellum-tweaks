@@ -224,6 +224,38 @@ describe('TerminalManager background commands', () => {
     expect(mgr.backgroundTail(started.id)).toBeNull();
   }, 20_000);
 
+  it('a foreground run that prints a URL and stays up lets go and becomes a background session', async () => {
+    const mgr = makeManager();
+    const started = Date.now();
+    const result = await mgr.run(
+      nodeEval('process.stdout.write("Available on http://127.0.0.1:8123\\n"); setInterval(()=>{},1000)'),
+      undefined,
+      { timeoutMs: 20_000, detachOnServe: true }
+    );
+
+    expect(result.detached).toBe(true);
+    expect(result.urls).toEqual(['http://localhost:8123']);
+    expect(result.timedOut).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(15_000);
+    expect(mgr.listBackground().some((b) => b.id === result.id && b.running)).toBe(true);
+    expect(mgr.backgroundTail(result.id)).toContain('8123');
+
+    const stopped = mgr.stopBackground(result.id);
+    expect(stopped.stopped).toBe(true);
+  }, 25_000);
+
+  it('a command that prints a URL and then exits is an ordinary finished run', async () => {
+    const mgr = makeManager();
+    const result = await mgr.run(
+      nodeEval('process.stdout.write("see http://localhost:3000\\n"); process.exit(0)'),
+      undefined,
+      { timeoutMs: 20_000, detachOnServe: true }
+    );
+    expect(result.detached).toBeUndefined();
+    expect(result.code).toBe(0);
+    expect(mgr.listBackground()).toEqual([]);
+  }, 20_000);
+
   it('reports running:false for a command that exits during the settle window', async () => {
     const mgr = makeManager();
     const started = await mgr.startBackground(

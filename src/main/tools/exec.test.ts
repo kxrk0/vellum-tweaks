@@ -122,6 +122,26 @@ describe('executeCommandTool.execute', () => {
     expect(result.isError).toBeUndefined();
   });
 
+  it('a server the model ran in the foreground comes back as a background session, not a timeout', async () => {
+    const { ctx, terminalRun } = makeCtx();
+    terminalRun.mockResolvedValue({
+      id: 'srv1',
+      code: null,
+      output: 'Starting up http-server\nAvailable on:\n  http://127.0.0.1:8080',
+      detached: true,
+      urls: ['http://127.0.0.1:8080'],
+    });
+
+    const result = await executeCommandTool.execute({ command: 'npx http-server -p 8080' }, ctx);
+
+    expect(terminalRun.mock.calls[0]![2]).toMatchObject({ detachOnServe: true });
+    expect(result.isError).toBeUndefined();
+    expect(result.content).toContain('session_id: srv1');
+    expect(result.content).toContain('http://127.0.0.1:8080');
+    expect(result.content).toContain('background: "stop"');
+    expect(result.content).toContain('Do not start it again');
+  });
+
   it('a killed-but-not-timed-out run (abort, code null) returns its output without erroring', async () => {
     const { ctx, terminalRun } = makeCtx();
     terminalRun.mockResolvedValue({ id: '4b', code: null, output: 'partial', timedOut: false });
