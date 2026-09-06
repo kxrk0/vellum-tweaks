@@ -62,6 +62,7 @@ import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError, isRetryableProviderError } from '../providers/retry';
 import { salvageCompletionLeak } from './completion-leak';
 import { findToolArgLeak } from './tool-arg-leak';
+import { trailingTemplateTokens, stripTemplateTokens } from './template-token';
 import { extractTextualToolCalls } from './textual-tool-call';
 import { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
@@ -1250,6 +1251,22 @@ export class Agent {
           const kept = joined.slice(0, joined.length - leak.length);
           if (kept) textParts.push(kept);
           this.emit({ type: 'text-replace-tail', find: leak, replace: '' });
+        }
+      }
+
+      // A chat-template control token the provider let through — Gemma's
+      // `<channel|>` closing a sentence before its call (screenshot
+      // 2026-09-06). One at the tail leaves the transcript through the same
+      // repair; any inside the text leave history, and the renderer scrubs
+      // its own copy.
+      if (textParts.length > 0) {
+        const joined = textParts.join('');
+        const tail = trailingTemplateTokens(joined);
+        if (tail) this.emit({ type: 'text-replace-tail', find: tail, replace: '' });
+        const clean = stripTemplateTokens(joined);
+        if (clean !== joined) {
+          textParts.length = 0;
+          if (clean) textParts.push(clean);
         }
       }
 

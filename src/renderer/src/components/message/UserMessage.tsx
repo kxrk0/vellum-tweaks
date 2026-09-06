@@ -174,7 +174,7 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
     // User call 2026-07-06 (reversing the earlier left-pill call): the user's
     // message reads as YOURS — right-aligned pill, assistant text on the left.
     <div className="vlm-user-message-wrapper flex justify-end">
-      <div className="vlm-user-message-bubble max-w-[85%] px-3.5 py-2 text-[13.5px] leading-[1.55] text-text-primary">
+      <div className="vlm-user-message-bubble max-w-[85%] whitespace-pre-wrap px-3.5 py-2 text-[13.5px] leading-[1.55] text-text-primary">
         {/* Hover action row */}
         <div className="vlm-user-message-actions" aria-hidden="true">
           <button

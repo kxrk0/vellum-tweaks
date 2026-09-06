@@ -94,6 +94,14 @@ export function unescapeOutsideCode(text: string): string {
  * XML. The optional leading tool name (any identifier ending at the first
  * `<arg_key>`) gets captured for the placeholder text.
  */
+/** Chat-template control tokens the provider let through (`<channel|>`,
+ *  `<|end|>` …): never words the model meant to say. The agent strips them
+ *  from history; this strips them from the streamed copy, mid-text too. */
+const TEMPLATE_TOKEN_RE = /<\|?(?:channel|message|start|end|call|return|constrain)\|>/g;
+function stripTemplateTokens(text: string): string {
+  return text.includes('|>') ? text.replace(TEMPLATE_TOKEN_RE, '') : text;
+}
+
 function stripRawToolXml(text: string): string {
   if (!text || !text.includes('<arg_key>')) return text;
   const lines = text.split('\n');
@@ -285,7 +293,7 @@ export interface StreamedMarkdown {
 export function useStreamedMarkdown(text: string, streaming: boolean): StreamedMarkdown {
   const revealed = useSmoothReveal(text, streaming);
   const display = useMemo(
-    () => stripRawToolXml(unescapeOutsideCode(revealed)),
+    () => stripTemplateTokens(stripRawToolXml(unescapeOutsideCode(revealed))),
     [revealed]
   );
   const split = useMemo(
