@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { unescapeOutsideCode } from './streamed-markdown';
+import { unescapeOutsideCode, foldHtmlDetails } from './streamed-markdown';
 
 /**
  * The unescaper exists for weak models that leak JSON escapes into plain text
@@ -49,5 +49,21 @@ describe('unescapeOutsideCode', () => {
 
   it('leaves an unclosed dollar alone', () => {
     expect(unescapeOutsideCode('maliyet $5 civarı')).toBe('maliyet $5 civarı');
+  });
+});
+
+describe('foldHtmlDetails — a titled section the model wrote as HTML', () => {
+  it('turns the summary into a bold line and drops the wrapper', () => {
+    const text = 'Intro.\n<details> <summary>Plan</summary>\n1. Create index.html\n2. Verify\n</details>\nCreating index.html.';
+    expect(foldHtmlDetails(text)).toBe('Intro.\n\n**Plan**\n\n1. Create index.html\n2. Verify\n\nCreating index.html.');
+  });
+
+  it('leaves the tags alone inside a code fence', () => {
+    const text = '```html\n<details><summary>x</summary></details>\n```';
+    expect(foldHtmlDetails(text)).toBe(text);
+  });
+
+  it('is a no-op on prose without them', () => {
+    expect(foldHtmlDetails('plain <div> text')).toBe('plain <div> text');
   });
 });

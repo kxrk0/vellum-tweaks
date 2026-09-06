@@ -102,6 +102,28 @@ function stripTemplateTokens(text: string): string {
   return text.includes('|>') ? text.replace(TEMPLATE_TOKEN_RE, '') : text;
 }
 
+/** A model that writes `<details><summary>Plan</summary>…</details>` means a
+ *  titled section; the markdown pipeline renders no raw HTML, so the tags
+ *  stood in the prose as text (user screenshot 2026-09-06). The summary
+ *  becomes a bold line, the wrapper goes. Fences are left alone. */
+const DETAILS_OPEN_RE = /<details(?:\s[^>]*)?>\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary>\s*/gi;
+const DETAILS_STRAY_RE = /<\/?(?:details|summary)(?:\s[^>]*)?>/gi;
+export function foldHtmlDetails(text: string): string {
+  if (!/<(?:details|summary)\b/i.test(text)) return text;
+  const parts = text.split(/(```[\s\S]*?```)/);
+  return parts
+    .map((part, i) => {
+      if (i % 2 === 1) return part;
+      return part
+        .replace(DETAILS_OPEN_RE, (_m, title: string) => `
+**${title.trim()}**
+
+`)
+        .replace(DETAILS_STRAY_RE, '');
+    })
+    .join('');
+}
+
 function stripRawToolXml(text: string): string {
   if (!text || !text.includes('<arg_key>')) return text;
   const lines = text.split('\n');
@@ -293,7 +315,7 @@ export interface StreamedMarkdown {
 export function useStreamedMarkdown(text: string, streaming: boolean): StreamedMarkdown {
   const revealed = useSmoothReveal(text, streaming);
   const display = useMemo(
-    () => stripTemplateTokens(stripRawToolXml(unescapeOutsideCode(revealed))),
+    () => foldHtmlDetails(stripTemplateTokens(stripRawToolXml(unescapeOutsideCode(revealed)))),
     [revealed]
   );
   const split = useMemo(
