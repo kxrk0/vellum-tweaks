@@ -1361,8 +1361,10 @@ textarea.vlm-settings-input {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 24px;
-  padding: 14px 0;
+  gap: 28px;
+  /* Inset inside the hairlines: the words started on the line's first pixel
+     and the control ended on its last (user screenshot 2026-09-06). */
+  padding: 16px 18px;
   border-bottom: 1px solid var(--border-faint);
 }
 .vlm-settings-row:last-child {
@@ -13827,3 +13829,5 @@ body { user-select: none; }
 .vlm-todo-step[data-status='completed'] .vlm-todo-title { color: var(--text-muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
 .vlm-todo-step[data-status='in_progress'] .vlm-todo-title { color: var(--text-primary); }
 @media (prefers-reduced-motion: reduce) { .vlm-todo { animation: none; } .vlm-todo-dot { animation: none; } }
+.vlm-settings-section-head { padding: 0 18px; margin-bottom: 20px; }
+.vlm-settings-section-foot { padding: 0 18px; }
