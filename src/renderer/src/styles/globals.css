@@ -1333,7 +1333,9 @@ textarea.vlm-settings-input {
 /* ── Content pane ─────────────────────────────────────────────── */
 .vlm-settings-content {
   grid-column: 2;
-  padding: 26px 28px 32px 28px;
+  /* Room at the sides: the rows sat 28px from the rail and the scrollbar
+     and read as jammed against both (user screenshot 2026-09-06). */
+  padding: 34px 56px 48px 52px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -1341,10 +1343,7 @@ textarea.vlm-settings-input {
    centred in the pane, so the visual centre is identical across all tabs
    regardless of each tab's own wrapper. */
 .vlm-settings-content > * {
-  /* The rows take the pane's width. A 820px cap centred in an 878px pane
-     left a band on the right and read as a narrow column inside a wide
-     one (user screenshots 2026-09-06). */
-  max-width: none;
+  max-width: 880px;
   margin-inline: 0;
 }
 
