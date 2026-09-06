@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
-import { Settings } from './Settings';
+import { Settings, SettingsContent, ALL_SECTION_IDS } from './Settings';
 
 /**
  * Settings opens. A crash anywhere in the shell showed as an empty
@@ -9,14 +9,21 @@ import { Settings } from './Settings';
  */
 beforeEach(() => {
   cleanup();
-  const never = new Promise<never>(() => {});
+  // Every host call answers with something that is both a promise that
+  // never settles (so `await` waits forever, as a stub should) and a
+  // function (so a subscription's unsubscribe can be called on unmount).
+  const pending: unknown = Object.assign(() => {}, {
+    then: () => pending,
+    catch: () => pending,
+    finally: () => pending,
+  });
   const api = new Proxy(
     {},
     {
       get: () =>
-        new Proxy(() => never, {
-          get: () => () => never,
-          apply: () => never,
+        new Proxy(() => pending, {
+          get: () => () => pending,
+          apply: () => pending,
         }),
     }
   );
@@ -31,4 +38,13 @@ describe('Settings', () => {
     expect(screen.getByRole('navigation')).toBeTruthy();
     expect(screen.getAllByText('General').length).toBeGreaterThan(0);
   });
+});
+
+describe('every settings section', () => {
+  for (const id of ALL_SECTION_IDS) {
+    it(`renders ${id} without throwing`, () => {
+      render(<SettingsContent initialTab={id} />);
+      expect(screen.getByRole('navigation')).toBeTruthy();
+    });
+  }
 });

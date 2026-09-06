@@ -92,7 +92,7 @@ function buildGroups(tt: (key: TranslationKey) => string): SettingsGroup[] {
 
 /** Static id list for hash-based deep links — labels are locale-dependent,
  *  ids are not. */
-const ALL_SECTION_IDS: SettingsTab[] = [
+export const ALL_SECTION_IDS: SettingsTab[] = [
   'general', 'appearance', 'privacy', 'permission-rules', 'spend-limits',
   'providers', 'memory', 'rules', 'agents', 'skills', 'recipes',
   'plugins', 'mcp', 'hooks',

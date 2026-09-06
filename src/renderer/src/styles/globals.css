@@ -1308,7 +1308,9 @@ textarea.vlm-settings-input {
   transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft), transform 160ms var(--ease-out-soft);
 }
 .vlm-settings-rail-item:hover {
-  background: var(--bg-elevated);
+  /* No fill on hover: a filled row next to the active row's fill read as
+     two slabs run together (user screenshot 2026-09-06). The words
+     brighten and the row slides, as in the app's sidebar. */
   color: var(--text-primary);
   transform: translateX(2px);
 }
