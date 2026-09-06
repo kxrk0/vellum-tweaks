@@ -24,6 +24,7 @@ import { buildWorkingSet } from './working-set';
 import { buildRecap, buildPlanNudge, goalFromHistory, RECAP_EVERY } from './turn-recap';
 import { parsePlanSteps, openSteps, type PlanStep } from '../tools/plan-tool';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
+import { RunawayDetector } from './runaway-stream';
 import { logger } from '../core/logger';
 import { buildSystemPrompt, buildVolatileContext } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
@@ -1059,6 +1060,10 @@ export class Agent {
     // gets a clear "model stopped responding" instead of an infinite spinner.
     const STREAM_IDLE_MS = 120_000;
     let streamIdledOut = false;
+    // The other way a stream never ends: chunks keep coming and say the same
+    // thing. See runaway-stream.ts.
+    const runaway = new RunawayDetector();
+    let streamLooped = false;
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
     const armIdleWatchdog = (): void => {
       if (idleTimer) clearTimeout(idleTimer);
@@ -1138,6 +1143,15 @@ export class Agent {
       for await (const chunk of stream) {
         armIdleWatchdog();
         if (chunk.type === 'text-delta') timing.text(chunk.text.length);
+        if (
+          (chunk.type === 'text-delta' || chunk.type === 'thinking-delta') &&
+          !streamLooped &&
+          runaway.feed(chunk.type === 'text-delta' ? 'text' : 'thinking', chunk.text)
+        ) {
+          streamLooped = true;
+          this.currentAbort?.abort();
+          break;
+        }
         // Anthropic reports the real prompt-token count on message_start and
         // sends 0 on message_delta/stop; OpenAI-compat reports it on stop.
         // Capture from whichever carries a non-zero value so spend + audit
@@ -1176,6 +1190,15 @@ export class Agent {
       }
       this.streamPhase = false;
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+      if (streamLooped) {
+        this.emit({
+          type: 'error',
+          message:
+            'Stopped — the model is repeating itself: the same passage streamed three times over. ' +
+            'Retry, or switch to a larger model.',
+        });
+        return 'stream-loop';
+      }
 
       // Streaming health, recorded where the answer is still provider-shaped.
       // A buffered response is the provider's doing and no renderer change can

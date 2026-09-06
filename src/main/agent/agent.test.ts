@@ -684,6 +684,24 @@ describe('Agent.runLoop', () => {
     expect(err?.message).toMatch(/60-minute wall-clock/);
   });
 
+  it('a model repeating itself is stopped, not streamed for an hour', async () => {
+    // Chunks keep arriving, so the idle watchdog never fires; the passage is
+    // the same each time. Three copies in and the turn ends with an error.
+    const passage =
+      'Python3 does not seem to be available. Let me check whether python3 exists, ' +
+      'then try npm http-server instead; Node may be installed, so I will run node -v. ';
+    const script: StreamChunk[] = [{ type: 'message-start' }];
+    for (let i = 0; i < 400; i++) script.push({ type: 'thinking-delta', text: passage });
+    script.push({ type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } });
+    const { agent, provider, events } = makeAgent([script]);
+    await agent.sendMessage('serve it');
+    expect(provider.calls.length).toBe(1);
+    const err = events.find((e) => e.type === 'error') as Extract<AgentEvent, { type: 'error' }> | undefined;
+    expect(err?.message).toMatch(/repeating itself/);
+    const thought = events.filter((e) => e.type === 'thinking-delta').length;
+    expect(thought).toBeLessThan(400);
+  });
+
   it('a fully-empty completion re-streams and recovers (no synthetic user turn)', async () => {
     // Provider returns end_turn with no text, no tool, no thinking — a transient
     // empty completion. The loop must re-stream the same context (NOT inject a
