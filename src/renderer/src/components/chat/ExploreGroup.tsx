@@ -3,26 +3,25 @@ import { ChevronRight, Brain, FileText } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { useInspect } from '@/stores/inspect';
 import { cn } from '@/lib/cn';
-import { toolIdsOf, type ActivityMember } from '@/lib/activity-run';
-import { summarizeRun, dominantClass, diffStatOf, exitCodeOf, RUN_CLASS_ICON } from '@/lib/run-summary';
+import type { ActivityMember } from '@/lib/activity-run';
+import { stepMetaOf, thinkingKey } from '@/lib/run-summary';
 import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
 import { useT } from '@/i18n';
 
 /**
- * ExploreGroup — one stretch of work is ONE line, and nothing sits under it
- * (user call 2026-09-05, twice: "dümdüz, single'da ilerlesin"):
+ * ExploreGroup — every step of a stretch is its own line, and nothing sits
+ * under any of them (user call 2026-09-06, reversing the one-sentence
+ * stretch of 09-05: "her toolun rawı gözükecek, alt alta chevron yok"):
  *
- *   ▷ Created index.html, style.css                              +40 −2
- *   ▷ Ran 3 commands (1 failed), read 2 files                    exit 1
- *   ▷ Ran a command — creating test_file_3.txt
  *   ◌ Thought for 4s — My search blocks were identical to the…
+ *   ▷ Created index.html                                         +16
+ *   ▷ Ran python3 -m http.server 8000                         failed
+ *   ▷ Ran ps aux | grep 8000                                  exit 1
  *
- * The line is a sentence; a write names its file, a failure carries its
- * exit code, a call in flight ends the sentence with what it is doing under
- * its own icon. A stretch of reasoning with no call is the same line with
- * its first words. Nothing opens in place: the line opens the stretch in the
- * rail's Inspect tab. The plan is not here either — it docks over the
- * composer (`PlanDock`), where the reader's map belongs.
+ * A line is the call's own description, its stat or exit code at the end,
+ * shimmering while it runs. Nothing opens in place: a line opens the
+ * stretch in the rail's Inspect tab with that step picked. The plan is not
+ * here — it docks over the composer (`PlanDock`).
  */
 interface Props {
   members: ActivityMember[];
@@ -40,75 +39,59 @@ function ExploreGroupInner({ members }: Props) {
   const tt = useT();
   const toolCalls = useChat((s) => s.toolCalls);
   const openRun = useInspect((s) => s.openRun);
-  const tools = toolIdsOf(members)
-    .map((id) => toolCalls[id])
-    .filter((t): t is ToolCallView => Boolean(t));
-  const thoughts = members.filter((m): m is Extract<ActivityMember, { kind: 'thinking' }> => m.kind === 'thinking');
 
-  if (tools.length === 0 && thoughts.length === 0) return null;
+  const rows = members.map((m, i) => {
+    if (m.kind === 'thinking') {
+      const live = m.endedAt === undefined;
+      const secs = Math.max(1, Math.round(((m.endedAt ?? Date.now()) - m.startedAt) / 1000));
+      const head = live ? tt('msg.thinking') : tt('msg.thoughtFor', { duration: `${secs}s` });
+      const words = excerpt(m.text);
+      return { key: thinkingKey(i), Icon: Brain, sentence: words ? `${head} — ${words}` : head, live, meta: null };
+    }
+    const tool = toolCalls[m.id];
+    if (!tool) return null;
+    const live = isLive(tool);
+    if (tool.name === 'ask_followup_question') {
+      // A question is its own words, and the answer beside them once given.
+      const q = typeof tool.finalInput?.['question'] === 'string' ? (tool.finalInput['question'] as string).trim() : '';
+      const sentence = tool.result ? `${q} — ${tool.result}` : q || describeToolEvent(tool, live);
+      return { key: tool.id, Icon: TOOL_ICONS['ask_followup_question'] ?? FileText, sentence, live, meta: null };
+    }
+    return {
+      key: tool.id,
+      Icon: TOOL_ICONS[tool.name] ?? FileText,
+      sentence: describeToolEvent(tool, live),
+      live,
+      meta: live ? null : stepMetaOf(tool),
+    };
+  });
 
-  const live = tools.find(isLive);
-  const settled = tools.filter((t) => !isLive(t));
-  const thinkingLive = tools.length === 0 && thoughts.some((m) => m.endedAt === undefined);
-
-  let sentence: string;
-  let Icon: typeof FileText;
-  const ask = tools.length === 1 && tools[0]!.name === 'ask_followup_question' ? tools[0]! : null;
-  if (ask) {
-    // A question is its own words, and the answer beside them once given.
-    const q = typeof ask.finalInput?.['question'] === 'string' ? (ask.finalInput['question'] as string).trim() : '';
-    sentence = ask.result ? `${q} — ${ask.result}` : q || describeToolEvent(ask, false);
-    Icon = TOOL_ICONS['ask_followup_question'] ?? FileText;
-  } else if (tools.length === 0) {
-    // Reasoning alone: how long, then its first words.
-    const first = thoughts[0]!;
-    const last = thoughts[thoughts.length - 1]!;
-    const ms = (last.endedAt ?? Date.now()) - first.startedAt;
-    const secs = Math.max(1, Math.round(ms / 1000));
-    const head = thinkingLive ? tt('msg.thinking') : tt('msg.thoughtFor', { duration: `${secs}s` });
-    const words = excerpt(thoughts.map((m) => m.text).join(' '));
-    sentence = words ? `${head} — ${words}` : head;
-    Icon = Brain;
-  } else {
-    const livePhrase = live ? describeToolEvent(live, true) : '';
-    sentence =
-      settled.length === 0 && live
-        ? livePhrase
-        : live
-          ? `${summarizeRun(settled, tt)} — ${livePhrase.charAt(0).toLowerCase()}${livePhrase.slice(1)}`
-          : summarizeRun(tools, tt);
-    // The icon is the state: the live call's mark while one runs, the mark
-    // of the work that dominates the stretch once it is done.
-    Icon = live ? (TOOL_ICONS[live.name] ?? FileText) : RUN_CLASS_ICON[dominantClass(tools)];
-  }
-
-  const stat = diffStatOf(settled);
-  const exit = live ? null : exitCodeOf(tools);
-  const moving = Boolean(live) || thinkingLive;
+  if (rows.every((r) => r === null)) return null;
 
   return (
     <div className="vlm-run">
-      <button
-        type="button"
-        className={cn('vlm-run-line', moving && 'is-live')}
-        onClick={() => openRun(members)}
-        title={tt('explore.inspect')}
-        aria-label={tt('explore.ariaSteps', { title: sentence, count: tools.length })}
-      >
-        <Icon className="vlm-run-icon" strokeWidth={1.7} aria-hidden />
-        <span className={cn('vlm-run-text', moving && 'vlm-thinking-shimmer')}>{sentence}</span>
-        {(stat.added > 0 || stat.removed > 0) && (
-          <span className="vlm-run-stat">
-            {stat.added > 0 && <span className="vlm-run-diffstat-add">+{stat.added}</span>}
-            {stat.removed > 0 && <span className="vlm-run-diffstat-del">−{stat.removed}</span>}
-          </span>
-        )}
-        {exit && <span className="vlm-run-exit">{exit}</span>}
-        <span className="vlm-run-open" aria-hidden>
-          {tt('explore.inspectShort')}
-          <ChevronRight className="vlm-run-open-chev" strokeWidth={2} />
-        </span>
-      </button>
+      {rows.map((row) => {
+        if (!row) return null;
+        const { key, Icon, sentence, live, meta } = row;
+        return (
+          <button
+            key={key}
+            type="button"
+            className={cn('vlm-run-line', live && 'is-live')}
+            onClick={() => openRun(members, key)}
+            title={tt('explore.inspect')}
+            aria-label={sentence}
+          >
+            <Icon className="vlm-run-icon" strokeWidth={1.7} aria-hidden />
+            <span className={cn('vlm-run-text', live && 'vlm-thinking-shimmer')}>{sentence}</span>
+            {meta && <span className={cn('vlm-run-meta', `is-${meta.tone}`)}>{meta.text}</span>}
+            <span className="vlm-run-open" aria-hidden>
+              {tt('explore.inspectShort')}
+              <ChevronRight className="vlm-run-open-chev" strokeWidth={2} />
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

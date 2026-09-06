@@ -4,10 +4,9 @@ import { useInspect } from '@/stores/inspect';
 import { useT } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { toolIdsOf, type ActivityMember } from '@/lib/activity-run';
-import { summarizeRun } from '@/lib/run-summary';
+import { summarizeRun, stepMetaOf, thinkingKey } from '@/lib/run-summary';
 import { describeToolEvent, ToolCallCard, TOOL_ICONS } from '../ToolCallCard';
 import { SubagentsFor } from '../chat/SubagentRow';
-import { parseDiffPreview, countDiff } from '../chat/diff-preview';
 
 /**
  * The rail's Inspect tab: one stretch of work in full. The sentence the
@@ -18,23 +17,6 @@ import { parseDiffPreview, countDiff } from '../chat/diff-preview';
  */
 
 const isLive = (t: ToolCallView): boolean => t.status === 'pending' || t.status === 'running';
-
-function stepMeta(tool: ToolCallView): { text: string; tone: 'add' | 'fail' | 'plain' } | null {
-  if (tool.isError || tool.status === 'error') {
-    const code = /exited with code (\d+)/.exec(tool.result ?? '');
-    return { text: code ? `exit ${code[1]}` : 'failed', tone: 'fail' };
-  }
-  if (tool.name === 'write_to_file' || tool.name === 'replace_in_file') {
-    const d = countDiff(parseDiffPreview(tool.name, tool.finalInput, tool.partialJson).lines);
-    if (d.added || d.removed) return { text: `+${d.added}${d.removed ? ` −${d.removed}` : ''}`, tone: 'add' };
-  }
-  if (tool.name === 'execute_command' && tool.result !== undefined) return { text: 'exit 0', tone: 'plain' };
-  return null;
-}
-
-function thinkingKey(index: number): string {
-  return `t${index}`;
-}
 
 export function InspectPanel() {
   const tt = useT();
@@ -78,7 +60,7 @@ export function InspectPanel() {
           const tool = toolCalls[m.id];
           if (!tool) return null;
           const Icon = TOOL_ICONS[tool.name] ?? FileText;
-          const meta = stepMeta(tool);
+          const meta = stepMetaOf(tool);
           const running = isLive(tool);
           return (
             <button

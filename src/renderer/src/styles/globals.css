@@ -13193,16 +13193,16 @@ textarea.vlm-settings-input {
 }
 .vlm-run-line:hover .vlm-run-open, .vlm-run-line:focus-visible .vlm-run-open { opacity: 1; }
 .vlm-run-open-chev { width: 12px; height: 12px; }
-.vlm-run-stat, .vlm-run-exit {
+.vlm-run-meta {
   flex: none;
-  display: inline-flex;
-  gap: 6px;
   margin-left: 6px;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 11px;
   letter-spacing: 0.02em;
+  color: var(--text-muted);
 }
-.vlm-run-exit { color: var(--danger); }
+.vlm-run-meta.is-add { color: var(--success); }
+.vlm-run-meta.is-fail { color: var(--danger); }
 
 /* Inspect: the stretch in full. */
 .vlm-inspect { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }

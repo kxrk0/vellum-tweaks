@@ -1,4 +1,3 @@
-import { FileText, FilePlus2, Pencil, Search, FolderTree, Terminal, Camera, Layers, ListTodo, Wrench } from 'lucide-react';
 import type { ToolCallView } from '@/stores/chat';
 import { runClass, RUN_CLASS_ORDER, type RunClass } from '@/lib/explore-tools';
 import { pluralKey, type TranslationKey } from '@/i18n';
@@ -26,19 +25,6 @@ const RUN_KEY: Record<RunClass, 'run.plan' | 'run.command' | 'run.read' | 'run.s
 };
 
 /** The mark a class of work carries — the row's icon when nothing is in flight. */
-export const RUN_CLASS_ICON: Record<RunClass, typeof FileText> = {
-  plan: ListTodo,
-  command: Terminal,
-  read: FileText,
-  search: Search,
-  list: FolderTree,
-  create: FilePlus2,
-  edit: Pencil,
-  shot: Camera,
-  agent: Layers,
-  other: Wrench,
-};
-
 export function pathOf(tool: ToolCallView): string | null {
   const p = tool.finalInput?.['path'];
   return typeof p === 'string' && p ? p : null;
@@ -101,44 +87,21 @@ export function summarizeRun(tools: ToolCallView[], tt: Translate): string {
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
-/** The lines every successful write in a stretch added and removed. */
-export function diffStatOf(tools: ToolCallView[]): { added: number; removed: number } {
-  let added = 0;
-  let removed = 0;
-  for (const t of tools) {
-    if ((t.name !== 'write_to_file' && t.name !== 'replace_in_file') || t.isError || t.status === 'error') continue;
-    const d = countDiff(parseDiffPreview(t.name, t.finalInput, t.partialJson).lines);
-    added += d.added;
-    removed += d.removed;
+/** What rides at the end of a step's line: its diff stat, its exit code, or nothing. */
+export function stepMetaOf(tool: ToolCallView): { text: string; tone: 'add' | 'fail' | 'plain' } | null {
+  if (tool.isError || tool.status === 'error') {
+    const code = /exited with code (\d+)/.exec(tool.result ?? '');
+    return { text: code ? `exit ${code[1]}` : 'failed', tone: 'fail' };
   }
-  return { added, removed };
-}
-
-/** "exit 1" of the first failed command in a stretch, if any said one. */
-export function exitCodeOf(tools: ToolCallView[]): string | null {
-  for (const t of tools) {
-    if (!(t.isError || t.status === 'error')) continue;
-    const m = /exited with code (\d+)/.exec(t.result ?? '');
-    if (m) return `exit ${m[1]}`;
+  if (tool.name === 'write_to_file' || tool.name === 'replace_in_file') {
+    const d = countDiff(parseDiffPreview(tool.name, tool.finalInput, tool.partialJson).lines);
+    if (d.added || d.removed) return { text: `+${d.added}${d.removed ? ` −${d.removed}` : ''}`, tone: 'add' };
   }
+  if (tool.name === 'execute_command' && tool.result !== undefined) return { text: 'exit 0', tone: 'plain' };
   return null;
 }
 
-/** The class that dominates a stretch — writes over reads, since a write is what the reader looks for. */
-export function dominantClass(tools: ToolCallView[]): RunClass {
-  const counts: Partial<Record<RunClass, number>> = {};
-  for (const t of tools) {
-    const c = runClass(t.name);
-    counts[c] = (counts[c] ?? 0) + 1;
-  }
-  const weight: Partial<Record<RunClass, number>> = { create: 3, edit: 3, command: 2, agent: 2, plan: 1 };
-  let best: RunClass = 'other';
-  let bestScore = -1;
-  for (const c of RUN_CLASS_ORDER) {
-    const n = counts[c];
-    if (!n) continue;
-    const score = n * (weight[c] ?? 1);
-    if (score > bestScore) { bestScore = score; best = c; }
-  }
-  return best;
+/** The inspect key of a thinking member — its index in the stretch, since it has no id. */
+export function thinkingKey(index: number): string {
+  return `t${index}`;
 }
