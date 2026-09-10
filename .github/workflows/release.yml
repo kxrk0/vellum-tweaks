@@ -1,16 +1,31 @@
 name: Release
 
+# Builds the installer for a tag and keeps it as a workflow artifact.
+#
+# It deliberately does NOT publish. Publishing is `npm run release` from a
+# maintainer machine, for two reasons:
+#
+#   1. The feed lives on our own host and the upload is scp. Automating it
+#      means putting the box's private key in repository secrets, which is a
+#      decision, not a default — a workflow can run whatever a branch says.
+#   2. `scripts/publish-release.mjs` writes latest.yml LAST, on purpose. Three
+#      matrix legs each running it would race on the one file that decides what
+#      every installed copy downloads.
+#
+# What this job is for: a tag always has a reproducible build attached, built
+# from the tag's own tree rather than from whatever was on a laptop.
+
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 jobs:
-  release:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+  build:
+    # Windows only. macOS costs 10x the minutes for a .dmg that Gatekeeper
+    # blocks anyway (electron-builder.yml has notarize: false and the Apple
+    # secrets are commented out), and no Linux target ships today.
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,41 +33,39 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - run: npm ci
-      - name: Build & publish
+
+      # NOTE: the changelog is NOT regenerated here. It is committed before the
+      # tag and bundled into the app as extraResources, and the generator is not
+      # idempotent — running it again would both duplicate the section and
+      # replace the reviewed notes with a raw list of commit subjects.
+
+      - name: Build
         env:
-          # Cross-repo publish: the release channel (vellum-code-releases) is a
-          # DIFFERENT repo than this source repo, and the auto-provisioned
-          # GITHUB_TOKEN only has write access to THIS repo — it would 403 on the
-          # release repo. Set a fine-grained PAT with Contents: read+write scoped
-          # to vellum-code-releases as the RELEASES_TOKEN secret. This token only
-          # ever runs in CI to upload artifacts; it is NOT bundled into the app
-          # (the updater reads the public release feed with no token).
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           # Windows code signing — REQUIRED for SmartScreen reputation. Two
-          # supported paths; set ONE of them as repo secrets and electron-builder
-          # picks it up automatically (empty values are ignored → unsigned build):
+          # supported paths; set ONE as repo secrets and electron-builder picks
+          # it up automatically (empty values are ignored -> unsigned build):
           #
           #  a) Azure Trusted Signing (recommended, ~cheap subscription):
-          #     set AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET and
-          #     add `win.azureSignOptions` to electron-builder.yml per
-          #     https://www.electron.build/code-signing-win#using-azure-trusted-signing-beta
-          #
+          #     AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET, plus
+          #     `win.azureSignOptions` in electron-builder.yml
           #  b) Classic PFX certificate (OV/EV):
-          #     WIN_CSC_LINK  = base64 of the .pfx
-          #     WIN_CSC_KEY_PASSWORD = its password
+          #     WIN_CSC_LINK = base64 of the .pfx, WIN_CSC_KEY_PASSWORD
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-          # Add APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD secrets when notarization is enabled
         shell: bash
         run: |
-          node scripts/generate-changelog.mjs "${GITHUB_REF_NAME#v}"
           npm run build
-          # Build installers WITHOUT electron-builder's own publisher — it 422s
-          # on cross-repo published releases with a new tag. publish-release.mjs
-          # creates the tag + published release on the target repo and uploads
-          # the artifacts (see the script header).
-          npx electron-builder --publish=never
-          node scripts/publish-release.mjs
+          npx electron-builder --win --publish=never
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: VellumCodeSetup-${{ github.ref_name }}
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          retention-days: 90
