@@ -23,8 +23,9 @@ Read `CLAUDE.md` for the codebase itself; this file is only the infrastructure.
 | **Hardening** | ✅ ufw 22/80/443, fail2ban (sshd jail), unattended-upgrades |
 | **Runner** | ✅ **two instances online** — `vellumcode-vds-1` / `-2`, runner 2.337.0, systemd services as `gh-runner`, labels `self-hosted,Linux,X64,vellumcode-vds`. `ci.yml` does not target them yet — see §9 |
 | **Code (brand)** | ✅ done — `SITE_URL` is wired, see §7 |
-| **Code (feed)** | ✅ `provider: generic` wired, `publish-release.mjs` rewritten and rehearsed against a scratch path — see §8 |
-| **CI plan** | ✅ macOS dropped, build matrix is push-only, the four check jobs target the runners — see §9 |
+| **Code (feed)** | ✅ `provider: generic` wired, `publish-release.mjs` rewritten — see §8 |
+| **CI plan** | ✅ macOS dropped from both workflows, build matrix push-only, the four check jobs on the runners — see §9 |
+| **First release** | ✅ **v0.2.0 is live** — 209,238,308-byte installer on the feed, archived to `vellum-code-releases`, tag pushed. §11's proofs pass against it |
 
 The repo working tree has uncommitted changes from the same day (transcript work,
 `web_search` fixes, the brand constant). Nothing is committed yet.
@@ -595,15 +596,50 @@ watch for the update icon. That is the only test that proves the whole chain.
 
 ## 12. Immediate next step
 
-**Infrastructure and code are both done.** One thing is left, and it is the only
-one that proves any of it:
+**v0.2.0 is published.** One step of the chain is still untested, and it is the
+only one a machine cannot do:
 
-1. **Cut a release and watch an install update itself.** Bump the version,
-   `npm run release`, then install the PREVIOUS version on a Windows machine and
-   wait for the update icon. Nothing before this has tested the chain end to end
-   — the feed has served a rehearsal, never a real one.
+1. **Install v0.1.62 on a Windows machine and wait for the update icon.** The
+   feed serves the right bytes with the right headers and the packaged app's
+   `app-update.yml` points at it — all verified. What has never run is
+   electron-updater actually noticing, downloading and applying. Note that
+   v0.1.62's own `app-update.yml` still points at GitHub, so **the honest test
+   is the NEXT release**: install 0.2.0, publish 0.2.1, watch 0.2.0 update
+   itself. That is the first version whose updater looks at our feed.
 
-Everything below it has been done and verified:
+### How to publish, now that it has been done once
+
+```bash
+npm version <next> --no-git-tag-version
+node scripts/generate-changelog.mjs      # then EDIT the section it writes
+npm run sync:changelog                   # mirrors it into en.ts
+#                                        # the other ten locales are prose - by hand
+git commit -am "chore(release): vX.Y.Z"
+npm run build && npx electron-builder --win --publish=never
+VELLUM_FEED_KEY=~/.ssh/vellumcode_vds node scripts/publish-release.mjs
+git push origin main --follow-tags
+```
+
+Do **not** just run `npm run release`: it calls `generate-changelog.mjs`, which
+is not idempotent, so the section gets written a second time and the reviewed
+notes are replaced by a raw list of commit subjects. Generate, curate, commit,
+then build.
+
+### The tag trigger, and why it was defused
+
+Pushing `v0.2.0` fired `release.yml`, which had to be cancelled mid-run. It
+would have run on three operating systems with every leg calling
+`publish-release.mjs` — three matrix legs racing on the one file whose write
+order is the whole correctness argument — while also regenerating the changelog
+over the curated one. macOS was still in that matrix after being taken out of
+`ci.yml`.
+
+It now builds Windows only and keeps the installer as a 90-day artifact,
+publishing nowhere. Automating the publish means putting the box's private key
+in repository secrets, and a workflow runs whatever a branch says. That is a
+decision to make deliberately, not a default to drift into.
+
+Everything below has been done and verified:
 
 - `electron-builder.yml` → `provider: generic` at `https://updates.vellumcode.com/`
 - `scripts/publish-release.mjs` rewritten: scp, checksum each file, notes into
