@@ -1,8 +1,11 @@
 /**
  * index — Vellum CLI sub-command router.
  *
- * `bin/vellum-cli.mjs` self-relaunches with `--experimental-transform-types`,
- * installs the electron-stub loader hook, then imports this module's `main()`.
+ * `bin/vellum-cli.mjs` installs the electron-stub loader hook, then imports
+ * this module's `main()`. From a checkout it loads this file directly (after
+ * re-exec'ing with `--experimental-transform-types`); from an installed
+ * package it loads the prebuilt `dist/cli/index.mjs` instead, because Node
+ * refuses to strip types under node_modules.
  * Routes:
  *
  *   vellum                    → chat (interactive REPL, default)

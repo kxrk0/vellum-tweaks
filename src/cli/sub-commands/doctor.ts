@@ -15,12 +15,40 @@ import { listKeyStatus } from '../bridge/secret-store';
 import { parseCrashLog, summarizeCrashes } from '../../main/crash/crash-reporter';
 import type { DoctorOptions } from '../types';
 
+/**
+ * The package root, found by walking up rather than by counting directories.
+ *
+ * This module runs from `src/cli/sub-commands/` in a checkout and from
+ * `dist/cli/` inside the published bundle, so the depth differs between the
+ * two — and a hard-coded `../../..` landed ABOVE the package once installed,
+ * which is why a published `vellum doctor` reported its version as "unknown".
+ *
+ * The `name` check is the load-bearing half: without it the walk would happily
+ * find the *consumer's* package.json — the one sitting above node_modules —
+ * and report their version as ours.
+ */
+function packageRoot(start: string): string | null {
+  let dir = start;
+  for (let i = 0; i < 5; i += 1) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      if (pkg?.name === 'vellum-code') return dir;
+    } catch {
+      /* no readable package.json here — keep walking */
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
+
 function chmod600(p: string): void {
   try {
     if (fs.existsSync(p)) fs.chmodSync(p, 0o600);
   } catch {
-    /* best effort */
-  }
+    /* best effort */  }
 }
 
 function fixCommonIssues(opts: DoctorOptions): string[] {
@@ -55,7 +83,7 @@ function fixCommonIssues(opts: DoctorOptions): string[] {
     );
     const __filename = fileURLToPath(import.meta.url);
     const __dirname = path.dirname(__filename);
-    const ROOT = path.resolve(__dirname, '..', '..', '..');
+    const ROOT = packageRoot(__dirname) ?? path.resolve(__dirname, '..', '..', '..');
     const r = spawnSync(
       process.platform === 'win32' ? 'npm.cmd' : 'npm',
       ['rebuild', 'better-sqlite3', '--build-from-source'],
@@ -94,7 +122,7 @@ function desktopUserData(profile: string): string {
 export async function runDoctor(opts: DoctorOptions): Promise<void> {
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
-  const ROOT = path.resolve(__dirname, '..', '..', '..');
+  const ROOT = packageRoot(__dirname) ?? path.resolve(__dirname, '..', '..', '..');
 
   let version = 'unknown';
   try {

@@ -50,6 +50,11 @@ try {
 }
 
 try {
+  // A `npm i -g vellum-code` install is the CLI, not the app: electron and
+  // @electron/rebuild are devDependencies and are simply not there. Skip the
+  // Electron half rather than print a failure the user can do nothing about —
+  // the host-ABI block above is the half a CLI install actually wants.
+  require.resolve('electron');
   // Resolve the local CLI so this script also works when run directly
   // (plain `node scripts/rebuild-native.mjs` has no node_modules/.bin in
   // PATH). The package's exports map hides package.json, so resolve the main
@@ -62,9 +67,13 @@ try {
     { stdio: 'inherit' }
   );
 } catch (err) {
-  console.warn(
-    '[rebuild-native] native module rebuild failed (non-fatal — packaging ' +
-      'rebuilds them, and prebuilds cover the rest):',
-    err instanceof Error ? err.message : err
-  );
+  if (err && err.code === 'MODULE_NOT_FOUND') {
+    console.log('[rebuild-native] no Electron here — CLI install, nothing to rebuild.');
+  } else {
+    console.warn(
+      '[rebuild-native] native module rebuild failed (non-fatal — packaging ' +
+        'rebuilds them, and prebuilds cover the rest):',
+      err instanceof Error ? err.message : err
+    );
+  }
 }

@@ -1,29 +1,37 @@
 #!/usr/bin/env node
 /**
- * vellum-cli — bin entry. Thin shim that:
- *   1. Re-execs with `--experimental-transform-types` if absent (Node ≥22 TS).
- *   2. Installs the electron-stub module loader hook so `electron`,
- *      `electron-log`, `@electron-toolkit/utils`, etc., resolve to no-op
- *      mocks before any main-process source is imported.
- *   3. Hands control to `src/cli/index.ts`'s `main()` router.
+ * vellum-cli — bin entry. Two ways in, chosen by what is on disk:
+ *
+ *   • A source checkout has `src/cli/index.ts`: run it directly, re-exec'ing
+ *     with `--experimental-transform-types` so Node strips the types itself.
+ *   • An installed package has only `dist/cli/index.mjs`: the prebuilt bundle.
+ *     It HAS to be a bundle — Node refuses to strip types for anything under
+ *     node_modules (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`), and that is
+ *     exactly where `npm i -g vellum-code` puts the package.
+ *
+ * Either way the electron-stub loader hook is installed first, so
+ * main-process source can `import … from 'electron'` in a plain Node process.
+ * The bundle is never used from a checkout even when it exists, so a stale
+ * `dist/` can't quietly shadow the source you are editing.
  *
  * The legacy `vellum --task <prompt> --provider X --model Y` shape is
- * preserved verbatim — `main()` detects the `--task` flag and routes
- * straight to the single-shot path, bypassing cac entirely.
+ * preserved verbatim — `main()` detects `--task` and routes straight to the
+ * single-shot path, bypassing cac entirely.
  *
- * UI components in `src/cli/repl/` are plain `.ts` modules that call
- * `React.createElement` directly — sidestepping JSX so Node's
- * `--experimental-transform-types` (which does NOT handle JSX) keeps
- * working without an extra esbuild/tsx loader in the chain.
- *
- * Requires Node 22+ for `--experimental-transform-types` support.
+ * Requires Node 22+ (type stripping from source, or the bundle either way).
  */
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-if (!process.execArgv.includes('--experimental-transform-types')) {
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const FROM_SOURCE = existsSync(path.join(ROOT, 'src', 'cli', 'index.ts'));
+
+if (FROM_SOURCE && !process.execArgv.includes('--experimental-transform-types')) {
   const { spawnSync } = await import('node:child_process');
   // `--no-warnings` silences ExperimentalWarning + MODULE_TYPELESS_PACKAGE_JSON
   // so the user sees a clean welcome card, not three lines of Node noise.
-  // Real errors still surface — only `process.emitWarning` channel is muted.
+  // Real errors still surface — only `process.emitWarning` is muted.
   const result = spawnSync(
     process.execPath,
     [
@@ -40,10 +48,14 @@ if (!process.execArgv.includes('--experimental-transform-types')) {
 }
 
 async function bootstrap() {
-  const stubMod = await import('../src/cli/stubs/electron-stub.mjs');
+  const dir = FROM_SOURCE ? path.join(ROOT, 'src', 'cli') : path.join(ROOT, 'dist', 'cli');
+  const asUrl = (p) => pathToFileURL(p).href;
+
+  const stubMod = await import(asUrl(path.join(dir, 'stubs', 'electron-stub.mjs')));
   await stubMod.installElectronStub();
 
-  const cliMod = await import('../src/cli/index.ts');
+  const entry = FROM_SOURCE ? path.join(dir, 'index.ts') : path.join(dir, 'index.mjs');
+  const cliMod = await import(asUrl(entry));
   try {
     await cliMod.main();
   } catch (err) {
