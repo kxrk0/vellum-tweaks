@@ -41,6 +41,8 @@ jobs:
 
       - name: Build
         env:
+          # Same 2 GB heap ceiling as ci.yml — the renderer bundle needs more.
+          NODE_OPTIONS: --max-old-space-size=4096
           # Windows code signing — REQUIRED for SmartScreen reputation. Two
           # supported paths; set ONE as repo secrets and electron-builder picks
           # it up automatically (empty values are ignored -> unsigned build):

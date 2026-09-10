@@ -12,14 +12,18 @@ import { selectSurvivors, couldBeOurs, executableName } from './proc-tree.mjs';
 
 const proc = (pid, ppid, command) => ({ pid, ppid, command });
 
-function survivors({ table, baseline = [], seen = [], selfPid = 1 }) {
+function survivors({ table, baseline = [], seen = [], selfPid = 1, ownRoot }) {
   return selectSurvivors({
     table,
     baseline: new Set(baseline),
     seen: new Map(seen),
     selfPid,
+    ownRoot,
   }).map((p) => p.pid);
 }
+
+/** A row as snapshotPosix builds it for a process parented to init. */
+const reparented = (pid, command, cwd) => ({ pid, ppid: 1, command, cwd });
 
 describe('selectSurvivors', () => {
   it('claims a sampled descendant that is still running', () => {
@@ -101,5 +105,78 @@ describe('couldBeOurs', () => {
   it('reads the executable out of a quoted path', () => {
     expect(executableName('"C:\\\\Program Files\\\\nodejs\\\\node.exe" x.js')).toBe('node.exe');
     expect(executableName('C:\\\\Windows\\\\System32\\\\conhost.exe 0x4')).toBe('conhost.exe');
+  });
+});
+
+/**
+ * Net 4 — the Linux orphan.
+ *
+ * On Windows an orphan keeps its dead parent's pid, so net 2 finds it. Linux
+ * hands it to init instead, and init is alive, so net 2 never fires: the
+ * guardrail's own orphan fixture leaked a canary on the CI runner and the sweep
+ * reported success. The cwd is what tells our leak from a stranger's.
+ */
+describe('selectSurvivors — reparented to init (Linux)', () => {
+  const ROOT = '/home/gh-runner/runner1/_work/vellum-tweaks/vellum-tweaks';
+
+  it('claims an orphan working inside our own checkout', () => {
+    expect(
+      survivors({
+        table: [reparented(900, 'node -e setInterval(...)', ROOT)],
+        baseline: [1],
+        ownRoot: ROOT,
+      })
+    ).toEqual([900]);
+  });
+
+  it('claims one in a subdirectory of the checkout', () => {
+    expect(
+      survivors({
+        table: [reparented(900, 'node worker.js', `${ROOT}/src/main`)],
+        baseline: [1],
+        ownRoot: ROOT,
+      })
+    ).toEqual([900]);
+  });
+
+  it('SPARES the other runner on the same box', () => {
+    // Two runners share this host. Claiming by `ppid === 1` alone would kill a
+    // neighbour's vitest mid-run — the same trade net 2 already refused.
+    expect(
+      survivors({
+        table: [reparented(900, 'node vitest.mjs', '/home/gh-runner/runner2/_work/vellum-tweaks/vellum-tweaks')],
+        baseline: [1],
+        ownRoot: ROOT,
+      })
+    ).toEqual([]);
+  });
+
+  it('spares a system daemon that merely looks plausible', () => {
+    expect(
+      survivors({ table: [reparented(900, 'node /usr/lib/some-daemon.js', '/')], baseline: [1], ownRoot: ROOT })
+    ).toEqual([]);
+  });
+
+  it('spares a process that predates the run even inside our checkout', () => {
+    expect(
+      survivors({ table: [reparented(900, 'node -e ...', ROOT)], baseline: [1, 900], ownRoot: ROOT })
+    ).toEqual([]);
+  });
+
+  it('claims nothing when the cwd could not be read', () => {
+    // Another user's process, or one that exited between ps and readlink.
+    expect(
+      survivors({ table: [{ pid: 900, ppid: 1, command: 'node -e ...', cwd: null }], baseline: [1], ownRoot: ROOT })
+    ).toEqual([]);
+  });
+
+  it('is inert on Windows, where ownRoot is not passed', () => {
+    expect(survivors({ table: [reparented(900, 'node -e ...', ROOT)], baseline: [1] })).toEqual([]);
+  });
+
+  it('does not match a sibling directory with the same prefix', () => {
+    expect(
+      survivors({ table: [reparented(900, 'node -e ...', `${ROOT}-other`)], baseline: [1], ownRoot: ROOT })
+    ).toEqual([]);
   });
 });

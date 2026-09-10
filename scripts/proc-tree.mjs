@@ -9,6 +9,7 @@
  * an orphan keeps its original parent id in the table.
  */
 import { spawnSync } from 'node:child_process';
+import { readlinkSync } from 'node:fs';
 
 const isWindows = process.platform === 'win32';
 
@@ -51,11 +52,41 @@ function snapshotPosix() {
     maxBuffer: 64 * 1024 * 1024,
   });
   if (res.status !== 0 || !res.stdout) return [];
-  return res.stdout
+  const rows = res.stdout
     .split('\n')
     .map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/))
     .filter(Boolean)
     .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), command: m[3] }));
+
+  // Working directory, for reparented orphans only. See `REPARENT_PPID`.
+  // Reading /proc for every process would be both slow and pointless — this is
+  // the one shape where the parent chain has stopped being evidence.
+  for (const row of rows) {
+    if (row.ppid === REPARENT_PPID && couldBeOurs(row.command)) row.cwd = procCwd(row.pid);
+  }
+  return rows;
+}
+
+/**
+ * Where a reparented orphan lands.
+ *
+ * On Windows an orphan keeps its original parent id in the process table, so
+ * "the parent is gone" identifies it exactly. On Linux the kernel reparents it
+ * to init, whose pid is 1 and which is very much alive — so that test never
+ * fires and a leaked process is invisible. This was not theoretical: the
+ * guardrail's own orphan fixture went unreported on the Linux CI runner while
+ * the canary it leaked was still running.
+ */
+const REPARENT_PPID = 1;
+
+/** A process's working directory, or null when it cannot be read. */
+function procCwd(pid) {
+  try {
+    return readlinkSync(`/proc/${pid}/cwd`);
+  } catch {
+    // Not Linux, gone already, or owned by another user — all mean "no evidence".
+    return null;
+  }
 }
 
 /**
@@ -171,10 +202,34 @@ export function couldBeOurs(command) {
  *      be reissued to a stranger, and every child of that stranger would
  *      otherwise inherit our claim.
  */
-export function selectSurvivors({ table, baseline, seen, selfPid }) {
+export function selectSurvivors({ table, baseline, seen, selfPid, ownRoot }) {
   const rows = table.filter((p) => p.pid !== selfPid);
   const live = new Set(rows.map((p) => p.pid));
   const ours = new Map();
+  const root = ownRoot ? String(ownRoot).replace(/[\\/]+$/, '') : null;
+
+  /**
+   * Net 4, Linux only: reparented to init, new since we started, plausible, and
+   * WORKING INSIDE OUR OWN DIRECTORY.
+   *
+   * Net 2 cannot see this one — on Linux the kernel gives an orphan to init, so
+   * "the parent is gone" is never true and a leaked process is invisible. Net 1
+   * loses the race when a test spawns and detaches between two samples, which
+   * is exactly what the orphan fixture does.
+   *
+   * The cwd is what makes this safe rather than reckless. `ppid === 1` alone
+   * matches half the daemons on a machine, and on the CI box it would match the
+   * OTHER runner's vitest processes — two runners share that host, and killing a
+   * neighbour's test run to enforce our own hygiene is the trade net 2's comment
+   * already refused. A process working inside our checkout is ours.
+   */
+  const isReparentedIntoOurTree = (p) =>
+    root !== null &&
+    p.ppid === REPARENT_PPID &&
+    !baseline.has(p.pid) &&
+    typeof p.cwd === 'string' &&
+    (p.cwd === root || p.cwd.startsWith(`${root}/`)) &&
+    couldBeOurs(p.command);
 
   for (const p of rows) {
     if (seen.get(p.pid) === p.command) ours.set(p.pid, p);
@@ -185,6 +240,7 @@ export function selectSurvivors({ table, baseline, seen, selfPid }) {
       couldBeOurs(p.command)
     )
       ours.set(p.pid, p);
+    else if (isReparentedIntoOurTree(p)) ours.set(p.pid, p);
   }
 
   const claimed = new Set(ours.keys());

@@ -94,6 +94,9 @@ function findSurvivors() {
     baseline,
     seen,
     selfPid: process.pid,
+    // Net 4's discriminator: a reparented orphan working inside THIS checkout
+    // is ours. On a host with two runners, a neighbour's is not.
+    ownRoot: process.cwd(),
   });
 }
 

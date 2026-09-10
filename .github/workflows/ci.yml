@@ -6,6 +6,23 @@ on:
   pull_request:
     branches: [main]
 
+# Runner capacity is now two, not GitHub's twenty. Without this, three quick
+# pushes queue three full runs against those two runners and the first two are
+# already answering a question nobody is asking any more. Keyed on the ref, so a
+# push to main and a dependabot PR never cancel each other — only a newer commit
+# on the SAME ref supersedes an older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The renderer bundle does not fit in Node's default heap on the runner. Node
+# sizes that heap from total RAM, so this machine gets ~2 GB and rollup dies at
+# 2,037 MB with "Ineffective mark-compacts near heap limit" — exit 134, after a
+# minute of work, with nothing in the output that names memory as the cause. It
+# built fine on a laptop with more RAM, which is exactly how this stays hidden.
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
+
 jobs:
   typecheck:
     runs-on: [self-hosted, linux]
