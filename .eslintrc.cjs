@@ -35,6 +35,11 @@ module.exports = {
     'playwright-report/',
     'test-results/',
     'e2e/',
+    // The marketing site is a separate npm project with its own React version,
+    // its own tsconfig and its own lint config. Running the Electron app's
+    // rules over it reports on a codebase these rules were not written for.
+    'site/',
+    'landing/',
     '*.cjs',
     '*.config.ts',
   ],
