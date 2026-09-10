@@ -967,6 +967,25 @@ export function registerChatHandlers(
     });
     agent.updateDeps({ compactor });
 
+    // A rebuilt agent starts EMPTY; the chat it belongs to does not. The
+    // transcript is in SQLite, and an agent that came back without it answered
+    // every message as if the conversation had just begun — the screen still
+    // showed the history and the model could not see a word of it. A model
+    // switch did exactly that: `ChangeModel` drops the agent so the new key and
+    // model take effect, `invalidateStaleAgent` drops it when a key changes,
+    // and neither one replays anything (user report 2026-09-10 — "chat
+    // geçmişini göremiyor musun", with the earlier turns sitting right there in
+    // the timeline).
+    //
+    // Replayed here, at the one place an agent is born, so no future caller can
+    // forget it. A brand-new chat finds no rows and stays empty, and
+    // EditAndResubmit still slices afterwards, so the truncating paths are
+    // unaffected.
+    if (chatPersistence && currentChatId) {
+      const prior = chatPersistence.loadHistory(currentChatId);
+      if (prior.length > 0) agent.replaceHistory(prior);
+    }
+
     // SessionStart — fired once when a new agent session is created.
     void hooks.fire('SessionStart', {});
 
@@ -1752,16 +1771,14 @@ export function registerChatHandlers(
     }
 
     // Cold switch — restore provider/model/mode from the session row, then
-    // rebuild the agent and replay persisted history.
+    // rebuild the agent. The transcript comes back with it: `ensureAgent`
+    // replays the persisted history for `currentChatId` at construction, so
+    // there is exactly one place that decides what a fresh agent remembers.
     if (session.provider) currentProvider = session.provider as ProviderId;
     if (session.model) currentModel = session.model;
     if (session.mode) currentMode = session.mode as ModeId;
 
-    const a = await ensureAgent();
-    if (a) {
-      const history = chatPersistence.loadHistory(chatId);
-      a.replaceHistory(history);
-    }
+    await ensureAgent();
     pruneParked();
   });
 
