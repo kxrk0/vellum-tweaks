@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { OpenRouterProvider } from './openrouter';
+import { SITE_URL, APP_TITLE } from '@shared/brand';
 
 /**
  * OpenRouterProvider tests — config-level only (no streaming).
@@ -195,8 +196,8 @@ describe('OpenRouterProvider — mapModel (via fetchAvailableModels)', () => {
     expect(fetchSpy).toHaveBeenCalledOnce();
     const [, requestInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
     const headers = requestInit?.headers as Record<string, string>;
-    expect(headers['HTTP-Referer']).toBe('https://vellumtweaks.com');
-    expect(headers['X-Title']).toBe('Vellum Code');
+    expect(headers['HTTP-Referer']).toBe(SITE_URL);
+    expect(headers['X-Title']).toBe(APP_TITLE);
   });
 });
 

@@ -260,8 +260,8 @@ export function PluginManagerSection() {
     setInstalling(true);
     try {
       // Renderer-side fetch — works for hosts the CSP / egress gate allow.
-      // Plugin .zip files are typically hosted on GitHub / vellum.dev /
-      // a self-hosted server the user has whitelisted.
+      // Plugin .zip files are typically hosted on GitHub, a plugin registry,
+      // or a self-hosted server the user has whitelisted.
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
       const zipData = await res.arrayBuffer();

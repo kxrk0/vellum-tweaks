@@ -29,7 +29,9 @@ describe('DeepLinkRouter.parse', () => {
     expect(r.parse('not-a-url')).toEqual({ kind: 'unknown', raw: 'not-a-url' });
   });
 
-  it('returns unknown for non-vellum protocol', () => {
-    expect(r.parse('https://vellum.dev/workspace/open?path=/x')).toMatchObject({ kind: 'unknown' });
+  it('returns unknown for a non-vellum host', () => {
+    // example.com on purpose: a retired brand domain in a fixture is how the
+    // real ones stayed hidden (see shared/brand.test.ts).
+    expect(r.parse('https://example.com/workspace/open?path=/x')).toMatchObject({ kind: 'unknown' });
   });
 });

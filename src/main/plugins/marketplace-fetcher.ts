@@ -3,10 +3,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { MarketplaceListing, MarketplaceRegistry } from '../../shared/types';
+import { SITE_URL } from '@shared/brand';
 import { loadTrustedPublishers, verifyPublisherSignature } from './publisher-verify';
 import { logger } from '../core/logger';
 
-const REGISTRY_URL = 'https://vellum.dev/plugins.json';
+const REGISTRY_URL = `${SITE_URL}/plugins.json`;
 const CACHE_FILE = 'marketplace-cache.json';
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 min
 

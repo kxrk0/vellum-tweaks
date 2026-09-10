@@ -8,7 +8,7 @@
       "version": "1.0.0",
       "author": "Vellum",
       "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-      "tarball": "https://vellum.dev/plugins/vellum-todo-skill-1.0.0.tar.gz",
+      "tarball": "https://example.org/vellum-todo-skill-1.0.0.tar.gz",
       "tags": ["productivity", "skills"],
       "capabilities": [],
       "installs": 1240,

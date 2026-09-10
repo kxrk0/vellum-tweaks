@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Bot, Map, Eye, ShoppingBag, Lock } from 'lucide-react';
 import { useLicenseStore } from '@/stores/license';
 import { t, type TranslationKey } from '@/i18n';
+import { SITE_URL } from '@shared/brand';
 
 interface Props {
   onClose: () => void;
@@ -47,7 +48,7 @@ export function UpgradeModal({ onClose, activateMode = false }: Props): React.Re
     if (typeof window !== 'undefined' && window.api?.license) {
       // No direct shell.openExternal in renderer — use window.open as fallback
     }
-    window.open('https://vellum.dev/pro', '_blank');
+    window.open(`${SITE_URL}/pro`, '_blank');
   };
 
   return (

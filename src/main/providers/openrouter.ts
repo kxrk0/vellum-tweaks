@@ -1,5 +1,6 @@
 import { OpenAICompatibleProvider } from './openai-compatible';
 import type { ModelMetadata } from './types';
+import { SITE_URL, APP_TITLE } from '@shared/brand';
 
 /**
  * OpenRouter provider — gateway to dozens of models behind a single
@@ -70,8 +71,8 @@ export class OpenRouterProvider extends OpenAICompatibleProvider {
       modelsEndpoint: 'https://openrouter.ai/api/v1/models',
       staticModels: STATIC_MODELS,
       defaultHeaders: {
-        'HTTP-Referer': 'https://vellumtweaks.com',
-        'X-Title': 'Vellum Code'
+        'HTTP-Referer': SITE_URL,
+        'X-Title': APP_TITLE
       },
       mapModel: (raw) => {
         if (!raw || typeof raw !== 'object') return null;
@@ -111,8 +112,8 @@ export class OpenRouterProvider extends OpenAICompatibleProvider {
       const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
         headers: {
           Authorization: `Bearer ${apiKey}`,
-          'HTTP-Referer': 'https://vellumtweaks.com',
-          'X-Title': 'Vellum Code'
+          'HTTP-Referer': SITE_URL,
+          'X-Title': APP_TITLE
         }
       });
       if (res.ok) return { valid: true };
