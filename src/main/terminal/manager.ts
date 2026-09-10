@@ -894,18 +894,60 @@ export class TerminalManager {
     // Shim processes don't support resize.
   }
 
+  /**
+   * Kill a session's whole process TREE, not just the shell we spawned.
+   *
+   * A command runs as `<cmd>; exit`, so whatever holds a port is a grandchild:
+   * shell → node. Killing the pty leaves that grandchild alive with its parent
+   * gone, which is how `stopBackground` came to report `stopped: true` while a
+   * dev server kept listening. The run() abort/timeout path already knew this
+   * and tree-killed; `dispose` did not, so every other teardown leaked. On a
+   * persistent CI runner those orphans accumulate across runs instead of dying
+   * with an ephemeral VM.
+   *
+   * Windows needs `taskkill /T`. POSIX needs the NEGATIVE pid, so the signal
+   * reaches the process group rather than only the leader.
+   */
+  private killProcessTree(session: Session, signal: 'SIGTERM' | 'SIGKILL' = 'SIGTERM'): void {
+    if (process.platform === 'win32') {
+      const pid = session.pty?.pid ?? session.shimProc?.pid;
+      if (pid && pid > 0) {
+        try {
+          const killer = cp.spawn('taskkill', ['/T', '/F', '/PID', String(pid)], {
+            windowsHide: true,
+            stdio: 'ignore',
+          });
+          killer.on('error', () => { /* taskkill missing — best effort */ });
+          killer.unref();
+        } catch { /* spawn failed */ }
+      }
+      try { session.pty?.kill(); } catch { /* already dead */ }
+      return;
+    }
+
+    for (const pid of [session.pty?.pid, session.shimProc?.pid]) {
+      if (!pid || pid <= 0) continue;
+      try {
+        process.kill(-pid, signal);
+      } catch {
+        // Not a group leader (or already gone) — fall back to the one process.
+        try {
+          if (pid === session.pty?.pid) session.pty?.kill(signal);
+          else session.shimProc?.kill(signal);
+        } catch { /* already dead */ }
+      }
+    }
+  }
+
   dispose(id: string): void {
     const session = this.sessions.get(id);
     if (!session) return;
-    try {
-      session.pty?.kill();
-    } catch {
-      /* already dead */
-    }
-    try {
-      session.shimProc?.kill();
-    } catch {
-      /* already dead */
+    this.killProcessTree(session);
+    // Escalate on POSIX if the tree ignored SIGTERM. Windows taskkill /F is
+    // already a hard kill. Unref'd so it cannot hold the process open.
+    if (process.platform !== 'win32') {
+      const escalate = setTimeout(() => this.killProcessTree(session, 'SIGKILL'), KILL_ESCALATE_MS);
+      escalate.unref?.();
     }
     this.sessions.delete(id);
   }
@@ -1026,42 +1068,14 @@ export class TerminalManager {
           }, KILL_ESCALATE_MS + 1500);
           forceResolveTimer.unref?.();
         }
-        if (process.platform === 'win32') {
-          const pid = session.pty?.pid ?? session.shimProc?.pid;
-          if (pid && pid > 0) {
-            try {
-              const killer = cp.spawn('taskkill', ['/T', '/F', '/PID', String(pid)], {
-                windowsHide: true,
-                stdio: 'ignore',
-              });
-              killer.on('error', () => { /* taskkill missing — best effort */ });
-              killer.unref();
-            } catch { /* spawn failed */ }
-          }
-          try { session.pty?.kill(); } catch { /* already dead */ }
-        } else {
-          try { session.pty?.kill(); } catch { /* already dead */ }
-          const shimPid = session.shimProc?.pid;
-          if (shimPid && shimPid > 0) {
-            try {
-              process.kill(-shimPid, 'SIGTERM');
-            } catch {
-              try { session.shimProc?.kill('SIGTERM'); } catch { /* already dead */ }
-            }
-          }
+        this.killProcessTree(session);
+        if (process.platform !== 'win32') {
           // Escalate to SIGKILL if SIGTERM is ignored. (Windows taskkill /F is
           // already a hard kill, so this is POSIX-only.) The timer is cleared
           // in resolveOnExit the moment the process actually exits, so it can
           // never fire against a recycled pid.
           killEscalateTimer = setTimeout(() => {
-            try { session.pty?.kill('SIGKILL'); } catch { /* already dead */ }
-            if (shimPid && shimPid > 0) {
-              try {
-                process.kill(-shimPid, 'SIGKILL');
-              } catch {
-                try { session.shimProc?.kill('SIGKILL'); } catch { /* already dead */ }
-              }
-            }
+            this.killProcessTree(session, 'SIGKILL');
           }, KILL_ESCALATE_MS);
           killEscalateTimer.unref?.();
         }
