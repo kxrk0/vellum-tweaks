@@ -20,6 +20,7 @@ import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
 import { ExploreGroup } from './chat/ExploreGroup';
 import { TurnHeader } from './chat/TurnHeader';
+import { usePendingQuestion } from '@/lib/pending-question';
 import { TurnFilesCard, type ChangedFile } from './chat/TurnFilesCard';
 import { parseDiffPreview, countDiff } from './chat/diff-preview';
 import { segmentBody } from '@/lib/activity-run';
@@ -61,6 +62,9 @@ function AssistantMessageInner({
   lastUserText: string | null;
 }) {
   const tt = useT();
+  // Null unless the LAST turn in the chat is holding an unanswered question;
+  // derived, so answering it clears this without any state to reset.
+  const pendingQuestion = usePendingQuestion();
   // The settled turn's steps fold under "Worked for"; the reader opens them.
   const [stepsOpen, setStepsOpen] = useState(false);
 
@@ -91,11 +95,6 @@ function AssistantMessageInner({
     () => allSubagents.filter((sa) => sa.parentToolId === undefined),
     [allSubagents]
   );
-
-
-  // A turn that asked a question is PAUSED, not finished. Collapsing its work
-  // to "Worked 14s" while the question is still on screen splits one run into
-  // a spent half and a live half; the answer continues this turn's work.
 
 
   // Star bookmark data — the hover toggle button was removed in the calm-UI
@@ -289,10 +288,24 @@ function AssistantMessageInner({
               // Settled: the head is the fold — the steps close under it and
               // only the answer stands (user call 2026-09-06). A turn with
               // no steps has nothing to fold.
-              const open = turn.streaming || stepsOpen;
+              // A turn that ended by ASKING is paused, not finished: the
+              // question is still on screen and the reader has not answered.
+              // Folding its work away and calling it "Worked for 19s" breaks
+              // one run in half — which is what findPendingQuestion's own
+              // comment says this is here to prevent, and it was never wired.
+              const awaiting =
+                pendingQuestion !== null && turn.toolCallIds.includes(pendingQuestion.id);
+              const open = turn.streaming || awaiting || stepsOpen;
               return (
                 <>
-                  {turnHadSteps && <TurnHeader turn={turn} open={open} onToggle={() => setStepsOpen((v) => !v)} />}
+                  {turnHadSteps && (
+                    <TurnHeader
+                      turn={turn}
+                      open={open}
+                      awaiting={awaiting}
+                      onToggle={() => setStepsOpen((v) => !v)}
+                    />
+                  )}
                   {/* The steps stay mounted so the fold can animate both ways:
                       a grid row that goes 1fr → 0fr and back. */}
                   <div className={cn('vlm-turn-steps', open || !turnHadSteps ? 'is-open' : 'is-shut')} aria-hidden={!(open || !turnHadSteps)}>
