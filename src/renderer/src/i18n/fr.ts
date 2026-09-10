@@ -59,6 +59,7 @@ export const fr: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Demandez, planifiez, construisez…',
   'chat.dropToAttach': 'Déposer pour joindre',
+  'chat.attachFiles': 'Joindre des fichiers',
   'chat.placeholderBusy': 'L\'agent travaille — Entrée met votre message en file',
   'chat.placeholderSpectating': 'Tâche en cours — regardez en direct ; pilotez depuis la ligne de tâche ou attendez la fin',
   'chat.sentToBackground': "Tâche envoyée à la flotte d'arrière-plan.",
@@ -149,6 +150,10 @@ export const fr: Record<TranslationKey, string> = {
   'explore.matches.many': '{count} correspondances',
   'explore.entries': '{count} entrées',
   'explore.entriesMore': '{count}+ entrées',
+  'explore.moreSteps.one': '1 étape de plus',
+  'explore.moreSteps.many': '{count} étapes de plus',
+  'explore.expandRun': 'Afficher toutes les étapes',
+  'explore.collapseRun': 'Replier les étapes',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
   // never told, so it cannot answer the same turn twice.
@@ -1373,6 +1378,7 @@ export const fr: Record<TranslationKey, string> = {
   'hub.deleteConfirmBody':
     'L\'historique de la conversation sera supprimé du stockage local. Cette action est irréversible.',
   'hub.chooseProject': 'Choisir un projet',
+  'hub.folderGone': 'Le dossier de {name} a disparu — choisis-en un autre',
   'hub.chooseProjectShort': 'Choisir un projet',
   'hub.noProject': 'Aucun projet',
   'hub.noProjectMode': 'Travailler sans projet',

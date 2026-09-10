@@ -13204,6 +13204,109 @@ textarea.vlm-settings-input {
 .vlm-run-meta.is-add { color: var(--success); }
 .vlm-run-meta.is-fail { color: var(--danger); }
 
+/* The run's head — the sentence a stretch of work is. One quiet line the
+   reader can stop at, with the steps folded beneath it. */
+.vlm-run-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+}
+.vlm-run-head:hover { background: var(--bg-sidebar); color: var(--text-secondary); }
+/* A run that failed is the one worth reading; it carries more ink. */
+.vlm-run-head.is-trouble { color: var(--text-secondary); }
+.vlm-run-head-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vlm-run-chev {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--text-muted);
+  transition: transform 200ms var(--ease-out-soft);
+}
+.vlm-run-chev.is-open { transform: rotate(90deg); }
+.vlm-run-alert {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* The steps, folded under the head — a grid row that goes 1fr ↔ 0fr, the
+   same fold the turn header uses. */
+.vlm-run-steps {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms var(--ease-out-soft);
+}
+.vlm-run-steps.is-open { grid-template-rows: 1fr; }
+.vlm-run-steps > div { overflow: hidden; }
+.vlm-run-steps-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 2px 6px;
+  padding-inline-start: 14px;
+  border-inline-start: 1px solid var(--border-faint);
+}
+.vlm-run-steps-inner .vlm-run-line { margin-inline: 0; }
+
+/* The step the model repeated — the count IS the finding, so a failing repeat
+   is the only thing in the row allowed to wear the danger colour. */
+.vlm-run-count {
+  flex: none;
+  margin-left: 6px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+.vlm-run-count.is-fail { color: var(--danger); }
+
+/* Reasoning that was only a pause rides on the step it led to. */
+.vlm-run-think {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  margin-left: 6px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.vlm-run-think svg { width: 11px; height: 11px; }
+
+/* The middle of a long run — a window, never a ceiling on what may be read. */
+.vlm-run-more {
+  align-self: flex-start;
+  margin: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+}
+.vlm-run-more:hover { background: var(--bg-sidebar); color: var(--text-secondary); }
+
 /* Inspect: the stretch in full. */
 .vlm-inspect { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .vlm-inspect-head {

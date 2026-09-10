@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Plus, FileText, X } from 'lucide-react';
 import { draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
+import { useT } from '@/i18n';
 
 /**
  * Composer parts — split out of ChatInput (slice 4 of the chat-surface file
@@ -211,13 +212,14 @@ export const AttachPlusButton = memo(function AttachPlusButton({
 }: {
   onFiles: (files: FileList | File[]) => Promise<void>;
 }) {
+  const tt = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <>
       <button
         type="button"
-        title="Attach files"
-        aria-label="Attach files"
+        title={tt('chat.attachFiles')}
+        aria-label={tt('chat.attachFiles')}
         onClick={() => inputRef.current?.click()}
         className="vlm-input-plus-btn"
       >

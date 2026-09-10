@@ -58,6 +58,7 @@ export const ko: Record<TranslationKey, string> = {
 
   'chat.placeholder': '질문, 계획, 구현…',
   'chat.dropToAttach': '놓으면 첨부됩니다',
+  'chat.attachFiles': '파일 첨부',
   'chat.placeholderBusy': '에이전트 작업 중 — Enter로 메시지를 대기열에 추가',
   'chat.placeholderSpectating': '작업 실행 중 — 실시간으로 지켜보기; 작업 행에서 조종하거나 완료를 기다리세요',
   'chat.sentToBackground': '작업을 백그라운드 플릿으로 보냈습니다.',
@@ -148,6 +149,10 @@ export const ko: Record<TranslationKey, string> = {
   'explore.matches.many': '{count}건 일치',
   'explore.entries': '{count}개 항목',
   'explore.entriesMore': '{count}+개 항목',
+  'explore.moreSteps.one': '1개 단계 더',
+  'explore.moreSteps.many': '{count}개 단계 더',
+  'explore.expandRun': '모든 단계 표시',
+  'explore.collapseRun': '단계 접기',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
   // never told, so it cannot answer the same turn twice.
@@ -1370,6 +1375,7 @@ export const ko: Record<TranslationKey, string> = {
   'hub.deleteConfirmTitle': '"{title}"을(를) 삭제할까요?',
   'hub.deleteConfirmBody': '대화 기록이 로컬 저장소에서 삭제됩니다. 되돌릴 수 없습니다.',
   'hub.chooseProject': '프로젝트 선택',
+  'hub.folderGone': '{name} 폴더가 사라졌습니다 — 다른 폴더를 선택하세요',
   'hub.chooseProjectShort': '프로젝트 선택',
   'hub.noProject': '프로젝트 없음',
   'hub.noProjectMode': '프로젝트 없이 작업',

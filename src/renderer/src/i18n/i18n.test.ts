@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { LOCALES, pluralKey, t, useLocaleStore, loadLocale } from './index';
+import { LOCALES, pluralKey, t, useLocaleStore, loadLocale, type TranslationKey } from './index';
 import { en } from './en';
 import { tr } from './tr';
 import { de } from './de';
@@ -53,6 +53,17 @@ describe('i18n', () => {
   it('ignores unknown locales', () => {
     useLocaleStore.getState().setLocale('xx');
     expect(useLocaleStore.getState().locale).toBe('en');
+  });
+
+  it('renders the key when nothing can translate it, instead of throwing', () => {
+    // A dictionary one deploy behind — a lazily-loaded locale that has not
+    // landed, a dev server mid-swap — must not take a whole surface down with
+    // it. `explore.moreSteps` once reached `interpolate` as undefined and the
+    // error boundary swallowed the transcript.
+    const missing = 'definitely.not.a.key' as unknown as TranslationKey;
+    expect(() => t(missing)).not.toThrow();
+    expect(t(missing)).toBe('definitely.not.a.key');
+    expect(t(missing, { count: 2 })).toBe('definitely.not.a.key');
   });
 
   it('persists the chosen locale', () => {

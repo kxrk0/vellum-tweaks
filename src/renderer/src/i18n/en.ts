@@ -66,6 +66,7 @@ export const en = {
 
   'chat.placeholder': 'Ask, plan, build…',
   'chat.dropToAttach': 'Drop to attach',
+  'chat.attachFiles': 'Attach files',
   'chat.placeholderBusy': 'Agent is working — Enter queues your message',
   'chat.placeholderSpectating': 'Task is running — watch live; steer from the task row, or wait for it to finish',
   'chat.sentToBackground': 'Task dispatched to the background fleet.',
@@ -156,6 +157,10 @@ export const en = {
   'explore.matches.many': '{count} matches',
   'explore.entries': '{count} entries',
   'explore.entriesMore': '{count}+ entries',
+  'explore.moreSteps.one': '1 more step',
+  'explore.moreSteps.many': '{count} more steps',
+  'explore.expandRun': 'Show every step',
+  'explore.collapseRun': 'Fold the steps',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
   // never told, so it cannot answer the same turn twice.
@@ -1380,6 +1385,7 @@ export const en = {
   'hub.deleteConfirmBody':
     'The conversation history will be removed from local storage. This cannot be undone.',
   'hub.chooseProject': 'Choose a project',
+  'hub.folderGone': 'The folder for {name} is gone — pick another',
   'hub.chooseProjectShort': 'Choose project',
   'hub.noProject': 'No project',
   'hub.noProjectMode': 'Don\'t work in a project',

@@ -34,15 +34,24 @@ export function baseName(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 }
 
-/** The distinct files a class of write touched — three writes to one file are one file. */
-function distinctPaths(tools: ToolCallView[], cls: RunClass): string[] {
-  const out: string[] = [];
+/** The distinct targets a class of work touched — three passes over one file
+ *  are one file, whether or not the passes succeeded: "Edited card.css
+ *  (3 failed)" is the loop, and it is the thing worth reading. A call with no
+ *  target counts on its own, since it cannot be shown to be the same as
+ *  anything. */
+function distinctTargets(tools: ToolCallView[], cls: RunClass): { paths: string[]; loose: number } {
+  const paths: string[] = [];
+  let loose = 0;
   for (const t of tools) {
-    if (runClass(t.name) !== cls || t.isError || t.status === 'error') continue;
+    if (runClass(t.name) !== cls) continue;
     const p = pathOf(t);
-    if (p && !out.includes(p)) out.push(p);
+    if (!p) {
+      loose += 1;
+      continue;
+    }
+    if (!paths.includes(p)) paths.push(p);
   }
-  return out;
+  return { paths, loose };
 }
 
 const NAMED_CLASSES: Partial<Record<RunClass, 'explore.created' | 'explore.edited'>> = {
@@ -67,17 +76,25 @@ export function summarizeRun(tools: ToolCallView[], tt: Translate): string {
     .map((c) => {
       const f = failed[c] ?? 0;
       const named = NAMED_CLASSES[c];
+      const { paths, loose } = distinctTargets(tools, c);
       let part: string;
       if (named) {
         // A write is about its file: "Created index.html", not "created 3
         // files" for three attempts at one file. Two names fit a line.
-        const paths = distinctPaths(tools, c);
-        const n = Math.max(paths.length, f > 0 ? 1 : 0);
         part =
-          paths.length > 0 && paths.length <= MAX_NAMED_FILES
+          paths.length > 0 && paths.length <= MAX_NAMED_FILES && loose === 0
             ? `${lowerHead(tt(named))} ${paths.map(baseName).join(', ')}`
-            : tt(pluralKey(RUN_KEY[c], Math.max(n, 1)), { count: Math.max(n, 1) });
+            : tt(pluralKey(RUN_KEY[c], Math.max(paths.length + loose, 1)), {
+                count: Math.max(paths.length + loose, 1),
+              });
+      } else if (c === 'read' || c === 'list') {
+        // These count FILES, not calls. "Read 6 files" for six passes over one
+        // file is not a summary, it is a miscount — and now that the sentence
+        // is all a folded run shows, a miscount is all the reader gets.
+        const n = paths.length + loose || counts[c]!;
+        part = tt(pluralKey(RUN_KEY[c], n), { count: n });
       } else {
+        // A command is an event, not a target: two runs of `npm test` are two.
         const n = counts[c]!;
         part = tt(pluralKey(RUN_KEY[c], n), { count: n });
       }

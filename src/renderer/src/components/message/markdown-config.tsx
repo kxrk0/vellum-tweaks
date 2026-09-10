@@ -5,6 +5,11 @@ import { Info, Lightbulb, AlertTriangle, OctagonAlert, Megaphone, ArrowUpRight, 
 import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
 import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
+// Non-reactive `t()`: this map is a set of render functions, not components, so
+// it cannot call a hook. The consumers (AssistantText, MarkdownCodeBlock) all
+// subscribe via useT(), so a locale switch re-renders them and these strings
+// with them — the same reasoning `describeToolEvent` uses.
+import { t } from '@/i18n';
 import { remarkCallouts } from '@/lib/remark-callouts';
 import { ImageLightbox } from './ImageLightbox';
 
@@ -84,7 +89,7 @@ export const ANSWER_MARKDOWN = {
         return (
           <code
             className="vlm-md-inline-code cursor-pointer underline decoration-[var(--border-strong)] decoration-dotted underline-offset-2 hover:decoration-[var(--text-secondary)]"
-            title="Click to peek"
+            title={t('changes.peek')}
             onClick={() => peekFile(ref.path, ref.line)}
           >
             {children}

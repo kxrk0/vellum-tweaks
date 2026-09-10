@@ -59,6 +59,7 @@ export const tr: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Sor, planla, yap…',
   'chat.dropToAttach': 'Eklemek için bırak',
+  'chat.attachFiles': 'Dosya ekle',
   'chat.placeholderBusy': 'Ajan çalışıyor — Enter mesajını sıraya alır',
   'chat.placeholderSpectating': 'Task koşuyor — canlı izle; yönlendirme task satırından, ya da bitmesini bekle',
   'chat.sentToBackground': 'Görev arka plan filosuna gönderildi.',
@@ -149,6 +150,10 @@ export const tr: Record<TranslationKey, string> = {
   'explore.matches.many': '{count} eşleşme',
   'explore.entries': '{count} öğe',
   'explore.entriesMore': '{count}+ öğe',
+  'explore.moreSteps.one': '1 adım daha',
+  'explore.moreSteps.many': '{count} adım daha',
+  'explore.expandRun': 'Bütün adımları göster',
+  'explore.collapseRun': 'Adımları katla',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
   // never told, so it cannot answer the same turn twice.
@@ -1373,6 +1378,7 @@ export const tr: Record<TranslationKey, string> = {
   'hub.deleteConfirmBody':
     'Konuşma geçmişi yerel depodan kaldırılacak. Bu işlem geri alınamaz.',
   'hub.chooseProject': 'Bir proje seç',
+  'hub.folderGone': '{name} klasörü artık yok — başka bir tane seç',
   'hub.chooseProjectShort': 'Proje seç',
   'hub.noProject': 'Proje yok',
   'hub.noProjectMode': 'Projesiz çalış',

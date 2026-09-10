@@ -19,7 +19,8 @@ import { useGit } from '@/stores/git';
 import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
 import { RenameInput } from '@/components/chat/ChatSessionStrip';
 import type { Project } from '@shared/types';
-import { useT } from '@/i18n';
+import { useT, t } from '@/i18n';
+import { toast } from '@/lib/toast';
 import { host } from '@/lib/host';
 
 export async function openSession(
@@ -52,6 +53,11 @@ export async function openSession(
       if (target && target !== currentRoot) {
         const root = await window.api?.workspace?.openAtPath(target);
         if (root) setWorkspaceRoot(root);
+        // A repository whose folder was renamed or deleted between sessions
+        // used to fail in silence: the chat opened, nothing was bound, and the
+        // composer went on inviting the reader to "choose a project" they had
+        // already chosen. Say which folder is missing instead.
+        else toast.error(t('hub.folderGone', { name: project?.name ?? target }));
       }
     } else if (currentRoot !== null) {
       await window.api?.workspace?.closeRoot();
@@ -131,12 +137,16 @@ function ProjectRow({ project, isActive, onSelect }: {
   // than one project the agent kept reading/editing the PREVIOUS project's tree
   // and the bound-folder pill lied. openAtPath runs the full root hot-reload;
   // guarded so switching chats within the same project doesn't re-trigger it.
-  const bindProjectRoot = useCallback(async () => {
+  // `report` is for the path where nothing else will say it — entering a
+  // project that has no chats to open. A project row that opens a chat reports
+  // from openSession instead, so the missing folder is named once, not twice.
+  const bindProjectRoot = useCallback(async (report = false) => {
     const target = project.workspaceRoot;
     if (!target || target === workspaceRoot) return;
     const root = await window.api?.workspace?.openAtPath(target);
-    if (root) setWorkspaceRoot(root);
-  }, [project.workspaceRoot, workspaceRoot, setWorkspaceRoot]);
+    if (root) { setWorkspaceRoot(root); return; }
+    if (report) toast.error(t('hub.folderGone', { name: project.name }));
+  }, [project.workspaceRoot, project.name, workspaceRoot, setWorkspaceRoot]);
 
   // Entering a project moves the CONVERSATION too. Binding the folder alone
   // left the previous project's transcript on screen while the agent worked
@@ -148,12 +158,14 @@ function ProjectRow({ project, isActive, onSelect }: {
     // its chats, any other row opens that repository (mock v4 — no chevron).
     if (isActive) { setExpanded((v) => !v); return; }
     void (async () => {
-      await bindProjectRoot();
+      const latest = sessions[0];
+      // Only the branch that will not reach openSession says the folder is
+      // gone; otherwise the same missing folder gets named twice.
+      await bindProjectRoot(!latest);
       onSelect(project.id);
       setExpanded(true);
       const current = useChatSessions.getState().activeChatId;
       if (current && sessions.some((s) => s.id === current)) return;
-      const latest = sessions[0];
       if (latest) {
         await openSession(latest.id, loadTurns, setActiveChatId);
       } else {

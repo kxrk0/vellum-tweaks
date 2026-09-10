@@ -59,6 +59,7 @@ export const ru: Record<TranslationKey, string> = {
 
   'chat.placeholder': 'Спросите, спланируйте, соберите…',
   'chat.dropToAttach': 'Отпустите, чтобы прикрепить',
+  'chat.attachFiles': 'Прикрепить файлы',
   'chat.placeholderBusy': 'Агент работает — Enter поставит сообщение в очередь',
   'chat.placeholderSpectating': 'Задача выполняется — смотрите вживую; управляйте из строки задачи или дождитесь завершения',
   'chat.sentToBackground': 'Задача отправлена фоновому флоту.',
@@ -149,6 +150,10 @@ export const ru: Record<TranslationKey, string> = {
   'explore.matches.many': 'Совпадений: {count}',
   'explore.entries': 'Записей: {count}',
   'explore.entriesMore': 'Записей: {count}+',
+  'explore.moreSteps.one': 'ещё 1 шаг',
+  'explore.moreSteps.many': 'ещё {count} шагов',
+  'explore.expandRun': 'Показать все шаги',
+  'explore.collapseRun': 'Свернуть шаги',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
   // never told, so it cannot answer the same turn twice.
@@ -1373,6 +1378,7 @@ export const ru: Record<TranslationKey, string> = {
   'hub.deleteConfirmBody':
     'История разговора будет удалена из локального хранилища. Это действие необратимо.',
   'hub.chooseProject': 'Выберите проект',
+  'hub.folderGone': 'Папка {name} больше не существует — выберите другую',
   'hub.chooseProjectShort': 'Выбрать проект',
   'hub.noProject': 'Без проекта',
   'hub.noProjectMode': 'Работать без проекта',

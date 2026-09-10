@@ -202,8 +202,15 @@ function AssistantMessageInner({
           const lastSeg = segments[segments.length - 1];
           const answerIndex = completionIds.length === 0 && lastSeg?.kind === 'text' ? segments.length - 1 : -1;
           const nodes = segments.map((seg, i) => {
+            // The run still being written is the one the reader is watching;
+            // every earlier one was closed by a text block and is history. This
+            // is keyed on the TURN, not on whether a call happens to be in
+            // flight — a run that folded itself shut whenever the model paused
+            // to think snapped open and closed all turn long, and the progress
+            // vanished in between (user report 2026-09-10).
+            const growing = turn.streaming && i === segments.length - 1;
             if (seg.kind === 'activity') {
-              return <ExploreGroup key={`s${i}`} members={seg.members} />;
+              return <ExploreGroup key={`s${i}`} members={seg.members} growing={growing} />;
             }
             if (seg.kind === 'tool') {
               // A sign-off the turn outlived: the summary it wrote too early,
@@ -216,11 +223,13 @@ function AssistantMessageInner({
                   : null;
               }
               // A lone step is a stretch of one — the same line.
-              return <ExploreGroup key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} />;
+              return (
+                <ExploreGroup key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} growing={growing} />
+              );
             }
             if (seg.kind === 'thinking') {
               // Reasoning on its own is a line too: its duration and first words.
-              return <ExploreGroup key={`s${i}`} members={[seg]} />;
+              return <ExploreGroup key={`s${i}`} members={[seg]} growing={growing} />;
             }
             // What the model says between steps is prose like any other
             // (user call 2026-09-06: "if it is not a thinking chunk, it is

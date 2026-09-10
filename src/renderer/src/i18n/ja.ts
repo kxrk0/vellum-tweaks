@@ -58,6 +58,7 @@ export const ja: Record<TranslationKey, string> = {
 
   'chat.placeholder': '質問、計画、実装…',
   'chat.dropToAttach': 'ドロップで添付',
+  'chat.attachFiles': 'ファイルを添付',
   'chat.placeholderBusy': 'エージェント作業中 — Enter でメッセージをキューに追加',
   'chat.placeholderSpectating': 'タスク実行中 — ライブで見守り、操作はタスク行から、または完了を待つ',
   'chat.sentToBackground': 'タスクをバックグラウンドフリートに送信しました。',
@@ -148,6 +149,10 @@ export const ja: Record<TranslationKey, string> = {
   'explore.matches.many': '{count} 件一致',
   'explore.entries': '{count} 件',
   'explore.entriesMore': '{count}+ 件',
+  'explore.moreSteps.one': 'あと1ステップ',
+  'explore.moreSteps.many': 'あと{count}ステップ',
+  'explore.expandRun': 'すべてのステップを表示',
+  'explore.collapseRun': 'ステップを折りたたむ',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
   // never told, so it cannot answer the same turn twice.
@@ -1370,6 +1375,7 @@ export const ja: Record<TranslationKey, string> = {
   'hub.deleteConfirmTitle': '「{title}」を削除しますか？',
   'hub.deleteConfirmBody': '会話履歴はローカルストレージから削除されます。元に戻せません。',
   'hub.chooseProject': 'プロジェクトを選択',
+  'hub.folderGone': '{name} のフォルダーが見つかりません — 別のフォルダーを選んでください',
   'hub.chooseProjectShort': 'プロジェクト選択',
   'hub.noProject': 'プロジェクトなし',
   'hub.noProjectMode': 'プロジェクトなしで作業',

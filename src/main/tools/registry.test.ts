@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { getTool, allTools, toolsForMode } from './registry';
 import { MODES, listModes } from '../agent/modes';
 
@@ -38,6 +40,26 @@ describe('allTools', () => {
       /^(git|gh|npm|format)_|^run_(tsc|eslint|npm_script)$/.test(n)
     );
     expect(wrappers).toEqual([]);
+  });
+
+  it('every tool has a mark of its own in the transcript', () => {
+    // The icon map lives in the renderer and the registry lives here, so the
+    // two are hand-mirrored — and a name missing from the map does not fail
+    // loudly, it silently wears the read_file glyph. `web_search` did exactly
+    // that: a row saying "Searched the web" sat next to a file read wearing the
+    // same mark (user screenshot 2026-09-10). This is the guard that was
+    // missing.
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/renderer/src/components/ToolCallCard.tsx'),
+      'utf8'
+    );
+    const map = /export const TOOL_ICONS[^{]*\{([\s\S]*?)\n\};/.exec(source)?.[1] ?? '';
+    expect(map.length, 'TOOL_ICONS not found in ToolCallCard.tsx').toBeGreaterThan(0);
+    const keyed = new Set(
+      Array.from(map.matchAll(/^\s*([a-z0-9_]+):/gm), (m) => m[1]!)
+    );
+    const missing = names(allTools(undefined)).filter((n) => !keyed.has(n));
+    expect(missing).toEqual([]);
   });
 });
 

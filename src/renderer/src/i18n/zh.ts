@@ -58,6 +58,7 @@ export const zh: Record<TranslationKey, string> = {
 
   'chat.placeholder': '提问、规划、构建…',
   'chat.dropToAttach': '松开即可附加',
+  'chat.attachFiles': '附加文件',
   'chat.placeholderBusy': '智能体工作中 — 按 Enter 将消息加入队列',
   'chat.placeholderSpectating': '任务运行中 — 实时观看；通过任务行引导，或等待完成',
   'chat.sentToBackground': '任务已派发给后台队列。',
@@ -148,6 +149,10 @@ export const zh: Record<TranslationKey, string> = {
   'explore.matches.many': '{count} 个匹配',
   'explore.entries': '{count} 个条目',
   'explore.entriesMore': '{count}+ 个条目',
+  'explore.moreSteps.one': '还有 1 步',
+  'explore.moreSteps.many': '还有 {count} 步',
+  'explore.expandRun': '显示全部步骤',
+  'explore.collapseRun': '收起步骤',
 
   // Advisory post-turn typecheck — shown to the user only; the model is
   // never told, so it cannot answer the same turn twice.
@@ -1365,6 +1370,7 @@ export const zh: Record<TranslationKey, string> = {
   'hub.deleteConfirmTitle': '删除"{title}"？',
   'hub.deleteConfirmBody': '对话历史将从本地存储中删除。此操作无法撤销。',
   'hub.chooseProject': '选择项目',
+  'hub.folderGone': '{name} 的文件夹已不存在 — 请选择另一个',
   'hub.chooseProjectShort': '选择项目',
   'hub.noProject': '无项目',
   'hub.noProjectMode': '不在项目中工作',

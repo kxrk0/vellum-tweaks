@@ -136,10 +136,17 @@ export const useLocaleStore = create<LocaleState>((set) => ({
 void ensureLoaded(useLocaleStore.getState().locale);
 
 function resolve(locale: string, key: TranslationKey): string {
-  return loaded[locale]?.[key] ?? en[key];
+  // The key is the last resort, never a crash. A dictionary that is one
+  // deploy behind (a lazily-loaded locale that has not landed, a dev server
+  // whose module graph is mid-swap) must not take a whole surface down with
+  // it — an ExploreGroup once rendered `explore.moreSteps` through an
+  // undefined template and the error boundary swallowed the transcript.
+  // Showing the key says exactly what is missing and keeps the page up.
+  return loaded[locale]?.[key] ?? en[key] ?? key;
 }
 
 function interpolate(template: string, vars?: Record<string, string | number>): string {
+  if (typeof template !== 'string') return String(template);
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (m, name: string) =>
     name in vars ? String(vars[name]) : m

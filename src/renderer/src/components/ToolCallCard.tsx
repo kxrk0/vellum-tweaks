@@ -21,6 +21,10 @@ import {
   Layers,
   ListTodo,
   MessagesSquare,
+  Globe,
+  Camera,
+  Sparkles,
+  Zap,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useChat, type ToolCallView } from '@/stores/chat';
@@ -286,6 +290,36 @@ export const TOOL_ICONS: Record<string, typeof FileText> = {
   attempt_completion: Flag,
   update_plan: ListTodo,
   sessions: MessagesSquare,
+
+  // Web research. `web_search` was falling through to the read_file mark, so a
+  // row that says "Searched the web" wore the same glyph as the file read
+  // beside it (user screenshot 2026-09-10). Fetching a page is the same errand
+  // as searching for one, so the two share the mark and the sentence
+  // distinguishes them.
+  web_search: Globe,
+  web_fetch_markdown: Globe,
+  browser_navigate: Globe,
+  fetch_url: Globe,
+
+  // The design loop's eyes, and the skill runner.
+  take_screenshot: Camera,
+  browser_screenshot: Camera,
+  run_skill: Zap,
+
+  // Semantic search is not a filename scan — it is the whole point of having
+  // it next to search_files, so it cannot wear the same mark.
+  search_code: Sparkles,
+  semantic_search: Sparkles,
+  find_similar_code: Sparkles,
+  count_matches: Search,
+
+  // Retired names. Archived transcripts replay through this map, so a name the
+  // registry dropped still has to land on the class it belonged to instead of
+  // defaulting every old card to the read mark.
+  multi_edit_file: Pencil,
+  apply_unified_diff: Pencil,
+  delete_lines: Pencil,
+  get_workspace_tree: FolderTree,
 };
 
 interface Props {

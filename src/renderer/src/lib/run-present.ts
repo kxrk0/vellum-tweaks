@@ -1,0 +1,224 @@
+import type { ToolCallView } from '@/stores/chat';
+import type { ActivityMember } from '@/lib/activity-run';
+import { thinkingKey } from '@/lib/run-summary';
+
+/**
+ * Run presentation — turning a stretch of work into something a human reads.
+ *
+ * "Every step is its own line" is the register; this is what keeps it
+ * readable. A real turn is mostly repetition and short pauses: a model that
+ * reasons for a second before each call, and tries the same edit six times,
+ * produced twenty-five rows of which about four carried information. None of
+ * that is hidden here — it is *folded*, and the Inspect rail still holds every
+ * call in order.
+ *
+ * Three judgements, all on consecutive members:
+ *
+ *  1. A thought under `THINK_FLOOR_MS` is not an event, it is the pause before
+ *     one: it becomes a `⟳ 2s` chip on the step it led to. A thought that is
+ *     long — or still arriving, which is the live state of the turn — keeps
+ *     its own line.
+ *  2. Consecutive calls with the same name, target and outcome are one row
+ *     with a `×N`. The repetition is the story: `Fix card:hover ×4 — failed`
+ *     says the agent is stuck, which six identical rows in a row do not.
+ *  3. Nothing else is merged. A run that reads A, then B, then A is three
+ *     steps, because that is what happened.
+ */
+
+/** Below this a thought is not an event, it is the pause before one. */
+const THINK_FLOOR_MS = 4000;
+
+/** More steps than this and the middle folds: the head says how it started,
+ *  the tail says where it is. Only reachable once a run is expanded. */
+const RUN_WINDOW = 8;
+const RUN_HEAD = 3;
+const RUN_TAIL = 4;
+
+/** The fields a call is "about" — what makes two calls the same call. */
+const TARGET_FIELDS = ['path', 'command', 'pattern', 'query', 'url', 'symbol', 'name'] as const;
+
+export interface ThoughtChip {
+  secs: number;
+  count: number;
+}
+
+export type RunStep =
+  | {
+      kind: 'thinking';
+      key: string;
+      /** Index in the run's members — how Inspect addresses a thought. */
+      memberIndex: number;
+      text: string;
+      startedAt: number;
+      endedAt?: number;
+      secs: number;
+    }
+  | {
+      kind: 'tool';
+      key: string;
+      sig: string;
+      /** The most recent call in the group — the one whose state is current. */
+      id: string;
+      /** Every call the row stands for, in order. */
+      ids: string[];
+      count: number;
+      thought: ThoughtChip | null;
+    };
+
+export interface RunPresentation {
+  steps: RunStep[];
+  /** Steps the window drops from the middle (0 = everything is shown). */
+  hidden: number;
+  /** Every call in the run, in order — what the header sentence counts. */
+  tools: ToolCallView[];
+  failed: number;
+  live: boolean;
+}
+
+export function isFailedCall(tool: ToolCallView): boolean {
+  return tool.isError === true || tool.status === 'error';
+}
+
+/** Name + target + outcome. Two calls that differ in any of the three are
+ *  two different things and never share a row. */
+export function signatureOf(tool: ToolCallView): string {
+  const input = tool.finalInput ?? {};
+  let target = '';
+  for (const field of TARGET_FIELDS) {
+    const value = input[field];
+    if (typeof value === 'string' && value) {
+      target = value;
+      break;
+    }
+  }
+  return `${tool.name}\u0000${target}\u0000${isFailedCall(tool) ? 'err' : 'ok'}`;
+}
+
+function mergeThought(a: ThoughtChip | null, b: ThoughtChip | null): ThoughtChip | null {
+  if (!a) return b;
+  if (!b) return a;
+  return { secs: a.secs + b.secs, count: a.count + b.count };
+}
+
+export function presentRun(
+  members: readonly ActivityMember[],
+  calls: Record<string, ToolCallView>
+): RunPresentation {
+  const steps: RunStep[] = [];
+  const tools: ToolCallView[] = [];
+  let failed = 0;
+  let live = false;
+
+  // Short thoughts seen since the last step, waiting for the step they led to.
+  let pending: ThoughtChip | null = null;
+  // A lone trailing thought has no step to ride on: it keeps the line it
+  // would otherwise have been demoted out of, so a turn that ends mid-thought
+  // still says what it is thinking about.
+  let trailing: { memberIndex: number; text: string; startedAt: number; endedAt: number; secs: number } | null =
+    null;
+
+  for (let i = 0; i < members.length; i += 1) {
+    const member = members[i]!;
+
+    if (member.kind === 'thinking') {
+      const streaming = member.endedAt === undefined;
+      const secs = streaming
+        ? 0
+        : Math.max(1, Math.round((member.endedAt! - member.startedAt) / 1000));
+
+      if (streaming || secs * 1000 >= THINK_FLOOR_MS) {
+        // A real deliberation is the state of the turn, not a pause in it.
+        steps.push({
+          kind: 'thinking',
+          key: thinkingKey(i),
+          memberIndex: i,
+          text: member.text,
+          startedAt: member.startedAt,
+          ...(member.endedAt !== undefined ? { endedAt: member.endedAt } : {}),
+          secs,
+        });
+        pending = null;
+        trailing = null;
+      } else {
+        pending = mergeThought(pending, { secs, count: 1 });
+        trailing = {
+          memberIndex: i,
+          text: member.text,
+          startedAt: member.startedAt,
+          endedAt: member.endedAt!,
+          secs,
+        };
+      }
+      continue;
+    }
+
+    const tool = calls[member.id];
+    // A call the store has not seen yet renders nothing, exactly as before.
+    if (!tool) continue;
+
+    tools.push(tool);
+    if (isFailedCall(tool)) failed += 1;
+    if (tool.status === 'pending' || tool.status === 'running') live = true;
+
+    const sig = signatureOf(tool);
+    const prev = steps[steps.length - 1];
+    if (prev && prev.kind === 'tool' && prev.sig === sig) {
+      prev.ids.push(tool.id);
+      prev.id = tool.id;
+      prev.count += 1;
+      prev.thought = mergeThought(prev.thought, pending);
+    } else {
+      steps.push({
+        kind: 'tool',
+        key: tool.id,
+        sig,
+        id: tool.id,
+        ids: [tool.id],
+        count: 1,
+        thought: pending,
+      });
+    }
+    pending = null;
+    trailing = null;
+  }
+
+  if (pending && trailing) {
+    steps.push({
+      kind: 'thinking',
+      key: thinkingKey(trailing.memberIndex),
+      memberIndex: trailing.memberIndex,
+      text: trailing.text,
+      startedAt: trailing.startedAt,
+      endedAt: trailing.endedAt,
+      secs: pending.secs,
+    });
+  }
+
+  const hidden = steps.length > RUN_WINDOW ? steps.length - (RUN_HEAD + RUN_TAIL) : 0;
+
+  return { steps, hidden, tools, failed, live };
+}
+
+/**
+ * The steps to draw: head, tail, and how many the middle is hiding. `showAll`
+ * is what the `… N more steps` row sets — the window is a convenience, never
+ * a ceiling on what the reader is allowed to see.
+ */
+export function windowRun(
+  steps: readonly RunStep[],
+  showAll: boolean
+): { head: RunStep[]; tail: RunStep[]; hidden: number } {
+  if (showAll || steps.length <= RUN_WINDOW) {
+    return { head: [...steps], tail: [], hidden: 0 };
+  }
+  return {
+    head: steps.slice(0, RUN_HEAD),
+    tail: steps.slice(steps.length - RUN_TAIL),
+    hidden: steps.length - (RUN_HEAD + RUN_TAIL),
+  };
+}
+
+/** A run worth a header: one step is the line, two or more is a stretch. */
+export function runNeedsHeader(presentation: RunPresentation): boolean {
+  return presentation.steps.length > 1;
+}
