@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { shouldStartThinkingTimer, cleanupOrphanDrafts, draftStorageKey, useChat } from './chat';
+import { useGit } from './git';
 
 describe('shouldStartThinkingTimer', () => {
   it('starts when reasoning leads the turn (nothing else yet)', () => {
@@ -111,5 +112,37 @@ describe('busy lifecycle (applyAgentEvent)', () => {
     applyAgentEvent({ type: 'turn-started' });
     applyAgentEvent({ type: 'aborted' });
     expect(useChat.getState().busy).toBe(false);
+  });
+});
+
+describe('setWorkspaceRoot clears the git status', () => {
+  const someStatus = { branch: 'vellum/add-dna-config', ahead: 0, behind: 0, files: [] };
+
+  beforeEach(() => {
+    useChat.setState({ workspaceRoot: 'C:/repos/vellum' });
+    useGit.setState({ status: someStatus, polled: true });
+  });
+
+  it('drops it when the root is unbound — a branch belongs to a folder', () => {
+    // Reported from a fresh "New agent" with no project chosen: the composer
+    // still showed the previous repository's branch, because nothing told the
+    // git store that the folder it described was no longer open.
+    useChat.getState().setWorkspaceRoot(null);
+    expect(useGit.getState().status).toBeNull();
+    expect(useGit.getState().polled).toBe(false);
+  });
+
+  it('drops it when the root moves to another project', () => {
+    useChat.getState().setWorkspaceRoot('C:/repos/other');
+    expect(useGit.getState().status).toBeNull();
+  });
+
+  it('keeps it when the root is set to the same folder again', () => {
+    // A no-op re-set happens on every session re-adopt; clearing there would
+    // blank the branch pill and re-run the "not polled yet" empty state for a
+    // folder whose status is already correct.
+    useChat.getState().setWorkspaceRoot('C:/repos/vellum');
+    expect(useGit.getState().status).toEqual(someStatus);
+    expect(useGit.getState().polled).toBe(true);
   });
 });

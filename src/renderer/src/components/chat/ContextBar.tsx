@@ -141,7 +141,11 @@ export function ContextBar({ className }: { className?: string }) {
           <span className="vlm-ctxbar-label">{tt('ctxbar.noGit')}</span>
         </span>
       )}
-      {branch && (
+      {/* `workspaceRoot &&` is not redundant with the store clearing on a root
+          change: it is the guard at the render site, the same shape the two
+          elements above already use. A branch belongs to a folder, so with no
+          folder bound there is no branch to name. */}
+      {workspaceRoot && branch && (
         <div className="relative" ref={branchRef}>
           <Pill icon={GitBranch} label={branch} onClick={() => void openBranches()} />
           {branchMenu && createPortal(

@@ -4,6 +4,7 @@ import type { ContextBreakdown, ToolDisplay } from '@shared/types';
 import type { ModelMetadataMsg } from '../lib/host';
 import { reduceChatEvent } from '../lib/chat-reducer';
 import { useChatSessions } from './chat-sessions';
+import { useGit } from './git';
 
 export { shouldStartThinkingTimer } from '../lib/chat-reducer';
 
@@ -289,7 +290,21 @@ export const useChat = create<ChatState>((set) => ({
   setBusy: (busy) => set({ busy }),
   setConfiguredProviders: (configuredProviders) => set({ configuredProviders }),
   setWorkspaceRoot: (workspaceRoot, workspaceIsScratch = false) =>
-    set({ workspaceRoot, workspaceIsScratch }),
+    set((s) => {
+      // A git status describes ONE folder. The moment the root moves, the
+      // cached status is not stale — it is about somewhere else, and every
+      // reader of it (the composer's branch pill, the top bar crumbs, the
+      // project row, the welcome line) goes on stating the previous project's
+      // branch as a fact about this one. Reported on a fresh "New agent" with
+      // no project bound: it still showed the last repo's branch.
+      //
+      // `polled` goes back to false too, so the Changes panel shows "not polled
+      // yet" rather than claiming this folder has a clean tree it never read.
+      if (workspaceRoot !== s.workspaceRoot) {
+        useGit.setState({ status: null, polled: false });
+      }
+      return { workspaceRoot, workspaceIsScratch };
+    }),
   setModels: (provider, models) =>
     set((s) => ({
       modelsByProvider: { ...s.modelsByProvider, [provider]: models }

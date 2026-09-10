@@ -8862,6 +8862,10 @@ textarea.vlm-settings-input {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  /* Shrinkable, for the reason on .vlm-ctxbar-label below. The icon keeps its
+     size; the label is the part that gives. */
+  min-width: 0;
+  flex: 0 1 auto;
   height: 24px;
   padding: 0 8px;
   background: transparent;
@@ -8877,6 +8881,12 @@ textarea.vlm-settings-input {
   color: var(--text-primary);
 }
 .vlm-ctxbar-label {
+  /* min-width:0 is what makes the ellipsis reachable. A flex item defaults to
+     min-width:auto, so without this the label refuses to shrink below its own
+     text: max-width caps it, but nothing ever compresses it, and the row spills
+     instead. Reported as the branch pill and the model picker drawn on top of
+     each other in a narrow composer. */
+  min-width: 0;
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -11313,6 +11323,13 @@ textarea.vlm-settings-input {
   padding: 13px 18px;
   border-top: 1px solid var(--border-faint);
 }
+/* The fill is the theme's strongest ink, the label is the surface beneath it.
+   That is the monochrome rule the rest of the app follows, and it is the only
+   way ONE button reads correctly in all three themes. It used to be a fixed
+   #f4f4f4 -> #c4c4c4 gradient with dark text, which silently assumed a dark
+   panel: the panel is `--bg-elevated -> --bg-base`, so on the light theme the
+   button was pale grey on cream with pale text — the exact grey-on-grey the
+   contrast guideline calls out, and the reason it looked unfinished. */
 .vlm-changelog-cta {
   height: 32px;
   padding: 0 18px;
@@ -11320,14 +11337,21 @@ textarea.vlm-settings-input {
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
   font-size: 12.5px;
   font-weight: 600;
+  letter-spacing: -0.005em;
   color: var(--bg-base);
-  background: linear-gradient(180deg, #f4f4f4 0%, #c4c4c4 100%);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: var(--accent);
+  border: 1px solid transparent;
   cursor: pointer;
-  transition: filter 140ms var(--ease-out-soft), transform 140ms var(--ease-out-soft);
+  /* brightness() barely moves a near-black fill, so the hover is opacity —
+     it reads the same amount in both directions. */
+  transition: opacity 140ms var(--ease-out-soft), transform 140ms var(--ease-out-soft);
 }
-.vlm-changelog-cta:hover { filter: brightness(1.06); transform: translateY(-1px); }
-.vlm-changelog-cta:active { transform: translateY(0); }
+.vlm-changelog-cta:hover { opacity: 0.86; transform: translateY(-1px); }
+.vlm-changelog-cta:active { opacity: 1; transform: translateY(0); }
+.vlm-changelog-cta:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 @keyframes vlm-changelog-fade {
   from { opacity: 0; }
