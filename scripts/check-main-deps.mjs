@@ -43,7 +43,13 @@ function walk(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const f = path.join(dir, e.name);
     if (e.isDirectory()) walk(f);
-    else if (/\.(ts|mts)$/.test(e.name) && !/\.test\./.test(e.name)) {
+    // `*.test.ts` is a test; so is a `test-*.ts` HELPER that only tests import.
+    // It cannot be named `*.test.ts` — vitest would collect it and fail the run
+    // for containing no test — but it is equally absent from the bundle, since
+    // electron-vite ships only what main/index.ts transitively imports. Without
+    // this the helper's `vitest` import reads as a missing dependency that
+    // would crash the packaged app, which it cannot: it is never in the app.
+    else if (/\.(ts|mts)$/.test(e.name) && !/\.test\./.test(e.name) && !/^test-/.test(e.name)) {
       const src = fs.readFileSync(f, 'utf8');
       for (const m of src.matchAll(IMPORT_RE)) {
         const spec = m[1];

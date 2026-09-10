@@ -2,166 +2,82 @@
 
 ## v0.2.0 — 2026-09-10
 
-### Features
+Two hundred and twenty commits since v0.1.62. The agent got smaller and more
+honest, the transcript got readable, and updates now come from our own feed.
 
-- **deploy**: the update feed is ours, and the CI bill stops being macOS
-- **cli**: the published package ships a bundle, because the source trick cannot work there
-- **brand**: one constant for the domain, and a test that fails on the old ones
-- **exec**: a server run in the foreground lets go and becomes a background session
-- **chat**: every step is its own line again, and nothing sits under any of them
-- **chat**: a question does not break the run, and what the model says between steps is prose
-- **chat**: the settled turn folds its steps under "Worked for"; a text with a step after it is never the answer
-- **agent+chat**: no step cap, the clock stays over an errored turn, the project pill leaves once anything is bound
-- **chat**: the plan docks over the composer, and the answer stands before the receipts
-- **settings+hub**: Settings in the frame's register, the app's own list box, the headline's light on its own clock
-- **hub+chat**: menus open where there is room, a way out of projects, a composer that rests, a headline that types
-- **hub+brand**: the project switch under the composer, and the slab is the app icon
-- **chat+hub**: a stretch of work is one line, and the frame says where you are
-- **chat**: the Codex register - flat rows, the live step in the list, a files card at the end
-- **sessions+workspace**: a sandbox per project-less chat, a sessions tool, and two things the screenshots showed
-- **agent**: the plan comes back as a tool, because the loop could not see it in prose
-- **index**: a semantic embedder for the key this machine has, and a reindex that embeds only what changed
-- **chat**: the live line narrates a dispatch, and the sidebar's chat rows step in once
-- **chat**: a tool row says what the call is for, and OpenAI wears its symbol
-- **index**: search_code works without anybody's key, and a failed request is one line
-- **chat**: the live line rides at the foot of the reply
-- **hub**: one door to a repository, and only doors that open
-- **chat**: one row per stretch of work, and no fold over it
-- **chat**: the line under the composer says what the run is doing
-- **chat**: one live line for the whole run
-- **agent**: an edit to a file that is not there is a question, not a create
-- **pulse+cli**: the crash log reaches a human
-- **tools**: a failed SEARCH now says where the file actually differs
-- **exec+cli**: the background mode the CLI was promised, and the output a dead process took with it
-- **chat**: the pause says why it is pausing
-- **index+telemetry**: stop guessing — a dead tool, a blind spend, and a way to check
-- **chat+rail**: the status line stops inventing, and the browser stops being two tabs
-- **lsp**: edit-time diagnostics for every language, not just TypeScript
-- **chat+tools**: a syntax gate the model reads, and the question moves to the composer
-- **agent**: five changes measured against how the model actually fails
-- **chat**: the answer streams, and the wait says what it is doing
-- **plan**: a plan outlives the turn that wrote it
-- **tools**: trimmed output stops losing the middle
-- **prompts**: one contract written three ways, per model family
-- **tools**: 118 tools become 16 — the shell was always the better tool
-- **changes**: review in the rail, and make the default folder a real project
-- **workspace**: a default working folder the agent adopts, not a hidden one
-- **rail**: a real editor beside the chat — Monaco replaces the peek modal
-- **agent**: orientation recap on long runs, worked examples for failing tools
-- **agent**: the harness drives a plan to the end, one step per push
-- **agent**: a working set replaces the repo survey once a task has one
-- **workspace**: the agent can write with no folder open — scoped and approved
-- **agent**: tool-input errors name the mistake, not just the gap
-- **agent**: size the tool surface to the model — budget plus request_tool
-- **context**: @docs — the installed package's own README as context
-- **chat**: checkpoint rewind — files, transcript and agent memory move together
-- **agent**: self-review gate — the agent reads its own diff before finishing
-- **review**: line-anchored review notes — comment the diff, send it back
-- **review**: hunk-level diff approval — accept part of a write
-- **permissions**: danger gate — catastrophe commands confirm even in bypass
-- **agent**: tool telemetry — the agent learns its workspace's failure texture
-- **context**: tiered compaction — LLM-free prune at 60% fill
-- **agent**: completion discipline — no half-finished done
-- **verify**: targeted tests — auto-verify grows teeth
-- **chat**: quieter tool cards — no disclosure on one-line confirms, structured error bodies
-- **composer**: permanent context-window gauge left of the model picker
+### The tool surface: 118 became 16
 
-### Fixes
+A long tool list does not sit quietly in the model's context — it competes for
+attention, and past about twenty definitions the model starts picking a
+plausible wrong one or inventing a name. Thirty-four of ours were shell
+wrappers, and a model drives a shell from training rather than from sixteen
+descriptions it has to read first.
 
-- **workspace**: a project folder that is gone should say so, not throw
-- **tools**: a bot challenge is not an empty web
-- **terminal**: stopping a background session left its process running
-- **chat**: a rebuilt agent came back with no memory of the conversation
-- **agent**: a model repeating itself is stopped instead of streamed for an hour
-- **hub+chat**: the welcome fits a narrow pane, and a <details> block reads as a titled section
-- **chat+agent**: template control tokens leave the text, and a typed message keeps its lines
-- **settings**: the modal fits the window — 90vh plus the frame's padding overflowed the bottom
-- **chat**: the turn stays chronological past a sign-off, and the dock names the step under way
-- **agent**: the second shape of Gemma's typed tool call, anywhere in the text
-- **settings**: the modal was display:none — a dangling selector from the flatten rule's removal
-- **hub**: a typed phrase lights up the moment it stands
-- **hub**: the headline's light moves — the entrance rule had replaced its animation
-- **chat**: the composer stays awake while one of its menus is open, and settles softly
-- **agent**: a tool call typed in the chat template runs as the call it is
-- **tools**: a SEARCH that matches twice edits nothing, and drift is matched by level
-- **agent+tools**: one end-of-turn nudge, and a parser that reads the markers the model sends
-- **subagents+cli**: the parent receives the child's report, and the eval says what failed
-- **chat**: the harness's context wears an envelope the bubble strips, and auto-context waits for a real embedder
-- **workspace**: node_modules/ is ignored the way every .gitignore writes it
-- **providers**: the 20B pick no longer matches 120B
-- **agent**: a child that dies on its first request says so, and 'fast' on Ollama stays in the included tier
-- **preview**: the runtime-issues tray listens only on the user's own app
-- **chat**: SubagentsFor selects the list, not a fresh array — the render loop is gone
-- **chat**: dispatching a child wears the agent mark, and the live line names the child's step
-- **chat**: the child agent's row lives under the call that spawned it, and its header is its live slot
-- **chat**: the subagent row reads its transcript by its real type
-- **chat**: the pin follows the measured height, so a settled turn ends at the bottom
-- **chat**: a run's row is born where it happens and stays there, and the subagent transcript stops doubling
-- **chat+index**: the image lightbox is centred on the window, and cloud embeddings hit the path that exists
-- **chat**: the ticker's icon is the step's own, and it leaves with the word
-- **chat**: the live ticker rides below the reply, not above it
-- **main**: no broadcast can throw at a closed window, and the log learns time-to-first-token
-- **crash+prompt**: the crash reporter stops reporting itself, and the model is told there is no keyboard
-- **chat+exec**: the ticker keeps only its word, turns breathe, and a keyboard prompt is refused
-- **chat**: the run header follows the call in flight, in the model's words
-- **chat**: the live line says only what happened
-- **tools+agent+chat**: the gate lied in the CLI, the summary claimed work never done, the ticker spun over the answer
-- **telemetry**: a failed command is not a failed tool
-- **cli**: `vellum task` refuses a workspace that is not a directory
-- **cli**: `vellum task` exits 1 on failure instead of aborting into 127
-- **providers**: four of six catalogued Ollama models were retired
-- **chat**: a reasoning row shimmered forever and never told you how long
-- **chat+guardrail**: a sentence cut into four, seven rows for one look around, and a sweep that killed a bystander
-- **cli+eval**: `vellum task` stopped at the first tool call, and the eval could not see an answer
-- **chat**: syntax highlighting was dead in every packaged build
-- **cli**: Ollama is a cloud provider, and four copies of one map said otherwise
-- **chat**: the answer arrives whole, the status joins the run, the table stops crushing itself
-- **chat**: a run of work is one row, not a stripe of thirteen
-- **tools+agent**: six places the harness told the model something untrue
-- **agent**: one user message is one run, and a typed tool call is not output
-- **chat**: the long-answer fold stops cutting through code
-- **chat**: a turn that asked a question is paused, not finished
-- **chat**: reasoning keeps the place it happened in
-- **harness**: five defects the infrastructure audit turned up
-- **workspace**: list_files hands the model a path it can read back
-- **chat**: stop eating LaTeX commands out of the model's prose
-- **chat**: a sign-off is the answer, everything before it is narration
-- **chat**: mid-run narration stops posing as the turn's answer
-- **agent+chat**: one turn, one summary, and a reveal that cannot be skipped
-- **chat**: the reveal keeps advancing when the window is not on screen
-- **guardrail**: the survivor sweep stops killing strangers' processes
-- **overlays**: a conditional useState in the share overlay
-- **stream**: the sentence leaves whole, and the wait after a tool is visible
-- **chat**: the tool card stops jumping above the sentence that announced it
-- **agent+chat**: the harness stops talking to the user, and the plan updates as work lands
-- **git+ui**: a stale branch after switching projects, and an alarm for a routine retry
-- **ui**: a refusal stopped reading like a crash
-- **compaction**: a summary was being summarised again, and again
-- **edit**: multi-line edits were impossible on a Windows checkout
-- **agent+chat**: work without a project from the first tool call, and drop the fold on a turn that only thought
-- **verify+chat**: stop verifying what the project isn't, and let the counter tell the truth
-- **chat**: scratch writes actually land, the answer survives the fold, write cards stay quiet
-- **hub**: a new chat starts clean, and a project is chosen where the work is
-- **chat**: the long-answer fold stops cutting through code blocks
-- **snapshots**: rewind_to_turn and branch_from_turn address a turn the model can actually name
-- **agent**: a running turn refuses to follow the workspace to another repo
-- **hub**: deleting a project actually leaves it — session bindings follow
-- **snapshots**: checkpoints get their own index space — rewind could never find one
-- **chat+agent**: three defects from live use — split words, unbounded tool output, abandoned plans
-- **workspace**: picking a recent workspace actually switches
-- **rail**: the Files tree follows the workspace in real time
+- The git, gh, npm, tsc, eslint, format, LSP, snapshot, memory and index tools
+  are gone. `execute_command` replaced all of them.
+- `search_code` works with no key of anybody's: the embedder now follows the
+  keys that exist instead of defaulting to one nobody had.
+- `read_file` returns a window with a map — 500 lines plus the file's symbol
+  outline — instead of a 17,000-token dump.
+- `update_plan` came back, because the harness could not see a plan written in
+  prose. The transcript row is the tool call.
+- `sessions` lets a chat read and message the app's other chats.
+- A registry test fails above twenty tools, so adding one back is a decision
+  rather than a side effect.
 
-### Performance
+### The transcript reads like a record of work
 
-- **compactor**: the prune tier was calibrated to a fill level no chat reaches
-- **tools**: the read is a window with a map, not a file dump
-- **agent**: the prompt stops moving, and five things measured off the log
+- One line per step, folded into a run with a sentence that says what happened:
+  "Ran 3 commands (1 failed), read 2 files".
+- Repeated calls collapse into one row with a count, and a repeat that was
+  failing is marked — the loop is the finding.
+- Short thoughts ride as a chip on the step they led to; long reasoning keeps
+  its words.
+- A run past eight steps windows down, and Inspect opens the whole truth in
+  the rail.
+- The plan docks over the composer; the answer stands before the receipts.
 
-### Other
+### Updates come from our own feed
 
-- **chat**: the composer no longer rests; its menus leave the card; the rail tab makes room for its badge
-- fix(editor)+style(chat): the first file opened blank, and the answer stops being a panel
+- The updater reads `updates.vellumcode.com` rather than a public GitHub repo,
+  which keeps real client IPs in the logs and lets the feed file carry
+  `no-store` while installers stay immutable.
+- Release notes travel inside the feed, so the update modal is never blank.
+- CI dropped macOS — ten times the minutes for an installer Gatekeeper blocks —
+  and the Linux checks moved to a self-hosted runner.
 
+### The CLI is a real package
+
+`npm i -g vellum-code` now works: the published package ships a bundle, because
+Node refuses to strip types under `node_modules`. `vellum task` gained the
+subagents it was missing, and background commands work without a terminal
+emulator.
+
+### The model is told the truth more often
+
+- One behaviour contract written three ways — terse for Claude, explicit for
+  OpenAI, spelled out for open-weights models.
+- The system prompt splits into a cacheable half and a per-turn half, so the
+  ~4,100-token prefix stops being re-evaluated every turn.
+- A tool call the model *typed* in its chat template's syntax now runs as the
+  call it is.
+- A SEARCH that matches twice edits nothing and says so; a failed SEARCH says
+  where the file actually differs; CRLF checkouts match.
+- A model repeating itself is stopped instead of streamed for an hour.
+- Edit-time diagnostics for every language with a server, not just TypeScript.
+- Compaction prunes on an absolute token floor, not only a fill ratio, and
+  hands its casualties to the read-before-edit tracker.
+
+### Fixes worth naming
+
+- A rebuilt agent came back with no memory of the conversation — a model switch
+  made it answer as if the chat had just begun.
+- Stopping a background session left its process running, so a dev server kept
+  its port after the tool said it was stopped.
+- A search engine's bot challenge was read as an empty web, and the agent gave
+  up and guessed a URL.
+- A project folder that is gone says so instead of throwing.
+- Every project-less chat gets its own sandbox instead of sharing one folder.
 
 ## v0.1.62 — 2026-07-06
 
