@@ -5,8 +5,9 @@ import { anchoredMenuStyle } from '@/lib/open-direction';
 import { host } from '@/lib/host';
 import { useProjects } from '@/stores/projects';
 import { useChat } from '@/stores/chat';
-import { useT } from '@/i18n';
+import { useT, t } from '@/i18n';
 import { cn } from '@/lib/cn';
+import { toast } from '@/lib/toast';
 import { addProjectFromFolder } from '@/lib/add-project';
 import type { Project } from '@shared/types';
 
@@ -72,7 +73,12 @@ export function ProjectSwitch() {
     setQuery('');
     if (project.workspaceRoot === workspaceRoot) return;
     const root = await window.api?.workspace?.openAtPath(project.workspaceRoot);
-    if (!root) return;
+    // A folder that was renamed or deleted since it was added: say so rather
+    // than closing the menu on a click that visibly did nothing.
+    if (!root) {
+      toast.error(t('hub.folderGone', { name: project.name }));
+      return;
+    }
     setWorkspaceRoot(root);
     setActiveProjectId(project.id);
   };

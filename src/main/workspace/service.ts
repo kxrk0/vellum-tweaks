@@ -75,6 +75,22 @@ export class WorkspaceService {
   }
 
   setRoot(absolutePath: string): void {
+    // The root is the one fact every subsystem downstream trusts: git — whose
+    // factory THROWS on a directory that is not there — plus the watchers, LSP
+    // and the index. A project folder can be renamed or deleted between
+    // sessions while chats still point at it, so the check belongs HERE, at the
+    // chokepoint, and not only at the two callers that happened to remember it
+    // (boot restore, OpenAtPath). Refusing leaves the previous root in place,
+    // which is strictly better than half-activating a folder that is not there:
+    // the wired-up override in main/index.ts runs synchronously, so a throw in
+    // it aborted `chat-sessions:switch` and left the renderer unbound.
+    if (!absolutePath || !path.isAbsolute(absolutePath)) return;
+    try {
+      if (!fsSync.statSync(absolutePath).isDirectory()) return;
+    } catch {
+      // Gone, unreadable, or not a real path — this is not a root.
+      return;
+    }
     const changed = this.currentRoot !== absolutePath;
     this.currentRoot = absolutePath;
     if (changed) this.emitRootChanged(absolutePath);

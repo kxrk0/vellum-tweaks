@@ -1,11 +1,58 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
 import { WorkspaceService, gitignorePatternToRegex, isGitignored } from './service';
 
+/**
+ * A root has to be a REAL directory. `setRoot` refuses one that is not there —
+ * every subsystem downstream trusts the root (git's factory throws on a
+ * missing directory), and a chat whose project folder was renamed used to take
+ * `chat-sessions:switch` down with it. So these suites get a real folder
+ * instead of a plausible string, canonicalised because `resolvePath` compares
+ * real paths.
+ */
+async function mkRealRoot(tag: string): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), `vlm-${tag}-`));
+  return fs.realpath(dir);
+}
+
+describe('WorkspaceService.setRoot', () => {
+  it('refuses a path that is not a directory, leaving the previous root alone', async () => {
+    const real = await mkRealRoot('setroot');
+    const s = new WorkspaceService();
+    s.setRoot(real);
+    expect(s.getRoot()).toBe(real);
+
+    s.setRoot(path.join(real, 'gone'));
+    expect(s.getRoot()).toBe(real);
+
+    s.setRoot(path.join(real, 'a-file'));
+    expect(s.getRoot()).toBe(real);
+
+    await fs.writeFile(path.join(real, 'a-file'), 'x', 'utf-8');
+    s.setRoot(path.join(real, 'a-file'));
+    expect(s.getRoot()).toBe(real);
+
+    // A fresh service has no root at all, and a missing path is not one.
+    const empty = new WorkspaceService();
+    empty.setRoot(path.join(real, 'gone'));
+    expect(empty.getRoot()).toBeNull();
+
+    await fs.rm(real, { recursive: true, force: true });
+  });
+});
+
 describe('WorkspaceService.resolvePath', () => {
-  const root = path.resolve('/tmp/vellum-resolve-test');
+  let root = '';
+
+  beforeAll(async () => {
+    root = await mkRealRoot('resolve');
+  });
+
+  afterAll(async () => {
+    await fs.rm(root, { recursive: true, force: true });
+  });
 
   function mkService(): WorkspaceService {
     const s = new WorkspaceService();
@@ -46,11 +93,20 @@ describe('WorkspaceService.resolvePath', () => {
     expect(() => s.resolvePath(path.resolve('/some/other/dir'))).toThrow(/escapes the workspace/i);
   });
 
-  it('rejects a sibling prefix that lacks the path-separator boundary', () => {
-    const s = new WorkspaceService();
-    s.setRoot('/tmp/work');
-    // /tmp/work-extra starts with /tmp/work but is NOT a child; must be rejected.
-    expect(() => s.resolvePath('/tmp/work-extra/file.ts')).toThrow(/escapes the workspace/i);
+  it('rejects a sibling prefix that lacks the path-separator boundary', async () => {
+    // `work-extra` starts with `work` but is NOT a child; must be rejected.
+    const base = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-sibling-'));
+    const work = path.join(base, 'work');
+    const sibling = path.join(base, 'work-extra');
+    await fs.mkdir(work);
+    await fs.mkdir(sibling);
+    try {
+      const s = new WorkspaceService();
+      s.setRoot(work);
+      expect(() => s.resolvePath(path.join(sibling, 'file.ts'))).toThrow(/escapes the workspace/i);
+    } finally {
+      await fs.rm(base, { recursive: true, force: true });
+    }
   });
 
   it('rejects a path that escapes through a symlink inside the workspace', async () => {
@@ -132,8 +188,16 @@ describe('WorkspaceService.writeFile cache invalidation', () => {
 });
 
 describe('WorkspaceService managed read mount', () => {
-  const root = path.resolve('/tmp/vellum-managed-test');
+  let root = '';
   const managed = path.resolve('/tmp/vellum-tool-output');
+
+  beforeAll(async () => {
+    root = await mkRealRoot('managed');
+  });
+
+  afterAll(async () => {
+    await fs.rm(root, { recursive: true, force: true });
+  });
 
   function mkService(): WorkspaceService {
     const s = new WorkspaceService();
