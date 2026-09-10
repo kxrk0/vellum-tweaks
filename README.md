@@ -9,10 +9,11 @@ monochrome ink aesthetic on warm graphite.
 A chat-first agent that reads your project, makes the change, verifies it,
 and reports back — with the whole operation visible:
 
-- **Agents Window layout** — Cursor-style shell: collapsible left sidebar,
-  centered chat column, and a right tool rail (Changes / Browser / Terminal
-  / Files) that collapses to a 40px icon strip. A context bar pins
-  workspace, branch (guarded checkout), and remote runners at the composer.
+- **Agents Window layout** — collapsible left sidebar, centered chat column,
+  and a right tool rail (Changes / Browser / Terminal, plus Editor only while a
+  file is open) that collapses to a 40px icon strip. The composer's context bar
+  pins the branch (guarded checkout) and remote runners; the repository is
+  chosen in the sidebar.
 - **Changes panel** — the working tree as a reviewable surface: staged /
   unstaged groups, per-hunk stage · unstage · discard, untracked previews,
   hunk-or-file "send to chat" as a diff block, and a deterministic Create
@@ -21,10 +22,16 @@ and reports back — with the whole operation visible:
   keeps streaming in the background with an amber dot + live-tail hover on
   its sidebar row. `/tell` steers it without switching; returning catches
   you up mid-sentence.
-- **Agent loop** — streaming tool calls, live-writing view (watch the file
-  grow inside the tool card as the agent types), auto-compact, end-of-turn
-  auto-verify with proof chips + a "N files changed" chip on every finished
-  turn, stuck-detection, wall-clock watchdog, provider failover.
+- **Agent loop** — streaming tool calls, a live-writing view (watch the file
+  grow inside the tool card as the agent types), tiered auto-compaction,
+  stuck-detection, a wall-clock watchdog, provider failover — and a
+  **one-line-per-step transcript** that folds repeated calls into `×N` and keeps
+  a run's own sentence as its fold, so a research turn reads as four lines
+  instead of forty.
+- **Evidence, not vibes** — every finished turn carries the files it changed
+  with their diff stats (`Undo` / `Review`), design turns carry a before/after
+  screenshot receipt, and the post-turn check is advisory and shown only to
+  you: the model is never told, so it cannot answer the same turn twice.
 - **Trusted apply** — SEARCH/REPLACE with fast-model re-anchoring, tsserver
   shadow pre-flight (composer diagnostics chip), and reject-with-instruction:
   tell the diff overlay how it should have been done and the retry obeys.
@@ -49,6 +56,36 @@ and reports back — with the whole operation visible:
 - **Safety rails** — diff approval queue, command-pattern permission rules,
   privacy redactor + egress allowlist, read-only attached folders,
   path-traversal-hardened workspace service, loopback-only API server.
+
+## Does it actually work?
+
+Most agent products ask you to take this on faith. This one is scored, and the
+score is published — including the runs where it did worse.
+
+`npm run eval` drives the agent through 12 real coding tasks in a scratch
+fixture and scores it with deterministic checks. No model judges another model.
+From [`evals/BASELINE.md`](evals/BASELINE.md) (2026-09-02, one run each):
+
+| Model | Passed | Tool calls | Harness faults | Wall |
+|---|---|---|---|---|
+| `gemma4:31b` — **local, $0** | **12 / 12** | 49 | **0** | 73 s |
+| `gpt-oss:120b-cloud` | 11 / 12 | 62 | 2 | 124 s |
+| `gpt-oss:20b-cloud` | 12 / 12 | 78 | 1 | 298 s |
+
+*Faults* counts only the harness's own tool failures. A command that ran and
+returned non-zero is the world answering, not the agent failing — the fixture
+has a failing test in it on purpose, and that is most of the non-zero exits.
+
+Reproduce it on your own machine, with a model that costs nothing:
+
+```bash
+ollama pull gemma4:31b
+npm run eval -- --provider ollama --model gemma4:31b
+```
+
+Exit code is the number of failed tasks. `--only <id>` runs one; `--json` gives
+you NDJSON with every tool call, its input, and the first line of every failed
+result.
 
 ## Install
 
@@ -84,9 +121,10 @@ vellum doctor      # health snapshot
 
 ## Providers
 
-Anthropic, OpenAI, Google, OpenRouter, Groq, DeepSeek, Ollama (local).
-BYOK — keys stored via OS-level encryption (DPAPI on Windows), never in
-plain JSON.
+Anthropic, OpenAI, Google, OpenRouter, Groq, DeepSeek, Ollama (a local daemon
+or ollama.com). BYOK — keys are stored with OS-level encryption (DPAPI on
+Windows), never in plain JSON, and nothing routes through a Vellum server
+because there isn't one.
 
 ## Development
 
