@@ -5,6 +5,8 @@ import type { ModelMetadataMsg } from '../lib/host';
 import { reduceChatEvent } from '../lib/chat-reducer';
 import { useChatSessions } from './chat-sessions';
 import { useGit } from './git';
+import { usePR } from './pr';
+import { usePreview } from './preview';
 
 export { shouldStartThinkingTimer } from '../lib/chat-reducer';
 
@@ -300,8 +302,18 @@ export const useChat = create<ChatState>((set) => ({
       //
       // `polled` goes back to false too, so the Changes panel shows "not polled
       // yet" rather than claiming this folder has a clean tree it never read.
+      //
+      // Every store that describes the BOUND FOLDER is cleared here, together,
+      // because they all fail the same way and they all failed it: the git
+      // status, the pull requests of the repository, and the preview's dev
+      // servers and agent-written files. An audit of the rest found the others
+      // safe — `snapshots` is keyed by chat id, `starred` by chat id and turn —
+      // so this list is the whole of it, and the right place to add to if a
+      // fourth folder-scoped store ever appears.
       if (workspaceRoot !== s.workspaceRoot) {
         useGit.setState({ status: null, polled: false });
+        usePR.getState().clearForWorkspaceChange();
+        usePreview.getState().clearForWorkspaceChange();
       }
       return { workspaceRoot, workspaceIsScratch };
     }),

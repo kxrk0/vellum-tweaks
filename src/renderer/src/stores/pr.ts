@@ -16,6 +16,10 @@ interface PRState {
   setPrs: (prs: GhPR[]) => void;
   setAvailable: (v: boolean) => void;
   setLoading: (v: boolean) => void;
+  /** The bound repository changed. Pull requests belong to ONE repository, so
+   *  the list is not stale here — it is about somewhere else. `available` is
+   *  kept: whether the gh CLI exists is a fact about the machine. */
+  clearForWorkspaceChange: () => void;
 }
 
 export const usePR = create<PRState>((set, get) => ({
@@ -28,6 +32,7 @@ export const usePR = create<PRState>((set, get) => ({
   setAvailable: (v) => set({ available: v }),
   setLoading: (v) => set({ loading: v }),
   setPrs: (prs) => set({ prs }),
+  clearForWorkspaceChange: () => set({ prs: [], activePrNumber: null, error: null, loading: false }),
   setActivePr: (prNumber) => set({ activePrNumber: prNumber }),
 
   bootstrap: async () => {

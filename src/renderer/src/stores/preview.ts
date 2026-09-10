@@ -73,6 +73,12 @@ interface PreviewState {
   requestReload: () => void;
   /** Clear the unseen dot (the Preview tab is on screen). */
   markSeen: () => void;
+  /** The bound workspace changed. A dev server and an agent-written file
+   *  belong to the project that produced them; carrying them into the next one
+   *  offers a tab that serves somebody else's app, or a file:// path that is
+   *  gone. Manual URLs are the user's own bookmarks and survive, which is the
+   *  same rule that already decides what persists to localStorage. */
+  clearForWorkspaceChange: () => void;
 }
 
 export const usePreview = create<PreviewState>((set, get) => {
@@ -133,7 +139,16 @@ export const usePreview = create<PreviewState>((set, get) => {
 
     requestReload: () => set((s) => ({ reloadNonce: s.reloadNonce + 1 })),
 
-    markSeen: () => set({ unseen: false }),
+    clearForWorkspaceChange: () => {
+    const kept = get().sources.filter((src) => src.kind === 'manual');
+    const active = get().activeId;
+    set({
+      sources: kept,
+      activeId: kept.some((k) => k.id === active) ? active : (kept[0]?.id ?? null),
+      unseen: false,
+    });
+  },
+  markSeen: () => set({ unseen: false }),
   };
 });
 

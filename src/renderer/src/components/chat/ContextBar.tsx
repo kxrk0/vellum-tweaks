@@ -7,19 +7,21 @@ import { useLayout } from '@/stores/layout';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
-import { ProjectSwitch } from '../hub/ProjectSwitch';
 import { anchoredMenuStyle } from '@/lib/open-direction';
 
 /**
- * ContextBar — the quiet row under the composer: `[W] wootch-app ⌄ / ⎇ main`
- * (opencode's register, user call 2026-09-05). The project switch leads;
- * after the slash the branch, or "No Git" when the folder has no
- * repository; then the runner switch when any runner is configured.
+ * ContextBar — the quiet row under the composer: `⎇ main · Local ⌄`.
  *
- * The pills are live: the switch binds another repository or opens a new
- * folder, branch lists local branches and checks out (the main-side
- * dirty-tree guard answers with a readable error), Local lists configured
- * remote runners and pre-fills /remote for one.
+ * It reports where the work is happening; it does not choose it. The project
+ * switch that used to lead this row was removed on 2026-09-11 (user call):
+ * binding a project happens in the sidebar's Repositories section and nowhere
+ * else. What is left says nothing at all until a folder is bound — the branch,
+ * or "No Git" once a poll has come back for a folder that has no repository,
+ * and the runner switch when any runner is configured.
+ *
+ * Both remaining pills are live: branch lists local branches and checks out
+ * (the main-side dirty-tree guard answers with a readable error), Local lists
+ * configured remote runners and pre-fills /remote for one.
  */
 
 const MENU_WIDTH = 200;
@@ -133,8 +135,12 @@ export function ContextBar({ className }: { className?: string }) {
 
   return (
     <div ref={wrapRef} className={`vlm-ctxbar ${className ?? ''}`}>
-      <ProjectSwitch />
-      {workspaceRoot && <span className="vlm-ctxbar-sep" aria-hidden>/</span>}
+      {/* The project picker lived here until 2026-09-11 (user call). A project
+          is chosen in ONE place — the sidebar's Repositories "+" — so a second
+          door under the composer was a second thing to keep in sync, and it
+          kept showing "Choose a project" beside a branch it had no business
+          naming. The leading "/" went with it: it separated the project from
+          the branch, and there is no longer a project on its left. */}
       {workspaceRoot && polled && !branch && (
         <span className="vlm-ctxbar-pill is-static">
           <GitBranch size={12} strokeWidth={1.75} aria-hidden />

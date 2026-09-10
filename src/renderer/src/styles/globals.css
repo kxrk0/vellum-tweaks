@@ -9685,33 +9685,8 @@ textarea.vlm-settings-input {
 }
 
 /* Workspace pill — sits under the input, "📁 project ▾" affordance. */
-.vlm-hub-workspace-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 8px 0 8px;
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-  font-family: inherit;
-  font-size: 11.5px;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  transition: background 130ms ease, color 130ms ease;
-}
 
-.vlm-hub-workspace-pill:hover {
-  background: var(--vlm-soft-bg-hover);
-  color: var(--text-primary);
-}
 
-.vlm-hub-workspace-pill-label {
-  max-width: 220px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 /* The Agent / Plan / Debug / Ask / Multitask chip moves under the input
    alongside the workspace pill — small + flat so it doesn't compete
@@ -13561,93 +13536,7 @@ textarea.vlm-settings-input {
 }
 
 /* ── The project switch under the composer (2026-09-05) ─────────────── */
-.vlm-switch-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 130ms ease, color 130ms ease;
-}
-.vlm-switch-pill:hover, .vlm-switch-pill.is-open { background: var(--bg-elevated); color: var(--text-primary); }
-.vlm-switch-initial {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  flex: none;
-  border-radius: 4px;
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  font-weight: 600;
-}
-.vlm-switch-pill:hover .vlm-switch-initial, .vlm-switch-pill.is-open .vlm-switch-initial { background: var(--bg-overlay); }
-.vlm-switch-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vlm-switch-menu {
-  z-index: 60;
-  padding: 6px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  animation: vlm-pop-up 120ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-.vlm-switch-menu.is-down { animation-name: vlm-pop-down; }
-.vlm-switch-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 8px 9px;
-  color: var(--text-muted);
-  border-bottom: 1px solid var(--border-default);
-  margin: 0 0 6px;
-}
-.vlm-switch-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 12.5px;
-  outline: none;
-}
-.vlm-switch-search input::placeholder { color: var(--text-muted); }
-.vlm-switch-list { max-height: 240px; overflow-y: auto; }
-.vlm-switch-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
-.vlm-switch-row:hover { background: var(--bg-overlay); color: var(--text-primary); }
-.vlm-switch-row.is-current { color: var(--text-primary); }
-.vlm-switch-row-icon { flex: none; color: var(--text-muted); }
-.vlm-switch-row:hover .vlm-switch-row-icon { color: var(--text-secondary); }
-.vlm-switch-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vlm-switch-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-default); display: flex; flex-direction: column; gap: 1px; }
-.vlm-switch-foot .vlm-switch-row { color: var(--text-tertiary); }
-.vlm-switch-empty { padding: 8px; font-size: 12px; color: var(--text-muted); }
-@media (prefers-reduced-motion: reduce) { .vlm-switch-menu, .vlm-ctxbar-menu.is-down { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vlm-ctxbar-menu.is-down { animation: none; } }
 
 /* The typed headline and its caret. */
 .vlm-hub-caret {
@@ -13869,7 +13758,6 @@ body { user-select: none; }
 }
 
 /* The project pill leaving: a short fade before it unmounts. */
-.vlm-switch-pill.is-leaving { opacity: 0; transform: translateX(-4px); pointer-events: none; transition: opacity 200ms var(--ease-out-soft), transform 200ms var(--ease-out-soft); }
 
 /* ── The plan docks over the composer (2026-09-06) ──────────────────── */
 .vlm-todo {

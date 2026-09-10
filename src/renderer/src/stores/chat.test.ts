@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { shouldStartThinkingTimer, cleanupOrphanDrafts, draftStorageKey, useChat } from './chat';
 import { useGit } from './git';
+import { usePR } from './pr';
+import { usePreview } from './preview';
 
 describe('shouldStartThinkingTimer', () => {
   it('starts when reasoning leads the turn (nothing else yet)', () => {
@@ -144,5 +146,43 @@ describe('setWorkspaceRoot clears the git status', () => {
     useChat.getState().setWorkspaceRoot('C:/repos/vellum');
     expect(useGit.getState().status).toEqual(someStatus);
     expect(useGit.getState().polled).toBe(true);
+  });
+});
+
+
+describe('setWorkspaceRoot clears every folder-scoped store', () => {
+  beforeEach(() => {
+    useChat.setState({ workspaceRoot: 'C:/repos/vellum' });
+    usePR.setState({ prs: [{ number: 7 }], activePrNumber: 7, available: true });
+    usePreview.setState({
+      sources: [
+        { id: 'http://localhost:5173', kind: 'dev', url: 'http://localhost:5173', label: 'dev' },
+        { id: 'file:///a/index.html', kind: 'file', url: 'file:///a/index.html', label: 'index.html' },
+        { id: 'https://example.com', kind: 'manual', url: 'https://example.com', label: 'example' },
+      ],
+      activeId: 'http://localhost:5173',
+    });
+  });
+
+  it('drops pull requests — they belong to one repository', () => {
+    useChat.getState().setWorkspaceRoot('C:/repos/other');
+    expect(usePR.getState().prs).toEqual([]);
+    expect(usePR.getState().activePrNumber).toBeNull();
+  });
+
+  it('keeps `available` — whether the gh CLI exists is a fact about the machine', () => {
+    useChat.getState().setWorkspaceRoot('C:/repos/other');
+    expect(usePR.getState().available).toBe(true);
+  });
+
+  it('drops dev servers and agent-written files, keeps manual bookmarks', () => {
+    useChat.getState().setWorkspaceRoot(null);
+    const kinds = usePreview.getState().sources.map((s) => s.kind);
+    expect(kinds).toEqual(['manual']);
+  });
+
+  it('moves the active preview off a source it just dropped', () => {
+    useChat.getState().setWorkspaceRoot(null);
+    expect(usePreview.getState().activeId).toBe('https://example.com');
   });
 });
