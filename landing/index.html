@@ -1,0 +1,1794 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vellum Code — an agent that shows its work</title>
+    <meta
+      name="description"
+      content="Vellum Code is a GUI-first agentic coding app. It reads your project, makes the change, verifies it, and reports back — with the whole operation visible. Local-first, MCP-native, seven providers, and a CLI that shares the same brain."
+    />
+    <meta name="theme-color" content="#151515" />
+    <meta name="color-scheme" content="dark light" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Vellum Code — an agent that shows its work" />
+    <meta
+      property="og:description"
+      content="GUI-first agentic coding app. Parallel sessions, intent-diff review, design mode, a worktree fleet, and a CLI that shares the same brain."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M4 5 L10 5 L16 19 L22 5 L28 5 L16 27 Z' fill='%23e9e7e3'/></svg>"
+    />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@100..900&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+
+    <!-- Progressive enhancement. The page is authored fully visible; the
+         hidden-until-revealed states in styles.css are all gated on `html.js`,
+         so without script — or if script.js never boots — every section and the
+         whole hero mockup still render. Set before first paint so there is no
+         flash of visible content, and dropped again after a grace period if the
+         main script fails to take over. -->
+    <script>
+      (function () {
+        var d = document.documentElement;
+        d.classList.add('js');
+        setTimeout(function () {
+          if (!d.classList.contains('booted')) d.classList.remove('js');
+        }, 2500);
+      })();
+    </script>
+    <noscript>
+      <style>
+        .reveal,
+        .app .beat,
+        .app .dline {
+          opacity: 1 !important;
+          transform: none !important;
+          clip-path: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <!-- ============================== icon sprite ==============================
+         Stroked lucide-register glyphs, matching the app's lucide-react set.
+         The brand chevron is the app's own media/sidebar-icon.svg. -->
+    <svg
+      width="0"
+      height="0"
+      style="position: absolute; width: 0; height: 0; overflow: hidden"
+      aria-hidden="true"
+    >
+      <defs>
+        <symbol id="i-vellum" viewBox="0 0 32 32">
+          <path d="M4 5 L10 5 L16 19 L22 5 L28 5 L16 27 Z" />
+        </symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24">
+          <path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h16" />
+        </symbol>
+        <symbol id="i-x" viewBox="0 0 24 24">
+          <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+        </symbol>
+        <symbol id="i-download" viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <path d="m7 10 5 5 5-5" /><path d="M12 15V3" />
+        </symbol>
+        <symbol id="i-github" viewBox="0 0 24 24">
+          <path
+            d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"
+          />
+          <path d="M9 18c-4.51 2-5-2-7-2" />
+        </symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9" />
+        </symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" />
+          <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" />
+          <path d="M2 12h2" /><path d="M20 12h2" />
+          <path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
+        </symbol>
+        <symbol id="i-contrast" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" /><path d="M12 18a6 6 0 0 0 0-12z" />
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+          <path d="M20 6 9 17l-5-5" />
+        </symbol>
+        <symbol id="i-check-check" viewBox="0 0 24 24">
+          <path d="M18 6 7 17l-5-5" /><path d="m22 10-7.5 7.5L13 16" />
+        </symbol>
+        <symbol id="i-arrow-right" viewBox="0 0 24 24">
+          <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
+        </symbol>
+        <symbol id="i-arrow-down" viewBox="0 0 24 24">
+          <path d="M12 5v14" /><path d="m19 12-7 7-7-7" />
+        </symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24">
+          <path d="m6 9 6 6 6-6" />
+        </symbol>
+        <symbol id="i-branch" viewBox="0 0 24 24">
+          <path d="M6 3v12" /><circle cx="18" cy="6" r="3" />
+          <circle cx="6" cy="18" r="3" /><path d="M18 9a9 9 0 0 1-9 9" />
+        </symbol>
+        <symbol id="i-pr" viewBox="0 0 24 24">
+          <circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" />
+          <path d="M13 6h3a2 2 0 0 1 2 2v7" /><path d="M6 9v12" />
+        </symbol>
+        <symbol id="i-terminal" viewBox="0 0 24 24">
+          <path d="m4 17 6-6-6-6" /><path d="M12 19h8" />
+        </symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24">
+          <path
+            d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+          />
+        </symbol>
+        <symbol id="i-globe" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+          <path d="M2 12h20" />
+        </symbol>
+        <symbol id="i-layers" viewBox="0 0 24 24">
+          <path
+            d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"
+          />
+          <path
+            d="m6.08 10.37-3.48 1.58a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83l-3.48-1.59"
+          />
+        </symbol>
+        <symbol id="i-list-tree" viewBox="0 0 24 24">
+          <path d="M21 12h-8" /><path d="M21 6h-8" /><path d="M21 18h-8" />
+          <path d="M3 6v4c0 1.1.9 2 2 2h3" /><path d="M3 10v6c0 1.1.9 2 2 2h3" />
+        </symbol>
+        <symbol id="i-zap" viewBox="0 0 24 24">
+          <path
+            d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"
+          />
+        </symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24">
+          <path
+            d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"
+          />
+          <circle cx="12" cy="12" r="3" />
+        </symbol>
+        <symbol id="i-monitor" viewBox="0 0 24 24">
+          <rect width="20" height="14" x="2" y="3" rx="2" /><path d="M8 21h8" />
+          <path d="M12 17v4" />
+        </symbol>
+        <symbol id="i-history" viewBox="0 0 24 24">
+          <path d="M3 7v6h6" />
+          <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+        </symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24">
+          <path
+            d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1Z"
+          />
+        </symbol>
+        <symbol id="i-sparkles" viewBox="0 0 24 24">
+          <path
+            d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0Z"
+          />
+          <path d="M20 3v4" /><path d="M22 5h-4" />
+        </symbol>
+        <symbol id="i-cpu" viewBox="0 0 24 24">
+          <rect width="16" height="16" x="4" y="4" rx="2" />
+          <rect width="6" height="6" x="9" y="9" rx="1" /><path d="M15 2v2" />
+          <path d="M15 20v2" /><path d="M2 15h2" /><path d="M2 9h2" />
+          <path d="M20 15h2" /><path d="M20 9h2" /><path d="M9 2v2" /><path d="M9 20v2" />
+        </symbol>
+        <symbol id="i-key" viewBox="0 0 24 24">
+          <path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" />
+          <path d="m21 2-9.6 9.6" /><circle cx="7.5" cy="15.5" r="5.5" />
+        </symbol>
+        <symbol id="i-box" viewBox="0 0 24 24">
+          <path
+            d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"
+          />
+          <path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" />
+        </symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
+        </symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24">
+          <path d="M12 5v14" /><path d="M5 12h14" />
+        </symbol>
+        <symbol id="i-send" viewBox="0 0 24 24">
+          <path
+            d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.63l-19 6.5a.5.5 0 0 0-.02.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"
+          />
+          <path d="m21.85 2.15-10.94 10.94" />
+        </symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24">
+          <rect width="14" height="14" x="8" y="8" rx="2" />
+          <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+        </symbol>
+        <symbol id="i-file" viewBox="0 0 24 24">
+          <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+          <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+        </symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24">
+          <path
+            d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+          />
+          <path d="M12 9v4" /><path d="M12 17h.01" />
+        </symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" />
+        </symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24">
+          <path d="M10.27 21a2 2 0 0 0 3.46 0" />
+          <path
+            d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.4 13.95 18 12.6 18 8a6 6 0 0 0-12 0c0 4.6-1.4 5.95-2.74 7.33"
+          />
+        </symbol>
+        <symbol id="i-camera" viewBox="0 0 24 24">
+          <path
+            d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"
+          />
+          <circle cx="12" cy="13" r="3" />
+        </symbol>
+        <symbol id="i-image" viewBox="0 0 24 24">
+          <rect width="18" height="18" x="3" y="3" rx="2" /><circle cx="9" cy="9" r="2" />
+          <path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21" />
+        </symbol>
+        <symbol id="i-users" viewBox="0 0 24 24">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24">
+          <path d="M4 21v-7" /><path d="M4 10V3" /><path d="M12 21v-9" /><path d="M12 8V3" />
+          <path d="M20 21v-5" /><path d="M20 12V3" /><path d="M2 14h4" /><path d="M10 8h4" />
+          <path d="M18 16h4" />
+        </symbol>
+        <symbol id="i-server" viewBox="0 0 24 24">
+          <rect width="20" height="8" x="2" y="2" rx="2" />
+          <rect width="20" height="8" x="2" y="14" rx="2" />
+          <path d="M6 6h.01" /><path d="M6 18h.01" />
+        </symbol>
+        <symbol id="i-activity" viewBox="0 0 24 24">
+          <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+        </symbol>
+        <symbol id="i-book" viewBox="0 0 24 24">
+          <path
+            d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"
+          />
+        </symbol>
+        <symbol id="i-code" viewBox="0 0 24 24">
+          <path d="m16 18 6-6-6-6" /><path d="m8 6-6 6 6 6" />
+        </symbol>
+        <symbol id="i-compare" viewBox="0 0 24 24">
+          <circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" />
+          <path d="M13 6h3a2 2 0 0 1 2 2v7" /><path d="M11 18H8a2 2 0 0 1-2-2V9" />
+        </symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+          <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+          <path d="M8 16H3v5" />
+        </symbol>
+        <symbol id="i-external" viewBox="0 0 24 24">
+          <path d="M15 3h6v6" /><path d="M10 14 21 3" />
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+        </symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24">
+          <path
+            d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+          />
+          <circle cx="12" cy="12" r="3" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <div class="scroll-progress" id="progress" aria-hidden="true"></div>
+
+    <!-- ================================= nav ================================= -->
+    <header class="nav" id="nav">
+      <div class="shell nav-inner">
+        <a class="brand" href="#top">
+          <svg class="brand-mark" aria-hidden="true"><use href="#i-vellum" /></svg>
+          <span class="brand-word">Vellum <span>Code</span></span>
+        </a>
+
+        <nav class="nav-links">
+          <a href="#window" data-i18n="nav.window">Agents Window</a>
+          <a href="#features" data-i18n="nav.features">Features</a>
+          <a href="#intent" data-i18n="nav.intent">Intent-Diff</a>
+          <a href="#design" data-i18n="nav.design">Design mode</a>
+          <a href="#fleet" data-i18n="nav.fleet">Fleet</a>
+          <a href="#cli" data-i18n="nav.cli">CLI</a>
+          <a href="#faq" data-i18n="nav.faq">FAQ</a>
+        </nav>
+
+        <div class="nav-end">
+          <div class="seg" role="group" aria-label="Theme" data-i18n-aria="nav.themeAria">
+            <button type="button" data-theme-set="graphite" aria-pressed="true" title="Graphite">
+              <svg aria-hidden="true"><use href="#i-moon" /></svg>
+              <span class="sr-only">Graphite</span>
+            </button>
+            <button type="button" data-theme-set="paper" aria-pressed="false" title="Paper">
+              <svg aria-hidden="true"><use href="#i-sun" /></svg>
+              <span class="sr-only">Paper</span>
+            </button>
+            <button type="button" data-theme-set="ink" aria-pressed="false" title="Ink">
+              <svg aria-hidden="true"><use href="#i-contrast" /></svg>
+              <span class="sr-only">Ink</span>
+            </button>
+          </div>
+
+          <div class="seg" role="group" aria-label="Language" data-i18n-aria="nav.langAria">
+            <button type="button" data-lang-set="en" aria-pressed="true">EN</button>
+            <button type="button" data-lang-set="tr" aria-pressed="false">TR</button>
+          </div>
+
+          <a
+            class="btn btn-primary btn-sm"
+            href="https://github.com/kxrk0/vellum-code-releases/releases"
+            target="_blank"
+            rel="noopener"
+          >
+            <svg aria-hidden="true"><use href="#i-download" /></svg>
+            <span data-i18n="nav.download">Download</span>
+          </a>
+
+          <button class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="drawer">
+            <svg aria-hidden="true"><use href="#i-menu" /></svg>
+            <span class="sr-only" data-i18n="nav.menu">Menu</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="drawer" id="drawer">
+        <div class="shell">
+          <nav>
+            <a href="#window" data-i18n="nav.window">Agents Window</a>
+            <a href="#features" data-i18n="nav.features">Features</a>
+            <a href="#intent" data-i18n="nav.intent">Intent-Diff</a>
+            <a href="#design" data-i18n="nav.design">Design mode</a>
+            <a href="#fleet" data-i18n="nav.fleet">Fleet</a>
+            <a href="#context" data-i18n="nav.context">Context engine</a>
+            <a href="#safety" data-i18n="nav.safety">Safety rails</a>
+            <a href="#cli" data-i18n="nav.cli">CLI</a>
+            <a href="#config" data-i18n="nav.config">Config</a>
+            <a href="#faq" data-i18n="nav.faq">FAQ</a>
+          </nav>
+          <div class="drawer-controls">
+            <div class="seg" role="group" aria-label="Theme">
+              <button type="button" data-theme-set="graphite" aria-pressed="true" title="Graphite">
+                <svg aria-hidden="true"><use href="#i-moon" /></svg>
+              </button>
+              <button type="button" data-theme-set="paper" aria-pressed="false" title="Paper">
+                <svg aria-hidden="true"><use href="#i-sun" /></svg>
+              </button>
+              <button type="button" data-theme-set="ink" aria-pressed="false" title="Ink">
+                <svg aria-hidden="true"><use href="#i-contrast" /></svg>
+              </button>
+            </div>
+            <div class="seg" role="group" aria-label="Language">
+              <button type="button" data-lang-set="en" aria-pressed="true">EN</button>
+              <button type="button" data-lang-set="tr" aria-pressed="false">TR</button>
+            </div>
+            <a
+              class="btn btn-primary btn-sm"
+              href="https://github.com/kxrk0/vellum-code-releases/releases"
+              target="_blank"
+              rel="noopener"
+            >
+              <svg aria-hidden="true"><use href="#i-download" /></svg>
+              <span data-i18n="nav.download">Download</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- ================================ hero ================================ -->
+      <section class="hero">
+        <div class="hero-grid" aria-hidden="true"></div>
+        <div class="shell hero-intro">
+          <div class="hero-inner">
+            <div class="hero-badges">
+              <span class="pill pill-accent">
+                <svg aria-hidden="true"><use href="#i-box" /></svg>
+                v0.1.62
+              </span>
+              <span class="pill">
+                <svg aria-hidden="true"><use href="#i-code" /></svg>
+                MIT
+              </span>
+              <span class="pill">
+                <svg aria-hidden="true"><use href="#i-monitor" /></svg>
+                Windows · macOS · Linux
+              </span>
+            </div>
+
+            <h1 class="display">
+              <span class="tw-line" data-i18n="hero.title1">An agent that</span>
+              <span class="tw-line ink-underline" data-i18n="hero.title2"
+                >shows its work.</span
+              >
+            </h1>
+
+            <p class="lede" data-i18n="hero.lede">
+              Vellum Code reads your project, makes the change, verifies it, and reports
+              back — with the whole operation visible. GUI&#8209;first and local&#8209;first,
+              MCP&#8209;native, seven providers, and a CLI that shares the same brain.
+            </p>
+
+            <div class="hero-cta">
+              <a
+                class="btn btn-primary btn-lg"
+                href="https://github.com/kxrk0/vellum-code-releases/releases"
+                target="_blank"
+                rel="noopener"
+              >
+                <svg aria-hidden="true"><use href="#i-download" /></svg>
+                <span data-i18n="hero.cta1">Download for Windows</span>
+              </a>
+              <a class="btn btn-ghost btn-lg" href="#window">
+                <svg aria-hidden="true"><use href="#i-layers" /></svg>
+                <span data-i18n="hero.cta2">See the Agents Window</span>
+              </a>
+            </div>
+
+            <div class="hero-note">
+              <span>
+                <svg aria-hidden="true"><use href="#i-check" /></svg>
+                <span data-i18n="hero.note1">Signed installer · auto-updates in-app</span>
+              </span>
+              <span>
+                <svg aria-hidden="true"><use href="#i-check" /></svg>
+                <span data-i18n="hero.note2">No VSCode required</span>
+              </span>
+              <span>
+                <svg aria-hidden="true"><use href="#i-check" /></svg>
+                <span data-i18n="hero.note3">Your keys stay on your machine</span>
+              </span>
+            </div>
+          </div>
+
+          <a class="hero-cue" href="#window">
+            <span class="hero-cue-label" data-i18n="hero.cue">See it in action</span>
+            <span class="hero-cue-line" aria-hidden="true"></span>
+            <svg aria-hidden="true"><use href="#i-arrow-down" /></svg>
+          </a>
+        </div>
+
+        <div class="shell">
+          <!-- ------------------------- the Agents Window ------------------------- -->
+          <div class="stage" id="window">
+            <div class="stage-glow" aria-hidden="true"></div>
+
+            <div class="app" id="app" role="img" aria-label="The Vellum Code Agents Window">
+              <div class="app-chrome">
+                <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="chrome-title">
+                  <svg class="mark-fill" aria-hidden="true"><use href="#i-vellum" /></svg>
+                  vellum-tweaks
+                  <span class="dim">— Agents Window</span>
+                </span>
+                <span class="chrome-right">
+                  <span class="pill" data-i18n="app.local">local</span>
+                  <span class="pill pill-accent">
+                    <span class="dot dot-live"></span>
+                    <span data-i18n="app.turn">turn running</span>
+                  </span>
+                </span>
+              </div>
+
+              <!-- sidebar -->
+              <aside class="side">
+                <div class="side-head beat" style="--d: 0.05s">
+                  <span data-i18n="app.sessions">Sessions</span>
+                  <span class="count">3</span>
+                  <svg aria-hidden="true" style="margin-inline-start: 6px"><use href="#i-plus" /></svg>
+                </div>
+
+                <div class="side-row is-active beat" style="--d: 0.1s">
+                  <span class="dot dot-live"></span>
+                  <span class="label" data-i18n="app.s1">Rate limiting on upload</span>
+                  <span class="tail" data-i18n="app.live">live</span>
+                </div>
+                <div class="side-branch beat" style="--d: 0.14s">
+                  <svg aria-hidden="true"><use href="#i-branch" /></svg>
+                  feat/rate-limit
+                </div>
+
+                <div class="side-row beat" style="--d: 0.18s">
+                  <svg aria-hidden="true"><use href="#i-file" /></svg>
+                  <span class="label" data-i18n="app.s2">Migrate build to ESM</span>
+                  <span class="tail">12m</span>
+                </div>
+                <div class="side-row beat" style="--d: 0.22s">
+                  <svg aria-hidden="true"><use href="#i-file" /></svg>
+                  <span class="label" data-i18n="app.s3">Sidebar keyboard nav</span>
+                  <span class="tail">1h</span>
+                </div>
+
+                <div class="side-group beat" style="--d: 0.26s" data-i18n="app.fleet">
+                  Fleet · worktrees
+                </div>
+                <div class="side-row beat" style="--d: 0.3s">
+                  <span class="dot dot-live"></span>
+                  <span class="label">fix flaky auth test</span>
+                  <span class="tail">bg</span>
+                </div>
+
+                <div class="side-foot">
+                  <div class="side-row beat" style="--d: 0.34s">
+                    <svg aria-hidden="true"><use href="#i-activity" /></svg>
+                    <span class="label" data-i18n="app.pulse">Pulse</span>
+                  </div>
+                  <div class="side-row beat" style="--d: 0.38s">
+                    <svg aria-hidden="true"><use href="#i-settings" /></svg>
+                    <span class="label" data-i18n="app.settings">Settings</span>
+                  </div>
+                </div>
+              </aside>
+
+              <!-- chat -->
+              <div class="chat">
+                <div class="chat-scroll">
+                  <div class="msg-user beat" style="--d: 0.44s" data-i18n="app.ask">
+                    Add rate limiting to the POST /api/upload route, and cover it with
+                    tests.
+                  </div>
+
+                  <div class="reason beat" style="--d: 0.7s" data-i18n="app.reason">
+                    Reading the route, then the middleware chain — the limiter belongs
+                    before the body parser.
+                  </div>
+
+                  <div class="tool beat" style="--d: 0.95s">
+                    <div class="tool-head">
+                      <svg aria-hidden="true"><use href="#i-search" /></svg>
+                      <span class="tool-name">read_file</span>
+                      <span class="tool-arg">src/main/api/upload.ts</span>
+                      <span class="tool-meta">18ms</span>
+                    </div>
+                  </div>
+
+                  <div class="tool">
+                    <div class="tool-head beat" style="--d: 1.2s">
+                      <svg aria-hidden="true"><use href="#i-code" /></svg>
+                      <span class="tool-name">edit_file</span>
+                      <span class="tool-arg">src/main/api/upload.ts</span>
+                      <span class="tool-meta"><span class="ok">+3</span><span class="dim">-1</span></span>
+                    </div>
+                    <div class="tool-body">
+                      <div class="dline ctx" style="--d: 1.4s"><span class="ln">12</span><span class="code">export async function registerUpload(app: Router) {</span></div>
+                      <div class="dline ctx" style="--d: 1.56s"><span class="ln">13</span><span class="code">  app.post('/api/upload', async (req, res) =&gt; {</span></div>
+                      <div class="dline del" style="--d: 1.72s"><span class="ln">14</span><span class="code">    const body = await readBody(req)</span></div>
+                      <div class="dline add" style="--d: 1.88s"><span class="ln">14</span><span class="code">    if (!limiter.check(req.ip)) return res.status(429).end()</span></div>
+                      <div class="dline add" style="--d: 2.04s"><span class="ln">15</span><span class="code"></span></div>
+                      <div class="dline add" style="--d: 2.2s"><span class="ln">16</span><span class="code">    const body = await readBody(req)</span></div>
+                    </div>
+                  </div>
+
+                  <div class="tool">
+                    <div class="tool-head beat" style="--d: 2.44s">
+                      <svg aria-hidden="true"><use href="#i-terminal" /></svg>
+                      <span class="tool-name">run_tests</span>
+                      <span class="tool-arg">vitest run upload rate-limit</span>
+                      <span class="tool-meta">2.1s</span>
+                    </div>
+                    <div class="tool-body">
+                      <div class="dline ctx" style="--d: 2.64s"><span class="code"><span class="ok">✓</span> src/main/api/__tests__/upload.test.ts (4)</span></div>
+                      <div class="dline ctx" style="--d: 2.8s"><span class="code"><span class="ok">✓</span> src/main/api/__tests__/rate-limit.test.ts (12)</span></div>
+                      <div class="dline ctx" style="--d: 2.96s"><span class="code"><span class="dim">Test Files 2 passed · Tests 16 passed · 2.1s</span></span></div>
+                    </div>
+                  </div>
+
+                  <div class="turn-foot">
+                    <span class="verdict verdict-ok beat" style="--d: 3.24s">
+                      <svg aria-hidden="true" style="width: 10px; height: 10px"><use href="#i-check" /></svg>
+                      typecheck
+                    </span>
+                    <span class="verdict verdict-ok beat" style="--d: 3.36s">
+                      <svg aria-hidden="true" style="width: 10px; height: 10px"><use href="#i-check" /></svg>
+                      16 tests passed
+                    </span>
+                    <span class="pill beat" style="--d: 3.48s" data-i18n="app.changed">4 files changed</span>
+                  </div>
+                </div>
+
+                <div class="composer is-running" id="composer">
+                  <div class="composer-input" data-i18n="app.placeholder">
+                    Ask, or @codebase for context…
+                  </div>
+                  <div class="composer-bar beat" style="--d: 0.5s">
+                    <span class="ctx-item">
+                      <svg aria-hidden="true"><use href="#i-folder" /></svg>
+                      vellum-tweaks
+                    </span>
+                    <span class="ctx-item">
+                      <svg aria-hidden="true"><use href="#i-branch" /></svg>
+                      feat/rate-limit
+                    </span>
+                    <span class="ctx-item">
+                      <svg aria-hidden="true"><use href="#i-cpu" /></svg>
+                      claude-sonnet-4.5
+                    </span>
+                    <span class="composer-send">
+                      <svg class="ring" viewBox="0 0 36 36" aria-hidden="true">
+                        <circle class="track" cx="18" cy="18" r="15"></circle>
+                        <circle
+                          class="value"
+                          cx="18"
+                          cy="18"
+                          r="15"
+                          stroke-dasharray="32.7 94.2"
+                        ></circle>
+                      </svg>
+                      <span class="ring-label">34%</span>
+                      <span class="send-btn">
+                        <svg aria-hidden="true"><use href="#i-send" /></svg>
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- right rail -->
+              <div class="rail">
+                <span class="rail-btn is-active beat" style="--d: 0.12s" data-label="Changes">
+                  <svg aria-hidden="true"><use href="#i-compare" /></svg>
+                  <span class="rail-badge">4</span>
+                </span>
+                <span class="rail-btn beat" style="--d: 0.18s" data-label="Browser">
+                  <svg aria-hidden="true"><use href="#i-globe" /></svg>
+                </span>
+                <span class="rail-btn beat" style="--d: 0.24s" data-label="Preview">
+                  <svg aria-hidden="true"><use href="#i-monitor" /></svg>
+                </span>
+                <span class="rail-btn beat" style="--d: 0.3s" data-label="Terminal">
+                  <svg aria-hidden="true"><use href="#i-terminal" /></svg>
+                </span>
+                <span class="rail-btn beat" style="--d: 0.36s" data-label="Files">
+                  <svg aria-hidden="true"><use href="#i-folder" /></svg>
+                </span>
+              </div>
+            </div>
+
+            <div class="stage-hint">
+              <button class="btn btn-ghost btn-sm" id="replay">
+                <svg aria-hidden="true"><use href="#i-refresh" /></svg>
+                <span data-i18n="app.replay">Replay the turn</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ------------------------------- stats ------------------------------- -->
+          <dl class="stats reveal" style="margin-top: 48px">
+            <div class="stat">
+              <dt data-i18n="stats.v.dt">Release</dt>
+              <dd>
+                v0.1.62
+                <small data-i18n="stats.v.dd">Signed installer, auto-updating</small>
+              </dd>
+            </div>
+            <div class="stat">
+              <dt data-i18n="stats.p.dt">Providers</dt>
+              <dd>
+                7
+                <small data-i18n="stats.p.dd">One key each — bring your own</small>
+              </dd>
+            </div>
+            <div class="stat">
+              <dt data-i18n="stats.t.dt">Tests green</dt>
+              <dd>
+                1,176
+                <small data-i18n="stats.t.dd">989 main · 187 renderer</small>
+              </dd>
+            </div>
+            <div class="stat">
+              <dt data-i18n="stats.l.dt">License</dt>
+              <dd>
+                MIT
+                <small data-i18n="stats.l.dd">Local-first, keys OS-encrypted</small>
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- ============================== features ============================== -->
+      <section id="features">
+        <div class="shell">
+          <div class="section-head reveal">
+            <span class="eyebrow" data-i18n="features.eyebrow">What it does</span>
+            <h2 class="h2" data-i18n="features.title">Everything visible.</h2>
+            <p class="lede" data-i18n="features.lede">
+              A chat-first agent that reads your project, makes the change, verifies it,
+              and reports back — with the whole operation on screen. No black boxes, no
+              silent edits.
+            </p>
+          </div>
+
+          <div class="bento">
+            <article class="tile reveal">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-layers" /></svg></div>
+              <h3 class="h3" data-i18n="f1.t">The Agents Window</h3>
+              <p data-i18n="f1.p">
+                A collapsible left sidebar, a centered chat column, and a right tool rail
+                that collapses to a 40px icon strip. A context bar pins workspace, branch,
+                and runners right at the composer.
+              </p>
+              <span class="pill" data-i18n="f1.pill">Cursor-register shell</span>
+            </article>
+
+            <article class="tile reveal" data-delay="1">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-compare" /></svg></div>
+              <h3 class="h3" data-i18n="f2.t">Changes panel</h3>
+              <p data-i18n="f2.p">
+                The working tree as a reviewable surface: staged and unstaged groups,
+                per-hunk stage · unstage · discard, untracked previews, and a deterministic
+                branch-and-commit that respects your selection.
+              </p>
+              <span class="pill" data-i18n="f2.pill">Hunk-or-file → chat</span>
+            </article>
+
+            <article class="tile reveal" data-delay="2">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-users" /></svg></div>
+              <h3 class="h3" data-i18n="f3.t">Parallel sessions</h3>
+              <p data-i18n="f3.p">
+                Switching chats never kills a running turn. It keeps streaming in the
+                background behind an amber dot and a live-tail hover — and returning
+                catches you up mid-sentence.
+              </p>
+              <span class="pill" data-i18n="f3.pill">/tell steers without switching</span>
+            </article>
+
+            <article class="tile tile-wide reveal">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-zap" /></svg></div>
+              <h3 class="h3" data-i18n="f4.t">The agent loop, in the open</h3>
+              <p data-i18n="f4.p">
+                Streaming tool calls, and a live-writing view where you watch the file grow
+                inside the tool card as the agent types. Auto-compact before you hit the
+                wall, end-of-turn auto-verify with proof chips, a "N files changed" chip on
+                every finished turn, stuck detection, a wall-clock watchdog, and provider
+                failover.
+              </p>
+              <span class="pill" data-i18n="f4.pill1">Live-writing view</span>
+              <span class="pill" data-i18n="f4.pill2">Auto-verify</span>
+              <span class="pill" data-i18n="f4.pill3">Failover</span>
+            </article>
+
+            <article class="tile tile-wide reveal" data-delay="1">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-check-check" /></svg></div>
+              <h3 class="h3" data-i18n="f5.t">Trusted apply</h3>
+              <p data-i18n="f5.p">
+                SEARCH/REPLACE edits with fast-model re-anchoring when the file drifted, a
+                tsserver shadow pre-flight that surfaces diagnostics in the composer, and
+                reject-with-instruction: tell the diff overlay how it should have been done
+                and the retry obeys.
+              </p>
+              <span class="pill" data-i18n="f5.pill1">Shadow pre-flight</span>
+              <span class="pill" data-i18n="f5.pill2">Reject with instruction</span>
+            </article>
+
+            <article class="tile reveal">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-monitor" /></svg></div>
+              <h3 class="h3" data-i18n="f6.t">Live Preview</h3>
+              <p data-i18n="f6.p">
+                A real browser pane in the rail. Dev-server URLs are sniffed from terminal
+                output, runtime errors are captured, and any of them becomes a one-click fix
+                request.
+              </p>
+            </article>
+
+            <article class="tile reveal" data-delay="1">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-history" /></svg></div>
+              <h3 class="h3" data-i18n="f7.t">/undo and /redo</h3>
+              <p data-i18n="f7.p">
+                Snapshot-based rollback for the whole workspace — the coding agent's safety
+                net, and yours. Restoring a snapshot invalidates the agent's read-state so
+                it never works from a stale picture.
+              </p>
+            </article>
+
+            <article class="tile reveal" data-delay="2">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-bell" /></svg></div>
+              <h3 class="h3" data-i18n="f8.t">Cockpit extras</h3>
+              <p data-i18n="f8.p">
+                Deep PR review with a confirmed-post gate, a /fix-tests greening loop,
+                welcome-screen task suggestions derived from churn and git status, OS
+                notifications when you're tabbed away, and memory suggestions distilled from
+                your own corrections.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================= intent-diff ============================= -->
+      <section id="intent">
+        <div class="shell">
+          <div class="showcase">
+            <div class="showcase-copy reveal">
+              <span class="eyebrow" data-i18n="intent.eyebrow">Review</span>
+              <h2 class="h2" data-i18n="intent.title">A diff that says what it meant.</h2>
+              <p class="lede" data-i18n="intent.lede">
+                Intent-Diff groups the agent's changes by purpose instead of by file. You
+                read theses — "error handling added (3 files)" — not a wall of red and green.
+              </p>
+              <ul class="checklist">
+                <li>
+                  <svg aria-hidden="true"><use href="#i-check" /></svg>
+                  <span data-i18n="intent.c1">
+                    <strong>Load-bearing groups first</strong>, and expanded. The changes
+                    that actually carry the feature are the ones you see.
+                  </span>
+                </li>
+                <li>
+                  <svg aria-hidden="true"><use href="#i-check" /></svg>
+                  <span data-i18n="intent.c2">
+                    <strong>Low-confidence groups flagged</strong> with a warning, so a
+                    weak model's guess never hides inside a tidy summary.
+                  </span>
+                </li>
+                <li>
+                  <svg aria-hidden="true"><use href="#i-check" /></svg>
+                  <span data-i18n="intent.c3">
+                    <strong>The raw diff is one toggle away</strong> — and every error path
+                    falls back to it silently rather than showing you a wrong story.
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="frame reveal" data-view="intent" data-delay="1">
+              <div class="frame-bar">
+                <svg aria-hidden="true"><use href="#i-compare" /></svg>
+                <span data-i18n="intent.bar">Review changes · feat/rate-limit</span>
+                <span class="seg seg-view" role="group" aria-label="Diff view">
+                  <button type="button" data-view-set="intent" aria-pressed="true" data-i18n="intent.byIntent">
+                    By intent
+                  </button>
+                  <button type="button" data-view-set="raw" aria-pressed="false" data-i18n="intent.raw">
+                    Raw diff
+                  </button>
+                </span>
+              </div>
+
+              <div class="frame-body">
+                <div class="intent-view">
+                  <details class="thesis" open>
+                    <summary>
+                      <span class="t-title" data-i18n="intent.g1">
+                        Rate limiting added to the upload route
+                      </span>
+                      <span class="t-count">3 files · +64 −9</span>
+                    </summary>
+                    <div class="thesis-body">
+                      <div class="filechip">
+                        <svg aria-hidden="true"><use href="#i-file" /></svg>
+                        src/main/api/rate-limit.ts
+                        <span class="delta"><span class="add">+48</span></span>
+                      </div>
+                      <div class="filechip">
+                        <svg aria-hidden="true"><use href="#i-file" /></svg>
+                        src/main/api/upload.ts
+                        <span class="delta"><span class="add">+12</span><span class="del">−9</span></span>
+                      </div>
+                      <div class="filechip">
+                        <svg aria-hidden="true"><use href="#i-file" /></svg>
+                        src/main/ipc/upload-handlers.ts
+                        <span class="delta"><span class="add">+4</span></span>
+                      </div>
+                    </div>
+                  </details>
+
+                  <details class="thesis" open>
+                    <summary>
+                      <span class="t-title" data-i18n="intent.g2">
+                        Coverage for the new limit
+                      </span>
+                      <span class="t-count">1 file · +72</span>
+                    </summary>
+                    <div class="thesis-body">
+                      <div class="filechip">
+                        <svg aria-hidden="true"><use href="#i-file" /></svg>
+                        src/main/api/__tests__/rate-limit.test.ts
+                        <span class="delta"><span class="add">+72</span></span>
+                      </div>
+                    </div>
+                  </details>
+
+                  <details class="thesis">
+                    <summary>
+                      <span class="t-title" data-i18n="intent.g3">
+                        Window and hit ceiling wired through env
+                      </span>
+                      <span class="verdict verdict-warn" data-i18n="intent.low">
+                        low model confidence
+                      </span>
+                      <span class="t-count">2 files · +6 −2</span>
+                    </summary>
+                    <div class="thesis-body">
+                      <div class="filechip">
+                        <svg aria-hidden="true"><use href="#i-file" /></svg>
+                        .vellum/env.yaml
+                        <span class="delta"><span class="add">+4</span><span class="del">−2</span></span>
+                      </div>
+                      <div class="filechip">
+                        <svg aria-hidden="true"><use href="#i-file" /></svg>
+                        src/shared/config.ts
+                        <span class="delta"><span class="add">+2</span></span>
+                      </div>
+                    </div>
+                  </details>
+                </div>
+
+                <div class="rawdiff">
+                  <div class="dline ctx"><span class="ln">diff</span><span class="code">--git a/src/main/api/upload.ts b/src/main/api/upload.ts</span></div>
+                  <div class="dline ctx"><span class="ln">@@</span><span class="code">-12,7 +12,9 @@ export async function registerUpload(app: Router) {</span></div>
+                  <div class="dline ctx"><span class="ln">12</span><span class="code">  app.post('/api/upload', async (req, res) =&gt; {</span></div>
+                  <div class="dline del"><span class="ln">14</span><span class="code">    const body = await readBody(req)</span></div>
+                  <div class="dline add"><span class="ln">14</span><span class="code">    if (!limiter.check(req.ip)) return res.status(429).end()</span></div>
+                  <div class="dline add"><span class="ln">15</span><span class="code">    const body = await readBody(req)</span></div>
+                  <div class="dline ctx"><span class="ln">16</span><span class="code">    const saved = await store.write(body)</span></div>
+                  <div class="dline ctx"><span class="ln">diff</span><span class="code">--git a/src/main/api/rate-limit.ts b/src/main/api/rate-limit.ts</span></div>
+                  <div class="dline add"><span class="ln">1</span><span class="code">const WINDOW_MS = Number(env.RATE_WINDOW_MS ?? 60_000)</span></div>
+                  <div class="dline add"><span class="ln">2</span><span class="code">const MAX_HITS = Number(env.RATE_MAX_HITS ?? 20)</span></div>
+                  <div class="dline add"><span class="ln">3</span><span class="code">const hits = new Map&lt;string, number[]&gt;()</span></div>
+                  <div class="dline add"><span class="ln">4</span><span class="code">export const limiter = { check, reset }</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================ design mode ============================ -->
+      <section id="design">
+        <div class="shell">
+          <div class="showcase flip">
+            <div class="showcase-copy reveal">
+              <span class="eyebrow" data-i18n="design.eyebrow">Design mode</span>
+              <h2 class="h2" data-i18n="design.title">The agent looks at what it made.</h2>
+              <p class="lede" data-i18n="design.lede">
+                Design mode turns "seeing" into a hard protocol rather than a nice idea. On
+                every UI change the agent screenshots the result, judges it against your own
+                written standards, and iterates until it passes.
+              </p>
+              <ul class="checklist">
+                <li>
+                  <svg aria-hidden="true"><use href="#i-camera" /></svg>
+                  <span data-i18n="design.c1">
+                    <strong>A screenshot after every UI change</strong> — the agent cannot
+                    claim a visual change it never looked at.
+                  </span>
+                </li>
+                <li>
+                  <svg aria-hidden="true"><use href="#i-book" /></svg>
+                  <span data-i18n="design.c2">
+                    <strong>Judged against <span class="mono">.vellum/taste.md</span></strong>
+                    — your design standards, injected into the system prompt and used as the
+                    rubric. Spacing, contrast, states, motion.
+                  </span>
+                </li>
+                <li>
+                  <svg aria-hidden="true"><use href="#i-image" /></svg>
+                  <span data-i18n="design.c3">
+                    <strong>A before/after receipt</strong> on the finished turn: turn start
+                    and turn end, side by side, with the verdict.
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="frame reveal" data-delay="1">
+              <div class="frame-bar">
+                <svg aria-hidden="true"><use href="#i-eye" /></svg>
+                <span data-i18n="design.bar">Design turn · receipt</span>
+                <span class="verdict verdict-ok" style="margin-inline-start: auto">
+                  <svg aria-hidden="true" style="width: 10px; height: 10px"><use href="#i-check" /></svg>
+                  <span data-i18n="design.pass">taste.md satisfied</span>
+                </span>
+              </div>
+              <div class="frame-body">
+                <div class="receipt">
+                  <figure class="shot" style="margin: 0">
+                    <figcaption class="shot-cap">
+                      <svg aria-hidden="true"><use href="#i-clock" /></svg>
+                      <span data-i18n="design.before">Turn start</span>
+                    </figcaption>
+                    <div class="shot-canvas">
+                      <div class="ui-card is-bad">
+                        <div class="ui-row" style="width: 46%"></div>
+                        <div class="ui-row" style="width: 88%"></div>
+                        <div class="ui-row" style="width: 62%"></div>
+                        <div class="annotation" data-i18n="design.a1">spacing 6px — off grid</div>
+                      </div>
+                      <div class="ui-row" style="width: 34%; margin-top: 4px"></div>
+                      <div class="annotation" data-i18n="design.a2">
+                        contrast 3.1:1 on secondary text — fails
+                      </div>
+                    </div>
+                  </figure>
+
+                  <figure class="shot" style="margin: 0">
+                    <figcaption class="shot-cap">
+                      <svg aria-hidden="true"><use href="#i-check" /></svg>
+                      <span data-i18n="design.after">Turn end</span>
+                    </figcaption>
+                    <div class="shot-canvas">
+                      <div class="ui-card is-good">
+                        <div class="ui-row" style="width: 46%"></div>
+                        <div class="ui-row" style="width: 88%"></div>
+                        <div class="ui-row" style="width: 62%"></div>
+                        <div class="annotation-ok" data-i18n="design.a3">spacing 8px — on grid</div>
+                      </div>
+                      <div class="ui-row" style="width: 34%; margin-top: 4px"></div>
+                      <div class="annotation-ok" data-i18n="design.a4">
+                        contrast 7.4:1 — passes
+                      </div>
+                    </div>
+                  </figure>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================ fleet =============================== -->
+      <section id="fleet">
+        <div class="shell">
+          <div class="showcase">
+            <div class="showcase-copy reveal">
+              <span class="eyebrow" data-i18n="fleet.eyebrow">Fleet</span>
+              <h2 class="h2" data-i18n="fleet.title">Background work you can actually watch.</h2>
+              <p class="lede" data-i18n="fleet.lede">
+                Every fleet task runs in its own git worktree with a real, archived chat —
+                not a spinner you have to trust. History survives restarts, follow-ups adopt
+                the same worktree, and dispatch is mode-aware.
+              </p>
+              <ul class="checklist">
+                <li>
+                  <svg aria-hidden="true"><use href="#i-terminal" /></svg>
+                  <span data-i18n="fleet.c1">
+                    <strong>Live log and diff overlays</strong> on any running task, plus
+                    remote runners when the work outgrows your laptop.
+                  </span>
+                </li>
+                <li>
+                  <svg aria-hidden="true"><use href="#i-pr" /></svg>
+                  <span data-i18n="fleet.c2">
+                    <strong>PRs end to end</strong> — review the diff, then merge or Create
+                    PR straight from the task row. Push-first, gh-backed.
+                  </span>
+                </li>
+                <li>
+                  <svg aria-hidden="true"><use href="#i-branch" /></svg>
+                  <span data-i18n="fleet.c3">
+                    <strong>Worktree isolation</strong>, so four agents can edit four
+                    branches without stepping on each other's working tree.
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="frame reveal" data-delay="1">
+              <div class="frame-bar">
+                <svg aria-hidden="true"><use href="#i-box" /></svg>
+                <span data-i18n="fleet.bar">Fleet · .git/worktrees</span>
+                <span class="pill" style="margin-inline-start: auto">3</span>
+              </div>
+              <div class="frame-body">
+                <div class="fleet-list">
+                  <div class="fleet-row">
+                    <span class="dot dot-live"></span>
+                    <svg aria-hidden="true"><use href="#i-branch" /></svg>
+                    <span class="fleet-title">fix flaky auth test</span>
+                    <span class="fleet-meta">
+                      <span class="pill">wt/auth-retry</span>
+                      <span class="verdict verdict-warn" data-i18n="fleet.running">running</span>
+                    </span>
+                  </div>
+                  <div class="fleet-row">
+                    <span class="dot"></span>
+                    <svg aria-hidden="true"><use href="#i-pr" /></svg>
+                    <span class="fleet-title">extract settings service</span>
+                    <span class="fleet-meta">
+                      <span class="pill">+412 −208</span>
+                      <span class="verdict verdict-ok" data-i18n="fleet.ready">ready to merge</span>
+                    </span>
+                  </div>
+                  <div class="fleet-row">
+                    <span class="dot"></span>
+                    <svg aria-hidden="true"><use href="#i-check" /></svg>
+                    <span class="fleet-title">typecheck the eval harness</span>
+                    <span class="fleet-meta">
+                      <span class="pill">wt/evals-tsc</span>
+                      <span class="pill" data-i18n="fleet.done">done · 8m 12s</span>
+                    </span>
+                  </div>
+                  <div class="fleet-row">
+                    <span class="dot"></span>
+                    <svg aria-hidden="true"><use href="#i-terminal" /></svg>
+                    <span class="fleet-title">bump electron + rebuild native</span>
+                    <span class="fleet-meta">
+                      <span class="pill" data-i18n="fleet.needs">needs review</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================== context engine =========================== -->
+      <section id="context">
+        <div class="shell">
+          <div class="section-head reveal">
+            <span class="eyebrow" data-i18n="ctx.eyebrow">Context engine</span>
+            <h2 class="h2" data-i18n="ctx.title">It knows the codebase before you explain it.</h2>
+            <p class="lede" data-i18n="ctx.lede">
+              A semantic index over your repository — tree-sitter parsing plus embeddings —
+              feeding an explicit, inspectable context stack. You can always see what the
+              model was given.
+            </p>
+          </div>
+
+          <div class="bento">
+            <article class="tile tile-wide reveal">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-sparkles" /></svg></div>
+              <h3 class="h3" data-i18n="ctx.1t">Retrieval you control</h3>
+              <p data-i18n="ctx.1p">
+                Auto-context retrieval is opt-in, never a surprise. Project DNA, per-workspace
+                memory, and a high-churn risk signal ride in the system prompt so the agent
+                knows which files are load-bearing before it touches them.
+              </p>
+            </article>
+
+            <article class="tile tile-wide reveal" data-delay="1">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-code" /></svg></div>
+              <h3 class="h3" data-i18n="ctx.2t">Mentions that mean something</h3>
+              <p data-i18n="ctx.2p">
+                <span class="mono">@codebase</span> searches the semantic index,
+                <span class="mono">@docs</span> pulls the docs you point at, and
+                <span class="mono">@terminal</span> hands over the last real output. Rules
+                cascade from CLAUDE.md and AGENTS.md.
+              </p>
+            </article>
+
+            <div class="tile tile-full reveal">
+              <div class="ctx-diagram">
+                <div class="ctx-mentions">
+                  <span class="mention"><svg aria-hidden="true"><use href="#i-search" /></svg>@codebase rate limiting</span>
+                  <span class="mention"><svg aria-hidden="true"><use href="#i-book" /></svg>@docs AGENTS.md</span>
+                  <span class="mention"><svg aria-hidden="true"><use href="#i-terminal" /></svg>@terminal</span>
+                  <span class="mention"><svg aria-hidden="true"><use href="#i-cpu" /></svg>memory · 4 notes</span>
+                  <span class="mention"><svg aria-hidden="true"><use href="#i-alert" /></svg>churn risk · src/main/api</span>
+                </div>
+                <div class="ctx-arrow"><svg aria-hidden="true"><use href="#i-arrow-down" /></svg></div>
+                <div class="ctx-prompt">
+                  <div><span class="c">&lt;workspace&gt;</span> vellum-tweaks <span class="c">· branch</span> feat/rate-limit</div>
+                  <div><span class="c">&lt;rules&gt;</span> <span class="k">AGENTS.md</span> → src/main/AGENTS.md <span class="c">(path-scoped cascade)</span></div>
+                  <div><span class="c">&lt;retrieved&gt;</span> <span class="k">3 files</span> src/main/api/upload.ts · src/main/http/router.ts · src/shared/config.ts</div>
+                  <div><span class="c">&lt;memory&gt;</span> <span class="k">"always run targeted vitest, not the full suite"</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================= safety rails ============================= -->
+      <section id="safety">
+        <div class="shell">
+          <div class="section-head reveal">
+            <span class="eyebrow" data-i18n="safety.eyebrow">Safety rails</span>
+            <h2 class="h2" data-i18n="safety.title">Autonomy with a fence around it.</h2>
+            <p class="lede" data-i18n="safety.lede">
+              The agent is only as useful as it is safe to leave running. Every rail here is
+              a real gate in the main process, not a warning label.
+            </p>
+          </div>
+
+          <div class="safety-grid">
+            <article class="safety-item reveal">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-compare" /></svg></div>
+              <h3 class="h3" data-i18n="s.1t">Diff approval queue</h3>
+              <p data-i18n="s.1p">
+                Edits queue as reviewable diffs. Approve, reject, or reject with an
+                instruction the retry must obey.
+              </p>
+            </article>
+            <article class="safety-item reveal" data-delay="1">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-sliders" /></svg></div>
+              <h3 class="h3" data-i18n="s.2t">Permission rules</h3>
+              <p data-i18n="s.2p">
+                Per-tool and command-pattern allow / ask / deny in
+                <span class="mono">.vellum/permissions.yaml</span> — glob-matched, checked
+                before anything runs.
+              </p>
+            </article>
+            <article class="safety-item reveal" data-delay="2">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-alert" /></svg></div>
+              <h3 class="h3" data-i18n="s.3t">Danger gate</h3>
+              <p data-i18n="s.3p">
+                22 catastrophic command patterns — recursive deletes, force-push, dropped
+                tables — drop to a one-shot approval even in bypass mode.
+              </p>
+            </article>
+            <article class="safety-item reveal">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-eye" /></svg></div>
+              <h3 class="h3" data-i18n="s.4t">Privacy redactor</h3>
+              <p data-i18n="s.4p">
+                An egress allowlist plus pre-send scrubbing. Shared transcripts are cleaned
+                of secrets before they leave the machine.
+              </p>
+            </article>
+            <article class="safety-item reveal" data-delay="1">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-folder" /></svg></div>
+              <h3 class="h3" data-i18n="s.5t">Read-only folders</h3>
+              <p data-i18n="s.5p">
+                Attach a reference repo as read-only, and the path-traversal-hardened
+                workspace service keeps it that way.
+              </p>
+            </article>
+            <article class="safety-item reveal" data-delay="2">
+              <div class="tile-icon"><svg aria-hidden="true"><use href="#i-server" /></svg></div>
+              <h3 class="h3" data-i18n="s.6t">Loopback-only API</h3>
+              <p data-i18n="s.6p">
+                <span class="mono">vellum serve</span> binds 127.0.0.1 with bearer tokens.
+                Nothing is listening on your LAN.
+              </p>
+            </article>
+          </div>
+
+          <div class="cmd-gate reveal">
+            <svg aria-hidden="true" style="width: 16px; height: 16px; color: rgb(var(--warning))">
+              <use href="#i-shield" />
+            </svg>
+            <code>rm -rf ./build</code>
+            <span class="msg" data-i18n="safety.gate">
+              Blocked for a one-shot confirmation — even with approvals bypassed.
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================= cli ================================= -->
+      <section id="cli">
+        <div class="shell">
+          <div class="showcase flip">
+            <div class="showcase-copy reveal">
+              <span class="eyebrow" data-i18n="cli.eyebrow">Two surfaces, one brain</span>
+              <h2 class="h2" data-i18n="cli.title">Same agent, headless when you want it.</h2>
+              <p class="lede" data-i18n="cli.lede">
+                The desktop app and the CLI share the same engine, the same workspace config,
+                and the same permissions. Script it in CI, or live in the TUI — your choice,
+                not a rewrite.
+              </p>
+              <ul class="checklist">
+                <li>
+                  <svg aria-hidden="true"><use href="#i-terminal" /></svg>
+                  <span data-i18n="cli.c1">
+                    <strong>An interactive TUI</strong> built on ink, for people who never
+                    want to leave the terminal.
+                  </span>
+                </li>
+                <li>
+                  <svg aria-hidden="true"><use href="#i-code" /></svg>
+                  <span data-i18n="cli.c2">
+                    <strong>Single-shot mode with NDJSON</strong>, so an agent turn is just
+                    another step in your pipeline.
+                  </span>
+                </li>
+                <li>
+                  <svg aria-hidden="true"><use href="#i-activity" /></svg>
+                  <span data-i18n="cli.c3">
+                    <strong><span class="mono">vellum doctor</span></strong> gives you a
+                    health snapshot of providers, index, and workspace when something smells
+                    off.
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="term reveal" data-delay="1">
+              <div class="term-bar">
+                <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="term-title">bash — vellum</span>
+                <span class="pill" style="margin-inline-start: auto">v0.1.62</span>
+              </div>
+              <div class="term-body">
+                <div class="term-line">
+                  <div class="term-cmd">
+                    <span class="prompt">$</span>
+                    <span>vellum</span>
+                    <button class="copy-btn" data-copy="vellum" aria-label="Copy command">
+                      <svg aria-hidden="true"><use href="#i-copy" /></svg>
+                    </button>
+                  </div>
+                  <div class="term-desc" data-i18n="cli.d1">
+                    Interactive TUI — the default. Full agent loop, in your terminal.
+                  </div>
+                </div>
+
+                <div class="term-line">
+                  <div class="term-cmd">
+                    <span class="prompt">$</span>
+                    <span>vellum task "fix the failing upload test" --json</span>
+                    <button
+                      class="copy-btn"
+                      data-copy='vellum task "fix the failing upload test" --json'
+                      aria-label="Copy command"
+                    >
+                      <svg aria-hidden="true"><use href="#i-copy" /></svg>
+                    </button>
+                  </div>
+                  <div class="term-desc" data-i18n="cli.d2">
+                    Single-shot, non-interactive. <span class="mono">--json</span> streams
+                    NDJSON, one event per line.
+                  </div>
+                </div>
+
+                <div class="term-line">
+                  <div class="term-cmd">
+                    <span class="prompt">$</span>
+                    <span>vellum serve</span>
+                    <button class="copy-btn" data-copy="vellum serve" aria-label="Copy command">
+                      <svg aria-hidden="true"><use href="#i-copy" /></svg>
+                    </button>
+                  </div>
+                  <div class="term-desc" data-i18n="cli.d3">
+                    Localhost HTTP API on 127.0.0.1 with bearer tokens.
+                  </div>
+                </div>
+
+                <div class="term-line">
+                  <div class="term-cmd">
+                    <span class="prompt">$</span>
+                    <span>vellum init</span>
+                    <button class="copy-btn" data-copy="vellum init" aria-label="Copy command">
+                      <svg aria-hidden="true"><use href="#i-copy" /></svg>
+                    </button>
+                  </div>
+                  <div class="term-desc" data-i18n="cli.d4">
+                    Scaffolds <span class="mono">.vellum/</span> — mcp, rules, skills,
+                    taste.md, env.yaml.
+                  </div>
+                </div>
+
+                <div class="term-line">
+                  <div class="term-cmd">
+                    <span class="prompt">$</span>
+                    <span>vellum doctor</span>
+                    <button class="copy-btn" data-copy="vellum doctor" aria-label="Copy command">
+                      <svg aria-hidden="true"><use href="#i-copy" /></svg>
+                    </button>
+                  </div>
+                  <div class="term-desc" data-i18n="cli.d5">
+                    Health snapshot: providers reachable, index fresh, workspace sound.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================= providers & privacy ========================= -->
+      <section id="providers">
+        <div class="shell">
+          <div class="showcase">
+            <div class="showcase-copy reveal">
+              <span class="eyebrow" data-i18n="prov.eyebrow">Providers</span>
+              <h2 class="h2" data-i18n="prov.title">Bring your own key.</h2>
+              <p class="lede" data-i18n="prov.lede">
+                Seven providers behind one agent loop, with automatic failover when one
+                stalls. Cloud frontier models or a local Ollama box — the agent doesn't care
+                which.
+              </p>
+              <p class="lede" style="font-size: 0.9375rem" data-i18n="prov.note">
+                Keys are stored with OS-level encryption — DPAPI on Windows — never in plain
+                JSON. Nothing routes through a Vellum server, because there isn't one.
+              </p>
+            </div>
+
+            <div>
+              <div class="providers reveal" data-delay="1">
+                <span class="provider"><i></i>Anthropic</span>
+                <span class="provider"><i></i>OpenAI</span>
+                <span class="provider"><i></i>Google</span>
+                <span class="provider"><i></i>OpenRouter</span>
+                <span class="provider"><i></i>Groq</span>
+                <span class="provider"><i></i>DeepSeek</span>
+                <span class="provider"><i></i>Ollama <span class="muted mono">local</span></span>
+              </div>
+
+              <div class="bento" style="grid-template-columns: 1fr; margin-top: 14px">
+                <article class="tile reveal" data-delay="2">
+                  <div class="tile-icon"><svg aria-hidden="true"><use href="#i-key" /></svg></div>
+                  <h3 class="h3" data-i18n="prov.cardT">Local-first by construction</h3>
+                  <p data-i18n="prov.cardP">
+                    Sessions, snapshots, the semantic index, and task history all live in a
+                    local SQLite database. The only traffic out is the request you asked for,
+                    filtered through the egress allowlist.
+                  </p>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================ config ================================ -->
+      <section id="config">
+        <div class="shell">
+          <div class="section-head reveal">
+            <span class="eyebrow" data-i18n="cfg.eyebrow">Workspace config</span>
+            <h2 class="h2" data-i18n="cfg.title">A repo that teaches the agent.</h2>
+            <p class="lede" data-i18n="cfg.lede">
+              Everything the agent should know about your project lives in a committed
+              <span class="mono">.vellum/</span> directory. Reviewable, diffable, and shared
+              with the whole team — including the CLI.
+            </p>
+          </div>
+
+          <div class="table-wrap reveal">
+            <table>
+              <thead>
+                <tr>
+                  <th data-i18n="cfg.th1">File</th>
+                  <th data-i18n="cfg.th2">Purpose</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>taste.md</code></td>
+                  <td data-i18n="cfg.r1">
+                    Your design standards — injected into the system prompt and used to judge
+                    UI screenshots.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>env.yaml</code></td>
+                  <td data-i18n="cfg.r2">
+                    Worktree setup commands, extra allowed hosts (including localhost, for
+                    screenshots), environment variables.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>permissions.yaml</code></td>
+                  <td data-i18n="cfg.r3">
+                    Per-tool and command-pattern allow / ask / deny rules.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>mcp.json</code></td>
+                  <td data-i18n="cfg.r4">
+                    MCP servers over stdio or SSE — tools and resources the agent can call.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>rules/*.md</code></td>
+                  <td data-i18n="cfg.r5">
+                    Path-scoped prompt rules, applied only where they're relevant.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>skills/*.md</code></td>
+                  <td data-i18n="cfg.r6">Project-local skills the agent can load on demand.</td>
+                </tr>
+                <tr>
+                  <td><code>architecture.yaml</code></td>
+                  <td data-i18n="cfg.r7">
+                    Layer and import rules, validated at diff time so an edit can't quietly
+                    break your boundaries.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== principles ============================== -->
+      <section id="principles">
+        <div class="shell">
+          <div class="section-head reveal">
+            <span class="eyebrow" data-i18n="pr.eyebrow">Why it's built this way</span>
+            <h2 class="h2" data-i18n="pr.title">Familiar shell. Broader ambition.</h2>
+            <p class="lede" data-i18n="pr.lede">
+              The window will feel like home if you already live in a Cursor-class editor.
+              What sits underneath it is aimed past autocomplete: an agent you can supervise,
+              script, isolate, and audit — on your machine, with your keys, under your rules.
+            </p>
+          </div>
+
+          <div class="principles reveal">
+            <article class="principle">
+              <span class="idx">01</span>
+              <h3 class="h3" data-i18n="pr.1t">Visible by default</h3>
+              <p data-i18n="pr.1p">
+                Tool calls stream, files grow as they're written, and every finished turn
+                carries its own proof. Trust is earned on screen, turn by turn.
+              </p>
+            </article>
+            <article class="principle">
+              <span class="idx">02</span>
+              <h3 class="h3" data-i18n="pr.2t">Local-first, BYOK</h3>
+              <p data-i18n="pr.2p">
+                Your sessions, index, and keys stay on your disk. There's no Vellum cloud in
+                the request path — because there is no Vellum cloud.
+              </p>
+            </article>
+            <article class="principle">
+              <span class="idx">03</span>
+              <h3 class="h3" data-i18n="pr.3t">MCP-native</h3>
+              <p data-i18n="pr.3p">
+                Model Context Protocol is a first-class citizen, not a plugin afterthought.
+                Connect your own tools, resources, and prompts.
+              </p>
+            </article>
+            <article class="principle">
+              <span class="idx">04</span>
+              <h3 class="h3" data-i18n="pr.4t">Two surfaces, one brain</h3>
+              <p data-i18n="pr.4p">
+                The GUI and the CLI share the engine, the config, and the permission model.
+                Automate the same agent you supervise.
+              </p>
+            </article>
+            <article class="principle">
+              <span class="idx">05</span>
+              <h3 class="h3" data-i18n="pr.5t">Reviewable, not magic</h3>
+              <p data-i18n="pr.5p">
+                Nothing lands silently. Diffs are grouped by intent, gated by approval, and
+                reversible with a snapshot.
+              </p>
+            </article>
+            <article class="principle">
+              <span class="idx">06</span>
+              <h3 class="h3" data-i18n="pr.6t">Yours to extend</h3>
+              <p data-i18n="pr.6p">
+                MIT licensed, config-driven, and honest about its own architecture. Fork it,
+                teach it your standards, ship it to your team.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================= cta ================================= -->
+      <section id="download">
+        <div class="shell">
+          <div class="cta reveal">
+            <h2 class="h2" data-i18n="cta.title">Point it at a repo.</h2>
+            <p class="lede" data-i18n="cta.lede">
+              Install the desktop app, run <span class="mono">vellum init</span>, and give it
+              a first task. It'll show you everything it does next.
+            </p>
+            <div class="cta-actions">
+              <a
+                class="btn btn-primary btn-lg"
+                href="https://github.com/kxrk0/vellum-code-releases/releases"
+                target="_blank"
+                rel="noopener"
+              >
+                <svg aria-hidden="true"><use href="#i-download" /></svg>
+                <span data-i18n="cta.b1">Download the installer</span>
+              </a>
+              <a
+                class="btn btn-ghost btn-lg"
+                href="https://github.com/kxrk0/vellum-tweaks"
+                target="_blank"
+                rel="noopener"
+              >
+                <svg aria-hidden="true"><use href="#i-github" /></svg>
+                <span data-i18n="cta.b2">Browse the repo</span>
+              </a>
+            </div>
+            <div class="hero-note">
+              <span>
+                <svg aria-hidden="true"><use href="#i-terminal" /></svg>
+                <span class="mono">npm run dev</span>
+              </span>
+              <span>
+                <svg aria-hidden="true"><use href="#i-check" /></svg>
+                <span data-i18n="cta.note">Auto-updates in-app afterwards</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================= faq ================================= -->
+      <section id="faq">
+        <div class="shell">
+          <div class="section-head reveal">
+            <span class="eyebrow" data-i18n="faq.eyebrow">FAQ</span>
+            <h2 class="h2" data-i18n="faq.title">The questions that matter.</h2>
+          </div>
+
+          <div class="faq reveal">
+            <details class="qa">
+              <summary data-i18n="faq.q1">Do I need a subscription?</summary>
+              <div class="qa-body" data-i18n="faq.a1">
+                No. Vellum Code is MIT licensed and free. You bring your own provider key and
+                pay that provider directly — or point it at a local Ollama model and pay
+                nothing at all.
+              </div>
+            </details>
+
+            <details class="qa">
+              <summary data-i18n="faq.q2">Does it need VSCode?</summary>
+              <div class="qa-body" data-i18n="faq.a2">
+                No. It's a standalone Electron desktop app with its own shell, editor pane,
+                embedded terminal, and browser. There's no extension host to install and no
+                VSCode dependency anywhere.
+              </div>
+            </details>
+
+            <details class="qa">
+              <summary data-i18n="faq.q3">Is my code sent anywhere?</summary>
+              <div class="qa-body" data-i18n="faq.a3">
+                Only to the model provider you configured, and only what the turn needs. The
+                privacy redactor scrubs secrets before they leave, an egress allowlist
+                constrains hosts, and there is no Vellum-operated server in the path.
+              </div>
+            </details>
+
+            <details class="qa">
+              <summary data-i18n="faq.q4">Can I run local models?</summary>
+              <div class="qa-body" data-i18n="faq.a4">
+                Yes — Ollama is a first-class provider. Mix it with cloud models: route the
+                cheap, high-volume work locally and escalate the hard turns to a frontier
+                model.
+              </div>
+            </details>
+
+            <details class="qa">
+              <summary data-i18n="faq.q5">How does it handle two tasks at once?</summary>
+              <div class="qa-body" data-i18n="faq.a5">
+                One session keeps streaming while you work in another, and the fleet runs
+                background tasks in isolated git worktrees. Each fleet task gets a real
+                archived chat, so nothing happens in a place you can't inspect.
+              </div>
+            </details>
+
+            <details class="qa">
+              <summary data-i18n="faq.q6">What about very large repositories?</summary>
+              <div class="qa-body" data-i18n="faq.a6">
+                The context engine indexes semantically rather than stuffing the tree into the
+                prompt. Auto-context retrieval is opt-in, layered compaction prunes at 60%
+                occupancy before any summarizing happens, and you can attach extra repos
+                read-only as references.
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- =============================== footer =============================== -->
+    <footer class="footer">
+      <div class="shell">
+        <div class="footer-grid">
+          <div class="footer-about">
+            <a class="brand" href="#top">
+              <svg class="brand-mark" aria-hidden="true"><use href="#i-vellum" /></svg>
+              <span class="brand-word">Vellum <span>Code</span></span>
+            </a>
+            <p data-i18n="foot.about">
+              GUI-first agentic coding app. Multi-provider, MCP-native, local-first —
+              monochrome ink on warm graphite.
+            </p>
+          </div>
+
+          <div>
+            <h4 data-i18n="foot.product">Product</h4>
+            <ul>
+              <li><a href="#features" data-i18n="nav.features">Features</a></li>
+              <li><a href="#intent" data-i18n="nav.intent">Intent-Diff</a></li>
+              <li><a href="#design" data-i18n="nav.design">Design mode</a></li>
+              <li><a href="#fleet" data-i18n="nav.fleet">Fleet</a></li>
+              <li><a href="#safety" data-i18n="nav.safety">Safety rails</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 data-i18n="foot.docs">Docs</h4>
+            <ul>
+              <li>
+                <a
+                  href="https://github.com/kxrk0/vellum-tweaks/blob/main/README.md"
+                  target="_blank"
+                  rel="noopener"
+                  data-i18n="foot.readme">README</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/kxrk0/vellum-tweaks/blob/main/docs/CLI.md"
+                  target="_blank"
+                  rel="noopener"
+                  data-i18n="foot.cli">CLI reference</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/kxrk0/vellum-tweaks/blob/main/CLAUDE.md"
+                  target="_blank"
+                  rel="noopener"
+                  data-i18n="foot.arch">Architecture</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/kxrk0/vellum-tweaks/blob/main/CHANGELOG.md"
+                  target="_blank"
+                  rel="noopener"
+                  data-i18n="foot.changelog">Changelog</a
+                >
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 data-i18n="foot.get">Get it</h4>
+            <ul>
+              <li>
+                <a
+                  href="https://github.com/kxrk0/vellum-code-releases/releases"
+                  target="_blank"
+                  rel="noopener"
+                  data-i18n="foot.releases">Releases</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/kxrk0/vellum-tweaks"
+                  target="_blank"
+                  rel="noopener"
+                  data-i18n="foot.repo">Source</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/kxrk0/vellum-tweaks/issues"
+                  target="_blank"
+                  rel="noopener"
+                  data-i18n="foot.issues">Issues</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://github.com/kxrk0/vellum-tweaks/blob/main/LICENSE"
+                  target="_blank"
+                  rel="noopener"
+                  data-i18n="foot.license">MIT License</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-base">
+          <span>© <span id="year">2026</span> Vellum Code</span>
+          <span class="mark">monochrome ink on warm graphite</span>
+          <span class="spacer"></span>
+          <span>v0.1.62</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="script.js"></script>
+  </body>
+</html>

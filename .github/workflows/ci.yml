@@ -8,7 +8,7 @@ on:
 
 jobs:
   typecheck:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,7 +22,7 @@ jobs:
         run: npm run check:contract
 
   lint:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,7 +35,7 @@ jobs:
         run: npm run check:deps
 
   unit:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     needs: [typecheck]
     steps:
       - uses: actions/checkout@v4
@@ -56,7 +56,7 @@ jobs:
 
   e2e:
     # Electron needs a display server on Linux — xvfb provides one.
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     needs: [typecheck]
     steps:
       - uses: actions/checkout@v4
@@ -84,10 +84,11 @@ jobs:
   build:
     runs-on: ${{ matrix.os }}
     needs: [unit]
+    if: github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

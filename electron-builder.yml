@@ -110,11 +110,15 @@ linux:
       StartupWMClass: Vellum Code
 
 publish:
-  - provider: github
-    owner: kxrk0
-    # Release channel is a SEPARATE public repo so the source repo can stay
-    # private while the auto-updater reads a public feed (no token ships in
-    # the binary). electron-builder writes this same target into the bundled
-    # app-update.yml, so installers upload here AND the updater checks here.
-    repo: vellum-code-releases
-    releaseType: release
+  # This block is written verbatim into app-update.yml INSIDE every installer,
+  # so it is the address each installed copy checks forever. Changing it does
+  # not reach installs that already shipped — see DEPLOY.md section 4.
+  #
+  # Was a separate public GitHub repo (kxrk0/vellum-code-releases), because the
+  # source repo is private and electron-updater fetches the feed with no token.
+  # Our own host does that job without needing a second repo, keeps real client
+  # IPs in the logs, and lets latest.yml carry no-store while installers stay
+  # immutable. That repo remains the archive; it is not deleted (section 10).
+  - provider: generic
+    url: https://updates.vellumcode.com/
+    channel: latest

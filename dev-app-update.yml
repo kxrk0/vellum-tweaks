@@ -1,3 +1,16 @@
+# Dev-mode update feed.
+#
+# NOT READ TODAY: `AutoUpdaterService.checkNow()` returns early when
+# `app.isPackaged` is false, and electron-updater 6 only consults this file
+# when `forceDevUpdateConfig` is set. It exists so that turning that flag on
+# works instead of silently checking nothing.
+#
+# It used to point at `vellum-code/vellum-code` while electron-builder.yml
+# publishes to `kxrk0/vellum-code-releases` — a different repo entirely. Left
+# there, the first person to test an update in dev would have got a permanent
+# "no update available" from a feed that does not exist, and had no reason to
+# suspect the file. Keep these two in step with electron-builder.yml's
+# `publish:` block, which is the source of truth for the real release feed.
 provider: github
-owner: vellum-code
-repo: vellum-code
+owner: kxrk0
+repo: vellum-code-releases

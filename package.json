@@ -8,12 +8,20 @@
   "bin": {
     "vellum": "bin/vellum-cli.mjs"
   },
+  "//files": "The npm package IS the CLI. Without this npm falls back to .gitignore and ships 815 files / 6.6 MB — including .claude/settings.local.json, the internal docs, the landing page and every tsconfig. `dist/` is the esbuild bundle (scripts/build-cli.mjs) and is REQUIRED: Node will not strip types under node_modules, so the source-run bin cannot work from an installed package. Check any change with `npm pack --dry-run`.",
+  "files": [
+    "bin",
+    "dist",
+    "resources",
+    "scripts/rebuild-native.mjs"
+  ],
   "scripts": {
     "dev": "electron-vite dev --watch",
     "start": "electron-vite preview",
     "build": "electron-vite build",
+    "build:cli": "node scripts/build-cli.mjs",
+    "prepack": "node scripts/build-cli.mjs",
     "build:win": "npm run build && electron-builder --win",
-    "build:win:publish": "npm run build && electron-builder --win --publish always",
     "release": "node scripts/generate-changelog.mjs && npm run build && electron-builder --win --publish never && node scripts/publish-release.mjs",
     "build:mac": "npm run build && electron-builder --mac",
     "build:linux": "npm run build && electron-builder --linux",
