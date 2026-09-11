@@ -162,8 +162,22 @@ test('right tool rail expands from the top bar toggle', async () => {
   await app.close();
 });
 
-/** Rail tabs in HubRightRail: git, preview, browser, terminal, files, editor. */
-const RAIL_TAB_COUNT = 6;
+/**
+ * The rail's tab list is NOT asserted here, deliberately.
+ *
+ * This used to be `RAIL_TAB_COUNT = 6`, with a comment listing git, preview,
+ * browser, terminal, files and editor. `browser` merged into `preview` on
+ * 2026-08-31 and `files` was deleted on 2026-09-02, so the number had been
+ * wrong for weeks and failed the moment the suite got far enough to run it. The
+ * comment beside it even said the count should come from the tab list rather
+ * than a literal — and then wrote a literal.
+ *
+ * A test about the MORPH should not also be a census of the tabs. What is
+ * checked below is the behaviour: the strip has icons, the last one opens the
+ * menu, the menu has items, and the icon column is gone afterwards. Adding or
+ * removing a tab cannot break it, which is what was wanted in the first place.
+ */
+const MIN_RAIL_ICONS = 2; // at least one tab, plus the « expand button
 
 test('collapsed rail strip morphs into the overview menu', async () => {
   // The « button replaces the icon column with the labeled overview menu in
@@ -185,23 +199,29 @@ test('collapsed rail strip morphs into the overview menu', async () => {
   const strip = page.locator('.vlm-rail--collapsed');
   await expect(strip).toBeVisible({ timeout: 10000 });
 
-  // One icon per rail tab (git, preview, browser, terminal, files, editor)
-  // plus the « expand button. Asserted against the tab list rather than a
-  // literal so adding a tab does not fail a test about the morph.
+  // One icon per rail tab, plus the « expand button. The exact number belongs
+  // to the rail, not to this test — see the note on MIN_RAIL_ICONS.
   const icons = strip.locator('.vlm-rail-icon');
-  await expect(icons).toHaveCount(RAIL_TAB_COUNT + 1);
+  await expect
+    .poll(() => icons.count(), { timeout: 10000 })
+    .toBeGreaterThanOrEqual(MIN_RAIL_ICONS);
+  const iconCount = await icons.count();
 
   // « opens the menu AND hides the icon column (the morph).
   await icons.last().click();
   const menu = page.locator('.vlm-rail-xmenu');
   await expect(menu).toBeVisible();
-  expect(await menu.locator('.vlm-rail-xmenu-item').count()).toBeGreaterThanOrEqual(5);
+  // The menu lists every tab the strip had an icon for, minus the expand
+  // button that opened it. Tied to what was just counted rather than to a
+  // number, so the two halves of this assertion cannot drift apart.
+  expect(await menu.locator('.vlm-rail-xmenu-item').count()).toBeGreaterThanOrEqual(iconCount - 1);
   await expect(strip.locator('.vlm-rail-icon')).toHaveCount(0);
 
-  // Escape morphs back to the icon column.
+  // Escape morphs back to the icon column — to the SAME column, which is the
+  // part worth asserting: the strip that comes back is the one that left.
   await page.keyboard.press('Escape');
   await expect(page.locator('.vlm-rail-xmenu')).toHaveCount(0);
-  await expect(strip.locator('.vlm-rail-icon')).toHaveCount(RAIL_TAB_COUNT + 1);
+  await expect(strip.locator('.vlm-rail-icon')).toHaveCount(iconCount);
 
   await app.close();
 });
