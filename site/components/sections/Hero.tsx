@@ -14,16 +14,23 @@ const NOTES = [
 /**
  * The hero is the full viewport, and the drama is lighting rather than colour.
  *
- * Five layers, each doing one job: a spotlight that says where to look, the
- * word VELLUM as a field of particles that scatter under the pointer, a beam
- * that moves so the page is not a photograph, grain so the gradients do not
- * band and the surface has a texture, and a vignette that closes the edges. The
- * values are theme tokens (`--spot`, `--beam`, `--vignette`), because a light
- * source on paper is not the same light source as on graphite.
+ * The word VELLUM IS the headline, drawn as particles rather than set as type,
+ * so everything else is arranged under it: the lede, the buttons, the notes,
+ * down the middle.
  *
- * The grid that used to be the first layer is gone. Two textures competing for
- * the same backdrop is one too many, and the grid was the one that said nothing
- * about this product in particular.
+ * Because the headline is a canvas, the real one is a visually-hidden `h1`. A
+ * page whose first heading exists only as pixels has no heading at all as far
+ * as a screen reader or a crawler is concerned.
+ *
+ * The version and platform pills closed the hero rather than opening it (user
+ * call: the word higher). They were the only thing above the word, so nothing
+ * else had to move for it to rise.
+ *
+ * Three backdrop layers left: a spotlight that says where to look, grain so the
+ * gradients do not band, and a vignette that closes the edges. The sweeping
+ * beam went by request, and the scrim went with it — the scrim was washing the
+ * left of the frame, which is what made the V read dimmer than the rest of the
+ * word.
  */
 export function Hero({ version }: { version: string }) {
   return (
@@ -31,30 +38,17 @@ export function Hero({ version }: { version: string }) {
       <div className={s.backdrop} aria-hidden>
         <div className={s.spot} />
         <VellumField />
-        <div className={s.scrim} />
-        <div className={s.beam} />
         <div className={s.grain} />
         <div className={s.vignette} />
       </div>
 
       <Shell className={s.inner}>
-        <div className={s.badges}>
-          <span className={cx(s.pill, s.pillStrong)}>
-            <Tag size={11} strokeWidth={2} aria-hidden />v{version}
-          </span>
-          <span className={s.pill}>
-            <Scale size={11} strokeWidth={2} aria-hidden />
-            MIT
-          </span>
-          <span className={s.pill}>
-            <MonitorSmartphone size={11} strokeWidth={2} aria-hidden />
-            Windows · macOS · Linux
-          </span>
-        </div>
+        <h1 className={s.srOnly}>Vellum Code — an agent that shows its work</h1>
 
-        <h1 className={s.display}>
-          An agent that <span className={s.underlined}>shows its work.</span>
-        </h1>
+        {/* The display word is painted on the canvas behind this box. The box
+            reserves its place in the flow and tells the field where to put it,
+            so the copy below can never slide under the word. */}
+        <div className={s.wordSlot} data-vellum-word-slot aria-hidden />
 
         <p className={s.lede}>
           Vellum Code reads your project, makes the change, verifies it, and reports back — with the
@@ -80,6 +74,20 @@ export function Hero({ version }: { version: string }) {
               {note}
             </span>
           ))}
+        </div>
+
+        <div className={s.badges}>
+          <span className={cx(s.pill, s.pillStrong)}>
+            <Tag size={11} strokeWidth={2} aria-hidden />v{version}
+          </span>
+          <span className={s.pill}>
+            <Scale size={11} strokeWidth={2} aria-hidden />
+            MIT
+          </span>
+          <span className={s.pill}>
+            <MonitorSmartphone size={11} strokeWidth={2} aria-hidden />
+            Windows · macOS · Linux
+          </span>
         </div>
       </Shell>
 

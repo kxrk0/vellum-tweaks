@@ -1,56 +1,42 @@
 @use '../tokens' as *;
 
-// A dynamic island. At the top of the page the nav is a plain bar the width of
-// the page's own measure, with no surface of its own. Once the page moves it
-// draws in from both sides into a floating pill: blurred, outlined, lifted, and
-// with the content sliding under it rather than stopping at it.
+// The island. It is the resting state, not something the page earns by
+// scrolling (user call): a floating pill, blurred and outlined, with the page
+// sliding under it rather than stopping at it.
 //
-// `max-width` is what animates. It is a layout property and the usual advice is
-// to leave those alone — that advice is about per-frame animation, and this
-// fires exactly twice, at the two ends of a scroll threshold.
+// The scroll-triggered contraction that used to drive it is gone, and so is its
+// scroll listener — a state with one value is not a state.
 .header {
   position: sticky;
   top: 0;
   z-index: 50;
 }
 
-// The band the island floats in. It stays the same height in both states, so
-// nothing below the nav ever moves.
+// The band the island floats in.
 .bar {
   display: grid;
   place-items: center;
   height: $nav-height;
 }
 
-.inner {
+.island {
   display: flex;
   align-items: center;
   gap: $space-lg;
   width: 100%;
-  max-width: $shell;
-  height: $nav-pill;
-  border: 1px solid transparent;
-  border-radius: $radius-pill;
-  transition:
-    max-width $motion-slow $ease,
-    background-color $motion-slow $ease,
-    border-color $motion-slow $ease,
-    box-shadow $motion-slow $ease,
-    backdrop-filter $motion-slow $ease;
-
-  @include gutter;
-}
-
-.condensed {
   max-width: 840px;
+  height: $nav-pill;
+  border: 1px solid var(--border);
+  border-radius: $radius-pill;
   // The solid colour is the floor: `color-mix` is recent enough that a browser
   // without it should still get a readable bar rather than transparent text
   // over whatever is scrolling past.
   background-color: var(--surface);
   background-color: color-mix(in srgb, var(--surface) 82%, transparent);
-  border-color: var(--border);
   box-shadow: var(--lift);
   backdrop-filter: blur(16px) saturate(1.1);
+
+  @include gutter;
 
   @include below($bp-wide) {
     max-width: 580px;

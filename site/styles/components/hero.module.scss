@@ -10,10 +10,11 @@
   align-content: center;
   min-height: 100svh;
   overflow: hidden;
-  // Room for the sticky nav above and the scroll cue below, so the copy is
-  // optically centred in what is left rather than mathematically centred in the
-  // whole box.
-  padding-block: $space-xxl calc(#{$space-section} + #{$space-lg});
+  // The reserve at the bottom is deliberately bigger than the one at the top.
+  // Centring the stack in the whole box put the word low in the frame; the
+  // asymmetry lifts the whole composition, which is what "a bit higher" means
+  // when the headline, the copy and the buttons are one group.
+  padding-block: $space-xxl calc(#{$space-section} + #{$space-xxl});
 
   // Still the whole screen on a phone, with the padding brought in. The cue is
   // hidden at this width, so the bottom reserve goes with it.
@@ -31,8 +32,6 @@
 // Every layer fills the backdrop. Listing the shared rules once keeps them
 // honest about being versions of the same thing.
 .spot,
-.scrim,
-.beam,
 .grain,
 .vignette {
   position: absolute;
@@ -44,32 +43,6 @@
 .spot {
   background: radial-gradient(ellipse 70% 55% at 50% 0%, var(--spot), transparent 65%);
   animation: breathe 14s $ease infinite;
-}
-
-// The copy's side of the frame, washed back toward the page colour so the word
-// can be bright on the right and the lede still legible on the left. Without it
-// the field runs straight through three lines of body text.
-.scrim {
-  background: linear-gradient(
-    100deg,
-    var(--base) 4%,
-    color-mix(in srgb, var(--base) 64%, transparent) 32%,
-    transparent 62%
-  );
-
-  // Stacked, the copy sits on top of the word rather than beside it, so the
-  // wash covers the whole frame instead of one side.
-  @include below($bp-mid) {
-    background: color-mix(in srgb, var(--base) 58%, transparent);
-  }
-}
-
-// One wide diagonal band crossing the frame. This is the only layer that
-// travels, and it is what stops the page from being a photograph.
-.beam {
-  inset: -40% -20%;
-  background: linear-gradient(102deg, transparent 42%, var(--beam) 50%, transparent 58%);
-  animation: sweep 19s linear infinite;
 }
 
 // Film grain, as one inline SVG turbulence — no request, no image file. It is
@@ -102,25 +75,47 @@
   }
 }
 
-@keyframes sweep {
-  from {
-    transform: translate3d(-55%, 0, 0);
-  }
-
-  to {
-    transform: translate3d(55%, 0, 0);
-  }
-}
-
 .inner {
   position: relative;
+  // Everything hangs off the middle now that the word is the headline.
+  text-align: center;
+}
+
+// The headline is a canvas, so the document's own h1 is here and unseen. Not
+// `display: none` — that removes it from the accessibility tree as well, which
+// is the opposite of the point.
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// The word's place in the flow. The field paints into this box's rect, so the
+// two cannot disagree about where the headline is. The height is CSS rather
+// than measured and written back by the script: a script that sets a layout
+// height runs after first paint, and the whole page below would jump.
+//
+// 18.5vw is not a guess. Newsreader italic sets VELLUM 433 units wide and 78
+// tall per 100 of font size; at WORD_FILL 0.97 that puts the ink at 17.5% of
+// the viewport width, and the extra 1vw is the air around it. The ceiling
+// matches the field's own MAX_FONT_SIZE — change one and the other has to move.
+.wordSlot {
+  height: clamp(112px, 18.5vw, 330px);
 }
 
 .badges {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: $space-sm;
-  margin-bottom: $space-lg;
+  // They sit under the notes now, closing the hero. Above the word they were
+  // the only thing stopping it from rising.
+  margin-top: $space-xl;
 }
 
 .pill {
@@ -143,44 +138,22 @@
   color: var(--ink);
 }
 
-.display {
-  margin: 0;
-  max-width: 15ch;
-  color: var(--ink);
-  font-family: $font-sans;
-  // Bigger now that it owns a screen. Still bounded at both ends: an unclamped
-  // vw headline is illegible on a phone and absurd on a 32-inch monitor.
-  font-size: clamp(2.5rem, 1.2rem + 5.4vw, 5.25rem);
-  font-weight: 400;
-  letter-spacing: -0.035em;
-  line-height: 1.02;
-}
-
-// The second line carries a rule under it, drawn as a background so it sits
-// behind the descenders instead of clipping them — which is what
-// text-decoration does at this size.
-.underlined {
-  padding-bottom: 2px;
-  background-image: linear-gradient(var(--ink), var(--ink));
-  background-repeat: no-repeat;
-  background-size: 100% 2px;
-  background-position: 0 100%;
-}
-
 .lede {
-  margin: $space-lg 0 0;
-  // Narrower than the page's reading measure on purpose: the particle word owns
-  // the right half of the hero, and at $prose the lede ran under its first two
-  // letters. A hero lede is three lines of orientation, not an essay.
-  max-width: 46ch;
+  margin: $space-lg auto 0;
+  // Wider than a column of body text and narrower than the shell: it sits
+  // directly under a word the width of the screen, and a measure that matched
+  // the word would run to 140 characters.
+  max-width: 64ch;
   color: var(--ink-secondary);
-  font-size: clamp(15px, 14px + 0.35vw, 17.5px);
-  line-height: 1.65;
+  font-size: clamp(15px, 14px + 0.4vw, 18px);
+  line-height: 1.7;
+  text-wrap: balance;
 }
 
 .cta {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: $space-md;
   margin-top: $space-xl;
 }
@@ -188,6 +161,7 @@
 .notes {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: $space-sm $space-lg;
   margin-top: $space-lg;
 }

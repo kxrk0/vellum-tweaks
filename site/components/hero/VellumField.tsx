@@ -21,9 +21,9 @@ const SAMPLE_STEP = 5;
 /** Alpha above which a sampled pixel counts as ink. */
 const INK_THRESHOLD = 140;
 /** Hard ceiling on word particles, so a huge viewport cannot melt a laptop. */
-const MAX_WORD_POINTS = 4000;
+const MAX_WORD_POINTS = 4600;
 /** Ambient stars, as a fraction of the word's own count. */
-const AMBIENT_RATIO = 0.45;
+const AMBIENT_RATIO = 0.85;
 
 /** Pointer repulsion. Clamped so a particle is pushed, never launched. */
 const REPEL_RADIUS = 100;
@@ -33,8 +33,9 @@ const SPRING_K = 0.032;
 const DAMPING = 0.9;
 
 interface Particle {
-  homeX: number;
-  homeY: number;
+  /** Where the particle belongs before its own drift is added. */
+  baseX: number;
+  baseY: number;
   x: number;
   y: number;
   vx: number;
@@ -42,8 +43,11 @@ interface Particle {
   size: number;
   /** 0–1, the particle's share of full ink. */
   alpha: number;
-  /** Phase offset so the field twinkles out of step with itself. */
+  /** Phase offset so the field twinkles and drifts out of step with itself. */
   phase: number;
+  /** Radius and rate of the small circle each star wanders in on its own. */
+  driftR: number;
+  driftSpeed: number;
   bright: boolean;
 }
 
@@ -68,7 +72,13 @@ function buildGlowSprite(): HTMLCanvasElement {
 const DISPLAY_FACE = "italic 500 <size>px Newsreader, ui-serif, Georgia, serif";
 
 /** The share of the canvas width the word is sized to fill. */
-const WORD_FILL = 0.94;
+const WORD_FILL = 0.97;
+/**
+ * Ceiling on the display size. Without it a 2560-wide monitor gets a word 570px
+ * tall, and the slot the layout reserves for it — which is CSS and capped —
+ * would stop containing it.
+ */
+const MAX_FONT_SIZE = 400;
 
 /**
  * Render the word offscreen and return the coordinates of its ink, already
@@ -81,12 +91,14 @@ function sampleWord(width: number, height: number, centreX: number, centreY: num
   // Measure at a reference size and scale from the measurement rather than
   // guessing a ratio: the ratio is a property of the face, and the face here is
   // an italic serif whose advance widths are nothing like Geist's.
-  const target = width * WORD_FILL;
   g.font = DISPLAY_FACE.replace('<size>', '100');
-  const scale = target / g.measureText('VELLUM').width;
-  const fontSize = 100 * scale;
+  const referenceWidth = g.measureText('VELLUM').width;
+  const fontSize = Math.min((width * WORD_FILL * 100) / referenceWidth, MAX_FONT_SIZE);
+  // Back out the drawn width from the size that survived the cap, so the box is
+  // the word's box and not the one it would have had uncapped.
+  const drawnWidth = (referenceWidth * fontSize) / 100;
 
-  off.width = Math.ceil(target * 1.06);
+  off.width = Math.ceil(drawnWidth * 1.06);
   off.height = Math.ceil(fontSize * 1.4);
 
   const g2 = off.getContext('2d', { willReadFrequently: true })!;
@@ -115,8 +127,8 @@ function sampleWord(width: number, height: number, centreX: number, centreY: num
     const [x, y] = found[i]!;
     const bright = Math.random() < 0.09;
     points.push({
-      homeX: originX + x,
-      homeY: originY + y,
+      baseX: originX + x,
+      baseY: originY + y,
       x: originX + x,
       y: originY + y,
       vx: 0,
@@ -126,6 +138,8 @@ function sampleWord(width: number, height: number, centreX: number, centreY: num
       // behind every word of the copy, so it has to stay a backdrop.
       alpha: bright ? 0.5 + Math.random() * 0.22 : 0.16 + Math.random() * 0.24,
       phase: Math.random() * Math.PI * 2,
+      driftR: 0.8 + Math.random() * 1.9,
+      driftSpeed: 0.25 + Math.random() * 0.45,
       bright,
     });
   }
@@ -140,8 +154,8 @@ function sampleWord(width: number, height: number, centreX: number, centreY: num
     const y = height / 2 + Math.sin(angle) * radius * height * 0.72;
     const bright = Math.random() < 0.05;
     points.push({
-      homeX: x,
-      homeY: y,
+      baseX: x,
+      baseY: y,
       x,
       y,
       vx: 0,
@@ -149,6 +163,9 @@ function sampleWord(width: number, height: number, centreX: number, centreY: num
       size: bright ? 1.3 + Math.random() : 0.6 + Math.random() * 0.7,
       alpha: bright ? 0.5 + Math.random() * 0.3 : 0.12 + Math.random() * 0.25,
       phase: Math.random() * Math.PI * 2,
+      // Loose stars wander further than the ones holding a letter shape.
+      driftR: 1.5 + Math.random() * 3.5,
+      driftSpeed: 0.18 + Math.random() * 0.4,
       bright,
     });
   }
@@ -205,9 +222,17 @@ export function VellumField() {
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // The word spans the frame and sits behind everything, which is why it is
-      // dim rather than placed out of the way.
-      particles = sampleWord(width, height, width / 2, height * 0.5);
+      // The word is painted into the box the layout reserved for it. Reading the
+      // slot rather than picking a fraction of the height is what keeps the
+      // headline and the copy under it from ever overlapping, at any viewport.
+      const slot = document.querySelector('[data-vellum-word-slot]');
+      const canvasRect = canvas.getBoundingClientRect();
+      let centreY = height * 0.42;
+      if (slot) {
+        const slotRect = slot.getBoundingClientRect();
+        centreY = slotRect.top - canvasRect.top + slotRect.height / 2;
+      }
+      particles = sampleWord(width, height, width / 2, centreY);
     };
 
     const draw = (): void => {
@@ -232,8 +257,13 @@ export function VellumField() {
             p.vy += (dy / dist) * push * 0.06;
           }
 
-          p.vx = (p.vx + (p.homeX - p.x) * SPRING_K) * DAMPING;
-          p.vy = (p.vy + (p.homeY - p.y) * SPRING_K) * DAMPING;
+          // Home is not a fixed point: each star turns in its own small circle,
+          // so the field is alive when nothing is touching it and the pointer
+          // still returns every particle to where it belongs.
+          const homeX = p.baseX + Math.cos(clock * p.driftSpeed + p.phase) * p.driftR;
+          const homeY = p.baseY + Math.sin(clock * p.driftSpeed * 0.9 + p.phase) * p.driftR;
+          p.vx = (p.vx + (homeX - p.x) * SPRING_K) * DAMPING;
+          p.vy = (p.vy + (homeY - p.y) * SPRING_K) * DAMPING;
           p.x += p.vx;
           p.y += p.vy;
         }

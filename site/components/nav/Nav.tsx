@@ -34,16 +34,6 @@ function BrandMark() {
 export function Nav() {
   const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    // Far enough down that a trackpad's elastic overscroll at the top of the
-    // page cannot flip the island open and shut.
-    const onScroll = (): void => setScrolled(window.scrollY > 24);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   // A drawer that survives the viewport growing past its breakpoint leaves the
   // page behind a panel nobody can see.
@@ -58,7 +48,7 @@ export function Nav() {
   return (
     <header className={s.header}>
       <div className={s.bar}>
-        <div className={cx(s.inner, scrolled && s.condensed)}>
+        <div className={s.island}>
           <a href="/" className={s.brand}>
             <BrandMark />
             <span className={s.word}>
