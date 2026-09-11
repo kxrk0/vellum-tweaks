@@ -4,14 +4,14 @@
 // on the left, the work on the right, a hairline between entries. Nothing is a
 // card — a card says "product tile", and these are journal entries.
 
-// The nav is sticky, not fixed, so it already occupies its own height in the
-// flow — this padding is the gap below it, not room for it.
+// The nav is fixed and takes no space in the flow, so this padding is the nav's
+// height plus the gap under it.
 .pageHead {
-  padding-block: $space-xxl $space-xl;
+  padding-block: calc(#{$nav-height} + #{$space-xxl}) $space-xl;
   border-bottom: 1px solid var(--border-faint);
 
   @include below($bp-mid) {
-    padding-block: $space-xl $space-lg;
+    padding-block: calc(#{$nav-height} + #{$space-xl}) $space-lg;
   }
 }
 

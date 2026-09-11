@@ -10,6 +10,14 @@
 html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
+
+  // Chrome's scroll anchoring, off. Measured: three reloads of the home page
+  // landed at 33, then 64, then 95 — the browser compensating for a shift above
+  // the viewport and compounding it every time, so F5 walked the page downward.
+  // With this the same three reloads land at 0, 0, 0. `scroll-behavior: auto`
+  // changed nothing, so it was never the smooth scroll; what anchoring buys on
+  // a page with no images loading above the fold is nothing.
+  overflow-anchor: none;
 }
 
 body {

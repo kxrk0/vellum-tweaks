@@ -71,6 +71,13 @@ function buildGlowSprite(): HTMLCanvasElement {
 // looks it at this size.
 const DISPLAY_FACE = "italic 500 <size>px Newsreader, ui-serif, Georgia, serif";
 
+/**
+ * Pushes the word down off the exact centre of its slot. Five pixels, by eye and
+ * by request: the canvas centres capitals on the em middle rather than on the
+ * cap height, which already sits the word high in the box it is given.
+ */
+const WORD_NUDGE_Y = 5;
+
 /** The share of the canvas width the word is sized to fill. */
 const WORD_FILL = 0.97;
 /**
@@ -230,7 +237,7 @@ export function VellumField() {
       let centreY = height * 0.42;
       if (slot) {
         const slotRect = slot.getBoundingClientRect();
-        centreY = slotRect.top - canvasRect.top + slotRect.height / 2;
+        centreY = slotRect.top - canvasRect.top + slotRect.height / 2 + WORD_NUDGE_Y;
       }
       particles = sampleWord(width, height, width / 2, centreY);
     };

@@ -6,13 +6,22 @@
 //
 // The scroll-triggered contraction that used to drive it is gone, and so is its
 // scroll listener — a state with one value is not a state.
+//
+// `fixed`, not `sticky` (user call). Sticky keeps the header in the flow, and
+// its 72px band was a full-width strip of flat page colour above the hero — the
+// hero's own light started underneath it, so the seam read as an old navbar
+// background that would not go away. Out of the flow, the hero starts at the
+// top of the window and the island floats over it.
 .header {
-  position: sticky;
+  position: fixed;
   top: 0;
+  right: 0;
+  left: 0;
   z-index: 50;
 }
 
-// The band the island floats in.
+// The band the island floats in. It has no page to push down any more; it only
+// gives the island its air.
 .bar {
   display: grid;
   place-items: center;
