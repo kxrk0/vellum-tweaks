@@ -10,11 +10,12 @@
   align-content: center;
   min-height: 100svh;
   overflow: hidden;
-  // The reserve at the bottom is deliberately bigger than the one at the top.
-  // Centring the stack in the whole box put the word low in the frame; the
-  // asymmetry lifts the whole composition, which is what "a bit higher" means
-  // when the headline, the copy and the buttons are one group.
-  padding-block: $space-xxl calc(#{$space-section} + #{$space-xxl});
+  // Two jobs, one property. The bottom reserve is much the larger, which is what
+  // lifts the stack on a tall screen — centring it in the whole box put the word
+  // low in the frame. The top reserve is a floor: on a short screen the box runs
+  // out before the stack does, and this is the clearance that keeps the word
+  // from climbing into the pills pinned under the nav.
+  padding-block: $space-section calc(#{$space-section} * 2);
 
   // Still the whole screen on a phone, with the padding brought in. The cue is
   // hidden at this width, so the bottom reserve goes with it.
@@ -109,13 +110,18 @@
 }
 
 .badges {
+  // Pinned under the nav rather than carried by the centred stack. In the stack
+  // they pushed the word down by their own height plus their margin; out of it,
+  // they sit where they read best and cost the word nothing.
+  position: absolute;
+  top: $space-lg;
+  left: 50%;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: $space-sm;
-  // They sit under the notes now, closing the hero. Above the word they were
-  // the only thing stopping it from rising.
-  margin-top: $space-xl;
+  max-width: calc(100% - #{$space-xl});
+  transform: translateX(-50%);
 }
 
 .pill {

@@ -22,9 +22,10 @@ const NOTES = [
  * page whose first heading exists only as pixels has no heading at all as far
  * as a screen reader or a crawler is concerned.
  *
- * The version and platform pills closed the hero rather than opening it (user
- * call: the word higher). They were the only thing above the word, so nothing
- * else had to move for it to rise.
+ * The version and platform pills sit just under the nav, and they are taken out
+ * of the flow to get there (user call). In the centred stack they were the one
+ * thing standing between the word and the top of the frame; out of it, they can
+ * be at the top AND the word can rise.
  *
  * Three backdrop layers left: a spotlight that says where to look, grain so the
  * gradients do not band, and a vignette that closes the edges. The sweeping
@@ -41,6 +42,20 @@ export function Hero({ version }: { version: string }) {
         <div className={s.grain} />
         <div className={s.vignette} />
       </div>
+
+      <div className={s.badges}>
+        <span className={cx(s.pill, s.pillStrong)}>
+          <Tag size={11} strokeWidth={2} aria-hidden />v{version}
+        </span>
+        <span className={s.pill}>
+          <Scale size={11} strokeWidth={2} aria-hidden />
+          MIT
+        </span>
+        <span className={s.pill}>
+          <MonitorSmartphone size={11} strokeWidth={2} aria-hidden />
+          Windows · macOS · Linux
+        </span>
+        </div>
 
       <Shell className={s.inner}>
         <h1 className={s.srOnly}>Vellum Code — an agent that shows its work</h1>
@@ -76,19 +91,6 @@ export function Hero({ version }: { version: string }) {
           ))}
         </div>
 
-        <div className={s.badges}>
-          <span className={cx(s.pill, s.pillStrong)}>
-            <Tag size={11} strokeWidth={2} aria-hidden />v{version}
-          </span>
-          <span className={s.pill}>
-            <Scale size={11} strokeWidth={2} aria-hidden />
-            MIT
-          </span>
-          <span className={s.pill}>
-            <MonitorSmartphone size={11} strokeWidth={2} aria-hidden />
-            Windows · macOS · Linux
-          </span>
-        </div>
       </Shell>
 
       {/* Anchored to the floor of the viewport rather than trailing the copy.
