@@ -10,13 +10,16 @@
   align-content: center;
   min-height: 100svh;
   overflow: hidden;
-  // Two jobs, one property. The bottom reserve is much the larger, which is what
-  // lifts the stack on a tall screen — centring it in the whole box put the word
-  // low in the frame. The top reserve is a floor: the nav is fixed and takes no
-  // space of its own, so this carries the nav's height as well, and on a short
-  // screen — where the box runs out before the stack does — it is the clearance
-  // that keeps the word from climbing into the pills pinned under it.
-  padding-block: calc(#{$nav-height} + #{$space-section}) calc(#{$space-section} * 2);
+  // The nav is fixed and takes no space of its own, so the top reserve carries
+  // its height as well; it is also the floor that keeps the word out of the
+  // pills pinned under the nav when the box runs out before the stack does.
+  //
+  // The two reserves are now the same size. They were 184 and 224, and the
+  // asymmetry was lifting the stack 20px — which on a 720-tall window made the
+  // hero 885px, so the scroll cue lived below the fold and the composition
+  // never sat on the screen. Equal reserves put it back on the screen and drop
+  // it the 20px that were borrowed.
+  padding-block: calc(#{$nav-height} + #{$space-xxl}) calc(#{$space-section} + #{$space-lg});
 
   // Still the whole screen on a phone, with the padding brought in. The cue is
   // hidden at this width, so the bottom reserve goes with it.

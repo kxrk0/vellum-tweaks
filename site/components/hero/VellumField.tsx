@@ -72,11 +72,13 @@ function buildGlowSprite(): HTMLCanvasElement {
 const DISPLAY_FACE = "italic 500 <size>px Newsreader, ui-serif, Georgia, serif";
 
 /**
- * Pushes the word down off the exact centre of its slot. Five pixels, by eye and
- * by request: the canvas centres capitals on the em middle rather than on the
- * cap height, which already sits the word high in the box it is given.
+ * Pushes the word down off the exact centre of its slot.
+ *
+ * It is not cosmetic slack: canvas centres capitals on the em middle rather than
+ * on the cap height, so a word of nothing but capitals sits about this far above
+ * the middle of the box it was handed. Tuned by eye against the pills above it.
  */
-const WORD_NUDGE_Y = 5;
+const WORD_NUDGE_Y = 26;
 
 /** The share of the canvas width the word is sized to fill. */
 const WORD_FILL = 0.97;
