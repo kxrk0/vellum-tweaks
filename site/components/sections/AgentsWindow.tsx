@@ -7,14 +7,28 @@ import {
   Globe,
   SquareTerminal,
   ChevronsLeft,
+  ChevronDown,
   Check,
   CornerDownLeft,
   Undo2,
+  Archive,
+  Zap,
+  PanelLeft,
+  PanelRight,
+  Minus,
+  Square,
+  X,
+  FilePlus2,
+  Paperclip,
+  Sparkles,
+  RotateCw,
 } from 'lucide-react';
 import s from '../../styles/components/agents-window.module.scss';
 import { cx } from '../../lib/cx';
 import { Section, Eyebrow, Heading, Lede } from '../ui/primitives';
 import { WINDOW } from '../../content/sections';
+
+const { turn, plan, rail } = WINDOW;
 
 /**
  * The app's own window, rebuilt in markup rather than pasted in as a
@@ -44,6 +58,7 @@ export function AgentsWindow() {
           <span className={s.wordmark}>
             Vellum <span className={s.quiet}>Code</span>
           </span>
+
           <span className={s.crumbs}>
             <span className={s.crumbText}>
               {WINDOW.repo}
@@ -52,6 +67,28 @@ export function AgentsWindow() {
             </span>
             <span className={s.liveDot} />
           </span>
+
+          <span className={s.topRight}>
+            <span className={cx(s.panelToggle, s.panelOn)}>
+              <PanelLeft size={11} strokeWidth={1.75} />
+            </span>
+            <span className={s.panelToggle}>
+              <PanelRight size={11} strokeWidth={1.75} />
+            </span>
+            <span className={s.winSep} />
+            <span className={s.winCtl}>
+              <Minus size={10} strokeWidth={1.75} />
+            </span>
+            <span className={s.winCtl}>
+              <Square size={9} strokeWidth={1.75} />
+            </span>
+            <span className={s.winCtl}>
+              <X size={10} strokeWidth={1.75} />
+            </span>
+          </span>
+
+          {/* A 1px light travels under the bar while a turn is running. */}
+          <span className={s.busyLine} />
         </div>
 
         <div className={s.body}>
@@ -64,6 +101,7 @@ export function AgentsWindow() {
             <div className={s.sideAction}>
               <Search size={12} strokeWidth={1.75} />
               Search
+              <span className={s.kbd}>^⇧F</span>
             </div>
 
             <div className={s.sideHead}>Repositories</div>
@@ -75,6 +113,15 @@ export function AgentsWindow() {
               </div>
             ))}
 
+            <div className={s.sideHead}>Tasks</div>
+            {WINDOW.tasks.map((task) => (
+              <div key={task.title} className={s.projectRow}>
+                <Zap size={12} strokeWidth={1.75} className={s.rowIcon} />
+                <span className={s.rowName}>{task.title}</span>
+                <span className={s.runningDot} />
+              </div>
+            ))}
+
             <div className={s.sideHead}>Chats</div>
             {WINDOW.chats.map((chat) => (
               <div key={chat.title} className={cx(s.chatRow, chat.running && s.rowActive)}>
@@ -83,19 +130,45 @@ export function AgentsWindow() {
                 <span className={s.age}>{chat.age}</span>
               </div>
             ))}
+
+            <div className={s.chatRow}>
+              <Archive size={12} strokeWidth={1.75} className={s.rowIcon} />
+              <span className={s.rowName}>Archived</span>
+              <span className={s.age}>{WINDOW.archivedCount}</span>
+            </div>
+
+            <div className={s.account}>
+              <span className={s.accountMark} />
+              <span className={s.rowName}>{WINDOW.account.name}</span>
+              <span className={s.tier}>{WINDOW.account.tier}</span>
+            </div>
           </aside>
 
           <main className={s.center}>
             <div className={s.transcript}>
-              <p className={s.ask}>{WINDOW.ask}</p>
+              <div className={s.turnHeader}>
+                <ChevronDown size={11} strokeWidth={2} />
+                {turn.header}
+              </div>
 
-              {/* The run: one sentence, its steps folded under it. */}
+              <p className={s.ask}>{turn.ask}</p>
+
+              {/* One sentence, its steps folded under it. */}
               <div className={s.run}>
-                <span className={s.runHead}>{WINDOW.run}</span>
-                {WINDOW.steps.map((step) => (
+                <span className={s.runHead}>{turn.run}</span>
+                {turn.steps.map((step) => (
                   <span key={step.label} className={s.step}>
                     <span className={s.stepDot} />
+                    {step.thought && (
+                      <span className={s.thought}>
+                        <RotateCw size={8} strokeWidth={2} />
+                        {step.thought}
+                      </span>
+                    )}
                     <span className={s.stepLabel}>{step.label}</span>
+                    {step.repeat && (
+                      <span className={cx(s.repeat, step.failed && s.repeatDanger)}>×{step.repeat}</span>
+                    )}
                     {step.meta && (
                       <span className={cx(s.stepMeta, step.failed && s.stepFailed)}>{step.meta}</span>
                     )}
@@ -103,22 +176,41 @@ export function AgentsWindow() {
                 ))}
               </div>
 
-              <p className={s.answer}>{WINDOW.answer}</p>
+              <p className={s.narration}>{turn.narration}</p>
+
+              {/* The live-writing view: the file grows inside the card. */}
+              <div className={s.toolCard}>
+                <div className={s.toolHead}>
+                  <FilePlus2 size={11} strokeWidth={1.75} className={s.rowIcon} />
+                  <span className={s.toolName}>{turn.write.tool}</span>
+                  <span className={s.toolPath}>{turn.write.path}</span>
+                  <span className={s.toolStat}>{turn.write.stat}</span>
+                </div>
+                {turn.write.lines.map((line) => (
+                  <div key={line.n} className={cx(s.codeLine, line.added && s.codeAdded)}>
+                    <span className={s.gutter}>{line.n}</span>
+                    <span className={s.code}>{line.text}</span>
+                    {line.added && <span className={s.caret} />}
+                  </div>
+                ))}
+              </div>
+
+              <p className={s.answer}>{turn.answer}</p>
 
               <div className={s.filesCard}>
                 <Undo2 size={12} strokeWidth={1.75} className={s.rowIcon} />
-                <span className={s.rowName}>{WINDOW.files.summary}</span>
+                <span className={s.rowName}>{turn.files.summary}</span>
                 <span className={s.diffStat}>
-                  <span className={s.plus}>+94</span>
-                  <span className={s.minus}>−0</span>
+                  <span className={s.plus}>{turn.files.added}</span>
+                  <span className={s.minus}>{turn.files.removed}</span>
                 </span>
               </div>
             </div>
 
             <div className={s.composerDock}>
               <div className={s.plan}>
-                <span className={s.planProgress}>{WINDOW.plan.progress}</span>
-                {WINDOW.plan.steps.map((step) => (
+                <span className={s.planProgress}>{plan.progress}</span>
+                {plan.steps.map((step) => (
                   <span key={step.label} className={cx(s.planStep, step.done && s.planDone)}>
                     {step.done ? <Check size={10} strokeWidth={2.5} /> : <span className={s.planPending} />}
                     {step.label}
@@ -127,15 +219,35 @@ export function AgentsWindow() {
               </div>
 
               <div className={s.composer}>
-                <span className={s.placeholder}>{WINDOW.composer}</span>
-                <CornerDownLeft size={12} strokeWidth={1.75} className={s.send} />
+                <Paperclip size={12} strokeWidth={1.75} className={s.composerIcon} />
+                <span className={s.placeholder}>{WINDOW.composer.placeholder}</span>
+                <span className={s.slashHint}>{WINDOW.composer.hint}</span>
+                <Sparkles size={12} strokeWidth={1.75} className={s.composerIcon} />
+                <span className={s.send}>
+                  <CornerDownLeft size={11} strokeWidth={2} />
+                </span>
               </div>
 
-              <div className={s.contextBar}>
-                <GitBranch size={11} strokeWidth={1.75} />
-                {WINDOW.branch}
+              <div className={s.statusLine}>
+                <span className={s.contextChip}>
+                  <GitBranch size={10} strokeWidth={1.75} />
+                  {WINDOW.branch}
+                </span>
                 <span className={s.contextSep} />
-                Local
+                <span className={s.contextChip}>Local</span>
+                <span className={s.statusSpacer} />
+                {WINDOW.status.map((chip) => (
+                  <span
+                    key={chip.label}
+                    className={cx(
+                      s.statusChip,
+                      chip.tone === 'warn' && s.statusWarn,
+                      chip.tone === 'danger' && s.statusDanger,
+                    )}
+                  >
+                    {chip.label}
+                  </span>
+                ))}
               </div>
             </div>
           </main>
@@ -144,12 +256,15 @@ export function AgentsWindow() {
             <span className={s.railIcon}>
               <ScanSearch size={13} strokeWidth={1.75} />
             </span>
-            <span className={s.railIcon}>
+            {/* The active tab wears its label; the rest are icons with a
+                hover pill the mock cannot show standing still. */}
+            <span className={cx(s.railIcon, s.railActive)}>
               <GitBranch size={13} strokeWidth={1.75} />
-              <span className={s.railBadge}>5</span>
+              <span className={s.railBadge}>{rail.uncommitted}</span>
             </span>
             <span className={s.railIcon}>
               <Globe size={13} strokeWidth={1.75} />
+              <span className={s.railDot} />
             </span>
             <span className={s.railIcon}>
               <SquareTerminal size={13} strokeWidth={1.75} />

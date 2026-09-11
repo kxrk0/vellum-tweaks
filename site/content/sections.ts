@@ -112,54 +112,99 @@ export interface WindowCopy extends SectionHead {
   repo: string;
   branch: string;
   chat: string;
+  account: { name: string; tier: string };
   projects: ReadonlyArray<{ name: string; branch: string; active?: boolean }>;
+  tasks: ReadonlyArray<{ title: string; state: string }>;
   chats: ReadonlyArray<{ title: string; age: string; running?: boolean }>;
-  /** The turn on screen: what was asked, what the run did, what came back. */
-  ask: string;
-  run: string;
-  steps: ReadonlyArray<{ label: string; meta?: string; failed?: boolean }>;
-  answer: string;
-  files: { summary: string; stat: string };
+  archivedCount: number;
+  /** The turn on screen, in the order the transcript lays it out. */
+  turn: {
+    header: string;
+    ask: string;
+    run: string;
+    steps: ReadonlyArray<{
+      label: string;
+      meta?: string;
+      /** A short thought rides as a chip on the step it led to. */
+      thought?: string;
+      /** Consecutive identical calls fold into one row with a count. */
+      repeat?: number;
+      failed?: boolean;
+    }>;
+    /** The model's prose between steps — a clamped line, not the answer. */
+    narration: string;
+    /** The live-writing view: the file growing inside the tool card. */
+    write: {
+      tool: string;
+      path: string;
+      stat: string;
+      lines: ReadonlyArray<{ n: number; text: string; added?: boolean }>;
+    };
+    answer: string;
+    files: { summary: string; added: string; removed: string };
+  };
   plan: { progress: string; steps: ReadonlyArray<{ label: string; done?: boolean }> };
-  composer: string;
+  composer: { placeholder: string; hint: string };
+  /** The quiet line under the composer. Each of these is a real badge. */
+  status: ReadonlyArray<{ label: string; tone?: 'warn' | 'danger' }>;
+  rail: { activeLabel: string; uncommitted: number };
 }
 
 /**
  * The Agents Window, as the app actually renders it.
  *
  * Every string here is the shape the product produces, not a dressed-up
- * invention: the run line is what `summarizeRun` writes, the files card is the
- * real "Created 3 files +43 −0 · Undo · Review", the plan dock counts to-dos the
- * way `update_plan` reports them. A mock that shows a UI the app does not have
- * is a promise the download breaks.
+ * invention: the run line is what `summarizeRun` writes, a short thought rides
+ * as a chip on the step it led to, repeated failing calls fold into one row
+ * with a counted `×3`, the files card is the real "Created 2 files · Undo ·
+ * Review", and the plan dock counts to-dos the way `update_plan` reports them.
+ * A mock that shows a UI the app does not have is a promise the download
+ * breaks.
  */
 export const WINDOW: WindowCopy = {
   eyebrow: 'The Agents Window',
   title: 'The whole operation, on one screen.',
   lede:
-    'Projects and chats on the left, the transcript in the middle, the tools on the right. Every step the agent takes is a line you can open.',
+    'Projects and chats on the left, the transcript in the middle, the tools on the right. Every step the agent takes is a line you can open — including the ones that failed.',
   repo: 'vellum-tweaks',
   branch: 'main',
   chat: 'Ship the changelog page',
+  account: { name: 'oguz', tier: 'Pro' },
   projects: [
     { name: 'vellum-tweaks', branch: 'main', active: true },
     { name: 'wooji-digital', branch: 'feat/pricing' },
   ],
+  tasks: [{ title: 'Migrate the update feed', state: 'running' }],
   chats: [
     { title: 'Ship the changelog page', age: '2m', running: true },
     { title: 'Why does the feed 404', age: '1h' },
     { title: 'Rail tabs, one door', age: '4h' },
   ],
-  ask: 'Read CHANGELOG.md and build the changelog page off it.',
-  run: 'Ran 3 commands (1 failed), read 2 files, created 2 files',
-  steps: [
-    { label: 'Read CHANGELOG.md', meta: '62 releases' },
-    { label: 'npm run build', meta: 'exit 1', failed: true },
-    { label: 'Created app/changelog/page.tsx', meta: '+52' },
-  ],
-  answer:
-    'The page renders from CHANGELOG.md at build time, so the site and the release script cannot disagree. Eight entries show; a button opens the other fifty-four.',
-  files: { summary: 'Created 2 files · Undo · Review', stat: '+94 −0' },
+  archivedCount: 12,
+  turn: {
+    header: 'Worked for 41s',
+    ask: 'Read CHANGELOG.md and build the changelog page off it.',
+    run: 'Ran 3 commands (1 failed), read 2 files, created 2 files',
+    steps: [
+      { label: 'Read CHANGELOG.md', meta: '62 releases', thought: '2s' },
+      { label: 'search_files  "^## v"', meta: 'no matches', repeat: 3, failed: true },
+      { label: 'npm run build', meta: 'exit 1', thought: '4s', failed: true },
+    ],
+    narration: 'The build trips on a stale type in the release feed — fixing that before the page.',
+    write: {
+      tool: 'write_to_file',
+      path: 'app/changelog/page.tsx',
+      stat: '+52 −0',
+      lines: [
+        { n: 18, text: 'export default function ChangelogPage() {' },
+        { n: 19, text: '  const releases = getReleases();' },
+        { n: 20, text: '  return <ReleaseFlow releases={releases} />;', added: true },
+      ],
+    },
+    answer:
+      'The page renders from CHANGELOG.md at build time, so the site and the release script cannot disagree. Eight entries show; a button opens the other fifty-four.',
+    files: { summary: 'Created 2 files · Undo · Review', added: '+94', removed: '−0' },
+  },
   plan: {
     progress: '3 of 4 to-dos done',
     steps: [
@@ -169,7 +214,14 @@ export const WINDOW: WindowCopy = {
       { label: 'Link it from the home page' },
     ],
   },
-  composer: 'Ask, or describe the change…',
+  composer: { placeholder: 'Ask, or describe the change…', hint: '/ for commands' },
+  status: [
+    { label: '72% context', tone: 'warn' },
+    { label: '2 diagnostics', tone: 'danger' },
+    { label: '1 task' },
+    { label: 'MCP 3' },
+  ],
+  rail: { activeLabel: 'Changes', uncommitted: 5 },
 };
 
 export interface Faq {

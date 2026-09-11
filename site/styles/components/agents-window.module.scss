@@ -19,9 +19,9 @@ $mock-font: 11.5px;
   line-height: 1.45;
   // A window has a shape. Bounded so a wide monitor gets a window and not a
   // letterbox, and so a phone gets something still tall enough to read.
-  aspect-ratio: 16 / 10;
-  min-height: 360px;
-  max-height: 620px;
+  aspect-ratio: 16 / 11;
+  min-height: 380px;
+  max-height: 700px;
 
   @include below($bp-narrow) {
     aspect-ratio: auto;
@@ -32,6 +32,7 @@ $mock-font: 11.5px;
 // ── Top bar ────────────────────────────────────────────────────────────────
 
 .topbar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: $space-sm;
@@ -88,6 +89,59 @@ $mock-font: 11.5px;
   // now, so the separator carries its own air.
   margin-inline: 5px;
   color: var(--ink-muted);
+}
+
+.topRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: var(--ink-tertiary);
+}
+
+.panelToggle,
+.winCtl {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 16px;
+  border-radius: 3px;
+}
+
+// The app marks an open panel with `aria-pressed`; here it is the same slab.
+.panelOn {
+  background-color: var(--elevated);
+  color: var(--ink);
+}
+
+.winSep {
+  width: 1px;
+  height: 11px;
+  margin-inline: 4px;
+  background-color: var(--border);
+}
+
+// A 1px light travels under the bar for as long as a turn is running. It is
+// the app's only chrome-level progress signal, and the reason there is no
+// spinner anywhere else.
+.busyLine {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 22%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ink), transparent);
+  animation: mockTravel 3.4s ease-in-out infinite;
+}
+
+@keyframes mockTravel {
+  from {
+    transform: translateX(-30%);
+  }
+
+  to {
+    transform: translateX(480%);
+  }
 }
 
 // The dot the app pulses while a turn is running. It is the one thing in the
@@ -201,6 +255,35 @@ $mock-font: 11.5px;
   white-space: nowrap;
 }
 
+// The licence tier lives in the account row at the foot of the sidebar.
+.account {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: auto;
+  padding: 6px 7px 0;
+  border-top: 1px solid var(--border-faint);
+  color: var(--ink-secondary);
+}
+
+.accountMark {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background-color: var(--ink-tertiary);
+}
+
+.tier {
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: $radius-pill;
+  color: var(--ink-tertiary);
+  font-family: $font-mono;
+  font-size: 8.5px;
+}
+
 .rowBranch,
 .age {
   flex: none;
@@ -240,6 +323,18 @@ $mock-font: 11.5px;
   color: var(--ink);
 }
 
+// "Worked for 41s" IS the fold: the steps and the narration close under it and
+// the chevron reopens them.
+.turnHeader {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-tertiary);
+
+  @include mono-caps;
+  font-size: 8.5px;
+}
+
 // One sentence, its steps folded under it — the register the transcript is
 // written in, where a run is a line and not a wall.
 .run {
@@ -274,9 +369,142 @@ $mock-font: 11.5px;
 }
 
 .stepMeta {
+  margin-left: auto;
   color: var(--ink-muted);
   font-family: $font-mono;
   font-size: 9.5px;
+}
+
+// A thought under four seconds does not get a line of its own — it rides as a
+// chip on the step it led to. Longer reasoning keeps its words.
+.thought {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-pill;
+  color: var(--ink-muted);
+  font-family: $font-mono;
+  font-size: 8.5px;
+}
+
+// Consecutive identical calls fold into one row with a count. When what
+// repeated was FAILING the count is marked, because the loop is the finding.
+.repeat {
+  flex: none;
+  padding: 0 4px;
+  border-radius: $radius-pill;
+  background-color: var(--elevated);
+  color: var(--ink-tertiary);
+  font-family: $font-mono;
+  font-size: 8.5px;
+}
+
+.repeatDanger {
+  background-color: transparent;
+  border: 1px solid var(--danger);
+  color: var(--danger);
+}
+
+// The model's prose BETWEEN steps. Two lines at most: only the turn's last text
+// is the answer, and this is not it.
+.narration {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding-left: $space-sm;
+  color: var(--ink-tertiary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+// The live-writing view: the file grows inside the card as the agent types.
+.toolCard {
+  overflow: hidden;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-md;
+  background-color: var(--surface);
+}
+
+.toolHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.toolName {
+  color: var(--ink-secondary);
+  font-family: $font-mono;
+  font-size: 9.5px;
+}
+
+.toolPath {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-tertiary);
+  font-family: $font-mono;
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolStat {
+  flex: none;
+  color: var(--success);
+  font-family: $font-mono;
+  font-size: 9px;
+}
+
+.codeLine {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 1px 9px;
+  font-family: $font-mono;
+  font-size: 9.5px;
+  white-space: pre;
+}
+
+.codeAdded {
+  background-color: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.gutter {
+  flex: none;
+  width: 16px;
+  color: var(--ink-muted);
+  text-align: right;
+}
+
+.code {
+  overflow: hidden;
+  color: var(--ink-secondary);
+  text-overflow: ellipsis;
+}
+
+// The cursor sitting at the end of the line being written.
+.caret {
+  width: 1px;
+  height: 10px;
+  background-color: var(--ink);
+  animation: mockBlink 1.1s steps(1) infinite;
+}
+
+@keyframes mockBlink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0;
+  }
 }
 
 .stepFailed {
@@ -361,23 +589,50 @@ $mock-font: 11.5px;
   display: flex;
   align-items: center;
   gap: $space-sm;
-  padding: 9px $space-md;
+  padding: 8px $space-md;
   border: 1px solid var(--border);
   border-radius: 0 0 $radius-md $radius-md;
   background-color: var(--elevated);
 }
 
-.placeholder {
-  flex: 1;
-  color: var(--ink-muted);
-}
-
-.send {
+.composerIcon {
   flex: none;
   color: var(--ink-tertiary);
 }
 
-.contextBar {
+.placeholder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Mode switching is slash-only in the app — no pill, no menu — so the hint for
+// it belongs in the composer and nowhere else.
+.slashHint {
+  flex: none;
+  color: var(--ink-muted);
+  font-family: $font-mono;
+  font-size: 8.5px;
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: $radius-sm;
+  background-color: var(--ink);
+  color: var(--base);
+}
+
+// The quiet line under the composer. Every chip on it is a real one: the
+// context pill appears past 70%, the diagnostics chip counts what the language
+// server found, and the rest are the badges for tasks and MCP servers.
+.statusLine {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -386,10 +641,62 @@ $mock-font: 11.5px;
   font-size: 10px;
 }
 
+.contextChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .contextSep {
   width: 1px;
   height: 9px;
   background-color: var(--border);
+}
+
+.statusSpacer {
+  flex: 1;
+}
+
+.statusChip {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-pill;
+  color: var(--ink-tertiary);
+  font-family: $font-mono;
+  font-size: 8.5px;
+  white-space: nowrap;
+}
+
+.statusWarn {
+  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+  color: var(--warning);
+}
+
+.statusDanger {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  color: var(--danger);
+}
+
+// What goes first when the frame narrows, in order of how little is lost: the
+// status chips (the quietest line in the window), then the composer's slash
+// hint and its second action, which were taking room from the one thing the
+// composer has to show — what you can type into it.
+@include below($bp-narrow) {
+  .statusChip {
+    display: none;
+  }
+
+  .slashHint {
+    display: none;
+  }
+}
+
+@include below($bp-phone) {
+  .panelToggle,
+  .winSep {
+    display: none;
+  }
 }
 
 // ── The rail ───────────────────────────────────────────────────────────────
@@ -429,6 +736,22 @@ $mock-font: 11.5px;
   font-family: $font-mono;
   font-size: 8px;
   line-height: 1.4;
+}
+
+.railActive {
+  background-color: var(--elevated);
+  color: var(--ink);
+}
+
+// Preview marks a page it has seen change with a dot, the way the rail does.
+.railDot {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: var(--warning);
 }
 
 .railRule {

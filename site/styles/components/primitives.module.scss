@@ -11,6 +11,11 @@
 .section {
   padding-block: $space-section;
   border-top: 1px solid var(--border-faint);
+  // The nav is fixed and covers the top of the window, so an anchor that
+  // scrolls a section to y=0 puts its eyebrow underneath the island. Every
+  // in-page link on this site lands on a section, so the rule belongs here and
+  // not on each of them.
+  scroll-margin-top: calc(#{$nav-height} + #{$space-lg});
 
   @include below($bp-mid) {
     padding-block: $space-xxl;
