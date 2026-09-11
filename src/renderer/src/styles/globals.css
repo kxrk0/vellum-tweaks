@@ -1211,12 +1211,14 @@ textarea.vlm-settings-input {
 
 /* === Settings left-rail layout =================================
    Cursor-style sectioned settings panel.
-   Rail 196px + content (≤720px) centered as one block on wide screens
-   via flexible side spacer columns; on narrow windows they collapse.
+   The rail is a list of eighteen short words; at 240px it was mostly empty
+   and read as a wall beside the content it introduces (user screenshot
+   2026-09-11). 200px fits the longest label — "Spend Limits" — with its icon
+   and still leaves the content 40px it did not have.
    ============================================================ */
 .vlm-settings-layout {
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns: 200px 1fr;
   height: 100%;
 }
 
@@ -1331,7 +1333,7 @@ textarea.vlm-settings-input {
   grid-column: 2;
   /* Room at the sides: the rows sat 28px from the rail and the scrollbar
      and read as jammed against both (user screenshot 2026-09-06). */
-  padding: 34px 56px 48px 52px;
+  padding: 34px 56px 48px 44px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -1339,7 +1341,7 @@ textarea.vlm-settings-input {
    centred in the pane, so the visual centre is identical across all tabs
    regardless of each tab's own wrapper. */
 .vlm-settings-content > * {
-  max-width: 880px;
+  max-width: 960px;
   margin-inline: 0;
 }
 
@@ -4713,6 +4715,17 @@ textarea.vlm-settings-input {
 }
 .vlm-settings-input::placeholder {
   color: var(--text-muted);
+}
+/* Inputs with an icon parked inside them. The `pl-8 pr-8` utilities the
+   provider key fields carried never applied: this file loads after
+   `@tailwind utilities`, and the `padding` SHORTHAND above beats a longhand
+   utility of equal specificity on source order alone. So the key icon sat on
+   top of the placeholder — "Anthropic key" read as "🔑nthropic key" for every
+   provider (user screenshot 2026-09-11). A modifier here is beaten by nothing,
+   because it is the same file and it is lower down. */
+.vlm-settings-input--iconed {
+  padding-left: 32px;
+  padding-right: 32px;
 }
 
 /* === Preview pane (Phase 28A) =====================================

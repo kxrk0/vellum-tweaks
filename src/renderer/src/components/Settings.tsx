@@ -475,7 +475,7 @@ function ProviderRow({
         }}
         onKeyDown={(e) => { if (e.key === 'Enter') void onSave(); }}
         placeholder={configured ? 'Replace key…' : `${entry.label} key`}
-        className="vlm-settings-input pl-8 pr-8"
+        className="vlm-settings-input vlm-settings-input--iconed"
         aria-label={`${entry.label} API key`}
       />
       {draft && (
@@ -569,7 +569,7 @@ function ProviderRow({
               onChange={(e) => setWsDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') onSaveWsKey(); }}
               placeholder={`Key for ${workspacePath.split(/[\\/]/).pop() ?? workspacePath} only`}
-              className="vlm-settings-input pl-8 pr-8"
+              className="vlm-settings-input vlm-settings-input--iconed"
             />
             {wsDraft && (
               <button
