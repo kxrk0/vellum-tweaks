@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getTool, allTools, toolsForMode } from './registry';
-import { MODES, listModes } from '../agent/modes';
+import { MODES, getMode } from '../agent/modes';
 
 // Helper: collect tool names from a filtered list
 const names = (tools: ReturnType<typeof allTools>) => tools.map((t) => t.definition.name);
@@ -139,35 +139,20 @@ describe('toolsForMode — agent mode', () => {
   });
 });
 
-describe('toolsForMode — debug mode', () => {
-  const mode = MODES.debug; // allowed: ['read', 'log-only', 'execute', 'mcp-all']
+describe('toolsForMode — design mode', () => {
+  const mode = MODES.design; // allowed: ['read', 'write', 'execute', 'mcp-all', 'subagent']
 
-  it('includes write_to_file because log-only implies write capability', () => {
-    // modeAllowsCapability: capability==='write' && mode.allowed.includes('log-only') => true
-    expect(names(toolsForMode(mode, undefined))).toContain('write_to_file');
-  });
-
-  it('includes execute_command', () => {
-    expect(names(toolsForMode(mode, undefined))).toContain('execute_command');
-  });
-
-  it('excludes new_task (subagent not in allowed)', () => {
-    expect(names(toolsForMode(mode, undefined))).not.toContain('new_task');
-  });
-});
-
-describe('toolsForMode — tester mode', () => {
-  const mode = MODES.tester; // allowed: ['read', 'write', 'execute', 'mcp-all']
-
-  it('includes write and execute tools', () => {
+  it('includes the write, execute and subagent tools', () => {
     const toolNames = names(toolsForMode(mode, undefined));
     expect(toolNames).toContain('write_to_file');
     expect(toolNames).toContain('execute_command');
-    expect(toolNames).toContain('read_file');
+    expect(toolNames).toContain('new_task');
   });
 
-  it('excludes new_task (no subagent capability)', () => {
-    expect(names(toolsForMode(mode, undefined))).not.toContain('new_task');
+  it('includes the screenshot tools the seeing loop is built on', () => {
+    const toolNames = names(toolsForMode(mode, undefined));
+    expect(toolNames).toContain('take_screenshot');
+    expect(toolNames).toContain('browser_screenshot');
   });
 });
 
@@ -193,33 +178,24 @@ describe('toolsForMode — MCP read/all bucket filtering', () => {
   });
 
   it('reviewer mode (read-only persona) still gets read MCP tools (was previously zero)', () => {
-    const toolNames = names(toolsForMode(MODES.reviewer, mcp));
+    const toolNames = names(toolsForMode(MODES.ask, mcp));
     expect(toolNames).toContain('mcp.gh.get_issue');
     expect(toolNames).not.toContain('mcp.gh.create_issue');
   });
 });
 
-describe('listModes', () => {
-  it('returns exactly 13 modes', () => {
-    expect(listModes()).toHaveLength(13);
+describe('the mode catalogue', () => {
+  // The count is the point, not an incidental. Thirteen modes collapsed to four
+  // distinct `allowed` sets; adding a fourth mode means adding a behaviour the
+  // other three cannot express, and this fails until someone says so here.
+  it('is three modes', () => {
+    expect(Object.keys(MODES)).toEqual(['ask', 'agent', 'design']);
   });
 
-  it('returns modes in the documented display order', () => {
-    const ids = listModes().map((m) => m.id);
-    expect(ids).toEqual([
-      'agent',
-      'design',
-      'plan',
-      'debug',
-      'multitask',
-      'ask',
-      'architect',
-      'reviewer',
-      'tester',
-      'investigator',
-      'implementer',
-      'slow',
-      'story'
-    ]);
+  it('resolves a retired id to Agent rather than undefined', () => {
+    // Chats persisted before the cut still carry `reviewer`, `slow`, `plan`.
+    expect(getMode('reviewer').id).toBe('agent');
+    expect(getMode('slow').id).toBe('agent');
+    expect(getMode('design').id).toBe('design');
   });
 });

@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import { IPC } from '@shared/ipc-channels';
 import { extractCatchUpTail } from './catch-up';
 import { Agent } from '../agent/agent';
-import { MODES } from '../agent/modes';
+import { getMode } from '../agent/modes';
 import { getProvider } from '../providers/registry';
 import { resolveFastModel as resolveCheapModel } from '../providers/fast-model';
 import {
@@ -578,7 +578,7 @@ export function registerChatHandlers(
       const provider = getProvider(currentProvider);
       if (!provider) throw new Error('No provider available for subagent dispatch.');
       if (!currentApiKey) throw new Error('API key not yet initialised; send a message first.');
-      const mode = MODES[currentMode];
+      const mode = getMode(currentMode);
       return {
         provider,
         apiKey: currentApiKey,
@@ -613,7 +613,7 @@ export function registerChatHandlers(
       const provider = getProvider(currentProvider);
       if (!provider) throw new Error('No provider available for background task dispatch.');
       if (!currentApiKey) throw new Error('API key not yet initialised; send a message first.');
-      const mode = MODES[currentMode];
+      const mode = getMode(currentMode);
       return {
         provider,
         apiKey: currentApiKey,
@@ -872,7 +872,7 @@ export function registerChatHandlers(
     if (!apiKey) return null;
     // Cache the resolved key so SubagentManager's deps factory can use it synchronously.
     currentApiKey = apiKey;
-    const mode = MODES[currentMode];
+    const mode = getMode(currentMode);
 
     agent = new Agent({
       provider,
@@ -958,7 +958,7 @@ export function registerChatHandlers(
         return { provider: fast.fastProvider, model: fast.fastModel, apiKey: fast.fastApiKey };
       },
       mainWindow,
-      mode: () => MODES[currentMode],
+      mode: () => getMode(currentMode),
       workspace,
       claudemd,
       rules,
@@ -1309,8 +1309,8 @@ export function registerChatHandlers(
     wsOverrideActive = false;
     if (agent) {
       agent.updateDeps({
-        mode: MODES[mode],
-        tools: toolsForMode(MODES[mode])
+        mode: getMode(mode),
+        tools: toolsForMode(getMode(mode))
       });
     }
     fireSessionChanged();

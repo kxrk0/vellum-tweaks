@@ -49,22 +49,19 @@ export interface AgentDef {
 
 const MODE_IDS = new Set<string>(Object.keys(MODES));
 
-/** Built-in agents: every mode (except `multitask` — can't be nested) plus two
- *  synthesised ones. Lowest precedence; user/project files override by name. */
+/**
+ * Built-in agents: the two synthesised ones, and nothing else.
+ *
+ * This used to mint one agent per mode, which is how the Agents tab came to
+ * list thirteen things under a single word that meant two different jobs — the
+ * MODE a chat runs in, and the SUBAGENT `new_task` dispatches to. They are not
+ * the same axis, and the catalogue is about the second one. A user who wants
+ * `reviewer` as a subagent writes `.vellum/agents/reviewer.md`; that path was
+ * always the extension point and it still is.
+ *
+ * Lowest precedence; user/project files override by name.
+ */
 function builtinAgents(): AgentDef[] {
-  const fromModes: AgentDef[] = Object.values(MODES)
-    .filter((m) => m.id !== 'multitask')
-    .map((m) => ({
-      name: m.id,
-      description: m.tagline,
-      mode: m.id,
-      tools: [] as string[],
-      model: 'inherit',
-      instructions: '',
-      source: 'builtin' as const,
-      path: null,
-    }));
-
   const generalPurpose: AgentDef = {
     name: 'general-purpose',
     description:
@@ -90,7 +87,7 @@ function builtinAgents(): AgentDef[] {
     path: null,
   };
 
-  return [...fromModes, generalPurpose, explore];
+  return [generalPurpose, explore];
 }
 
 function toStr(v: unknown, fallback: string): string {

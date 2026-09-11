@@ -39,7 +39,9 @@ function ModeBadge({ mode }: { mode: string }) {
 
 /* ── Inline editor ───────────────────────────────────────────────── */
 
-const MODES = ['agent', 'ask', 'plan', 'debug', 'reviewer'];
+// The modes a subagent may run in — the same three the composer offers, and
+// the list is now short enough that there is nothing to keep in sync.
+const MODES = ['agent', 'design', 'ask'];
 
 interface EditorDraft {
   name: string;

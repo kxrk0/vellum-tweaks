@@ -2277,7 +2277,6 @@ function toolCapabilityToApprovalCap(
     case 'mcp-read':
       return 'read';
     case 'write':
-    case 'log-only':
       return 'write';
     case 'execute':
       return 'shell';
@@ -2302,7 +2301,6 @@ function toolCapabilityToClass(cap: ToolCapability): ToolCapabilityClass {
     case 'mcp-read':
       return 'read';
     case 'write':
-    case 'log-only':
       return 'edit';
     case 'execute':
       return 'execute';

@@ -617,6 +617,25 @@ const designModeCommand: SlashCommand = {
   },
 };
 
+// /ask — read-only. The one mode boundary the model cannot talk its way past:
+// write and shell tools are filtered out of the list it is given, so it never
+// sees them to call.
+const askModeCommand: SlashCommand = {
+  id: 'ask',
+  label: '/ask',
+  description: 'Ask mode — read-only answers, no edits and no shell',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    try {
+      await window.api.chat.changeMode('ask');
+      toast('success', 'Ask mode — read-only. /agent to exit.');
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  },
+};
+
 const agentModeCommand: SlashCommand = {
   id: 'agent',
   label: '/agent',
@@ -4351,6 +4370,7 @@ export const slashCommands: SlashCommand[] = [
   remoteCommand,
   remotePeekCommand,
   designModeCommand,
+  askModeCommand,
   agentModeCommand,
   lastErrorCommand,
   lastToolCommand,

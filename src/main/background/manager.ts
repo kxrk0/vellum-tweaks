@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { Agent } from '../agent/agent';
 import type { AgentDeps } from '../agent/agent';
-import { MODES } from '../agent/modes';
+import { getMode } from '../agent/modes';
 import type { ModeId } from '../agent/modes';
 import { toolsForMode } from '../tools/registry';
 import { IPC } from '@shared/ipc-channels';
@@ -586,7 +586,7 @@ export class BackgroundManager {
 
   private buildTaskDeps(task: BackgroundTask): AgentDeps {
     const parent = this.agentDepsFactory();
-    const mode = MODES[task.mode] ?? MODES['agent'];
+    const mode = getMode(task.mode);
 
     // Point file tools at the worktree when isolated. A prototype override of
     // getRoot() alone is NOT enough — resolvePath / getAllFiles / readFile /

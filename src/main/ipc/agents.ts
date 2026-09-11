@@ -9,10 +9,7 @@ import { loadAgentDefs } from '../agent/agent-defs';
 import type { WorkspaceService } from '../workspace/service';
 
 /** Built-in agent names that must never be overwritten. */
-const BUILTIN_GUARD = new Set<string>([
-  'agent', 'ask', 'plan', 'debug', 'reviewer', 'multitask',
-  'general-purpose', 'explore',
-]);
+const BUILTIN_GUARD = new Set<string>(['general-purpose', 'explore']);
 
 function formatFrontmatter(p: AgentSavePayload): string {
   const lines: string[] = ['---'];

@@ -54,7 +54,10 @@ describe('ModeId is the same union in all three copies', () => {
 
   it('main ↔ shared', () => expect(main).toEqual(shared));
   it('shared ↔ renderer', () => expect(shared).toEqual(renderer));
-  it('is not empty', () => expect(main.length).toBeGreaterThan(5));
+  // Not a count — the catalogue's size is locked in registry.test.ts, and it
+  // has moved once already (thirteen modes to three). This only asserts the
+  // extractor above actually found a union to compare.
+  it('found something to compare', () => expect(main.length).toBeGreaterThan(0));
 });
 
 describe('AgentEvent carries the same event types in all three copies', () => {

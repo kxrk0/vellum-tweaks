@@ -316,8 +316,11 @@ describe('runtime switching slashes', () => {
   it('/agent-run dispatches a subagent', async () => {
     const d = createSlashDispatcher();
     const b = fakeBridge();
-    await d.dispatch('/agent-run reviewer scan auth.ts', ctxStub(b));
-    expect(b.dispatchSubagent).toHaveBeenCalledWith('reviewer', 'scan auth.ts');
+    // `explore` is a real built-in; `reviewer` was one until the mode-derived
+    // agents went, and a test that documents a name nobody can dispatch is a
+    // test that teaches the wrong thing.
+    await d.dispatch('/agent-run explore scan auth.ts', ctxStub(b));
+    expect(b.dispatchSubagent).toHaveBeenCalledWith('explore', 'scan auth.ts');
   });
 
   it('/snapshot captures and reports the id', async () => {

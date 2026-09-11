@@ -875,7 +875,7 @@ export const en = {
   'privtab.result': 'Result',
 
   'common.dismiss': 'Dismiss',
-  'agentstab.title': 'Agents',
+  'agentstab.title': 'Subagents',
   'agentstab.editAgent': 'Edit agent',
   'agentstab.newAgent': 'New agent',
   'agentstab.name': 'Name',

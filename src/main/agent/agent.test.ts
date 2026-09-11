@@ -458,7 +458,9 @@ describe('Agent.runLoop', () => {
           },
         ],
       ],
-      { tools: [newTask], mode: 'multitask' },
+      // `multitask` is gone; its capability set was `agent`'s exactly, which
+      // is what this test is about — a mode cleared for `subagent`.
+      { tools: [newTask], mode: 'agent' },
     );
 
     await agent.sendMessage('üç şey aynı anda');

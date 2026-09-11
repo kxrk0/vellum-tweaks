@@ -102,12 +102,14 @@ export function getAllTools(mcpManager?: MCPManager): Tool[] {
 }
 
 /**
- * Filter the tool list against a mode's capability set. `interact` is
- * always allowed (ask_followup, attempt_completion are part of the
- * conversation, not the workspace). For 'log-only', we still expose
- * write tools but the system prompt instructs the model to use them
- * only for logging — there is no programmatic enforcement of "log-only
- * edit", so this is a soft constraint via prompt + a future linter.
+ * Filter the tool list against a mode's capability set. `interact` is always
+ * allowed — ask_followup and attempt_completion are part of the conversation,
+ * not the workspace.
+ *
+ * There was a 'log-only' bucket here: write tools exposed with a prompt asking
+ * the model to confine itself to log statements, and no enforcement behind it.
+ * The two modes that used it are gone, and a capability nothing can request is
+ * a branch that can only rot.
  */
 export function toolsForMode(mode: ModeConfig, mcpManager?: MCPManager): Tool[] {
   return getAllTools(mcpManager).filter((tool) => modeAllowsCapability(mode, tool.capability));
@@ -116,10 +118,6 @@ export function toolsForMode(mode: ModeConfig, mcpManager?: MCPManager): Tool[] 
 function modeAllowsCapability(mode: ModeConfig, capability: ToolCapability): boolean {
   if (capability === 'interact') return true; // always allowed
   if (mode.allowed.includes(capability)) return true;
-  // log-only is a softer write — if the mode allows it, we still expose
-  // the underlying write tools. The model is asked via prompt to scope
-  // edits to log statements only.
-  if (capability === 'write' && mode.allowed.includes('log-only')) return true;
   // A mode cleared for ALL MCP tools is implicitly cleared for read-only MCP
   // tools too (mcp-all ⊇ mcp-read). Without this, full modes (agent/multitask/
   // tester/…) would lose the read-tagged MCP tools the bridge now classifies,

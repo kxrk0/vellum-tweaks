@@ -180,7 +180,9 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
         // Kick off — fire and forget
         void api.background.dispatch({
           prompt,
-          mode: 'reviewer',
+          // The review instruction is in `prompt`; `reviewer` was a mode whose
+          // only difference from `ask` was the adjective, and it is gone.
+          mode: 'ask',
           isolate: false,
           autoPr: false
         }).catch((e: unknown) => {

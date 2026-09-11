@@ -7,20 +7,7 @@
 
 import type { ToolDisplay } from '@shared/types';
 
-export type ModeId =
-  | 'ask'
-  | 'plan'
-  | 'debug'
-  | 'multitask'
-  | 'agent'
-  | 'design'
-  | 'architect'
-  | 'reviewer'
-  | 'tester'
-  | 'investigator'
-  | 'implementer'
-  | 'slow'
-  | 'story';
+export type ModeId = 'ask' | 'agent' | 'design';
 
 export type ProviderId =
   | 'anthropic'

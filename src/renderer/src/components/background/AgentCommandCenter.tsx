@@ -206,7 +206,9 @@ function KanbanColumn({ title, tasks, emptyMessage }: ColumnProps): ReactElement
 
 // ── Dispatch modal ────────────────────────────────────────────────────────────
 
-const MODES: ModeId[] = ['agent', 'plan', 'debug', 'multitask', 'ask'];
+// The dispatch modal offers the same three the composer does. It used to offer
+// five, three of which no longer exist.
+const MODES: ModeId[] = ['agent', 'design', 'ask'];
 
 interface DispatchModalProps {
   onClose: () => void;

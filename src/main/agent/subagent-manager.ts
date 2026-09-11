@@ -3,7 +3,7 @@ import type { BrowserWindow } from 'electron';
 import { Agent } from './agent';
 import type { AgentDeps } from './agent';
 import type { Message } from '../providers/types';
-import { MODES, type ModeConfig, type ModeId } from './modes';
+import { getMode, type ModeConfig, type ModeId } from './modes';
 import { toolsForMode } from '../tools/registry';
 import { loadAgentDefs, resolveAgent } from './agent-defs';
 import { resolveFastModel } from '../providers/fast-model';
@@ -160,7 +160,7 @@ export class SubagentManager {
     }
 
     const id = randomUUID();
-    const baseMode: ModeConfig = MODES[def.mode] ?? MODES.agent;
+    const baseMode: ModeConfig = getMode(def.mode);
 
     // Model resolution: per-call override > def.model > inherit.
     // `fast` → cheapest/fastest model (may be a different provider).

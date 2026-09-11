@@ -32,12 +32,21 @@ const E2E_ENV = { ...process.env, VELLUM_E2E: '1' } as Record<string, string>;
 async function readyWindow(app: ElectronApplication): Promise<Page> {
   const page = await appWindow(app);
   await page.waitForLoadState('domcontentloaded');
-  await page.evaluate(() => {
-    localStorage.setItem('vellum.onboarding.complete', '1');
-    localStorage.setItem('vellum.tour.completed', '1');
-  });
-  await page.reload();
-  await page.waitForLoadState('domcontentloaded');
+  // Two attempts, because one is not reliably enough on a profile that has
+  // never been flagged: the app reads the flag in a lazy `useState` at mount,
+  // and on a cold bundle the first reload can land before the write is what the
+  // next mount sees. Observed — three tests failing together on the first run
+  // after a rebuild and all seven passing on the next. The second pass costs a
+  // second on the one run per profile that needs it, and nothing after.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.evaluate(() => {
+      localStorage.setItem('vellum.onboarding.complete', '1');
+      localStorage.setItem('vellum.tour.completed', '1');
+    });
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+    if ((await page.locator('.vlm-onboarding-overlay').count()) === 0) break;
+  }
   await expect(page.locator('.vlm-onboarding-overlay')).toHaveCount(0, { timeout: 10000 });
   return page;
 }
