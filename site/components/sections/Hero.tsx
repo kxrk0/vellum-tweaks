@@ -118,7 +118,9 @@ const styles = stylex.create({
     fontSize: '10.5px',
     letterSpacing: '0.18em',
     textTransform: 'uppercase',
-    color: { default: colors.inkMuted, ':hover': colors.inkSecondary },
+    // inkMuted is 2.8:1 and the tokens call it decorative-only. This is a
+    // link — it carries meaning, so it gets ink that can be read.
+    color: { default: colors.inkTertiary, ':hover': colors.ink },
     textDecoration: 'none',
     transitionProperty: 'color',
     transitionDuration: motion.base,

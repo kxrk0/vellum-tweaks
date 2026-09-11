@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import * as stylex from '@stylexjs/stylex';
 import { colors, fonts } from '../styles/tokens.stylex';
 import { ThemeProvider } from '../components/ThemeProvider';
-import { THEME_BOOT_SCRIPT } from '../lib/theme';
+import { themeBootScript } from '../lib/theme';
+import { THEME_CLASS } from '../styles/theme-classes';
 import './globals.css';
 // The carrier. @stylexswc/webpack-plugin ships this file empty and REPLACES its
 // contents with the extracted stylesheet during the build — without the import
@@ -49,8 +50,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* Before first paint, or the reader who chose paper watches it flash dark. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        {/* Before first paint, or the reader who chose paper watches it flash
+            dark. The class names come from the compiled stylesheet, so the
+            script and the provider cannot disagree about what `paper` means. */}
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript(THEME_CLASS) }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link

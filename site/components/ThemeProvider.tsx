@@ -1,19 +1,21 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
-import { paperTheme, inkTheme } from '../styles/tokens.stylex';
+import { THEME_CLASS, ALL_THEME_CLASSES } from '../styles/theme-classes';
 import { DEFAULT_THEME, THEME_STORAGE_KEY, isThemeName, type ThemeName } from '../lib/theme';
 
 /**
- * The theme lives in two places at once, on purpose.
+ * One owner at a time, and the owner writes to <html>.
  *
- * `data-theme` on <html> is set before first paint by the boot script, so the
- * page never flashes the wrong palette. React cannot read that during render
- * without a hydration mismatch, so this provider adopts it in an effect and is
- * the single writer from then on. The StyleX theme class goes on a wrapper
- * INSIDE body rather than on <html>: createTheme emits a class, and the class
- * on the server-rendered <html> would not match what the boot script decided.
+ * The pre-paint script in <head> applies the stored theme's class before
+ * anything renders, so the page never flashes the wrong palette. React cannot
+ * read that during render without a hydration mismatch, so this provider adopts
+ * it in an effect and is the only writer from then on.
+ *
+ * The class goes on <html> rather than on a wrapper inside <body>, because
+ * `createTheme` REDEFINES custom properties on the element that wears it and
+ * custom properties inherit downward. On a wrapper, `<body>`'s own background —
+ * which is a token — could not see it, and the switch changed nothing visible.
  */
 
 interface ThemeContextValue {
@@ -30,13 +32,20 @@ export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext);
 }
 
-const styles = stylex.create({
-  shell: {
-    minHeight: '100dvh',
-    display: 'flex',
-    flexDirection: 'column',
-  },
-});
+/**
+ * `createTheme` compiles to TWO class names ("xb76hrn xbyffi2"), and
+ * DOMTokenList.add throws InvalidCharacterError on a token containing a space.
+ * It threw before localStorage was written, so the click appeared to do
+ * nothing AND the choice did not survive a reload — one fault reading as two.
+ */
+const tokens = (cls: string): string[] => cls.split(/\s+/).filter(Boolean);
+
+function applyTheme(name: ThemeName): void {
+  const root = document.documentElement;
+  root.dataset.theme = name;
+  for (const cls of ALL_THEME_CLASSES) root.classList.remove(...tokens(cls));
+  root.classList.add(...tokens(THEME_CLASS[name]));
+}
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeName>(DEFAULT_THEME);
@@ -46,14 +55,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // server's, which is what hydration compares.
   useEffect(() => {
     const fromDom = document.documentElement.dataset.theme;
-    if (isThemeName(fromDom) && fromDom !== theme) setThemeState(fromDom);
+    if (isThemeName(fromDom)) setThemeState(fromDom);
     // Deliberately once: this adopts, it does not observe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setTheme = useCallback((next: ThemeName) => {
     setThemeState(next);
-    document.documentElement.dataset.theme = next;
+    applyTheme(next);
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
@@ -62,12 +71,5 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // graphite is the base `defineVars` value, so it needs no override class.
-  const themeClass = theme === 'paper' ? paperTheme : theme === 'ink' ? inkTheme : null;
-
-  return (
-    <ThemeContext.Provider value={{ theme, setTheme }}>
-      <div {...stylex.props(themeClass, styles.shell)}>{children}</div>
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
 }
