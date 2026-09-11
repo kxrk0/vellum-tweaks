@@ -68,6 +68,8 @@ interface Particle {
   introX: number;
   introY: number;
   introDelay: number;
+  /** True once this star has reached its place and joined the physics. */
+  landed: boolean;
 }
 
 /**
@@ -119,11 +121,15 @@ const WORD_FILL = 0.97;
 const MAX_FONT_SIZE = 400;
 
 /** A random launch point across the frame, and a random moment to leave it. */
-function introFrom(width: number, height: number): Pick<Particle, 'introX' | 'introY' | 'introDelay'> {
+function introFrom(
+  width: number,
+  height: number,
+): Pick<Particle, 'introX' | 'introY' | 'introDelay' | 'landed'> {
   return {
     introX: (Math.random() * (1 + INTRO_SPREAD * 2) - INTRO_SPREAD) * width,
     introY: (Math.random() * (1 + INTRO_SPREAD * 2) - INTRO_SPREAD) * height,
     introDelay: Math.random() * INTRO_STAGGER_MS,
+    landed: false,
   };
 }
 
@@ -327,35 +333,44 @@ export function VellumField() {
       clock += 0.016;
 
       // One reading of the clock for the whole frame, so the stars cannot
-      // disagree about how far into the arrival they are.
+      // disagree about how far into the arrival they are. With no arrival
+      // running this is Infinity, every particle is already landed, and the
+      // branch below costs a comparison.
       const introMs = introAt === null ? Infinity : performance.now() - introAt;
-      const arriving = introMs < INTRO_MS + INTRO_STAGGER_MS;
-      if (!arriving) introAt = null;
 
       for (const p of particles) {
-        if (arriving) {
+        // Home is not a fixed point: each star turns in its own small circle, so
+        // the field is alive when nothing is touching it and the pointer still
+        // returns every particle to where it belongs.
+        //
+        // The arrival flies to THIS point and not to the still centre of the
+        // orbit. Flying to the centre meant that at the handoff the spring's
+        // target was suddenly a few pixels away, and the whole field twitched
+        // the moment it finished arriving.
+        const homeX = p.baseX + Math.cos(clock * p.driftSpeed + p.phase) * p.driftR;
+        const homeY = p.baseY + Math.sin(clock * p.driftSpeed * 0.9 + p.phase) * p.driftR;
+
+        let fade = 1;
+
+        if (!p.landed) {
           const t = easeOutCubic(Math.min(1, Math.max(0, (introMs - p.introDelay) / INTRO_MS)));
-          p.x = p.introX + (p.baseX - p.introX) * t;
-          p.y = p.introY + (p.baseY - p.introY) * t;
-          // Velocity stays at zero through the flight, so the spring takes over
-          // from a standstill rather than inheriting the arrival's momentum and
-          // sailing past the letter it just reached.
+          p.x = p.introX + (homeX - p.introX) * t;
+          p.y = p.introY + (homeY - p.introY) * t;
+          // Velocity stays at zero through the flight. The lerp ends exactly on
+          // the spring's target, so the spring takes over with nothing to
+          // correct — no momentum to sail past the letter it just reached, and
+          // nothing to snap back to either.
           p.vx = 0;
           p.vy = 0;
-          const gain = p.ambient ? ink.ambientGain : ink.gain;
-          // Fading in a little ahead of the movement, so nothing pops into
+          // Fading a little ahead of the movement, so nothing pops into
           // existence at the moment it starts travelling.
-          ctx.globalAlpha = Math.min(1, p.alpha * gain * Math.min(1, t * 1.6));
-          const size = p.size + ink.grow;
-          if (p.bright) {
-            const d = size * ink.haloScale;
-            ctx.drawImage(ink.sprite, p.x - d / 2, p.y - d / 2, d, d);
-          }
-          ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
-          continue;
-        }
-
-        if (!still) {
+          fade = Math.min(1, t * 1.6);
+          // Each star hands itself over the frame IT arrives, not the frame the
+          // last one does. A single flag for the whole field froze everything
+          // that got there early until the slowest straggler landed, and that
+          // pause was the stall.
+          if (t >= 1) p.landed = true;
+        } else if (!still) {
           const dx = p.x - pointer.x;
           const dy = p.y - pointer.y;
           const dist = Math.hypot(dx, dy);
@@ -368,20 +383,18 @@ export function VellumField() {
             p.vy += (dy / dist) * push * 0.06;
           }
 
-          // Home is not a fixed point: each star turns in its own small circle,
-          // so the field is alive when nothing is touching it and the pointer
-          // still returns every particle to where it belongs.
-          const homeX = p.baseX + Math.cos(clock * p.driftSpeed + p.phase) * p.driftR;
-          const homeY = p.baseY + Math.sin(clock * p.driftSpeed * 0.9 + p.phase) * p.driftR;
           p.vx = (p.vx + (homeX - p.x) * SPRING_K) * DAMPING;
           p.vy = (p.vy + (homeY - p.y) * SPRING_K) * DAMPING;
           p.x += p.vx;
           p.y += p.vy;
         }
 
+        // One alpha for both phases. The arrival used to draw without the
+        // twinkle, so every star stepped brightness at the handoff; `fade` is
+        // the only thing the arrival adds, and it is 1 by the time it ends.
         const twinkle = still ? 1 : 0.78 + Math.sin(clock * 1.4 + p.phase) * 0.22;
         const gain = p.ambient ? ink.ambientGain : ink.gain;
-        ctx.globalAlpha = Math.min(1, p.alpha * twinkle * gain);
+        ctx.globalAlpha = Math.min(1, p.alpha * twinkle * gain * fade);
 
         const size = p.size + ink.grow;
         if (p.bright) {
