@@ -6,74 +6,83 @@ import * as stylex from '@stylexjs/stylex';
  * The premise of this page is that it speaks the product's visual language:
  * every colour below is lifted from `src/renderer/src/styles/globals.css` and
  * every face from `tailwind.config.mjs`. A visitor who downloads the app should
- * recognise it, and a change to the app's palette should be a change here too.
+ * recognise it, and a change to the app's palette is a change here too.
  *
  * Monochrome is a decision, not an absence (user call 2026-07-05): the accent
- * IS the theme's strongest ink. The three status colours are the only hues in
- * the system and they are reserved for status — a green CTA would be the first
- * thing in the product that means nothing.
+ * IS the theme's strongest ink, which is why there is no `accent` token — it
+ * would only ever alias `ink`. The three status colours are the system's only
+ * hues and they are reserved for status. A green CTA would be the first thing
+ * in this product that means nothing.
  *
- * Defined with `stylex.defineVars` so the values compile to CSS custom
- * properties: the media query below re-declares them for light, and every
- * component reads one name rather than branching on theme itself.
+ * Three themes, matching the app's three: graphite (the default), paper, ink.
+ * They are `createTheme` rather than `prefers-color-scheme` because the nav
+ * carries an explicit switcher — a media query cannot be clicked.
  */
 
-const DARK = {
+export const colors = stylex.defineVars({
+  /** The page itself — the darkest surface, and never #000 outside `ink`. */
   base: '#151515',
   surface: '#1A1A1A',
   elevated: '#212121',
   overlay: '#2A2A2A',
+
   borderFaint: '#222222',
   border: '#2C2C2C',
   borderStrong: '#444444',
+
+  /** The strongest ink, and therefore the accent. */
   ink: '#E9E7E3',
   inkSecondary: '#ABABA8',
   inkTertiary: '#8A8A88',
+  /** Decorative only — 2.8:1 here. Never carries meaning. */
   inkMuted: '#5F5F5D',
-} as const;
 
-const LIGHT = {
+  /** Status, and status only. */
+  success: '#86AD95',
+  warning: '#CDAD72',
+  danger: '#CF7069',
+});
+
+/** The app's light theme, value for value. */
+export const paperTheme = stylex.createTheme(colors, {
   base: '#ECEAE3',
   surface: '#F2F0EA',
   elevated: '#F7F5F0',
-  overlay: '#FFFFFF',
-  borderFaint: '#DFDCD3',
-  border: '#D2CEC3',
-  borderStrong: '#B4AFA2',
+  overlay: '#FCFBF7',
+  borderFaint: '#DEDBD2',
+  border: '#CDC9BE',
+  borderStrong: '#ADA899',
   ink: '#1A1916',
-  inkSecondary: '#4A4842',
-  inkTertiary: '#6E6B63',
-  inkMuted: '#948F86',
-} as const;
+  inkSecondary: '#57544C',
+  inkTertiary: '#807C72',
+  inkMuted: '#A8A498',
+  success: '#1F9E86',
+  warning: '#9A6A0E',
+  danger: '#C40000',
+});
 
-export const colors = stylex.defineVars({
-  /** The page itself — the darkest surface, and never #000. */
-  base: { default: DARK.base, '@media (prefers-color-scheme: light)': LIGHT.base },
-  surface: { default: DARK.surface, '@media (prefers-color-scheme: light)': LIGHT.surface },
-  elevated: { default: DARK.elevated, '@media (prefers-color-scheme: light)': LIGHT.elevated },
-  overlay: { default: DARK.overlay, '@media (prefers-color-scheme: light)': LIGHT.overlay },
-
-  borderFaint: { default: DARK.borderFaint, '@media (prefers-color-scheme: light)': LIGHT.borderFaint },
-  border: { default: DARK.border, '@media (prefers-color-scheme: light)': LIGHT.border },
-  borderStrong: { default: DARK.borderStrong, '@media (prefers-color-scheme: light)': LIGHT.borderStrong },
-
-  /** The strongest ink. This is also the accent — see the note above. */
-  ink: { default: DARK.ink, '@media (prefers-color-scheme: light)': LIGHT.ink },
-  inkSecondary: { default: DARK.inkSecondary, '@media (prefers-color-scheme: light)': LIGHT.inkSecondary },
-  inkTertiary: { default: DARK.inkTertiary, '@media (prefers-color-scheme: light)': LIGHT.inkTertiary },
-  /** Decorative only — 2.8:1 in dark. Never carries meaning. */
-  inkMuted: { default: DARK.inkMuted, '@media (prefers-color-scheme: light)': LIGHT.inkMuted },
-
-  /** Status, and status only. */
-  success: { default: '#86AD95', '@media (prefers-color-scheme: light)': '#4A7A5C' },
-  warning: { default: '#CDAD72', '@media (prefers-color-scheme: light)': '#8A6A2C' },
-  danger: { default: '#CF7069', '@media (prefers-color-scheme: light)': '#A63D35' },
+/** The app's high-contrast theme. The only place #000 and #fff appear. */
+export const inkTheme = stylex.createTheme(colors, {
+  base: '#000000',
+  surface: '#0A0A0A',
+  elevated: '#141414',
+  overlay: '#1F1F1F',
+  borderFaint: '#3A3A3A',
+  border: '#5E5E5E',
+  borderStrong: '#8F8F8F',
+  ink: '#FFFFFF',
+  inkSecondary: '#E6E6E6',
+  inkTertiary: '#C4C4C4',
+  inkMuted: '#9A9A9A',
+  success: '#7FE0C0',
+  warning: '#FFD780',
+  danger: '#FF9A92',
 });
 
 export const fonts = stylex.defineVars({
   sans: "'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
   mono: "'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
-  /** Italic serif, used for the app's thinking blocks and here for pull quotes. */
+  /** Italic serif — the app wears it on thinking blocks; the page on quotes. */
   editorial: "'Newsreader', ui-serif, Georgia, serif",
 });
 
@@ -88,7 +97,7 @@ export const space = stylex.defineVars({
   lg: '24px',
   xl: '40px',
   xxl: '64px',
-  section: '96px',
+  section: '112px',
 });
 
 export const radius = stylex.defineVars({
@@ -105,4 +114,11 @@ export const motion = stylex.defineVars({
   base: '220ms',
   slow: '320ms',
   ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
+});
+
+/** The reading measure. The app settled on 720px for prose; the page follows. */
+export const layout = stylex.defineVars({
+  shell: '1120px',
+  prose: '720px',
+  navHeight: '56px',
 });

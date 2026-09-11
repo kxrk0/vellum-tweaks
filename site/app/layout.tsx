@@ -1,13 +1,26 @@
 import type { Metadata, Viewport } from 'next';
 import * as stylex from '@stylexjs/stylex';
 import { colors, fonts } from '../styles/tokens.stylex';
+import { ThemeProvider } from '../components/ThemeProvider';
+import { THEME_BOOT_SCRIPT } from '../lib/theme';
 import './globals.css';
+// The carrier. @stylexswc/webpack-plugin ships this file empty and REPLACES its
+// contents with the extracted stylesheet during the build — without the import
+// the build still succeeds and every StyleX rule is silently absent.
+import '@stylexswc/webpack-plugin/stylex.css';
 
 export const metadata: Metadata = {
-  title: 'Vellum Code — an agentic coding companion',
+  title: 'Vellum Code — an agent that shows its work',
   description:
-    'A standalone desktop app and CLI that share one engine. Bring your own keys, keep your code on your machine.',
+    'A standalone desktop app and CLI that share one engine. Reads your project, makes the change, verifies it, and reports back. Bring your own keys; your code stays on your machine.',
   metadataBase: new URL('https://vellumcode.com'),
+  openGraph: {
+    title: 'Vellum Code — an agent that shows its work',
+    description: 'GUI-first, local-first agentic coding. MCP-native, seven providers, MIT.',
+    url: 'https://vellumcode.com',
+    siteName: 'Vellum Code',
+    type: 'website',
+  },
 };
 
 export const viewport: Viewport = {
@@ -20,17 +33,13 @@ export const viewport: Viewport = {
 };
 
 const styles = stylex.create({
-  html: {
-    // Declared here rather than in the reset so it reads the same tokens
-    // everything else does.
-    colorScheme: 'dark light',
-  },
   body: {
     backgroundColor: colors.base,
     color: colors.ink,
     fontFamily: fonts.sans,
     fontSize: '16px',
     lineHeight: 1.6,
+    margin: 0,
     textRendering: 'optimizeLegibility',
     WebkitFontSmoothing: 'antialiased',
   },
@@ -38,8 +47,20 @@ const styles = stylex.create({
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" {...stylex.props(styles.html)}>
-      <body {...stylex.props(styles.body)}>{children}</body>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Before first paint, or the reader who chose paper watches it flash dark. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@1,6..72,300..500&display=swap"
+        />
+      </head>
+      <body {...stylex.props(styles.body)}>
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }
