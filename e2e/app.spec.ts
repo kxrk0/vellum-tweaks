@@ -144,20 +144,21 @@ test('right tool rail expands from the top bar toggle', async () => {
   const toggle = page.locator('button[data-rail-toggle]');
   await expect(toggle).toBeVisible({ timeout: 10000 });
 
-  // With a workspace open the toggle expands the rail and the git tab shows
-  // either the changes summary or the clean-tree note. The e2e environment
-  // may have no workspace — in that case the rail stays absent and the
-  // click is still a no-crash smoke.
+  // The toggle expands the rail, the rail renders a body, and the toggle
+  // collapses it again. WHICH panel is in that body is the rail's business:
+  // this assertion used to name the changes summary, which only held while
+  // `git` happened to be the first tab. `inspect` became the first tab and the
+  // rail started opening on an Inspect panel that matches neither selector.
+  //
+  // CI never saw it. With no workspace the rail body is the "open a folder"
+  // note, which did match — so the assertion passed on the runner and failed on
+  // any machine with a project bound, which is every machine that matters.
   await toggle.click();
   const rail = page.locator('.vlm-rail--open');
-  if (await rail.count()) {
-    await expect(rail).toBeVisible();
-    await expect(
-      page.locator('.vlm-changes-summary, .vlm-rail-empty').first()
-    ).toBeVisible({ timeout: 10000 });
-    await toggle.click();
-    await expect(page.locator('.vlm-rail--open')).toHaveCount(0);
-  }
+  await expect(rail).toBeVisible({ timeout: 10000 });
+  await expect(rail.locator('.vlm-rail-body')).toBeVisible({ timeout: 10000 });
+  await toggle.click();
+  await expect(page.locator('.vlm-rail--open')).toHaveCount(0);
 
   await app.close();
 });
@@ -178,6 +179,16 @@ test('right tool rail expands from the top bar toggle', async () => {
  * removing a tab cannot break it, which is what was wanted in the first place.
  */
 const MIN_RAIL_ICONS = 2; // at least one tab, plus the « expand button
+
+/**
+ * The overview menu is NOT a mirror of the icon strip, and asserting that it was
+ * is what broke this test: `inspect` has a rail tab and no menu row, `editor`
+ * has a tab only while a file is open and never a row, and the menu adds a row
+ * per live terminal session that the strip has no icon for. The rows that are
+ * always there are the three destinations the menu exists to offer — git,
+ * browser, terminal — and that is the invariant worth holding.
+ */
+const RAIL_XMENU_DESTINATIONS = 3;
 
 test('collapsed rail strip morphs into the overview menu', async () => {
   // The « button replaces the icon column with the labeled overview menu in
@@ -211,10 +222,9 @@ test('collapsed rail strip morphs into the overview menu', async () => {
   await icons.last().click();
   const menu = page.locator('.vlm-rail-xmenu');
   await expect(menu).toBeVisible();
-  // The menu lists every tab the strip had an icon for, minus the expand
-  // button that opened it. Tied to what was just counted rather than to a
-  // number, so the two halves of this assertion cannot drift apart.
-  expect(await menu.locator('.vlm-rail-xmenu-item').count()).toBeGreaterThanOrEqual(iconCount - 1);
+  expect(await menu.locator('.vlm-rail-xmenu-item').count()).toBeGreaterThanOrEqual(
+    RAIL_XMENU_DESTINATIONS,
+  );
   await expect(strip.locator('.vlm-rail-icon')).toHaveCount(0);
 
   // Escape morphs back to the icon column — to the SAME column, which is the

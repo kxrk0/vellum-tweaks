@@ -32,6 +32,15 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+      - name: Per-runner Electron cache
+        # Both self-hosted runners are the same user on the same box, so they
+        # share ~/.cache/electron — and @electron/get is not safe to run twice
+        # against one cache. Two jobs installing at the same moment left a
+        # half-written zip that unzipped over itself, and the job died with
+        # `failed to create .../locales/lt.pak: File exists` and then
+        # "Electron failed to install correctly". One cache per runner, kept
+        # between runs so nothing re-downloads.
+        run: echo "ELECTRON_CACHE=$HOME/.cache/electron-$RUNNER_NAME" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npx tsc --noEmit -p tsconfig.node.json
       - run: npx tsc --noEmit -p tsconfig.web.json
@@ -46,6 +55,15 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+      - name: Per-runner Electron cache
+        # Both self-hosted runners are the same user on the same box, so they
+        # share ~/.cache/electron — and @electron/get is not safe to run twice
+        # against one cache. Two jobs installing at the same moment left a
+        # half-written zip that unzipped over itself, and the job died with
+        # `failed to create .../locales/lt.pak: File exists` and then
+        # "Electron failed to install correctly". One cache per runner, kept
+        # between runs so nothing re-downloads.
+        run: echo "ELECTRON_CACHE=$HOME/.cache/electron-$RUNNER_NAME" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run lint
       - name: Main-process dependency guard
@@ -60,6 +78,15 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+      - name: Per-runner Electron cache
+        # Both self-hosted runners are the same user on the same box, so they
+        # share ~/.cache/electron — and @electron/get is not safe to run twice
+        # against one cache. Two jobs installing at the same moment left a
+        # half-written zip that unzipped over itself, and the job died with
+        # `failed to create .../locales/lt.pak: File exists` and then
+        # "Electron failed to install correctly". One cache per runner, kept
+        # between runs so nothing re-downloads.
+        run: echo "ELECTRON_CACHE=$HOME/.cache/electron-$RUNNER_NAME" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run test
       - name: Renderer tests (jsdom)
@@ -81,6 +108,15 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+      - name: Per-runner Electron cache
+        # Both self-hosted runners are the same user on the same box, so they
+        # share ~/.cache/electron — and @electron/get is not safe to run twice
+        # against one cache. Two jobs installing at the same moment left a
+        # half-written zip that unzipped over itself, and the job died with
+        # `failed to create .../locales/lt.pak: File exists` and then
+        # "Electron failed to install correctly". One cache per runner, kept
+        # between runs so nothing re-downloads.
+        run: echo "ELECTRON_CACHE=$HOME/.cache/electron-$RUNNER_NAME" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run build
       - name: Bundle-size guard
