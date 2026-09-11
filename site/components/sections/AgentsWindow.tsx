@@ -13,14 +13,15 @@ import {
   Undo2,
   Archive,
   Zap,
+  ChevronRight,
+  MoreHorizontal,
+  Settings,
   PanelLeft,
   PanelRight,
   Minus,
   Square,
   X,
   FilePlus2,
-  Paperclip,
-  Sparkles,
   RotateCw,
 } from 'lucide-react';
 import s from '../../styles/components/agents-window.module.scss';
@@ -54,9 +55,12 @@ export function AgentsWindow() {
 
       <div className={s.frame} aria-hidden>
         <div className={s.topbar}>
-          <span className={s.mark} />
+          <span className={s.mark}>V</span>
           <span className={s.wordmark}>
             Vellum <span className={s.quiet}>Code</span>
+          </span>
+          <span className={s.menubar}>
+            <MoreHorizontal size={11} strokeWidth={2} />
           </span>
 
           <span className={s.crumbs}>
@@ -95,7 +99,7 @@ export function AgentsWindow() {
           <aside className={s.sidebar}>
             <div className={s.sideAction}>
               <Plus size={12} strokeWidth={1.75} />
-              New chat
+              New Agent
               <span className={s.kbd}>^N</span>
             </div>
             <div className={s.sideAction}>
@@ -104,7 +108,12 @@ export function AgentsWindow() {
               <span className={s.kbd}>^⇧F</span>
             </div>
 
-            <div className={s.sideHead}>Repositories</div>
+            <div className={s.sideHead}>
+              <ChevronDown size={10} strokeWidth={2} className={s.caret} />
+              <span className={s.sideHeadLabel}>Repositories</span>
+              <span className={s.sideCount}>{WINDOW.counts.repositories}</span>
+              <Plus size={10} strokeWidth={2} className={s.sideAdd} />
+            </div>
             {WINDOW.projects.map((project) => (
               <div key={project.name} className={cx(s.projectRow, project.active && s.rowActive)}>
                 <Folder size={12} strokeWidth={1.75} className={s.rowIcon} />
@@ -113,7 +122,11 @@ export function AgentsWindow() {
               </div>
             ))}
 
-            <div className={s.sideHead}>Tasks</div>
+            <div className={s.sideHead}>
+              <ChevronDown size={10} strokeWidth={2} className={s.caret} />
+              <span className={s.sideHeadLabel}>Tasks</span>
+              <span className={s.sideCount}>{WINDOW.counts.tasks}</span>
+            </div>
             {WINDOW.tasks.map((task) => (
               <div key={task.title} className={s.projectRow}>
                 <Zap size={12} strokeWidth={1.75} className={s.rowIcon} />
@@ -122,7 +135,11 @@ export function AgentsWindow() {
               </div>
             ))}
 
-            <div className={s.sideHead}>Chats</div>
+            <div className={s.sideHead}>
+              <ChevronDown size={10} strokeWidth={2} className={s.caret} />
+              <span className={s.sideHeadLabel}>Chats</span>
+              <span className={s.sideCount}>{WINDOW.counts.chats}</span>
+            </div>
             {WINDOW.chats.map((chat) => (
               <div key={chat.title} className={cx(s.chatRow, chat.running && s.rowActive)}>
                 <span className={s.rowName}>{chat.title}</span>
@@ -131,16 +148,21 @@ export function AgentsWindow() {
               </div>
             ))}
 
-            <div className={s.chatRow}>
-              <Archive size={12} strokeWidth={1.75} className={s.rowIcon} />
-              <span className={s.rowName}>Archived</span>
-              <span className={s.age}>{WINDOW.archivedCount}</span>
+            <div className={s.sideHead}>
+              <ChevronRight size={10} strokeWidth={2} className={s.caret} />
+              <span className={s.sideHeadLabel}>Archived</span>
+              <span className={s.sideCount}>{WINDOW.archivedCount}</span>
             </div>
 
+            {/* The app names itself and the folder it is bound to, with the
+                settings gear beside them. */}
             <div className={s.account}>
-              <span className={s.accountMark} />
-              <span className={s.rowName}>{WINDOW.account.name}</span>
-              <span className={s.tier}>{WINDOW.account.tier}</span>
+              <span className={s.accountMark}>V</span>
+              <span className={s.accountText}>
+                <span className={s.accountName}>{WINDOW.account.name}</span>
+                <span className={s.accountFolder}>{WINDOW.account.folder}</span>
+              </span>
+              <Settings size={12} strokeWidth={1.75} className={s.rowIcon} />
             </div>
           </aside>
 
@@ -219,14 +241,27 @@ export function AgentsWindow() {
               </div>
 
               <div className={s.composer}>
-                <Paperclip size={12} strokeWidth={1.75} className={s.composerIcon} />
                 <span className={s.placeholder}>{WINDOW.composer.placeholder}</span>
-                <span className={s.slashHint}>{WINDOW.composer.hint}</span>
-                <Sparkles size={12} strokeWidth={1.75} className={s.composerIcon} />
-                <span className={s.send}>
-                  <CornerDownLeft size={11} strokeWidth={2} />
-                </span>
+                <div className={s.composerRow}>
+                  <span className={s.composerPlus}>
+                    <Plus size={12} strokeWidth={2} />
+                  </span>
+                  <span className={s.modePill}>
+                    {WINDOW.composer.mode}
+                    <ChevronDown size={10} strokeWidth={2} />
+                  </span>
+                  <span className={s.composerSpacer} />
+                  <span className={s.modelPill}>
+                    {WINDOW.composer.model}
+                    <ChevronDown size={10} strokeWidth={2} />
+                  </span>
+                  <span className={s.send}>
+                    <CornerDownLeft size={11} strokeWidth={2} />
+                  </span>
+                </div>
               </div>
+
+              <p className={s.tipline}>{WINDOW.tip}</p>
 
               <div className={s.statusLine}>
                 <span className={s.contextChip}>

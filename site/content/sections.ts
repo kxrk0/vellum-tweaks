@@ -112,9 +112,11 @@ export interface WindowCopy extends SectionHead {
   repo: string;
   branch: string;
   chat: string;
-  account: { name: string; tier: string };
+  /** The sidebar's foot: the app names itself and the folder it is bound to. */
+  account: { name: string; folder: string };
   projects: ReadonlyArray<{ name: string; branch: string; active?: boolean }>;
   tasks: ReadonlyArray<{ title: string; state: string }>;
+  counts: { repositories: number; tasks: number; chats: number };
   chats: ReadonlyArray<{ title: string; age: string; running?: boolean }>;
   archivedCount: number;
   /** The turn on screen, in the order the transcript lays it out. */
@@ -144,7 +146,9 @@ export interface WindowCopy extends SectionHead {
     files: { summary: string; added: string; removed: string };
   };
   plan: { progress: string; steps: ReadonlyArray<{ label: string; done?: boolean }> };
-  composer: { placeholder: string; hint: string };
+  composer: { placeholder: string; mode: string; model: string };
+  /** The rotating hint under the composer, in the app's mono face. */
+  tip: string;
   /** The quiet line under the composer. Each of these is a real badge. */
   status: ReadonlyArray<{ label: string; tone?: 'warn' | 'danger' }>;
   rail: { activeLabel: string; uncommitted: number };
@@ -169,16 +173,18 @@ export const WINDOW: WindowCopy = {
   repo: 'vellum-tweaks',
   branch: 'main',
   chat: 'Ship the changelog page',
-  account: { name: 'oguz', tier: 'Pro' },
+  account: { name: 'Vellum Code', folder: 'vellum-tweaks' },
   projects: [
     { name: 'vellum-tweaks', branch: 'main', active: true },
     { name: 'wooji-digital', branch: 'feat/pricing' },
   ],
   tasks: [{ title: 'Migrate the update feed', state: 'running' }],
+  /** Section headers carry a caret, a count, and — on Repositories — a plus. */
+  counts: { repositories: 2, tasks: 1, chats: 3 },
   chats: [
-    { title: 'Ship the changelog page', age: '2m', running: true },
-    { title: 'Why does the feed 404', age: '1h' },
-    { title: 'Rail tabs, one door', age: '4h' },
+    { title: 'Ship the changelog page', age: '2m ago', running: true },
+    { title: 'Why does the feed 404', age: '1h ago' },
+    { title: 'Rail tabs, one door', age: '4h ago' },
   ],
   archivedCount: 12,
   turn: {
@@ -214,7 +220,8 @@ export const WINDOW: WindowCopy = {
       { label: 'Link it from the home page' },
     ],
   },
-  composer: { placeholder: 'Ask, or describe the change…', hint: '/ for commands' },
+  composer: { placeholder: 'Ask, plan, build…', mode: 'Agent', model: 'kimi-k2.6' },
+  tip: 'Use /review-pr to deep-review a pull request',
   status: [
     { label: '72% context', tone: 'warn' },
     { label: '2 diagnostics', tone: 'danger' },

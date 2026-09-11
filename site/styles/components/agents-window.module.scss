@@ -1,9 +1,22 @@
+@use 'sass:math';
 @use '../tokens' as *;
 
-// The app's window, in the site's tokens. Everything here is deliberately one
-// or two steps smaller than the page around it: a mock that sets its type at
-// reading size stops reading as a screen and starts competing with the copy.
+// The app's window, in the site's tokens.
+//
+// The proportions are the running app's, measured rather than eyeballed: a
+// 240px sidebar and 12.5px type, a 38px title bar, a 40px rail with 28px icons
+// at 8px radius, a composer card at 16px radius. What is NOT copied is the
+// absolute scale — at the app's real 1480px the whole thing would be 0.69 of
+// this frame and the type would land at 8.6px, which is a picture of an
+// interface rather than an interface. So every measurement is carried across as
+// a RATIO of the app's own type size, and the type is set here at a size that
+// can be read.
 $mock-font: 11.5px;
+$k: math.div($mock-font, 12.5px); // the app's type size → this one
+$sidebar-w: 220px; // 240 × k
+$rail-w: 37px; //  40 × k
+$topbar-h: 35px; //  38 × k
+$row-h: 29px; //  31 × k
 
 .head {
   margin-bottom: $space-xxl;
@@ -36,7 +49,7 @@ $mock-font: 11.5px;
   display: flex;
   align-items: center;
   gap: $space-sm;
-  height: 34px;
+  height: $topbar-h;
   padding-inline: $space-md;
   overflow: hidden;
   border-bottom: 1px solid var(--border-faint);
@@ -47,13 +60,31 @@ $mock-font: 11.5px;
   white-space: nowrap;
 }
 
-// The app's brand is an ink slab, not an outline.
-.mark {
+// The app's mark is a round V on ink, not a plain slab.
+.mark,
+.accountMark {
+  display: grid;
+  place-items: center;
   flex: none;
-  width: 13px;
-  height: 13px;
-  border-radius: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
   background-color: var(--ink);
+  color: var(--base);
+  font-size: 8px;
+  font-weight: 600;
+}
+
+// The `···` menu that sits beside the wordmark.
+.menubar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 15px;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-sm;
+  color: var(--ink-tertiary);
 }
 
 .wordmark {
@@ -171,13 +202,13 @@ $mock-font: 11.5px;
 
 .body {
   display: grid;
-  grid-template-columns: 182px 1fr 34px;
-  height: calc(100% - 34px);
+  grid-template-columns: $sidebar-w 1fr $rail-w;
+  height: calc(100% - #{$topbar-h});
 
   // The rail is an icon strip; at this width it is the first thing that can go
   // without changing what the window IS.
   @include below($bp-wide) {
-    grid-template-columns: 164px 1fr;
+    grid-template-columns: 188px 1fr;
   }
 
   // Below this the sidebar goes too, and the transcript — the part the section
@@ -205,26 +236,53 @@ $mock-font: 11.5px;
 .sideAction {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 7px;
+  gap: 9px;
+  height: $row-h;
+  padding: 0 7px;
   border-radius: $radius-sm;
   color: var(--ink-secondary);
 }
 
 .kbd {
   margin-left: auto;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
   color: var(--ink-muted);
   font-family: $font-mono;
-  font-size: 9.5px;
+  font-size: 9px;
 }
 
 .sideHead {
-  margin: $space-md 0 4px;
-  padding-inline: 7px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  margin-top: $space-sm;
+  padding-inline: 5px;
   color: var(--ink-tertiary);
+}
 
+.caret {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.sideHeadLabel {
   @include mono-caps;
   font-size: 8.5px;
+}
+
+.sideCount,
+.sideAdd {
+  flex: none;
+  color: var(--ink-muted);
+  font-family: $font-mono;
+  font-size: 9px;
+}
+
+.sideCount {
+  margin-left: auto;
 }
 
 .projectRow,
@@ -232,7 +290,8 @@ $mock-font: 11.5px;
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 7px;
+  height: $row-h;
+  padding: 0 7px;
   border-radius: $radius-sm;
   color: var(--ink-secondary);
 }
@@ -255,33 +314,35 @@ $mock-font: 11.5px;
   white-space: nowrap;
 }
 
-// The licence tier lives in the account row at the foot of the sidebar.
+// The app names itself and the folder it is bound to, with the settings gear
+// beside them. It is not an account row — there is no account to show.
 .account {
   display: flex;
   align-items: center;
   gap: 7px;
   margin-top: auto;
-  padding: 6px 7px 0;
+  padding: 7px 5px 0;
   border-top: 1px solid var(--border-faint);
-  color: var(--ink-secondary);
 }
 
-.accountMark {
-  flex: none;
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
-  background-color: var(--ink-tertiary);
+.accountText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
 }
 
-.tier {
-  flex: none;
-  padding: 1px 5px;
-  border: 1px solid var(--border);
-  border-radius: $radius-pill;
-  color: var(--ink-tertiary);
-  font-family: $font-mono;
-  font-size: 8.5px;
+.accountName {
+  color: var(--ink);
+}
+
+.accountFolder {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rowBranch,
@@ -554,7 +615,7 @@ $mock-font: 11.5px;
   padding: $space-sm $space-md;
   border: 1px solid var(--border-faint);
   border-bottom: 0;
-  border-radius: $radius-md $radius-md 0 0;
+  border-radius: 15px 15px 0 0;
   background-color: var(--surface);
 }
 
@@ -585,48 +646,85 @@ $mock-font: 11.5px;
   border-radius: 50%;
 }
 
+// The composer is a card, not a bar: a big rounded field with the row of
+// controls under it — plus, the mode, the model, and a round send. 16px radius
+// in the app, carried across at this type size.
 .composer {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: $space-sm;
-  padding: 8px $space-md;
+  padding: 9px 10px;
   border: 1px solid var(--border);
-  border-radius: 0 0 $radius-md $radius-md;
-  background-color: var(--elevated);
+  border-radius: 0 0 15px 15px;
+  background-color: var(--surface);
 }
 
-.composerIcon {
+.composerRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.composerPlus {
+  display: grid;
+  place-items: center;
   flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--elevated);
   color: var(--ink-tertiary);
 }
 
-.placeholder {
+.modePill,
+.modelPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 20px;
+  padding-inline: 8px;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-pill;
+  color: var(--ink-secondary);
+  font-size: 10px;
+}
+
+.modelPill {
+  border-color: transparent;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.composerSpacer {
   flex: 1;
-  min-width: 0;
+}
+
+.placeholder {
   overflow: hidden;
   color: var(--ink-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-// Mode switching is slash-only in the app — no pill, no menu — so the hint for
-// it belongs in the composer and nowhere else.
-.slashHint {
-  flex: none;
-  color: var(--ink-muted);
-  font-family: $font-mono;
-  font-size: 8.5px;
-}
-
 .send {
   display: grid;
   place-items: center;
   flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: $radius-sm;
-  background-color: var(--ink);
-  color: var(--base);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--elevated);
+  color: var(--ink-secondary);
+}
+
+// The rotating hint the app prints under the composer, in its mono face.
+.tipline {
+  margin: $space-sm 0 0;
+  color: var(--ink-muted);
+  font-family: $font-mono;
+  font-size: 9.5px;
+  text-align: center;
 }
 
 // The quiet line under the composer. Every chip on it is a real one: the
@@ -705,10 +803,11 @@ $mock-font: 11.5px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: $space-sm;
+  gap: 5px;
   padding-top: $space-sm;
   border-left: 1px solid var(--border-faint);
-  background-color: var(--surface);
+  // The app's rail has no fill of its own — it sits on the canvas.
+  background-color: transparent;
 
   @include below($bp-wide) {
     display: none;
@@ -719,9 +818,9 @@ $mock-font: 11.5px;
   position: relative;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: $radius-sm;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   color: var(--ink-tertiary);
 }
 
