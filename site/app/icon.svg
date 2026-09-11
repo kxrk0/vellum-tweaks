@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- The installer's icon, at tab size. Same slab, same corner ratio (22%),
+       same V at 72% of it — a visitor who downloads the app should find the
+       thing in their taskbar already familiar. Fixed colours on purpose: a
+       favicon cannot follow the site's theme switch, and the ink slab reads on
+       a light tab strip and a dark one alike. -->
+  <rect width="32" height="32" rx="7" fill="#E9E7E3" />
+  <g transform="translate(4.48 4.48) scale(0.72)">
+    <path d="M4 5 L10 5 L16 19 L22 5 L28 5 L16 27 Z" fill="#151515" />
+  </g>
+</svg>
