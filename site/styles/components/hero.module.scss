@@ -45,9 +45,18 @@
 
 // The light source. It breathes, slowly enough that you notice it only if you
 // stay — which is the difference between atmosphere and a distraction.
+//
+// Two things make it glide rather than lurch. `$ease` is the site's entrance
+// curve: fast out of the gate and a long settle, which is right for something
+// arriving and wrong for something that loops — over and over it reads as a
+// stutter. A breath is symmetric, so it gets `ease-in-out`. And `will-change`
+// promotes the layer, so the full-viewport gradient is painted once and the
+// animation is opacity and transform on the compositor instead of a repaint of
+// that gradient every frame.
 .spot {
   background: radial-gradient(ellipse 70% 55% at 50% 0%, var(--spot), transparent 65%);
-  animation: breathe 14s $ease infinite;
+  will-change: opacity, transform;
+  animation: breathe 18s ease-in-out infinite;
 }
 
 // Film grain, as one inline SVG turbulence — no request, no image file. It is
@@ -70,13 +79,13 @@
 @keyframes breathe {
   0%,
   100% {
-    opacity: 0.75;
+    opacity: 0.8;
     transform: scale(1);
   }
 
   50% {
     opacity: 1;
-    transform: scale(1.08);
+    transform: scale(1.05);
   }
 }
 

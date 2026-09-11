@@ -49,17 +49,29 @@ interface Particle {
   driftR: number;
   driftSpeed: number;
   bright: boolean;
+  /** A loose star rather than one holding a letter. Dimmed hard on paper. */
+  ambient: boolean;
 }
 
-function buildGlowSprite(): HTMLCanvasElement {
+/**
+ * The halo a bright particle wears, tinted to the theme's ink.
+ *
+ * It used to be hard-coded white and composited with `lighter`, which is right
+ * on a dark ground and wrong on paper: there, `lighter` only washes the word out,
+ * so the halo was switched off and every particle collapsed to a hard 1px speck
+ * — a page of grit rather than a word. Tinted, it draws as a soft blot of ink
+ * instead, and paper gets its glow back under normal compositing.
+ */
+function buildGlowSprite(rgb: string, alpha: number): HTMLCanvasElement {
   const sprite = document.createElement('canvas');
   sprite.width = 24;
   sprite.height = 24;
   const g = sprite.getContext('2d')!;
   const grad = g.createRadialGradient(12, 12, 0, 12, 12, 12);
-  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
-  grad.addColorStop(0.35, 'rgba(255,255,255,0.28)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  grad.addColorStop(0, rgb);
+  grad.addColorStop(0.42, rgb);
+  grad.addColorStop(1, 'transparent');
+  g.globalAlpha = alpha;
   g.fillStyle = grad;
   g.fillRect(0, 0, 24, 24);
   return sprite;
@@ -150,6 +162,7 @@ function sampleWord(width: number, height: number, centreX: number, centreY: num
       driftR: 0.8 + Math.random() * 1.9,
       driftSpeed: 0.25 + Math.random() * 0.45,
       bright,
+      ambient: false,
     });
   }
 
@@ -176,6 +189,7 @@ function sampleWord(width: number, height: number, centreX: number, centreY: num
       driftR: 1.5 + Math.random() * 3.5,
       driftSpeed: 0.18 + Math.random() * 0.4,
       bright,
+      ambient: true,
     });
   }
 
@@ -192,8 +206,6 @@ export function VellumField() {
     if (!ctx) return;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const glow = buildGlowSprite();
-
     let particles: Particle[] = [];
     let dpr = 1;
     let width = 0;
@@ -205,18 +217,41 @@ export function VellumField() {
     // Off-canvas by default: nothing is repelled until the pointer arrives.
     const pointer = { x: -9999, y: -9999 };
 
-    const readInk = (): { rgb: string; additive: boolean; gain: number } => {
+    interface Ink {
+      rgb: string;
+      /** `lighter`, which is how light adds up on a dark ground. */
+      additive: boolean;
+      /** Word particles' share of full ink. */
+      gain: number;
+      /** Loose stars' share, separately — on paper they read as dust, not sky. */
+      ambientGain: number;
+      /** Extra pixels of size, because a 0.7px dark dot on cream is a speck. */
+      grow: number;
+      /** Halo diameter as a multiple of the particle. */
+      haloScale: number;
+      sprite: HTMLCanvasElement;
+    }
+
+    const readInk = (): Ink => {
       const root = getComputedStyle(document.documentElement);
-      // `lighter` is what makes stars read as light on a dark ground. On the
-      // paper theme it only blows the word out to white, so it is off there.
+      const rgb = root.getPropertyValue('--ink').trim() || '#e9e7e3';
       const additive = root.colorScheme.includes('dark');
       return {
-        rgb: root.getPropertyValue('--ink').trim() || '#e9e7e3',
+        rgb,
         additive,
-        // Without the additive pass every particle is just dark ink at its own
-        // alpha, and the alphas were chosen against a glow that is not there —
-        // measured on paper, the word all but disappeared.
-        gain: additive ? 1 : 2.1,
+        // Light ink on dark adds up; dark ink on light does not, so the alphas
+        // that were chosen against a glow need a gain when the glow is weaker.
+        gain: additive ? 1 : 1.75,
+        // Ambient stars on paper are the thing that read as grit. They stay,
+        // much quieter, so the word still sits in a field rather than on a plate.
+        ambientGain: additive ? 1 : 0.5,
+        grow: additive ? 0 : 0.35,
+        // Dark ink does not bloom the way light does. At the dark theme's halo
+        // size and strength the bright particles on paper read as ink splats,
+        // so on light the halo is smaller and much fainter — a soft stipple
+        // rather than a blot.
+        haloScale: additive ? 7 : 4.5,
+        sprite: buildGlowSprite(rgb, additive ? 0.55 : 0.26),
       };
     };
     let ink = readInk();
@@ -278,13 +313,15 @@ export function VellumField() {
         }
 
         const twinkle = still ? 1 : 0.78 + Math.sin(clock * 1.4 + p.phase) * 0.22;
-        ctx.globalAlpha = Math.min(1, p.alpha * twinkle * ink.gain);
+        const gain = p.ambient ? ink.ambientGain : ink.gain;
+        ctx.globalAlpha = Math.min(1, p.alpha * twinkle * gain);
 
+        const size = p.size + ink.grow;
         if (p.bright) {
-          const d = p.size * 7;
-          ctx.drawImage(glow, p.x - d / 2, p.y - d / 2, d, d);
+          const d = size * ink.haloScale;
+          ctx.drawImage(ink.sprite, p.x - d / 2, p.y - d / 2, d, d);
         }
-        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
       }
 
       ctx.globalAlpha = 1;
