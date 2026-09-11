@@ -21,19 +21,24 @@ const E2E_ENV = { ...process.env, VELLUM_E2E: '1' } as Record<string, string>;
 
 /** appWindow + loaded, with the onboarding overlay dismissed — a fresh e2e
  *  profile boots into it and it intercepts EVERY pointer event, so any test
- *  that clicks would time out. Flags persist in the profile, so the reload
- *  branch runs once per fresh profile, not once per test. */
+ *  that clicks would time out.
+ *
+ *  The flags go in UNCONDITIONALLY. Guarding on whether the overlay is on
+ *  screen at this instant is a race: it mounts after the first paint, so the
+ *  check can miss it and the reload never happens — the suite then fails three
+ *  tests at once with "vlm-onboarding-overlay subtree intercepts pointer
+ *  events", which reads like a layout bug and is not one. Writing two keys and
+ *  reloading costs a second and cannot miss. */
 async function readyWindow(app: ElectronApplication): Promise<Page> {
   const page = await appWindow(app);
   await page.waitForLoadState('domcontentloaded');
-  if (await page.locator('.vlm-onboarding-overlay').count()) {
-    await page.evaluate(() => {
-      localStorage.setItem('vellum.onboarding.complete', '1');
-      localStorage.setItem('vellum.tour.completed', '1');
-    });
-    await page.reload();
-    await page.waitForLoadState('domcontentloaded');
-  }
+  await page.evaluate(() => {
+    localStorage.setItem('vellum.onboarding.complete', '1');
+    localStorage.setItem('vellum.tour.completed', '1');
+  });
+  await page.reload();
+  await page.waitForLoadState('domcontentloaded');
+  await expect(page.locator('.vlm-onboarding-overlay')).toHaveCount(0, { timeout: 10000 });
   return page;
 }
 

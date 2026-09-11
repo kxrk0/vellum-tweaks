@@ -17,19 +17,19 @@ export function WelcomeStep({ onNext }: Props) {
     <div className="flex flex-col items-center justify-center flex-1 text-center px-8">
       <div className="animate-rise" style={{ animationDelay: '0ms' }}>
         <div className="flex justify-center mb-7">
-          <BrandMark size={68} />
+          <BrandMark size={76} />
         </div>
       </div>
 
       <div className="animate-rise" style={{ animationDelay: '60ms' }}>
         <h1 className="vlm-onboarding-step-title">{t('onb.welcomeTitle')}</h1>
-        <p className="vlm-onboarding-step-subtitle mt-3 text-[15px] max-w-md mx-auto leading-relaxed">
+        <p className="vlm-onboarding-step-subtitle mt-3 text-[15.5px] max-w-[560px] mx-auto leading-relaxed">
           {t('onb.welcomeSubtitle')}
         </p>
       </div>
 
       <div
-        className="animate-rise mt-10 grid w-full max-w-[560px] grid-cols-3 gap-3"
+        className="animate-rise mt-10 grid w-full max-w-[780px] grid-cols-3 gap-4"
         style={{ animationDelay: '120ms' }}
       >
         {HIGHLIGHTS.map((h) => (
@@ -37,8 +37,8 @@ export function WelcomeStep({ onNext }: Props) {
             <span className="vlm-onboarding-tool-glyph">
               <h.icon className="h-4 w-4" strokeWidth={1.7} />
             </span>
-            <span className="text-[12.5px] font-medium text-text-primary">{t(h.title)}</span>
-            <span className="text-[11px] text-text-tertiary leading-relaxed">{t(h.body)}</span>
+            <span className="text-[13.5px] font-medium text-text-primary">{t(h.title)}</span>
+            <span className="text-[12px] text-text-tertiary leading-relaxed">{t(h.body)}</span>
           </div>
         ))}
       </div>

@@ -4780,17 +4780,22 @@ textarea.vlm-settings-input {
    a giant panel floating behind the step content ("panel inside a panel"). */
 .vlm-onboarding-shell {
   width: 100%;
-  /* Tight column — the step CONTENT keeps its sizes; only the frame shrank
-     (user call: "pencere boyutunu küçült, iç elementler aynı kalsın"). */
-  max-width: 560px;
+  /* The column carries the whole first run, and at 560px inside a 1480px window
+     it read as a stamp on an empty field (user screenshot 2026-09-12). 860 is
+     wide enough for three highlight cards with real copy in them and still far
+     enough inside the frame that the flow reads as a panel rather than a page.
+     An earlier pass narrowed it to 560 for the opposite reason — a bordered
+     shell that looked like a panel inside a panel. The border is what was
+     wrong then; the width is what is wrong now. */
+  max-width: 860px;
   height: auto;
   /* Low floor keeps short steps from ballooning while stopping the frame
      from jumping between steps of different length. */
-  min-height: 380px;
+  min-height: 460px;
   max-height: 85vh;
   display: flex;
   flex-direction: column;
-  padding: 24px 28px;
+  padding: 32px 40px;
   /* Scroll instead of clip — the providers step can outgrow a short frame. */
   overflow-y: auto;
 }
@@ -4824,7 +4829,7 @@ textarea.vlm-settings-input {
 
 .vlm-onboarding-step-title {
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  font-size: 26px;
+  font-size: 30px;
   line-height: 1.1;
   letter-spacing: -0.018em;
   font-weight: 600;
@@ -4834,12 +4839,12 @@ textarea.vlm-settings-input {
 .vlm-onboarding-step-subtitle {
   color: var(--text-tertiary);
   margin-top: 8px;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.55;
 }
 
 .vlm-onboarding-card {
-  padding: 12px 14px;
+  padding: 16px 18px;
   border: 1px solid var(--border-faint);
   border-radius: 12px;
   background: var(--bg-elevated);

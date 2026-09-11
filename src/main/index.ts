@@ -297,11 +297,16 @@ function installRendererCsp(): void {
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    // 3-column IDE layout (240 file tree + flex editor + 400 chat)
-    // wants ≥1100 to feel right at default zoom; we open at a comfortable
-    // 1480×940 so editor + chat both have breathing room out of the box.
-    width: 1480,
-    height: 940,
+    // The comment here used to describe a 3-column IDE — file tree, editor,
+    // chat — and sized the window for it. That layout is gone; the window is a
+    // sidebar, a chat column and a 40px rail. At 1480 it opened nearly edge to
+    // edge on a 1488-wide display and the content read as marooned in it (user
+    // screenshot 2026-09-12). 1320×860 still clears minWidth with room and puts
+    // the first-run column at two thirds of the frame instead of a third.
+    //
+    // Nothing persists window bounds, so this is what every launch gets.
+    width: 1320,
+    height: 860,
     minWidth: 1080,
     minHeight: 680,
     center: true,
