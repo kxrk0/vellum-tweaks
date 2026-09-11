@@ -1,21 +1,32 @@
 import { Nav } from '../components/nav/Nav';
+import { Footer } from '../components/Footer';
 import { Hero } from '../components/sections/Hero';
 import { Features } from '../components/sections/Features';
+import { LatestChanges } from '../components/sections/LatestChanges';
 import { Faq } from '../components/sections/Faq';
 import { Download } from '../components/sections/Download';
 import { getRelease } from '../lib/release';
+import { getReleases } from '../lib/changelog';
+
+// Four rows say the product is alive; the history lives at /changelog rather
+// than turning the landing page into one.
+const ON_HOME = 4;
 
 export default async function Home() {
   const release = await getRelease();
+  const releases = getReleases();
+
   return (
     <>
       <Nav />
       <main>
         <Hero version={release.version} />
         <Features />
+        <LatestChanges releases={releases.slice(0, ON_HOME)} />
         <Faq />
         <Download release={release} />
       </main>
+      <Footer />
     </>
   );
 }

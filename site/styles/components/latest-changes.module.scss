@@ -1,0 +1,150 @@
+@use '../tokens' as *;
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $space-lg;
+  margin-bottom: $space-xl;
+
+  @include below($bp-narrow) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $space-md;
+  }
+}
+
+.all {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-sm;
+  flex-shrink: 0;
+  color: var(--ink-tertiary);
+  font-size: 14px;
+  text-decoration: none;
+  transition: color $motion-fast $ease;
+
+  @include focus-ring;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  svg {
+    transition: transform $motion-fast $ease;
+  }
+
+  &:hover svg {
+    transform: translateX(2px);
+  }
+}
+
+.rows {
+  border-top: 1px solid var(--border-faint);
+}
+
+// A table of releases, not a stack of cards: date and version in fixed columns
+// so the eye reads down them, the sentence in the column that can flex.
+.row {
+  display: grid;
+  grid-template-columns: 190px 76px 1fr auto;
+  align-items: center;
+  gap: $space-lg;
+  padding: $space-md $space-sm;
+  border-bottom: 1px solid var(--border-faint);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background $motion-fast $ease;
+
+  @include focus-ring(-2px);
+
+  &:hover {
+    background: var(--surface);
+  }
+
+}
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-sm;
+  color: var(--ink-tertiary);
+  font-family: $font-mono;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.kind {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: $radius-pill;
+
+  @include mono-caps;
+  font-size: 9px;
+}
+
+.kindQuiet {
+  padding-inline: 0;
+  border-color: transparent;
+}
+
+.version {
+  color: var(--ink);
+  font-family: $font-mono;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.line {
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arrow {
+  color: var(--ink-muted);
+  transition:
+    color $motion-fast $ease,
+    transform $motion-fast $ease;
+
+  .row:hover & {
+    color: var(--ink);
+    transform: translateX(2px);
+  }
+}
+
+// Below the breakpoint the columns cannot hold: the version leads, the date
+// follows it, the sentence takes the full width and wraps instead of clipping.
+// Named areas rather than per-item row and column numbers, so the shape is one
+// legible block instead of four overrides that have to agree with each other.
+@include below($bp-narrow) {
+  .row {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'version arrow'
+      'meta meta'
+      'line line';
+    gap: $space-xs $space-md;
+  }
+
+  .version {
+    grid-area: version;
+  }
+
+  .arrow {
+    grid-area: arrow;
+    align-self: center;
+  }
+
+  .meta {
+    grid-area: meta;
+  }
+
+  .line {
+    grid-area: line;
+    margin-top: $space-xs;
+    white-space: normal;
+  }
+}

@@ -41,49 +41,44 @@ export const FEATURES: SectionHead & { tiles: Tile[] } = {
     {
       title: 'The Agents Window',
       body:
-        'A collapsible left sidebar, a centered chat column, and a right tool rail that collapses to a 40px icon strip. A context bar pins the branch and your remote runners right at the composer.',
+        'A collapsible sidebar, a centred chat column, and a tool rail that folds to a 40px strip. The branch and your remote runners sit at the composer.',
       pills: ['Cursor-register shell'],
     },
     {
       title: 'Changes panel',
       body:
-        'The working tree as a reviewable surface: staged and unstaged groups, per-hunk stage · unstage · discard, untracked previews, and a deterministic branch-and-commit that respects your selection.',
+        'The working tree as a reviewable surface: staged and unstaged groups, per-hunk stage, unstage and discard, and a deterministic branch-and-commit.',
       pills: ['Hunk-or-file → chat'],
     },
     {
       title: 'Parallel sessions',
       body:
-        'Switching chats never kills a running turn. It keeps streaming in the background behind an amber dot and a live-tail hover — and returning catches you up mid-sentence.',
+        'Switching chats never kills a running turn. It keeps streaming behind an amber dot, and returning catches you up mid-sentence.',
       pills: ['/tell steers without switching'],
     },
     {
       title: 'The agent loop, in the open',
       wide: true,
       body:
-        'Streaming tool calls, and a live-writing view where you watch the file grow inside the tool card as the agent types. Auto-compact before you hit the wall, a files card on every finished turn with undo and review, stuck detection, a wall-clock watchdog, and provider failover.',
+        'Streaming tool calls, and a live-writing view where the file grows inside the card as the agent types. Auto-compact before you hit the wall, a files card with undo and review, stuck detection, a wall-clock watchdog, and provider failover.',
       pills: ['Live-writing view', 'Files card', 'Failover'],
     },
     {
       title: 'Trusted apply',
       wide: true,
       body:
-        'SEARCH/REPLACE edits that match through whitespace and line-ending drift and refuse when a pattern hits twice, edit-time diagnostics from a language server for every language that has one, and reject-with-instruction: tell the diff overlay how it should have been done and the retry obeys.',
+        'Edits that match through whitespace and line-ending drift and refuse when a pattern hits twice, edit-time diagnostics from a language server, and reject-with-instruction: say how it should have been done and the retry obeys.',
       pills: ['Ambiguity refused', 'Reject with instruction'],
     },
     {
       title: 'Live Preview',
       body:
-        'A real browser pane in the rail. Dev-server URLs are sniffed from terminal output, runtime errors are captured, and any of them becomes a one-click fix request.',
+        'A real browser pane in the rail. Dev-server URLs are sniffed from terminal output, and a runtime error becomes a one-click fix request.',
     },
     {
       title: '/undo and /redo',
       body:
-        "Snapshot-based rollback for the whole workspace — the coding agent's safety net, and yours. Restoring a snapshot invalidates the agent's read-state so it never works from a stale picture.",
-    },
-    {
-      title: 'Cockpit extras',
-      body:
-        'Deep PR review with a confirmed-post gate, a /fix-tests greening loop, welcome-screen task suggestions derived from churn and git status, OS notifications when you are tabbed away, and memory suggestions distilled from your own corrections.',
+        "Snapshot rollback for the whole workspace. Restoring invalidates the agent's read-state, so it never works from a stale picture.",
     },
   ],
 };

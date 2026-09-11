@@ -201,3 +201,33 @@
   white-space: nowrap;
   border: 0;
 }
+
+// The bar drops the theme group below the phone breakpoint, so the drawer
+// carries it — otherwise a reader on a phone has no way to leave graphite.
+.drawerThemes {
+  display: flex;
+  gap: $space-xs;
+  margin-top: $space-sm;
+  padding-top: $space-md;
+  border-top: 1px solid var(--border-faint);
+}
+
+.drawerTheme {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-xs;
+  padding: 7px 11px;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-pill;
+  background-color: transparent;
+  color: var(--ink-tertiary);
+  font-size: 13px;
+  cursor: pointer;
+
+  @include focus-ring(1px);
+}
+
+.drawerThemeOn {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}

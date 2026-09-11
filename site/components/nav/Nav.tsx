@@ -8,10 +8,12 @@ import { ButtonLink } from '../ui/Button';
 import { useTheme } from '../ThemeProvider';
 import { THEMES, type ThemeName } from '../../lib/theme';
 
+// Absolute, not bare fragments: the site is more than one page now, and
+// `#features` clicked from /changelog scrolls to nothing.
 const LINKS = [
-  { href: '#features', label: 'Features' },
-  { href: '#faq', label: 'FAQ' },
-  { href: '#download', label: 'Download' },
+  { href: '/#features', label: 'Features' },
+  { href: '/changelog', label: 'Changelog' },
+  { href: '/#faq', label: 'FAQ' },
 ] as const;
 
 const THEME_META: Record<ThemeName, { icon: typeof Moon; label: string }> = {
@@ -54,7 +56,7 @@ export function Nav() {
   return (
     <header className={cx(s.header, scrolled && s.scrolled)}>
       <div className={s.inner}>
-        <a href="#top" className={s.brand}>
+        <a href="/" className={s.brand}>
           <BrandMark />
           <span className={s.word}>
             Vellum <span className={s.wordQuiet}>Code</span>
@@ -91,7 +93,7 @@ export function Nav() {
           </div>
 
           <span className={s.ctaWide}>
-            <ButtonLink href="#download" size="sm">
+            <ButtonLink href="/#download" size="sm">
               <Download size={14} strokeWidth={1.75} aria-hidden />
               Download
             </ButtonLink>
@@ -118,6 +120,30 @@ export function Nav() {
                 {l.label}
               </a>
             ))}
+            <a href="/#download" onClick={() => setOpen(false)} className={s.drawerLink}>
+              Download
+            </a>
+
+            {/* The theme control is hidden from the bar on a phone, so the
+                drawer is the only place it can be reached there. */}
+            <div className={s.drawerThemes} role="group" aria-label="Theme">
+              {THEMES.map((name) => {
+                const { icon: Icon, label } = THEME_META[name];
+                const active = theme === name;
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setTheme(name)}
+                    aria-pressed={active}
+                    className={cx(s.drawerTheme, active && s.drawerThemeOn)}
+                  >
+                    <Icon size={14} strokeWidth={1.75} aria-hidden />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

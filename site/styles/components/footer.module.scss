@@ -1,0 +1,47 @@
+@use '../tokens' as *;
+
+.footer {
+  border-top: 1px solid var(--border-faint);
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-lg;
+  padding-block: $space-xl;
+
+  @include below($bp-narrow) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $space-md;
+  }
+}
+
+.brand {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.quiet {
+  color: var(--ink-tertiary);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-lg;
+}
+
+.link {
+  color: var(--ink-tertiary);
+  font-size: 13px;
+  text-decoration: none;
+  transition: color $motion-fast $ease;
+
+  @include focus-ring;
+
+  &:hover {
+    color: var(--ink);
+  }
+}

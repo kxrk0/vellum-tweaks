@@ -10,8 +10,10 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext .ts,.tsx"
   },
+  "//deps": "marked renders CHANGELOG.md on /changelog, at build time only. Inline markdown (code spans inside bold inside a link) is a solved problem with edge cases; a hand-rolled parser for it would be wrong quietly. lucide-react is the single icon system.",
   "dependencies": {
     "lucide-react": "^1.44.0",
+    "marked": "^16.4.2",
     "next": "16.3.4",
     "react": "19.3.0",
     "react-dom": "19.3.0"
