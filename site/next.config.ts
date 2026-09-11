@@ -30,6 +30,10 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
 
+  // Caddy compresses in front of this process, and it has zstd. Leaving Next's
+  // gzip on means every response is deflated twice for one wire format.
+  compress: false,
+
   sassOptions: {
     // `@use '../tokens'` from a stylesheet under styles/components resolves
     // fine, but keeping styles/ on the load path lets a file reach the scales

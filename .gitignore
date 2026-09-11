@@ -20,3 +20,6 @@ webview-ui/dist/
 # tree, and they are not part of this one.
 /agar-clone/
 /*.html
+
+# Transient archive written by scripts/deploy-site.mjs.
+vellumcode-site-src.tar.gz

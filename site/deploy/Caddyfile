@@ -1,0 +1,60 @@
+# /etc/caddy/Caddyfile on the VDS. The copy in the repo is the source of truth;
+# scripts/deploy-site.mjs uploads it, runs `caddy validate` and only then
+# reloads.
+#
+# The site is no longer three static files — it is a Next.js process behind this
+# proxy. DEPLOY.md §10 used to forbid exactly that, and the paragraph explaining
+# why the rule changed is still there.
+
+vellumcode.com, www.vellumcode.com {
+	# Caddy compresses, Next does not (`compress: false` in next.config.ts).
+	# Both doing it means the payload is deflated twice for one wire format, and
+	# Caddy has zstd, which Next's own gzip path does not.
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:3000 {
+		# A deploy restarts the process. Without these the request that lands in
+		# that second gets a 502; with them it waits and then succeeds. Eight
+		# seconds is far longer than the restart takes and still short enough
+		# that a genuinely dead backend fails rather than hangs.
+		lb_try_duration 8s
+		lb_try_interval 250ms
+	}
+
+	header {
+		-Server
+		# Caddy adds `Via: 1.1 Caddy` on every proxied response. We strip Server
+		# deliberately; leaving Via to announce the same thing is inconsistent.
+		-Via
+		X-Content-Type-Options nosniff
+		# .com is NOT on the HSTS preload list, so nothing enforces HTTPS at the
+		# TLD level the way .dev would have. We have to.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+}
+
+updates.vellumcode.com {
+	root * /var/www/updates
+	file_server
+
+	# latest.yml decides whether an installed app sees an update. It must never
+	# be cached, anywhere, by anyone.
+	@feed path /latest.yml /beta.yml
+	header @feed Cache-Control "no-store, must-revalidate"
+
+	# Installers are version-named, so their content never changes — cache hard.
+	@installer path *.exe *.blockmap
+	header @installer Cache-Control "public, max-age=31536000, immutable"
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+}
+
+# Reaching the box by IP before DNS exists, and a health endpoint that does not
+# depend on a certificate.
+:80 {
+	respond /health "ok" 200
+	respond "vellumcode vds: use a hostname" 404
+}

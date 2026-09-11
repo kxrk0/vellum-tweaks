@@ -285,56 +285,80 @@ Caddy's automatic HTTPS is the deciding reason: it obtains the certificate on
 first request and renews it forever, with no certbot, no renewal timer, no reload
 hook, and no silent 2 a.m. failure ninety days from now. nginx's advantages —
 built-in rate limiting, TCP/UDP proxying, higher throughput — are all irrelevant
-for two static sites, and the performance gap never shows at this traffic.
+for a marketing site and a file drop, and the performance gap never shows at
+this traffic.
 
 ### `/etc/caddy/Caddyfile`
 
-Start with the **staging CA** (a global block) and remove it once issuance is
-proven — Let's Encrypt allows only **5 duplicate certificates per domain per
-week**, and setting this up involves reinstalling at least once.
+**The file lives in the repo at `site/deploy/Caddyfile`** and `npm run deploy:site`
+uploads it. It is not reproduced here: a second copy in prose is a copy that
+drifts, and the first thing that would have gone stale is the block this section
+used to print — a static `file_server` for a hostname that is now a proxy.
 
-```caddyfile
-{
-	# TEMPORARY during setup. Remove these two lines, then `systemctl reload caddy`.
-	acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
-}
+Two things about it that are decisions rather than syntax:
 
-vellumcode.com, www.vellumcode.com {
-	root * /var/www/site
-	encode zstd gzip
-	file_server
+- **Start with the staging CA** (`acme_ca https://acme-staging-v02.api.letsencrypt.org/directory`
+  in a global block) when rebuilding this box from scratch, and remove it once
+  issuance is proven. Let's Encrypt allows only **5 duplicate certificates per
+  domain per week**, and setting this up involves reinstalling at least once.
+- **`latest.yml` carries `no-store`, installers carry `immutable`.** The feed
+  file decides whether an installed app sees an update, so it must never be
+  cached by anyone; installers are version-named and their bytes never change.
 
-	header {
-		-Server
-		X-Content-Type-Options nosniff
-		# .com is NOT on the HSTS preload list, so nothing enforces HTTPS at the
-		# TLD level the way .dev would have. We have to.
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-	}
-}
+### The site is a Node process now, not a directory of files
 
-updates.vellumcode.com {
-	root * /var/www/updates
-	file_server
+`landing/` was three static files and §10 said not to turn it into a framework.
+That rule is retired; the reason it existed is still right and worth keeping. A
+framework buys a build step, a long-running process, a supervisor and a
+permanent maintenance surface. What changed is that the site now needs the
+server: `/changelog` is rendered from this repository's own `CHANGELOG.md`, and
+the contact and release API routes come next. The cost is being paid for
+something.
 
-	# latest.yml decides whether an installed app sees an update. It must never
-	# be cached, anywhere, by anyone.
-	@feed path /latest.yml /beta.yml
-	header @feed Cache-Control "no-store, must-revalidate"
+Measured, the cost is smaller than the rule assumed. The deployed release is
+**25 MB** — Next's standalone trace, not a `node_modules` — and the process idles
+at **37 MB** resident.
 
-	# Installers are version-named, so their content never changes — cache hard.
-	@installer path *.exe *.blockmap
-	header @installer Cache-Control "public, max-age=31536000, immutable"
+- Source ships to `/srv/vellumcode-site/build` and is **built on the box**. The
+  result lands in `releases/<timestamp>`; `current` is a symlink and the deploy
+  is the swap. Three releases are kept, so a rollback is a link and not a
+  rebuild.
+- Built on the box on purpose: Next's standalone output traces a
+  platform-specific SWC binary into the node_modules it emits, so a bundle
+  assembled on Windows would hand the Linux server the wrong native module.
+- `site/deploy/vellumcode-site.service` runs it as the `vellumsite` system user,
+  bound to **`127.0.0.1:3000`**, under `ProtectSystem=strict` with the release
+  directory as the only writable path — the home page revalidates hourly and
+  writes its incremental cache there.
+- **systemd, not pm2.** pm2 would put a second supervisor under the first, with
+  its own restart policy and its own log file, and `systemctl status` would then
+  report a healthy daemon while the site itself was dead. The one thing pm2
+  would have bought — a restart that drops no requests — is bought instead by
+  `lb_try_duration` on the proxy: measured, 60 requests spanning a
+  `systemctl restart`, 60 × 200, no 502.
+- `/var/www/site` still holds the old static page. It is unreferenced, it costs
+  nothing, and it is what to point Caddy back at if the Node path ever has to be
+  abandoned in a hurry.
 
-	header {
-		-Server
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-	}
-}
+### Deploying it
+
+```bash
+npm run deploy:site              # pack → upload → npm ci → build → swap → health → reload Caddy
+npm run deploy:site -- --rollback
+ssh -i ~/.ssh/vellumcode_vds root@45.133.36.43 'journalctl -u vellumcode-site -f'
 ```
 
-Serve the landing page by copying `landing/` to `/var/www/site`. It is three
-files with no build step — do not add a framework here (see §10).
+`scripts/deploy-site.mjs` is the whole of it. Two things it does that matter:
+the new release has to answer `200` on `127.0.0.1:3000` within 30 seconds or the
+script puts the previous release back and exits non-zero, and the Caddyfile is
+uploaded to `/tmp`, validated **there**, and only then installed — writing it
+straight to `/etc/caddy` means a config that does not parse has already replaced
+the one that does.
+
+Cloudflare answers `cf-cache-status: DYNAMIC` for the HTML, so the `s-maxage`
+Next sets on the revalidating home page is inert at the edge and a deploy is
+visible immediately. If HTML caching is ever turned on at Cloudflare, a deploy
+needs a purge to follow it.
 
 ### Harden the box
 
@@ -550,12 +574,16 @@ Each of these looks like an improvement and is not.
   installers there are the only rebuild path. Update its README — it currently
   calls itself the official release channel, which stops being true.
 - **Do not orange-cloud `updates.`** See §5.
-- **Do not convert `landing/` to Next.js.** It is three files with no build step
-  and it works. A framework would add ~500 MB of `node_modules`, a long-running
-  Node process, a process manager, a build step, and a permanent maintenance
-  surface — for a static page. If it ever genuinely needs dynamic routes, use
-  `output: 'export'` so the output is still static and nginx/Caddy still serves
-  it.
+- ~~**Do not convert `landing/` to Next.js.**~~ **Retired 2026-09-11**, and the
+  reasoning is kept rather than deleted because it was sound: a framework buys a
+  build step, a long-running process, a supervisor and a permanent maintenance
+  surface, and a static page needs none of them. It stopped applying when the
+  site started needing the server — `/changelog` is rendered from `CHANGELOG.md`
+  and the API routes follow. The numbers the rule guessed at were also high:
+  25 MB deployed, 37 MB resident. See §6.
+- **Do not run pm2 next to the systemd unit.** Two supervisors for one process
+  means two restart policies and two log destinations, and `systemctl status`
+  reporting a healthy pm2 daemon while the site is down. See §6.
 - **Do not publish an installer before the feed is live.** See §4.
 - **Do not buy the Ultra VDS package.** See §2.
 - **Do not register a single self-hosted runner expecting CI to get faster.** It
@@ -584,6 +612,18 @@ curl -sI -r 0-100 https://updates.vellumcode.com/VellumCodeSetup-x64-<ver>.exe |
 
 # the feed parses and names the right version
 curl -s https://updates.vellumcode.com/latest.yml | head -3
+
+# the site is the Node process, not the old static files
+curl -sI https://vellumcode.com | grep -i x-nextjs-prerender   # → 1
+curl -s  https://vellumcode.com/changelog | grep -c "Every release"
+
+# a deploy drops no requests — run during `systemctl restart vellumcode-site`
+for i in $(seq 1 60); do curl -so /dev/null -w "%{http_code}
+" https://vellumcode.com; sleep .25; done | sort | uniq -c
+# → 60 200. `lb_try_duration` on the proxy is what makes that true.
+
+# the service survives a reboot
+systemctl is-enabled vellumcode-site   # → enabled
 
 # runner is online
 # GitHub → repo → Settings → Actions → Runners → should read "Idle"

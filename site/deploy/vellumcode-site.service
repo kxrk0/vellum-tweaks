@@ -1,0 +1,66 @@
+; The marketing site, as a supervised process. Installed at
+; /etc/systemd/system/vellumcode-site.service by scripts/deploy-site.mjs.
+;
+; systemd alone, no pm2: pm2 would put a second supervisor under this one, with
+; its own restart policy and its own log file, and `systemctl status` would then
+; report a healthy daemon while the site itself was dead. One process, one
+; supervisor, one place to look — `journalctl -u vellumcode-site`.
+
+[Unit]
+Description=vellumcode.com — Next.js standalone server
+Documentation=https://github.com/kxrk0/vellum-tweaks/blob/main/DEPLOY.md
+After=network-online.target
+Wants=network-online.target
+
+; A process that dies instantly, forever, should stop and say so rather than
+; spin. Five failures inside a minute is a broken deploy, not a blip. These two
+; live in [Unit], not [Service] — systemd moved them and only warns about the
+; old place.
+StartLimitBurst=5
+StartLimitIntervalSec=60
+
+[Service]
+Type=simple
+User=vellumsite
+Group=vellumsite
+
+; `current` is a symlink to the active release. systemd resolves it when the
+; unit starts, so a deploy is: swap the link, restart.
+WorkingDirectory=/srv/vellumcode-site/current
+ExecStart=/usr/bin/node server.js
+
+Environment=NODE_ENV=production
+Environment=PORT=3000
+; Loopback only. Caddy is the one thing that talks to this process; binding it
+; to 0.0.0.0 would publish an unencrypted copy of the site on port 3000.
+Environment=HOSTNAME=127.0.0.1
+
+Restart=always
+RestartSec=1
+
+; The home page revalidates hourly, so the server writes its incremental cache
+; under the release directory. Everything else on the filesystem is read-only to
+; it.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/srv/vellumcode-site
+
+; Measured at ~90 MB resident serving prerendered pages. The ceiling is an alarm
+; for a leak, not a budget — it is generous on purpose.
+MemoryMax=1G
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=vellumcode-site
+
+[Install]
+WantedBy=multi-user.target
