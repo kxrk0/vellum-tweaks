@@ -37,7 +37,9 @@ export function Nav() {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const onScroll = (): void => setScrolled(window.scrollY > 8);
+    // Far enough down that a trackpad's elastic overscroll at the top of the
+    // page cannot flip the island open and shut.
+    const onScroll = (): void => setScrolled(window.scrollY > 24);
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -54,62 +56,64 @@ export function Nav() {
   }, [open]);
 
   return (
-    <header className={cx(s.header, scrolled && s.scrolled)}>
-      <div className={s.inner}>
-        <a href="/" className={s.brand}>
-          <BrandMark />
-          <span className={s.word}>
-            Vellum <span className={s.wordQuiet}>Code</span>
-          </span>
-        </a>
+    <header className={s.header}>
+      <div className={s.bar}>
+        <div className={cx(s.inner, scrolled && s.condensed)}>
+          <a href="/" className={s.brand}>
+            <BrandMark />
+            <span className={s.word}>
+              Vellum <span className={s.wordQuiet}>Code</span>
+            </span>
+          </a>
 
-        <nav className={s.links} aria-label="Sections">
-          {LINKS.map((l) => (
-            <a key={l.href} href={l.href} className={s.link}>
-              {l.label}
-            </a>
-          ))}
-        </nav>
+          <nav className={s.links} aria-label="Sections">
+            {LINKS.map((l) => (
+              <a key={l.href} href={l.href} className={s.link}>
+                {l.label}
+              </a>
+            ))}
+          </nav>
 
-        <div className={s.end}>
-          <div className={s.seg} role="group" aria-label="Theme">
-            {THEMES.map((name) => {
-              const { icon: Icon, label } = THEME_META[name];
-              const active = theme === name;
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => setTheme(name)}
-                  aria-pressed={active}
-                  title={label}
-                  className={cx(s.segButton, active && s.segOn)}
-                >
-                  <Icon size={14} strokeWidth={1.75} aria-hidden />
-                  <span className={s.srOnly}>{label}</span>
-                </button>
-              );
-            })}
+          <div className={s.end}>
+            <div className={s.seg} role="group" aria-label="Theme">
+              {THEMES.map((name) => {
+                const { icon: Icon, label } = THEME_META[name];
+                const active = theme === name;
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setTheme(name)}
+                    aria-pressed={active}
+                    title={label}
+                    className={cx(s.segButton, active && s.segOn)}
+                  >
+                    <Icon size={14} strokeWidth={1.75} aria-hidden />
+                    <span className={s.srOnly}>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <span className={s.ctaWide}>
+              <ButtonLink href="/#download" size="sm">
+                <Download size={14} strokeWidth={1.75} aria-hidden />
+                Download
+              </ButtonLink>
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              aria-expanded={open}
+              aria-controls="nav-drawer"
+              className={s.toggle}
+            >
+              {open ? <X size={16} strokeWidth={1.75} aria-hidden /> : <Menu size={16} strokeWidth={1.75} aria-hidden />}
+              <span className={s.srOnly}>Menu</span>
+            </button>
+            </div>
           </div>
-
-          <span className={s.ctaWide}>
-            <ButtonLink href="/#download" size="sm">
-              <Download size={14} strokeWidth={1.75} aria-hidden />
-              Download
-            </ButtonLink>
-          </span>
-
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            aria-controls="nav-drawer"
-            className={s.toggle}
-          >
-            {open ? <X size={16} strokeWidth={1.75} aria-hidden /> : <Menu size={16} strokeWidth={1.75} aria-hidden />}
-            <span className={s.srOnly}>Menu</span>
-          </button>
-        </div>
       </div>
 
       {open && (

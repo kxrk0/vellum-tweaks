@@ -1,20 +1,25 @@
 @use '../tokens' as *;
 
+// A dynamic island. At the top of the page the nav is a plain bar the width of
+// the page's own measure, with no surface of its own. Once the page moves it
+// draws in from both sides into a floating pill: blurred, outlined, lifted, and
+// with the content sliding under it rather than stopping at it.
+//
+// `max-width` is what animates. It is a layout property and the usual advice is
+// to leave those alone — that advice is about per-frame animation, and this
+// fires exactly twice, at the two ends of a scroll threshold.
 .header {
   position: sticky;
   top: 0;
   z-index: 50;
-  border-bottom: 1px solid transparent;
-  background-color: var(--base);
-  // The rule only appears once the page has moved: at rest the nav should sit
-  // on the page, not on a shelf above it.
-  transition:
-    border-color $motion-base $ease,
-    background-color $motion-base $ease;
 }
 
-.scrolled {
-  border-bottom-color: var(--border-faint);
+// The band the island floats in. It stays the same height in both states, so
+// nothing below the nav ever moves.
+.bar {
+  display: grid;
+  place-items: center;
+  height: $nav-height;
 }
 
 .inner {
@@ -23,10 +28,37 @@
   gap: $space-lg;
   width: 100%;
   max-width: $shell;
-  height: $nav-height;
-  margin-inline: auto;
+  height: $nav-pill;
+  border: 1px solid transparent;
+  border-radius: $radius-pill;
+  transition:
+    max-width $motion-slow $ease,
+    background-color $motion-slow $ease,
+    border-color $motion-slow $ease,
+    box-shadow $motion-slow $ease,
+    backdrop-filter $motion-slow $ease;
 
   @include gutter;
+}
+
+.condensed {
+  max-width: 840px;
+  // The solid colour is the floor: `color-mix` is recent enough that a browser
+  // without it should still get a readable bar rather than transparent text
+  // over whatever is scrolling past.
+  background-color: var(--surface);
+  background-color: color-mix(in srgb, var(--surface) 82%, transparent);
+  border-color: var(--border);
+  box-shadow: var(--lift);
+  backdrop-filter: blur(16px) saturate(1.1);
+
+  @include below($bp-wide) {
+    max-width: 580px;
+  }
+
+  @include below($bp-phone) {
+    max-width: 100%;
+  }
 }
 
 .brand {
@@ -160,8 +192,12 @@
 
 .drawer {
   display: none;
-  border-top: 1px solid var(--border-faint);
+  width: min(580px, calc(100% - #{$space-lg * 2}));
+  margin-inline: auto;
+  border: 1px solid var(--border);
+  border-radius: $radius-lg;
   background-color: var(--surface);
+  box-shadow: var(--lift);
 
   @include below($bp-wide) {
     display: block;
@@ -172,11 +208,7 @@
   display: flex;
   flex-direction: column;
   gap: $space-xs;
-  max-width: $shell;
-  margin-inline: auto;
-  padding-block: $space-md;
-
-  @include gutter;
+  padding: $space-md $space-lg;
 }
 
 .drawerLink {

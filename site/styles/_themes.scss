@@ -18,6 +18,8 @@
   --spot: rgba(255, 255, 255, 0.055);
   --beam: rgba(255, 255, 255, 0.05);
   --vignette: rgba(0, 0, 0, 0.55);
+  // What lifts the nav island off the page it floats over.
+  --lift: 0 10px 30px rgba(0, 0, 0, 0.45);
 
   // Graphite. The canvas is #151515 and nothing here is pure black.
   --base: #151515;
@@ -48,6 +50,7 @@
   --spot: rgba(255, 255, 255, 0.85);
   --beam: rgba(255, 255, 255, 0.6);
   --vignette: rgba(26, 25, 22, 0.07);
+  --lift: 0 10px 30px rgba(26, 25, 22, 0.1);
 
   --base: #eceae3;
   --surface: #f2f0ea;
@@ -74,6 +77,7 @@
   --spot: rgba(255, 255, 255, 0.08);
   --beam: rgba(255, 255, 255, 0.07);
   --vignette: rgba(0, 0, 0, 0.8);
+  --lift: 0 10px 30px rgba(0, 0, 0, 0.7);
 
   // The one place #000 and #fff appear.
   --base: #000000;

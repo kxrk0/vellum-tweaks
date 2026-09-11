@@ -3,6 +3,7 @@ import s from '../../styles/components/hero.module.scss';
 import { cx } from '../../lib/cx';
 import { ButtonLink } from '../ui/Button';
 import { Shell } from '../ui/primitives';
+import { VellumField } from '../hero/VellumField';
 
 const NOTES = [
   'Signed installer · auto-updates in-app',
@@ -13,19 +14,24 @@ const NOTES = [
 /**
  * The hero is the full viewport, and the drama is lighting rather than colour.
  *
- * Five layers, each doing one job: a grid that says "technical", a spotlight
- * that says where to look, a beam that moves so the page is not a photograph,
- * grain so the gradients do not band and the surface has a texture, and a
- * vignette that closes the edges. The values are theme tokens (`--spot`,
- * `--beam`, `--vignette`), because a light source on paper is not the same
- * light source as on graphite.
+ * Five layers, each doing one job: a spotlight that says where to look, the
+ * word VELLUM as a field of particles that scatter under the pointer, a beam
+ * that moves so the page is not a photograph, grain so the gradients do not
+ * band and the surface has a texture, and a vignette that closes the edges. The
+ * values are theme tokens (`--spot`, `--beam`, `--vignette`), because a light
+ * source on paper is not the same light source as on graphite.
+ *
+ * The grid that used to be the first layer is gone. Two textures competing for
+ * the same backdrop is one too many, and the grid was the one that said nothing
+ * about this product in particular.
  */
 export function Hero({ version }: { version: string }) {
   return (
     <section className={s.hero} id="top">
       <div className={s.backdrop} aria-hidden>
-        <div className={s.grid} />
         <div className={s.spot} />
+        <VellumField />
+        <div className={s.scrim} />
         <div className={s.beam} />
         <div className={s.grain} />
         <div className={s.vignette} />

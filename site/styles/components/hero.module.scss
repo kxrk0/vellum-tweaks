@@ -28,10 +28,10 @@
   pointer-events: none;
 }
 
-// Every layer fills the backdrop. Listing the shared rules once keeps the five
-// of them honest about being five versions of the same thing.
-.grid,
+// Every layer fills the backdrop. Listing the shared rules once keeps them
+// honest about being versions of the same thing.
 .spot,
+.scrim,
 .beam,
 .grain,
 .vignette {
@@ -39,23 +39,29 @@
   inset: 0;
 }
 
-// A grid that fades out rather than stopping. A hard edge on a background
-// texture reads as a mistake; this one has no edge to read.
-.grid {
-  background-image:
-    linear-gradient(var(--border-faint) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border-faint) 1px, transparent 1px);
-  background-size: 56px 56px;
-  // Masked to where the light falls. A grid lit evenly to the edges is
-  // wallpaper; a grid that dissolves into the dark is depth.
-  mask-image: radial-gradient(ellipse 90% 70% at 50% 8%, #000 15%, transparent 70%);
-}
-
 // The light source. It breathes, slowly enough that you notice it only if you
 // stay — which is the difference between atmosphere and a distraction.
 .spot {
   background: radial-gradient(ellipse 70% 55% at 50% 0%, var(--spot), transparent 65%);
   animation: breathe 14s $ease infinite;
+}
+
+// The copy's side of the frame, washed back toward the page colour so the word
+// can be bright on the right and the lede still legible on the left. Without it
+// the field runs straight through three lines of body text.
+.scrim {
+  background: linear-gradient(
+    100deg,
+    var(--base) 4%,
+    color-mix(in srgb, var(--base) 64%, transparent) 32%,
+    transparent 62%
+  );
+
+  // Stacked, the copy sits on top of the word rather than beside it, so the
+  // wash covers the whole frame instead of one side.
+  @include below($bp-mid) {
+    background: color-mix(in srgb, var(--base) 58%, transparent);
+  }
 }
 
 // One wide diagonal band crossing the frame. This is the only layer that
@@ -163,7 +169,10 @@
 
 .lede {
   margin: $space-lg 0 0;
-  max-width: $prose;
+  // Narrower than the page's reading measure on purpose: the particle word owns
+  // the right half of the hero, and at $prose the lede ran under its first two
+  // letters. A hero lede is three lines of orientation, not an essay.
+  max-width: 46ch;
   color: var(--ink-secondary);
   font-size: clamp(15px, 14px + 0.35vw, 17.5px);
   line-height: 1.65;
