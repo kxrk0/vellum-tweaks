@@ -25,6 +25,19 @@ const MAX_WORD_POINTS = 4600;
 /** Ambient stars, as a fraction of the word's own count. */
 const AMBIENT_RATIO = 0.85;
 
+/**
+ * The arrival. Every star starts somewhere random across the page — some of them
+ * off its edges — and flies to its place in the word.
+ *
+ * The stagger is what makes it read as a gathering rather than a single sheet
+ * sliding into position: each particle waits its own fraction of a second, so
+ * the word assembles out of a swarm instead of appearing all at once.
+ */
+const INTRO_MS = 1700;
+const INTRO_STAGGER_MS = 520;
+/** How far past the edges of the frame a star may start from. */
+const INTRO_SPREAD = 0.18;
+
 /** Pointer repulsion. Clamped so a particle is pushed, never launched. */
 const REPEL_RADIUS = 100;
 const REPEL_FORCE = 46;
@@ -51,6 +64,10 @@ interface Particle {
   bright: boolean;
   /** A loose star rather than one holding a letter. Dimmed hard on paper. */
   ambient: boolean;
+  /** Where it flies in from, and how long it waits before setting off. */
+  introX: number;
+  introY: number;
+  introDelay: number;
 }
 
 /**
@@ -100,6 +117,20 @@ const WORD_FILL = 0.97;
  * would stop containing it.
  */
 const MAX_FONT_SIZE = 400;
+
+/** A random launch point across the frame, and a random moment to leave it. */
+function introFrom(width: number, height: number): Pick<Particle, 'introX' | 'introY' | 'introDelay'> {
+  return {
+    introX: (Math.random() * (1 + INTRO_SPREAD * 2) - INTRO_SPREAD) * width,
+    introY: (Math.random() * (1 + INTRO_SPREAD * 2) - INTRO_SPREAD) * height,
+    introDelay: Math.random() * INTRO_STAGGER_MS,
+  };
+}
+
+/** Decelerating arrival: fast off the mark, settling into place. */
+function easeOutCubic(t: number): number {
+  return 1 - (1 - t) ** 3;
+}
 
 /**
  * Render the word offscreen and return the coordinates of its ink, already
@@ -163,6 +194,7 @@ function sampleWord(width: number, height: number, centreX: number, centreY: num
       driftSpeed: 0.25 + Math.random() * 0.45,
       bright,
       ambient: false,
+      ...introFrom(width, height),
     });
   }
 
@@ -190,6 +222,7 @@ function sampleWord(width: number, height: number, centreX: number, centreY: num
       driftSpeed: 0.18 + Math.random() * 0.4,
       bright,
       ambient: true,
+      ...introFrom(width, height),
     });
   }
 
@@ -213,6 +246,8 @@ export function VellumField() {
     let frame = 0;
     let running = false;
     let clock = 0;
+    /** Timestamp the arrival started, or null once every star has landed. */
+    let introAt: number | null = null;
 
     // Off-canvas by default: nothing is repelled until the pointer arrives.
     const pointer = { x: -9999, y: -9999 };
@@ -256,7 +291,7 @@ export function VellumField() {
     };
     let ink = readInk();
 
-    const layout = (): void => {
+    const layout = (withIntro = false): void => {
       const rect = canvas.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -277,6 +312,10 @@ export function VellumField() {
         centreY = slotRect.top - canvasRect.top + slotRect.height / 2 + WORD_NUDGE_Y;
       }
       particles = sampleWord(width, height, width / 2, centreY);
+      // A resize rebuilds the field; it does not replay the arrival. Only the
+      // first paint and the re-sample once the display face has loaded do, and
+      // those are both within the first moments of the page.
+      if (withIntro && !reduced.matches) introAt = performance.now();
     };
 
     const draw = (): void => {
@@ -287,7 +326,35 @@ export function VellumField() {
       const still = reduced.matches;
       clock += 0.016;
 
+      // One reading of the clock for the whole frame, so the stars cannot
+      // disagree about how far into the arrival they are.
+      const introMs = introAt === null ? Infinity : performance.now() - introAt;
+      const arriving = introMs < INTRO_MS + INTRO_STAGGER_MS;
+      if (!arriving) introAt = null;
+
       for (const p of particles) {
+        if (arriving) {
+          const t = easeOutCubic(Math.min(1, Math.max(0, (introMs - p.introDelay) / INTRO_MS)));
+          p.x = p.introX + (p.baseX - p.introX) * t;
+          p.y = p.introY + (p.baseY - p.introY) * t;
+          // Velocity stays at zero through the flight, so the spring takes over
+          // from a standstill rather than inheriting the arrival's momentum and
+          // sailing past the letter it just reached.
+          p.vx = 0;
+          p.vy = 0;
+          const gain = p.ambient ? ink.ambientGain : ink.gain;
+          // Fading in a little ahead of the movement, so nothing pops into
+          // existence at the moment it starts travelling.
+          ctx.globalAlpha = Math.min(1, p.alpha * gain * Math.min(1, t * 1.6));
+          const size = p.size + ink.grow;
+          if (p.bright) {
+            const d = size * ink.haloScale;
+            ctx.drawImage(ink.sprite, p.x - d / 2, p.y - d / 2, d, d);
+          }
+          ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
+          continue;
+        }
+
         if (!still) {
           const dx = p.x - pointer.x;
           const dy = p.y - pointer.y;
@@ -367,13 +434,15 @@ export function VellumField() {
       if (reduced.matches) draw();
     };
 
-    layout();
+    layout(true);
     start();
 
-    // The word is sampled from rendered glyphs, so sampling before Geist has
-    // loaded traces the fallback face and the field keeps that shape forever.
+    // The word is sampled from rendered glyphs, so sampling before the display
+    // face has loaded traces the fallback and the field keeps that shape
+    // forever. The arrival replays from here, which is also why it is allowed
+    // to: this is still the first moment of the page.
     void document.fonts?.ready.then(() => {
-      layout();
+      layout(true);
       if (reduced.matches) draw();
     });
 
