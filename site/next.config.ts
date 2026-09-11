@@ -1,47 +1,41 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import stylexPlugin from '@stylexswc/nextjs-plugin';
 import type { NextConfig } from 'next';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-/**
- * StyleX needs a COMPILE-TIME transform, and which one is not a free choice.
- *
- * The official `@stylexjs/postcss-plugin` emits the stylesheet but leaves the
- * `stylex.create` / `defineVars` calls in the JavaScript, so the first render
- * throws "Unexpected 'stylex.defineVars' call at runtime. Styles must be
- * compiled by '@stylexjs/babel-plugin'." Babel is the missing half — and Next
- * 16 builds with Turbopack, which does not run Babel. Adding a .babelrc to get
- * it back trades the whole toolchain for the styling library.
- *
- * `@stylexswc/nextjs-plugin` does both halves in Rust and ships adapters for
- * webpack, rspack AND turbopack, so nothing has to be given up. It is a
- * community package rather than Meta's own, which is the cost; it is pinned to
- * 0.18.6 and the runtime to the matching 0.18 line rather than the newer 0.19,
- * because 0.19 of the compiler exists only as a release candidate.
- */
 const config: NextConfig = {
   // The repo root has its own package-lock.json (the Electron app), and
   // Turbopack picks a workspace root by walking up until it finds one. Left
   // alone it treats the whole repository as the root and resolves every path
-  // through `./site/…`, which surfaces as unrelated-looking syntax errors.
+  // through `./site/…`, which surfaces as unrelated-looking errors.
   turbopack: { root: here },
+
+  // Next binds dev to localhost and treats 127.0.0.1 as a DIFFERENT origin, so
+  // opening the dev server by IP gets its HMR socket refused — the client then
+  // throws and the page never hydrates. Nothing on screen says so: the markup
+  // is there, the styles are there, and not one button works. The server log
+  // is the only place it is explained.
+  allowedDevOrigins: ['127.0.0.1'],
 
   // The site serves its own API routes, so it is a running Node process rather
   // than an export. `standalone` is what makes that process deployable to the
   // box without shipping node_modules with it.
+  //
+  // Note for anyone previewing a production build: `next start` does NOT serve
+  // static assets under this setting — the page renders with no CSS at all.
+  // Copy `.next/static` into `.next/standalone/.next/` and run
+  // `node .next/standalone/server.js`.
   output: 'standalone',
   reactStrictMode: true,
   poweredByHeader: false,
+
+  sassOptions: {
+    // `@use '../tokens'` from a stylesheet under styles/components resolves
+    // fine, but keeping styles/ on the load path lets a file reach the scales
+    // without counting directories.
+    includePaths: [path.join(here, 'styles')],
+  },
 };
 
-export default stylexPlugin({
-  rsOptions: {
-    dev: process.env.NODE_ENV !== 'production',
-    // Class names carry the source location in dev and a hash in production.
-    runtimeInjection: false,
-    treeshakeCompensation: true,
-    unstable_moduleResolution: { type: 'commonJS', rootDir: here },
-  },
-})(config);
+export default config;

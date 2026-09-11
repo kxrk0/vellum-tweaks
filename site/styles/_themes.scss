@@ -1,0 +1,81 @@
+// The three palettes, as custom properties on the root element.
+//
+// Every value is lifted from the app's own `src/renderer/src/styles/globals.css`
+// and shaped the same way it is there — `[data-theme='…']` on the root, graphite
+// as the bare `:root` default. A visitor who downloads the app should recognise
+// it, and a change to the app's palette is a change here too.
+//
+// Monochrome is a decision, not an absence (user call 2026-07-05): the accent IS
+// the theme's strongest ink, which is why there is no `--accent`. It would only
+// ever alias `--ink`. The three status colours are the system's only hues and
+// they are reserved for status — a green CTA would be the first thing in this
+// product that means nothing.
+
+:root {
+  // Graphite. The canvas is #151515 and nothing here is pure black.
+  --base: #151515;
+  --surface: #1a1a1a;
+  --elevated: #212121;
+  --overlay: #2a2a2a;
+
+  --border-faint: #222222;
+  --border: #2c2c2c;
+  --border-strong: #444444;
+
+  --ink: #e9e7e3;
+  --ink-secondary: #ababa8;
+  --ink-tertiary: #8a8a88;
+  // Decorative only — 2.8:1 here. Never carries meaning, never a link.
+  --ink-muted: #5f5f5d;
+
+  --success: #86ad95;
+  --warning: #cdad72;
+  --danger: #cf7069;
+
+  color-scheme: dark;
+}
+
+:root[data-theme='paper'] {
+  --base: #eceae3;
+  --surface: #f2f0ea;
+  --elevated: #f7f5f0;
+  --overlay: #fcfbf7;
+
+  --border-faint: #dedbd2;
+  --border: #cdc9be;
+  --border-strong: #ada899;
+
+  --ink: #1a1916;
+  --ink-secondary: #57544c;
+  --ink-tertiary: #807c72;
+  --ink-muted: #a8a498;
+
+  --success: #1f9e86;
+  --warning: #9a6a0e;
+  --danger: #c40000;
+
+  color-scheme: light;
+}
+
+:root[data-theme='ink'] {
+  // The one place #000 and #fff appear.
+  --base: #000000;
+  --surface: #0a0a0a;
+  --elevated: #141414;
+  --overlay: #1f1f1f;
+
+  --border-faint: #3a3a3a;
+  --border: #5e5e5e;
+  --border-strong: #8f8f8f;
+
+  --ink: #ffffff;
+  --ink-secondary: #e6e6e6;
+  --ink-tertiary: #c4c4c4;
+  --ink-muted: #9a9a9a;
+
+  --success: #7fe0c0;
+  --warning: #ffd780;
+  --danger: #ff9a92;
+
+  color-scheme: dark;
+}

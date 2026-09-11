@@ -1,0 +1,63 @@
+@use '../tokens' as *;
+
+// `<details>`, not a JavaScript accordion. It is open-able before hydration, it
+// is findable by the browser's own in-page search, and it needs no state. The
+// chevron rotates off `[open]`, so there is no icon to keep in sync with a
+// boolean either — a selector SCSS can write and StyleX could not.
+.head {
+  margin-bottom: $space-xl;
+}
+
+.list {
+  max-width: $prose;
+  border-top: 1px solid var(--border-faint);
+}
+
+.item {
+  border-bottom: 1px solid var(--border-faint);
+
+  &[open] .chevron {
+    transform: rotate(225deg);
+  }
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-md;
+  padding-block: $space-md;
+  color: var(--ink);
+  font-family: $font-sans;
+  font-size: 15.5px;
+  font-weight: 450;
+  list-style: none;
+  cursor: pointer;
+
+  // Safari still draws its own triangle without this.
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  @include focus-ring;
+}
+
+.chevron {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 3px;
+  border-right: 1.5px solid var(--ink-tertiary);
+  border-bottom: 1.5px solid var(--ink-tertiary);
+  transform: rotate(45deg);
+  transition: transform $motion-fast $ease;
+}
+
+.answer {
+  margin: 0;
+  max-width: 68ch;
+  padding-bottom: $space-lg;
+  color: var(--ink-secondary);
+  font-size: 14.5px;
+  line-height: 1.7;
+}

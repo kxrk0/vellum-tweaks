@@ -1,0 +1,203 @@
+@use '../tokens' as *;
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  border-bottom: 1px solid transparent;
+  background-color: var(--base);
+  // The rule only appears once the page has moved: at rest the nav should sit
+  // on the page, not on a shelf above it.
+  transition:
+    border-color $motion-base $ease,
+    background-color $motion-base $ease;
+}
+
+.scrolled {
+  border-bottom-color: var(--border-faint);
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  gap: $space-lg;
+  width: 100%;
+  max-width: $shell;
+  height: $nav-height;
+  margin-inline: auto;
+
+  @include gutter;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-sm;
+  margin-right: auto;
+  border-radius: $radius-sm;
+  color: var(--ink);
+  text-decoration: none;
+
+  @include focus-ring(3px);
+}
+
+.mark {
+  width: 22px;
+  height: 22px;
+  fill: var(--ink);
+}
+
+.word {
+  font-family: $font-sans;
+  font-size: 14.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.wordQuiet {
+  color: var(--ink-tertiary);
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  gap: $space-lg;
+
+  @include below($bp-wide) {
+    display: none;
+  }
+}
+
+.link {
+  border-radius: $radius-sm;
+  color: var(--ink-tertiary);
+  font-size: 13.5px;
+  text-decoration: none;
+  transition: color $motion-fast $ease;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  @include focus-ring(4px);
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  gap: $space-sm;
+}
+
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-md;
+  background-color: var(--surface);
+
+  @include below($bp-phone) {
+    display: none;
+  }
+}
+
+.segButton {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  border: 0;
+  border-radius: $radius-sm;
+  background-color: transparent;
+  color: var(--ink-tertiary);
+  cursor: pointer;
+  transition:
+    background-color $motion-fast $ease,
+    color $motion-fast $ease;
+
+  &:hover {
+    background-color: var(--elevated);
+    color: var(--ink);
+  }
+
+  @include focus-ring(1px);
+}
+
+.segOn {
+  background-color: var(--overlay);
+  color: var(--ink);
+}
+
+.ctaWide {
+  display: inline-flex;
+
+  @include below($bp-narrow) {
+    display: none;
+  }
+}
+
+.toggle {
+  display: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background-color: transparent;
+  color: var(--ink);
+  cursor: pointer;
+
+  @include below($bp-wide) {
+    display: inline-grid;
+  }
+
+  &:hover {
+    background-color: var(--elevated);
+  }
+
+  @include focus-ring;
+}
+
+.drawer {
+  display: none;
+  border-top: 1px solid var(--border-faint);
+  background-color: var(--surface);
+
+  @include below($bp-wide) {
+    display: block;
+  }
+}
+
+.drawerInner {
+  display: flex;
+  flex-direction: column;
+  gap: $space-xs;
+  max-width: $shell;
+  margin-inline: auto;
+  padding-block: $space-md;
+
+  @include gutter;
+}
+
+.drawerLink {
+  padding: $space-sm 0;
+  color: var(--ink-secondary);
+  font-size: 15px;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--ink);
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

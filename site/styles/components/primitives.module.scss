@@ -1,0 +1,53 @@
+@use '../tokens' as *;
+
+.shell {
+  width: 100%;
+  max-width: $shell;
+  margin-inline: auto;
+
+  @include gutter;
+}
+
+.section {
+  padding-block: $space-section;
+  border-top: 1px solid var(--border-faint);
+
+  @include below($bp-mid) {
+    padding-block: $space-xxl;
+  }
+}
+
+// The first section after the hero has no rule above it.
+.flush {
+  border-top: 0;
+}
+
+.eyebrow {
+  display: block;
+  margin-bottom: $space-md;
+  color: var(--ink-tertiary);
+
+  @include mono-caps;
+}
+
+.heading {
+  // Fluid, bounded at both ends — an unclamped vw headline is illegible on a
+  // phone and absurd on a 32-inch monitor.
+  margin: 0;
+  max-width: 20ch;
+  color: var(--ink);
+  font-family: $font-sans;
+  font-size: clamp(1.75rem, 1.1rem + 2.4vw, 2.75rem);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.lede {
+  // The reading measure, not the container width.
+  margin: $space-md 0 0;
+  max-width: $prose;
+  color: var(--ink-secondary);
+  font-size: 17px;
+  line-height: 1.65;
+}

@@ -1,0 +1,37 @@
+@use '../tokens' as *;
+
+.head {
+  margin-bottom: $space-xl;
+}
+
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-md;
+  margin-bottom: $space-lg;
+}
+
+.meta {
+  margin-bottom: $space-xl;
+  color: var(--ink-tertiary);
+  font-family: $font-mono;
+  font-size: 11.5px;
+}
+
+// The feed could not be read. Say which number is being shown, and why.
+.stale {
+  color: var(--warning);
+}
+
+.cliBlock {
+  display: flex;
+  flex-direction: column;
+  gap: $space-sm;
+  max-width: $prose;
+}
+
+.cliLabel {
+  color: var(--ink-tertiary);
+
+  @include mono-caps;
+}

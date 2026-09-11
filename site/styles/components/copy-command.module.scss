@@ -1,0 +1,61 @@
+@use '../tokens' as *;
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: $space-sm;
+  max-width: 100%;
+  height: 40px;
+  padding-inline: $space-md;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background-color: var(--surface);
+}
+
+.prompt {
+  // `flex: none` matters: `.text` carries flex:1 so the command can scroll, and
+  // giving the prompt that too made the two split the row and centre the command.
+  flex: none;
+  color: var(--ink-muted);
+  font-family: $font-mono;
+  font-size: 13px;
+  user-select: none;
+}
+
+.text {
+  // The command is the point; let it scroll rather than shrink the button.
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  color: var(--ink);
+  font-family: $font-mono;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: $radius-sm;
+  background-color: transparent;
+  color: var(--ink-tertiary);
+  cursor: pointer;
+  transition:
+    color $motion-fast $ease,
+    background-color $motion-fast $ease;
+
+  &:hover {
+    background-color: var(--elevated);
+    color: var(--ink);
+  }
+
+  @include focus-ring(1px);
+}
+
+.done {
+  color: var(--success);
+}

@@ -1,0 +1,142 @@
+@use '../tokens' as *;
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding-block: $space-section $space-xxl;
+
+  @include below($bp-mid) {
+    padding-block: $space-xxl $space-xl;
+  }
+}
+
+// A grid that fades out rather than stopping. A hard edge on a background
+// texture reads as a mistake; this one has no edge to read.
+.grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--border-faint) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-faint) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+  pointer-events: none;
+}
+
+.inner {
+  position: relative;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-sm;
+  margin-bottom: $space-lg;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding-inline: 10px;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-pill;
+  background-color: var(--surface);
+  color: var(--ink-tertiary);
+  font-family: $font-mono;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.pillStrong {
+  border-color: var(--border);
+  color: var(--ink);
+}
+
+.display {
+  margin: 0;
+  max-width: 16ch;
+  color: var(--ink);
+  font-family: $font-sans;
+  font-size: clamp(2.25rem, 1.2rem + 4.4vw, 4.25rem);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+// The second line carries a rule under it, drawn as a background so it sits
+// behind the descenders instead of clipping them — which is what
+// text-decoration does at this size.
+.underlined {
+  padding-bottom: 2px;
+  background-image: linear-gradient(var(--ink), var(--ink));
+  background-repeat: no-repeat;
+  background-size: 100% 2px;
+  background-position: 0 100%;
+}
+
+.lede {
+  margin: $space-lg 0 0;
+  max-width: $prose;
+  color: var(--ink-secondary);
+  font-size: clamp(15px, 14px + 0.35vw, 17.5px);
+  line-height: 1.65;
+}
+
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-md;
+  margin-top: $space-xl;
+}
+
+.notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-sm $space-lg;
+  margin-top: $space-lg;
+}
+
+.note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-tertiary);
+  font-size: 12.5px;
+}
+
+.noteIcon {
+  color: var(--success);
+}
+
+.cue {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-sm;
+  margin-top: $space-xxl;
+  // --ink-muted is 2.8:1 and the tokens call it decorative-only. This is a
+  // link — it carries meaning, so it gets ink that can be read.
+  color: var(--ink-tertiary);
+  text-decoration: none;
+  transition: color $motion-base $ease;
+
+  @include mono-caps;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  @include below($bp-mid) {
+    display: none;
+  }
+
+  @include focus-ring(4px);
+}
+
+.cueLine {
+  display: block;
+  width: 64px;
+  height: 1px;
+  background-color: var(--border);
+}

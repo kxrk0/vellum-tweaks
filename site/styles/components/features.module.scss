@@ -1,0 +1,92 @@
+@use '../tokens' as *;
+
+.head {
+  margin-bottom: $space-xxl;
+}
+
+.grid {
+  display: grid;
+  // Three columns, then two, then one. A count rather than auto-fit: the wide
+  // tiles span two, and auto-fit would hand them a track that does not exist
+  // at narrow widths.
+  grid-template-columns: repeat(3, 1fr);
+  // A two-column tile cannot start in the last column, so the default flow
+  // leaves a hole at the end of the row before it. `dense` backfills it. The
+  // reading order changes, which is fine here: these are peers, not steps.
+  grid-auto-flow: dense;
+  gap: $space-md;
+
+  @include below($bp-wide) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  @include below($bp-phone) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: $space-sm;
+  padding: $space-lg;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-lg;
+  background-color: var(--surface);
+  transition:
+    border-color $motion-base $ease,
+    transform $motion-base $ease;
+
+  &:hover {
+    border-color: var(--border);
+    transform: translateY(-2px);
+  }
+}
+
+.wide {
+  grid-column: span 2;
+
+  @include below($bp-phone) {
+    grid-column: span 1;
+  }
+}
+
+.title {
+  margin: 0;
+  color: var(--ink);
+  font-family: $font-sans;
+  font-size: 15.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.body {
+  // The tile's own measure. Without it a wide tile runs to 110 characters and
+  // stops being scannable, which is the whole point of a grid.
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-xs;
+  margin-top: auto;
+  padding-top: $space-sm;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding-inline: 9px;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-pill;
+  color: var(--ink-tertiary);
+  font-family: $font-mono;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}

@@ -1,0 +1,86 @@
+// The site's scales. Values that do NOT change with the theme live here as
+// Sass variables: they are resolved at build time and never reach the browser
+// as custom properties, because nothing at runtime needs to read them.
+//
+// Colour is the opposite case and lives in `_themes.scss` as custom properties,
+// because three themes redefine it and the switch happens in the browser.
+
+// ── Spacing ────────────────────────────────────────────────────────────────
+// One scale, honoured. Layout rhythm is a decision the page keeps making, so
+// it gets names rather than numbers scattered through stylesheets.
+$space-xs: 4px;
+$space-sm: 8px;
+$space-md: 16px;
+$space-lg: 24px;
+$space-xl: 40px;
+$space-xxl: 64px;
+$space-section: 112px;
+
+// ── Radius ─────────────────────────────────────────────────────────────────
+$radius-sm: 6px;
+$radius-md: 9px;
+$radius-lg: 14px;
+$radius-xl: 20px;
+$radius-pill: 999px;
+
+// ── Motion ─────────────────────────────────────────────────────────────────
+// Motion communicates state or it does not happen.
+$motion-fast: 140ms;
+$motion-base: 220ms;
+$motion-slow: 320ms;
+$ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+// ── Layout ─────────────────────────────────────────────────────────────────
+$shell: 1120px;
+// The reading measure. The app settled on 720px for prose; the page follows.
+$prose: 720px;
+$nav-height: 56px;
+
+// ── Type ───────────────────────────────────────────────────────────────────
+$font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+$font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+// Italic serif — the app wears it on thinking blocks; the page on quotes.
+$font-editorial: 'Newsreader', ui-serif, Georgia, serif;
+
+// ── Breakpoints ────────────────────────────────────────────────────────────
+// Named, because `@media (max-width: 1000px)` repeated eleven times is eleven
+// chances to type 100px and not notice.
+$bp-wide: 1000px;
+$bp-mid: 900px;
+$bp-narrow: 780px;
+$bp-phone: 640px;
+
+@mixin below($width) {
+  @media (max-width: $width) {
+    @content;
+  }
+}
+
+// Every clickable thing on this page is keyboard reachable and says so.
+@mixin focus-ring($offset: 2px) {
+  outline: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: $offset;
+  }
+}
+
+// The small caps label the app uses for section eyebrows and status lines.
+@mixin mono-caps {
+  font-family: $font-mono;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+// The page gutter, set once. Vertical padding is never written as a shorthand
+// alongside this, or it would silently zero the sides.
+@mixin gutter {
+  padding-inline: $space-lg;
+
+  @include below($bp-phone) {
+    padding-inline: $space-md;
+  }
+}
