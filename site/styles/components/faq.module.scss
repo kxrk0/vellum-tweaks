@@ -2,7 +2,7 @@
 
 // `<details>`, not a JavaScript accordion. It is open-able before hydration, it
 // is findable by the browser's own in-page search, and it needs no state. The
-// chevron rotates off `[open]`, so there is no icon to keep in sync with a
+// marker rotates off `[open]`, so there is no icon to keep in sync with a
 // boolean either — a selector SCSS can write and StyleX could not.
 .head {
   margin-bottom: $space-xl;
@@ -16,8 +16,9 @@
 .item {
   border-bottom: 1px solid var(--border-faint);
 
-  &[open] .chevron {
-    transform: rotate(225deg);
+  &[open] .marker {
+    color: var(--ink);
+    transform: rotate(45deg);
   }
 }
 
@@ -42,15 +43,12 @@
   @include focus-ring;
 }
 
-.chevron {
+.marker {
   flex: none;
-  width: 10px;
-  height: 10px;
-  margin-right: 3px;
-  border-right: 1.5px solid var(--ink-tertiary);
-  border-bottom: 1.5px solid var(--ink-tertiary);
-  transform: rotate(45deg);
-  transition: transform $motion-fast $ease;
+  color: var(--ink-tertiary);
+  transition:
+    transform $motion-base $ease,
+    color $motion-base $ease;
 }
 
 .answer {

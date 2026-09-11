@@ -18,7 +18,18 @@
  *     route through a generic LSP client for every language with a server.
  */
 
+/** Stable key for a tile — the icon map and any future translation key off it. */
+export type TileId =
+  | 'agents-window'
+  | 'changes'
+  | 'sessions'
+  | 'loop'
+  | 'apply'
+  | 'preview'
+  | 'undo';
+
 export interface Tile {
+  id: TileId;
   title: string;
   body: string;
   /** Renders across two columns in the grid. */
@@ -37,26 +48,34 @@ export const FEATURES: SectionHead & { tiles: Tile[] } = {
   title: 'Everything visible.',
   lede:
     'A chat-first agent that reads your project, makes the change, verifies it, and reports back — with the whole operation on screen. No black boxes, no silent edits.',
+  // The order is also the layout. Three single cells, then a wide-and-single
+  // pair twice, fills a three-column grid exactly — which is what lets the grid
+  // drop `grid-auto-flow: dense`, and dense is what made the numbering read
+  // 01 02 03 / 04 06 / 05 07.
   tiles: [
     {
+      id: 'agents-window',
       title: 'The Agents Window',
       body:
         'A collapsible sidebar, a centred chat column, and a tool rail that folds to a 40px strip. The branch and your remote runners sit at the composer.',
       pills: ['Cursor-register shell'],
     },
     {
+      id: 'changes',
       title: 'Changes panel',
       body:
         'The working tree as a reviewable surface: staged and unstaged groups, per-hunk stage, unstage and discard, and a deterministic branch-and-commit.',
       pills: ['Hunk-or-file → chat'],
     },
     {
+      id: 'sessions',
       title: 'Parallel sessions',
       body:
         'Switching chats never kills a running turn. It keeps streaming behind an amber dot, and returning catches you up mid-sentence.',
       pills: ['/tell steers without switching'],
     },
     {
+      id: 'loop',
       title: 'The agent loop, in the open',
       wide: true,
       body:
@@ -64,6 +83,14 @@ export const FEATURES: SectionHead & { tiles: Tile[] } = {
       pills: ['Live-writing view', 'Files card', 'Failover'],
     },
     {
+      id: 'preview',
+      title: 'Live Preview',
+      body:
+        'A real browser pane in the rail. Dev-server URLs are sniffed from terminal output, and a runtime error becomes a one-click fix request.',
+      pills: ['Errors become fix requests'],
+    },
+    {
+      id: 'apply',
       title: 'Trusted apply',
       wide: true,
       body:
@@ -71,14 +98,11 @@ export const FEATURES: SectionHead & { tiles: Tile[] } = {
       pills: ['Ambiguity refused', 'Reject with instruction'],
     },
     {
-      title: 'Live Preview',
-      body:
-        'A real browser pane in the rail. Dev-server URLs are sniffed from terminal output, and a runtime error becomes a one-click fix request.',
-    },
-    {
+      id: 'undo',
       title: '/undo and /redo',
       body:
         "Snapshot rollback for the whole workspace. Restoring invalidates the agent's read-state, so it never works from a stale picture.",
+      pills: ['Whole-workspace snapshots'],
     },
   ],
 };

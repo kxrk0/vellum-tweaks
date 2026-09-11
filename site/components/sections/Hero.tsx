@@ -1,4 +1,4 @@
-import { Download, ArrowRight, Check, Scale, MonitorSmartphone, Tag } from 'lucide-react';
+import { Download, ArrowRight, Check, Scale, MonitorSmartphone, Tag, ChevronsDown } from 'lucide-react';
 import s from '../../styles/components/hero.module.scss';
 import { cx } from '../../lib/cx';
 import { ButtonLink } from '../ui/Button';
@@ -10,10 +10,27 @@ const NOTES = [
   'Your keys stay on your machine',
 ] as const;
 
+/**
+ * The hero is the full viewport, and the drama is lighting rather than colour.
+ *
+ * Five layers, each doing one job: a grid that says "technical", a spotlight
+ * that says where to look, a beam that moves so the page is not a photograph,
+ * grain so the gradients do not band and the surface has a texture, and a
+ * vignette that closes the edges. The values are theme tokens (`--spot`,
+ * `--beam`, `--vignette`), because a light source on paper is not the same
+ * light source as on graphite.
+ */
 export function Hero({ version }: { version: string }) {
   return (
     <section className={s.hero} id="top">
-      <div className={s.grid} aria-hidden />
+      <div className={s.backdrop} aria-hidden>
+        <div className={s.grid} />
+        <div className={s.spot} />
+        <div className={s.beam} />
+        <div className={s.grain} />
+        <div className={s.vignette} />
+      </div>
+
       <Shell className={s.inner}>
         <div className={s.badges}>
           <span className={cx(s.pill, s.pillStrong)}>
@@ -58,12 +75,15 @@ export function Hero({ version }: { version: string }) {
             </span>
           ))}
         </div>
-
-        <a href="#features" className={s.cue}>
-          See it in action
-          <span className={s.cueLine} aria-hidden />
-        </a>
       </Shell>
+
+      {/* Anchored to the floor of the viewport rather than trailing the copy.
+          Left in the flow it was a label and a rule sitting in an empty band,
+          which read as something that had failed to load. */}
+      <a href="#features" className={s.cue}>
+        <span className={s.cueLabel}>See it in action</span>
+        <ChevronsDown size={16} strokeWidth={1.5} aria-hidden className={s.cueIcon} />
+      </a>
     </section>
   );
 }

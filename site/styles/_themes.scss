@@ -12,6 +12,13 @@
 // product that means nothing.
 
 :root {
+  // The hero's light. Drama in a monochrome system comes from a light source
+  // and the dark it falls off into, not from a hue — so the spotlight, the
+  // sweeping beam and the vignette are theme values like any other colour.
+  --spot: rgba(255, 255, 255, 0.055);
+  --beam: rgba(255, 255, 255, 0.05);
+  --vignette: rgba(0, 0, 0, 0.55);
+
   // Graphite. The canvas is #151515 and nothing here is pure black.
   --base: #151515;
   --surface: #1a1a1a;
@@ -36,6 +43,12 @@
 }
 
 :root[data-theme='paper'] {
+  // On paper the light is a brighter cream and the vignette barely closes —
+  // a heavy edge on a light ground reads as a printing fault, not as depth.
+  --spot: rgba(255, 255, 255, 0.85);
+  --beam: rgba(255, 255, 255, 0.6);
+  --vignette: rgba(26, 25, 22, 0.07);
+
   --base: #eceae3;
   --surface: #f2f0ea;
   --elevated: #f7f5f0;
@@ -58,6 +71,10 @@
 }
 
 :root[data-theme='ink'] {
+  --spot: rgba(255, 255, 255, 0.08);
+  --beam: rgba(255, 255, 255, 0.07);
+  --vignette: rgba(0, 0, 0, 0.8);
+
   // The one place #000 and #fff appear.
   --base: #000000;
   --surface: #0a0a0a;

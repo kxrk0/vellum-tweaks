@@ -1,26 +1,109 @@
 @use '../tokens' as *;
 
+// The hero owns the first screen. `100svh` and not `100vh`: on a phone `vh` is
+// measured against the viewport with the browser chrome RETRACTED, so a 100vh
+// hero is taller than the screen the moment the page loads and the scroll cue
+// sits below the fold — the one element whose whole job is to be visible there.
 .hero {
   position: relative;
+  display: grid;
+  align-content: center;
+  min-height: 100svh;
   overflow: hidden;
-  padding-block: $space-section $space-xxl;
+  // Room for the sticky nav above and the scroll cue below, so the copy is
+  // optically centred in what is left rather than mathematically centred in the
+  // whole box.
+  padding-block: $space-xxl calc(#{$space-section} + #{$space-lg});
 
+  // Still the whole screen on a phone, with the padding brought in. The cue is
+  // hidden at this width, so the bottom reserve goes with it.
   @include below($bp-mid) {
-    padding-block: $space-xxl $space-xl;
+    padding-block: $space-xl $space-xxl;
   }
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+// Every layer fills the backdrop. Listing the shared rules once keeps the five
+// of them honest about being five versions of the same thing.
+.grid,
+.spot,
+.beam,
+.grain,
+.vignette {
+  position: absolute;
+  inset: 0;
 }
 
 // A grid that fades out rather than stopping. A hard edge on a background
 // texture reads as a mistake; this one has no edge to read.
 .grid {
-  position: absolute;
-  inset: 0;
   background-image:
     linear-gradient(var(--border-faint) 1px, transparent 1px),
     linear-gradient(90deg, var(--border-faint) 1px, transparent 1px);
   background-size: 56px 56px;
-  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
-  pointer-events: none;
+  // Masked to where the light falls. A grid lit evenly to the edges is
+  // wallpaper; a grid that dissolves into the dark is depth.
+  mask-image: radial-gradient(ellipse 90% 70% at 50% 8%, #000 15%, transparent 70%);
+}
+
+// The light source. It breathes, slowly enough that you notice it only if you
+// stay — which is the difference between atmosphere and a distraction.
+.spot {
+  background: radial-gradient(ellipse 70% 55% at 50% 0%, var(--spot), transparent 65%);
+  animation: breathe 14s $ease infinite;
+}
+
+// One wide diagonal band crossing the frame. This is the only layer that
+// travels, and it is what stops the page from being a photograph.
+.beam {
+  inset: -40% -20%;
+  background: linear-gradient(102deg, transparent 42%, var(--beam) 50%, transparent 58%);
+  animation: sweep 19s linear infinite;
+}
+
+// Film grain, as one inline SVG turbulence — no request, no image file. It is
+// doing real work rather than decoration: large soft gradients on a dark ground
+// band into visible steps on an 8-bit display, and noise is the standard fix.
+.grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.035;
+}
+
+// Closes the edges and hands the middle back to the type. The second stop is
+// the seam: the hero ends in the page's own background rather than on a line,
+// so the next section begins without an edge.
+.vignette {
+  background:
+    radial-gradient(ellipse 75% 75% at 50% 45%, transparent 55%, var(--vignette)),
+    linear-gradient(to bottom, transparent 80%, var(--base));
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes sweep {
+  from {
+    transform: translate3d(-55%, 0, 0);
+  }
+
+  to {
+    transform: translate3d(55%, 0, 0);
+  }
 }
 
 .inner {
@@ -56,13 +139,15 @@
 
 .display {
   margin: 0;
-  max-width: 16ch;
+  max-width: 15ch;
   color: var(--ink);
   font-family: $font-sans;
-  font-size: clamp(2.25rem, 1.2rem + 4.4vw, 4.25rem);
+  // Bigger now that it owns a screen. Still bounded at both ends: an unclamped
+  // vw headline is illegible on a phone and absurd on a 32-inch monitor.
+  font-size: clamp(2.5rem, 1.2rem + 5.4vw, 5.25rem);
   font-weight: 400;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
 }
 
 // The second line carries a rule under it, drawn as a background so it sits
@@ -111,32 +196,47 @@
 }
 
 .cue {
+  position: absolute;
+  bottom: $space-xl;
+  left: 50%;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   gap: $space-sm;
-  margin-top: $space-xxl;
   // --ink-muted is 2.8:1 and the tokens call it decorative-only. This is a
   // link — it carries meaning, so it gets ink that can be read.
   color: var(--ink-tertiary);
   text-decoration: none;
+  transform: translateX(-50%);
   transition: color $motion-base $ease;
-
-  @include mono-caps;
 
   &:hover {
     color: var(--ink);
   }
 
+  @include focus-ring(6px);
+
   @include below($bp-mid) {
     display: none;
   }
-
-  @include focus-ring(4px);
 }
 
-.cueLine {
-  display: block;
-  width: 64px;
-  height: 1px;
-  background-color: var(--border);
+.cueLabel {
+  @include mono-caps;
+}
+
+.cueIcon {
+  animation: nudge 2.6s $ease infinite;
+}
+
+@keyframes nudge {
+  0%,
+  70%,
+  100% {
+    transform: translateY(0);
+  }
+
+  85% {
+    transform: translateY(4px);
+  }
 }
