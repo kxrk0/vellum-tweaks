@@ -1,0 +1,439 @@
+@use '../tokens' as *;
+
+// The app's window, in the site's tokens. Everything here is deliberately one
+// or two steps smaller than the page around it: a mock that sets its type at
+// reading size stops reading as a screen and starts competing with the copy.
+$mock-font: 11.5px;
+
+.head {
+  margin-bottom: $space-xxl;
+}
+
+.frame {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: $radius-lg;
+  background-color: var(--base);
+  box-shadow: var(--lift);
+  font-size: $mock-font;
+  line-height: 1.45;
+  // A window has a shape. Bounded so a wide monitor gets a window and not a
+  // letterbox, and so a phone gets something still tall enough to read.
+  aspect-ratio: 16 / 10;
+  min-height: 360px;
+  max-height: 620px;
+
+  @include below($bp-narrow) {
+    aspect-ratio: auto;
+    max-height: none;
+  }
+}
+
+// ── Top bar ────────────────────────────────────────────────────────────────
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: $space-sm;
+  height: 34px;
+  padding-inline: $space-md;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-faint);
+  background-color: var(--surface);
+  // A window's title bar is one line. Without this the crumbs wrapped on a
+  // phone and the bar grew to three, which is the one thing a title bar never
+  // does.
+  white-space: nowrap;
+}
+
+// The app's brand is an ink slab, not an outline.
+.mark {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background-color: var(--ink);
+}
+
+.wordmark {
+  flex: none;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.quiet {
+  color: var(--ink-tertiary);
+}
+
+.crumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-left: $space-md;
+  color: var(--ink-tertiary);
+  font-size: 11px;
+}
+
+// The trail truncates; the running dot does not, because the dot is the status
+// and losing it to an ellipsis would lose the one thing the bar reports.
+.crumbText {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.crumbSep {
+  // The gap used to come from the flex row; the trail is one truncating span
+  // now, so the separator carries its own air.
+  margin-inline: 5px;
+  color: var(--ink-muted);
+}
+
+// The dot the app pulses while a turn is running. It is the one thing in the
+// mock that moves, because it is the one thing that says the agent is working.
+.liveDot,
+.runningDot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--warning);
+  animation: mockPulse 2s ease-in-out infinite;
+}
+
+@keyframes mockPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+// ── The three columns ──────────────────────────────────────────────────────
+
+.body {
+  display: grid;
+  grid-template-columns: 182px 1fr 34px;
+  height: calc(100% - 34px);
+
+  // The rail is an icon strip; at this width it is the first thing that can go
+  // without changing what the window IS.
+  @include below($bp-wide) {
+    grid-template-columns: 164px 1fr;
+  }
+
+  // Below this the sidebar goes too, and the transcript — the part the section
+  // is actually about — gets the whole frame.
+  @include below($bp-narrow) {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: $space-sm;
+  overflow: hidden;
+  border-right: 1px solid var(--border-faint);
+  background-color: var(--surface);
+
+  @include below($bp-narrow) {
+    display: none;
+  }
+}
+
+.sideAction {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: $radius-sm;
+  color: var(--ink-secondary);
+}
+
+.kbd {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font-family: $font-mono;
+  font-size: 9.5px;
+}
+
+.sideHead {
+  margin: $space-md 0 4px;
+  padding-inline: 7px;
+  color: var(--ink-tertiary);
+
+  @include mono-caps;
+  font-size: 8.5px;
+}
+
+.projectRow,
+.chatRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: $radius-sm;
+  color: var(--ink-secondary);
+}
+
+.rowActive {
+  background-color: var(--elevated);
+  color: var(--ink);
+}
+
+.rowIcon {
+  flex: none;
+  color: var(--ink-tertiary);
+}
+
+.rowName {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowBranch,
+.age {
+  flex: none;
+  color: var(--ink-muted);
+  font-family: $font-mono;
+  font-size: 9.5px;
+}
+
+// ── The transcript ─────────────────────────────────────────────────────────
+
+.center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  // Filled from the bottom, the way a conversation is: the turn sits just above
+  // the composer with the room above it, rather than pinned to the top with a
+  // hole where the rest of the history would be.
+  justify-content: flex-end;
+  gap: $space-md;
+  flex: 1;
+  overflow: hidden;
+  padding: $space-lg $space-lg $space-md;
+}
+
+.ask {
+  align-self: flex-end;
+  max-width: 78%;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: $radius-md;
+  background-color: var(--elevated);
+  color: var(--ink);
+}
+
+// One sentence, its steps folded under it — the register the transcript is
+// written in, where a run is a line and not a wall.
+.run {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.runHead {
+  color: var(--ink-secondary);
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-left: $space-sm;
+  color: var(--ink-tertiary);
+}
+
+.stepDot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background-color: var(--border-strong);
+}
+
+.stepLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stepMeta {
+  color: var(--ink-muted);
+  font-family: $font-mono;
+  font-size: 9.5px;
+}
+
+.stepFailed {
+  color: var(--danger);
+}
+
+.answer {
+  margin: 0;
+  color: var(--ink);
+}
+
+.filesCard {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-md;
+  color: var(--ink-secondary);
+}
+
+.diffStat {
+  display: inline-flex;
+  gap: 6px;
+  font-family: $font-mono;
+  font-size: 9.5px;
+}
+
+.plus {
+  color: var(--success);
+}
+
+.minus {
+  color: var(--danger);
+}
+
+// ── The composer, and the plan docked over it ──────────────────────────────
+
+.composerDock {
+  padding: 0 $space-lg $space-md;
+}
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: $space-sm $space-md;
+  border: 1px solid var(--border-faint);
+  border-bottom: 0;
+  border-radius: $radius-md $radius-md 0 0;
+  background-color: var(--surface);
+}
+
+.planProgress {
+  margin-bottom: 3px;
+  color: var(--ink-tertiary);
+
+  @include mono-caps;
+  font-size: 8.5px;
+}
+
+.planStep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-secondary);
+}
+
+.planDone {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.planPending {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.composer {
+  display: flex;
+  align-items: center;
+  gap: $space-sm;
+  padding: 9px $space-md;
+  border: 1px solid var(--border);
+  border-radius: 0 0 $radius-md $radius-md;
+  background-color: var(--elevated);
+}
+
+.placeholder {
+  flex: 1;
+  color: var(--ink-muted);
+}
+
+.send {
+  flex: none;
+  color: var(--ink-tertiary);
+}
+
+.contextBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 4px 0;
+  color: var(--ink-tertiary);
+  font-size: 10px;
+}
+
+.contextSep {
+  width: 1px;
+  height: 9px;
+  background-color: var(--border);
+}
+
+// ── The rail ───────────────────────────────────────────────────────────────
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $space-sm;
+  padding-top: $space-sm;
+  border-left: 1px solid var(--border-faint);
+  background-color: var(--surface);
+
+  @include below($bp-wide) {
+    display: none;
+  }
+}
+
+.railIcon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: $radius-sm;
+  color: var(--ink-tertiary);
+}
+
+.railBadge {
+  position: absolute;
+  top: 0;
+  right: -1px;
+  padding-inline: 3px;
+  border-radius: $radius-pill;
+  background-color: var(--overlay);
+  color: var(--ink-secondary);
+  font-family: $font-mono;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.railRule {
+  width: 14px;
+  height: 1px;
+  margin-block: 2px;
+  background-color: var(--border);
+}

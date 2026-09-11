@@ -107,6 +107,71 @@ export const FEATURES: SectionHead & { tiles: Tile[] } = {
   ],
 };
 
+export interface WindowCopy extends SectionHead {
+  /** The repository and chat the mock is sitting in. */
+  repo: string;
+  branch: string;
+  chat: string;
+  projects: ReadonlyArray<{ name: string; branch: string; active?: boolean }>;
+  chats: ReadonlyArray<{ title: string; age: string; running?: boolean }>;
+  /** The turn on screen: what was asked, what the run did, what came back. */
+  ask: string;
+  run: string;
+  steps: ReadonlyArray<{ label: string; meta?: string; failed?: boolean }>;
+  answer: string;
+  files: { summary: string; stat: string };
+  plan: { progress: string; steps: ReadonlyArray<{ label: string; done?: boolean }> };
+  composer: string;
+}
+
+/**
+ * The Agents Window, as the app actually renders it.
+ *
+ * Every string here is the shape the product produces, not a dressed-up
+ * invention: the run line is what `summarizeRun` writes, the files card is the
+ * real "Created 3 files +43 −0 · Undo · Review", the plan dock counts to-dos the
+ * way `update_plan` reports them. A mock that shows a UI the app does not have
+ * is a promise the download breaks.
+ */
+export const WINDOW: WindowCopy = {
+  eyebrow: 'The Agents Window',
+  title: 'The whole operation, on one screen.',
+  lede:
+    'Projects and chats on the left, the transcript in the middle, the tools on the right. Every step the agent takes is a line you can open.',
+  repo: 'vellum-tweaks',
+  branch: 'main',
+  chat: 'Ship the changelog page',
+  projects: [
+    { name: 'vellum-tweaks', branch: 'main', active: true },
+    { name: 'wooji-digital', branch: 'feat/pricing' },
+  ],
+  chats: [
+    { title: 'Ship the changelog page', age: '2m', running: true },
+    { title: 'Why does the feed 404', age: '1h' },
+    { title: 'Rail tabs, one door', age: '4h' },
+  ],
+  ask: 'Read CHANGELOG.md and build the changelog page off it.',
+  run: 'Ran 3 commands (1 failed), read 2 files, created 2 files',
+  steps: [
+    { label: 'Read CHANGELOG.md', meta: '62 releases' },
+    { label: 'npm run build', meta: 'exit 1', failed: true },
+    { label: 'Created app/changelog/page.tsx', meta: '+52' },
+  ],
+  answer:
+    'The page renders from CHANGELOG.md at build time, so the site and the release script cannot disagree. Eight entries show; a button opens the other fifty-four.',
+  files: { summary: 'Created 2 files · Undo · Review', stat: '+94 −0' },
+  plan: {
+    progress: '3 of 4 to-dos done',
+    steps: [
+      { label: 'Parse the changelog', done: true },
+      { label: 'Render the flow', done: true },
+      { label: 'Fold the tail', done: true },
+      { label: 'Link it from the home page' },
+    ],
+  },
+  composer: 'Ask, or describe the change…',
+};
+
 export interface Faq {
   q: string;
   a: string;

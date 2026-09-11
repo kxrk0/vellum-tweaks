@@ -96,7 +96,7 @@ export function Hero({ version }: { version: string }) {
       {/* Anchored to the floor of the viewport rather than trailing the copy.
           Left in the flow it was a label and a rule sitting in an empty band,
           which read as something that had failed to load. */}
-      <a href="#features" className={s.cue}>
+      <a href="#window" className={s.cue}>
         <span className={s.cueLabel}>See it in action</span>
         <ChevronsDown size={16} strokeWidth={1.5} aria-hidden className={s.cueIcon} />
       </a>

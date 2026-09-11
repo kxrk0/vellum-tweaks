@@ -1,6 +1,7 @@
 import { Nav } from '../components/nav/Nav';
 import { Footer } from '../components/Footer';
 import { Hero } from '../components/sections/Hero';
+import { AgentsWindow } from '../components/sections/AgentsWindow';
 import { Features } from '../components/sections/Features';
 import { LatestChanges } from '../components/sections/LatestChanges';
 import { Faq } from '../components/sections/Faq';
@@ -21,6 +22,7 @@ export default async function Home() {
       <Nav />
       <main>
         <Hero version={release.version} />
+        <AgentsWindow />
         <Features />
         <LatestChanges releases={releases.slice(0, ON_HOME)} />
         <Faq />
