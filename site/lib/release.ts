@@ -11,6 +11,8 @@
  * would be a dependency justified by nothing.
  */
 
+import { getReleases } from './changelog';
+
 const FEED_ORIGIN = process.env.NEXT_PUBLIC_FEED_ORIGIN ?? 'https://updates.vellumcode.com';
 
 export interface ReleaseInfo {
@@ -24,17 +26,22 @@ export interface ReleaseInfo {
 }
 
 /**
- * The last version this site was built knowing about. It is the answer when the
- * feed is unreachable, and it is honest about being a fallback (`live: false`)
- * so a caller can choose to say "check the releases page" instead of printing a
- * number that may be months old as though it were current.
+ * The answer when the feed is unreachable: the newest release this build was
+ * cut from, read out of the same CHANGELOG.md the /changelog page renders.
+ *
+ * It was the literal '0.2.0' and it stayed that through four releases, because
+ * a hardcoded fallback ages exactly as fast as the thing it stands in for and
+ * nothing fails when it does. `live: false` still marks it as a fallback, so a
+ * caller can say "check the releases page" rather than treat it as current.
  */
-const FALLBACK: ReleaseInfo = {
-  version: '0.2.0',
-  installer: null,
-  downloadUrl: null,
-  live: false,
-};
+function fallback(): ReleaseInfo {
+  return {
+    version: getReleases()[0]?.version ?? '0.0.0',
+    installer: null,
+    downloadUrl: null,
+    live: false,
+  };
+}
 
 export async function getRelease(): Promise<ReleaseInfo> {
   try {
@@ -44,11 +51,11 @@ export async function getRelease(): Promise<ReleaseInfo> {
       // every request. An hour is the gap between shipping and the page saying so.
       next: { revalidate: 3600 },
     });
-    if (!res.ok) return FALLBACK;
+    if (!res.ok) return fallback();
 
     const text = await res.text();
     const version = /^version:\s*(.+)$/m.exec(text)?.[1]?.trim();
-    if (!version) return FALLBACK;
+    if (!version) return fallback();
 
     // `path:` is the installer electron-updater downloads. Quoted or bare.
     const installer = /^path:\s*['"]?(.+?)['"]?\s*$/m.exec(text)?.[1]?.trim() ?? null;
@@ -62,6 +69,6 @@ export async function getRelease(): Promise<ReleaseInfo> {
   } catch {
     // DNS, TLS, timeout, or the box being rebuilt. None of them are a reason
     // for the marketing page to fail to render.
-    return FALLBACK;
+    return fallback();
   }
 }
