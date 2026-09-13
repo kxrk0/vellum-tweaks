@@ -34,12 +34,13 @@ export function ChangelogModal() {
   // only mark-seen for that case (manual re-opens shouldn't change state).
   const [auto, setAuto] = useState(false);
   const tt = useT();
-  // The real per-version notes from main (CHANGELOG.md section for the running
-  // version) are authoritative — they describe what THIS release actually
-  // changed. The localized `changelog.body` is only a fallback for when the
-  // bundled CHANGELOG can't be read (e.g. dev). The old precedence used the
-  // static i18n string first, so every release showed the same stale notes.
-  const body = notes || tt('changelog.body');
+  // The per-version notes from main (the CHANGELOG.md section for the running
+  // version) are the only source. There used to be a translated `changelog.body`
+  // behind them — a full copy of one release's notes in eleven locales, for a
+  // fallback that only fires in dev. It was stale in ten of them within a day
+  // of every release and nothing reported it, because nobody who could read it
+  // ever saw it. Release prose is written once, in the changelog.
+  const body = notes || tt('changelog.noNotes');
 
   const close = useCallback(() => {
     if (auto) void window.api?.updater?.markChangelogSeen?.();

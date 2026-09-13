@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { Plus, FileText, X } from 'lucide-react';
 import { draftStorageKey, lsGet, lsSet, lsRemove } from '@/stores/chat';
 import { useT } from '@/i18n';

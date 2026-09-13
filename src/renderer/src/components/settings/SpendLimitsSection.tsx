@@ -515,6 +515,11 @@ export function SpendLimitsSection() {
         }))
       );
     }
+    // `status` is read and deliberately not a dependency: the poller replaces
+    // it every few seconds, and re-running this would overwrite a number the
+    // user is in the middle of typing. The form is seeded once, when the store
+    // first hydrates, and is the authority on its own contents after that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
   const handleSave = async () => {

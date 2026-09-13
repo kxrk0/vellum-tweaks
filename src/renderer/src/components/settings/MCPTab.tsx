@@ -375,7 +375,6 @@ export function MCPTab() {
   const [configs, setConfigs] = useState<MCPServerConfig[]>([]);
   const [statuses, setStatuses] = useState<Map<string, MCPServerStatus>>(new Map());
   const [editing, setEditing] = useState<MCPServerConfig | null>(null);
-  const [isNew, setIsNew] = useState(false);
 
   useEffect(() => {
     void window.api.mcp.listServers()
@@ -393,7 +392,6 @@ export function MCPTab() {
     const list = await window.api.mcp.listServers();
     setConfigs(list);
     setEditing(null);
-    setIsNew(false);
   }
 
   async function handleDelete(name: string) {
@@ -412,12 +410,10 @@ export function MCPTab() {
 
   function openNew() {
     setEditing(blankConfig());
-    setIsNew(true);
   }
 
   function openEdit(cfg: MCPServerConfig) {
     setEditing({ ...cfg });
-    setIsNew(false);
   }
 
   return (
@@ -494,7 +490,6 @@ export function MCPTab() {
           onSave={(cfg) => void handleSave(cfg)}
           onClose={() => {
             setEditing(null);
-            setIsNew(false);
           }}
         />
       )}

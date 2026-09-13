@@ -132,9 +132,11 @@ export class VerificationRunner {
    * Broadcasts IPC.Verify.StageUpdate after each stage starts and completes.
    * Returns the full results array when done (or if cancelled).
    *
-   * `opts.stages` narrows the run to a subset (still gated by per-stage
-   * enablement) — the agent's end-of-turn auto-verify runs typecheck only,
-   * because a full test suite on every turn would eat the loop's wall clock.
+   * `opts.stages` narrows the run to a subset, still gated by per-stage
+   * enablement. The diff-approval overlay uses it to run typecheck alone,
+   * because a full test suite on every accepted edit would cost more than the
+   * edit. (This used to name "the agent's end-of-turn auto-verify" as the
+   * caller; that was removed on 2026-08-17 — the agent does not call this.)
    */
   async run(
     filePathContext?: string[],
