@@ -864,9 +864,6 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         void window.api.clipboard.writeText(sel).then(() => toast.info(t('terminal.copied')));
         return true;
       };
-      const onMouseUp = (): void => {
-        if (term.hasSelection()) copySelection();
-      };
       const onContextMenu = (e: MouseEvent): void => {
         e.preventDefault();
         // A selection under the cursor → copy it; otherwise paste the clipboard.
@@ -894,7 +891,6 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
       const alreadyBound = host?.dataset[BOUND] === '1';
       if (host && !alreadyBound) {
         host.dataset[BOUND] = '1';
-        host.addEventListener('mouseup', onMouseUp);
         host.addEventListener('contextmenu', onContextMenu);
       }
 
@@ -983,7 +979,6 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         window.removeEventListener('vlm-terminal-clear', onClear);
         if (host && !alreadyBound) {
           delete host.dataset[BOUND];
-          host.removeEventListener('mouseup', onMouseUp);
           host.removeEventListener('contextmenu', onContextMenu);
         }
         ro.disconnect();
