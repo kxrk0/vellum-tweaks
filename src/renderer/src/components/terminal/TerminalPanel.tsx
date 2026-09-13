@@ -93,7 +93,6 @@ export function TerminalPanel() {
   const workspaceRoot = useChat((s) => s.workspaceRoot);
 
   const [started, setStarted] = useState(false);
-  const [focused, setFocused] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -342,12 +341,9 @@ export function TerminalPanel() {
         'vlm-terminal-panel',
         open ? 'is-open' : 'is-collapsed',
         dragging && 'is-dragging',
-        focused && 'is-focused',
         activeTab?.dead && 'is-dead'
       )}
       style={{ height: open ? height : 0 }}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
     >
       {open ? (
         <>
@@ -451,8 +447,11 @@ export function TerminalPanel() {
 
         {/* The sessions, beside the terminal rather than above it. A shell has
             a NAME — the numbered pills said "1 2 3" about three identical
-            things, which is the one question a label should not leave open. */}
-        {tabs.length > 1 && (
+            things, which is the one question a label should not leave open.
+            Shown even for ONE session (user call): the column is where you go
+            to add or switch, and a control that appears only once you already
+            have two of something cannot be how you get the second. */}
+        {tabs.length > 0 && (
           <aside className="vlm-term-sessions" role="tablist" aria-label={tt('terminal.title')}>
             {tabs.map((tab, i) => (
               <div

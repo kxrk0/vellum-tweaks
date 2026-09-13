@@ -2718,25 +2718,12 @@ textarea.vlm-settings-input {
    and the edge lagged the cursor the whole way down. */
 .vlm-terminal-panel.is-dragging { transition: none; }
 
-.vlm-terminal-panel.is-focused {
-  border-top-color: transparent;
-}
-.vlm-terminal-panel.is-focused::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: var(--accent);
-  box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.35);
-  z-index: 2;
-}
+/* Focus is NOT announced with a lit rule across the top (user call
+   2026-09-13). A glowing accent hairline over a shell prompt is the loudest
+   thing in a quiet window, and it fired on every click into the terminal —
+   the caret already says where the keyboard is going. */
 /* Exited shell — the eyebrow reads "· exited" and the host dims so the dead
    session reads as inert until the header Restart button brings it back. */
-.vlm-terminal-panel.is-dead .vlm-terminal-eyebrow {
-  color: var(--danger);
-}
 .vlm-terminal-panel.is-dead .vlm-terminal-host {
   opacity: 0.55;
   transition: opacity 200ms var(--ease-out-soft);
@@ -2816,12 +2803,15 @@ textarea.vlm-settings-input {
 .vlm-term-sessions {
   flex: none;
   width: 168px;
-  padding: 6px;
+  padding: 6px 8px 6px 6px;
   display: flex;
   flex-direction: column;
   gap: 1px;
   overflow-y: auto;
+  /* Bounded on BOTH sides. With only the divider the strip bled into whatever
+     was beyond the panel and stopped reading as its own column. */
   border-left: 1px solid var(--border-faint);
+  border-right: 1px solid var(--border-faint);
 }
 .vlm-term-session {
   position: relative;
