@@ -1233,7 +1233,7 @@ textarea.vlm-settings-input {
   grid-column: 1;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border-faint);
-  padding: 8px 6px 12px;
+  padding: 8px 8px 14px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1242,21 +1242,23 @@ textarea.vlm-settings-input {
 }
 
 /* User card — avatar + email + tier, sits above search */
-/* The account sits above the index with a hairline under it: it is who you
-   are, not one of the places you can go. */
+/* Who you are, above the list of places you can go — kept because it is real
+   information the mock's sketch had no reason to carry. Flattened to match
+   the rail around it: no fill, a hairline, and the same left inset as the
+   items so the whole column shares one edge. */
 .vlm-settings-user-card {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-bottom: 6px;
-  padding: 4px 9px 10px;
+  margin-bottom: 4px;
+  padding: 2px 12px 12px;
   border-bottom: 1px solid var(--border-faint);
 }
 .vlm-settings-user-avatar {
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 8px;
   background: var(--bg-elevated);
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
@@ -1294,67 +1296,37 @@ textarea.vlm-settings-input {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-muted);
-  padding: 14px 9px 4px;
+  padding: 16px 12px 5px;
 }
 .vlm-settings-rail-group:first-of-type { padding-top: 4px; }
 
-/* Nav items — icon + label, no left-bar marker */
+/* A jump list, not a menu of buttons. No icon, no pill, no motion: fourteen
+   words down the left edge, and a 2px rule against the one you are reading.
+   The icons were fourteen small pictures competing with the panels' titles,
+   and the filled row was the loudest object in a window of quiet cards. */
 .vlm-settings-rail-item {
-  display: flex;
-  align-items: center;
-  gap: 9px;
+  display: block;
   width: 100%;
-  /* The label and its icon sit in the column, not against its left wall:
-     at 186px with the text ending near 160 the rail read as leaning
-     (user screenshot 2026-09-13). */
-  padding: 0 10px;
-  height: 27px;
+  padding: 4px 10px;
   margin: 0;
-  border-radius: 8px;
-  border: none;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 0;
   background: transparent;
   font-family: inherit;
   font-size: 12.5px;
-  color: var(--text-tertiary);
+  line-height: 1.55;
+  color: var(--text-muted);
   cursor: pointer;
   text-align: left;
-  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft), transform 160ms var(--ease-out-soft);
+  transition: color 140ms var(--ease-out-soft), border-color 140ms var(--ease-out-soft);
 }
 .vlm-settings-rail-item:hover {
-  /* No fill on hover: a filled row next to the active row's fill read as
-     two slabs run together (user screenshot 2026-09-06). The words
-     brighten and the row slides, as in the app's sidebar. */
-  color: var(--text-primary);
-  transform: translateX(2px);
+  color: var(--text-secondary);
 }
-/* Marked, not filled — the same 2px rule the permission menu, the branch
-   dropdown and the terminal's session column already use, so every "this is
-   the one you are on" in the app says it the same way. The slab this used to
-   paint was the loudest thing in a window of quiet panels. */
 .vlm-settings-rail-item.is-active {
-  position: relative;
-  background: var(--vlm-soft-bg-hover);
+  border-left-color: var(--text-primary);
   color: var(--text-primary);
-}
-.vlm-settings-rail-item.is-active::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 7px;
-  bottom: 7px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--text-primary);
-}
-.vlm-settings-rail-item.is-active .vlm-settings-rail-icon { color: var(--text-secondary); }
-
-/* Icon inside nav item */
-.vlm-settings-rail-icon {
-  width: 12.5px;
-  height: 12.5px;
-  flex-shrink: 0;
-  color: var(--text-muted);
-  transition: color 120ms var(--ease-out-soft);
 }
 
 /* ── Find ─────────────────────────────────────────────────────────────

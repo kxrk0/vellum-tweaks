@@ -3,7 +3,6 @@ import { Search, X } from 'lucide-react';
 import { t } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { useLicenseStore } from '@/stores/license';
-import { SECTION_ICONS } from './section-icons';
 
 /**
  * Keyword aliases — let users find a section by intent, not just exact label.
@@ -161,7 +160,6 @@ export function SettingsLayout({
           <div key={group.heading} className={groupIdx === 0 ? 'mt-3' : 'mt-3'}>
             <div className="vlm-settings-rail-group">{group.heading}</div>
             {group.sections.map((section) => {
-              const Icon = SECTION_ICONS[section.id];
               const isActive = activeId === section.id;
               return (
                 <button
@@ -173,15 +171,6 @@ export function SettingsLayout({
                     isActive && 'is-active'
                   )}
                 >
-                  {Icon && (
-                    <Icon
-                      className={cn(
-                        'vlm-settings-rail-icon',
-                        isActive ? 'text-text-primary' : 'text-text-muted'
-                      )}
-                      aria-hidden
-                    />
-                  )}
                   {section.label}
                 </button>
               );
