@@ -152,13 +152,17 @@ export function MarketplaceBrowser() {
     }
   };
 
+  // No scroll container, no measure and no padding of its own: this renders
+  // INSIDE the settings pane, which already scrolls and already sets the
+  // inset. Its own box indented it 20px past the Plugins header above it and
+  // capped it 720px short of the pane (user screenshot 2026-09-13).
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="w-full max-w-[720px] p-5">
+    <div className="w-full">
+      <div className="w-full">
         <div className="mb-4 flex items-baseline justify-between gap-3">
           <div>
-            <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">{t('market.title')}</h2>
-            <p className="mt-1 text-[12px] leading-relaxed text-text-secondary">
+            <h2 className="text-[17px] font-medium tracking-[-0.015em] text-text-primary">{t('market.title')}</h2>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-text-muted">
               {t('market.desc')}
             </p>
           </div>

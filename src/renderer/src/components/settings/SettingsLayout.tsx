@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Search } from 'lucide-react';
 import { t } from '@/i18n';
 import { cn } from '@/lib/cn';
+import { SECTION_ICONS } from './section-icons';
 import { useLicenseStore } from '@/stores/license';
 
 /**
@@ -156,6 +157,7 @@ export function SettingsLayout({
           <div key={group.heading} className={groupIdx === 0 ? 'mt-3' : 'mt-3'}>
             <div className="vlm-settings-rail-group">{group.heading}</div>
             {group.sections.map((section) => {
+              const Icon = SECTION_ICONS[section.id];
               const isActive = activeId === section.id;
               return (
                 <button
@@ -167,7 +169,8 @@ export function SettingsLayout({
                     isActive && 'is-active'
                   )}
                 >
-                  {section.label}
+                  {Icon && <Icon className="vlm-settings-rail-icon" aria-hidden />}
+                  <span>{section.label}</span>
                 </button>
               );
             })}

@@ -1300,12 +1300,15 @@ textarea.vlm-settings-input {
 }
 .vlm-settings-rail-group:first-of-type { padding-top: 4px; }
 
-/* A jump list, not a menu of buttons. No icon, no pill, no motion: fourteen
-   words down the left edge, and a 2px rule against the one you are reading.
-   The icons were fourteen small pictures competing with the panels' titles,
-   and the filled row was the loudest object in a window of quiet cards. */
+/* A jump list, not a menu of buttons: no pill, no fill, no motion — fourteen
+   names down the left edge with a 2px rule against the one you are reading.
+   The icons are back (user call) but held right down: 12px at the muted ink,
+   they mark the row's kind without competing with the panel titles beside
+   them, and only the active one steps up. */
 .vlm-settings-rail-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   padding: 4px 10px;
   margin: 0;
@@ -1327,6 +1330,21 @@ textarea.vlm-settings-input {
 .vlm-settings-rail-item.is-active {
   border-left-color: var(--text-primary);
   color: var(--text-primary);
+}
+.vlm-settings-rail-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  /* One step under the label at rest, so the column reads as words with
+     marks beside them rather than as a menu of icons. */
+  color: var(--text-muted);
+  opacity: 0.8;
+  transition: color 140ms var(--ease-out-soft), opacity 140ms var(--ease-out-soft);
+}
+.vlm-settings-rail-item:hover .vlm-settings-rail-icon { opacity: 1; }
+.vlm-settings-rail-item.is-active .vlm-settings-rail-icon {
+  color: var(--text-secondary);
+  opacity: 1;
 }
 
 /* ── Find ─────────────────────────────────────────────────────────────
