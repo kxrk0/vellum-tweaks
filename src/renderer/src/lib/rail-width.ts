@@ -32,6 +32,17 @@ export const RAIL_FLOOR = 240;
 export const CENTER_MIN = 560;
 /** The sidebar's fixed width, mirrored from .vlm-hub-sidebar. */
 export const SIDEBAR_W = 240;
+/**
+ * The most of the non-sidebar width the rail may claim.
+ *
+ * `available - CENTER_MIN` alone is a floor rule: it lets the rail take every
+ * pixel above 560 and hands a restored 1450px window a 650px rail against a
+ * 560px conversation — the panel beside the chat became the wider of the two
+ * (user screenshot 2026-09-13). A share keeps the proportion right at every
+ * size, and at 1920 it still clears RAIL_MAX so a maximized window loses
+ * nothing.
+ */
+export const RAIL_SHARE = 0.45;
 
 /**
  * The largest width the rail may take in a window this wide. Never below
@@ -41,7 +52,10 @@ export const SIDEBAR_W = 240;
  */
 export function maxRailWidth(windowWidth: number, sidebarOpen: boolean): number {
   const available = windowWidth - (sidebarOpen ? SIDEBAR_W : 0);
-  return Math.max(RAIL_FLOOR, Math.min(RAIL_MAX, available - CENTER_MIN));
+  return Math.max(
+    RAIL_FLOOR,
+    Math.min(RAIL_MAX, available - CENTER_MIN, Math.floor(available * RAIL_SHARE))
+  );
 }
 
 /**

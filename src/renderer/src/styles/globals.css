@@ -7632,10 +7632,6 @@ textarea.vlm-settings-input {
   --vlm-soft-bg-hover:     rgba(255, 255, 255, 0.045);
   --vlm-soft-border:       rgba(255, 255, 255, 0.055);
   --vlm-soft-border-hover: rgba(255, 255, 255, 0.10);
-  /* The one restrained caution accent — a desaturated amber (warning mixed
-     toward gray) for the "Bypass permissions" tier. Charcoal-theme-fit; never
-     a loud orange fill. */
-  --perm-bypass:           #c99a5e;
   /* Modal scrim. A prompt that interrupts should read as standing in FRONT of
      the app, not as replacing it — the old 0.75 black plus a 14px blur erased
      the window behind it. */
@@ -7651,7 +7647,6 @@ textarea.vlm-settings-input {
   --vlm-soft-bg-hover:     rgba(26, 25, 22, 0.06);
   --vlm-soft-border:       rgba(26, 25, 22, 0.10);
   --vlm-soft-border-hover: rgba(26, 25, 22, 0.18);
-  --perm-bypass:           #9a6a2e;
   /* Paper dims under a warm grey, not under black. */
   --vlm-scrim-soft:        rgba(40, 38, 33, 0.34);
 }
@@ -7660,9 +7655,6 @@ textarea.vlm-settings-input {
   --vlm-soft-bg-hover:     rgba(255, 255, 255, 0.10);
   --vlm-soft-border:       rgba(255, 255, 255, 0.16);
   --vlm-soft-border-hover: rgba(255, 255, 255, 0.26);
-  /* The charcoal amber measures 4.1:1 on the high-contrast ground; this one
-     clears 7:1, which is the bar the rest of this theme is held to. */
-  --perm-bypass:           #f0b96b;
   /* High contrast wants the separation, so the scrim stays near-opaque. */
   --vlm-scrim-soft:        rgba(0, 0, 0, 0.76);
 }
@@ -9005,7 +8997,15 @@ textarea.vlm-settings-input {
   padding: 0 12px;
 }
 /* Inside the composer's action row, after the mode pill. */
-.vlm-ctxbar--inline { padding: 0; gap: 4px; min-width: 0; flex: 0 1 auto; }
+.vlm-ctxbar--inline { padding: 0; gap: 4px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+
+/* Each pill sits in its own `relative` wrapper (the branch menu anchors to it),
+   and a flex item defaults to min-width:auto — so the wrappers refused to
+   shrink, the bar shrank past them anyway, and the branch pill's caret was
+   drawn across the model picker's mark (user screenshot 2026-09-13). The
+   wrappers give, the label inside them gives, and the marks never do. */
+.vlm-ctxbar > div { min-width: 0; }
+.vlm-ctxbar-pill > svg { flex: none; }
 /* Inside the composer the branch shares one row with the mode pill, the model
    picker and the send button, so it gives up its width first and it gives it
    up EARLY (user call 2026-09-13). 124px is about twenty characters — enough
@@ -10036,7 +10036,11 @@ textarea.vlm-settings-input {
   gap: 1px;
   padding: 5px;
   overflow-y: auto;
-  background: rgb(var(--bg-overlay-rgb) / 0.98);
+  /* One step BELOW the usual overlay grey (user call 2026-09-13): the menu
+     drops over the composer, which is already the lightest thing on the
+     screen, and at #2A2A2A the two read as one pale block. The item wells
+     stay on --bg-elevated, so the rows still lift off it. */
+  background: rgb(var(--bg-surface-rgb) / 0.99);
   border: 1px solid var(--vlm-soft-border);
   border-radius: 14px;
   box-shadow: var(--shadow-pop);

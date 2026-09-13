@@ -150,10 +150,10 @@ function PermissionModePillInner() {
           open ? 'is-open' : '',
         ].join(' ')}
       >
-        <Icon
-          className={`h-3.5 w-3.5 shrink-0 ${current.hot ? 'text-[var(--perm-bypass)]' : ''}`}
-          strokeWidth={1.75}
-        />
+        {/* One ink for every tier (user call 2026-09-13). The amber marked
+            Bypass on the trigger but nowhere else, so the same mode was a
+            warning in the composer and a plain row in the menu below it. */}
+        <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
         <span className="vlm-perm-pill-label">{current.short}</span>
         <ChevronDown className="vlm-perm-pill-caret h-3 w-3 shrink-0" strokeWidth={2} />
       </button>

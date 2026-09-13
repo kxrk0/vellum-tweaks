@@ -575,6 +575,27 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
   /** The last geometry sent to the pty, so an unchanged refit sends nothing. */
   const lastSizeRef = useRef<{ cols: number; rows: number } | null>(null);
 
+  /**
+   * Repaint every row, once, on the next frame.
+   *
+   * The WebGL renderer paints only the rows it believes are dirty. A scroll or
+   * a resize moves the rows under a canvas it does not fully clear, so the
+   * left-hand columns kept fragments of lines that had already scrolled away —
+   * letters standing in the gutter beside the live text (user screenshot
+   * 2026-09-13). A full refresh is what the addon does on a `clear`; asking
+   * for it costs one frame and is coalesced, so a burst of output or a drag
+   * asks for it once.
+   */
+  const repaintRaf = useRef<number | null>(null);
+  const repaintAll = useCallback((): void => {
+    if (repaintRaf.current !== null) return;
+    repaintRaf.current = requestAnimationFrame(() => {
+      repaintRaf.current = null;
+      const term = termRef.current;
+      if (term) term.refresh(0, term.rows - 1);
+    });
+  }, []);
+
   const refit = useCallback((): void => {
     const term = termRef.current;
     const fit = fitRef.current;
@@ -584,6 +605,7 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
     } catch {
       /* host not laid out yet */
     }
+    repaintAll();
     // Only when the geometry really moved. Main guards this too, but a
     // ResizeObserver can fire dozens of times during one drag and each of
     // these is an IPC round-trip.
@@ -593,7 +615,7 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
     if (sessionIdRef.current) {
       void window.api.terminal.resize(sessionIdRef.current, term.cols, term.rows);
     }
-  }, []);
+  }, [repaintAll]);
 
   // Expose refit/focus/tail to the panel while this view is the active tab.
   useEffect(() => {
@@ -754,6 +776,9 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         sessionIdRef.current = null;
         onDead();
       });
+      // Scrolling is the other way rows move under the canvas — same residue,
+      // same one-frame fix.
+      const scrollSub = term.onScroll(() => repaintAll());
       const dataSub = term.onData((data) => {
         if (sessionIdRef.current) void window.api.terminal.write(sessionIdRef.current, data);
       });
@@ -850,6 +875,8 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         offOutput();
         offExit();
         dataSub.dispose();
+        scrollSub.dispose();
+        if (repaintRaf.current !== null) cancelAnimationFrame(repaintRaf.current);
         window.removeEventListener('vlm-terminal-clear', onClear);
         host?.removeEventListener('mouseup', onMouseUp);
         host?.removeEventListener('contextmenu', onContextMenu);

@@ -4,7 +4,7 @@ import {
   maxRailWidth,
   RAIL_MAX,
   RAIL_FLOOR,
-  CENTER_MIN,
+  RAIL_SHARE,
   SIDEBAR_W,
 } from './rail-width';
 
@@ -20,10 +20,13 @@ describe('maxRailWidth', () => {
     expect(maxRailWidth(1920, true)).toBe(RAIL_MAX);
   });
 
-  it('leaves the centre column its floor on a restored window', () => {
+  it('keeps the conversation the wider column on a restored window', () => {
+    const available = 1350 - SIDEBAR_W;
     const max = maxRailWidth(1350, true);
-    expect(max).toBe(1350 - SIDEBAR_W - CENTER_MIN);
-    expect(1350 - SIDEBAR_W - max).toBe(CENTER_MIN);
+    expect(max).toBe(Math.floor(available * RAIL_SHARE));
+    // The rule that bit: available - CENTER_MIN alone would have handed the
+    // rail more than the chat beside it.
+    expect(max).toBeLessThan(available - max);
   });
 
   it("gives back the sidebar's width when it is closed", () => {
