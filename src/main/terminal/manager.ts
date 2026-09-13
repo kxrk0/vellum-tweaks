@@ -340,6 +340,24 @@ async function buildBuiltinProfiles(): Promise<TerminalProfile[]> {
 /* TerminalManager                                                      */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A pipe is not a pty.
+ *
+ * The shim paths below run the shell over `child_process` pipes, where nothing
+ * applies ONLCR — a bare 
+ arrives without its carriage return, so every line
+ * would start where the last one ended. The terminal used to repair this for
+ * EVERY session with xterm's `convertEol`, which broke full-screen TUIs on
+ * real ptys: they emit a bare 
+ deliberately, meaning "down, keep the
+ * column", and rewriting it to 
+ made them redraw over the line they were
+ * on. The repair belongs on the one path that is actually missing it.
+ */
+function withCarriageReturns(text: string): string {
+  return text.replace(/(?<!\r)\n/g, '\r\n');
+}
+
 export class TerminalManager {
   private sessions = new Map<string, Session>();
   private userProfiles: TerminalProfile[] = [];
@@ -807,7 +825,7 @@ export class TerminalManager {
     session.shimProc = proc;
 
     const onData = (data: Buffer): void => {
-      const str = data.toString('utf8');
+      const str = withCarriageReturns(data.toString('utf8'));
       this.appendBuffer(session, str);
       this.sendOutput(session.id, str);
     };
@@ -1147,7 +1165,7 @@ export class TerminalManager {
         session.shimProc = proc;
 
         const onData = (data: Buffer): void => {
-          const str = data.toString('utf8');
+          const str = withCarriageReturns(data.toString('utf8'));
           this.appendBuffer(session, str);
           wrappedSend(id, str);
         };

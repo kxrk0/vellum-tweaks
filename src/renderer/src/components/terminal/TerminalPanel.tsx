@@ -702,11 +702,16 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         lineHeight: 1.25,
         cursorStyle: 'block',
         cursorBlink: true,
-        // The child_process shim has no PTY, so it never maps \n → \r\n (ONLCR).
-        // Without convertEol xterm treats a bare \n as line-feed only (down, same
-        // column) → each line starts where the last ended (a staircase). This maps
-        // \n → \r\n so lines return to column 0; harmless under a real PTY too.
-        convertEol: true,
+        // NOT convertEol. It was here for the child_process shim, which has no
+        // PTY and so never maps \n → \r\n (ONLCR) — but it applied to every
+        // session, and "harmless under a real PTY" was wrong. A full-screen TUI
+        // emits a bare \n deliberately: move down, KEEP the column. Rewriting it
+        // to \r\n moves down AND returns to column 0, so the app redraws over
+        // text already on the line — a pasted line appearing twice, and a prompt
+        // pinned to the bottom of the screen (user reports 2026-09-13, both from
+        // running a TUI inside this terminal). The shim normalises its own
+        // output in main now, where the missing ONLCR actually is.
+        convertEol: false,
         theme: { ...INK_GILT_THEME },
         scrollback: 5000,
         allowProposedApi: true,
