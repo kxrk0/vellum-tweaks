@@ -1,5 +1,74 @@
 # Changelog
 
+## v0.3.1 — 2026-09-13
+
+The seeing agent could not see, the browser it drove was not the one you were
+looking at, and the model table named two models that no longer answer.
+
+### The agent can look at its own work
+
+- `take_screenshot` ran every URL through the SSRF rule written for `fetch`.
+  There are exactly two things a design loop ever screenshots — a file the
+  agent just wrote and a dev server it just started — and both were refused,
+  so the loop was blind by default on every machine. A new guard opens on
+  evidence: `file://` only inside the workspace, through the same containment
+  check every file tool uses, and loopback only on a port this app watched a
+  process bind. Cloud metadata, private ranges and a port nobody started stay
+  refused, and a refusal now says what to do instead.
+- Screenshots reached the model on Anthropic and nowhere else. Chat
+  Completions has no place for an image inside a tool message, so five of
+  seven providers silently dropped them while the tool text said "the
+  screenshot is attached". A vision model now receives them as a follow-up
+  message; a text-only model is told they were dropped instead of being
+  invited to judge a picture it never got.
+- One `browser` tool replaces `browser_navigate` and `browser_screenshot`, and
+  it drives the app's own Browser tab rather than a hidden window — the model
+  used to report opening a page you could not see. It can also click, type,
+  press, scroll, read and wait now; the registry went from 18 tools to 17.
+
+### Models
+
+- DeepSeek's catalogue named `deepseek-chat` and `deepseek-reasoner`. Both are
+  retired: the API serves `deepseek-flash` and `deepseek-v4-pro`, which
+  therefore arrived wearing a 32K window and a price of zero.
+- Context windows, prices and capabilities now come from a live catalogue
+  instead of a hand-typed table, with the static table as the fallback for
+  anything it does not carry. Every direct provider's `/models` answers with
+  bare ids and nothing else, which is why the facts went stale in silence.
+
+### The window
+
+- Eight named menus are back in the title bar. File / Edit / Selection / View /
+  Go / Run / Terminal / Help had been folded into one anonymous ellipsis.
+- Back and forward over chat history return beside the sidebar toggle, the
+  crumbs sit at the centre of the bar, and the bar is 34px rather than 38.
+- The permission menu drops from its pill instead of opening upward, with
+  icon-led rows and two or three words each. The approval prompt lost four of
+  its five weights of chrome.
+- A chat with no project no longer files its sandbox under Repositories — the
+  sidebar was filling with folders named after chat ids. Existing ones are
+  cleaned up on launch.
+
+### The terminal
+
+- Sessions sit in a column beside the terminal and carry their names, instead
+  of numbered pills saying "1 2 3" about three identical things.
+- Dragging the top edge follows the pointer. The panel's height transition was
+  restarting on every mouse move, so the edge chased the cursor the whole way.
+- A terminal no longer opens onto a stack of old prompts. A resize that changed
+  nothing still raised SIGWINCH, the shell redrew its prompt, and that redraw
+  went into the buffer the next attach replays.
+
+### The transcript
+
+- Screenshots are one grid at one aspect ratio, with no truncated `file://`
+  path under each. Opening one shows the full-resolution capture rather than
+  the downscaled copy the model was budgeted.
+- BEFORE / AFTER is gone. It labelled the first and last image of a turn as two
+  states of one page, which nothing in the data supported.
+- The run folds under "Worked for" when the model stops working and starts
+  explaining, rather than after the last word of the answer.
+
 ## v0.3.0 — 2026-09-13
 
 Thirteen modes became three, the window stopped opening edge to edge, and the
