@@ -11,12 +11,14 @@ import {
   Maximize2,
   MessageSquareShare,
   Minimize2,
+  Minus,
   Plus,
   RotateCw,
   SquareTerminal,
   TriangleAlert,
   X,
 } from 'lucide-react';
+import { ChatRowMenu } from '@/components/hub/ChatRowMenu';
 import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
 import { cn } from '@/lib/cn';
@@ -122,6 +124,8 @@ export function TerminalPanel() {
   const [dragging, setDragging] = useState(false);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  /** Right-click menu over a session row: which tab, and where it opened. */
+  const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null);
   /** True while the resize handle is being dragged. Refits are suppressed for
    *  the duration: resizing the pty on every pointer move makes a running TUI
    *  reflow dozens of times, littering scrollback with stale frames. One refit
@@ -496,6 +500,7 @@ export function TerminalPanel() {
               >
                 <Plus size={13} strokeWidth={1.75} />
               </button>
+              <span className="vlm-term-actions-divider" aria-hidden />
               <button
                 type="button"
                 className="vlm-terminal-icon-btn"
@@ -569,6 +574,11 @@ export function TerminalPanel() {
                   tab.dead && 'is-dead'
                 )}
                 onClick={() => setActiveKey(tab.key)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setActiveKey(tab.key);
+                  setMenu({ key: tab.key, x: e.clientX, y: e.clientY });
+                }}
                 title={tab.sessionId ? (titles[tab.sessionId] ?? '') : ''}
               >
                 <SquareTerminal size={12} strokeWidth={1.75} className="shrink-0" aria-hidden />
@@ -594,6 +604,33 @@ export function TerminalPanel() {
           </aside>
         )}
       </div>
+      {menu && tabs.some((t) => t.key === menu.key) && (
+        <ChatRowMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { icon: Plus, label: tt('terminal.newTab'), onClick: addTab },
+            { icon: RotateCw, label: tt('terminal.restart'), onClick: () => restartTab(menu.key) },
+            { icon: MessageSquareShare, label: tt('terminal.sendToChat'), onClick: sendToChat },
+            {
+              icon: Eraser,
+              label: tt('terminal.clear'),
+              onClick: () =>
+                window.dispatchEvent(new CustomEvent('vlm-terminal-clear', { detail: menu.key })),
+            },
+            'separator',
+            {
+              icon: Minus,
+              label: tt('terminal.closeOthers'),
+              onClick: () => {
+                for (const t of tabs) if (t.key !== menu.key) closeTab(t.key);
+              },
+            },
+            { icon: X, label: tt('terminal.closeTab'), onClick: () => closeTab(menu.key), danger: true },
+          ]}
+        />
+      )}
     </div>
   );
 }
@@ -676,6 +713,22 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
       void window.api.terminal.resize(sessionIdRef.current, term.cols, term.rows);
     }
   }, [repaintAll]);
+
+  // Coming back to this tab. While it was display:none the canvas had no box,
+  // and the GPU renderer keeps nothing for a box it could not draw into. The
+  // panel's refit on tab switch finds the grid unchanged, so it neither
+  // resizes nor rebuilds the atlas, and refresh() alone redraws from a
+  // texture that no longer matches — a blank pane with a stray block in the
+  // corner until the first selection forces a real render (user screenshots
+  // 2026-09-13). Throw the atlas away and repaint once the box exists again.
+  useEffect(() => {
+    if (!active) return;
+    const raf = requestAnimationFrame(() => {
+      webglRef.current?.clearTextureAtlas();
+      repaintAll();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [active, repaintAll]);
 
   // Expose refit/focus/tail to the panel while this view is the active tab.
   useEffect(() => {
@@ -808,6 +861,29 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         }
         return true;
       });
+      // OSC 52 — a program in the terminal putting something on the clipboard.
+      // xterm implements no handler for it, so a TUI that copies (Claude Code
+      // prints "copied 23 chars to clipboard" and emits \e]52;c;<base64>) said
+      // it had copied and the clipboard never changed.
+      //
+      // Writes only. The READ form (\e]52;c;?) asks the terminal to send the
+      // clipboard back to the program, which would let anything that can print
+      // — a log line, a file name, a remote host over ssh — read what the user
+      // last copied. It is answered by doing nothing.
+      const OSC52_MAX_CHARS = 1_000_000;
+      term.parser.registerOscHandler(52, (data) => {
+        const payload = data.slice(data.indexOf(';') + 1);
+        if (payload === '?' || payload.length === 0) return true;
+        if (payload.length > OSC52_MAX_CHARS) return true;
+        try {
+          const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+          const text = new TextDecoder().decode(bytes);
+          if (text) void window.api.clipboard.writeText(text);
+        } catch {
+          /* not valid base64 — the sequence is malformed, not our problem */
+        }
+        return true;
+      });
       term.open(hostRef.current);
       // The DOM renderer paints box/block characters straight from the font:
       // with lineHeight > 1 every row leaves a horizontal seam, and any glyph
@@ -817,7 +893,12 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
       // renderer silently when a WebGL context isn't available.
       try {
         const webgl = new WebglAddon();
-        webgl.onContextLoss(() => webgl.dispose());
+        // A lost context disposes the addon; forget it too, or the atlas
+        // clear on the next tab switch runs against a dead renderer.
+        webgl.onContextLoss(() => {
+          webgl.dispose();
+          webglRef.current = null;
+        });
         term.loadAddon(webgl);
         webglRef.current = webgl;
       } catch {
@@ -871,9 +952,19 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         void window.api.clipboard
           .readText()
           .then((text) => {
-            if (text && sessionIdRef.current) {
-              void window.api.terminal.write(sessionIdRef.current, text);
-            }
+            // term.paste, NOT a raw write to the pty. Writing the clipboard
+            // straight through skips bracketed paste: an app that has asked
+            // for it (DECSET 2004 — Claude Code and every other ink TUI) gets
+            // the characters as if they were TYPED, and its own
+            // fast-input-is-a-paste heuristic then flushes the same block a
+            // second time when its timer expires. Measured: one 23-char write
+            // at 21:55:06.456, the text drawn at .460 and AGAIN at 07.175 —
+            // the ~700ms gap the user saw as "the second copy arrives by
+            // itself". paste() wraps it in \e[200~ … \e[201~ when the app
+            // asked for it, converts newlines to \r, and emits through onData,
+            // which is the same path Ctrl+V already took — which is why
+            // Ctrl+V never doubled and only right-click did.
+            if (text) term.paste(text);
           })
           .catch(() => {
             /* clipboard unavailable — no-op */
@@ -887,11 +978,30 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
       // (measured 441ms apart). Fixing the leak fixed one path to that; this
       // makes the second registration impossible regardless of how many mounts
       // ever reach here, because the element itself remembers.
+      // The right button is ours, and the application must not see it.
+      //
+      // Every TUI asks for mouse tracking, and once it is on xterm reports
+      // button 2 to the application as \e[<2;x;yM / \e[<2;x;ym. Claude Code
+      // answers a right-click by pasting on its own: it reads the SYSTEM
+      // clipboard through a spawned reader and inserts the result ~900ms
+      // later. Measured in a bare pty (scratchpad paste-repro.mjs, 2026-09-13):
+      // our bracketed paste drew at +72ms and the clipboard appeared a second
+      // time at +900ms; the right-click reports alone, with nothing pasted by
+      // us, still inserted the clipboard at +918ms. One click, two pastes —
+      // the "second copy arrives by itself a second later" of every report.
+      // Stopping the button in the capture phase means xterm's own listener,
+      // on a descendant, never runs for it; contextmenu is a separate event
+      // and still reaches onContextMenu, which carries the copy and the paste.
+      const swallowRightButton = (e: MouseEvent): void => {
+        if (e.button === 2) e.stopPropagation();
+      };
       const BOUND = 'vlmTermBound';
       const alreadyBound = host?.dataset[BOUND] === '1';
       if (host && !alreadyBound) {
         host.dataset[BOUND] = '1';
         host.addEventListener('contextmenu', onContextMenu);
+        host.addEventListener('mousedown', swallowRightButton, true);
+        host.addEventListener('mouseup', swallowRightButton, true);
       }
 
       // Attach to the existing session (reload path) or create a fresh shell
@@ -980,6 +1090,8 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         if (host && !alreadyBound) {
           delete host.dataset[BOUND];
           host.removeEventListener('contextmenu', onContextMenu);
+          host.removeEventListener('mousedown', swallowRightButton, true);
+          host.removeEventListener('mouseup', swallowRightButton, true);
         }
         ro.disconnect();
         // The SESSION is not disposed here — tab close and workspace change
