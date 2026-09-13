@@ -1,5 +1,61 @@
 # Changelog
 
+## v0.3.0 — 2026-09-13
+
+Thirteen modes became three, the window stopped opening edge to edge, and the
+product got a site with a changelog on it.
+
+### Three modes, not thirteen
+
+A mode is one thing structurally: the capability set the tool list is filtered
+against. Counted that way the thirteen collapsed to four, and nine of them were
+another mode's permissions wearing an adjective — `architect` and `reviewer`
+could do nothing `ask` could not, `investigator` was `debug`, `slow` and `story`
+were tone rather than capability.
+
+- **agent**, **design** and **ask** survive. Each differs in what the agent may
+  actually do or in the protocol it must follow: everything, the seeing loop,
+  read-only.
+- `/ask` exists now. Two of the thirteen were reachable from the composer;
+  three of three are.
+- A chat saved with a retired mode opens in Agent rather than crashing — every
+  lookup goes through one resolver now, which is what `getMode` was for and
+  what nothing was calling.
+- Settings' Agents tab was two jobs under one word: the MODE a chat runs in and
+  the SUBAGENT `new_task` dispatches to. It is the subagent catalogue now —
+  `general-purpose`, `explore`, and whatever is in `.vellum/agents/`.
+
+### The window and the first run
+
+- The window opens at **1320×860**. The comment above the old numbers described
+  a three-column IDE — file tree, editor, chat — that has not existed for
+  months; on a 1488-wide display it opened nearly edge to edge.
+- The first-run column is 860px rather than 560, so the three cards have copy in
+  them instead of two words each.
+
+### Settings
+
+- The provider key fields read "🔑nthropic key". The `pl-8` those inputs carried
+  never applied — the stylesheet loads after Tailwind's utilities and its
+  `padding` shorthand beat the longhand — so the icon sat on the placeholder.
+- The left rail is 200px rather than 240. Eighteen short words did not need a
+  wall, and the 40px went to the pane that did.
+
+### Fixes
+
+- A turn holding an unanswered question said it had finished.
+- A new chat showed git info for a project nobody had opened.
+- The test-run survivor sweep did not guard on Linux at all: it looked for a
+  dead parent, and Linux reparents orphans to init, which is alive.
+- Two e2e assertions were censuses of things that had moved, and the two
+  self-hosted runners shared one Electron cache they are not safe to share.
+
+### vellumcode.com
+
+The site is a Next.js app now, with a **/changelog** page rendered from this
+file — so the page and the release script cannot disagree — and it is deployed
+behind Caddy under systemd rather than served as three static files.
+
 ## v0.2.0 — 2026-09-10
 
 Two hundred and twenty commits since v0.1.62. The agent got smaller and more
