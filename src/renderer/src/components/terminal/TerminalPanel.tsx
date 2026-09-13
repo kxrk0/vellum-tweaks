@@ -882,8 +882,21 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
             /* clipboard unavailable — no-op */
           });
       };
-      host?.addEventListener('mouseup', onMouseUp);
-      host?.addEventListener('contextmenu', onContextMenu);
+      // Bound ON the element, once.
+      //
+      // A leaked mount used to leave its handlers attached to this same host,
+      // so a right-click ran two clipboard reads and wrote the text to the pty
+      // twice — the second copy landing whenever the second promise resolved
+      // (measured 441ms apart). Fixing the leak fixed one path to that; this
+      // makes the second registration impossible regardless of how many mounts
+      // ever reach here, because the element itself remembers.
+      const BOUND = 'vlmTermBound';
+      const alreadyBound = host?.dataset[BOUND] === '1';
+      if (host && !alreadyBound) {
+        host.dataset[BOUND] = '1';
+        host.addEventListener('mouseup', onMouseUp);
+        host.addEventListener('contextmenu', onContextMenu);
+      }
 
       // Attach to the existing session (reload path) or create a fresh shell
       // at the just-fitted dimensions.
@@ -968,8 +981,11 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         webglRef.current = null;
         if (repaintRaf.current !== null) cancelAnimationFrame(repaintRaf.current);
         window.removeEventListener('vlm-terminal-clear', onClear);
-        host?.removeEventListener('mouseup', onMouseUp);
-        host?.removeEventListener('contextmenu', onContextMenu);
+        if (host && !alreadyBound) {
+          delete host.dataset[BOUND];
+          host.removeEventListener('mouseup', onMouseUp);
+          host.removeEventListener('contextmenu', onContextMenu);
+        }
         ro.disconnect();
         // The SESSION is not disposed here — tab close and workspace change
         // dispose it explicitly; a reload must leave the shell running.
