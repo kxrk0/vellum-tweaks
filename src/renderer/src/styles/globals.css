@@ -1306,34 +1306,61 @@ textarea.vlm-settings-input {
    they mark the row's kind without competing with the panel titles beside
    them, and only the active one steps up. */
 .vlm-settings-rail-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 4px 10px;
+  padding: 5px 10px 5px 12px;
   margin: 0;
   border: 0;
-  border-left: 2px solid transparent;
   border-radius: 0;
   background: transparent;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.55;
   color: var(--text-muted);
   cursor: pointer;
   text-align: left;
-  transition: color 140ms var(--ease-out-soft), border-color 140ms var(--ease-out-soft);
+  transition: color 160ms var(--ease-out-soft);
 }
 .vlm-settings-rail-item:hover {
   color: var(--text-secondary);
 }
+/* The mark GROWS rather than appears. A border-left could only switch on and
+   off between rows, which read as a blink; a scaled pseudo-element opens from
+   the middle of the row you moved to while the one you left closes the same
+   way, so the two together read as the line travelling (user call
+   2026-09-13). */
+.vlm-settings-rail-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--text-primary);
+  transform: scaleY(0);
+  transform-origin: center;
+  opacity: 0;
+  transition:
+    transform 260ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 180ms var(--ease-out-soft);
+}
 .vlm-settings-rail-item.is-active {
-  border-left-color: var(--text-primary);
   color: var(--text-primary);
 }
+.vlm-settings-rail-item.is-active::before {
+  transform: scaleY(1);
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-settings-rail-item::before { transition: none; }
+}
 .vlm-settings-rail-icon {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   flex: none;
   /* One step under the label at rest, so the column reads as words with
      marks beside them rather than as a menu of icons. */
