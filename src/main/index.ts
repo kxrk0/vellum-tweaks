@@ -1044,29 +1044,17 @@ if (!gotLock) {
     ipcMain.handle(IPC.Clipboard.WriteText, (_e, text: string) => clipboard.writeText(String(text ?? '')));
     ipcMain.handle(IPC.Clipboard.ReadText, () => clipboard.readText());
 
-    const feedPresenceGit = (root: string | null): void => {
-      if (!root) { discordPresence.update({ gitRemoteUrl: null }); return; }
-      void gitService.for(root).getRemotes(true)
-        .then((remotes) => {
-          const origin = remotes.find((r) => r.name === 'origin') ?? remotes[0];
-          discordPresence.update({ gitRemoteUrl: origin?.refs?.fetch ?? null });
-        })
-        .catch(() => discordPresence.update({ gitRemoteUrl: null }));
-    };
-
     const _prevOnWorkspaceChangedForExtHost = onWorkspaceChanged;
     onWorkspaceChanged = (root: string): void => {
       _prevOnWorkspaceChangedForExtHost(root);
       extHostManager.setWorkspace(root ? [{ path: root, name: path.basename(root) }] : []);
       discordPresence.update({ workspaceName: root ? path.basename(root) : null });
-      feedPresenceGit(root || null);
     };
 
     // Discord Rich Presence — native, always on with Vellum's own app id.
     discordPresence.enable(VELLUM_DISCORD_CLIENT_ID);
     if (workspace.getRoot()) {
       discordPresence.update({ workspaceName: path.basename(workspace.getRoot()!) });
-      feedPresenceGit(workspace.getRoot());
     }
 
     // Active-editor reporter (renderer → main). Feeds both the extension host's

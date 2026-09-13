@@ -5,10 +5,11 @@
  *
  * Activity model mirrors iCrawl/discord-vscode (MIT): a large language icon, a
  * small editor badge, file/line/problem text, elapsed time, an idle state, and a
- * "View Repository" button. Language icons are served as external image URLs
+ * button to the product site. Language icons are served as external image URLs
  * from the discord-vscode asset set, so no per-language asset upload is needed.
  */
 import net from 'node:net';
+import { APP_TITLE, SITE_URL } from '@shared/brand';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -38,7 +39,6 @@ interface PresenceContext {
   line: number | null;
   lineCount: number | null;
   errorCount: number | null;
-  gitRemoteUrl: string | null;
 }
 
 function pipePath(index: number): string {
@@ -66,19 +66,6 @@ function resolveIconKey(filePath: string, languageId: string | null): string {
   return byLang?.image ?? 'text';
 }
 
-/** Normalise a git remote (ssh / https-with-creds) to a clean browseable URL. */
-function normalizeRemote(url: string): string | null {
-  let u = url.trim();
-  if (!u) return null;
-  if (u.startsWith('git@') || u.startsWith('ssh://')) {
-    u = u.replace('ssh://', '').replace('git@', 'https://').replace(/:(?=[^/])/, '/');
-  } else {
-    u = u.replace(/(https:\/\/)([^@]*)@(.*)$/, '$1$3');
-  }
-  u = u.replace(/\.git$/, '');
-  return u.startsWith('http') ? u : null;
-}
-
 export class DiscordPresence {
   private socket: net.Socket | null = null;
   private clientId = '';
@@ -93,7 +80,7 @@ export class DiscordPresence {
   private readBuffer = Buffer.alloc(0);
   private ctx: PresenceContext = {
     editorPath: null, languageId: null, workspaceName: null,
-    line: null, lineCount: null, errorCount: null, gitRemoteUrl: null,
+    line: null, lineCount: null, errorCount: null,
   };
 
   enable(clientId: string): void {
@@ -254,8 +241,10 @@ export class DiscordPresence {
       if (parts.length) activity['state'] = parts.join(' · ');
     }
 
-    const repo = c.gitRemoteUrl ? normalizeRemote(c.gitRemoteUrl) : null;
-    if (repo) activity['buttons'] = [{ label: 'View Repository', url: repo }];
+    // One button, ours. It used to be "View Repository" pointing at whatever
+    // the workspace's origin was — a person's private remote handed to
+    // everyone on their friends list (user call 2026-09-13).
+    activity['buttons'] = [{ label: `Visit ${APP_TITLE}`, url: SITE_URL }];
 
     this.send(OP_FRAME, {
       cmd: 'SET_ACTIVITY',
