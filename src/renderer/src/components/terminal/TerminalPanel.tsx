@@ -564,6 +564,8 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
+  /** The GPU renderer, kept so its glyph atlas can be thrown away on demand. */
+  const webglRef = useRef<{ clearTextureAtlas(): void } | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   /** Last completed command's OSC 133 boundary markers (start = C, or B when
    *  the shell only marks prompt ends; end = D). Markers track scrollback. */
@@ -611,6 +613,13 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
     // these is an IPC round-trip.
     const last = lastSizeRef.current;
     if (last && last.cols === term.cols && last.rows === term.rows) return;
+    // The grid changed, so the glyph atlas was built for the old cell box.
+    // On a fractionally-scaled display (125% is the Windows default on a
+    // laptop) the new cell lands between device pixels and the old atlas
+    // leaves a sliver of the previous glyph at the left edge — read as a
+    // stray character in the gutter (user reports, twice). Throwing the atlas
+    // away costs a re-raster of the glyphs actually on screen.
+    webglRef.current?.clearTextureAtlas();
     lastSizeRef.current = { cols: term.cols, rows: term.rows };
     if (sessionIdRef.current) {
       void window.api.terminal.resize(sessionIdRef.current, term.cols, term.rows);
@@ -754,6 +763,7 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         const webgl = new WebglAddon();
         webgl.onContextLoss(() => webgl.dispose());
         term.loadAddon(webgl);
+        webglRef.current = webgl;
       } catch {
         /* WebGL unavailable — DOM renderer stays. */
       }
@@ -871,11 +881,30 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
       });
       if (host) ro.observe(host);
 
+      // Moving the window to a monitor with a different scale changes the
+      // device pixel ratio without changing the CSS box, so nothing above
+      // fires and the atlas keeps rasterising for the old ratio. A media query
+      // on the current ratio is the one event that reports it.
+      let dprQuery: MediaQueryList | null = null;
+      const onDpr = (): void => {
+        webglRef.current?.clearTextureAtlas();
+        repaintAll();
+        watchDpr();
+      };
+      function watchDpr(): void {
+        dprQuery?.removeEventListener('change', onDpr);
+        dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+        dprQuery.addEventListener('change', onDpr);
+      }
+      watchDpr();
+
       cleanup = () => {
         offOutput();
         offExit();
         dataSub.dispose();
         scrollSub.dispose();
+        dprQuery?.removeEventListener('change', onDpr);
+        webglRef.current = null;
         if (repaintRaf.current !== null) cancelAnimationFrame(repaintRaf.current);
         window.removeEventListener('vlm-terminal-clear', onClear);
         host?.removeEventListener('mouseup', onMouseUp);

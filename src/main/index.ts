@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, ipcMain, session, dialog, clipboard, powerMonitor } from 'electron';
+import { app, BrowserWindow, shell, ipcMain, session, dialog, clipboard, powerMonitor, Menu } from 'electron';
 import { isWorkspaceTrusted, setWorkspaceTrusted } from './core/workspace-trust';
 import path from 'node:path';
 import chokidar from 'chokidar';
@@ -372,6 +372,21 @@ function createWindow(): void {
   if (is.dev) {
     mainWindow.webContents.openDevTools({ mode: 'detach' });
   }
+
+  // Devtools, put back by hand.
+  //
+  // The native menu is gone (see Menu.setApplicationMenu) and it was what
+  // carried F12 and Ctrl+Shift+I. Losing the duplicate paste was worth it;
+  // losing the only way to inspect a packaged build was not. Registered on
+  // the window rather than globally, so it cannot fire while another app has
+  // focus.
+  mainWindow.webContents.on('before-input-event', (_event, input) => {
+    if (input.type !== 'keyDown') return;
+    const devtools =
+      input.key === 'F12' ||
+      (input.control && input.shift && (input.key === 'I' || input.key === 'i'));
+    if (devtools) mainWindow?.webContents.toggleDevTools();
+  });
 }
 
 // E2E runs launch their own throwaway instance while the developer's app may
@@ -400,6 +415,14 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    // No native menu. The window is frameless and draws its own menu bar in
+    // the renderer, and `autoHideMenuBar` only HIDES Electron's default one —
+    // its accelerators stay live underneath. Ctrl+V then fired twice: once as
+    // the browser's own paste on the focused element, once as the menu's Paste
+    // role calling webContents.paste(). Pasting into the terminal sent the text
+    // to the shell twice (user report 2026-09-13: one paste, two copies of the
+    // line). The same went for Ctrl+R reloading the app mid-session.
+    Menu.setApplicationMenu(null);
     initLogger();
     // One boot line with version + runtime — production-log triage was
     // blind to WHICH build produced a given stretch of log.
