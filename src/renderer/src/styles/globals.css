@@ -8070,6 +8070,26 @@ textarea.vlm-settings-input {
   overflow: visible;
   z-index: 30;
 }
+/* A separator, not a bar. A plain border-left brings back the edge-to-edge
+   rule that was taken out on 2026-07-06 ("boydan boya bar olmasın"); this is
+   a hairline that fades out at both ends, so the strip reads as its own
+   region without the window growing a frame (user call 2026-09-13). */
+.vlm-rail--collapsed::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6%;
+  bottom: 6%;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--border-default) 14%,
+    var(--border-default) 86%,
+    transparent
+  );
+}
 .vlm-rail--open {
   position: relative;
   width: 340px; /* overridden inline by the persisted drag width */
