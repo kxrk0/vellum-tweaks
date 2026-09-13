@@ -10,10 +10,14 @@ interface Props {
 export function SettingsSection({ title, description, onRestoreDefaults, children }: Props) {
   return (
     <section>
+      {/* The tab's name, not a masthead. It was 22px over a paragraph, so
+          every tab opened on a title card before a single setting appeared —
+          and the paragraph said what the panels below now each say for
+          themselves. */}
       <div className="vlm-settings-section-head">
-        <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">{title}</h2>
+        <h2 className="text-[17px] font-medium tracking-[-0.015em] text-text-primary">{title}</h2>
         {description && (
-          <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">{description}</p>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-text-muted">{description}</p>
         )}
       </div>
 

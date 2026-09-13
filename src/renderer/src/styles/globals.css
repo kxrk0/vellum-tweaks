@@ -1331,9 +1331,9 @@ textarea.vlm-settings-input {
 /* ── Content pane ─────────────────────────────────────────────── */
 .vlm-settings-content {
   grid-column: 2;
-  /* Room at the sides: the rows sat 28px from the rail and the scrollbar
-     and read as jammed against both (user screenshot 2026-09-06). */
-  padding: 34px 56px 48px 44px;
+  /* Panels draw their own edges, so the pane no longer has to hold the rows
+     off the rail with padding — it holds the PANELS off it, which is less. */
+  padding: 26px 32px 36px 28px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -1341,7 +1341,9 @@ textarea.vlm-settings-input {
    centred in the pane, so the visual centre is identical across all tabs
    regardless of each tab's own wrapper. */
 .vlm-settings-content > * {
-  max-width: 960px;
+  /* A panel is a measure, not a banner: past ~720px the label and its control
+     sit at opposite ends of a line nobody reads across. */
+  max-width: 720px;
   margin-inline: 0;
 }
 
@@ -1355,31 +1357,82 @@ textarea.vlm-settings-input {
 }
 
 /* ── Setting rows ──────────────────────────────────────────────── */
+/* ── Panels ───────────────────────────────────────────────────────────
+   Settings grouped by what they affect, each group a quiet card that says
+   so in one line. The window used to be one undifferentiated column where
+   Language and Hardware Acceleration were the same row with the same
+   control, and every row carried two lines that mostly restated its own
+   label. The explanation lives on the group now. */
+.vlm-settings-panel {
+  padding: 15px 16px 14px;
+  border: 1px solid var(--border-faint);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+.vlm-settings-panel + .vlm-settings-panel { margin-top: 10px; }
+
+.vlm-settings-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vlm-settings-panel-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--text-primary);
+}
+.vlm-settings-panel-note {
+  margin: 3px 0 0;
+  max-width: 62ch;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+/* The rows of a panel are siblings in one rhythm, so the spacing is the
+   container's job — per-row margins collapsed against the note above them. */
+.vlm-settings-panel-rows {
+  display: flex;
+  flex-direction: column;
+  margin-top: 11px;
+}
+
 .vlm-settings-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 28px;
-  /* Inset inside the hairlines: the words started on the line's first pixel
-     and the control ended on its last (user screenshot 2026-09-06). */
+  gap: 24px;
   padding: 16px 18px;
   border-bottom: 1px solid var(--border-faint);
 }
 .vlm-settings-row:last-child {
   border-bottom: none;
 }
+/* Inside a panel a row is a label and a control, not a card of its own: the
+   group's edge is already drawn, so the hairlines and the inset go. */
+.vlm-settings-panel-rows > .vlm-settings-row {
+  padding: 7px 0;
+  border-bottom: 0;
+  gap: 20px;
+}
+.vlm-settings-panel-rows > .vlm-settings-row:first-child { padding-top: 0; }
+.vlm-settings-panel-rows > .vlm-settings-row:last-child { padding-bottom: 0; }
+
 .vlm-settings-row-label {
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 450;
   color: var(--text-primary);
   letter-spacing: -0.005em;
 }
+/* A row's own line, for the rare case the label is genuinely not enough.
+   Muted and single-line by intent — anything longer belongs to the panel. */
 .vlm-settings-row-desc {
-  font-size: 12.5px;
-  color: var(--text-tertiary);
-  margin-top: 2px;
-  max-width: 560px;
-  line-height: 1.55;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 1px;
+  max-width: 58ch;
+  line-height: 1.45;
 }
 
 /* === Compact density =================================================
@@ -12915,16 +12968,16 @@ textarea.vlm-settings-input {
 
 /* === Settings — centered modal (not fullscreen) ===================== */
 .vlm-settings-backdrop {
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  background: var(--vlm-scrim-soft);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   animation: vlm-settings-fade 140ms var(--ease-out-soft);
 }
 
 .vlm-settings-modal {
   background: var(--bg-base);
-  border: 1px solid var(--border-default);
-  border-radius: 16px;
+  border: 1px solid var(--border-faint);
+  border-radius: 18px;
   box-shadow: 0 40px 90px -50px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.03);
   animation: vlm-settings-pop 180ms var(--ease-out-soft);
   transform-origin: center;
@@ -14385,5 +14438,7 @@ body { user-select: none; }
 .vlm-todo-step[data-status='completed'] .vlm-todo-title { color: var(--text-muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
 .vlm-todo-step[data-status='in_progress'] .vlm-todo-title { color: var(--text-primary); }
 @media (prefers-reduced-motion: reduce) { .vlm-todo { animation: none; } .vlm-todo-dot { animation: none; } }
-.vlm-settings-section-head { padding: 0 18px; margin-bottom: 20px; }
-.vlm-settings-section-foot { padding: 0 18px; }
+/* The tab's own title. It used to be 22px with a paragraph under it, which
+   made every tab open on a masthead before any setting appeared. */
+.vlm-settings-section-head { padding: 0; margin-bottom: 16px; }
+.vlm-settings-section-foot { padding: 0; }

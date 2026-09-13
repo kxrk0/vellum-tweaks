@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
+import { SettingsPanel } from './SettingsPanel';
 import { useUpdater } from '@/stores/updater';
 import { useChat } from '@/stores/chat';
 import { toast } from '@/lib/toast';
@@ -329,11 +330,13 @@ export function GeneralSection() {
       description={tt('settings.generalDesc')}
       onRestoreDefaults={restoreDefaults}
     >
-      <div className="vlm-settings-card">
+      <SettingsPanel
+        title={tt('settings.panelApp')}
+        note={tt('settings.panelAppNote')}
+      >
         <SettingsRow
           variant="select"
           label={tt('settings.language')}
-          description={tt('settings.languageHint')}
           value={locale}
           onChange={setLocale}
           options={LOCALES.map((l) => ({ value: l.id, label: l.nativeName }))}
@@ -341,7 +344,6 @@ export function GeneralSection() {
         <SettingsRow
           variant="toggle"
           label={tt('settings.autoUpdate')}
-          description={tt('settings.autoUpdateDesc')}
           checked={autoUpdate}
           onChange={handleAutoUpdate}
         />
@@ -354,36 +356,44 @@ export function GeneralSection() {
         />
         <SettingsRow
           variant="toggle"
+          label={tt('settings.osNotifications')}
+          description={tt('settings.osNotificationsDesc')}
+          checked={osNotifications}
+          onChange={handleOsNotifications}
+        />
+      </SettingsPanel>
+
+      <SettingsPanel
+        title={tt('settings.panelTranscript')}
+        note={tt('settings.panelTranscriptNote')}
+      >
+        <SettingsRow
+          variant="toggle"
           label={tt('settings.autoExpandShell')}
-          description={tt('settings.autoExpandShellDesc')}
           checked={expandShell}
           onChange={handleExpandShell}
         />
         <SettingsRow
           variant="toggle"
           label={tt('settings.autoExpandDiffs')}
-          description={tt('settings.autoExpandDiffsDesc')}
           checked={expandDiffs}
           onChange={handleExpandDiffs}
         />
+      </SettingsPanel>
+
+      <SettingsPanel
+        title={tt('settings.panelAgent')}
+        note={tt('settings.panelAgentNote')}
+      >
         <SettingsRow
           variant="toggle"
           label={tt('settings.autoContext')}
-          description={tt('settings.autoContextDesc')}
           checked={autoContext}
           onChange={handleAutoContext}
         />
         <SettingsRow
-          variant="toggle"
-          label={tt('settings.osNotifications')}
-          description={tt('settings.osNotificationsDesc')}
-          checked={osNotifications}
-          onChange={handleOsNotifications}
-        />
-        <SettingsRow
           variant="select"
           label={tt('settings.failover')}
-          description={tt('settings.failoverDesc')}
           value={failoverProvider}
           onChange={handleFailoverProvider}
           options={[
@@ -408,41 +418,15 @@ export function GeneralSection() {
             }
           />
         )}
-        <SettingsRow
-          variant="custom"
-          label={tt('settings.about')}
-          description={tt('settings.aboutDesc')}
-          control={
-            <div className="text-right font-mono text-[11px] leading-relaxed text-text-tertiary">
-              <div className="text-text-secondary">
-                Vellum Code{appVersion ? ` v${appVersion}` : ''}
-              </div>
-              {runtimeLabel && <div>{runtimeLabel}</div>}
-            </div>
-          }
-        />
-        <SettingsRow
-          variant="custom"
-          label={tt('settings.softwareUpdate')}
-          description={tt('settings.softwareUpdateDesc')}
-          control={
-            <button
-              type="button"
-              onClick={checkForUpdates}
-              disabled={
-                updaterState.status === 'checking' ||
-                updaterState.status === 'downloading'
-              }
-              className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {updateStatusLabel}
-            </button>
-          }
-        />
+      </SettingsPanel>
+
+      <SettingsPanel
+        title={tt('settings.panelSources')}
+        note={tt('settings.panelSourcesNote')}
+      >
         <SettingsRow
           variant="custom"
           label={tt('settings.docsSources')}
-          description={tt('settings.docsSourcesDesc')}
           control={
             <div className="flex items-center gap-2">
               <input
@@ -490,7 +474,6 @@ export function GeneralSection() {
         <SettingsRow
           variant="custom"
           label={tt('settings.attachedRoots')}
-          description={tt('settings.attachedRootsDesc')}
           control={
             <button
               type="button"
@@ -523,10 +506,15 @@ export function GeneralSection() {
             ))}
           </div>
         )}
+      </SettingsPanel>
+
+      <SettingsPanel
+        title={tt('settings.panelRunners')}
+        note={tt('settings.panelRunnersNote')}
+      >
         <SettingsRow
           variant="custom"
           label={tt('settings.remoteRunners')}
-          description={tt('settings.remoteRunnersDesc')}
           control={
             <div className="flex items-center gap-1.5">
               <input
@@ -587,10 +575,44 @@ export function GeneralSection() {
             ))}
           </div>
         )}
+      </SettingsPanel>
+
+      <SettingsPanel
+        title={tt('settings.panelInstall')}
+        note={tt('settings.panelInstallNote')}
+      >
+        <SettingsRow
+          variant="custom"
+          label={tt('settings.about')}
+          control={
+            <div className="text-right font-mono text-[11px] leading-relaxed text-text-tertiary">
+              <div className="text-text-secondary">
+                Vellum Code{appVersion ? ` v${appVersion}` : ''}
+              </div>
+              {runtimeLabel && <div>{runtimeLabel}</div>}
+            </div>
+          }
+        />
+        <SettingsRow
+          variant="custom"
+          label={tt('settings.softwareUpdate')}
+          control={
+            <button
+              type="button"
+              onClick={checkForUpdates}
+              disabled={
+                updaterState.status === 'checking' ||
+                updaterState.status === 'downloading'
+              }
+              className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {updateStatusLabel}
+            </button>
+          }
+        />
         <SettingsRow
           variant="custom"
           label={tt('settings.featureTour')}
-          description={tt('settings.featureTourDesc')}
           control={
             <button
               type="button"
@@ -604,7 +626,6 @@ export function GeneralSection() {
         <SettingsRow
           variant="custom"
           label={tt('settings.backup')}
-          description={tt('settings.backupDesc')}
           control={
             <div className="flex items-center gap-2">
               <button
@@ -635,7 +656,7 @@ export function GeneralSection() {
             </div>
           }
         />
-      </div>
+      </SettingsPanel>
 
       <FeatureTour open={tourOpen} onClose={() => setTourOpen(false)} />
     </SettingsSection>
