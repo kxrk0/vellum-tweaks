@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
+import { SettingsPanel } from './SettingsPanel';
 import type { PreparedTheme } from '@shared/types';
 import {
   APPEARANCE_KEYS,
@@ -105,19 +106,26 @@ export function AppearanceSection() {
       description="Visual style controls. Changes apply instantly. Install theme extensions to add editor color schemes."
       onRestoreDefaults={restoreDefaults}
     >
-      <div className="vlm-settings-card">
+      <SettingsPanel
+        title="Colour"
+        note="Dark and High Contrast are charcoal; Light is a warm-paper scheme. A theme from an extension recolours the code editor only."
+      >
         <SettingsRow
           variant="select"
           label="Theme"
-          description="Recolors the whole app. Dark and High Contrast are charcoal; Light is a warm-paper scheme. Extension themes recolor the code editor only."
           value={theme}
           onChange={handleTheme}
           options={allThemeOptions}
         />
+      </SettingsPanel>
+
+      <SettingsPanel
+        title="Type and density"
+        note="Everything outside the code editor. Font size scales the whole interface; 13px is the default."
+      >
         <SettingsRow
           variant="select"
           label="Font Family"
-          description="UI typeface. Affects all text outside the code editor."
           value={fontFamily}
           onChange={handleFontFamily}
           options={FONT_FAMILY_OPTIONS}
@@ -125,7 +133,6 @@ export function AppearanceSection() {
         <SettingsRow
           variant="select"
           label="Font Size"
-          description="Scales the entire interface. 13px is the default size."
           value={fontSize}
           onChange={handleFontSize}
           options={FONT_SIZE_OPTIONS}
@@ -133,12 +140,12 @@ export function AppearanceSection() {
         <SettingsRow
           variant="select"
           label="UI Density"
-          description="Compact tightens line spacing and padding across chat, lists, and settings."
+          description="Compact tightens line spacing and padding across chat, lists and settings."
           value={density}
           onChange={handleDensity}
           options={DENSITY_OPTIONS}
         />
-      </div>
+      </SettingsPanel>
     </SettingsSection>
   );
 }

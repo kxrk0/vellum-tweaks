@@ -1404,10 +1404,10 @@ textarea.vlm-settings-input {
   grid-column: 2;
   /* Panels draw their own edges, so the pane no longer has to hold the rows
      off the rail with padding — it holds the PANELS off it, which is less. */
-  /* The right padding also has to clear the scroll gutter, which
-     `scrollbar-gutter: stable` reserves INSIDE the padding box: at 32px the
-     bar landed on the panels' right border (user screenshot 2026-09-13). */
-  padding: 26px 44px 36px 28px;
+  /* Even side padding: the column is centred inside it, and the scroll
+     gutter — which `scrollbar-gutter: stable` reserves INSIDE the padding
+     box — is cleared by the space the centring already leaves. */
+  padding: 26px 32px 36px 32px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -1417,9 +1417,11 @@ textarea.vlm-settings-input {
 .vlm-settings-content > * {
   /* A panel is a measure, not a banner: past ~700px the label and its control
      sit at opposite ends of a line nobody reads across. Under the pane's own
-     width so the column never grows into the scroll gutter. */
+     width so the column never grows into the scroll gutter — and CENTRED in
+     what is left, because left-aligning it opened a gutter down the right of
+     every tab (user screenshot 2026-09-13). */
   max-width: 660px;
-  margin-inline: 0;
+  margin-inline: auto;
 }
 
 /* ── Setting cards ─────────────────────────────────────────────── */

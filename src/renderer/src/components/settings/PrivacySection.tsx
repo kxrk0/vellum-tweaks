@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Plus, X } from 'lucide-react';
 import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
+import { SettingsPanel } from './SettingsPanel';
 import type { PrivacySettings, RedactionResult } from '@shared/types';
 import { cn } from '@/lib/cn';
 import { t } from '@/i18n';
@@ -80,78 +81,57 @@ export function PrivacySection() {
       description={t('privtab.desc')}
       onRestoreDefaults={restoreDefaults}
     >
-      <div className="space-y-6">
-        {/* Egress gate */}
-        <div>
-          <div className="vlm-settings-card">
-            <SettingsRow
-              variant="toggle"
-              label={t('privtab.localOnly')}
-              description={t('privtab.localOnlyDesc')}
-              checked={settings.localOnly}
-              onChange={() => toggle('localOnly')}
-            />
-          </div>
+      <>
+        <SettingsPanel title={t('privtab.panelEgress')} note={t('privtab.panelEgressNote')}>
+          <SettingsRow
+            variant="toggle"
+            label={t('privtab.localOnly')}
+            checked={settings.localOnly}
+            onChange={() => toggle('localOnly')}
+          />
           {settings.localOnly && (
-            <div className="mt-2 flex items-start gap-2 rounded-md border border-amber-500/25 bg-amber-500/8 px-3 py-2">
+            <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/8 px-3 py-2">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
               <p className="text-[11.5px] leading-relaxed text-amber-300/80">
                 {t('privtab.localOnlyWarn')}
               </p>
             </div>
           )}
-        </div>
+        </SettingsPanel>
 
-        {/* Redaction toggles */}
-        <div>
-          <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">{t('privtab.redaction')}</div>
-          <div className="vlm-settings-card">
-            <SettingsRow
-              variant="toggle"
-              label={t('privtab.redactSecrets')}
-              description={t('privtab.redactSecretsDesc')}
-              checked={settings.redactSecrets}
-              onChange={() => toggle('redactSecrets')}
-            />
-            <SettingsRow
-              variant="toggle"
-              label={t('privtab.redactPii')}
-              description={t('privtab.redactPiiDesc')}
-              checked={settings.redactPii}
-              onChange={() => toggle('redactPii')}
-            />
-            <SettingsRow
-              variant="toggle"
-              label={t('privtab.redactPaths')}
-              description={t('privtab.redactPathsDesc')}
-              checked={settings.redactFilePaths}
-              onChange={() => toggle('redactFilePaths')}
-            />
-          </div>
-        </div>
+        <SettingsPanel title={t('privtab.redaction')} note={t('privtab.panelRedactionNote')}>
+          <SettingsRow
+            variant="toggle"
+            label={t('privtab.redactSecrets')}
+            checked={settings.redactSecrets}
+            onChange={() => toggle('redactSecrets')}
+          />
+          <SettingsRow
+            variant="toggle"
+            label={t('privtab.redactPii')}
+            checked={settings.redactPii}
+            onChange={() => toggle('redactPii')}
+          />
+          <SettingsRow
+            variant="toggle"
+            label={t('privtab.redactPaths')}
+            checked={settings.redactFilePaths}
+            onChange={() => toggle('redactFilePaths')}
+          />
+        </SettingsPanel>
 
-        {/* Telemetry */}
-        <div>
-          <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">{t('privtab.telemetry')}</div>
-          <div className="vlm-settings-card">
-            <SettingsRow
-              variant="toggle"
-              label={t('privtab.blockTelemetry')}
-              description={t('privtab.blockTelemetryDesc')}
-              checked={settings.blockTelemetry}
-              onChange={() => toggle('blockTelemetry')}
-            />
-          </div>
-        </div>
+        <SettingsPanel title={t('privtab.telemetry')} note={t('privtab.panelTelemetryNote')}>
+          <SettingsRow
+            variant="toggle"
+            label={t('privtab.blockTelemetry')}
+            checked={settings.blockTelemetry}
+            onChange={() => toggle('blockTelemetry')}
+          />
+        </SettingsPanel>
 
-        {/* Allowed hosts */}
         {settings.localOnly && (
-          <div>
-            <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">{t('privtab.allowedHosts')}</div>
-            <div className="vlm-surface-card px-3 py-3">
-              <p className="mb-3 text-[11.5px] text-text-tertiary">
-                {t('privtab.allowedHostsDesc')}
-              </p>
+          <SettingsPanel title={t('privtab.allowedHosts')} note={t('privtab.allowedHostsDesc')}>
+            <div>
               {/* Chip list */}
               {settings.allowedHosts.length > 0 && (
                 <div className="mb-3 flex flex-wrap gap-1.5">
@@ -198,16 +178,11 @@ export function PrivacySection() {
                 </button>
               </div>
             </div>
-          </div>
+          </SettingsPanel>
         )}
 
-        {/* Test redaction */}
-        <div>
-          <div className="mb-2 vlm-mono-caps text-text-tertiary text-[10px]">{t('privtab.testRedaction')}</div>
-          <div className="vlm-surface-card px-3 py-3 space-y-3">
-            <p className="text-[11.5px] text-text-tertiary">
-              {t('privtab.testDesc')}
-            </p>
+        <SettingsPanel title={t('privtab.testRedaction')} note={t('privtab.testDesc')}>
+          <div className="space-y-3">
             <textarea
               value={testInput}
               onChange={(e) => setTestInput(e.target.value)}
@@ -242,8 +217,8 @@ export function PrivacySection() {
               </div>
             )}
           </div>
-        </div>
-      </div>
+        </SettingsPanel>
+      </>
     </SettingsSection>
   );
 }
