@@ -1,5 +1,66 @@
 # Changelog
 
+## v0.3.2 — 2026-09-13
+
+Settings rebuilt around what each preference affects, the dialogs stopped
+being see-through, and the browser tool learned to stop a server.
+
+### Settings
+
+- Preferences are grouped into panels that say what they govern. The window
+  was one column where Language and Hardware Acceleration were the same row
+  with the same control, and every row carried two lines that mostly restated
+  its own label. The explanation lives on the group now; a row keeps its own
+  line only where the label genuinely is not enough — a pending restart, say.
+- The rail is a jump list: no pills, no fills, names at 13px with their icons
+  held right down, and the mark against the one you are reading grows into
+  place rather than blinking between rows.
+- Find moved to the foot of the rail. At the top it read as a fifteenth
+  destination; over the content it pushed each tab's own title down a row.
+- Five tabs wrapped themselves in a second scroll container inside the pane's
+  own, which is why Permissions showed a scrollbar floating mid-pane with its
+  content squeezed beside it. Marketplace carried its own width and padding
+  too, so the Plugins tab had two left edges.
+- The modal is 980x780 rather than 1120x960, and the panels fill the pane.
+
+### Dialogs
+
+- The six settings dialogs were built on a class that is deliberately
+  transparent inside the settings modal, so the form had no surface at all —
+  the search field and the empty state behind it read straight through it.
+- Making them opaque exposed the next one: the modal paints every input
+  transparent, which is right on the pane and left the dialog's own fields as
+  labels floating over nothing.
+- The scrim covers the whole settings window now, rail included. It used to
+  resolve against the tab that opened it and cut off square at the rail.
+
+### Tools
+
+- `execute_command` declared `command` unconditionally required, so
+  `background: "stop"` — which acts on a session id and has no command to
+  give — was refused before it ran. The model worked around it by sending
+  `echo stop`, which stopped nothing.
+- A 1264px screenshot was being resampled to 1200: a 5% cut that saves no
+  meaningful image tokens and softens exactly what a design loop is reading.
+  Captures near the budget are sent as they are.
+
+### The window
+
+- The rail's width ceiling comes from the window. A 700px rail is right
+  maximized and ruinous restored, where it left the centre column 410px; the
+  stored width is clamped for display and never rewritten, so maximizing
+  gives back the rail you chose.
+- The terminal can take the whole centre column — drag its top edge,
+  double-click the handle, or use the new maximize button. Binding a
+  workspace or starting a new chat puts the composer back.
+- A numbered list in the transcript reads as steps: items sat closer together
+  than the lines inside one of them, so a six-step answer came out as one
+  paragraph with numbers scattered through it.
+- The branch pill gives up its width first and earlier, and the controls
+  beside it stop compressing into ovals.
+- The context dropdown had no border at all — it named a colour token that
+  does not exist, which makes the whole declaration invalid.
+
 ## v0.3.1 — 2026-09-13
 
 The seeing agent could not see, the browser it drove was not the one you were
