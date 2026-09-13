@@ -18,5 +18,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: SITE_ORIGIN, lastModified, changeFrequency: 'weekly', priority: 1 },
     { url: `${SITE_ORIGIN}/changelog`, lastModified, changeFrequency: 'weekly', priority: 0.6 },
+    // The legal pages change on their own schedule, which the release history
+    // does not describe — so they carry no lastModified rather than a borrowed one.
+    { url: `${SITE_ORIGIN}/privacy`, changeFrequency: 'yearly', priority: 0.2 },
+    { url: `${SITE_ORIGIN}/terms`, changeFrequency: 'yearly', priority: 0.2 },
   ];
 }

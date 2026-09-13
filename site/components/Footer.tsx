@@ -9,6 +9,8 @@ const LINKS = [
   { href: '/#pricing', label: 'Plans', external: false },
   { href: '/account', label: 'Account', external: false },
   { href: '/#faq', label: 'FAQ', external: false },
+  { href: '/privacy', label: 'Privacy', external: false },
+  { href: '/terms', label: 'Terms', external: false },
   { href: '/#download', label: 'Download', external: false },
   { href: 'https://github.com/kxrk0/vellum-code-releases/releases', label: 'Releases', external: true },
 ] as const;

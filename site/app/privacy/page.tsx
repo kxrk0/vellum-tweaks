@@ -1,0 +1,16 @@
+import type { Metadata } from 'next';
+
+import { LegalPage } from '../../components/legal/LegalPage';
+import { PRIVACY } from '../../content/legal';
+
+export const metadata: Metadata = {
+  title: 'Privacy — Vellum Code',
+  description:
+    'Your code, your keys and your chats stay on your computer. This is what the website and the optional account store, and what they do not.',
+};
+
+export const dynamic = 'force-static';
+
+export default function PrivacyPage() {
+  return <LegalPage doc={PRIVACY} />;
+}
