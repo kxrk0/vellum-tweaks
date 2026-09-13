@@ -13731,17 +13731,19 @@ textarea.vlm-settings-input {
 }
 .vlm-brandmark--quiet { background: var(--bg-elevated); color: var(--text-primary); }
 
+/* Sized by its own contents, NOT by the sidebar (user report 2026-09-13).
+   Pinning it to the sidebar's 240px moved the toggle and the history arrows
+   sideways every time the sidebar opened — chrome that jumps when you use
+   it. The brand and the sidebar are different things that happened to start
+   at the same edge. */
 .vlm-topbar-brand {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 240px;
   flex: none;
-  padding: 0 14px;
+  padding: 0 10px 0 14px;
   color: var(--text-tertiary);
-  transition: width 200ms var(--ease-out-soft);
 }
-.vlm-topbar-brand.is-narrow { width: auto; }
 .vlm-topbar-wordmark { white-space: nowrap; }
 .vlm-topbar-wordmark b { color: var(--text-primary); font-weight: 500; }
 .vlm-topbar-brand .vlm-menubar { margin-left: 0; }

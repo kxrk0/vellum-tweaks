@@ -240,7 +240,7 @@ export function buildVolatileContext(args: VolatileContextArgs): string {
     for (const url of devServers.slice(0, 3)) parts.push(`- ${url}`);
     parts.push('');
     parts.push(
-      'After UI changes, use take_screenshot on the relevant URL to SEE the result before declaring it done. If the screenshot is blocked as loopback, tell the user to add the host to .vellum/env.yaml allowedHosts.'
+      'After UI changes, use take_screenshot on the relevant URL to SEE the result before declaring it done. A dev server started from this session is screenshottable as it is, and so is a file:// path inside the workspace.'
     );
     parts.push('');
   }

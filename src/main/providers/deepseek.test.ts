@@ -7,6 +7,12 @@ import { DeepSeekProvider } from './deepseek';
  * `mapModel` lives inside the private config bag; we exercise it via
  * `fetchAvailableModels` with a mocked fetch returning `{ data: [] }`.
  * `provider.models` exposes the static catalog for direct inspection.
+ *
+ * The catalogue was `deepseek-chat` (V3) and `deepseek-reasoner` (R1) until
+ * 2026-09-13. Both are retired: the API serves `deepseek-flash` and
+ * `deepseek-v4-pro`, and these tests are the thing that would have caught the
+ * drift — they asserted the retired ids were present, so a table describing
+ * nothing that answers passed green for months.
  */
 
 function mockFetchOk(data: unknown[]) {
@@ -38,28 +44,35 @@ describe('DeepSeekProvider — instantiation', () => {
 });
 
 describe('DeepSeekProvider — STATIC_MODELS (provider.models)', () => {
-  it('contains exactly 2 entries: deepseek-chat and deepseek-reasoner', () => {
+  it('is exactly the two models the API serves', () => {
+    const p = new DeepSeekProvider();
+    expect(p.models.map((m) => m.id).sort()).toEqual(['deepseek-flash', 'deepseek-v4-pro']);
+  });
+
+  it('carries no retired id', () => {
     const p = new DeepSeekProvider();
     const ids = p.models.map((m) => m.id);
-    expect(ids).toContain('deepseek-chat');
-    expect(ids).toContain('deepseek-reasoner');
-    expect(ids).toHaveLength(2);
+    expect(ids).not.toContain('deepseek-chat');
+    expect(ids).not.toContain('deepseek-reasoner');
   });
 
-  it('deepseek-reasoner (R1) has supportsExtendedThinking=true and supportsFunctionCalling=false', () => {
+  it('reports the real 1M context window, not a guess', () => {
     const p = new DeepSeekProvider();
-    const r1 = p.models.find((m) => m.id === 'deepseek-reasoner');
-    expect(r1?.supportsExtendedThinking).toBe(true);
-    expect(r1?.supportsFunctionCalling).toBe(false);
-    expect(r1?.supportsParallelToolUse).toBe(false);
+    for (const m of p.models) expect(m.contextWindow).toBe(1_000_000);
   });
 
-  it('deepseek-chat (V3) has supportsFunctionCalling=true and no extended thinking flag', () => {
+  it('leaves maxOutputTokens unset so the provider applies the model maximum', () => {
     const p = new DeepSeekProvider();
-    const v3 = p.models.find((m) => m.id === 'deepseek-chat');
-    expect(v3?.supportsFunctionCalling).toBe(true);
-    expect(v3?.supportsParallelToolUse).toBe(true);
-    expect(v3?.supportsExtendedThinking).toBeFalsy();
+    for (const m of p.models) expect(m.maxOutputTokens).toBeUndefined();
+  });
+
+  it('both models take tools and stream', () => {
+    const p = new DeepSeekProvider();
+    for (const m of p.models) {
+      expect(m.supportsFunctionCalling).toBe(true);
+      expect(m.supportsParallelToolUse).toBe(true);
+      expect(m.supportsStreaming).toBe(true);
+    }
   });
 
   it('both models have non-zero pricing reflecting peak-hour rates', () => {
@@ -68,6 +81,16 @@ describe('DeepSeekProvider — STATIC_MODELS (provider.models)', () => {
       expect(m.inputCostPerMTok).toBeGreaterThan(0);
       expect(m.outputCostPerMTok).toBeGreaterThan(0);
     }
+  });
+
+  it('prices pro above flash, and both carry the cache-hit discount', () => {
+    const p = new DeepSeekProvider();
+    const flash = p.models.find((m) => m.id === 'deepseek-flash')!;
+    const pro = p.models.find((m) => m.id === 'deepseek-v4-pro')!;
+    expect(pro.inputCostPerMTok).toBeGreaterThan(flash.inputCostPerMTok);
+    expect(pro.outputCostPerMTok).toBeGreaterThan(flash.outputCostPerMTok);
+    expect(flash.cacheHitDiscount).toBeGreaterThan(0);
+    expect(pro.cacheHitDiscount).toBeGreaterThan(0);
   });
 });
 
@@ -86,24 +109,24 @@ describe('DeepSeekProvider — mapModel (via fetchAvailableModels)', () => {
     expect(models).toEqual(p.models);
   });
 
-  it('returns the known static entry for deepseek-chat when live fetch returns it', async () => {
-    mockFetchOk([{ id: 'deepseek-chat', object: 'model' }]);
+  it('gives a live deepseek-flash its real name and price, not the zero fallback', async () => {
+    mockFetchOk([{ id: 'deepseek-flash', object: 'model' }]);
     const p = new DeepSeekProvider();
     const models = await p.fetchAvailableModels('k');
-    const chat = models.find((m) => m.id === 'deepseek-chat');
-    expect(chat?.displayName).toBe('DeepSeek V3');
-    expect(chat?.supportsFunctionCalling).toBe(true);
-    expect(chat?.inputCostPerMTok).toBe(0.27);
+    const flash = models.find((m) => m.id === 'deepseek-flash');
+    expect(flash?.displayName).toBe('DeepSeek Flash');
+    expect(flash?.inputCostPerMTok).toBe(0.3);
+    expect(flash?.contextWindow).toBe(1_000_000);
   });
 
-  it('returns the known static entry for deepseek-reasoner when live fetch returns it', async () => {
-    mockFetchOk([{ id: 'deepseek-reasoner', object: 'model' }]);
+  it('gives a live deepseek-v4-pro its real name and price', async () => {
+    mockFetchOk([{ id: 'deepseek-v4-pro', object: 'model' }]);
     const p = new DeepSeekProvider();
     const models = await p.fetchAvailableModels('k');
-    const reasoner = models.find((m) => m.id === 'deepseek-reasoner');
-    expect(reasoner?.displayName).toBe('DeepSeek R1');
-    expect(reasoner?.supportsExtendedThinking).toBe(true);
-    expect(reasoner?.supportsFunctionCalling).toBe(false);
+    const pro = models.find((m) => m.id === 'deepseek-v4-pro');
+    expect(pro?.displayName).toBe('DeepSeek V4 Pro');
+    expect(pro?.inputCostPerMTok).toBe(1.32);
+    expect(pro?.contextWindow).toBe(1_000_000);
   });
 
   it('falls through to generic defaults for unknown model ids', async () => {
@@ -114,7 +137,9 @@ describe('DeepSeekProvider — mapModel (via fetchAvailableModels)', () => {
     expect(unknown).toBeDefined();
     expect(unknown?.supportsFunctionCalling).toBe(true);
     expect(unknown?.supportsParallelToolUse).toBe(true);
-    expect(unknown?.contextWindow).toBe(32_000);
+    // The line-wide window, not the old 32 K guess — a 1M model described as
+    // 32 K makes the compactor fire on a chat that has barely started.
+    expect(unknown?.contextWindow).toBe(1_000_000);
     expect(unknown?.inputCostPerMTok).toBe(0);
   });
 

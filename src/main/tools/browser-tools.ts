@@ -1,9 +1,25 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { app, BrowserWindow } from 'electron';
-import { assertPublicHttpUrl } from '../core/net-guard';
+import { assertAgentViewable } from '../core/agent-view-guard';
 import type { Tool } from './types';
 import type { AgentBrowser } from '../browser/agent-browser';
+
+/**
+ * The workspace's `.vellum/env.yaml allowedHosts` — user-committed config, so
+ * it may open the gate on hosts the guard would otherwise refuse. Empty when
+ * no workspace is bound or the manifest is absent; the loader is fail-soft.
+ */
+async function allowedHosts(ctx: { workspace: { getRoot(): string | null } }): Promise<string[]> {
+  const root = ctx.workspace.getRoot();
+  if (!root) return [];
+  try {
+    const { loadEnvManifest } = await import('../env-manifest/loader');
+    return (await loadEnvManifest(root)).allowedHosts;
+  } catch {
+    return [];
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* take_screenshot                                                      */
@@ -15,11 +31,11 @@ export const takeScreenshotTool: Tool = {
   definition: {
     name: 'take_screenshot',
     description:
-      'Navigate to a URL in a hidden browser window, capture the rendered page as a PNG screenshot, save it to disk, and return the file path and dimensions. The image file can be referenced in follow-up messages.',
+      'Navigate to a URL in a hidden browser window, capture the rendered page as a PNG screenshot, and SEE it. Works on https:// pages, on a file:// path inside the workspace, and on a localhost dev server you started with execute_command.',
     input_schema: {
       type: 'object',
       properties: {
-        url: { type: 'string', description: 'URL to capture (must include protocol, e.g. https://).' },
+        url: { type: 'string', description: 'URL to capture, with protocol: https://, http://localhost:PORT, or file:// inside the workspace.' },
         fullPage: {
           type: 'boolean',
           description: 'Whether to capture the full scrollable page. Default false (viewport only).'
@@ -32,23 +48,16 @@ export const takeScreenshotTool: Tool = {
   },
   async execute(input, ctx) {
     const url = String(input['url']).trim();
-    // Reject file:// and internal/loopback/metadata targets before load —
-    // UNLESS the workspace's .vellum/env.yaml explicitly allowlists the host
-    // (the design-loop case: the agent screenshots the local dev server).
-    // User-committed config, not model-controlled, so it can open this gate.
-    let hostAllowed = false;
     try {
-      const root = ctx.workspace.getRoot();
-      if (root) {
-        const { loadEnvManifest } = await import('../env-manifest/loader');
-        const manifest = await loadEnvManifest(root);
-        const host = new URL(url).host; // host includes :port
-        hostAllowed =
-          manifest.allowedHosts.includes(host) ||
-          manifest.allowedHosts.includes(new URL(url).hostname);
-      }
-    } catch { /* malformed URL falls through to the assert below */ }
-    if (!hostAllowed) await assertPublicHttpUrl(url);
+      await assertAgentViewable(url, ctx, await allowedHosts(ctx));
+    } catch (err) {
+      // A refusal the model can act on. Returned rather than thrown so the
+      // reason reaches the transcript instead of a bare "failed" row.
+      return {
+        content: `Cannot screenshot ${url}: ${err instanceof Error ? err.message : String(err)}`,
+        isError: true
+      };
+    }
     const viewportWidth = Math.max(100, Number(input['viewportWidth'] ?? 1280));
     const viewportHeight = Math.max(100, Number(input['viewportHeight'] ?? 800));
 
@@ -170,6 +179,7 @@ export const browserNavigateTool: Tool = {
   async execute(input, ctx) {
     const url = String(input['url']).trim();
     try {
+      await assertAgentViewable(url, ctx, await allowedHosts(ctx));
       const browser = getAgentBrowser(ctx);
       await browser.navigate(url);
       const win = await browser.getOrCreate();

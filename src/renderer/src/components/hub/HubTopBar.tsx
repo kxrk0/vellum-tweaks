@@ -129,7 +129,7 @@ export function HubTopBar() {
 
   return (
     <header className="vlm-hub-topbar app-region-drag" data-tour="commands">
-      <div className={cn('vlm-topbar-brand', !sidebarOpen && 'is-narrow')}>
+      <div className="vlm-topbar-brand">
         <BrandMark size={17} />
         <span className="vlm-topbar-wordmark"><b>Vellum</b> Code</span>
         <MenuBar />

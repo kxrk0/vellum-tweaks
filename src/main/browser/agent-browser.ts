@@ -1,7 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { app, BrowserWindow } from 'electron';
-import { assertPublicHttpUrl } from '../core/net-guard';
 
 /**
  * AgentBrowser — a single hidden BrowserWindow the agent controls
@@ -114,11 +113,16 @@ export class AgentBrowser {
     return this.window;
   }
 
-  /** Navigate to a URL and wait for the page to finish loading. */
+  /**
+   * Navigate to a URL and wait for the page to finish loading.
+   *
+   * The URL must ALREADY have passed `assertAgentViewable` — the tool layer
+   * owns that check, because only it can see the workspace root and the dev
+   * servers this session started, which is what separates "the page the agent
+   * just built" from an arbitrary internal address. `browser_navigate` is the
+   * single caller and it asserts first.
+   */
   async navigate(url: string): Promise<void> {
-    // Reject file:// and internal/loopback/metadata targets before load — the
-    // URL is agent-chosen and could otherwise read local files or LAN hosts.
-    await assertPublicHttpUrl(url);
     const win = await this.getOrCreate();
     await awaitNavigation(
       win.webContents as unknown as NavigationEvents,
