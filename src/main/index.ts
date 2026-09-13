@@ -151,6 +151,7 @@ import { registerExtensionHandlers } from './ipc/extensions';
 import { ExtensionHostManager } from './extensions/host-manager';
 import { registerExtHostHandlers } from './ipc/exthost';
 import { DiscordPresence, VELLUM_DISCORD_CLIENT_ID } from './integrations/discord-presence';
+import { onAgentActivity } from './core/agent-activity';
 import { registerProjectHandlers, isRegisteredProjectPath, pruneScratchProjects } from './ipc/projects';
 import { registerScreenshotHandlers } from './ipc/screenshot';
 
@@ -1052,6 +1053,9 @@ if (!gotLock) {
     };
 
     // Discord Rich Presence — native, always on with Vellum's own app id.
+    // It reports the agent's state, so it listens to the same turn edges the
+    // sidebar does.
+    onAgentActivity((activity) => discordPresence.update(activity));
     discordPresence.enable(VELLUM_DISCORD_CLIENT_ID);
     if (workspace.getRoot()) {
       discordPresence.update({ workspaceName: path.basename(workspace.getRoot()!) });
@@ -1067,13 +1071,6 @@ if (!gotLock) {
         ? (path.isAbsolute(payload.path) ? payload.path : workspace.resolvePath(payload.path))
         : null;
       extHostManager.setActiveEditor(abs ? { path: abs, languageId: payload!.languageId } : null);
-      discordPresence.update({
-        editorPath: abs,
-        languageId: payload?.languageId ?? null,
-        line: payload?.line ?? null,
-        lineCount: payload?.lineCount ?? null,
-        errorCount: typeof payload?.errorCount === 'number' ? payload.errorCount : null,
-      });
     });
 
     // Hub-mode projects — flat store persisted to userData/projects.json.

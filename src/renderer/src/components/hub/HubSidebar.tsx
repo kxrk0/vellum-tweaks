@@ -6,7 +6,7 @@
  *   2. Projects     — expandable folders → chat session rows
  *   3. Chats        — sessions not assigned to any project
  *   4. Archived     — archived sessions (self-hides when empty)
- *   5. Account row  — brand + bound-folder tail + Settings gear
+ *   5. Account row  — brand + the account's plan + Settings gear
  *
  * The old VS Code-style activity rail + side panel (Explorer/PR/Tasks/Pulse)
  * is gone; those surfaces live in the command palette and settings now.
@@ -28,12 +28,7 @@ import { ChatRowList } from './ChatRowList';
 import { UpdateButton } from '@/components/updater/UpdateButton';
 import { useT } from '@/i18n';
 import { addProjectFromFolder } from '@/lib/add-project';
-
-function pathTail(p: string | null | undefined): string {
-  if (!p) return '';
-  const parts = p.split(/[\\/]/).filter(Boolean);
-  return parts[parts.length - 1] ?? p;
-}
+import { tierLabel } from '@/lib/tier-label';
 
 // ── Standalone chats section ──────────────────────────────────────────────────
 
@@ -168,7 +163,6 @@ function ArchivedSection() {
 export function HubSidebar() {
   const tt = useT();
   const resetChat = useChat((s) => s.resetChat);
-  const workspaceRoot = useChat((s) => s.workspaceRoot);
   const licenseTier = useLicenseStore((s) => s.status.tier);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
   const setActiveProjectId = useProjects((s) => s.setActiveProjectId);
@@ -242,10 +236,11 @@ export function HubSidebar() {
           <BrandMark size={24} tone="quiet" />
           <span className="vlm-hub-account-meta">
             <span className="vlm-hub-account-name">Vellum Code</span>
-            <span className="vlm-hub-account-sub" title={workspaceRoot ?? undefined}>
-              {licenseTier !== 'free' ? `${licenseTier} · ` : ''}
-              {pathTail(workspaceRoot) || tt('hub.noFolder')}
-            </span>
+            {/* The plan, not the folder. Which folder is open is answered by
+                the Repositories list above, the crumbs in the top bar and the
+                context bar; this row is the account, and the account's fact is
+                the plan (user call 2026-09-13). */}
+            <span className="vlm-hub-account-sub">{tierLabel(licenseTier)}</span>
           </span>
           <UpdateButton />
           <button

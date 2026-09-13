@@ -5,7 +5,7 @@ import { cn } from '@/lib/cn';
 import { SECTION_ICONS } from './section-icons';
 import { useLicenseStore } from '@/stores/license';
 import { useAccount } from '@/stores/account';
-import type { Tier } from '@shared/types';
+import { tierLabel } from '@/lib/tier-label';
 
 /**
  * Keyword aliases — let users find a section by intent, not just exact label.
@@ -62,12 +62,6 @@ interface Props {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   children: React.ReactNode;
-}
-
-function tierLabel(tier: Tier): string {
-  if (tier === 'pro') return t('settings.planPro');
-  if (tier === 'max') return t('settings.planMax');
-  return t('settings.planFree');
 }
 
 export function SettingsLayout({

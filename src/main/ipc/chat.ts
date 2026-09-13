@@ -72,6 +72,7 @@ import { FileStateTracker } from '../agent/file-state-tracker';
 import { FileStateWatcher } from '../agent/file-watcher';
 import { WorkspaceSettingsLoader } from '../settings/workspace-settings';
 import { getActivePreview } from './preview';
+import { reportAgentActivity } from '../core/agent-activity';
 import { wrapContext } from '@shared/context-envelope';
 
 // ── @codebase mention retrieval ───────────────────────────────────────────────
@@ -676,6 +677,12 @@ export function registerChatHandlers(
       ) {
         runningChats.delete(eventChatId);
       }
+      // The same two edges the sidebar's amber dot uses are what the Discord
+      // presence needs to say "Coding" rather than a state it inferred.
+      reportAgentActivity({
+        working: runningChats.size > 0,
+        mode: runningChats.size > 0 ? currentMode : null,
+      });
     }
     if (event.type === 'turn-end' && event.final !== false && eventChatId && chatPersistence) {
       if (!autoTitledSessions.has(eventChatId)) {

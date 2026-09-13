@@ -3,10 +3,12 @@
  * directly over the platform pipe (no third-party extension, no heavy deps), so
  * the presence shows "Vellum Code" with our own application branding.
  *
- * Activity model mirrors iCrawl/discord-vscode (MIT): a large language icon, a
- * small editor badge, file/line/problem text, elapsed time, an idle state, and a
- * button to the product site. Language icons are served as external image URLs
- * from the discord-vscode asset set, so no per-language asset upload is needed.
+ * It reports the AGENT's state — coding, which project, which mode — with
+ * elapsed time and a button to the product site. The model it grew from
+ * (iCrawl/discord-vscode, MIT) described an editor: a per-language icon
+ * fetched from a GitHub asset host, a file name, a cursor line, a problem
+ * count. None of that describes this app any more, so all of it is gone along
+ * with the external image dependency it carried.
  */
 import net from 'node:net';
 import { APP_TITLE, SITE_URL } from '@shared/brand';
@@ -14,7 +16,6 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { logger } from '../core/logger';
-import LANG from './discord-languages.json';
 
 /** Vellum's own Discord application id — shows "Vellum Code" branding. Public. */
 export const VELLUM_DISCORD_CLIENT_ID = '1520855089118449865';
@@ -25,20 +26,30 @@ const OP_CLOSE = 2;
 
 /** Min gap between SET_ACTIVITY frames — Discord rate-limits ~5 per 20 s. */
 const ACTIVITY_THROTTLE_MS = 2_000;
-/** Switch to "Idling" after this much inactivity. */
+/** Report "Away" after this much with nothing happening. */
 const IDLE_AFTER_MS = 10 * 60_000;
 
-const ICON_BASE = 'https://raw.githubusercontent.com/iCrawl/discord-vscode/master/assets/icons/';
-const KNOWN_EXTENSIONS: Record<string, { image: string }> = LANG.KNOWN_EXTENSIONS;
-const KNOWN_LANGUAGES: { image: string; language: string }[] = LANG.KNOWN_LANGUAGES;
-
-interface PresenceContext {
-  editorPath: string | null;
-  languageId: string | null;
+export interface PresenceContext {
+  /** A turn is running right now. */
+  working: boolean;
+  /** The mode that turn is running under (`agent`, `plan`, `design`, …). */
+  mode: string | null;
   workspaceName: string | null;
-  line: number | null;
-  lineCount: number | null;
-  errorCount: number | null;
+}
+
+/** What Discord shows on the first line, for each state the app can be in. */
+export function detailsFor(c: PresenceContext, idle: boolean): string {
+  if (c.working) return 'Coding';
+  if (idle) return 'Away';
+  return c.workspaceName ? `In ${c.workspaceName}` : 'No project open';
+}
+
+/** The second line: the project, and the mode when it is not the plain one. */
+export function stateFor(c: PresenceContext): string | null {
+  const parts: string[] = [];
+  if (c.working && c.workspaceName) parts.push(c.workspaceName);
+  if (c.working && c.mode && c.mode !== 'agent') parts.push(`${c.mode} mode`);
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 function pipePath(index: number): string {
@@ -50,20 +61,6 @@ function pipePath(index: number): string {
     process.env['TEMP'] ||
     os.tmpdir();
   return path.join(base, `discord-ipc-${index}`);
-}
-
-/** Map a file to a discord-vscode icon key (by extension, then language id). */
-function resolveIconKey(filePath: string, languageId: string | null): string {
-  const filename = path.basename(filePath);
-  const extKey = Object.keys(KNOWN_EXTENSIONS).find((key) => {
-    if (filename.endsWith(key)) return true;
-    const m = /^\/(.*)\/([gimy]+)$/.exec(key);
-    if (!m) return false;
-    try { return new RegExp(m[1]!, m[2]!).test(filename); } catch { return false; }
-  });
-  if (extKey) return KNOWN_EXTENSIONS[extKey]!.image;
-  const byLang = KNOWN_LANGUAGES.find((l) => l.language === languageId);
-  return byLang?.image ?? 'text';
 }
 
 export class DiscordPresence {
@@ -78,10 +75,7 @@ export class DiscordPresence {
   private lastSendAt = 0;
   private idle = false;
   private readBuffer = Buffer.alloc(0);
-  private ctx: PresenceContext = {
-    editorPath: null, languageId: null, workspaceName: null,
-    line: null, lineCount: null, errorCount: null,
-  };
+  private ctx: PresenceContext = { working: false, mode: null, workspaceName: null };
 
   enable(clientId: string): void {
     const id = clientId.trim();
@@ -190,15 +184,8 @@ export class DiscordPresence {
     }
   }
 
-  /** Hide secret-ish filenames from a public Discord status. */
-  private safeFileLabel(p: string): string {
-    const name = path.basename(p);
-    const sensitive = /(^\.)|(\.env)|secret|password|credential|\.pem$|\.key$|token|\.p12$|id_rsa/i;
-    return sensitive.test(name) ? 'a file' : name;
-  }
-
   // ── activity ────────────────────────────────────────────────────────────────
-  /** Coalesce rapid updates (cursor moves) into at most one frame per window. */
+  /** Coalesce rapid updates into at most one frame per window. */
   private scheduleActivity(): void {
     const elapsed = Date.now() - this.lastSendAt;
     if (elapsed >= ACTIVITY_THROTTLE_MS) { this.setActivity(); return; }
@@ -213,33 +200,16 @@ export class DiscordPresence {
     if (!this.socket) return;
     this.lastSendAt = Date.now();
     const c = this.ctx;
-    const editing = !this.idle && !!c.editorPath;
-
-    const assets: Record<string, unknown> = editing
-      ? {
-          large_image: ICON_BASE + resolveIconKey(c.editorPath!, c.languageId) + '.png',
-          large_text: c.languageId ? `Editing a ${c.languageId} file` : 'Editing',
-          small_image: 'vellum',
-          small_text: 'Vellum Code',
-        }
-      : { large_image: 'vellum', large_text: 'Vellum Code' };
 
     const activity: Record<string, unknown> = {
-      details: editing ? `Editing ${this.safeFileLabel(c.editorPath!)}` : 'Idling',
+      details: detailsFor(c, this.idle),
       timestamps: { start: this.startTimestamp },
-      assets,
+      assets: { large_image: 'vellum', large_text: APP_TITLE },
       instance: false,
     };
 
-    if (editing) {
-      const parts: string[] = [];
-      if (c.workspaceName) parts.push(c.workspaceName);
-      if (c.line) parts.push(`Line ${c.line}${c.lineCount ? ` of ${c.lineCount}` : ''}`);
-      if (typeof c.errorCount === 'number') {
-        parts.push(c.errorCount === 0 ? 'No problems' : `${c.errorCount} problem${c.errorCount > 1 ? 's' : ''}`);
-      }
-      if (parts.length) activity['state'] = parts.join(' · ');
-    }
+    const state = stateFor(c);
+    if (state) activity['state'] = state;
 
     // One button, ours. It used to be "View Repository" pointing at whatever
     // the workspace's origin was — a person's private remote handed to
