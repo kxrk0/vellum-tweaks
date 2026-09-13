@@ -3080,6 +3080,86 @@ textarea.vlm-settings-input {
   background: var(--border-strong);
 }
 
+/* === Account — sign-in state in settings and onboarding ==============
+   The code is the one thing on these surfaces a person has to READ back to
+   a browser, so it is set like a code: mono, spaced, in the strongest ink
+   on an elevated slab. Everything around it stays quiet. */
+
+.vlm-account-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 15px;
+  letter-spacing: 0.22em;
+  /* The tracking above adds a gap after the last character that reads as an
+     off-centre box; this takes it back. */
+  text-indent: 0.22em;
+  color: var(--text-primary);
+  user-select: all;
+}
+
+.vlm-account-email {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vlm-account-plan {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  background: var(--vlm-soft-bg);
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.vlm-account-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.vlm-account-link:hover { color: var(--text-primary); }
+
+.vlm-account-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 12px;
+  background: var(--vlm-soft-bg);
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 130ms ease, border-color 130ms ease;
+}
+
+.vlm-account-cta:hover {
+  background: var(--vlm-soft-bg-hover);
+  border-color: var(--vlm-soft-border-hover);
+}
+
+.vlm-account-problem {
+  max-width: 320px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--danger);
+}
+
 /* === Index progress bar =========================================
    Slim horizontal bar shown inside the IndexTab status row. */
 .vlm-index-progress-bar {

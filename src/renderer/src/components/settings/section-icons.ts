@@ -25,11 +25,13 @@ import {
   ShieldCheck,
   Sparkles,
   TerminalSquare,
+  UserRound,
   Wand2
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export const SECTION_ICONS: Record<string, LucideIcon> = {
+  account:          UserRound,
   general:          Settings,
   appearance:       Palette,
   privacy:          Shield,

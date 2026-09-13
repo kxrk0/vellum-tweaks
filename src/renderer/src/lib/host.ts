@@ -12,6 +12,7 @@
 import type { ModeId, ProviderId, AgentEvent } from './types';
 import type { DeepLink, ImportCandidate, IntentGroupResult, PermissionMode, PermissionRule, PermissionRuleSet, Project } from '@shared/types';
 import type {
+  AccountPhase,
   CrashReport,
   FileTreeEntry,
   EditorOpenedFile,
@@ -560,6 +561,15 @@ export interface VellumCodeApi {
     activate(token: string): Promise<{ ok: true; payload: LicensePayload } | { ok: false; error: string }>;
     deactivate(): Promise<LicenseStatus>;
     onStatusChanged(cb: (status: LicenseStatus) => void): () => void;
+  };
+  /** Signing this install in to a vellumcode.com account. Optional: the agent
+   *  works identically signed out, on the user's own provider keys. */
+  account: {
+    start(): Promise<AccountPhase>;
+    cancel(): Promise<void>;
+    signOut(): Promise<void>;
+    getState(): Promise<AccountPhase>;
+    onStateChanged(cb: (state: AccountPhase) => void): () => void;
   };
   /** Crash reporting — local-first JSONL log with optional remote stub. */
   crash: {

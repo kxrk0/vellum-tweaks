@@ -1,19 +1,20 @@
 import { useState, useCallback } from 'react';
 import { cn } from '@/lib/cn';
 import { WelcomeStep } from './steps/WelcomeStep';
+import { AccountStep } from './steps/AccountStep';
 import { ThemeStep } from './steps/ThemeStep';
 import { TypefaceStep } from './steps/TypefaceStep';
 import { TerminalStep } from './steps/TerminalStep';
 import { WorkspaceStep } from './steps/WorkspaceStep';
 
-const TOTAL_STEPS = 5;
+const TOTAL_STEPS = 6;
 const STORAGE_KEY = 'vellum.onboarding.complete';
 
 interface Props {
   onComplete: () => void;
 }
 
-type StepIndex = 1 | 2 | 3 | 4 | 5;
+type StepIndex = 1 | 2 | 3 | 4 | 5 | 6;
 
 export function OnboardingWizard({ onComplete }: Props) {
   const [step, setStep] = useState<StepIndex>(1);
@@ -58,10 +59,13 @@ export function OnboardingWizard({ onComplete }: Props) {
 
         <div className="flex flex-col flex-1 min-h-0 overflow-y-auto">
           {step === 1 && <WelcomeStep onNext={advance} />}
-          {step === 2 && <ThemeStep onNext={advance} onBack={retreat} />}
-          {step === 3 && <TypefaceStep onNext={advance} onBack={retreat} />}
-          {step === 4 && <TerminalStep onNext={advance} onBack={retreat} />}
-          {step === 5 && <WorkspaceStep onFinish={handleFinish} onBack={retreat} />}
+          {/* Identity before preferences, and skippable: the app is the same
+              signed out, so this asks once and never blocks. */}
+          {step === 2 && <AccountStep onNext={advance} onBack={retreat} />}
+          {step === 3 && <ThemeStep onNext={advance} onBack={retreat} />}
+          {step === 4 && <TypefaceStep onNext={advance} onBack={retreat} />}
+          {step === 5 && <TerminalStep onNext={advance} onBack={retreat} />}
+          {step === 6 && <WorkspaceStep onFinish={handleFinish} onBack={retreat} />}
         </div>
       </div>
     </div>

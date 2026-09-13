@@ -809,6 +809,27 @@ export const IPC = {
   },
 
   /**
+   * Signing this install in to a vellumcode.com account.
+   *
+   * start/cancel/signOut/getState are renderer-invoke; StateChanged is a
+   * main → renderer broadcast carrying the whole AccountPhase, because the
+   * sign-in finishes in a browser and the app has to hear about it without
+   * being asked.
+   */
+  Account: {
+    /** invoke(): AccountPhase — fetches codes, opens the browser, polls. */
+    Start: 'account:start',
+    /** invoke(): void — stop waiting for an approval. */
+    Cancel: 'account:cancel',
+    /** invoke(): void — forget the license on THIS machine only. */
+    SignOut: 'account:sign-out',
+    /** invoke(): AccountPhase */
+    GetState: 'account:get-state',
+    /** Main → renderer broadcast: AccountPhase. */
+    StateChanged: 'account:state-changed'
+  },
+
+  /**
    * LLM audit log — privacy-focused append-only record of every outbound
    * LLM request. Stores only metadata and a sha256 of the prompt — never
    * prompt content. Renderer can list, clear, export, and subscribe to live

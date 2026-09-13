@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import './styles/globals.css';
 import { App } from './App';
 import { bootstrapGitStore } from './stores/git';
-import { UpgradeProvider } from './lib/upgrade-context';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { installRendererErrorHandlers } from './lib/install-error-handlers';
 import { injectPluginThemes } from './lib/plugin-themes';
@@ -28,9 +27,7 @@ bootstrapGitStore();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <UpgradeProvider>
-        <App />
-      </UpgradeProvider>
+      <App />
     </ErrorBoundary>
   </StrictMode>
 );

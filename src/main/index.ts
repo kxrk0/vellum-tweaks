@@ -113,6 +113,8 @@ import { seedFirstRunVersion } from './updater/changelog';
 import { DeepLinkRouter, registerVellumProtocol } from './protocol/deep-links';
 import { LicenseManager } from './license/license-manager';
 import { registerLicenseHandlers } from './ipc/license';
+import { registerAccountHandlers } from './ipc/account';
+import { AccountService } from './account/account-service';
 import { CrashReporter, installMainProcessHandlers } from './crash/crash-reporter';
 import { registerCrashHandlers } from './ipc/crash';
 import { IPC } from '../shared/ipc-channels';
@@ -463,6 +465,7 @@ if (!gotLock) {
 
     // Wire the deep-link router to the main window.
     registerLicenseHandlers(licenseManager, () => mainWindow);
+    registerAccountHandlers(new AccountService(licenseManager), () => mainWindow);
     deepLinkRouter.setWindow(getWindow());
     deepLinkRouter.setHandler((link) => {
       // A vellum:// link is untrusted external input. `workspace.open` silently

@@ -60,6 +60,23 @@ export interface LicensePayload {
   seatId: string;
 }
 
+/**
+ * Where a sign-in has got to.
+ *
+ * Sign-in is optional and buys nothing that affects the agent — every model,
+ * provider and tool works on the free tier with the user's own keys. The
+ * account carries the TIER, so a paid one is recognised on a second machine.
+ */
+export type AccountPhase =
+  /** No sign-in in progress. */
+  | { phase: 'idle' }
+  /** Waiting for the person to approve in their browser. */
+  | { phase: 'waiting'; userCode: string; verificationUri: string; expiresAt: number }
+  /** Approved, and the license verified against the key built into this app. */
+  | { phase: 'done'; email: string; tier: Tier }
+  /** Gave up, was cancelled, or the server refused. */
+  | { phase: 'error'; message: string };
+
 export interface LicenseStatus {
   tier: Tier;
   payload: LicensePayload | null;

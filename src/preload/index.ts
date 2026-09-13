@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type {
+  AccountPhase,
   AgentEvent,
   CheckpointRewindResult,
   ImportCandidate,
@@ -1277,6 +1278,23 @@ export const api = {
       const listener = (_e: unknown, s: LicenseStatus): void => cb(s);
       ipcRenderer.on(IPC.License.StatusChanged, listener);
       return () => ipcRenderer.off(IPC.License.StatusChanged, listener);
+    }
+  },
+
+  /**
+   * Signing this install in to an account. `start` returns as soon as there is
+   * a code to show; the outcome arrives on onStateChanged, because the person
+   * finishes the sign-in in a browser.
+   */
+  account: {
+    start: (): Promise<AccountPhase> => ipcRenderer.invoke(IPC.Account.Start),
+    cancel: (): Promise<void> => ipcRenderer.invoke(IPC.Account.Cancel),
+    signOut: (): Promise<void> => ipcRenderer.invoke(IPC.Account.SignOut),
+    getState: (): Promise<AccountPhase> => ipcRenderer.invoke(IPC.Account.GetState),
+    onStateChanged: (cb: (state: AccountPhase) => void): (() => void) => {
+      const listener = (_e: unknown, s: AccountPhase): void => cb(s);
+      ipcRenderer.on(IPC.Account.StateChanged, listener);
+      return () => ipcRenderer.off(IPC.Account.StateChanged, listener);
     }
   },
 

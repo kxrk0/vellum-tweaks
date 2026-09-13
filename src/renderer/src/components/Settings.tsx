@@ -25,6 +25,7 @@ import { SettingsLayout, type SettingsGroup } from './settings/SettingsLayout';
 import { Toggle } from './settings/SettingsRow';
 import { SettingsSection } from './settings/SettingsSection';
 import { GeneralSection } from './settings/GeneralSection';
+import { AccountSection } from './settings/AccountSection';
 import { AppearanceSection } from './settings/AppearanceSection';
 import { PermissionRulesSection } from './settings/PermissionRulesSection';
 import { PrivacySection } from './settings/PrivacySection';
@@ -37,6 +38,7 @@ import { confirm as confirmDialog } from './ConfirmDialog';
 
 // The complete set of navigable section ids
 export type SettingsTab =
+  | 'account'
   | 'general'
   | 'appearance'
   | 'providers'
@@ -61,6 +63,7 @@ function buildGroups(tt: (key: TranslationKey) => string): SettingsGroup[] {
     {
       heading: tt('settings.group.general'),
       sections: [
+        { id: 'account',      label: tt('settings.section.account') },
         { id: 'general',      label: tt('settings.general') },
         { id: 'appearance',   label: tt('settings.section.appearance') },
         { id: 'privacy',      label: tt('settings.section.privacy') },
@@ -93,7 +96,7 @@ function buildGroups(tt: (key: TranslationKey) => string): SettingsGroup[] {
 /** Static id list for hash-based deep links — labels are locale-dependent,
  *  ids are not. */
 export const ALL_SECTION_IDS: SettingsTab[] = [
-  'general', 'appearance', 'privacy', 'permission-rules', 'spend-limits',
+  'account', 'general', 'appearance', 'privacy', 'permission-rules', 'spend-limits',
   'providers', 'memory', 'rules', 'agents', 'skills', 'recipes',
   'plugins', 'mcp', 'hooks',
 ];
@@ -138,6 +141,7 @@ export function SettingsContent({ initialTab }: SettingsContentProps) {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       >
+        {activeId === 'account'    && <AccountSection />}
         {activeId === 'general'    && <GeneralSection />}
         {activeId === 'appearance' && <AppearanceSection />}
         {activeId === 'providers'  && <ProvidersTab />}
