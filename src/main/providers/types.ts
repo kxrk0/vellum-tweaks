@@ -124,6 +124,12 @@ export interface ModelMetadata {
   supportsParallelToolUse: boolean;
   supportsStreaming: boolean;
   supportsExtendedThinking?: boolean;
+  /** Whether the model accepts image input. The seeing agent's screenshots
+   *  ride to an OpenAI-compatible provider as a follow-up user message, and
+   *  sending one to a text-only model is a 400 — so this is the flag that
+   *  decides whether the agent can look at what it built. Undefined means
+   *  "nobody said", which is treated as no. */
+  supportsVision?: boolean;
   /** Whether this model is on a free tier or pricing-relevant. UI shows
    *  a "free" pill when true. */
   freeTier?: boolean;

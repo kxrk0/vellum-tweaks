@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import { nativeFetch } from './native-fetch';
 import { tryRepairJson } from './json-repair';
+import { getCatalog, enrichFromCatalog } from './model-catalog';
 import type {
   Provider,
   StreamRequest,
@@ -58,10 +59,24 @@ export class OpenAICompatibleProvider implements Provider {
   readonly displayName: string;
   readonly models: ModelMetadata[];
 
+  /** What the last live fetch learned. `this.models` is the static table and
+   *  stays that way — but a request needs the metadata for the model it is
+   *  about to call, and for every provider whose /models endpoint answers
+   *  with bare ids that metadata only exists after enrichment. Looking only
+   *  at the static table is how max_tokens and vision were decided from a
+   *  row that did not describe the model in play. */
+  private liveModels = new Map<string, ModelMetadata>();
+
   constructor(private readonly cfg: OpenAICompatibleConfig) {
     this.id = cfg.id;
     this.displayName = cfg.displayName;
     this.models = cfg.staticModels;
+  }
+
+  /** Metadata for one model: what the live list learned, else the static
+   *  table, else nothing. */
+  metaFor(modelId: string): ModelMetadata | undefined {
+    return this.liveModels.get(modelId) ?? this.models.find((m) => m.id === modelId);
   }
 
   async fetchAvailableModels(apiKey: string): Promise<ModelMetadata[]> {
@@ -87,7 +102,16 @@ export class OpenAICompatibleProvider implements Provider {
       mapped.sort(sort);
       // Guard against accidentally returning an empty list — the user
       // ends up staring at "Loading models…" forever otherwise.
-      return mapped.length > 0 ? mapped : this.cfg.staticModels;
+      if (mapped.length === 0) return this.cfg.staticModels;
+      // The ids came from the provider; the facts about them come from the
+      // catalogue, because this endpoint does not carry any. A model the
+      // static table already describes keeps its hand-verified numbers, and
+      // a model the catalogue has never heard of keeps whatever the mapper
+      // gave it.
+      const described = new Set(this.cfg.staticModels.map((m) => m.id));
+      const enriched = enrichFromCatalog(mapped, await getCatalog(), this.cfg.id, described);
+      this.liveModels = new Map(enriched.map((m) => [m.id, m]));
+      return enriched;
     } catch {
       return this.cfg.staticModels;
     }
@@ -125,7 +149,9 @@ export class OpenAICompatibleProvider implements Provider {
       fetch: nativeFetch
     });
 
-    const messages = buildOpenAiMessages(req);
+    const messages = buildOpenAiMessages(req, {
+      vision: this.metaFor(req.model)?.supportsVision === true,
+    });
     const tools = (req.tools ?? []).map((t) => ({
       type: 'function' as const,
       function: {
@@ -159,7 +185,7 @@ export class OpenAICompatibleProvider implements Provider {
         // Spread rather than assign: an unknown cap omits the field entirely
         // instead of sending an explicit null some strict servers reject.
         ...((cap) => (cap === undefined ? {} : { max_tokens: cap }))(
-          resolveMaxTokens(req.maxTokens, this.models.find((m) => m.id === req.model))
+          resolveMaxTokens(req.maxTokens, this.metaFor(req.model))
         ),
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {})
       },
@@ -423,7 +449,25 @@ export function resolveMaxTokens(
   return reqMaxTokens ?? meta?.maxOutputTokens;
 }
 
-export function buildOpenAiMessages(req: StreamRequest): OpenAI.ChatCompletionMessageParam[] {
+/**
+ * `opts.vision` — whether the model in play accepts image input.
+ *
+ * The Chat Completions schema has no place for an image inside a
+ * `role: "tool"` message, so the seeing agent's screenshots used to be
+ * filtered out here and the tool text ("The screenshot is attached — inspect
+ * it before claiming the page looks right") went to the model alone. Five of
+ * the seven providers run through this translator, so on most of them the
+ * design loop was reading a caption and calling it a look.
+ *
+ * A vision model gets the images as a follow-up `role: "user"` message — the
+ * shape OpenAI's own guidance uses for exactly this. A text-only model still
+ * cannot be sent them, but it is now TOLD they were dropped instead of being
+ * invited to judge a picture it never received.
+ */
+export function buildOpenAiMessages(
+  req: StreamRequest,
+  opts: { vision?: boolean } = {}
+): OpenAI.ChatCompletionMessageParam[] {
   const out: OpenAI.ChatCompletionMessageParam[] = [];
   if (req.system) out.push({ role: 'system', content: req.system });
   for (const m of req.messages) {
@@ -466,24 +510,59 @@ export function buildOpenAiMessages(req: StreamRequest): OpenAI.ChatCompletionMe
       const toolResults = blocks.filter((b) => b.type === 'tool_result') as Array<{
         type: 'tool_result';
         tool_use_id: string;
-        content: string | Array<{ type: 'text'; text: string }>;
+        content:
+          | string
+          | Array<
+              | { type: 'text'; text: string }
+              | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
+            >;
         is_error?: boolean;
       }>;
       const textBlocks = blocks.filter((b) => b.type === 'text') as Array<{
         type: 'text';
         text: string;
       }>;
+      // Images ride AFTER every tool message in this frame: a tool result
+      // must directly follow its tool_call, so nothing may be interleaved.
+      const pendingImages: Array<{ media_type: string; data: string }> = [];
       for (const tr of toolResults) {
-        const content =
-          typeof tr.content === 'string'
-            ? tr.content
-            // Image blocks (seeing-agent screenshots) have no text — drop
-            // them here; OpenAI tool messages are text-only.
-            : tr.content.filter((c) => typeof c.text === 'string').map((c) => c.text).join('\n');
+        let content: string;
+        if (typeof tr.content === 'string') {
+          content = tr.content;
+        } else {
+          const texts: string[] = [];
+          let imageCount = 0;
+          for (const c of tr.content) {
+            if (c.type === 'text') texts.push(c.text);
+            else if (c.type === 'image') {
+              imageCount++;
+              if (opts.vision) pendingImages.push(c.source);
+            }
+          }
+          content = texts.join('\n');
+          if (imageCount > 0 && !opts.vision) {
+            content +=
+              `\n\n[${imageCount} image${imageCount > 1 ? 's' : ''} could not be sent: this model ` +
+              `takes text only. You did NOT receive the screenshot — do not describe or judge it. ` +
+              `Verify another way, or tell the user this model cannot see.]`;
+          }
+        }
         out.push({
           role: 'tool',
           tool_call_id: tr.tool_use_id,
           content
+        } as OpenAI.ChatCompletionMessageParam);
+      }
+      if (pendingImages.length > 0) {
+        out.push({
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Images returned by the tool call above:' },
+            ...pendingImages.map((img) => ({
+              type: 'image_url' as const,
+              image_url: { url: `data:${img.media_type};base64,${img.data}` },
+            })),
+          ],
         } as OpenAI.ChatCompletionMessageParam);
       }
       if (textBlocks.length > 0) {

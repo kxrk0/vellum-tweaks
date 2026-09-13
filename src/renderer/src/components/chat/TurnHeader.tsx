@@ -44,11 +44,20 @@ export function TurnHeader({
     live ? 'turn.workingFor' : awaiting ? 'turn.awaitingAnswer' : 'turn.workedFor',
     { time }
   );
-  if (live || awaiting || !onToggle) {
+  // A paused turn is not foldable: its question is on screen and the work
+  // behind it is the context for answering. Everything else is — including a
+  // RUNNING turn, since the run now folds itself once the model stops
+  // stepping and starts explaining, and the reader needs a way back in.
+  if (awaiting || !onToggle) {
     return <div className={cn('vlm-turn-head', (live || awaiting) && 'is-live')}>{label}</div>;
   }
   return (
-    <button type="button" className={cn('vlm-turn-head vlm-turn-head--fold', open && 'is-open')} onClick={onToggle} aria-expanded={open}>
+    <button
+      type="button"
+      className={cn('vlm-turn-head vlm-turn-head--fold', open && 'is-open', live && 'is-live')}
+      onClick={onToggle}
+      aria-expanded={open}
+    >
       <ChevronRight size={12} strokeWidth={2} className="vlm-turn-head-chev" aria-hidden />
       {label}
     </button>

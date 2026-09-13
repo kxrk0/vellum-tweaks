@@ -1,0 +1,50 @@
+/**
+ * When the run folds under its header.
+ *
+ * It used to fold only when the whole turn settled, so the reader watched the
+ * steps stay open while the closing answer streamed in beneath them, and then
+ * saw everything collapse at once after the last word (user report
+ * 2026-09-13: "it writes everything, then Worked for happens, then the short
+ * text"). The work was over long before the fold admitted it.
+ *
+ * The moment the work ends is knowable: the model stops calling tools and
+ * starts writing prose that nothing follows. What is NOT knowable from one
+ * frame is whether that prose is the answer or a sentence between two steps
+ * — "Yazıldı. Tarayıcıda render edip kontrol ediyorum." looks identical to a
+ * closing summary until the next tool call arrives. Folding on the first
+ * character of every text block is what made an earlier version of this
+ * snap open and shut all turn long (2026-09-10).
+ *
+ * So the rule waits: prose that has stood as the last thing in the turn for
+ * `ANSWER_DWELL_MS` is the model talking to the reader, not to itself. A new
+ * step resets it and the run opens again, because work resuming is exactly
+ * when the steps matter.
+ */
+
+/** Long enough that a one-line narration is overtaken by its next tool call,
+ *  short enough that the fold lands while the answer is still arriving. */
+export const ANSWER_DWELL_MS = 700;
+
+export interface TurnFoldState {
+  /** The turn is still producing output. */
+  streaming: boolean;
+  /** The turn ended by ASKING — paused, not finished. */
+  awaiting: boolean;
+  /** The reader opened the fold themselves. */
+  userOpened: boolean;
+  /** The closing prose has held the end of the turn past the dwell. */
+  answering: boolean;
+}
+
+export function turnStepsOpen(s: TurnFoldState): boolean {
+  // A question on screen is not a finished run; folding its work away and
+  // calling it "Worked for 19s" breaks one run in half.
+  if (s.awaiting) return true;
+  // The reader's own choice outranks every rule below it.
+  if (s.userOpened) return true;
+  // A settled turn is folded; that is what "Worked for" means.
+  if (!s.streaming) return false;
+  // Live: open while there is work to watch, folded once the model has moved
+  // on to explaining it.
+  return !s.answering;
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { StreamChunk } from './types';
+import type { StreamChunk, StreamRequest } from './types';
 
 /**
  * The OpenAI-compatible adapter uses the `openai` SDK; we mock the
@@ -441,5 +441,69 @@ describe('<think> tag splitter (createThinkTagSplitter)', () => {
       .join('');
     expect(text).toBe('a ');
     expect(thinking).toBe('b');
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Seeing agent — tool_result images                                    */
+/* ------------------------------------------------------------------ */
+
+describe('buildOpenAiMessages — screenshots in a tool result', () => {
+  const shot = {
+    type: 'image' as const,
+    source: { type: 'base64' as const, media_type: 'image/jpeg', data: 'AAAA' },
+  };
+  const frame = (): StreamRequest => ({
+    model: 'm',
+    messages: [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: 'call_1',
+            content: [{ type: 'text', text: 'Captured screenshot of file:///x.html' }, shot],
+          },
+        ],
+      },
+    ],
+  }) as unknown as StreamRequest;
+
+  it('sends the image as a follow-up user message when the model can see', () => {
+    const out = buildOpenAiMessages(frame(), { vision: true });
+    expect(out[0]!.role).toBe('tool');
+    const follow = out[1] as { role: string; content: Array<{ type: string; image_url?: { url: string } }> };
+    expect(follow.role).toBe('user');
+    const img = follow.content.find((c) => c.type === 'image_url');
+    expect(img?.image_url?.url).toBe('data:image/jpeg;base64,AAAA');
+  });
+
+  it('keeps the tool message first — a tool result may not be interleaved', () => {
+    const out = buildOpenAiMessages(frame(), { vision: true });
+    expect((out[0] as { tool_call_id?: string }).tool_call_id).toBe('call_1');
+  });
+
+  it('tells a text-only model the image was dropped instead of silently dropping it', () => {
+    const out = buildOpenAiMessages(frame(), { vision: false });
+    expect(out).toHaveLength(1);
+    const content = (out[0] as { content: string }).content;
+    expect(content).toContain('Captured screenshot');
+    expect(content).toContain('could not be sent');
+    expect(content).toContain('did NOT receive');
+  });
+
+  it('leaves an image-free tool result exactly as it was', () => {
+    const req = {
+      model: 'm',
+      messages: [
+        {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'c', content: [{ type: 'text', text: 'ok' }] }],
+        },
+      ],
+    } as unknown as StreamRequest;
+    const out = buildOpenAiMessages(req, { vision: true });
+    expect(out).toHaveLength(1);
+    expect((out[0] as { content: string }).content).toBe('ok');
   });
 });

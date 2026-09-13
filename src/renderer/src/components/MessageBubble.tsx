@@ -19,7 +19,7 @@ import { useChatSessions } from '@/stores/chat-sessions';
 import { usePermissions } from '@/stores/permissions';
 import { ToolCallCard } from './ToolCallCard';
 import { ExploreGroup } from './chat/ExploreGroup';
-import { TurnHeader } from './chat/TurnHeader';
+import { TurnBody } from './chat/TurnBody';
 import { usePendingQuestion } from '@/lib/pending-question';
 import { TurnFilesCard, type ChangedFile } from './chat/TurnFilesCard';
 import { parseDiffPreview, countDiff } from './chat/diff-preview';
@@ -33,7 +33,7 @@ import { useT } from '@/i18n';
 import { AssistantText } from './message/AssistantBody';
 import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
 import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
-import { BeforeAfterCard } from './message/BeforeAfterCard';
+import { TurnShotsCard } from './message/TurnShotsCard';
 export { UserMessage } from './message/UserMessage';
 
 
@@ -65,8 +65,6 @@ function AssistantMessageInner({
   // Null unless the LAST turn in the chat is holding an unanswered question;
   // derived, so answering it clears this without any state to reset.
   const pendingQuestion = usePendingQuestion();
-  // The settled turn's steps fold under "Worked for"; the reader opens them.
-  const [stepsOpen, setStepsOpen] = useState(false);
 
   const handleRetry = lastUserText
     ? () => { host.send({ type: 'send-message', text: lastUserText }); }
@@ -238,6 +236,11 @@ function AssistantMessageInner({
           return {
             activity: nodes.filter((_, i) => i !== answerIndex),
             answer: answerIndex === -1 ? null : nodes[answerIndex],
+            // The turn currently ends in prose. TurnBody waits out the dwell
+            // before treating that as "the work is over" — mid-run narration
+            // looks identical from here (see lib/turn-fold).
+            answering: answerIndex !== -1,
+            stepCount: segments.length,
           };
         };
 
@@ -247,14 +250,13 @@ function AssistantMessageInner({
         // settled turn only; reading the store directly is fine because a
         // settled turn's calls no longer mutate.
         const settledCalls = useChat.getState().toolCalls;
-        // Before/after receipt — when the turn captured 2+ screenshots (the
-        // design loop's edit→look→judge cycle), the first and last frame.
+        // The screenshots this turn took, in order — the design loop's
+        // edit→look→judge cycle, shown rather than summarised.
         const shots: Array<{ mediaType: string; base64: string; caption?: string }> = [];
         for (const id of turn.toolCallIds) {
           const d = settledCalls[id]?.display;
           if (d && d.kind === 'image') shots.push(d);
         }
-        const shotPair = shots.length >= 2 ? { before: shots[0]!, after: shots[shots.length - 1]! } : null;
         // The distinct files this turn changed — one quiet line under the
         // reply, the review panel one click away.
         const turnHadSteps = turn.toolCallIds.length > 0;
@@ -283,11 +285,7 @@ function AssistantMessageInner({
                 it worked for that long, and hiding the head left the last
                 "Working for" the eye had seen standing. */}
             {(() => {
-              const { activity, answer } = renderBlocks(body);
-              // Live: the head is a clock and every step is open beneath it.
-              // Settled: the head is the fold — the steps close under it and
-              // only the answer stands (user call 2026-09-06). A turn with
-              // no steps has nothing to fold.
+              const { activity, answer, answering, stepCount } = renderBlocks(body);
               // A turn that ended by ASKING is paused, not finished: the
               // question is still on screen and the reader has not answered.
               // Folding its work away and calling it "Worked for 19s" breaks
@@ -295,24 +293,16 @@ function AssistantMessageInner({
               // comment says this is here to prevent, and it was never wired.
               const awaiting =
                 pendingQuestion !== null && turn.toolCallIds.includes(pendingQuestion.id);
-              const open = turn.streaming || awaiting || stepsOpen;
               return (
-                <>
-                  {turnHadSteps && (
-                    <TurnHeader
-                      turn={turn}
-                      open={open}
-                      awaiting={awaiting}
-                      onToggle={() => setStepsOpen((v) => !v)}
-                    />
-                  )}
-                  {/* The steps stay mounted so the fold can animate both ways:
-                      a grid row that goes 1fr → 0fr and back. */}
-                  <div className={cn('vlm-turn-steps', open || !turnHadSteps ? 'is-open' : 'is-shut')} aria-hidden={!(open || !turnHadSteps)}>
-                    <div className="vlm-turn-steps-inner">{activity}</div>
-                  </div>
-                  {answer}
-                </>
+                <TurnBody
+                  turn={turn}
+                  hasSteps={turnHadSteps}
+                  awaiting={awaiting}
+                  answering={answering}
+                  stepCount={stepCount}
+                  activity={activity}
+                  answer={answer}
+                />
               );
             })()}
             {subagentsEl}
@@ -321,7 +311,7 @@ function AssistantMessageInner({
                 after them, the files card popped in ABOVE the words still
                 arriving at turn end (user report 2026-09-06). */}
             {completionEl}
-            {!turn.streaming && shotPair && <BeforeAfterCard before={shotPair.before} after={shotPair.after} />}
+            {!turn.streaming && shots.length > 0 && <TurnShotsCard shots={shots} />}
             {!turn.streaming && changedFiles.length > 0 && <TurnFilesCard files={changedFiles} edited={edited} />}
           </>
         );
