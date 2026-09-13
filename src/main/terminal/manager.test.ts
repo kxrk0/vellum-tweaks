@@ -300,3 +300,46 @@ describe('TerminalManager background commands', () => {
     expect(makeManager().listBackground()).toEqual([]);
   });
 });
+
+describe('TerminalManager.resize() — the no-op guard', () => {
+  /**
+   * A resize to the size the pty already has is not free: it raises SIGWINCH,
+   * the shell's readline redraws its prompt, and that redraw is output which
+   * lands in the rolling buffer. The renderer refits on every layout event a
+   * terminal can see, so a session collected one copy of its prompt per tab
+   * switch, drag and sidebar toggle — and the next attach replayed all of
+   * them into a terminal that looked brand new (user screenshot 2026-09-13).
+   */
+  function fakeSession(manager: import('./manager').TerminalManager) {
+    const calls: Array<[number, number]> = [];
+    const sessions = (manager as unknown as {
+      sessions: Map<string, { meta: { cols: number; rows: number }; pty?: unknown }>;
+    }).sessions;
+    sessions.set('s1', {
+      meta: { cols: 80, rows: 24 },
+      pty: { resize: (c: number, r: number) => calls.push([c, r]) },
+    });
+    return { calls, meta: sessions.get('s1')!.meta };
+  }
+
+  it('does not touch the pty when the size is unchanged', () => {
+    const manager = makeManager();
+    const { calls } = fakeSession(manager);
+    manager.resize('s1', 80, 24);
+    expect(calls).toEqual([]);
+  });
+
+  it('resizes when either dimension moves', () => {
+    const manager = makeManager();
+    const { calls, meta } = fakeSession(manager);
+    manager.resize('s1', 120, 24);
+    manager.resize('s1', 120, 40);
+    expect(calls).toEqual([[120, 24], [120, 40]]);
+    expect(meta).toEqual({ cols: 120, rows: 40 });
+  });
+
+  it('ignores a session that is gone', () => {
+    const manager = makeManager();
+    expect(() => manager.resize('nope', 100, 30)).not.toThrow();
+  });
+});

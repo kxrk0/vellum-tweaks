@@ -885,9 +885,22 @@ export class TerminalManager {
     }
   }
 
+  /**
+   * Resize a session's pty — and ONLY when the size actually changed.
+   *
+   * A no-op resize is not free: the pty raises SIGWINCH, bash's readline
+   * redraws its prompt, and that redraw is real output which lands in the
+   * rolling buffer. The renderer refits on every layout event a terminal can
+   * see — tab activation flipping display:none, the panel being dragged, the
+   * sidebar toggling, a ResizeObserver tick — so a session accumulated one
+   * copy of its prompt per layout change, and the next attach replayed the
+   * lot. The symptom was a fresh-looking terminal opening onto nine identical
+   * prompts with no commands between them (user screenshot 2026-09-13).
+   */
   resize(id: string, cols: number, rows: number): void {
     const session = this.sessions.get(id);
     if (!session) return;
+    if (session.meta.cols === cols && session.meta.rows === rows) return;
     session.meta.cols = cols;
     session.meta.rows = rows;
     session.pty?.resize(cols, rows);

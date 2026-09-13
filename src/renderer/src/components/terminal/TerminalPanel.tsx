@@ -518,6 +518,8 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
   // sessionId after onSession — capture the initial value only. A restart
   // remounts the whole component (fresh tab key), so this never goes stale.
   const initialSessionIdRef = useRef(sessionId);
+  /** The last geometry sent to the pty, so an unchanged refit sends nothing. */
+  const lastSizeRef = useRef<{ cols: number; rows: number } | null>(null);
 
   const refit = useCallback((): void => {
     const term = termRef.current;
@@ -528,6 +530,12 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
     } catch {
       /* host not laid out yet */
     }
+    // Only when the geometry really moved. Main guards this too, but a
+    // ResizeObserver can fire dozens of times during one drag and each of
+    // these is an IPC round-trip.
+    const last = lastSizeRef.current;
+    if (last && last.cols === term.cols && last.rows === term.rows) return;
+    lastSizeRef.current = { cols: term.cols, rows: term.rows };
     if (sessionIdRef.current) {
       void window.api.terminal.resize(sessionIdRef.current, term.cols, term.rows);
     }
