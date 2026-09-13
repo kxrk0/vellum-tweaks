@@ -31,6 +31,7 @@
  *   VELLUM_FEED_KEY      optional path to the private key; else ssh-agent/default
  *   VELLUM_ARCHIVE_REPO  default kxrk0/vellum-code-releases
  *   VELLUM_SKIP_ARCHIVE  set to 1 to publish without a backup, deliberately
+ *   VELLUM_SKIP_SITE     set to 1 to publish WITHOUT redeploying the site
  *   GH_TOKEN             contents:write on the archive repo; falls back to
  *                        `gh auth token` so a maintainer machine needs nothing
  */
@@ -48,6 +49,7 @@ const cfg = {
   key: process.env.VELLUM_FEED_KEY || null,
   archiveRepo: process.env.VELLUM_ARCHIVE_REPO || 'kxrk0/vellum-code-releases',
   skipArchive: process.env.VELLUM_SKIP_ARCHIVE === '1',
+  skipSite: process.env.VELLUM_SKIP_SITE === '1',
 };
 
 /**
@@ -285,6 +287,39 @@ try {
 } catch {
   console.log(`[publish] local tag ${tag} already exists — skipped`);
 }
+
+/**
+ * Redeploy the site, because it carries this release's number.
+ *
+ * The site reads ../CHANGELOG.md at BUILD time: the hero's version pill and
+ * the changelog page are both baked in. So every release used to leave the
+ * site a version behind until someone remembered to run the deploy by hand —
+ * it sat on v0.2.0 through the whole of v0.3.0, and on v0.3.1 through v0.3.2.
+ * Publishing a release and announcing it are the same act; they are one
+ * command now.
+ *
+ * A failure here does NOT fail the release. The installers are already live
+ * and correct at this point, and a site that is one version behind is a
+ * smaller problem than a half-published feed — so it reports what to re-run
+ * and exits clean.
+ */
+function deploySite() {
+  if (cfg.skipSite) {
+    console.log('[publish] VELLUM_SKIP_SITE=1 — the site keeps the previous version');
+    return;
+  }
+  console.log('[publish] redeploying the site so it names this version');
+  try {
+    execFileSync(process.execPath, [join(import.meta.dirname, 'deploy-site.mjs')], {
+      stdio: 'inherit',
+    });
+  } catch {
+    console.warn('[publish] the site deploy failed — the RELEASE is fine and live.');
+    console.warn('[publish] re-run it on its own with: node scripts/deploy-site.mjs');
+  }
+}
+
+deploySite();
 
 const base = `https://${cfg.host}`;
 console.log(`[publish] done`);

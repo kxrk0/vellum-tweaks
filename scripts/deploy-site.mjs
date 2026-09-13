@@ -18,7 +18,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
@@ -189,7 +189,36 @@ function deploy() {
     console.log(`${code}  ${url}`);
     if (code !== '200') throw new Error(`${url} answered ${code}`);
   }
+  assertLiveVersion();
   console.log('done.');
+}
+
+/**
+ * A 200 says the site is up, not that it is THIS build.
+ *
+ * The hero pill and the changelog page are baked from ../CHANGELOG.md at build
+ * time, so the only way the site can be wrong is by being a version behind —
+ * which is exactly what happened twice (v0.2.0 stood through all of v0.3.0,
+ * v0.3.1 through v0.3.2) without a single failing check. Reading the number
+ * back off the live page is the check that would have caught it.
+ */
+function topChangelogVersion() {
+  const md = readFileSync(path.join(repoRoot, 'CHANGELOG.md'), 'utf8');
+  const m = md.match(/^##\s+\[?v?(\d+\.\d+\.\d+)/m);
+  if (!m) throw new Error('CHANGELOG.md has no `## x.y.z` heading to verify against');
+  return m[1];
+}
+
+function assertLiveVersion() {
+  const want = topChangelogVersion();
+  const html = run('curl', ['-fsS', '--max-time', '20', `${cfg.origin}/changelog`], { capture: true });
+  if (!html.includes(want)) {
+    throw new Error(
+      `the live changelog does not name ${want} — the box served a stale build. ` +
+        'Re-run the deploy; if it repeats, check the `current` symlink on the server.'
+    );
+  }
+  console.log(`version  ${want}  named on ${cfg.origin}/changelog`);
 }
 
 function discardTarball() {
