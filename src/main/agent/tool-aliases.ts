@@ -34,10 +34,51 @@ export const TOOL_ALIASES: Record<string, string> = {
   shell: 'execute_command',
   file_read: 'read_file',
   file_write: 'write_to_file',
-  file_edit: 'replace_in_file'
+  file_edit: 'replace_in_file',
+  // Observed 2026-09-13: a model that had been calling `write_to_file` all
+  // session reached for `write_file` once and lost the turn to "Unknown tool".
+  write_file: 'write_to_file',
+  edit_file: 'replace_in_file'
 };
 
 /** Resolve any model-emitted or user-written tool name to its canonical form. */
 export function canonicalToolName(name: string): string {
   return TOOL_ALIASES[name] ?? name;
+}
+
+/**
+ * The registry name a made-up one most likely meant.
+ *
+ * An alias table only covers names somebody has already seen. A model that
+ * invents `write_file` when the tool is `write_to_file` gets "Unknown tool"
+ * and no way forward, which costs a whole turn; the words it chose are almost
+ * always the right ones in the wrong arrangement, so compare the word SETS.
+ * Returns null unless the overlap is decisive, because a wrong suggestion is
+ * worse than none.
+ */
+export function suggestToolName(name: string, known: readonly string[]): string | null {
+  // `file` and `files` are the same word for this purpose — `file_search` and
+  // `search_files` differ only in plural and word order.
+  const words = (s: string): Set<string> =>
+    new Set(
+      s
+        .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean)
+        .map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))
+    );
+  const want = words(name);
+  if (want.size === 0) return null;
+
+  let best: { name: string; score: number } | null = null;
+  for (const candidate of known) {
+    const have = words(candidate);
+    let shared = 0;
+    for (const w of want) if (have.has(w)) shared++;
+    // Jaccard: every word of one name present in the other scores 1.
+    const score = shared / (want.size + have.size - shared);
+    if (!best || score > best.score) best = { name: candidate, score };
+  }
+  return best && best.score >= 0.5 ? best.name : null;
 }

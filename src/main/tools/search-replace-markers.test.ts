@@ -54,6 +54,45 @@ describe('recoverSearchReplace — REPLACE used as the divider', () => {
     expect(unifiedBodyToBlock(['function f() {', '-  x', '}'])).toBeNull();
   });
 
+  // The shapes a real 32-minute run produced (2026-09-13), all seven of them.
+  it('closes a block that used a second ======= where the closer belongs', () => {
+    const diff = [
+      '<<<<<<< SEARCH',
+      '# typescript',
+      '*.tsbuildinfo',
+      '=======',
+      '# typescript',
+      '*.tsbuildinfo',
+      '',
+      '/data',
+      '=======',
+    ].join('\n');
+    expect(parseSearchReplace(diff)).toEqual([
+      {
+        search: '# typescript\n*.tsbuildinfo',
+        replace: '# typescript\n*.tsbuildinfo\n\n/data',
+      },
+    ]);
+  });
+
+  it('does not rewrite a divider when the block already closed properly', () => {
+    const diff =
+      '<<<<<<< SEARCH\na\n=======\nb\n>>>>>>> REPLACE\n' +
+      '<<<<<<< SEARCH\nc\n=======\nd\n>>>>>>> REPLACE';
+    expect(parseSearchReplace(diff)).toHaveLength(2);
+  });
+
+  it('a single divider and no closer is still a failure, not a guess', () => {
+    expect(parseSearchReplace('<<<<<<< SEARCH\na\n=======\nb')).toEqual([]);
+  });
+
+  it('names a cut-off block as cut off rather than as a missing divider', () => {
+    const cut = '<<<<<<< SEARCH\n    "typecheck": "tsc --noEmit",';
+    const why = diagnoseSearchReplace(cut);
+    expect(why).toContain('never finished');
+    expect(why).not.toContain('Missing the "======="');
+  });
+
   it('recovers nothing from a diff with no markers, so the diagnosis still speaks', () => {
     expect(recoverSearchReplace('just text').blocks).toEqual([]);
     expect(diagnoseSearchReplace('just text')).toContain('no SEARCH/REPLACE markers');

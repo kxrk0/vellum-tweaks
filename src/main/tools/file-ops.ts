@@ -958,11 +958,31 @@ export function describeMatchFailures(failures: ReadonlyArray<MatchFailure>, tot
 // `====` title underline from reading as a divider.
 const SR_BLOCK_RE = /<{5,}[ \t]*SEARCH\n([\s\S]*?)\n(?:={5,}|<{5,}[ \t]*REPLACE)\n([\s\S]*?)\n>{5,}[ \t]*REPLACE/g;
 
+/**
+ * A diff that closed its block with a second `=======` instead of
+ * `>>>>>>> REPLACE` (observed 2026-09-13 on a .gitignore edit). Only the
+ * closing marker names the operation, so a model that has written the divider
+ * once reaches for it again — and the position is unambiguous: with no REPLACE
+ * closer anywhere and two or more dividers, the LAST divider is the closer.
+ * Bounded on purpose: one rewrite, only when nothing else could have meant it.
+ */
+function closeWithTrailingDivider(d: string): string {
+  if (/^>{5,}[ \t]*REPLACE[ \t]*$/m.test(d)) return d;
+  const lines = d.split('\n');
+  const dividers = lines
+    .map((l, i) => (/^[ \t]*={5,}[ \t]*$/.test(l) ? i : -1))
+    .filter((i) => i >= 0);
+  if (dividers.length < 2) return d;
+  lines[dividers[dividers.length - 1]!] = '>>>>>>> REPLACE';
+  return lines.join('\n');
+}
+
 export function parseSearchReplace(diff: string): SearchReplaceBlock[] {
   const blocks: SearchReplaceBlock[] = [];
+  const normalized = closeWithTrailingDivider(normalizeEol(diff));
   SR_BLOCK_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
-  while ((m = SR_BLOCK_RE.exec(normalizeEol(diff))) !== null) {
+  while ((m = SR_BLOCK_RE.exec(normalized)) !== null) {
     blocks.push({ search: m[1] ?? '', replace: m[2] ?? '' });
   }
   return blocks;
@@ -1059,7 +1079,17 @@ export function diagnoseSearchReplace(diff: string): string {
   const hasClose = /^>{5,}[ \t]*REPLACE/m.test(d);
 
   let why: string;
-  if (!hasOpen && !hasDivider && !hasClose) {
+  // An opener, some search text, and then the diff simply stops. Naming the
+  // divider here is the wrong answer to the right observation: nothing is
+  // missing from a block the model wrote, the block never finished arriving
+  // (measured 2026-09-13 — six of seven parse failures in one run had this
+  // exact shape, and every one was told to fix a marker).
+  if (hasOpen && !hasDivider && !hasClose) {
+    why =
+      'The block never finished: after "<<<<<<< SEARCH" and the search text the diff just ends, ' +
+      'with no divider and no closing marker. That is what a cut-off argument looks like. ' +
+      'Send this edit again on its own, and make it smaller if it was long.';
+  } else if (!hasOpen && !hasDivider && !hasClose) {
     why = 'The diff contains no SEARCH/REPLACE markers at all.';
   } else if (!hasOpen) {
     why = 'Missing the opening "<<<<<<< SEARCH" line.';

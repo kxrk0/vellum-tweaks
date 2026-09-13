@@ -126,6 +126,29 @@ describe('Redactor — secret patterns', () => {
     }
   });
 
+  it('leaves code alone that merely assigns to a capital letter', () => {
+    // The shape that broke a real run (2026-09-13): the model read its own
+    // redacted command back and re-sent it, and node refused the source.
+    const src = "node -e \"const D=require('better-sqlite3'); const db=new D('x.db');\"";
+    expect(redact(src).text).toBe(src);
+    for (const ok of ['const X=1', 'let ID=getId()', 'URL=window.location', 'DB=open()']) {
+      expect(redact(ok).text, `redacted ${ok}`).toBe(ok);
+    }
+  });
+
+  it('still catches a credential name with no underscore in it', () => {
+    for (const [input, secret] of [
+      ['TOKEN=abc123xyz', 'abc123xyz'],
+      ['PASSWORD=hunter2', 'hunter2'],
+      ['APIKEY=zzz999', 'zzz999'],
+      ['CREDENTIALS=blob', 'blob'],
+    ] as const) {
+      const out = redact(input).text;
+      expect(out, `missed ${input}`).toContain('=[REDACTED]');
+      expect(out).not.toContain(secret);
+    }
+  });
+
   it('keeps the var name and drops only the value for a quoted secret', () => {
     const out = redact('DB_PASSWORD="hunter2"');
     expect(out.text).toBe('DB_PASSWORD=[REDACTED]');

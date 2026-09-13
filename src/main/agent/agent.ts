@@ -53,8 +53,8 @@ import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
 import type { ToolCapabilityClass } from '@shared/types';
 import type { ToolCapability } from './modes';
 import { extractFirstArg } from '../permissions/tool-arg-extractor';
-import { TOOL_ALIASES } from './tool-aliases';
-import { getTool as registryGetTool } from '../tools/registry';
+import { TOOL_ALIASES, suggestToolName } from './tool-aliases';
+import { getTool as registryGetTool, getAllTools } from '../tools/registry';
 import { isToolParallelSafe, isToolIdempotent } from '../tools/tool-traits';
 import { truncateToolOutput } from '../tools/trim-output';
 import type { ToolOutputStore } from '../tools/output-store';
@@ -65,6 +65,7 @@ import { salvageCompletionLeak } from './completion-leak';
 import { findToolArgLeak } from './tool-arg-leak';
 import { trailingTemplateTokens, stripTemplateTokens } from './template-token';
 import { extractTextualToolCalls } from './textual-tool-call';
+import { TRUNCATED_ARGS_KEY } from '../providers/json-repair';
 import { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
 import type { SpendManager } from '../spend/spend-manager';
@@ -1768,6 +1769,20 @@ export class Agent {
       };
     }
 
+    // Arguments that parsed ONLY because a cut-off value was closed for them.
+    // The call is not run: a truncated diff reads as a missing marker and
+    // sends the model to fix punctuation it got right, and a truncated
+    // `content` would be written to disk as a whole file. new_task is exempt
+    // for the same reason as above.
+    if (TRUNCATED_ARGS_KEY in tu.input && resolvedName !== 'new_task') {
+      return {
+        content:
+          `Your arguments for "${resolvedName}" were cut off before they ended, so the call was not run — ` +
+          `nothing changed. Re-issue it. If the argument is large, make the edit smaller or split it across calls.`,
+        isError: true,
+      };
+    }
+
     // Two-tier self-correction guard.
     //   Tier 1 — SOFT: last 2 same fp → 3rd identical call returns hint.
     //   Tier 2 — HARD: last 3 same fp + all isError → sets `stuck`, runLoop
@@ -1941,9 +1956,20 @@ export class Agent {
       // current mode filtered it out". The latter is the common case when
       // the model tries to write while the user is in Plan / Ask mode.
       const knownButFiltered = registryGetTool(resolvedName, this.deps.mcp) !== undefined;
-      const result = knownButFiltered
-        ? `Tool "${resolvedName}" is not available in the current mode (${this.deps.mode.id}). Switch to a mode that allows ${tool === undefined ? 'writes/execution' : 'this capability'}.`
-        : `Unknown tool: ${tu.name}${tu.name !== resolvedName ? ` (tried alias → ${resolvedName})` : ''}`;
+      let result: string;
+      if (knownButFiltered) {
+        result = `Tool "${resolvedName}" is not available in the current mode (${this.deps.mode.id}). Switch to a mode that allows ${tool === undefined ? 'writes/execution' : 'this capability'}.`;
+      } else {
+        // Name the tool it probably meant. "Unknown tool" alone is a dead end,
+        // and the turn it costs buys nothing.
+        const near = suggestToolName(
+          resolvedName,
+          getAllTools(this.deps.mcp).map((t) => t.definition.name)
+        );
+        result =
+          `Unknown tool: ${tu.name}${tu.name !== resolvedName ? ` (tried alias → ${resolvedName})` : ''}` +
+          (near ? `. Did you mean "${near}"?` : '');
+      }
       this.emit({
         type: 'tool-execute-end',
         id: tu.id,

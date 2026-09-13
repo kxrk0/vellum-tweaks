@@ -64,8 +64,15 @@ const PATTERNS: PatternDef[] = [
     // a quoted secret like `DB_PASSWORD="hunter2"` used to slip through because
     // the bare charset stops at the opening quote (it can't begin on a `"` it
     // excludes), leaving the value un-redacted in the outbound transcript.
+    //
+    // The NAME has to look like an environment variable, which `[A-Z][A-Z0-9_]*`
+    // did not: it matched any capital, so `const D=require('better-sqlite3')`
+    // in a shell command came back as `const D=[REDACTED]'better-sqlite3')` and
+    // the model, reading its own transcript, re-sent that and got a node
+    // SyntaxError (measured twice in one run, 2026-09-13). A real env name is
+    // either underscore-separated or ends in a word that names a credential.
     kind: 'env',
-    re: /\b([A-Z][A-Z0-9_]*)=(?!\[REDACTED)("[^"]*"|'[^']*'|`[^`]*`|[^\s"'`,;]+)/g,
+    re: /\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z0-9]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIALS?|AUTH))=(?!\[REDACTED)("[^"]*"|'[^']*'|`[^`]*`|[^\s"'`,;]+)/g,
     replacement: (m) => `${m.split('=')[0]}=[REDACTED]`
   },
   {

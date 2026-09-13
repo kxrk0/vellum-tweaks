@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { StreamChunk, StreamRequest } from './types';
+import { TRUNCATED_ARGS_KEY } from './json-repair';
 
 /**
  * The OpenAI-compatible adapter uses the `openai` SDK; we mock the
@@ -278,7 +279,7 @@ describe('OpenAI-compatible adapter — tool_use streaming', () => {
     expect(stops.find((s) => s.id === 'c1')?.finalInput).toEqual({ y: 2 });
   });
 
-  it('truncated tool argument JSON is repaired (missing brace completed)', async () => {
+  it('a truncated tool argument is completed AND labelled as truncated', async () => {
     scriptedChunks = [
       {
         choices: [
@@ -298,7 +299,9 @@ describe('OpenAI-compatible adapter — tool_use streaming', () => {
     const stop = chunks.find((c) => c.type === 'tool-use-stop') as
       | Extract<StreamChunk, { type: 'tool-use-stop' }>
       | undefined;
-    expect(stop?.finalInput).toEqual({ a: 1 });
+    // The completion is still made — the object is usable to look at — but the
+    // agent refuses to RUN it, because the missing half never arrived.
+    expect(stop?.finalInput).toEqual({ a: 1, [TRUNCATED_ARGS_KEY]: true });
   });
   it('unrepairable argument garbage falls back to __invalidJson, never throws', async () => {
     scriptedChunks = [

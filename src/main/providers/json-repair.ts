@@ -10,7 +10,21 @@
  * Deliberately conservative: no single-quote conversion, no key quoting —
  * those rewrite string CONTENT as easily as syntax. Every repair is
  * validated by JSON.parse before being accepted.
+ *
+ * Two of the three repairs fix SYNTAX and lose nothing: a fence and a trailing
+ * comma were never part of the value. The third fabricates an ending for
+ * content that never arrived, and the result parses perfectly while being
+ * wrong — measured on a 32-minute run (2026-09-13), six of seven
+ * `replace_in_file` failures were a diff cut off after its SEARCH text, and
+ * the tool answered "missing the ======= divider" because that is what the
+ * repaired argument looked like. The same path would hand `write_to_file`
+ * half a file and it would be written. So the completion is MARKED: callers
+ * get `__truncatedArgs` and refuse the call instead of acting on an ending
+ * nobody sent.
  */
+
+/** Reserved key: the object parsed only because a cut-off value was closed. */
+export const TRUNCATED_ARGS_KEY = '__truncatedArgs';
 
 export function tryRepairJson(raw: string): Record<string, unknown> | null {
   const candidates: string[] = [];
@@ -41,11 +55,12 @@ export function tryRepairJson(raw: string): Record<string, unknown> | null {
     if (commaFixed) return commaFixed;
 
     // c) Truncated output — close an unterminated string, then balance
-    //    brackets in stack order.
+    //    brackets in stack order. The result is valid JSON built on an
+    //    incomplete value, so it is handed back labelled.
     const completed = completeTruncated(noTrailing);
     if (completed) {
       const done = parseObject(completed);
-      if (done) return done;
+      if (done) return { ...done, [TRUNCATED_ARGS_KEY]: true };
     }
   }
   return null;
