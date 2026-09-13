@@ -2711,6 +2711,8 @@ textarea.vlm-settings-input {
   /* Matches the xterm canvas beneath it — a literal here would drift from the
      palette the next time the theme moves. */
   background: var(--bg-base);
+  /* One continuous right edge, header included, so the corner closes. */
+  border-right: 1px solid var(--border-faint);
   box-shadow: 0 -12px 32px -16px rgba(0, 0, 0, 0.6);
 }
 /* While the top edge is being dragged the height must follow the pointer
@@ -2808,10 +2810,10 @@ textarea.vlm-settings-input {
   flex-direction: column;
   gap: 1px;
   overflow-y: auto;
-  /* Bounded on BOTH sides. With only the divider the strip bled into whatever
-     was beyond the panel and stopped reading as its own column. */
+  /* Divider only. The right edge belongs to the PANEL, not to this column:
+     putting it here started the line below the header and left the top-right
+     corner open (user screenshot 2026-09-13). */
   border-left: 1px solid var(--border-faint);
-  border-right: 1px solid var(--border-faint);
 }
 .vlm-term-session {
   position: relative;
