@@ -274,3 +274,60 @@ export const DOWNLOAD: SectionHead = {
   lede:
     "Install the desktop app, run vellum init, and give it a first task. It will show you everything it does next.",
 };
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   The half of the product the window does not show.
+   The landing page described the desktop app and stopped there, while the CLI,
+   the provider list and the .vellum directory are what a developer actually
+   asks about before installing anything. */
+
+export interface CliCommand {
+  command: string;
+  body: string;
+}
+
+export const TOOLKIT: SectionHead & {
+  cli: { title: string; body: string; install: string; commands: CliCommand[] };
+  providers: { title: string; body: string; names: string[]; note: string };
+  config: { title: string; body: string; tree: Array<{ path: string; body: string }> };
+} = {
+  eyebrow: 'Beyond the window',
+  title: 'The same engine, without the window.',
+  lede:
+    'The desktop app is one face of it. The other is a terminal client that shares the agent loop, the tools and the database — and under both, a directory of plain files you can read, commit and review.',
+
+  cli: {
+    title: 'Vellum Code CLI',
+    body:
+      'An interactive REPL by default, a one-shot runner when you pass a prompt, and an HTTP endpoint when you want the agent reachable from somewhere else. Same tools, same permission modes, same chat history.',
+    install: 'npm i -g vellum-code',
+    commands: [
+      { command: 'vellum', body: 'The interactive session. Slash commands, diff approval, mentions.' },
+      { command: 'vellum task "fix the failing test"', body: 'One run, no TTY needed. --json streams NDJSON for a pipeline.' },
+      { command: 'vellum serve', body: 'Localhost HTTP API — the app reaches it as a remote runner.' },
+      { command: 'vellum mcp add', body: 'Register an MCP server for this project or globally.' },
+      { command: 'vellum doctor', body: 'What is configured, what is missing, and where it lives.' },
+    ],
+  },
+
+  providers: {
+    title: 'Seven providers, your keys',
+    body:
+      "Keys are stored with your operating system's own encryption and used from your machine. Nothing routes through a server of ours — there is no server of ours in the path between you and the model.",
+    names: ['Anthropic', 'OpenAI', 'Google', 'DeepSeek', 'Groq', 'Ollama', 'OpenRouter'],
+    note: "Model facts — context window, pricing, vision — are read from the provider's own catalogue, so a new model shows up without waiting for us to ship a release.",
+  },
+
+  config: {
+    title: 'Configuration is files',
+    body:
+      'Everything the agent is told lives in your repository as markdown and YAML. Review it in a pull request; a teammate gets the same agent you have.',
+    tree: [
+      { path: 'AGENTS.md', body: "How this project works, in the agent's system prompt." },
+      { path: '.vellum/rules/', body: 'Instructions scoped to paths with a glob.' },
+      { path: '.vellum/skills/', body: 'Reusable procedures the agent can run by name.' },
+      { path: '.vellum/permissions.yaml', body: 'What may run without asking, per tool.' },
+      { path: '.vellum/mcp.json', body: 'The MCP servers this project expects.' },
+    ],
+  },
+};

@@ -1,0 +1,163 @@
+@use '../tokens' as *;
+
+.head {
+  max-width: $prose;
+  margin-bottom: $space-xxl;
+}
+
+// The CLI block: prose and install on the left, the command list on the right.
+// Asymmetric on purpose — the commands are the substance and get the wider
+// track.
+.cli {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: $space-xl;
+  padding: $space-lg;
+  background: var(--surface);
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-lg;
+
+  @include below($bp-wide) {
+    grid-template-columns: 1fr;
+    gap: $space-lg;
+  }
+}
+
+.cliIntro {
+  display: flex;
+  flex-direction: column;
+  gap: $space-md;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+
+.body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+}
+
+.fine {
+  margin: $space-md 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-tertiary);
+}
+
+// A definition list of commands. Hairline between rows, nothing else: the
+// mono face already separates the name from its explanation.
+.commands {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.command {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: $space-md 0;
+  border-top: 1px solid var(--border-faint);
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+}
+
+.commandName {
+  font-family: $font-mono;
+  font-size: 12.5px;
+  color: var(--ink);
+  // A long command on a phone scrolls inside its own row rather than widening
+  // the page.
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.commandBody {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-tertiary);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $space-md;
+  margin-top: $space-md;
+
+  @include below($bp-wide) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel {
+  padding: $space-lg;
+  background: var(--surface);
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-lg;
+}
+
+.body + .providers,
+.body + .tree {
+  margin-top: $space-md;
+}
+
+// Names, not logos: seven wordmarks in seven house styles would be the only
+// place on this page where someone else's brand sets the typography.
+.providers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.provider {
+  padding: 4px 10px;
+  background: var(--elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-pill;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.tree {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.treeRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.treePath {
+  font-family: $font-mono;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.treeBody {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-tertiary);
+}
