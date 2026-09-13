@@ -34,6 +34,7 @@ before it touches anything.
 | `npm run eval -- --provider <p> --model <m>` | Score the agent on `evals/tasks.json`. Deterministic checks only. Baselines live in `evals/BASELINE.md`. |
 | `npm run build` | typecheck → `electron-vite build` → `out/`. |
 | `npm run build:win` / `:mac` / `:linux` | Installers into `release/`. |
+| `npm run release` | changelog → build → installer → `publish-release.mjs` (feed + archive + site deploy). |
 | `npm run check:i18n` | Fails on a hardcoded UI string in a component with no dictionary import. |
 | `npm run check:contract` | The shared API contract. |
 
@@ -41,6 +42,14 @@ Single test file: `npx vitest run <path>` (add `--config vitest.web.config.ts`
 for anything under `src/renderer`).
 
 ## The rules that bite
+
+**Releases move in the third number.** The line is `0.4.x`: the next release is
+`0.4.1`, then `0.4.2`, climbing like a build number. A minor bump says the
+product became a different thing and has to be typed out —
+`VELLUM_MINOR=1 npm run release`. `assertVersionStep()` in
+`scripts/publish-release.mjs` refuses the jump otherwise, before anything is
+uploaded.
+
 
 **A new IPC call touches four files, and type-check catches none of them.**
 The constant in `src/shared/ipc-channels.ts`, the handler in `src/main/ipc/`,

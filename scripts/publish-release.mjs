@@ -32,6 +32,7 @@
  *   VELLUM_ARCHIVE_REPO  default kxrk0/vellum-code-releases
  *   VELLUM_SKIP_ARCHIVE  set to 1 to publish without a backup, deliberately
  *   VELLUM_SKIP_SITE     set to 1 to publish WITHOUT redeploying the site
+ *   VELLUM_MINOR         set to 1 to allow a major/minor bump (see below)
  *   GH_TOKEN             contents:write on the archive repo; falls back to
  *                        `gh auth token` so a maintainer machine needs nothing
  */
@@ -40,6 +41,52 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
+
+/**
+ * Releases move in the third number, and that is a decision (user call,
+ * 2026-09-13).
+ *
+ * The product went 0.1.62 → 0.2.0 → 0.3.0 → 0.4.0 in a fortnight, which reads
+ * as a product changing shape every few days when what actually happened was a
+ * steady run of work. The line is `0.4.x` now and the patch climbs — 0.4.1,
+ * 0.4.12, 0.4.60 — the way a build number does. A minor bump means the product
+ * became a different thing, and it is rare enough to be typed out:
+ *
+ *   VELLUM_MINOR=1 npm run release
+ *
+ * Enforced here rather than only written down, because a convention that lives
+ * in a document is a convention that is remembered until it is not.
+ */
+function assertVersionStep(version) {
+  const previous = (() => {
+    try {
+      return execFileSync('git', ['tag', '--sort=-v:refname'], { encoding: 'utf8' })
+        .split(/\r?\n/)
+        .map((t) => t.trim())
+        .find((t) => /^v\d+\.\d+\.\d+$/.test(t));
+    } catch {
+      return undefined;
+    }
+  })();
+  // No tags yet: nothing to step from, and the first release names itself.
+  if (!previous) return;
+
+  const [pMajor, pMinor] = previous.slice(1).split('.').map(Number);
+  const [major, minor] = version.split('.').map(Number);
+
+  if (major === pMajor && minor === pMinor) return;
+  if (process.env.VELLUM_MINOR === '1') {
+    console.log(`[publish] ${previous} → v${version} — a deliberate line change`);
+    return;
+  }
+
+  console.error('');
+  console.error(`[publish] refusing to publish v${version}: the last release was ${previous}.`);
+  console.error('[publish] releases move in the third number. From ' + previous + ' the next one is');
+  console.error(`[publish]   v${pMajor}.${pMinor}.${Number(previous.split('.')[2]) + 1}`);
+  console.error('[publish] If this really is a new line, say so: VELLUM_MINOR=1 npm run release');
+  process.exit(1);
+}
 
 const cfg = {
   host: process.env.VELLUM_FEED_HOST || 'updates.vellumcode.com',
@@ -77,6 +124,11 @@ if (!cfg.skipArchive && !ghToken) {
 const RELEASE_DIR = 'release';
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 const tag = `v${version}`;
+
+// Before anything is uploaded: the installers are already built by the time
+// this runs, but nothing is in the world yet, so this is the last place a
+// wrong version number costs nothing to refuse.
+assertVersionStep(version);
 
 const sshBase = [
   '-o', 'BatchMode=yes',
