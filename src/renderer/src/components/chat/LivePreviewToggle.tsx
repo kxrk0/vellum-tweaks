@@ -1,3 +1,4 @@
+import { useChat } from '@/stores/chat';
 import { useLivePreview } from '@/stores/live-preview';
 import { useT } from '@/i18n';
 import { cn } from '@/lib/cn';
@@ -5,34 +6,45 @@ import { cn } from '@/lib/cn';
 /**
  * The eye on the composer: watch the work, or don't.
  *
- * Two strokes and a disc. The lashes this mark started with were clutter at
- * 15px (user call 2026-09-14) — the state has to read from the shape itself,
- * so it reads from the PUPIL: hollow and muted when off, filled and in full
- * ink when on. Nothing else moves, and there is no plate behind it.
+ * Three states, and each one is the shape rather than a colour:
+ *
+ *   off       the lid is closed — two arcs almost meeting, no pupil
+ *   on        the lid opens, the iris comes up, the pupil fills
+ *   watching  on, and a turn is running: the iris breathes
+ *
+ * The lid is one path in both states with the same command structure (M C C
+ * Z), which is what lets the browser interpolate `d` — so the eye OPENS
+ * rather than swapping frames. The pupil's radius and the iris' opacity ride
+ * the same transition, so the three parts arrive together.
  */
 function WatchingEye({ on }: { on: boolean }) {
+  const lid = on
+    ? 'M1.6 10C4.6 5.2 15.4 5.2 18.4 10C15.4 14.8 4.6 14.8 1.6 10Z'
+    : 'M1.6 10C4.6 8.6 15.4 8.6 18.4 10C15.4 11.4 4.6 11.4 1.6 10Z';
   return (
     <svg
       viewBox="0 0 20 20"
-      width="15"
-      height="15"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden
     >
-      {/* The lid. Flatter on top than a lens shape: an eye that is attending
-          to something is not wide open, it is narrowed. */}
-      <path d="M1.8 10c2.4-3.5 5.1-5.2 8.2-5.2s5.8 1.7 8.2 5.2c-2.4 3.3-5.1 5-8.2 5s-5.8-1.7-8.2-5Z" />
+      <path className="vlm-eye-lid" d={lid} />
+      {/* The iris is what makes the open eye read as an EYE and not a lens —
+          it is the ring the pupil sits in. Absent when the lid is closed. */}
       <circle
-        className="vlm-eye-pupil"
+        className="vlm-eye-iris"
         cx="10"
         cy="10"
-        r={on ? 2.6 : 2.2}
-        fill={on ? 'currentColor' : 'none'}
+        r="3.6"
+        strokeWidth="1.2"
+        style={{ opacity: on ? 1 : 0 }}
       />
+      <circle className="vlm-eye-pupil" cx="10" cy="10" r={on ? 1.9 : 0} fill="currentColor" stroke="none" />
     </svg>
   );
 }
@@ -45,11 +57,15 @@ export function LivePreviewToggle() {
   const tt = useT();
   const enabled = useLivePreview((s) => s.enabled);
   const toggle = useLivePreview((s) => s.toggle);
+  // Only while there is something to watch. An eye that breathes at an idle
+  // composer is decoration; one that breathes while the agent works is the
+  // state itself.
+  const busy = useChat((s) => s.busy);
 
   return (
     <button
       type="button"
-      className={cn('vlm-live-toggle', enabled && 'is-on')}
+      className={cn('vlm-live-toggle', enabled && 'is-on', enabled && busy && 'is-watching')}
       onClick={toggle}
       aria-pressed={enabled}
       title={enabled ? tt('live.on') : tt('live.off')}

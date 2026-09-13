@@ -1692,8 +1692,8 @@ export function ChatInput() {
                mention/slash dropdowns still trigger on those keystrokes. */}
             <div className="flex min-w-0 items-center gap-2 px-3 pb-2.5">
               <AttachPlusButton onFiles={ingestFiles} />
-              <LivePreviewToggle />
               <PermissionModePill />
+              <LivePreviewToggle />
               <ContextBar className="vlm-ctxbar--inline" />
               {planFirst && (
                 <span

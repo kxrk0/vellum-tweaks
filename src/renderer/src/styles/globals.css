@@ -10243,11 +10243,30 @@ textarea.vlm-settings-input {
   outline: 1px solid var(--border-strong);
   outline-offset: 1px;
 }
-/* The pupil opens as the mode comes on — the one piece of motion, and it is
-   the state changing rather than decoration. */
-.vlm-eye-pupil { transition: r 180ms var(--ease-out-soft); }
+/* The eye OPENS rather than swapping frames: the lid is one path in both
+   states with the same command structure, so `d` interpolates, and the iris
+   and pupil ride the same curve so the three parts arrive together. */
+.vlm-eye-lid { transition: d 260ms var(--ease-out-soft); }
+.vlm-eye-iris { transition: opacity 200ms var(--ease-out-soft) 60ms; }
+.vlm-eye-pupil { transition: r 220ms var(--ease-out-soft) 60ms; }
+
+/* Watching: on, and a turn is running. The iris breathes — slow enough to
+   read as attention rather than as a spinner, and it stops the moment the
+   turn does, because an eye that breathes at an idle composer is decoration. */
+@keyframes vlm-eye-watch {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.55; transform: scale(0.88); }
+}
+.vlm-live-toggle.is-watching .vlm-eye-iris {
+  transform-origin: 10px 10px;
+  animation: vlm-eye-watch 2.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .vlm-eye-lid,
+  .vlm-eye-iris,
   .vlm-eye-pupil { transition: none; }
+  .vlm-live-toggle.is-watching .vlm-eye-iris { animation: none; }
 }
 
 /* A step that failed and was retried keeps its row; only its words change.
