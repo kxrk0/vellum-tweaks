@@ -1218,9 +1218,10 @@ textarea.vlm-settings-input {
    ============================================================ */
 .vlm-settings-layout {
   display: grid;
-  /* 186 fits the longest label (Permission Rules) with room to spare and
-     hands the difference to the panel being read. */
-  grid-template-columns: 186px 1fr;
+  /* Narrowed to the words. 186 left ~26px of dead column to the right of
+     every label, which is what made the rail read as leaning left; 168 fits
+     the longest one (Permission Rules) and hands the rest to the panel. */
+  grid-template-columns: 168px 1fr;
   height: 100%;
 }
 
@@ -1303,7 +1304,10 @@ textarea.vlm-settings-input {
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 0 9px;
+  /* The label and its icon sit in the column, not against its left wall:
+     at 186px with the text ending near 160 the rail read as leaning
+     (user screenshot 2026-09-13). */
+  padding: 0 10px;
   height: 27px;
   margin: 0;
   border-radius: 8px;
@@ -1351,6 +1355,76 @@ textarea.vlm-settings-input {
   flex-shrink: 0;
   color: var(--text-muted);
   transition: color 120ms var(--ease-out-soft);
+}
+
+/* ── Find ─────────────────────────────────────────────────────────────
+   The search used to be a permanent field at the top of the rail, above the
+   fourteen section names — which made it read as a fifteenth destination, in
+   the one column you are never looking at. It is an icon at the top of the
+   CONTENT now, opening into a field the width of the panels under it. */
+.vlm-settings-find {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.vlm-settings-find-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+.vlm-settings-find-btn:hover {
+  background: var(--vlm-soft-bg-hover);
+  border-color: var(--vlm-soft-border);
+  color: var(--text-primary);
+}
+.vlm-settings-find-field {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px 0 11px;
+  border: 1px solid var(--border-default);
+  border-radius: 9px;
+  background: var(--bg-surface);
+  color: var(--text-tertiary);
+}
+.vlm-settings-find-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.vlm-settings-find-field input::placeholder { color: var(--text-muted); }
+/* The native clear affordance duplicates the close button beside it. */
+.vlm-settings-find-field input::-webkit-search-cancel-button { display: none; }
+.vlm-settings-find-close {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.vlm-settings-find-close:hover {
+  background: var(--vlm-soft-bg-hover);
+  color: var(--text-primary);
 }
 
 /* ── Content pane ─────────────────────────────────────────────── */
@@ -14193,29 +14267,6 @@ textarea.vlm-settings-input {
   color: var(--text-tertiary);
 }
 .vlm-settings-head-title b { color: var(--text-primary); font-weight: 500; }
-.vlm-settings-search {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 6px 8px;
-  border-radius: 9px;
-  color: var(--text-muted);
-  cursor: text;
-  transition: background 160ms var(--ease-out-soft);
-}
-.vlm-settings-search:hover, .vlm-settings-search:focus-within { background: var(--bg-elevated); }
-.vlm-settings-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 12.5px;
-  outline: none;
-}
-.vlm-settings-search input::placeholder { color: var(--text-muted); }
-.vlm-settings-search input::-webkit-search-cancel-button { display: none; }
 .vlm-settings-rail-item.is-active::before {
   content: '';
   position: absolute;

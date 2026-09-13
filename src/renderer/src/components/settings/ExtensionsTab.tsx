@@ -422,8 +422,8 @@ export function ExtensionsTab() {
   };
 
   return (
-    <div className="vlm-extensions-tab h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[800px]">
+    <div className="vlm-extensions-tab w-full">
+      <div className="w-full">
         {/* Header */}
         <div className="mb-5">
           <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">

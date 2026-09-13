@@ -338,11 +338,11 @@ export function PermissionRulesSection() {
   ];
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[800px]">
+    <div className="w-full">
+      <div className="w-full">
         <div className="mb-6">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">{t('permtab.title')}</h2>
+            <h2 className="text-[17px] font-medium tracking-[-0.015em] text-text-primary">{t('permtab.title')}</h2>
             {saving && (
               <span className="text-[11px] text-text-muted">{t('onbf.saving')}</span>
             )}

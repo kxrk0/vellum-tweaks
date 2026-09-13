@@ -421,10 +421,10 @@ export function MCPTab() {
   }
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[800px]">
+    <div className="w-full">
+      <div className="w-full">
         <div className="mb-6">
-          <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">{t('mcptab.title')}</h2>
+          <h2 className="text-[17px] font-medium tracking-[-0.015em] text-text-primary">{t('mcptab.title')}</h2>
           <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">
             {t('mcptab.desc')}
           </p>

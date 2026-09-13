@@ -281,8 +281,8 @@ export function PluginManagerSection() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[800px]">
+    <div className="w-full">
+      <div className="w-full">
         {/* Header */}
         <div className="mb-5">
           <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">

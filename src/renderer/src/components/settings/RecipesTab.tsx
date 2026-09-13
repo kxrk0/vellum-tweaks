@@ -339,11 +339,11 @@ export function RecipesTab() {
   };
 
   return (
-    <div className="relative h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[800px]">
+    <div className="relative w-full">
+      <div className="w-full">
         <div className="mb-6 flex items-start justify-between">
           <div>
-            <h2 className="text-[22px] font-medium tracking-[-0.02em] text-text-primary">{t('recipestab.title')}</h2>
+            <h2 className="text-[17px] font-medium tracking-[-0.015em] text-text-primary">{t('recipestab.title')}</h2>
             <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">
               {t('recipestab.desc')} <code className="font-mono text-[12px]">apply_recipe</code>
             </p>
