@@ -30,6 +30,17 @@ vellumcode.com, www.vellumcode.com {
 		# .com is NOT on the HSTS preload list, so nothing enforces HTTPS at the
 		# TLD level the way .dev would have. We have to.
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# The site signs people in. A page that can be framed can be clickjacked
+		# into a click the person meant for something else — and one of ours
+		# approves a device.
+		X-Frame-Options DENY
+		# Referrers leave the origin as the origin only. The account URLs are not
+		# secret, but /activate carries a code in its query string and that should
+		# not ride along to whatever a person clicks next.
+		Referrer-Policy strict-origin-when-cross-origin
+		# Nothing here asks for a camera, a microphone or a location, so nothing
+		# embedded in it should be able to either.
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()"
 	}
 }
 

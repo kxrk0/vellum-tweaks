@@ -238,6 +238,10 @@ export class AccountService {
       }
 
       if (res.data.error === 'authorization_pending') continue;
+      // 429 is the server asking us to wait, not refusing us. The deadline
+      // below is what ends this loop; treating a slow-down as a hard error
+      // would end a sign-in that is still perfectly alive.
+      if (res.status === 429) continue;
       if (!res.ok || !res.data.token) {
         this.activeDeviceCode = null;
         this.set({
@@ -365,9 +369,23 @@ export class AccountService {
     return () => clearInterval(timer);
   }
 
-  /** Forget the license on this machine. The account and its other devices are untouched. */
+  /**
+   * Sign out: hand the seat back, then forget the license here.
+   *
+   * The server is told FIRST, and its answer is ignored. Told first because a
+   * local sign-out that cannot be undone should not leave a seat claimed on the
+   * account page — the device list is how a person spots a machine they do not
+   * recognise, and one that fills with copies they signed out of is a list
+   * nobody reads. Ignored because signing out must not be able to fail: if the
+   * network is down the license is still forgotten here, and the stale row is
+   * one the person can revoke from the site.
+   */
   async signOut(): Promise<void> {
     this.cancel();
+    const token = await this.license.currentToken();
+    if (token) {
+      await postJson(`${SITE_URL}/api/device/release`, { token }).catch(() => {});
+    }
     await this.license.deactivate();
     this.profile = null;
     await fs.rm(this.profilePath, { force: true }).catch(() => {});

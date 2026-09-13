@@ -274,6 +274,12 @@
   color: var(--ink-tertiary);
 }
 
+.notFoundActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-sm;
+}
+
 @include below($bp-phone) {
   .head {
     flex-wrap: wrap;

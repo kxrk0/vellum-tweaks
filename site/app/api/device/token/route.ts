@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import { db, hasDb } from '../../../../lib/db';
+import { allow, tooMany } from '../../../../lib/rate-limit';
 import { recordEvent } from '../../../../lib/events';
 import { issueLicense } from '../../../../lib/license';
 
@@ -16,6 +17,17 @@ import { issueLicense } from '../../../../lib/license';
  * statement that reads it, so a replayed poll finds nothing.
  */
 
+/**
+ * Keyed on the device code rather than the caller.
+ *
+ * This endpoint is MEANT to be polled: the app asks every three seconds for up
+ * to ten minutes, which is two hundred requests per sign-in, and two people
+ * behind one office address would trip a per-address limit while doing exactly
+ * what they were told to. A code that is asked about more than four hundred
+ * times in its ten-minute life is not a client following the interval.
+ */
+const POLLS_PER_CODE = 400;
+
 export async function POST(req: Request): Promise<Response> {
   if (!hasDb()) {
     return Response.json({ error: 'accounts are not configured on this server' }, { status: 503 });
@@ -29,6 +41,9 @@ export async function POST(req: Request): Promise<Response> {
   }
   const deviceCode = typeof body.deviceCode === 'string' ? body.deviceCode : null;
   if (!deviceCode) return Response.json({ error: 'invalid_request' }, { status: 400 });
+
+  const gate = allow('device_token', deviceCode, POLLS_PER_CODE, 900_000);
+  if (!gate.ok) return tooMany(gate.retryAfterSeconds);
 
   const { rows } = await db().query<{
     user_id: number | null;

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import { db, hasDb } from '../../../../lib/db';
+import { allow, callerKey, tooMany } from '../../../../lib/rate-limit';
 
 /**
  * Step one of the desktop sign-in: the app asks for a pair of codes.
@@ -11,6 +12,14 @@ import { db, hasDb } from '../../../../lib/db';
  * shape that keeps Google's sign-in inside a real browser where the user can
  * see the address bar.
  */
+
+/**
+ * Ten pending codes an hour from one place.
+ *
+ * A person signing in needs one, and needs a second only if they walked away
+ * and let it expire. Ten is generous for that and useless for filling a table.
+ */
+const CODES_PER_HOUR = 10;
 
 /** Unambiguous in a typed code: no O/0, no I/1/l. */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -33,6 +42,9 @@ export async function POST(req: Request): Promise<Response> {
   if (!hasDb()) {
     return Response.json({ error: 'accounts are not configured on this server' }, { status: 503 });
   }
+
+  const gate = allow('device_code', callerKey(req), CODES_PER_HOUR, 3_600_000);
+  if (!gate.ok) return tooMany(gate.retryAfterSeconds);
 
   let body: { label?: unknown; platform?: unknown; appVersion?: unknown };
   try {

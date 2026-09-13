@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import { db, hasDb } from '../../../../lib/db';
+import { allow, callerKey, tooMany } from '../../../../lib/rate-limit';
 import { recordEvent } from '../../../../lib/events';
 import { issueLicense, publicKey, type LicensePayload } from '../../../../lib/license';
 
@@ -24,10 +25,21 @@ import { issueLicense, publicKey, type LicensePayload } from '../../../../lib/li
 /** A token more than this far past its expiry is not renewed — sign in again. */
 const RENEW_GRACE_MS = 60 * 86_400_000;
 
+/**
+ * A machine renews twice a day. Sixty an hour leaves room for a laptop that
+ * sleeps and wakes repeatedly, and for a household behind one address, while
+ * keeping signature verification off the list of things that can be run in a
+ * loop by anyone holding one expired token.
+ */
+const REFRESH_PER_HOUR = 60;
+
 export async function POST(req: Request): Promise<Response> {
   if (!hasDb()) {
     return Response.json({ error: 'accounts are not configured on this server' }, { status: 503 });
   }
+
+  const gate = allow('device_refresh', callerKey(req), REFRESH_PER_HOUR, 3_600_000);
+  if (!gate.ok) return tooMany(gate.retryAfterSeconds);
 
   let body: { token?: unknown; appVersion?: unknown };
   try {
