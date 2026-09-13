@@ -29,8 +29,16 @@ export interface LegalDoc {
   sections: LegalSection[];
 }
 
-/** Where to write about either document. */
-export const CONTACT_EMAIL = 'irealfrex@gmail.com';
+/**
+ * Where to write about either document.
+ *
+ * A domain address, not a personal one. It was a maintainer's own Gmail for a
+ * day — published at the foot of two pages the whole internet can read, which
+ * is a person's inbox handed out rather than a company's. Cloudflare Email
+ * Routing forwards it, so the mailbox behind it can move without this line
+ * changing.
+ */
+export const CONTACT_EMAIL = 'info@vellumcode.com';
 
 export const PRIVACY: LegalDoc = {
   title: 'Privacy',
