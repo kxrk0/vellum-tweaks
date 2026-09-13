@@ -16,9 +16,9 @@ your own computer.
 - The app knows who you are — name and avatar from Google, fetched once in the
   main process and stored locally, because the renderer refuses remote images
   and a profile picture is not worth widening that policy for.
-- Signed out, the settings rail said `irealfrex@gmail.com`. That was a
-  hardcoded placeholder, shown to everyone who installed the app. It now says
-  it is not signed in and offers the tab that changes that.
+- Signed out, the settings rail showed a hardcoded email address — a
+  placeholder from development, shown to everyone who installed the app. It now
+  says it is not signed in and offers the tab that changes that.
 - Licenses run thirty days and renew themselves every twelve hours, quietly. A
   revoked device stops working within a day rather than within a year; a
   laptop that is offline for a fortnight opens anyway.

@@ -82,10 +82,11 @@ export function SettingsLayout({
   const hydrated = useLicenseStore((s) => s.hydrated);
   const profile = useAccount((s) => s.profile);
 
-  // Signed out, the rail said `irealfrex@gmail.com` — one developer's address
-  // hardcoded as a placeholder, shown to every person who installed the app
-  // (user report 2026-09-13). Signed out there is no account, and the row says
-  // so and offers the one thing that changes it.
+  // Signed out, the rail showed a real email address hardcoded as a
+  // placeholder during development — so every person who installed the app saw
+  // somebody else's, above their own settings (user report 2026-09-13). Signed
+  // out there is no account, and the row says so and offers the one thing that
+  // changes it.
   const signedIn = licenseStatus.payload !== null;
   const email = profile?.email ?? licenseStatus.payload?.email ?? null;
   const displayName = profile?.name ?? email;
