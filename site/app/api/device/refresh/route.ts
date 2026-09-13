@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import { db, hasDb } from '../../../../lib/db';
+import { recordEvent } from '../../../../lib/events';
 import { issueLicense, publicKey, type LicensePayload } from '../../../../lib/license';
 
 /**
@@ -28,7 +29,7 @@ export async function POST(req: Request): Promise<Response> {
     return Response.json({ error: 'accounts are not configured on this server' }, { status: 503 });
   }
 
-  let body: { token?: unknown };
+  let body: { token?: unknown; appVersion?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -36,6 +37,11 @@ export async function POST(req: Request): Promise<Response> {
   }
   const token = typeof body.token === 'string' ? body.token : null;
   if (!token) return Response.json({ error: 'invalid_request' }, { status: 400 });
+  // The app reports its version on every renewal, which is the only thing that
+  // keeps the stored one true: it was written once at sign-in and would have
+  // said 0.3.2 forever, so "this device is two versions behind" — a fact the
+  // dashboard is about to state — would have been permanently wrong.
+  const reportedVersion = typeof body.appVersion === 'string' ? body.appVersion.slice(0, 20) : null;
 
   // Verify before parsing. A payload read out of an unverified token is
   // attacker-controlled JSON, and every check below would then be run against
@@ -81,6 +87,7 @@ export async function POST(req: Request): Promise<Response> {
       WHERE d.id = $1 AND d.revoked_at IS NULL`,
     [payload.seatId]
   );
+
   const seat = rows[0];
   if (!seat || !seat.email) return Response.json({ error: 'revoked' }, { status: 403 });
 
@@ -91,8 +98,20 @@ export async function POST(req: Request): Promise<Response> {
     deviceId: payload.seatId,
     label: seat.label,
     platform: seat.platform,
-    appVersion: seat.app_version,
+    appVersion: reportedVersion ?? seat.app_version,
   });
+
+  // A renewal that moved nothing but the expiry date writes nothing. Twice a
+  // day per machine is noise, not history — the row is worth keeping only when
+  // the tier or the installed version actually changed.
+  const upgraded = reportedVersion !== null && reportedVersion !== seat.app_version;
+  if (issued.tier !== payload.tier || upgraded) {
+    await recordEvent(seat.user_id, 'device_renewed', {
+      label: seat.label,
+      version: reportedVersion ?? seat.app_version,
+      tier: issued.tier,
+    });
+  }
 
   return Response.json({
     token: issued.token,

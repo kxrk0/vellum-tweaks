@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import { db, hasDb } from '../../../../lib/db';
+import { recordEvent } from '../../../../lib/events';
 import { issueLicense } from '../../../../lib/license';
 
 /**
@@ -91,6 +92,16 @@ export async function POST(req: Request): Promise<Response> {
         platform: row.platform,
         appVersion: row.app_version,
       },
+      client
+    );
+
+    // Inside the same transaction as the claim and the mint: an account's
+    // history should not be able to record a sign-in that did not happen, or
+    // miss one that did.
+    await recordEvent(
+      row.user_id,
+      'device_connected',
+      { label: row.label, platform: row.platform, version: row.app_version, tier },
       client
     );
 

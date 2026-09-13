@@ -3,6 +3,7 @@ import Google from 'next-auth/providers/google';
 import PostgresAdapter from '@auth/pg-adapter';
 
 import { db } from './db';
+import { recordEvent } from './events';
 
 /**
  * Sign-in, one provider deep.
@@ -35,6 +36,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
       // The adapter's user id is what every one of our own tables keys on.
       if (session.user) session.user.id = String(user.id);
       return session;
+    },
+  },
+  events: {
+    // Fires once per sign-in, not per page: `session()` above runs on every
+    // request and would write a row for each one.
+    signIn({ user }) {
+      if (user?.id) void recordEvent(user.id, 'signed_in').catch(() => {});
     },
   },
 }));

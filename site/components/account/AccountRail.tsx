@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { Gauge, MonitorSmartphone, SlidersHorizontal } from 'lucide-react';
+import { Gauge, History, MonitorSmartphone, SlidersHorizontal, Sparkles } from 'lucide-react';
 
 import s from '../../styles/components/dashboard.module.scss';
 import { cx } from '../../lib/cx';
@@ -16,7 +16,9 @@ import { cx } from '../../lib/cx';
  */
 const PANELS = [
   { href: '/account', label: 'Overview', icon: Gauge },
+  { href: '/account/plan', label: 'Plan', icon: Sparkles },
   { href: '/account/devices', label: 'Devices', icon: MonitorSmartphone },
+  { href: '/account/activity', label: 'Activity', icon: History },
   { href: '/account/settings', label: 'Settings', icon: SlidersHorizontal },
 ] as const;
 

@@ -21,6 +21,10 @@ export interface ReleaseInfo {
   installer: string | null;
   /** Absolute URL to the installer, or null. */
   downloadUrl: string | null;
+  /** Installer size in bytes, as electron-updater recorded it. */
+  sizeBytes: number | null;
+  /** ISO timestamp the release was published, or null. */
+  publishedAt: string | null;
   /** False when the feed could not be read — the page says so rather than lying. */
   live: boolean;
 }
@@ -39,6 +43,8 @@ function fallback(): ReleaseInfo {
     version: getReleases()[0]?.version ?? '0.0.0',
     installer: null,
     downloadUrl: null,
+    sizeBytes: null,
+    publishedAt: null,
     live: false,
   };
 }
@@ -60,10 +66,18 @@ export async function getRelease(): Promise<ReleaseInfo> {
     // `path:` is the installer electron-updater downloads. Quoted or bare.
     const installer = /^path:\s*['"]?(.+?)['"]?\s*$/m.exec(text)?.[1]?.trim() ?? null;
 
+    // `size` sits under the `files:` entry and `releaseDate` at the top level.
+    // Both are read with the same one-line matchers the version is: two scalars
+    // out of a file this project generates itself do not justify a YAML parser.
+    const size = /^\s*size:\s*(\d+)\s*$/m.exec(text)?.[1];
+    const published = /^releaseDate:\s*'?([^'\r\n]+?)'?\s*$/m.exec(text)?.[1]?.trim();
+
     return {
       version,
       installer,
       downloadUrl: installer ? `${FEED_ORIGIN}/${installer}` : null,
+      sizeBytes: size ? Number(size) : null,
+      publishedAt: published ?? null,
       live: true,
     };
   } catch {

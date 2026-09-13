@@ -314,7 +314,7 @@ export class AccountService {
         name?: string | null;
         image?: string | null;
         error?: string;
-      }>(`${SITE_URL}/api/device/refresh`, { token });
+      }>(`${SITE_URL}/api/device/refresh`, { token, appVersion: app.getVersion() });
     } catch {
       return;
     }

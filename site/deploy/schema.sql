@@ -95,3 +95,27 @@ CREATE TABLE IF NOT EXISTS device_codes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS device_codes_expiry ON device_codes(expires_at);
+
+-- When the license this device currently holds runs out. Written at mint, so
+-- "renews in N days" is read rather than recomputed from a token the server
+-- does not keep a copy of.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS license_expires_at TIMESTAMPTZ;
+
+-- What has happened to this account.
+--
+-- Not a surveillance log: no IP address, no user agent, no request. The
+-- detail carries the device's own label, its version and the tier — the facts
+-- a person needs to answer "what happened to my account", and nothing that
+-- answers "where were you". History cannot be backfilled, which is why the
+-- table exists before anything reads it in anger.
+CREATE TABLE IF NOT EXISTS account_events (
+  id BIGSERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (
+    kind IN ('signed_in', 'device_connected', 'device_revoked', 'device_renewed', 'plan_changed')
+  ),
+  detail JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Every read is "this user's, newest first".
+CREATE INDEX IF NOT EXISTS account_events_user ON account_events(user_id, created_at DESC);

@@ -124,12 +124,18 @@ export async function issueLicense(
   const now = Date.now();
   const expiresAt = now + LICENSE_DAYS * 86_400_000;
 
+  // The expiry is stored, not derived: the server keeps no copy of the token
+  // it just signed, so without this column "renews in N days" would have to be
+  // guessed from when the device was last seen.
   await sql.query(
-    `INSERT INTO devices (id, user_id, label, platform, app_version)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO devices (id, user_id, label, platform, app_version, license_expires_at)
+     VALUES ($1, $2, $3, $4, $5, to_timestamp($6 / 1000.0))
      ON CONFLICT (id) DO UPDATE
-       SET last_seen_at = now(), label = EXCLUDED.label, app_version = EXCLUDED.app_version`,
-    [args.deviceId, args.userId, args.label, args.platform, args.appVersion]
+       SET last_seen_at = now(),
+           label = EXCLUDED.label,
+           app_version = EXCLUDED.app_version,
+           license_expires_at = EXCLUDED.license_expires_at`,
+    [args.deviceId, args.userId, args.label, args.platform, args.appVersion, expiresAt]
   );
 
   const token = signLicense({
