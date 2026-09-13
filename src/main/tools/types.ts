@@ -20,7 +20,7 @@ import type { ChatPersistence } from '../persistence/chat-store';
 import type { DependencyGraphStore } from '../dependency-graph/store';
 import type { ArchitectureValidator } from '../architecture/validator';
 import type { GhService } from '../gh/service';
-import type { AgentBrowser } from '../browser/agent-browser';
+import type { RailBrowserBridge } from '../browser/rail-browser';
 import type { MCPManager } from '../mcp/manager';
 import type { SkillLoader } from '../skills/loader';
 
@@ -281,11 +281,11 @@ export interface ToolContext {
    */
   gh?: GhService;
   /**
-   * Agent browser — a hidden BrowserWindow the agent controls programmatically
-   * via selector-based DOM operations (Phase 28B).
-   * Present when wired in by the chat handler.
+   * The rail's Browser tab, driven from main through the renderer. Present in
+   * the desktop app; absent in the CLI and in the HTTP tool runner, where the
+   * `browser` tool says so rather than pretending.
    */
-  agentBrowser?: AgentBrowser;
+  railBrowser?: RailBrowserBridge;
   /**
    * The tool_use id of the call currently executing. Lets a tool tag work it
    * spawns (e.g. `new_task` → its subagents) so the renderer can attach UI to

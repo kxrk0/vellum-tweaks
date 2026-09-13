@@ -149,10 +149,14 @@ describe('toolsForMode — design mode', () => {
     expect(toolNames).toContain('new_task');
   });
 
-  it('includes the screenshot tools the seeing loop is built on', () => {
+  it('includes the tools the seeing loop is built on', () => {
     const toolNames = names(toolsForMode(mode, undefined));
     expect(toolNames).toContain('take_screenshot');
-    expect(toolNames).toContain('browser_screenshot');
+    // One `browser` replaced browser_navigate + browser_screenshot: the pair
+    // drove a hidden window the user could not see, and could not click.
+    expect(toolNames).toContain('browser');
+    expect(toolNames).not.toContain('browser_navigate');
+    expect(toolNames).not.toContain('browser_screenshot');
   });
 });
 

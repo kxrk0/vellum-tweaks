@@ -1,0 +1,219 @@
+import { useEffect } from 'react';
+import type { RailBrowserRequestPayload, RailBrowserResponsePayload } from '@shared/types';
+import { usePreview } from '@/stores/preview';
+import { useLayout } from '@/stores/layout';
+import {
+  getRailWebview,
+  waitForRailWebview,
+  waitForLoad,
+  type RailWebview,
+} from '@/lib/rail-webview';
+
+/**
+ * The agent's browser commands, executed on the tab the user is looking at.
+ *
+ * Headless — mounted once in HubLayout. Everything here runs against the
+ * rail's `<webview>`, which only exists in this process, which is why the
+ * `browser` tool round-trips through IPC instead of driving a window in main.
+ *
+ * Selector-based actions run inside the guest through `executeJavaScript`.
+ * The guest is sandboxed with no preload and lives in its own partition, so
+ * this is the only channel into it; each snippet is a self-contained
+ * expression whose result is structured-cloned back.
+ */
+
+/** JSON-encode a selector into a snippet — never interpolate raw. */
+const q = (s: string): string => JSON.stringify(s);
+
+/** Returns the element or throws a message the model can act on. */
+const PICK = (selector: string): string =>
+  `(() => { const el = document.querySelector(${q(selector)});
+    if (!el) throw new Error('no element matches ' + ${q(selector)});
+    return el; })()`;
+
+async function runAction(
+  w: RailWebview,
+  req: RailBrowserRequestPayload
+): Promise<Omit<RailBrowserResponsePayload, 'id' | 'ok'>> {
+  switch (req.action) {
+    case 'click': {
+      await w.executeJavaScript(
+        `(() => { const el = ${PICK(req.selector ?? '')};
+          el.scrollIntoView({ block: 'center' });
+          el.click();
+          return true; })()`
+      );
+      // A click that navigates needs settling before the caller reads the
+      // page; one that does not returns immediately because isLoading() is
+      // already false.
+      await waitForLoad(w, 5_000);
+      return { url: w.getURL(), title: w.getTitle() };
+    }
+
+    case 'type': {
+      await w.executeJavaScript(
+        `(() => { const el = ${PICK(req.selector ?? '')};
+          el.focus();
+          const setter = Object.getOwnPropertyDescriptor(
+            el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,
+            'value'
+          );
+          // React and friends listen to the native setter, not to el.value —
+          // assigning directly leaves the framework's state on the old text.
+          if (setter && setter.set) setter.set.call(el, ${q(req.text ?? '')});
+          else el.value = ${q(req.text ?? '')};
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+          return true; })()`
+      );
+      return { url: w.getURL() };
+    }
+
+    case 'press': {
+      const key = req.text ?? 'Enter';
+      await w.executeJavaScript(
+        `(() => { const el = document.activeElement || document.body;
+          for (const type of ['keydown', 'keypress', 'keyup']) {
+            el.dispatchEvent(new KeyboardEvent(type, { key: ${q(key)}, bubbles: true }));
+          }
+          if (${q(key)} === 'Enter' && el.form) el.form.requestSubmit?.();
+          return true; })()`
+      );
+      await waitForLoad(w, 5_000);
+      return { url: w.getURL(), title: w.getTitle() };
+    }
+
+    case 'scroll': {
+      const y = req.y ?? 0;
+      await w.executeJavaScript(
+        `(() => { window.scrollTo({ top: ${Number.isFinite(y) ? y : 0}, behavior: 'instant' });
+          return window.scrollY; })()`
+      );
+      return { url: w.getURL() };
+    }
+
+    case 'read': {
+      const scope = req.selector ? PICK(req.selector) : 'document.body';
+      const prop = req.html ? 'outerHTML' : 'innerText';
+      const text = (await w.executeJavaScript(
+        `(() => { const el = ${scope}; return String(el.${prop} ?? '').slice(0, 60000); })()`
+      )) as string;
+      return { text, url: w.getURL(), title: w.getTitle() };
+    }
+
+    case 'eval': {
+      const value = await w.executeJavaScript(
+        `(() => { const v = (${req.expression ?? 'null'});
+          return typeof v === 'string' ? v : JSON.stringify(v); })()`
+      );
+      return { text: String(value ?? ''), url: w.getURL() };
+    }
+
+    case 'wait_for': {
+      const deadline = Date.now() + (req.timeoutMs ?? 10_000);
+      for (;;) {
+        const found = (await w.executeJavaScript(
+          `!!document.querySelector(${q(req.selector ?? '')})`
+        )) as boolean;
+        if (found) return { url: w.getURL(), title: w.getTitle() };
+        if (Date.now() > deadline) {
+          throw new Error(`${req.selector} never appeared`);
+        }
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    }
+
+    case 'back':
+    case 'forward': {
+      const can = req.action === 'back' ? w.canGoBack() : w.canGoForward();
+      if (!can) throw new Error(`nothing to go ${req.action} to`);
+      if (req.action === 'back') w.goBack();
+      else w.goForward();
+      await waitForLoad(w, 10_000);
+      return { url: w.getURL(), title: w.getTitle() };
+    }
+
+    case 'reload': {
+      w.reload();
+      await waitForLoad(w, req.timeoutMs);
+      return { url: w.getURL(), title: w.getTitle() };
+    }
+
+    case 'screenshot': {
+      const shot = await w.capturePage();
+      const size = shot.getSize();
+      // Same budget as take_screenshot: a bounded number of image tokens.
+      const forModel = size.width > 1200 ? shot.resize({ width: 1200 }) : shot;
+      const dataUrl = forModel.toDataURL();
+      return {
+        base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
+        width: size.width,
+        height: size.height,
+        url: w.getURL(),
+        title: w.getTitle(),
+      };
+    }
+
+    case 'state':
+    default:
+      return {
+        url: w.getURL(),
+        title: w.getTitle(),
+        canGoBack: w.canGoBack(),
+        canGoForward: w.canGoForward(),
+      };
+  }
+}
+
+export function RailBrowserListener() {
+  useEffect(() => {
+    const off = window.api.railBrowser.onRequest(async (req: RailBrowserRequestPayload) => {
+      const reply = (res: Omit<RailBrowserResponsePayload, 'id'>): void => {
+        void window.api.railBrowser.respond({ ...res, id: req.id });
+      };
+      try {
+        if (req.action === 'navigate') {
+          const url = req.url ?? '';
+          // Open the rail on the Browser tab first: the guest does not exist
+          // until the panel is mounted, and a command that silently did
+          // nothing because a tab was shut is the bug this whole bridge is
+          // here to end.
+          useLayout.getState().setRailOpen(true);
+          useLayout.getState().setRailTab('preview');
+          usePreview.getState().addManual(url);
+          const w = await waitForRailWebview();
+          if (!w) {
+            reply({ ok: false, error: 'the browser tab did not open' });
+            return;
+          }
+          // addManual sets the src; if the guest was already on another page
+          // React's attribute change drives it, and loadURL covers the case
+          // where the source was already in the list and only re-activated.
+          try {
+            await w.loadURL(url);
+          } catch {
+            /* the attribute change is already navigating there */
+          }
+          await waitForLoad(w, req.timeoutMs);
+          reply({ ok: true, url: w.getURL(), title: w.getTitle() });
+          return;
+        }
+
+        const w = getRailWebview();
+        if (!w) {
+          reply({
+            ok: false,
+            error: 'no page is open — call browser with action "navigate" first',
+          });
+          return;
+        }
+        reply({ ok: true, ...(await runAction(w, req)) });
+      } catch (err) {
+        reply({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+    return () => { off?.(); };
+  }, []);
+
+  return null;
+}

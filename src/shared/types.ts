@@ -922,6 +922,61 @@ export interface DiagnosticsResponsePayload {
   markers: Diagnostic[];
 }
 
+/* ── Rail browser — the agent driving the tab the user is looking at ───── */
+
+/** Everything the `browser` tool can ask the rail's webview to do. */
+export type RailBrowserAction =
+  | 'navigate'
+  | 'click'
+  | 'type'
+  | 'press'
+  | 'scroll'
+  | 'read'
+  | 'screenshot'
+  | 'eval'
+  | 'wait_for'
+  | 'back'
+  | 'forward'
+  | 'reload'
+  | 'state';
+
+export interface RailBrowserRequestPayload {
+  /** UUID correlating the matching response. */
+  id: string;
+  action: RailBrowserAction;
+  /** navigate: the URL, already checked by assertAgentViewable. */
+  url?: string;
+  /** click / type / wait_for / read: a CSS selector. */
+  selector?: string;
+  /** type: the text to enter. press: the key name. */
+  text?: string;
+  /** read: html instead of visible text. */
+  html?: boolean;
+  /** scroll: pixels, or 'top' / 'bottom' via a negative/huge value. */
+  y?: number;
+  /** eval: the expression to evaluate in the page. */
+  expression?: string;
+  /** wait_for / navigate: how long to wait before giving up. */
+  timeoutMs?: number;
+}
+
+export interface RailBrowserResponsePayload {
+  id: string;
+  ok: boolean;
+  /** Why it failed, in words the model can act on. */
+  error?: string;
+  url?: string;
+  title?: string;
+  /** read / eval: what the page returned. */
+  text?: string;
+  /** screenshot: JPEG, base64, already downscaled. */
+  base64?: string;
+  width?: number;
+  height?: number;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+}
+
 /* ============================================================
    Git status (file tree decoration)                          */
 /* ============================================================ */

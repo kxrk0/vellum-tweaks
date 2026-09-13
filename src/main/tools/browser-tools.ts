@@ -2,8 +2,8 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { assertAgentViewable } from '../core/agent-view-guard';
+import type { RailBrowserAction } from '@shared/types';
 import type { Tool } from './types';
-import type { AgentBrowser } from '../browser/agent-browser';
 
 /**
  * The workspace's `.vellum/env.yaml allowedHosts` — user-committed config, so
@@ -114,7 +114,10 @@ export const takeScreenshotTool: Tool = {
       const jpegBase64 = forModel.toJPEG(80).toString('base64');
       return {
         content:
-          `Captured screenshot of ${url} (${width}x${height}px).\nSaved to: ${outPath}\nFile size: ${png.length} bytes.\nThe screenshot is attached — inspect it before claiming the page looks right.`,
+          `Captured screenshot of ${url} (${width}x${height}px).
+Saved to: ${outPath}
+File size: ${png.length} bytes.
+The screenshot is attached — inspect it before claiming the page looks right.`,
         images: [{ mediaType: 'image/jpeg', base64: jpegBase64 }],
         display: {
           kind: 'image',
@@ -137,106 +140,134 @@ export const takeScreenshotTool: Tool = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Helpers for agent browser tools                                     */
+/* browser — the tab the user is looking at                            */
 /* ------------------------------------------------------------------ */
 
 /**
- * Retrieve the AgentBrowser from ToolContext.
- * All agent-browser tools call this to get a shared instance.
+ * One tool for the whole browser, replacing `browser_navigate` and
+ * `browser_screenshot`.
+ *
+ * Two reasons, and the first is a defect. Those tools drove a HIDDEN
+ * offscreen window in its own partition, so the model would report "the site
+ * is open in the harness browser" while the Browser tab on screen still
+ * showed whatever the user had typed — both true, about different windows.
+ * Every action here runs on the rail's own guest, so what the model does is
+ * what the reader sees.
+ *
+ * The second is reach. The click and type tools were deleted in the
+ * 118→16 cut as exports nobody imported, which left the design loop able to
+ * look at a page and unable to touch it — design mode's own protocol says
+ * "a state you cannot reach by navigation, you describe rather than claim to
+ * have seen". Folding every action into one tool buys back click, type,
+ * press, scroll, read, wait and history for ONE registry slot, and the
+ * registry shrinks from 18 tools to 17.
  */
-function getAgentBrowser(ctx: Parameters<Tool['execute']>[1]): AgentBrowser {
-  if (!ctx.agentBrowser) {
-    throw new Error(
-      'AgentBrowser is not available in this context. ' +
-        'Ensure it is wired in via registerChatHandlers.'
-    );
-  }
-  return ctx.agentBrowser;
-}
-
-/* ------------------------------------------------------------------ */
-/* browser_navigate                                                     */
-/* ------------------------------------------------------------------ */
-
-export const browserNavigateTool: Tool = {
+export const browserTool: Tool = {
   capability: 'execute',
   destructive: false,
   definition: {
-    name: 'browser_navigate',
+    name: 'browser',
     description:
-      'Navigate the hidden agent browser window to a URL and wait for the page to finish loading. Returns the page title after navigation.',
+      "Drive the app's Browser tab — the page the user can see. Navigate, then click, type, read or screenshot it. Use this to reach a state you cannot reach by URL (open a menu, fill a form, log in) and to check your own work. take_screenshot is the one-shot alternative when you only need a picture of a URL.",
     input_schema: {
       type: 'object',
       properties: {
-        url: {
+        action: {
           type: 'string',
-          description: 'URL to navigate to (must include protocol, e.g. https://).'
-        }
+          enum: [
+            'navigate',
+            'click',
+            'type',
+            'press',
+            'scroll',
+            'read',
+            'screenshot',
+            'eval',
+            'wait_for',
+            'back',
+            'forward',
+            'reload',
+            'state',
+          ],
+          description: 'What to do. Start with navigate.',
+        },
+        url: { type: 'string', description: 'navigate: https://, http://localhost:PORT, or a file:// path inside the workspace.' },
+        selector: { type: 'string', description: 'CSS selector for click / type / wait_for, and for read to scope it.' },
+        text: { type: 'string', description: 'type: the text to enter. press: the key name (default Enter).' },
+        html: { type: 'boolean', description: 'read: return markup instead of visible text.' },
+        y: { type: 'number', description: 'scroll: absolute Y in pixels.' },
+        expression: { type: 'string', description: 'eval: a JavaScript expression evaluated in the page.' },
+        timeout_ms: { type: 'number', description: 'How long to wait. Default 30000 for navigate, 10000 for wait_for.' },
       },
-      required: ['url']
-    }
+      required: ['action'],
+    },
   },
   async execute(input, ctx) {
-    const url = String(input['url']).trim();
-    try {
-      await assertAgentViewable(url, ctx, await allowedHosts(ctx));
-      const browser = getAgentBrowser(ctx);
-      await browser.navigate(url);
-      const win = await browser.getOrCreate();
-      const title = win.webContents.getTitle();
-      return { content: `Navigated to ${url}. Page title: "${title}".` };
-    } catch (err) {
-      return {
-        content: `browser_navigate failed: ${err instanceof Error ? err.message : String(err)}`,
-        isError: true
-      };
-    }
-  }
-};
-
-/* ------------------------------------------------------------------ */
-/* browser_screenshot                                                   */
-/* ------------------------------------------------------------------ */
-
-export const browserScreenshotTool: Tool = {
-  capability: 'execute',
-  destructive: false,
-  definition: {
-    name: 'browser_screenshot',
-    description:
-      'Capture the agent browser window AS IT CURRENTLY IS — after your browser_navigate / browser_click / browser_type interactions — and see the screenshot. Use this mid-session to verify interactive state; use take_screenshot for a fresh one-shot capture of a URL.',
-    input_schema: {
-      type: 'object',
-      properties: {},
-      required: []
-    }
-  },
-  async execute(_input, ctx) {
-    // No URL input, no navigation — captures whatever the session window
-    // already shows, so the SSRF gate ran at browser_navigate time.
-    try {
-      const browser = getAgentBrowser(ctx);
-      const shot = await browser.screenshot();
-      const { nativeImage } = await import('electron');
-      const img = nativeImage.createFromBuffer(Buffer.from(shot.base64, 'base64'));
-      const forModel = shot.width > 1200 ? img.resize({ width: 1200 }) : img;
-      const jpegBase64 = forModel.toJPEG(80).toString('base64');
+    const action = String(input['action'] ?? 'state') as RailBrowserAction;
+    const bridge = ctx.railBrowser;
+    if (!bridge || !bridge.available()) {
       return {
         content:
-          `Captured the agent browser window (${shot.width}x${shot.height}px).\nSaved to: ${shot.path}\nThe screenshot is attached — inspect it before claiming the state is right.`,
-        images: [{ mediaType: 'image/jpeg', base64: jpegBase64 }],
-        display: {
-          kind: 'image',
-          mediaType: 'image/jpeg',
-          base64: jpegBase64,
-          caption: `agent browser · ${shot.width}×${shot.height}`
-        }
-      };
-    } catch (err) {
-      return {
-        content: `browser_screenshot failed: ${err instanceof Error ? err.message : String(err)}`,
-        isError: true
+          'The browser is part of the desktop app and there is no window here. Use take_screenshot for a one-shot capture, or execute_command with curl to read a URL.',
+        isError: true,
       };
     }
-  }
+
+    const url = typeof input['url'] === 'string' ? input['url'].trim() : undefined;
+    if (action === 'navigate') {
+      if (!url) return { content: 'browser: navigate needs a url.', isError: true };
+      try {
+        await assertAgentViewable(url, ctx, await allowedHosts(ctx));
+      } catch (err) {
+        return {
+          content: `Cannot open ${url}: ${err instanceof Error ? err.message : String(err)}`,
+          isError: true,
+        };
+      }
+    }
+
+    const res = await bridge.run({
+      action,
+      url,
+      selector: typeof input['selector'] === 'string' ? input['selector'] : undefined,
+      text: typeof input['text'] === 'string' ? input['text'] : undefined,
+      html: input['html'] === true,
+      y: typeof input['y'] === 'number' ? input['y'] : undefined,
+      expression: typeof input['expression'] === 'string' ? input['expression'] : undefined,
+      timeoutMs:
+        typeof input['timeout_ms'] === 'number'
+          ? input['timeout_ms']
+          : action === 'wait_for'
+            ? 10_000
+            : undefined,
+    });
+
+    if (!res.ok) {
+      return { content: `browser ${action} failed: ${res.error ?? 'unknown error'}`, isError: true };
+    }
+
+    if (action === 'screenshot' && res.base64) {
+      const caption = `${res.url ?? 'page'} · ${res.width}×${res.height}`;
+      return {
+        content: `Captured the browser tab (${res.width}x${res.height}px) showing ${res.url}.
+The screenshot is attached — inspect it before claiming the page looks right.`,
+        images: [{ mediaType: 'image/jpeg', base64: res.base64 }],
+        display: { kind: 'image', mediaType: 'image/jpeg', base64: res.base64, caption },
+      };
+    }
+
+    if (action === 'read' || action === 'eval') {
+      const body = res.text ?? '';
+      return {
+        content: body
+          ? `${res.url ?? ''}
+
+${body}`
+          : `${action} returned nothing from ${res.url ?? 'the page'}.`,
+      };
+    }
+
+    const where = res.title ? `"${res.title}" (${res.url})` : (res.url ?? 'the page');
+    return { content: `browser ${action}: now on ${where}.` };
+  },
 };

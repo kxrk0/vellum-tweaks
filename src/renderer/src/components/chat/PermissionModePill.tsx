@@ -188,11 +188,7 @@ function PermissionModePillInner() {
                   void setMode(opt.mode);
                   setOpen(false);
                 }}
-                className={[
-                  'vlm-perm-item',
-                  isSelected ? 'is-active' : '',
-                  opt.hot ? 'is-hot' : '',
-                ].join(' ')}
+                className={['vlm-perm-item', isSelected ? 'is-active' : ''].join(' ')}
               >
                 {/* The icon is the row's weight; the words are the caption. */}
                 <span className="vlm-perm-item-well" aria-hidden>

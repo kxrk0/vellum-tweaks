@@ -47,7 +47,7 @@ import type { SnapshotStore } from '../snapshots/store';
 import type { DependencyGraphStore } from '../dependency-graph/store';
 import type { ArchitectureValidator } from '../architecture/validator';
 import type { GhService } from '../gh/service';
-import type { AgentBrowser } from '../browser/agent-browser';
+import type { RailBrowserBridge } from '../browser/rail-browser';
 import type { PermissionEngine } from '../permissions/permission-engine';
 import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
 import type { ToolCapabilityClass } from '@shared/types';
@@ -223,7 +223,7 @@ export interface AgentDeps {
   /** GitHub CLI service — PR operations via the `gh` CLI (Phase 26A). */
   gh?: GhService;
   /** Agent browser — hidden window for selector-based DOM control (Phase 28B). */
-  agentBrowser?: AgentBrowser;
+  railBrowser?: RailBrowserBridge;
   /** Permission engine — governs auto-approval vs. ask vs. deny for each tool call. */
   permissionEngine?: PermissionEngine;
   /** Tool-approval queue — gates non-edit tool calls in 'ask' / 'accept-edits' modes. */
@@ -2048,7 +2048,7 @@ export class Agent {
         dependencyGraph: this.deps.dependencyGraph,
         architectureValidator: this.deps.architectureValidator,
         gh: this.deps.gh,
-        agentBrowser: this.deps.agentBrowser,
+        railBrowser: this.deps.railBrowser,
         currentToolUseId: tu.id
       };
       const r = await this.execWithTransientRetry(tool, tu.input, ctx);

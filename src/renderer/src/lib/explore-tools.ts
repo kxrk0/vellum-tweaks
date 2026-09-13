@@ -88,6 +88,7 @@ export function runClass(name: string): RunClass {
     case 'delete_lines':
       return 'edit';
     case 'take_screenshot':
+    case 'browser':
     case 'browser_screenshot':
     case 'browser_navigate':
       return 'shot';

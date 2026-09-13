@@ -36,6 +36,8 @@ import type {
   HookExecutionResult,
   HookEvent,
   DiagnosticsRequestPayload,
+  RailBrowserRequestPayload,
+  RailBrowserResponsePayload,
   DiagnosticsResponsePayload,
   SearchOpts,
   SearchMatch,
@@ -507,6 +509,21 @@ export const api = {
    * Diagnostics bridge — renderer subscribes to Request broadcasts and
    * invokes Response to send Monaco markers back to main.
    */
+  railBrowser: {
+    /** Subscribe to agent browser commands. Returns unsubscribe fn. */
+    onRequest: (cb: (req: RailBrowserRequestPayload) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        req: RailBrowserRequestPayload
+      ): void => cb(req);
+      ipcRenderer.on(IPC.RailBrowser.Request, handler);
+      return () => ipcRenderer.off(IPC.RailBrowser.Request, handler);
+    },
+    /** Answer one command. */
+    respond: (payload: RailBrowserResponsePayload): Promise<void> =>
+      ipcRenderer.invoke(IPC.RailBrowser.Response, payload),
+  },
+
   diagnostics: {
     /** Subscribe to incoming diagnostics requests. Returns unsubscribe fn. */
     onRequest: (cb: (req: DiagnosticsRequestPayload) => void): (() => void) => {
@@ -1480,11 +1497,6 @@ export const api = {
    * Process-wide app settings (hardware acceleration, etc.). Changes apply
    * on next app launch — main reads the file once before whenReady().
    */
-  agentBrowser: {
-    /** Current agent-browser page snapshot, or null when no live window. */
-    snapshot: (): Promise<{ base64: string; url: string } | null> =>
-      ipcRenderer.invoke(IPC.AgentBrowser.Snapshot),
-  },
 
   snippet: {
     /** Apply a chat code block to its file via the diff-approval queue. */

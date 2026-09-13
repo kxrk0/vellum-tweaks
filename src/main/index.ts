@@ -83,7 +83,6 @@ import type { BackgroundManager } from './background/manager';
 import { registerBackgroundHandlers } from './ipc/background';
 import { registerRemoteHandlers } from './ipc/remote';
 import { registerSuggestionsHandlers } from './ipc/suggestions';
-import { registerAgentBrowserHandlers } from './ipc/agent-browser';
 import { loadEnvManifest } from './env-manifest/loader';
 import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
@@ -107,7 +106,7 @@ import { GhService } from './gh/service';
 import { registerPrHandlers } from './ipc/pr';
 import { recipeStore } from './recipes/store';
 import { registerRecipeHandlers } from './ipc/recipes';
-import { AgentBrowser } from './browser/agent-browser';
+import { RailBrowserBridge } from './browser/rail-browser';
 import { AutoUpdaterService } from './updater/auto-updater';
 import { registerUpdaterHandlers } from './ipc/updater';
 import { seedFirstRunVersion } from './updater/changelog';
@@ -209,7 +208,7 @@ const permissionEngine = new PermissionEngine();
 const permissionRulesStore = new PermissionRulesStore();
 const gitService = new GitService();
 const ghService = new GhService();
-const agentBrowser = new AgentBrowser();
+const railBrowser = new RailBrowserBridge(() => getWindow());
 const dnaScanner = new DNAScanner(workspace, gitService);
 const snippetStore = new SnippetStore();
 const chunker = new Chunker();
@@ -814,7 +813,7 @@ if (!gotLock) {
 
     let chatResult: ReturnType<typeof registerChatHandlers>;
     try {
-      chatResult = registerChatHandlers(getWindow(), store, workspace, diffQueue, terminalManager, claudeMdLoader, rulesLoader, memoryStore, hookManager, gitService, lsp, chatPersistence, indexPipeline, vecStore, mcpManager, dnaScanner, snapshotStore, depGraphStore, archValidator, ghService, agentBrowser, permissionEngine, llmAuditLog, spendManager, toolApprovalQueue, privacyManager, verificationRunner, toolMetrics, toolOutputStore);
+      chatResult = registerChatHandlers(getWindow(), store, workspace, diffQueue, terminalManager, claudeMdLoader, rulesLoader, memoryStore, hookManager, gitService, lsp, chatPersistence, indexPipeline, vecStore, mcpManager, dnaScanner, snapshotStore, depGraphStore, archValidator, ghService, railBrowser, permissionEngine, llmAuditLog, spendManager, toolApprovalQueue, privacyManager, verificationRunner, toolMetrics, toolOutputStore);
     } catch (err) {
       // Boot-time failure here cascades: every handler registered AFTER this
       // line (PR / Recipe / Voice / Subagent / Background / Spend / Pulse /
@@ -861,7 +860,6 @@ if (!gotLock) {
     registerBackgroundHandlers(backgroundManagerInstance);
     registerRemoteHandlers(store);
     registerSuggestionsHandlers(gitService, workspace);
-    registerAgentBrowserHandlers(agentBrowser);
 
     // Terminal AI — Phase 38. NL-to-shell command + error explainer.
     registerTerminalAIHandlers({
@@ -1149,7 +1147,6 @@ if (!gotLock) {
     terminalManager?.disposeAll();
     gitStatusPoller?.stop();
     lsp.stop().catch(() => undefined);
-    void agentBrowser.close().catch(() => {});
     closeDb();
     if (process.platform !== 'darwin') app.quit();
   });

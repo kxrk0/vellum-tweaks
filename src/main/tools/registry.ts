@@ -10,7 +10,7 @@ import { askFollowupQuestionTool, attemptCompletionTool } from './interaction';
 import { newTaskTool } from './subagent-tools';
 import { updatePlanTool } from './plan-tool';
 import { sessionsTool } from './sessions-tool';
-import { takeScreenshotTool, browserNavigateTool, browserScreenshotTool } from './browser-tools';
+import { takeScreenshotTool, browserTool } from './browser-tools';
 import { webSearchTool, webFetchMarkdownTool } from './web-tools';
 import { runSkillTool } from './skill-tool';
 
@@ -58,8 +58,7 @@ const ALL: Tool[] = [
   webFetchMarkdownTool,
   // See what was built — the design loop's eyes.
   takeScreenshotTool,
-  browserNavigateTool,
-  browserScreenshotTool,
+  browserTool,
   // Talk to the user.
   askFollowupQuestionTool,
   attemptCompletionTool,

@@ -57,7 +57,7 @@ import type { SnapshotStore } from '../snapshots/store';
 import type { DependencyGraphStore } from '../dependency-graph/store';
 import type { ArchitectureValidator } from '../architecture/validator';
 import type { GhService } from '../gh/service';
-import type { AgentBrowser } from '../browser/agent-browser';
+import type { RailBrowserBridge } from '../browser/rail-browser';
 import type { PermissionEngine } from '../permissions/permission-engine';
 import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
 import type { LLMAuditLog } from '../privacy/llm-audit-log';
@@ -454,7 +454,7 @@ export function registerChatHandlers(
   dependencyGraph?: DependencyGraphStore,
   architectureValidator?: ArchitectureValidator,
   gh?: GhService,
-  agentBrowser?: AgentBrowser,
+  railBrowser?: RailBrowserBridge,
   permissionEngine?: PermissionEngine,
   auditLog?: LLMAuditLog,
   spendManager?: SpendManager,
@@ -918,7 +918,7 @@ export function registerChatHandlers(
       dependencyGraph,
       architectureValidator,
       gh,
-      agentBrowser,
+      railBrowser,
       permissionEngine,
       toolApprovalQueue,
       auditLog,

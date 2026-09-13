@@ -34,7 +34,12 @@ const NON_CLI_TOOL_NAMES = new Set([
   'take_screenshot',
   'open_in_browser',
   'show_file_to_user',
+  // The rail's Browser tab lives in the desktop renderer; there is no
+  // webview in a terminal. The retired per-action names stay so an archived
+  // CLI transcript still filters the same way it did when it was written.
+  'browser',
   'browser_navigate',
+  'browser_screenshot',
   'browser_click',
   'browser_type',
   'browser_get_html',

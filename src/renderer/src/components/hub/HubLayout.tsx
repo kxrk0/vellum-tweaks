@@ -21,6 +21,7 @@ import { HubSidebar } from './HubSidebar';
 import { HubCenter } from './HubCenter';
 import { HubRightRail } from './HubRightRail';
 import { PreviewWatcher } from './PreviewWatcher';
+import { RailBrowserListener } from '../listeners/RailBrowserListener';
 import { useLayout } from '@/stores/layout';
 
 interface Props {
@@ -51,6 +52,8 @@ export function HubLayout({ overlays }: Props) {
         <HubRightRail />
       </div>
       <PreviewWatcher />
+      {/* The agent's hands on the rail's Browser tab. */}
+      <RailBrowserListener />
       {overlays}
     </div>
   );

@@ -298,6 +298,7 @@ export const TOOL_ICONS: Record<string, typeof FileText> = {
   // distinguishes them.
   web_search: Globe,
   web_fetch_markdown: Globe,
+  browser: Globe,
   browser_navigate: Globe,
   fetch_url: Globe,
 
@@ -1292,6 +1293,7 @@ export const TRIVIAL_CONFIRM_TOOLS = new Set([
   // One-line confirmations — no disclosure on success.
   'abort_background_task',
   'abort_subagent',
+  'browser',
   'browser_click',
   'browser_type',
   'browser_navigate',

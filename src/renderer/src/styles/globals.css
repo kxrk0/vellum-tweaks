@@ -9781,7 +9781,6 @@ textarea.vlm-settings-input {
   background: var(--accent-soft);
   color: var(--text-primary);
 }
-.vlm-perm-item.is-hot .vlm-perm-item-well { color: var(--perm-bypass); }
 
 .vlm-perm-item-text {
   display: flex;

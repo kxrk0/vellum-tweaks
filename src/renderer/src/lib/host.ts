@@ -34,6 +34,8 @@ import type {
   HookEvent,
   HookExecutionResult,
   DiagnosticsRequestPayload,
+  RailBrowserRequestPayload,
+  RailBrowserResponsePayload,
   DiagnosticsResponsePayload,
   SearchOpts,
   SearchMatch,
@@ -263,6 +265,10 @@ export interface VellumCodeApi {
     dryRun(id: string, samplePayload: Record<string, unknown>): Promise<HookExecutionResult>;
     onChanged(cb: (hooks: HookConfig[]) => void): () => void;
     onFired(cb: (event: { event: HookEvent; result: HookExecutionResult; hookName: string }) => void): () => void;
+  };
+  railBrowser: {
+    onRequest(cb: (req: RailBrowserRequestPayload) => void): () => void;
+    respond(payload: RailBrowserResponsePayload): Promise<void>;
   };
   diagnostics: {
     onRequest(cb: (req: DiagnosticsRequestPayload) => void): () => void;
@@ -641,9 +647,6 @@ export interface VellumCodeApi {
     set(patch: Partial<AppSettings>): Promise<AppSettings>;
   };
   /** Passive agent-browser views for the tool rail. */
-  agentBrowser: {
-    snapshot(): Promise<{ base64: string; url: string } | null>;
-  };
   /** Chat code-block "Apply" — routes through the diff-approval queue. */
   snippet: {
     apply(path: string, content: string): Promise<{ applied: boolean; noop?: boolean }>;

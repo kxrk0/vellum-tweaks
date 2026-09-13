@@ -227,6 +227,18 @@ export const IPC = {
    * of Monaco markers so the `get_diagnostics` tool can surface them to
    * the agent. Request/response pair correlated by UUID.
    */
+  /** The rail's Browser tab, driven by the agent. The hidden offscreen
+   *  window the browser tools used to drive was a SECOND browser: the model
+   *  reported opening a page while the tab the user was looking at still
+   *  showed whatever they had typed. These commands round-trip through the
+   *  renderer because the <webview> only exists there. */
+  RailBrowser: {
+    /** Main → renderer: { id, action, ... } — drive the rail's webview. */
+    Request: 'rail-browser:request',
+    /** invoke from renderer: { id, ok, ... } resolves the pending tool call. */
+    Response: 'rail-browser:response',
+  },
+
   Diagnostics: {
     /** Main → renderer broadcast: { id, pathFilter? } — collect markers. */
     Request: 'diagnostics:request',
@@ -561,11 +573,6 @@ export const IPC = {
     Get: 'suggestions:get'
   },
   /** The hidden agent browser — passive views for the tool rail. */
-  AgentBrowser: {
-    /** invoke(): { base64, url } | null — current page snapshot, or null
-     *  when the agent browser has no live window. Never creates one. */
-    Snapshot: 'agent-browser:snapshot'
-  },
 
   /** Chat code-block actions. */
   Snippet: {

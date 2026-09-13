@@ -3,6 +3,7 @@ import { RotateCw, ExternalLink, Check, ChevronDown, Camera, Globe, FileCode2, L
 import { usePreview, type PreviewSource } from '@/stores/preview';
 import { useT } from '@/i18n';
 import { isOwnAppUrl } from '@/lib/preview-url';
+import { setRailWebview, type RailWebview } from '@/lib/rail-webview';
 
 /**
  * PreviewPanel — the rail's Browser tab.
@@ -114,6 +115,10 @@ export function PreviewPanel() {
   const attach = useCallback((el: WebviewTag | null) => {
     webviewRef.current = el;
     readyRef.current = false;
+    // The agent drives THIS guest (see lib/rail-webview): its browser tool
+    // used to run a second, hidden window, so the model reported opening a
+    // page the user could not see.
+    setRailWebview(el as unknown as RailWebview | null);
     if (!el) return;
     const syncNav = (): void => {
       try {
