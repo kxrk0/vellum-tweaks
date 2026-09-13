@@ -1318,6 +1318,8 @@ export const fr: Record<TranslationKey, string> = {
   'changes.discardConfirm': 'Abandonner',
   'changes.discardBody': 'Abandonner toutes les modifications non commitées de {path} ? Les fichiers non suivis sont supprimés. Irréversible.',
   'changes.discardTitle': 'Abandonner les modifications',
+  'topbar.back': 'Retour',
+  'topbar.forward': 'Suivant',
   'topbar.toggleRail': "Basculer le rail d'outils",
   'topbar.toggleSidebar': 'Basculer la barre latérale',
   'commitAction.done': '{hash} commité sur {branch}',

@@ -1318,6 +1318,8 @@ export const tr: Record<TranslationKey, string> = {
   'changes.discardConfirm': 'At',
   'changes.discardBody': '{path} dosyasındaki tüm commitlenmemiş değişiklikler atılsın mı? İzlenmeyen dosyalar silinir. Geri alınamaz.',
   'changes.discardTitle': 'Değişiklikleri at',
+  'topbar.back': 'Geri',
+  'topbar.forward': 'İleri',
   'topbar.toggleRail': 'Araç şeridini aç/kapat',
   'topbar.toggleSidebar': 'Kenar çubuğunu aç/kapat',
   'commitAction.done': '{branch} üzerinde {hash} commitlendi',

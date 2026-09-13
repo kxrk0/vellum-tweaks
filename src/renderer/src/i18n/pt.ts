@@ -1318,6 +1318,8 @@ export const pt: Record<TranslationKey, string> = {
   'changes.discardConfirm': 'Descartar',
   'changes.discardBody': 'Descartar todas as mudanças sem commit de {path}? Arquivos não rastreados são excluídos. Não pode ser desfeito.',
   'changes.discardTitle': 'Descartar mudanças',
+  'topbar.back': 'Voltar',
+  'topbar.forward': 'Avançar',
   'topbar.toggleRail': 'Alternar trilho de ferramentas',
   'topbar.toggleSidebar': 'Alternar barra lateral',
   'commitAction.done': '{hash} commitado em {branch}',

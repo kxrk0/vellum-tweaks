@@ -1318,6 +1318,8 @@ export const de: Record<TranslationKey, string> = {
   'changes.discardConfirm': 'Verwerfen',
   'changes.discardBody': 'Alle nicht committeten Änderungen an {path} verwerfen? Nicht verfolgte Dateien werden gelöscht. Nicht rückgängig zu machen.',
   'changes.discardTitle': 'Änderungen verwerfen',
+  'topbar.back': 'Zurück',
+  'topbar.forward': 'Vor',
   'topbar.toggleRail': 'Werkzeugleiste umschalten',
   'topbar.toggleSidebar': 'Seitenleiste umschalten',
   'commitAction.done': '{hash} auf {branch} committet',

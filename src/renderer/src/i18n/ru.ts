@@ -1318,6 +1318,8 @@ export const ru: Record<TranslationKey, string> = {
   'changes.discardConfirm': 'Отменить',
   'changes.discardBody': 'Отменить все незакоммиченные изменения {path}? Неотслеживаемые файлы будут удалены. Необратимо.',
   'changes.discardTitle': 'Отменить изменения',
+  'topbar.back': 'Назад',
+  'topbar.forward': 'Вперёд',
   'topbar.toggleRail': 'Переключить панель инструментов',
   'topbar.toggleSidebar': 'Переключить боковую панель',
   'commitAction.done': '{hash} закоммичен в {branch}',

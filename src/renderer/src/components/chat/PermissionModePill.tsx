@@ -11,6 +11,7 @@ interface ModeOption {
   label: string;
   /** The word on the trigger. The menu explains; the composer row only names. */
   short: string;
+  /** Two or three words. The icon carries the rest. */
   tagline: string;
   icon: typeof Hand;
   /** Hot state applies a warning-tinted treatment to the trigger pill. */
@@ -26,21 +27,21 @@ const MODES: ModeOption[] = [
     mode: 'ask',
     label: 'Ask for approval',
     short: 'Ask',
-    tagline: 'Confirm edits, commands, network.',
+    tagline: 'Confirm every step',
     icon: Hand,
   },
   {
     mode: 'accept-edits',
     label: 'Approve for me',
     short: 'Auto',
-    tagline: 'Auto-approve edits; ask if risky.',
+    tagline: 'Edits auto · risk asks',
     icon: ShieldCheck,
   },
   {
     mode: 'bypass-permissions',
     label: 'Bypass permissions',
     short: 'Bypass',
-    tagline: 'Run everything, never ask.',
+    tagline: 'Never ask',
     icon: Zap,
     hot: true,
   },
@@ -48,8 +49,8 @@ const MODES: ModeOption[] = [
 
 // ── Pill ──────────────────────────────────────────────────────────────────────
 
-const PANEL_WIDTH = 240;
-const PANEL_MAX_HEIGHT = 320;
+const PANEL_WIDTH = 214;
+const PANEL_MAX_HEIGHT = 260;
 const TRIGGER_GAP = 8;
 const VIEWPORT_PADDING = 8;
 
@@ -62,7 +63,9 @@ function PermissionModePillInner() {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
+  const [pos, setPos] = useState<
+    { top: number; left: number; maxHeight: number } | null
+  >(null);
 
   useEffect(() => {
     let off: (() => void) | undefined;
@@ -75,18 +78,31 @@ function PermissionModePillInner() {
     function placeNow(): void {
       const trigger = triggerRef.current?.getBoundingClientRect();
       if (!trigger) return;
-      const panelHeight = panelRef.current?.offsetHeight ?? PANEL_MAX_HEIGHT;
-      const vh = window.innerHeight;
-      const availableAbove = trigger.top - TRIGGER_GAP - VIEWPORT_PADDING;
-      const finalHeight = Math.max(120, Math.min(PANEL_MAX_HEIGHT, availableAbove));
+      const panelHeight = Math.min(panelRef.current?.offsetHeight ?? PANEL_MAX_HEIGHT, PANEL_MAX_HEIGHT);
+      // The menu drops from its trigger, always (user call). The composer sits
+      // near the floor of the window, so a naive "flip when it doesn't fit"
+      // rule would put it back above the pill on every conversation screen.
+      // Instead it opens downward and, if the floor is in the way, slides up
+      // just enough to fit on screen — it still reads as belonging to the
+      // pill, and it is never cut off.
+      const maxHeight = Math.max(
+        120,
+        Math.min(PANEL_MAX_HEIGHT, window.innerHeight - 2 * VIEWPORT_PADDING)
+      );
+      const height = Math.min(panelHeight, maxHeight);
       const top = Math.max(
         VIEWPORT_PADDING,
-        trigger.top - TRIGGER_GAP - Math.min(panelHeight, finalHeight)
+        Math.min(
+          trigger.bottom + TRIGGER_GAP,
+          window.innerHeight - VIEWPORT_PADDING - height
+        )
       );
-      // Align left edges so the popover blooms upward from the trigger.
-      const left = Math.max(VIEWPORT_PADDING, trigger.left);
-      setPos({ top, left, maxHeight: finalHeight });
-      void vh;
+      // Align left edges so the panel blooms out of the trigger.
+      const left = Math.min(
+        Math.max(VIEWPORT_PADDING, trigger.left),
+        window.innerWidth - PANEL_WIDTH - VIEWPORT_PADDING
+      );
+      setPos({ top, left, maxHeight });
     }
     placeNow();
     const onResize = () => placeNow();
@@ -135,17 +151,21 @@ function PermissionModePillInner() {
         ].join(' ')}
       >
         <Icon
-          className={`h-3 w-3 shrink-0 ${current.hot ? 'text-[var(--perm-bypass)]' : ''}`}
-          strokeWidth={2}
+          className={`h-3.5 w-3.5 shrink-0 ${current.hot ? 'text-[var(--perm-bypass)]' : ''}`}
+          strokeWidth={1.75}
         />
         <span className="vlm-perm-pill-label">{current.short}</span>
-        <ChevronDown className="h-3 w-3 shrink-0 opacity-70" strokeWidth={2} />
+        <ChevronDown className="vlm-perm-pill-caret h-3 w-3 shrink-0" strokeWidth={2} />
       </button>
 
       {open && createPortal(
         <div
           ref={panelRef}
-          className={['vlm-popover-card overflow-y-auto py-1', !pos && 'invisible'].join(' ')}
+          className={[
+            'vlm-perm-menu',
+            !pos && 'invisible',
+          ].filter(Boolean).join(' ')}
+          role="menu"
           style={{
             position: 'fixed',
             top: pos?.top ?? 0,
@@ -162,29 +182,32 @@ function PermissionModePillInner() {
               <button
                 key={opt.mode}
                 type="button"
+                role="menuitemradio"
+                aria-checked={isSelected}
                 onClick={() => {
                   void setMode(opt.mode);
                   setOpen(false);
                 }}
-                className={['vlm-popover-item', isSelected && 'is-active'].join(' ')}
+                className={[
+                  'vlm-perm-item',
+                  isSelected ? 'is-active' : '',
+                  opt.hot ? 'is-hot' : '',
+                ].join(' ')}
               >
-                <ItemIcon
-                  className={[
-                    'mt-[2px] h-3.5 w-3.5 shrink-0',
-                    opt.hot ? 'text-[var(--perm-bypass)]' : 'text-text-tertiary',
-                  ].join(' ')}
-                  strokeWidth={1.85}
+                {/* The icon is the row's weight; the words are the caption. */}
+                <span className="vlm-perm-item-well" aria-hidden>
+                  <ItemIcon size={14} strokeWidth={1.75} />
+                </span>
+                <span className="vlm-perm-item-text">
+                  <span className="vlm-perm-item-label">{opt.label}</span>
+                  <span className="vlm-perm-item-tagline">{opt.tagline}</span>
+                </span>
+                <Check
+                  className="vlm-perm-item-check"
+                  size={13}
+                  strokeWidth={2.25}
+                  aria-hidden
                 />
-                <div className="min-w-0 flex-1">
-                  <div className="vlm-popover-item-label">{opt.label}</div>
-                  <div className="vlm-popover-item-tagline">{opt.tagline}</div>
-                </div>
-                {isSelected && (
-                  <Check
-                    className="mt-[3px] h-3 w-3 shrink-0 text-text-primary"
-                    strokeWidth={2.5}
-                  />
-                )}
               </button>
             );
           })}

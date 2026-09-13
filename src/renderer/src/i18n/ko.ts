@@ -1316,6 +1316,8 @@ export const ko: Record<TranslationKey, string> = {
   'changes.discardConfirm': '버리기',
   'changes.discardBody': '{path}의 커밋되지 않은 변경 사항을 모두 버릴까요? 추적되지 않는 파일은 삭제됩니다. 되돌릴 수 없습니다.',
   'changes.discardTitle': '변경 사항 버리기',
+  'topbar.back': '뒤로',
+  'topbar.forward': '앞으로',
   'topbar.toggleRail': '도구 레일 전환',
   'topbar.toggleSidebar': '사이드바 전환',
   'commitAction.done': '{branch}에 {hash} 커밋됨',

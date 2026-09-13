@@ -1311,6 +1311,8 @@ export const zh: Record<TranslationKey, string> = {
   'changes.discardConfirm': '放弃',
   'changes.discardBody': '放弃 {path} 的所有未提交更改？未跟踪的文件将被删除。此操作不可撤销。',
   'changes.discardTitle': '放弃更改',
+  'topbar.back': '后退',
+  'topbar.forward': '前进',
   'topbar.toggleRail': '切换工具栏',
   'topbar.toggleSidebar': '切换侧边栏',
   'commitAction.done': '已在 {branch} 提交 {hash}',

@@ -1316,6 +1316,8 @@ export const ja: Record<TranslationKey, string> = {
   'changes.discardConfirm': '破棄',
   'changes.discardBody': '{path} の未コミットの変更をすべて破棄しますか？未追跡ファイルは削除されます。元に戻せません。',
   'changes.discardTitle': '変更を破棄',
+  'topbar.back': '戻る',
+  'topbar.forward': '進む',
   'topbar.toggleRail': 'ツールレールを切り替え',
   'topbar.toggleSidebar': 'サイドバーを切り替え',
   'commitAction.done': '{branch} に {hash} をコミット',

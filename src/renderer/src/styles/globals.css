@@ -6403,7 +6403,10 @@ textarea.vlm-settings-input {
   position: relative;
   display: flex;
   align-items: center;
-  height: 38px;
+  /* An editor's title bar, not a header (user call 2026-09-13, Cursor's is
+     35). The crumbs are absolutely centred inside it, so nothing here
+     depends on the row's own leftover width. */
+  height: 34px;
   flex-shrink: 0;
   background: var(--bg-sidebar);
   border-bottom: 1px solid var(--border-faint);
@@ -7444,6 +7447,10 @@ textarea.vlm-settings-input {
      toward gray) for the "Bypass permissions" tier. Charcoal-theme-fit; never
      a loud orange fill. */
   --perm-bypass:           #c99a5e;
+  /* Modal scrim. A prompt that interrupts should read as standing in FRONT of
+     the app, not as replacing it — the old 0.75 black plus a 14px blur erased
+     the window behind it. */
+  --vlm-scrim-soft:        rgba(0, 0, 0, 0.52);
 }
 
 /* Soft-surface tokens are WHITE-alpha washes — invisible (bg) or plain wrong
@@ -7456,12 +7463,19 @@ textarea.vlm-settings-input {
   --vlm-soft-border:       rgba(26, 25, 22, 0.10);
   --vlm-soft-border-hover: rgba(26, 25, 22, 0.18);
   --perm-bypass:           #9a6a2e;
+  /* Paper dims under a warm grey, not under black. */
+  --vlm-scrim-soft:        rgba(40, 38, 33, 0.34);
 }
 :root[data-theme='hc'] {
   --vlm-soft-bg:           rgba(255, 255, 255, 0.06);
   --vlm-soft-bg-hover:     rgba(255, 255, 255, 0.10);
   --vlm-soft-border:       rgba(255, 255, 255, 0.16);
   --vlm-soft-border-hover: rgba(255, 255, 255, 0.26);
+  /* The charcoal amber measures 4.1:1 on the high-contrast ground; this one
+     clears 7:1, which is the bar the rest of this theme is held to. */
+  --perm-bypass:           #f0b96b;
+  /* High contrast wants the separation, so the scrim stays near-opaque. */
+  --vlm-scrim-soft:        rgba(0, 0, 0, 0.76);
 }
 
 .vlm-soft-card-lg {
@@ -7953,9 +7967,9 @@ textarea.vlm-settings-input {
 .vlm-topbar-chat-tab {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   max-width: 260px;
-  padding: 4px 10px;
+  padding: 3px 9px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -9693,6 +9707,273 @@ textarea.vlm-settings-input {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   border-color: var(--accent);
   color: var(--accent-strong);
+}
+
+.vlm-perm-pill-caret {
+  color: var(--text-muted);
+  transition: transform 160ms var(--ease-out-soft), color 130ms ease;
+}
+.vlm-perm-pill.is-open .vlm-perm-pill-caret {
+  transform: rotate(180deg);
+  color: var(--text-secondary);
+}
+
+/* ── Permission menu ───────────────────────────────────────────────────────
+   Drops from its trigger (downward is the default; it flips up only when the
+   space below cannot hold it). Icon-led: a 22px well carries the tier, the
+   words are a name and two or three more. Every colour is a token, so paper
+   and high-contrast re-skin the whole card instead of floating a black panel
+   over white. */
+.vlm-perm-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px;
+  overflow-y: auto;
+  background: rgb(var(--bg-overlay-rgb) / 0.98);
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-pop);
+  animation: vlm-perm-menu-down 150ms var(--ease-out-soft);
+  transform-origin: top left;
+}
+
+@keyframes vlm-perm-menu-down {
+  from { opacity: 0; transform: translateY(-5px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-perm-menu { animation: none; }
+}
+
+.vlm-perm-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: background 120ms ease, color 120ms ease;
+}
+.vlm-perm-item:hover { background: var(--vlm-soft-bg-hover); }
+.vlm-perm-item.is-active { color: var(--text-primary); }
+
+/* The icon well — the row's visual weight. It lights up on the chosen tier
+   so the check mark is a confirmation rather than the only signal. */
+.vlm-perm-item-well {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-tertiary);
+  transition: background 120ms ease, color 120ms ease;
+}
+.vlm-perm-item:hover .vlm-perm-item-well { color: var(--text-secondary); }
+.vlm-perm-item.is-active .vlm-perm-item-well {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+.vlm-perm-item.is-hot .vlm-perm-item-well { color: var(--perm-bypass); }
+
+.vlm-perm-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.vlm-perm-item-label {
+  font-size: 12px;
+  line-height: 1.25;
+  color: inherit;
+  white-space: nowrap;
+}
+.vlm-perm-item.is-active .vlm-perm-item-label { font-weight: 500; }
+.vlm-perm-item-tagline {
+  font-size: 10px;
+  line-height: 1.25;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vlm-perm-item-check {
+  flex: none;
+  color: var(--text-primary);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.vlm-perm-item.is-active .vlm-perm-item-check { opacity: 1; }
+
+/* ── Tool approval prompt ──────────────────────────────────────────────────
+   The soft register: no ruled bands, one icon, pill buttons. Every value is a
+   token so paper and high contrast re-skin it whole. */
+.vlm-approve-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 452px;
+  max-width: calc(100vw - 40px);
+  padding: 16px 18px 14px;
+  background: rgb(var(--bg-overlay-rgb) / 0.99);
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-pop);
+  transform: translateY(10px) scale(0.99);
+  opacity: 0;
+  transition: transform 200ms var(--ease-out-soft), opacity 160ms ease;
+}
+.vlm-approve-card.is-in { transform: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-approve-card { transition: none; }
+}
+
+.vlm-approve-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11.5px;
+}
+.vlm-approve-well {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+}
+.vlm-approve-well.is-danger {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+.vlm-approve-kicker { color: var(--text-primary); }
+.vlm-approve-cap {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--vlm-soft-bg);
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+.vlm-approve-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--danger);
+}
+.vlm-approve-danger-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--danger);
+}
+
+.vlm-approve-summary {
+  margin: 2px 0 0;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+.vlm-approve-tool {
+  margin: -4px 0 0;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.vlm-approve-details {
+  border-radius: 12px;
+  background: var(--vlm-soft-bg);
+  overflow: hidden;
+}
+.vlm-approve-details-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 10px;
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+.vlm-approve-details-toggle:hover { color: var(--text-secondary); }
+.vlm-approve-details-body {
+  max-height: 190px;
+  margin: 0;
+  padding: 0 10px 10px;
+  overflow-y: auto;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.vlm-approve-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.vlm-approve-kbd {
+  margin-right: auto;
+  font-size: 10px;
+  color: var(--text-muted);
+  user-select: none;
+}
+.vlm-approve-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--vlm-soft-bg);
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+.vlm-approve-btn:hover {
+  background: var(--vlm-soft-bg-hover);
+  color: var(--text-primary);
+}
+.vlm-approve-btn.is-deny { background: transparent; color: var(--text-tertiary); }
+.vlm-approve-btn.is-deny:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+.vlm-approve-btn.is-primary {
+  background: var(--text-primary);
+  color: var(--bg-base);
+  font-weight: 500;
+}
+.vlm-approve-btn.is-primary:hover {
+  background: var(--text-primary);
+  color: var(--bg-base);
+  filter: brightness(1.08);
+}
+.vlm-approve-btn:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 2px;
 }
 
 /* Raw thinking text shown during streaming (cheap, no markdown re-parse). */
@@ -13464,15 +13745,49 @@ textarea.vlm-settings-input {
 .vlm-topbar-wordmark { white-space: nowrap; }
 .vlm-topbar-wordmark b { color: var(--text-primary); font-weight: 500; }
 .vlm-topbar-brand .vlm-menubar { margin-left: 0; }
+/* Sidebar toggle + history arrows — the chrome that moves you. */
+.vlm-topbar-move {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 2px;
+  flex: none;
+}
+.vlm-topbar-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 5px;
+  background: var(--border-default);
+}
+
+/* Centred on the bar itself. Out of the flow so the drag region stays whole;
+   the crumb inside takes its own pointer events back. */
+.vlm-topbar-center {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
 .vlm-topbar-crumbs {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-left: 6px;
   min-width: 0;
-  font-size: 12.5px;
+  /* The brand block is 240px and the right cluster ~140; keeping the centred
+     crumbs inside what is left of the bar is why they never collide with
+     either as the window narrows. */
+  max-width: max(0px, calc(100vw - 540px));
+  overflow: hidden;
+  font-size: 12px;
   color: var(--text-muted);
 }
+.vlm-topbar-center .vlm-topbar-crumb,
+.vlm-topbar-center .vlm-topbar-chat-tab { pointer-events: auto; }
 .vlm-topbar-crumb {
   color: var(--text-tertiary);
   max-width: 200px;

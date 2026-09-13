@@ -1,5 +1,14 @@
 import { useEffect, useCallback, useState } from 'react';
-import { Terminal, Globe, Cpu, ShieldAlert, ChevronRight } from 'lucide-react';
+import {
+  Terminal,
+  Globe,
+  Cpu,
+  FilePen,
+  FilePlus2,
+  FileText,
+  MessageSquare,
+  ChevronRight,
+} from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useRegisterOverlay } from '@/stores/overlay-stack';
 import type { ToolApprovalRequest } from '@shared/types';
@@ -11,20 +20,35 @@ import { useT } from '@/i18n';
 
 type Capability = ToolApprovalRequest['capability'];
 
+// One icon per capability. Four of the seven used to share a ShieldAlert,
+// which made a read request and a write request look identical at a glance —
+// the icon is what the eye reaches first in a modal that interrupts you.
 const CAP_META: Record<Capability, { label: string; Icon: typeof Terminal }> = {
-  shell:    { label: 'Shell',    Icon: Terminal   },
-  network:  { label: 'Network',  Icon: Globe      },
-  'mcp-all': { label: 'MCP',    Icon: Cpu        },
-  write:    { label: 'Write',    Icon: ShieldAlert },
-  edit:     { label: 'Edit',     Icon: ShieldAlert },
-  read:     { label: 'Read',     Icon: ShieldAlert },
-  interact: { label: 'Interact', Icon: ShieldAlert },
+  shell:     { label: 'Shell',    Icon: Terminal       },
+  network:   { label: 'Network',  Icon: Globe          },
+  'mcp-all': { label: 'MCP',      Icon: Cpu            },
+  write:     { label: 'Write',    Icon: FilePlus2      },
+  edit:      { label: 'Edit',     Icon: FilePen        },
+  read:      { label: 'Read',     Icon: FileText       },
+  interact:  { label: 'Interact', Icon: MessageSquare  },
 };
 
 /* ------------------------------------------------------------------ */
 /* ToolApprovalOverlay                                                 */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The approval prompt — soft register (user call 2026-09-13).
+ *
+ * This modal interrupts the user mid-thought, so it says as little as it can
+ * and shouts none of it: one icon for the capability, the command itself, and
+ * three buttons. The old version stacked a mono-caps kicker over a mono
+ * label, boxed the destructive flag in an uppercase rose frame and ruled the
+ * card into three bands — five weights of chrome around one sentence. The
+ * bands are gone, the scrim is lighter (a modal reads as *in front of* the
+ * app, not instead of it), and the only strong colour left is the dot on a
+ * destructive call.
+ */
 export function ToolApprovalOverlay() {
   const tt = useT();
   const [active, setActive] = useState<ToolApprovalRequest | null>(null);
@@ -87,146 +111,74 @@ export function ToolApprovalOverlay() {
         'transition-opacity duration-180',
         entering ? 'opacity-100' : 'opacity-0'
       )}
-      style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(14px) saturate(0.4)' }}
+      style={{ background: 'var(--vlm-scrim-soft)', backdropFilter: 'blur(6px)' }}
     >
       <div
         className={cn(
-          'vlm-surface-card flex flex-col',
-          // surface-card already paints the frosted gradient edge + 16px radius;
-          // the extra hard border / rounded-xl was a redundant double-edge.
-          'w-[480px] max-w-[calc(100vw-40px)]',
-          'shadow-[var(--shadow-pop)]', // theme-mirroring floating elevation (was a dark-only literal)
-          'transition-transform duration-180 ease-[var(--ease-spring)]',
-          entering ? 'translate-y-0' : 'translate-y-3'
+          'vlm-approve-card',
+          entering ? 'is-in' : ''
         )}
+        role="dialog"
+        aria-modal="true"
+        aria-label={tt('approve.title')}
       >
-        {/* Header */}
-        <header className="flex items-center gap-2.5 border-b border-[var(--border-faint)] px-4 py-3">
-          {/* Capability icon */}
-          <span className={cn(
-            'grid h-7 w-7 shrink-0 place-items-center rounded-md',
-            'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-          )}>
-            <Icon size={14} />
+        {/* One row: what it wants to do, and whether it is destructive. */}
+        <header className="vlm-approve-head">
+          <span className={cn('vlm-approve-well', active.destructive && 'is-danger')}>
+            <Icon size={15} strokeWidth={1.6} />
           </span>
-
-          {/* Wordmark + capability label */}
-          <div className="flex flex-col gap-0.5 leading-none">
-            <span className="vlm-mono-caps text-[9px] text-[var(--text-muted)]">
-              {tt('approve.title')}
-            </span>
-            <span className="font-mono text-[11px] text-[var(--text-secondary)]">
-              {capMeta.label}
-            </span>
-          </div>
-
-          <div className="flex-1" />
-
-          {/* Destructive indicator */}
+          <span className="vlm-approve-kicker">{tt('approve.title')}</span>
+          <span className="vlm-approve-cap">{capMeta.label}</span>
+          <span className="flex-1" />
           {active.destructive && (
-            <span className={cn(
-              'flex items-center gap-1 rounded-full px-2 py-0.5',
-              'font-mono text-[9px] uppercase tracking-[0.1em]',
-              'bg-[rgba(244,63,94,0.12)] text-rose-400 border border-[rgba(244,63,94,0.25)]'
-            )}>
-              <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+            <span className="vlm-approve-danger">
+              <span className="vlm-approve-danger-dot" aria-hidden />
               {tt('approve.destructive')}
             </span>
           )}
         </header>
 
-        {/* Body */}
-        <div className="flex flex-col gap-3 px-4 py-4">
-          {/* Summary — prominent */}
-          <p className={cn(
-            'font-mono text-[13px] font-medium leading-snug text-[var(--text-primary)]',
-            'break-all'
-          )}>
-            {active.summary}
-          </p>
+        {/* The sentence the whole modal exists for. */}
+        <p className="vlm-approve-summary">{active.summary}</p>
+        <p className="vlm-approve-tool">{active.toolName}</p>
 
-          {/* Tool name chip */}
-          <span className={cn(
-            'inline-flex w-fit items-center gap-1.5 rounded-md px-2 py-0.5',
-            'border border-[var(--border-faint)] bg-[var(--bg-elevated)]',
-            'font-mono text-[10.5px] text-[var(--text-secondary)]'
-          )}>
-            {active.toolName}
-          </span>
-
-          {/* Details — collapsible */}
-          {active.details && active.details !== '{}' && (
-            <div className="rounded-lg border border-[var(--border-faint)] overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setDetailsOpen((o) => !o)}
+        {active.details && active.details !== '{}' && (
+          <div className="vlm-approve-details">
+            <button
+              type="button"
+              onClick={() => setDetailsOpen((o) => !o)}
+              className="vlm-approve-details-toggle"
+              aria-expanded={detailsOpen}
+            >
+              <ChevronRight
+                size={11}
+                strokeWidth={2}
                 className={cn(
-                  'flex w-full items-center gap-1.5 px-3 py-2',
-                  'font-mono text-[10px] text-[var(--text-muted)] hover:text-[var(--text-secondary)]',
-                  'transition-colors duration-200 ease-[var(--ease-out-soft)] text-left'
+                  'shrink-0 transition-transform duration-150 motion-reduce:transition-none',
+                  detailsOpen && 'rotate-90'
                 )}
-              >
-                <ChevronRight size={11} className={`shrink-0 transition-transform duration-150 motion-reduce:transition-none ${detailsOpen ? 'rotate-90' : ''}`} />
-                {tt('approve.details')}
-              </button>
-              {detailsOpen && (
-                <pre className={cn(
-                  'max-h-[200px] overflow-y-auto px-3 pb-3',
-                  'font-mono text-[10.5px] leading-relaxed text-[var(--text-secondary)]',
-                  'border-t border-[var(--border-faint)]',
-                  'scrollbar-thin'
-                )}>
-                  {active.details}
-                </pre>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <footer className={cn(
-          'flex items-center justify-end gap-2',
-          'border-t border-[var(--border-faint)] px-4 py-3'
-        )}>
-          {/* Keyboard hint */}
-          <span className="mr-auto font-mono text-[9.5px] text-[var(--text-muted)] select-none">
-            {tt('approve.kbdHint')}
-          </span>
-
-          {/* Deny */}
-          <button
-            type="button"
-            onClick={handleDeny}
-            className={cn(
-              'h-7 rounded-md px-3 text-[12px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
-              'text-[var(--text-tertiary)] hover:text-rose-400 hover:bg-[rgba(244,63,94,0.07)]',
-              'border border-[var(--border-faint)] hover:border-[rgba(244,63,94,0.2)]',
-              'focus-visible:outline focus-visible:outline-1 focus-visible:outline-rose-400 focus-visible:outline-offset-2'
+              />
+              {tt('approve.details')}
+            </button>
+            {detailsOpen && (
+              <pre className="vlm-approve-details-body scrollbar-thin">{active.details}</pre>
             )}
-          >
+          </div>
+        )}
+
+        <footer className="vlm-approve-foot">
+          <span className="vlm-approve-kbd">{tt('approve.kbdHint')}</span>
+          <button type="button" onClick={handleDeny} className="vlm-approve-btn is-deny">
             {tt('approve.deny')}
           </button>
-
-          {/* Allow & remember */}
-          <button
-            type="button"
-            onClick={handleAllowRemember}
-            className={cn(
-              'h-7 rounded-md px-3 text-[12px] font-medium transition-colors duration-200 ease-[var(--ease-out-soft)]',
-              'border border-[var(--border-faint)] text-[var(--text-secondary)]',
-              'hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]',
-              'focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2'
-            )}
-          >
+          <button type="button" onClick={handleAllowRemember} className="vlm-approve-btn">
             {tt('approve.allowRemember')}
           </button>
-
-          {/* Allow — primary CTA */}
           <button
             type="button"
             onClick={handleAllow}
             autoFocus
-            className="vlm-cta focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] focus-visible:outline-offset-2"
+            className="vlm-approve-btn is-primary"
           >
             {tt('approve.allow')}
           </button>

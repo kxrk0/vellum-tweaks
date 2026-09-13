@@ -1325,6 +1325,8 @@ export const en = {
   'changes.discardConfirm': 'Discard',
   'changes.discardBody': 'Throw away all uncommitted changes to {path}? Untracked files are deleted. This cannot be undone.',
   'changes.discardTitle': 'Discard changes',
+  'topbar.back': 'Back',
+  'topbar.forward': 'Forward',
   'topbar.toggleRail': 'Toggle tool rail',
   'topbar.toggleSidebar': 'Toggle sidebar',
   'commitAction.done': 'Committed {hash} on {branch}',
