@@ -49,7 +49,7 @@ export interface BuildPromptArgs {
   /** Auto-loaded memory digest for the current workspace. */
   memoryDigest?: string;
   /** Installed skills the model may load with `run_skill`. */
-  skills?: { id: string; description: string }[];
+  skills?: { id: string; description: string; paths?: string[] }[];
   /** Auto-detected project conventions from .vellum/dna.json. */
   dna?: ProjectDNA;
   /** User-authored design taste profile — .vellum/taste.md verbatim. */
@@ -113,8 +113,20 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
   if (skills && skills.length > 0) {
     parts.push('');
     parts.push('## Available skills');
-    parts.push('Load one with `run_skill` when the task in front of you matches it:');
-    for (const s of skills) parts.push(`- \`${s.id}\` — ${s.description}`);
+    parts.push(
+      'A skill is a written procedure for a kind of work. When the task in front of you ' +
+        'matches one, load it with `run_skill` BEFORE you start — say which one you are ' +
+        'loading and why, in one sentence — then follow it. A skill that exists and was ' +
+        'not read is a procedure the person asked for and did not get.'
+    );
+    for (const s of skills) {
+      // `paths` is the skill's own statement of what it covers. It cannot
+      // filter this list — the list is in the cacheable half of the prompt and
+      // must be byte-identical all session (prefix-stability.test.ts) — so it
+      // is stated instead, and the model matches it against the work.
+      const scope = s.paths && s.paths.length > 0 ? ` (applies to ${s.paths.join(', ')})` : '';
+      parts.push(`- \`${s.id}\` — ${s.description}${scope}`);
+    }
   }
 
   // Inject CLAUDE.md cascade when the workspace has any loaded fragments.

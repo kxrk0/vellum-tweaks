@@ -5,7 +5,7 @@
  * command injection.
  *
  * Storage layout:
- *   Built-in : <__dirname>/built-in/<name>/SKILL.md
+ *   Built-in : resources/skills/<name>/SKILL.md   (see builtInSkillsDir)
  *   User     : ${userData}/skills/<name>/SKILL.md
  *   Workspace: ${workspaceRoot}/.vellum/skills/<name>/SKILL.md
  */
@@ -43,6 +43,22 @@ interface RawFrontmatter {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/**
+ * Where the skills that ship with the app live.
+ *
+ * They were looked for in `<__dirname>/built-in`, a directory that exists in
+ * neither a dev run (`out/main`) nor a packaged one (inside the asar) — so the
+ * seven skills in `resources/skills`, which electron-builder has been copying
+ * into the installer all along, were shipped and never loaded. Every other
+ * bundled resource in this app is found the same way: the resources directory
+ * when packaged, the repo when not.
+ */
+export function builtInSkillsDir(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'skills')
+    : path.join(process.cwd(), 'resources', 'skills');
+}
 
 function toStr(val: unknown, fallback: string): string {
   return typeof val === 'string' && val.trim() ? val.trim() : fallback;
@@ -286,10 +302,9 @@ export class SkillLoader {
     return Array.from(this.skills.values());
   }
 
-  /** Built-in skills bundled alongside main process. Phase 16B populates this dir. */
+  /** Skills that ship with the app — `resources/skills`, seven of them. */
   private async loadBuiltIn(): Promise<SkillEntry[]> {
-    const dir = path.join(__dirname, 'built-in');
-    return this.loadSkillsFromDir(dir, 'built-in');
+    return this.loadSkillsFromDir(builtInSkillsDir(), 'built-in');
   }
 
   /** ${userData}/skills/<name>/SKILL.md */
@@ -391,7 +406,7 @@ export class SkillLoader {
     this.dispose();
 
     const dirs = [
-      path.join(__dirname, 'built-in'),
+      builtInSkillsDir(),
       path.join(app.getPath('userData'), 'skills'),
       ...(this.workspaceRoot ? [path.join(this.workspaceRoot, '.vellum', 'skills')] : [])
     ];

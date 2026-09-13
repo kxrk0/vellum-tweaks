@@ -85,6 +85,33 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('`deploy` — Ship to production');
   });
 
+  it('tells the model to load a matching skill BEFORE the work, not after', () => {
+    const prompt = buildSystemPrompt({
+      ...base,
+      family: 'anthropic',
+      skills: [{ id: 'deploy', description: 'Ship to production' }],
+    });
+    // A list alone reads as "these exist". The instruction is what turns a
+    // skill into a procedure that actually runs.
+    expect(prompt).toContain('BEFORE you start');
+    expect(prompt).toContain('run_skill');
+  });
+
+  it("states a skill's own scope so the model can match it to the work", () => {
+    const prompt = buildSystemPrompt({
+      ...base,
+      family: 'anthropic',
+      skills: [
+        {
+          id: 'design-review',
+          description: 'Use before writing any UI',
+          paths: ['**/*.tsx', '**/*.css'],
+        },
+      ],
+    });
+    expect(prompt).toContain('(applies to **/*.tsx, **/*.css)');
+  });
+
   it('omits the skills section entirely when none are installed', () => {
     expect(buildSystemPrompt({ ...base, family: 'anthropic', skills: [] })).not.toContain(
       '## Available skills'

@@ -981,6 +981,9 @@ export class Agent {
       skills: this.deps.skillLoader?.()?.list().map((s) => ({
         id: s.id,
         description: s.description || s.name,
+        ...(s.frontmatter.paths && s.frontmatter.paths.length > 0
+          ? { paths: s.frontmatter.paths }
+          : {}),
       })),
       claudemd: this.deps.claudemd?.getCached(),
       memoryDigest: this.memoryDigest || undefined,

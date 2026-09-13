@@ -1681,6 +1681,12 @@ export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverrid
       const act = typeof input['action'] === 'string' ? input['action'] : 'list';
       return verb('tool.sessions', { action: act });
     }
+    case 'run_skill': {
+      // Which procedure the agent decided to follow is the whole content of
+      // this step — "Loading skill" says only that one exists.
+      const id = typeof input['skill'] === 'string' ? input['skill'] : '';
+      return id ? verb('tool.skill', { target: id }) : verb('tool.skillAny');
+    }
     case 'update_plan': {
       const steps = Array.isArray(input['steps']) ? (input['steps'] as Array<{ status?: unknown } | string>) : [];
       const done = steps.filter((st) => typeof st === 'object' && st !== null && st.status === 'completed').length;
