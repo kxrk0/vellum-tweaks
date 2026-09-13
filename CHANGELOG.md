@@ -1,5 +1,61 @@
 # Changelog
 
+## v0.4.0 — 2026-09-13
+
+Accounts. Signing in is optional, carries your plan between machines, and
+never sees your code — and the tiers stopped charging for things that run on
+your own computer.
+
+### Accounts
+
+- Sign in from Settings → Account, or from the one optional step in
+  onboarding. The app shows a code, your own browser approves it, and a
+  license comes back. There is no password field in the app and no embedded
+  web view: the sign-in page renders in a window with an address bar, which is
+  the only place a person can check who is asking.
+- The app knows who you are — name and avatar from Google, fetched once in the
+  main process and stored locally, because the renderer refuses remote images
+  and a profile picture is not worth widening that policy for.
+- Signed out, the settings rail said `irealfrex@gmail.com`. That was a
+  hardcoded placeholder, shown to everyone who installed the app. It now says
+  it is not signed in and offers the tab that changes that.
+- Licenses run thirty days and renew themselves every twelve hours, quietly. A
+  revoked device stops working within a day rather than within a year; a
+  laptop that is offline for a fortnight opens anyway.
+- vellumcode.com/account is a dashboard: your plan, your devices with what
+  each one's license is doing, and a history of what has happened to the
+  account — with no IP addresses and no browsers in it, because that answers
+  what happened to your account and not where you have been.
+
+### Plans
+
+- Free, Pro and Max. Every tier reaches every provider and every model with
+  your own keys, and no tier limits how much you use them.
+- The old entitlements gated the fleet, the codebase map and the reviewer —
+  three things that run on your machine against your key. Charging for local
+  compute is charging for nothing, so the fleet's Pro lock is gone. What the
+  paid tiers will sell is the part that costs something to run: settings and
+  memory following your account between machines, a chat archive, a relay to
+  your own `vellum serve`, and the controls an organisation asks for.
+- Nothing is on sale yet, and the plan cards say so rather than offering a
+  button that does nothing.
+
+### Fixes
+
+- The branch pill's caret was drawn across the model picker's mark. Each pill
+  sits in its own positioned wrapper, and a flex item will not shrink below its
+  content unless told to — so the bar shrank past them and the overflow landed
+  on the neighbour.
+- The terminal kept fragments of scrolled-away lines in its left gutter. The
+  GPU renderer paints only the rows it believes are dirty, and neither a scroll
+  nor a resize leaves the canvas cleared underneath.
+- The rail could take more width than the conversation beside it on a restored
+  window. Its ceiling is a share of the space now, not whatever is left above a
+  floor.
+- Bypass wore a warning-coloured icon on the composer and a plain one in the
+  menu below it. One ink for every tier, and the mode menu sits a step darker
+  than the surface it opens over.
+
 ## v0.3.2 — 2026-09-13
 
 Settings rebuilt around what each preference affects, the dialogs stopped
