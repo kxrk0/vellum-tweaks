@@ -1218,16 +1218,21 @@ textarea.vlm-settings-input {
    ============================================================ */
 .vlm-settings-layout {
   display: grid;
-  grid-template-columns: 200px 1fr;
+  /* 186 fits the longest label (Permission Rules) with room to spare and
+     hands the difference to the panel being read. */
+  grid-template-columns: 186px 1fr;
   height: 100%;
 }
 
 /* ── Rail ─────────────────────────────────────────────────────── */
+/* The rail is an index, not a menu of slabs. It carries fourteen names and
+   its whole job is to stay out of the way of the panel being read, so it is
+   narrower, quieter, and marks the active row rather than filling it. */
 .vlm-settings-rail {
   grid-column: 1;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border-faint);
-  padding: 8px 8px 10px;
+  padding: 8px 6px 12px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1236,11 +1241,15 @@ textarea.vlm-settings-input {
 }
 
 /* User card — avatar + email + tier, sits above search */
+/* The account sits above the index with a hairline under it: it is who you
+   are, not one of the places you can go. */
 .vlm-settings-user-card {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 4px 8px 8px;
+  margin-bottom: 6px;
+  padding: 4px 9px 10px;
+  border-bottom: 1px solid var(--border-faint);
 }
 .vlm-settings-user-avatar {
   display: inline-grid;
@@ -1279,13 +1288,14 @@ textarea.vlm-settings-input {
 /* Group headings */
 .vlm-settings-rail-group {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  font-weight: 400;
-  letter-spacing: 0.14em;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-muted);
-  padding: 10px 8px 3px;
+  padding: 14px 9px 4px;
 }
+.vlm-settings-rail-group:first-of-type { padding-top: 4px; }
 
 /* Nav items — icon + label, no left-bar marker */
 .vlm-settings-rail-item {
@@ -1293,14 +1303,15 @@ textarea.vlm-settings-input {
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 5px 8px;
+  padding: 0 9px;
+  height: 27px;
   margin: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   border: none;
   background: transparent;
   font-family: inherit;
   font-size: 12.5px;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   cursor: pointer;
   text-align: left;
   transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft), transform 160ms var(--ease-out-soft);
@@ -1312,17 +1323,31 @@ textarea.vlm-settings-input {
   color: var(--text-primary);
   transform: translateX(2px);
 }
+/* Marked, not filled — the same 2px rule the permission menu, the branch
+   dropdown and the terminal's session column already use, so every "this is
+   the one you are on" in the app says it the same way. The slab this used to
+   paint was the loudest thing in a window of quiet panels. */
 .vlm-settings-rail-item.is-active {
   position: relative;
-  background: var(--bg-elevated);
+  background: var(--vlm-soft-bg-hover);
   color: var(--text-primary);
 }
-/* No ::before left-bar on is-active — clean Cursor style */
+.vlm-settings-rail-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--text-primary);
+}
+.vlm-settings-rail-item.is-active .vlm-settings-rail-icon { color: var(--text-secondary); }
 
 /* Icon inside nav item */
 .vlm-settings-rail-icon {
-  width: 13px;
-  height: 13px;
+  width: 12.5px;
+  height: 12.5px;
   flex-shrink: 0;
   color: var(--text-muted);
   transition: color 120ms var(--ease-out-soft);
@@ -1333,7 +1358,10 @@ textarea.vlm-settings-input {
   grid-column: 2;
   /* Panels draw their own edges, so the pane no longer has to hold the rows
      off the rail with padding — it holds the PANELS off it, which is less. */
-  padding: 26px 32px 36px 28px;
+  /* The right padding also has to clear the scroll gutter, which
+     `scrollbar-gutter: stable` reserves INSIDE the padding box: at 32px the
+     bar landed on the panels' right border (user screenshot 2026-09-13). */
+  padding: 26px 44px 36px 28px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -1341,9 +1369,10 @@ textarea.vlm-settings-input {
    centred in the pane, so the visual centre is identical across all tabs
    regardless of each tab's own wrapper. */
 .vlm-settings-content > * {
-  /* A panel is a measure, not a banner: past ~720px the label and its control
-     sit at opposite ends of a line nobody reads across. */
-  max-width: 720px;
+  /* A panel is a measure, not a banner: past ~700px the label and its control
+     sit at opposite ends of a line nobody reads across. Under the pane's own
+     width so the column never grows into the scroll gutter. */
+  max-width: 660px;
   margin-inline: 0;
 }
 
