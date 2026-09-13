@@ -256,6 +256,26 @@ export class LicenseManager {
     }
   }
 
+  /**
+   * The token exactly as the server issued it, reassembled from what was
+   * stored: the signed payload bytes and the signature are kept verbatim, so
+   * joining them cannot produce anything but the original string.
+   *
+   * The renewal endpoint takes the current token as the credential — it is
+   * signed by the issuer and names a seat — so this is what makes a license
+   * renewable without asking the person to sign in again.
+   */
+  async currentToken(): Promise<string | null> {
+    const file = path.join(app.getPath('userData'), LICENSE_FILE);
+    try {
+      const data = JSON.parse(await fs.readFile(file, 'utf8')) as StoredLicense;
+      if (!data.payloadB64 || !data.signature) return null;
+      return `${data.payloadB64}.${data.signature}`;
+    } catch {
+      return null;
+    }
+  }
+
   async deactivate(): Promise<void> {
     const file = path.join(app.getPath('userData'), LICENSE_FILE);
     await this.clearLicenseFile(file);

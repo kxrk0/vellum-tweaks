@@ -39,6 +39,17 @@
   font-size: 12.5px;
 }
 
+// The nav island's own scale. The bar is 48px tall and its other controls are
+// 26–28px, so a 40px button sat in it like a slab; this one belongs to the
+// row it is in. Fully rounded, because everything else in that island — the
+// theme segment, the avatar — already is.
+.xs {
+  height: 30px;
+  padding-inline: 14px;
+  font-size: 12.5px;
+  border-radius: $radius-pill;
+}
+
 .primary {
   background-color: var(--ink);
   color: var(--base);

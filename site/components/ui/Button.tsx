@@ -2,7 +2,7 @@ import s from '../../styles/components/button.module.scss';
 import { cx } from '../../lib/cx';
 
 type Weight = 'primary' | 'quiet';
-type Size = 'md' | 'sm';
+type Size = 'md' | 'sm' | 'xs';
 
 interface CommonProps {
   weight?: Weight;

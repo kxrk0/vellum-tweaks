@@ -4,7 +4,6 @@ import { Hero } from '../components/sections/Hero';
 import { AgentsWindow } from '../components/sections/AgentsWindow';
 import { Features } from '../components/sections/Features';
 import { LatestChanges } from '../components/sections/LatestChanges';
-import { Toolkit } from '../components/sections/Toolkit';
 import { Pricing } from '../components/sections/Pricing';
 import { Faq } from '../components/sections/Faq';
 import { Download } from '../components/sections/Download';
@@ -26,7 +25,6 @@ export default async function Home() {
         <Hero version={release.version} />
         <AgentsWindow />
         <Features />
-        <Toolkit />
         <LatestChanges releases={releases.slice(0, ON_HOME)} />
         <Pricing />
         <Faq />

@@ -39,6 +39,17 @@ const REQUEST_TIMEOUT_MS = 15_000;
 const PROFILE_FILE = 'account.json';
 
 /**
+ * How often a signed-in install renews.
+ *
+ * A license is cut for thirty days, so this is not a poll for news — it is
+ * what stops every install going quiet a month after it signed in. Twelve
+ * hours gives a machine that is only on during the day many chances to renew
+ * before its license runs out, and a revoked device stops working within a day
+ * of the revoke rather than within a month.
+ */
+const RENEW_EVERY_MS = 12 * 3_600_000;
+
+/**
  * An avatar above this is not fetched.
  *
  * Google serves a 96px JPEG in the low tens of kilobytes; anything far past
@@ -278,6 +289,80 @@ export class AccountService {
       // The profile is a convenience; failing to cache it costs an initial
       // instead of an avatar on the next launch, and nothing else.
     }
+  }
+
+  /**
+   * Renew the license this machine already holds, and refresh the profile with it.
+   *
+   * Quiet by design: it runs at boot and on a timer, and every failure is a
+   * no-op. A network that is down, a server being restarted and a laptop on a
+   * plane are all the same event here, and the license in hand is still valid
+   * for weeks — surfacing an error for any of them would be noise. The one
+   * outcome that is NOT quiet is a revoked seat: the server refuses, and this
+   * machine signs itself out rather than going on showing an account it no
+   * longer has.
+   */
+  async refresh(): Promise<void> {
+    const token = await this.license.currentToken();
+    if (!token) return;
+
+    let res;
+    try {
+      res = await postJson<{
+        token?: string;
+        email?: string;
+        name?: string | null;
+        image?: string | null;
+        error?: string;
+      }>(`${SITE_URL}/api/device/refresh`, { token });
+    } catch {
+      return;
+    }
+
+    if (res.status === 403 || res.data.error === 'revoked') {
+      await this.signOut();
+      return;
+    }
+    if (!res.ok || !res.data.token) return;
+
+    const activated = await this.license.activate(res.data.token);
+    if (!activated.ok) return;
+
+    // Only re-fetch the picture when it is new to us: the common case is a
+    // renewal that changes nothing but the expiry date, and downloading the
+    // same avatar twice a day is a request nobody asked for.
+    const sameAccount = this.profile?.email === activated.payload.email;
+    const avatar =
+      sameAccount && this.profile?.avatar
+        ? this.profile.avatar
+        : res.data.image
+          ? await fetchAvatar(res.data.image)
+          : null;
+
+    this.profile = {
+      email: activated.payload.email,
+      name: res.data.name ?? this.profile?.name ?? null,
+      avatar,
+      tier: activated.payload.tier,
+    };
+    await this.writeProfile();
+    this.emit();
+  }
+
+  /**
+   * Renew now, then every twelve hours for as long as the app runs.
+   *
+   * Returns a stop function; `main` holds it for the life of the process,
+   * which is the same life as the timer, so nothing here needs to be torn
+   * down in practice — but a timer with no way to stop it is a leak waiting
+   * for the first test that constructs this twice.
+   */
+  startRenewal(): () => void {
+    void this.refresh();
+    const timer = setInterval(() => void this.refresh(), RENEW_EVERY_MS);
+    // Never hold the process open for a renewal.
+    timer.unref?.();
+    return () => clearInterval(timer);
   }
 
   /** Forget the license on this machine. The account and its other devices are untouched. */

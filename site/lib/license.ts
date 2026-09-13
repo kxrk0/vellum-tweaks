@@ -64,6 +64,18 @@ function signingKey(): crypto.KeyObject {
   });
 }
 
+/**
+ * The public half, derived from the private one rather than stored twice.
+ *
+ * The renewal route verifies a token this server issued; deriving the key
+ * means there is no second copy to fall out of step with the signing key, and
+ * no way to configure a server that signs with one pair and verifies with
+ * another.
+ */
+export function publicKey(): crypto.KeyObject {
+  return crypto.createPublicKey(signingKey());
+}
+
 export function signLicense(payload: LicensePayload): string {
   const bytes = Buffer.from(JSON.stringify(payload), 'utf8');
   const signature = crypto.sign(null, bytes, signingKey());

@@ -13,7 +13,6 @@ import { THEMES, type ThemeName } from '../../lib/theme';
 // `#features` clicked from /changelog scrolls to nothing.
 const LINKS = [
   { href: '/#features', label: 'Features' },
-  { href: '/#toolkit', label: 'CLI' },
   { href: '/#pricing', label: 'Plans' },
   { href: '/changelog', label: 'Changelog' },
   { href: '/#faq', label: 'FAQ' },
@@ -88,14 +87,17 @@ export function Nav() {
               })}
             </div>
 
+            {/* Who you are sits before what the bar wants you to do: the
+                account is state, Download is the action, and an action reads
+                last. */}
+            <AccountMenu />
+
             <span className={s.ctaWide}>
-              <ButtonLink href="/#download" size="sm">
-                <Download size={14} strokeWidth={1.75} aria-hidden />
+              <ButtonLink href="/#download" size="xs">
+                <Download size={13} strokeWidth={1.75} aria-hidden />
                 Download
               </ButtonLink>
             </span>
-
-            <AccountMenu />
 
             <button
               type="button"

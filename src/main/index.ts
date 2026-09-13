@@ -469,7 +469,11 @@ if (!gotLock) {
     // The stored profile is read before the renderer can ask for it, so the
     // settings rail draws the signed-in name on first paint rather than
     // flashing a guest row.
-    void accountService.load();
+    void accountService.load().then(() => {
+      // Licenses are cut for thirty days; without a renewal every install
+      // would go quiet a month after it signed in.
+      accountService.startRenewal();
+    });
     registerAccountHandlers(accountService, () => mainWindow);
     deepLinkRouter.setWindow(getWindow());
     deepLinkRouter.setHandler((link) => {
