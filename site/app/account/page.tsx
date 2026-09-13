@@ -53,6 +53,10 @@ async function signOutEverywhere(): Promise<void> {
 }
 
 export default async function AccountPage() {
+  // hasDb() first: the session adapter cannot answer without a database, and
+  // a server with no accounts configured should send people to the page that
+  // explains that rather than throw.
+  if (!hasDb()) redirect('/signin');
   const session = await auth();
   if (!session?.user?.id) redirect('/signin?next=%2Faccount');
   // Held as its own constant: `session.user.id` is narrowed by the guard
@@ -60,18 +64,14 @@ export default async function AccountPage() {
   const userId = session.user.id;
   const user = session.user;
 
-  const tier = hasDb() ? await tierFor(userId) : 'free';
-  const devices: DeviceRow[] = hasDb()
-    ? (
-        await db().query<DeviceRow>(
-          `SELECT id, label, platform, app_version, last_seen_at
-             FROM devices
-            WHERE user_id = $1 AND revoked_at IS NULL
-            ORDER BY last_seen_at DESC`,
-          [userId]
-        )
-      ).rows
-    : [];
+  const tier = await tierFor(userId);
+  const { rows: devices } = await db().query<DeviceRow>(
+    `SELECT id, label, platform, app_version, last_seen_at
+       FROM devices
+      WHERE user_id = $1 AND revoked_at IS NULL
+      ORDER BY last_seen_at DESC`,
+    [userId]
+  );
 
   const plan = PLANS.find((p) => p.tier === tier) ?? PLANS[0]!;
 

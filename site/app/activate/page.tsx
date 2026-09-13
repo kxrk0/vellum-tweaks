@@ -19,6 +19,7 @@ export default async function ActivatePage({
   searchParams: Promise<{ code?: string }>;
 }) {
   const { code } = await searchParams;
+  if (!hasDb()) redirect('/signin');
   const session = await auth();
   if (!session?.user) {
     redirect(`/signin?next=${encodeURIComponent(`/activate${code ? `?code=${code}` : ''}`)}`);
