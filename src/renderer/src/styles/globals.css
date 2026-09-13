@@ -8845,7 +8845,13 @@ textarea.vlm-settings-input {
   padding: 0 12px;
 }
 /* Inside the composer's action row, after the mode pill. */
-.vlm-ctxbar--inline { padding: 0; gap: 4px; min-width: 0; }
+.vlm-ctxbar--inline { padding: 0; gap: 4px; min-width: 0; flex: 0 1 auto; }
+/* Inside the composer the branch shares one row with the mode pill, the model
+   picker and the send button, so it gives up its width first and it gives it
+   up EARLY (user call 2026-09-13). 124px is about twenty characters — enough
+   to recognise a branch, short of pushing the pills beside it around. The
+   standalone bar below the composer keeps the roomier cap. */
+.vlm-ctxbar--inline .vlm-ctxbar-label { max-width: 124px; }
 .vlm-ctxbar--inline .vlm-ctxbar-pill { height: 24px; font-size: 12px; color: var(--text-tertiary); }
 .vlm-ctxbar--inline .vlm-ctxbar-pill:hover { color: var(--text-primary); }
 .vlm-ctxbar-menu.is-down { animation-name: vlm-pop-down; }
@@ -9709,6 +9715,10 @@ textarea.vlm-settings-input {
   justify-content: center;
   width: 26px;
   height: 26px;
+  /* Fixed-size controls in the action row never give: only the branch label
+     and the model name may shrink. Without this a long branch squashed the
+     round buttons into ovals and drove their icons into their neighbours. */
+  flex: none;
   background: transparent;
   border: 1px solid var(--border-default);
   border-radius: 999px;
@@ -9732,6 +9742,7 @@ textarea.vlm-settings-input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: none;
   height: 26px;
   padding: 0 10px;
   background: var(--bg-base);
