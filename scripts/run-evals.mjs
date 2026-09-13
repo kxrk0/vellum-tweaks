@@ -189,6 +189,14 @@ function runCheck(check, ctx) {
       if (calls.length === 0) return false;
       return calls.every((c) => typeof c.input[check.arg] === 'string' && c.input[check.arg].trim().length > 0);
     }
+    // At least one call of `tool` passed exactly this value in `arg`. The
+    // check above only asks whether an argument was filled in; naming WHICH
+    // skill was loaded, or which mode was asked for, needs the value.
+    case 'tool-arg-is': {
+      return ctx.toolInputs.some(
+        (c) => c.name === check.tool && String(c.input[check.arg] ?? '') === String(check.value)
+      );
+    }
     case 'command-succeeds':
       try {
         execSync(check.command, { cwd: ctx.cwd, stdio: 'pipe', timeout: 60_000 });

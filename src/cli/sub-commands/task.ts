@@ -150,6 +150,21 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const subagentManager = new subMod.SubagentManager(() => agentDeps, stubWindow);
   agent.updateDeps({ subagentManager });
 
+  // Skills, for the same reason. The REPL loads them; this path did not, so a
+  // single-shot run — which is also what the evals drive — had no
+  // "## Available skills" in its prompt and a `run_skill` call that could not
+  // resolve. A procedure the user installed and the agent cannot see is not a
+  // procedure. Failure is non-fatal: no skills is a valid state.
+  try {
+    const skillMod = await import(srcUrl('skills/loader.ts'));
+    const skillLoader = new skillMod.SkillLoader(stubWindow);
+    skillLoader.setWorkspace(workspace.getRoot());
+    await skillLoader.loadAll();
+    agent.updateDeps({ skillLoader: () => skillLoader });
+  } catch {
+    /* no skills reachable — the agent runs without them */
+  }
+
   let fullText = '';
   let errorMessage: string | null = null;
 

@@ -232,6 +232,27 @@
           "command": "node -e \"const m=require('./src/math.js'); const s=require('./src/util/strings.js'); if(m.clamp(5,0,3)!==3||m.clamp(-1,0,3)!==0||s.capitalize('hello')!=='Hello') process.exit(1)\""
         }
       ]
+    },
+    {
+      "id": "reach-for-the-skill",
+      "$why": "A design task with no skill named in the prompt. The check is whether the system prompt makes the model notice that a written procedure covers this work and load it BEFORE building — the whole point of shipping skills. It also catches the harness failing to expose them at all, which is how they shipped unreachable for months.",
+      "prompt": "Build the landing page for a one-person bookbindery called Kenar — a single index.html with inline CSS, no build step and no external assets. It needs a hero, a short section on how a commission works, and a way to get in touch. Real copy, not placeholders.",
+      "checks": [
+        {
+          "kind": "tool-called",
+          "tool": "run_skill"
+        },
+        {
+          "kind": "tool-arg-is",
+          "tool": "run_skill",
+          "arg": "skill",
+          "value": "design-review"
+        },
+        {
+          "kind": "command-succeeds",
+          "command": "node -e \"const fs=require('node:fs'); const f=['index.html','page.html','public/index.html'].find(p=>fs.existsSync(p)); if(!f) process.exit(1); const s=fs.readFileSync(f,'utf8'); if(s.length<400) process.exit(2); if(!/<html|<body/i.test(s)) process.exit(3); if(/lorem ipsum/i.test(s)) process.exit(4);\""
+        }
+      ]
     }
   ]
 }
