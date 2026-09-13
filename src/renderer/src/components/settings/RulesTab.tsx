@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, X, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { SettingsDialogPortal } from './SettingsDialogPortal';
 import { t } from '@/i18n';
 import type { RuleEntry } from '@shared/types';
 
@@ -46,90 +47,92 @@ function EditModal({ rule, onSave, onCancel }: EditModalProps) {
   };
 
   return (
-    <div
-      className="vlm-settings-dialog-backdrop"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
-    >
+    <SettingsDialogPortal>
       <div
-        className="vlm-settings-dialog"
-        style={{ width: 500, maxHeight: '88vh', overflow: 'auto' }}
+        className="vlm-settings-dialog-backdrop"
+        onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
-            {isNew ? t('rulestab.new') : t('rulestab.edit')}
-          </h2>
-          <button
-            type="button"
-            onClick={onCancel}
-            aria-label={t('memtab.closeDialog')}
-            className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <div
+          className="vlm-settings-dialog"
+          style={{ width: 500, maxHeight: '88vh', overflow: 'auto' }}
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
+              {isNew ? t('rulestab.new') : t('rulestab.edit')}
+            </h2>
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label={t('memtab.closeDialog')}
+              className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
-        <div className="flex flex-col gap-3">
-          <ModalField label={t('common.name')}>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t('rulestab.namePlaceholder')}
-              className="vlm-settings-input"
-            />
-          </ModalField>
+          <div className="flex flex-col gap-3">
+            <ModalField label={t('common.name')}>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t('rulestab.namePlaceholder')}
+                className="vlm-settings-input"
+              />
+            </ModalField>
 
-          <ModalField label={t('common.description')}>
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={t('rulestab.descPlaceholder')}
-              className="vlm-settings-input"
-            />
-          </ModalField>
+            <ModalField label={t('common.description')}>
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder={t('rulestab.descPlaceholder')}
+                className="vlm-settings-input"
+              />
+            </ModalField>
 
-          <ModalField label={t('rulestab.paths')}>
-            <textarea
-              value={pathsRaw}
-              onChange={(e) => setPathsRaw(e.target.value)}
-              rows={4}
-              placeholder={'src/**/*.ts\n*.json'}
-              className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
-            />
-          </ModalField>
+            <ModalField label={t('rulestab.paths')}>
+              <textarea
+                value={pathsRaw}
+                onChange={(e) => setPathsRaw(e.target.value)}
+                rows={4}
+                placeholder={'src/**/*.ts\n*.json'}
+                className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
+              />
+            </ModalField>
 
-          <ModalField label={t('rulestab.body')}>
-            <textarea
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              rows={10}
-              placeholder={t('rulestab.bodyPlaceholder')}
-              className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
-            />
-          </ModalField>
-        </div>
+            <ModalField label={t('rulestab.body')}>
+              <textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                rows={10}
+                placeholder={t('rulestab.bodyPlaceholder')}
+                className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
+              />
+            </ModalField>
+          </div>
 
-        <div className="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!name.trim() || saving}
-            className="vlm-cta h-8 px-3 text-[12px]"
-          >
-            {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
-          </button>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!name.trim() || saving}
+              className="vlm-cta h-8 px-3 text-[12px]"
+            >
+              {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </SettingsDialogPortal>
   );
 }
 

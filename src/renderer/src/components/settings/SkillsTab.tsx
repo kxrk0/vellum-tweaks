@@ -12,6 +12,7 @@ import {
   Zap
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { SettingsDialogPortal } from './SettingsDialogPortal';
 import type { SkillSummary, SkillEntry, SkillFrontmatter, SkillArgumentDef } from '@shared/types';
 import { t, type TranslationKey } from '@/i18n';
 
@@ -370,136 +371,138 @@ function EditModal({ skill, viewOnly, onSave, onCancel }: EditModalProps) {
   };
 
   return (
-    <div
-      className="vlm-settings-dialog-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onCancel();
-      }}
-    >
+    <SettingsDialogPortal>
       <div
-        className="vlm-settings-dialog"
-        style={{ width: 600, maxHeight: '90vh', overflow: 'auto' }}
+        className="vlm-settings-dialog-backdrop"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onCancel();
+        }}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
-            {viewOnly ? t('skillstab.view') : isNew ? t('skillstab.new') : t('skillstab.edit')}
-          </h2>
-          {viewOnly && (
-            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
-              {t('skillstab.readOnly')}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={onCancel}
-            className="ml-auto grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        {/* Fields */}
-        <div className="flex flex-col gap-3">
-          <ModalField label={t('common.name')}>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={viewOnly}
-              placeholder={t('skillstab.namePlaceholder')}
-              className="vlm-settings-input"
-            />
-          </ModalField>
-
-          <ModalField label={t('common.description')}>
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              disabled={viewOnly}
-              placeholder={t('memtab.descPlaceholder')}
-              className="vlm-settings-input"
-            />
-          </ModalField>
-
-          <FrontmatterPanel
-            draft={fmDraft}
-            onChange={viewOnly ? () => {} : setFmDraft}
-          />
-
-          <ModalField label={t('rulestab.body')}>
-            <textarea
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              readOnly={viewOnly}
-              rows={12}
-              placeholder={t('skillstab.bodyPlaceholder')}
-              className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
-            />
-          </ModalField>
-        </div>
-
-        {/* Test result */}
-        {testResult !== null && (
-          <div className="rounded-md border border-border-faint bg-bg-elevated p-3">
-            <span className="vlm-mono-caps mb-1 block">{t('skillstab.dryRun')}</span>
-            <pre className="whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-text-secondary">
-              {testResult}
-            </pre>
+        <div
+          className="vlm-settings-dialog"
+          style={{ width: 600, maxHeight: '90vh', overflow: 'auto' }}
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
+              {viewOnly ? t('skillstab.view') : isNew ? t('skillstab.new') : t('skillstab.edit')}
+            </h2>
+            {viewOnly && (
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
+                {t('skillstab.readOnly')}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onCancel}
+              className="ml-auto grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
-        )}
 
-        {/* Footer */}
-        <div className="flex items-center gap-2">
-          {/* Share button — user / workspace only */}
-          {!isNew && skill.source !== 'built-in' && (
-            <button
-              type="button"
-              onClick={handleShare}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
-              title={t('skillstab.shareTitle')}
-            >
-              <Copy className="h-3 w-3" />
-              {t('skillstab.share')}
-            </button>
+          {/* Fields */}
+          <div className="flex flex-col gap-3">
+            <ModalField label={t('common.name')}>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={viewOnly}
+                placeholder={t('skillstab.namePlaceholder')}
+                className="vlm-settings-input"
+              />
+            </ModalField>
+
+            <ModalField label={t('common.description')}>
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                disabled={viewOnly}
+                placeholder={t('memtab.descPlaceholder')}
+                className="vlm-settings-input"
+              />
+            </ModalField>
+
+            <FrontmatterPanel
+              draft={fmDraft}
+              onChange={viewOnly ? () => {} : setFmDraft}
+            />
+
+            <ModalField label={t('rulestab.body')}>
+              <textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                readOnly={viewOnly}
+                rows={12}
+                placeholder={t('skillstab.bodyPlaceholder')}
+                className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
+              />
+            </ModalField>
+          </div>
+
+          {/* Test result */}
+          {testResult !== null && (
+            <div className="rounded-md border border-border-faint bg-bg-elevated p-3">
+              <span className="vlm-mono-caps mb-1 block">{t('skillstab.dryRun')}</span>
+              <pre className="whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-text-secondary">
+                {testResult}
+              </pre>
+            </div>
           )}
 
-          {/* Test button — only for existing skills */}
-          {!isNew && (
+          {/* Footer */}
+          <div className="flex items-center gap-2">
+            {/* Share button — user / workspace only */}
+            {!isNew && skill.source !== 'built-in' && (
+              <button
+                type="button"
+                onClick={handleShare}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
+                title={t('skillstab.shareTitle')}
+              >
+                <Copy className="h-3 w-3" />
+                {t('skillstab.share')}
+              </button>
+            )}
+
+            {/* Test button — only for existing skills */}
+            {!isNew && (
+              <button
+                type="button"
+                onClick={handleTest}
+                disabled={testing}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
+              >
+                <Zap className="h-3 w-3" />
+                {testing ? t('skillstab.testing') : t('skillstab.test')}
+              </button>
+            )}
+
+            <div className="flex-1" />
+
             <button
               type="button"
-              onClick={handleTest}
-              disabled={testing}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
+              onClick={onCancel}
+              className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
             >
-              <Zap className="h-3 w-3" />
-              {testing ? t('skillstab.testing') : t('skillstab.test')}
+              {t('common.cancel')}
             </button>
-          )}
-
-          <div className="flex-1" />
-
-          <button
-            type="button"
-            onClick={onCancel}
-            className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-          >
-            {t('common.cancel')}
-          </button>
-          {!viewOnly && (
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={!name.trim() || saving}
-              className="vlm-cta h-8 px-3 text-[12px]"
-            >
-              {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
-            </button>
-          )}
+            {!viewOnly && (
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={!name.trim() || saving}
+                className="vlm-cta h-8 px-3 text-[12px]"
+              >
+                {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
+              </button>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </SettingsDialogPortal>
   );
 }
 

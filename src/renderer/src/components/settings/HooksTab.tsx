@@ -10,6 +10,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { SettingsDialogPortal } from './SettingsDialogPortal';
 import { t } from '@/i18n';
 import type {
   HookConfig,
@@ -360,331 +361,333 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
   };
 
   return (
-    <div
-      className="vlm-settings-dialog-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onCancel();
-      }}
-    >
+    <SettingsDialogPortal>
       <div
-        className="vlm-settings-dialog focus-within:outline-none"
-        style={{ width: 540, maxHeight: '90vh', overflow: 'auto' }}
-        onKeyDown={handleKeyDown}
-        tabIndex={-1}
+        className="vlm-settings-dialog-backdrop"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onCancel();
+        }}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
-            {isNew ? 'New hook' : 'Edit hook'}
-          </h2>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-            aria-label={t('common.close')}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-3">
-          {/* Name + Description */}
-          <div className="flex gap-3">
-            <ModalField label="Name" className="flex-1">
-              <input
-                ref={nameRef}
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t('hookstab.namePlaceholder')}
-                className="vlm-settings-input"
-              />
-            </ModalField>
-            <ModalField label="Enabled" className="w-auto justify-center pt-0">
-              <button
-                type="button"
-                onClick={() => setEnabled((p) => !p)}
-                className={cn(
-                  'mt-0.5 h-8 w-12 rounded-full border transition-colors',
-                  enabled
-                    ? 'border-border-strong bg-text-primary/15'
-                    : 'border-border bg-bg-elevated'
-                )}
-                aria-checked={enabled}
-                role="switch"
-              >
-                <span
-                  className={cn(
-                    'mx-auto block h-3.5 w-3.5 rounded-full transition-all',
-                    enabled
-                      ? 'translate-x-2 bg-text-primary'
-                      : '-translate-x-2 bg-text-muted'
-                  )}
-                />
-              </button>
-            </ModalField>
-          </div>
-
-          <ModalField label="Description">
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={t('hookstab.descPlaceholder')}
-              className="vlm-settings-input"
-            />
-          </ModalField>
-
-          <div className="flex gap-3">
-            <ModalField label="Event" className="flex-1">
-              <Select value={event} onChange={(v) => setEvent(v as HookEvent)} options={HOOK_EVENTS.map((ev) => ({ value: ev, label: ev }))} className="w-full" />
-            </ModalField>
-            <ModalField label="Matcher (regex)" className="flex-1">
-              <input
-                type="text"
-                value={matcher}
-                onChange={(e) => setMatcher(e.target.value)}
-                placeholder={t('hookstab.wildcardPlaceholder')}
-                className="vlm-settings-input font-mono text-[12px]"
-              />
-            </ModalField>
-          </div>
-
-          {/* Handler type — 4-radio row */}
-          <ModalField label="Handler type">
-            <div className="flex gap-2">
-              {HANDLER_KINDS.map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => {
-                    setHandlerKind(k);
-                    /* Reset to defaults only when switching types */
-                    if (k !== handlerKind) {
-                      const def = defaultHandler(k);
-                      if (def.type === 'http') {
-                        setHttpUrl('');
-                        setHttpMethod('POST');
-                      }
-                      if (def.type === 'prompt') {
-                        setPromptText('');
-                        setPromptModel('');
-                        setPromptProvider('');
-                      }
-                      if (def.type === 'mcp_tool') {
-                        setMcpRef('');
-                        setMcpArgsRaw('');
-                      }
-                    }
-                  }}
-                  className={cn(
-                    'flex-1 rounded-md border py-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors',
-                    handlerKind === k
-                      ? 'border-border-strong bg-bg-elevated text-text-primary'
-                      : 'border-border bg-transparent text-text-muted hover:border-border-default hover:text-text-tertiary'
-                  )}
-                >
-                  {HANDLER_META[k].label}
-                </button>
-              ))}
-            </div>
-          </ModalField>
-
-          {/* Conditional fields per handler type */}
-          {handlerKind === 'command' && (
-            <>
-              <ModalField label="Command">
-                <textarea
-                  value={command}
-                  onChange={(e) => setCommand(e.target.value)}
-                  rows={3}
-                  placeholder={t('hookstab.cmdPlaceholder')}
-                  className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
-                />
-              </ModalField>
-              <div className="flex gap-3">
-                <ModalField label="Working directory" className="flex-1">
-                  <input
-                    type="text"
-                    value={cwd}
-                    onChange={(e) => setCwd(e.target.value)}
-                    placeholder={t('hookstab.cwdPlaceholder')}
-                    className="vlm-settings-input"
-                  />
-                </ModalField>
-                <ModalField label="Timeout ms" className="w-[110px]">
-                  <input
-                    type="number"
-                    value={cmdTimeout}
-                    onChange={(e) => setCmdTimeout(Number(e.target.value))}
-                    min={500}
-                    step={1000}
-                    className="vlm-settings-input"
-                  />
-                </ModalField>
-              </div>
-            </>
-          )}
-
-          {handlerKind === 'http' && (
-            <>
-              <ModalField label="URL">
-                <input
-                  type="url"
-                  value={httpUrl}
-                  onChange={(e) => setHttpUrl(e.target.value)}
-                  placeholder="https://example.com/hook"
-                  className="vlm-settings-input font-mono text-[12px]"
-                />
-              </ModalField>
-              <div className="flex gap-3">
-                <ModalField label="Method" className="w-[100px]">
-                  <Select
-                    value={httpMethod}
-                    onChange={(v) => setHttpMethod(v as 'POST' | 'PUT' | 'PATCH')}
-                    options={['POST', 'PUT', 'PATCH'].map((m) => ({ value: m, label: m }))}
-                    className="w-full"
-                    menuWidth={120}
-                  />
-                </ModalField>
-                <ModalField label="Timeout ms" className="flex-1">
-                  <input
-                    type="number"
-                    value={httpTimeout}
-                    onChange={(e) => setHttpTimeout(Number(e.target.value))}
-                    min={500}
-                    step={1000}
-                    className="vlm-settings-input"
-                  />
-                </ModalField>
-              </div>
-            </>
-          )}
-
-          {handlerKind === 'prompt' && (
-            <>
-              <ModalField label="Prompt">
-                <textarea
-                  value={promptText}
-                  onChange={(e) => setPromptText(e.target.value)}
-                  rows={4}
-                  placeholder={t('hookstab.promptPlaceholder')}
-                  className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
-                />
-              </ModalField>
-              <div className="flex gap-3">
-                <ModalField label="Model" className="flex-1">
-                  <input
-                    type="text"
-                    value={promptModel}
-                    onChange={(e) => setPromptModel(e.target.value)}
-                    placeholder={t('hookstab.modelPlaceholder')}
-                    className="vlm-settings-input"
-                  />
-                </ModalField>
-                <ModalField label="Provider" className="flex-1">
-                  <Select
-                    value={promptProvider}
-                    onChange={(v) => setPromptProvider(v as ProviderId | '')}
-                    options={[{ value: '', label: t('hookstab.auto') }, ...PROVIDER_IDS.map((p) => ({ value: p, label: p }))]}
-                    className="w-full"
-                  />
-                </ModalField>
-              </div>
-            </>
-          )}
-
-          {handlerKind === 'mcp_tool' && (
-            <>
-              <ModalField label="Tool ref (server::tool)">
-                <input
-                  type="text"
-                  value={mcpRef}
-                  onChange={(e) => setMcpRef(e.target.value)}
-                  placeholder="filesystem::read_file"
-                  className="vlm-settings-input font-mono text-[12px]"
-                />
-              </ModalField>
-              <ModalField label="Args (JSON)">
-                <textarea
-                  value={mcpArgsRaw}
-                  onChange={(e) => setMcpArgsRaw(e.target.value)}
-                  rows={4}
-                  placeholder='{ "key": "value" }'
-                  className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
-                />
-              </ModalField>
-            </>
-          )}
-        </div>
-
-        {/* Test result */}
-        {testResult && (
-          <div
-            className={cn(
-              'rounded-md border px-3 py-2 font-mono text-[11px]',
-              testResult.outcome === 'allow' && 'border-success/30 bg-success/5 text-success',
-              testResult.outcome === 'block' &&
-                'border-text-primary/20 bg-bg-overlay text-text-primary',
-              testResult.outcome === 'error' && 'border-danger/30 bg-danger/5 text-danger',
-              testResult.outcome === 'noop' && 'border-border-faint bg-bg-elevated text-text-muted',
-              testResult.outcome === 'transform' &&
-                'border-border bg-bg-elevated text-text-secondary'
-            )}
-          >
-            <span className="uppercase tracking-[0.12em]">{testResult.outcome}</span>
-            {testResult.reason && (
-              <span className="ml-2 text-text-tertiary">— {testResult.reason}</span>
-            )}
-            <span className="ml-2 text-text-muted">{testResult.durationMs}ms</span>
-          </div>
-        )}
-
-        {/* Footer */}
-        <div className="flex items-center justify-between">
-          <div className="text-[10.5px] text-text-muted">
-            {isNew ? (
-              <span className="font-mono uppercase tracking-[0.12em]">{t('hookstab.saveHint')}</span>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-2">
-            {!isNew && (
-              <button
-                type="button"
-                onClick={handleTest}
-                disabled={testing}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[12px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary disabled:opacity-50"
-              >
-                <Zap className="h-3 w-3" />
-                {testing ? 'Testing…' : 'Test'}
-              </button>
-            )}
+        <div
+          className="vlm-settings-dialog focus-within:outline-none"
+          style={{ width: 540, maxHeight: '90vh', overflow: 'auto' }}
+          onKeyDown={handleKeyDown}
+          tabIndex={-1}
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
+              {isNew ? 'New hook' : 'Edit hook'}
+            </h2>
             <button
               type="button"
               onClick={onCancel}
-              className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+              className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+              aria-label={t('common.close')}
             >
-              {t('common.cancel')}
+              <X className="h-3.5 w-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={!isValid || saving}
-              className="vlm-cta h-8 px-3 text-[12px]"
-            >
-              {saving ? (
-                'Saving…'
-              ) : (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  {t('common.save')}
-                </>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {/* Name + Description */}
+            <div className="flex gap-3">
+              <ModalField label="Name" className="flex-1">
+                <input
+                  ref={nameRef}
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t('hookstab.namePlaceholder')}
+                  className="vlm-settings-input"
+                />
+              </ModalField>
+              <ModalField label="Enabled" className="w-auto justify-center pt-0">
+                <button
+                  type="button"
+                  onClick={() => setEnabled((p) => !p)}
+                  className={cn(
+                    'mt-0.5 h-8 w-12 rounded-full border transition-colors',
+                    enabled
+                      ? 'border-border-strong bg-text-primary/15'
+                      : 'border-border bg-bg-elevated'
+                  )}
+                  aria-checked={enabled}
+                  role="switch"
+                >
+                  <span
+                    className={cn(
+                      'mx-auto block h-3.5 w-3.5 rounded-full transition-all',
+                      enabled
+                        ? 'translate-x-2 bg-text-primary'
+                        : '-translate-x-2 bg-text-muted'
+                    )}
+                  />
+                </button>
+              </ModalField>
+            </div>
+
+            <ModalField label="Description">
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder={t('hookstab.descPlaceholder')}
+                className="vlm-settings-input"
+              />
+            </ModalField>
+
+            <div className="flex gap-3">
+              <ModalField label="Event" className="flex-1">
+                <Select value={event} onChange={(v) => setEvent(v as HookEvent)} options={HOOK_EVENTS.map((ev) => ({ value: ev, label: ev }))} className="w-full" />
+              </ModalField>
+              <ModalField label="Matcher (regex)" className="flex-1">
+                <input
+                  type="text"
+                  value={matcher}
+                  onChange={(e) => setMatcher(e.target.value)}
+                  placeholder={t('hookstab.wildcardPlaceholder')}
+                  className="vlm-settings-input font-mono text-[12px]"
+                />
+              </ModalField>
+            </div>
+
+            {/* Handler type — 4-radio row */}
+            <ModalField label="Handler type">
+              <div className="flex gap-2">
+                {HANDLER_KINDS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      setHandlerKind(k);
+                      /* Reset to defaults only when switching types */
+                      if (k !== handlerKind) {
+                        const def = defaultHandler(k);
+                        if (def.type === 'http') {
+                          setHttpUrl('');
+                          setHttpMethod('POST');
+                        }
+                        if (def.type === 'prompt') {
+                          setPromptText('');
+                          setPromptModel('');
+                          setPromptProvider('');
+                        }
+                        if (def.type === 'mcp_tool') {
+                          setMcpRef('');
+                          setMcpArgsRaw('');
+                        }
+                      }
+                    }}
+                    className={cn(
+                      'flex-1 rounded-md border py-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors',
+                      handlerKind === k
+                        ? 'border-border-strong bg-bg-elevated text-text-primary'
+                        : 'border-border bg-transparent text-text-muted hover:border-border-default hover:text-text-tertiary'
+                    )}
+                  >
+                    {HANDLER_META[k].label}
+                  </button>
+                ))}
+              </div>
+            </ModalField>
+
+            {/* Conditional fields per handler type */}
+            {handlerKind === 'command' && (
+              <>
+                <ModalField label="Command">
+                  <textarea
+                    value={command}
+                    onChange={(e) => setCommand(e.target.value)}
+                    rows={3}
+                    placeholder={t('hookstab.cmdPlaceholder')}
+                    className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
+                  />
+                </ModalField>
+                <div className="flex gap-3">
+                  <ModalField label="Working directory" className="flex-1">
+                    <input
+                      type="text"
+                      value={cwd}
+                      onChange={(e) => setCwd(e.target.value)}
+                      placeholder={t('hookstab.cwdPlaceholder')}
+                      className="vlm-settings-input"
+                    />
+                  </ModalField>
+                  <ModalField label="Timeout ms" className="w-[110px]">
+                    <input
+                      type="number"
+                      value={cmdTimeout}
+                      onChange={(e) => setCmdTimeout(Number(e.target.value))}
+                      min={500}
+                      step={1000}
+                      className="vlm-settings-input"
+                    />
+                  </ModalField>
+                </div>
+              </>
+            )}
+
+            {handlerKind === 'http' && (
+              <>
+                <ModalField label="URL">
+                  <input
+                    type="url"
+                    value={httpUrl}
+                    onChange={(e) => setHttpUrl(e.target.value)}
+                    placeholder="https://example.com/hook"
+                    className="vlm-settings-input font-mono text-[12px]"
+                  />
+                </ModalField>
+                <div className="flex gap-3">
+                  <ModalField label="Method" className="w-[100px]">
+                    <Select
+                      value={httpMethod}
+                      onChange={(v) => setHttpMethod(v as 'POST' | 'PUT' | 'PATCH')}
+                      options={['POST', 'PUT', 'PATCH'].map((m) => ({ value: m, label: m }))}
+                      className="w-full"
+                      menuWidth={120}
+                    />
+                  </ModalField>
+                  <ModalField label="Timeout ms" className="flex-1">
+                    <input
+                      type="number"
+                      value={httpTimeout}
+                      onChange={(e) => setHttpTimeout(Number(e.target.value))}
+                      min={500}
+                      step={1000}
+                      className="vlm-settings-input"
+                    />
+                  </ModalField>
+                </div>
+              </>
+            )}
+
+            {handlerKind === 'prompt' && (
+              <>
+                <ModalField label="Prompt">
+                  <textarea
+                    value={promptText}
+                    onChange={(e) => setPromptText(e.target.value)}
+                    rows={4}
+                    placeholder={t('hookstab.promptPlaceholder')}
+                    className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
+                  />
+                </ModalField>
+                <div className="flex gap-3">
+                  <ModalField label="Model" className="flex-1">
+                    <input
+                      type="text"
+                      value={promptModel}
+                      onChange={(e) => setPromptModel(e.target.value)}
+                      placeholder={t('hookstab.modelPlaceholder')}
+                      className="vlm-settings-input"
+                    />
+                  </ModalField>
+                  <ModalField label="Provider" className="flex-1">
+                    <Select
+                      value={promptProvider}
+                      onChange={(v) => setPromptProvider(v as ProviderId | '')}
+                      options={[{ value: '', label: t('hookstab.auto') }, ...PROVIDER_IDS.map((p) => ({ value: p, label: p }))]}
+                      className="w-full"
+                    />
+                  </ModalField>
+                </div>
+              </>
+            )}
+
+            {handlerKind === 'mcp_tool' && (
+              <>
+                <ModalField label="Tool ref (server::tool)">
+                  <input
+                    type="text"
+                    value={mcpRef}
+                    onChange={(e) => setMcpRef(e.target.value)}
+                    placeholder="filesystem::read_file"
+                    className="vlm-settings-input font-mono text-[12px]"
+                  />
+                </ModalField>
+                <ModalField label="Args (JSON)">
+                  <textarea
+                    value={mcpArgsRaw}
+                    onChange={(e) => setMcpArgsRaw(e.target.value)}
+                    rows={4}
+                    placeholder='{ "key": "value" }'
+                    className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
+                  />
+                </ModalField>
+              </>
+            )}
+          </div>
+
+          {/* Test result */}
+          {testResult && (
+            <div
+              className={cn(
+                'rounded-md border px-3 py-2 font-mono text-[11px]',
+                testResult.outcome === 'allow' && 'border-success/30 bg-success/5 text-success',
+                testResult.outcome === 'block' &&
+                  'border-text-primary/20 bg-bg-overlay text-text-primary',
+                testResult.outcome === 'error' && 'border-danger/30 bg-danger/5 text-danger',
+                testResult.outcome === 'noop' && 'border-border-faint bg-bg-elevated text-text-muted',
+                testResult.outcome === 'transform' &&
+                  'border-border bg-bg-elevated text-text-secondary'
               )}
-            </button>
+            >
+              <span className="uppercase tracking-[0.12em]">{testResult.outcome}</span>
+              {testResult.reason && (
+                <span className="ml-2 text-text-tertiary">— {testResult.reason}</span>
+              )}
+              <span className="ml-2 text-text-muted">{testResult.durationMs}ms</span>
+            </div>
+          )}
+
+          {/* Footer */}
+          <div className="flex items-center justify-between">
+            <div className="text-[10.5px] text-text-muted">
+              {isNew ? (
+                <span className="font-mono uppercase tracking-[0.12em]">{t('hookstab.saveHint')}</span>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-2">
+              {!isNew && (
+                <button
+                  type="button"
+                  onClick={handleTest}
+                  disabled={testing}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[12px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary disabled:opacity-50"
+                >
+                  <Zap className="h-3 w-3" />
+                  {testing ? 'Testing…' : 'Test'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onCancel}
+                className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={!isValid || saving}
+                className="vlm-cta h-8 px-3 text-[12px]"
+              >
+                {saving ? (
+                  'Saving…'
+                ) : (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    {t('common.save')}
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </SettingsDialogPortal>
   );
 }
 

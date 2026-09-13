@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Select } from '@/components/Select';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { SettingsDialogPortal } from './SettingsDialogPortal';
 import { toast } from '@/lib/toast';
 import type { AgentDef, AgentSavePayload } from '@shared/types';
 import { t } from '@/i18n';
@@ -120,124 +121,126 @@ function InlineEditor({ initial, onSave, onCancel }: InlineEditorProps) {
   };
 
   return (
-    <div
-      className="vlm-settings-dialog-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onCancel();
-      }}
-    >
+    <SettingsDialogPortal>
       <div
-        className="vlm-settings-dialog"
-        style={{ width: 560, maxHeight: '88vh', overflowY: 'auto' }}
+        className="vlm-settings-dialog-backdrop"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onCancel();
+        }}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
-            {initial ? t('agentstab.editAgent') : t('agentstab.newAgent')}
-          </h2>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="ml-auto grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <div
+          className="vlm-settings-dialog"
+          style={{ width: 560, maxHeight: '88vh', overflowY: 'auto' }}
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
+              {initial ? t('agentstab.editAgent') : t('agentstab.newAgent')}
+            </h2>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="ml-auto grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
-        {/* Fields */}
-        <div className="flex flex-col gap-3">
-          {/* Name */}
-          <Field label={t('agentstab.name')}>
-            <input
-              type="text"
-              value={draft.name}
-              onChange={(e) => set('name', e.target.value)}
-              placeholder={t('agentstab.namePlaceholder')}
-              className="vlm-settings-input"
-            />
-          </Field>
-
-          {/* Description */}
-          <Field label={t('common.description')}>
-            <input
-              type="text"
-              value={draft.description}
-              onChange={(e) => set('description', e.target.value)}
-              placeholder={t('agentstab.descPlaceholder')}
-              className="vlm-settings-input"
-            />
-          </Field>
-
-          {/* Mode + Model row */}
-          <div className="flex gap-3">
-            <Field label={t('agentstab.mode')} className="flex-1">
-              <Select value={draft.mode} onChange={(v) => set('mode', v)} options={MODES.map((m) => ({ value: m, label: m }))} className="w-full" />
-            </Field>
-
-            <Field label={t('agentstab.model')} className="flex-1">
+          {/* Fields */}
+          <div className="flex flex-col gap-3">
+            {/* Name */}
+            <Field label={t('agentstab.name')}>
               <input
                 type="text"
-                value={draft.model}
-                onChange={(e) => set('model', e.target.value)}
-                placeholder={t('agentstab.inherit')}
+                value={draft.name}
+                onChange={(e) => set('name', e.target.value)}
+                placeholder={t('agentstab.namePlaceholder')}
                 className="vlm-settings-input"
+              />
+            </Field>
+
+            {/* Description */}
+            <Field label={t('common.description')}>
+              <input
+                type="text"
+                value={draft.description}
+                onChange={(e) => set('description', e.target.value)}
+                placeholder={t('agentstab.descPlaceholder')}
+                className="vlm-settings-input"
+              />
+            </Field>
+
+            {/* Mode + Model row */}
+            <div className="flex gap-3">
+              <Field label={t('agentstab.mode')} className="flex-1">
+                <Select value={draft.mode} onChange={(v) => set('mode', v)} options={MODES.map((m) => ({ value: m, label: m }))} className="w-full" />
+              </Field>
+
+              <Field label={t('agentstab.model')} className="flex-1">
+                <input
+                  type="text"
+                  value={draft.model}
+                  onChange={(e) => set('model', e.target.value)}
+                  placeholder={t('agentstab.inherit')}
+                  className="vlm-settings-input"
+                />
+              </Field>
+            </div>
+
+            {/* Tools */}
+            <Field label={t('agentstab.tools')}>
+              <input
+                type="text"
+                value={draft.tools}
+                onChange={(e) => set('tools', e.target.value)}
+                placeholder={t('agentstab.toolsPlaceholder')}
+                className="vlm-settings-input font-mono text-[11.5px]"
+              />
+            </Field>
+
+            {/* Scope */}
+            <Field label={t('agentstab.scope')}>
+              <Select
+                value={draft.scope}
+                onChange={(v) => set('scope', v as 'project' | 'user')}
+                options={[{ value: 'project', label: t('agentstab.scopeProject') }, { value: 'user', label: t('agentstab.scopeUser') }]}
+                className="w-full"
+              />
+            </Field>
+
+            {/* Instructions */}
+            <Field label={t('agentstab.instructions')}>
+              <textarea
+                value={draft.instructions}
+                onChange={(e) => set('instructions', e.target.value)}
+                rows={10}
+                placeholder={t('agentstab.instructionsPlaceholder')}
+                className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
               />
             </Field>
           </div>
 
-          {/* Tools */}
-          <Field label={t('agentstab.tools')}>
-            <input
-              type="text"
-              value={draft.tools}
-              onChange={(e) => set('tools', e.target.value)}
-              placeholder={t('agentstab.toolsPlaceholder')}
-              className="vlm-settings-input font-mono text-[11.5px]"
-            />
-          </Field>
-
-          {/* Scope */}
-          <Field label={t('agentstab.scope')}>
-            <Select
-              value={draft.scope}
-              onChange={(v) => set('scope', v as 'project' | 'user')}
-              options={[{ value: 'project', label: t('agentstab.scopeProject') }, { value: 'user', label: t('agentstab.scopeUser') }]}
-              className="w-full"
-            />
-          </Field>
-
-          {/* Instructions */}
-          <Field label={t('agentstab.instructions')}>
-            <textarea
-              value={draft.instructions}
-              onChange={(e) => set('instructions', e.target.value)}
-              rows={10}
-              placeholder={t('agentstab.instructionsPlaceholder')}
-              className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
-            />
-          </Field>
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!draft.name.trim() || saving}
-            className="vlm-cta h-8 px-3 text-[12px]"
-          >
-            {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
-          </button>
+          {/* Footer */}
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!draft.name.trim() || saving}
+              className="vlm-cta h-8 px-3 text-[12px]"
+            >
+              {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </SettingsDialogPortal>
   );
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { SettingsDialogPortal } from './SettingsDialogPortal';
 import type { MCPServerConfig, MCPServerStatus } from '@shared/types';
 import { t } from '@/i18n';
 
@@ -110,156 +111,158 @@ function EditModal({
   const isStdio = cfg.transport === 'stdio';
 
   return (
-    <div className="vlm-settings-dialog-backdrop">
-      <div className="vlm-settings-dialog" role="dialog" aria-modal="true" style={{ width: 520 }}>
-        {/* Header */}
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="font-display text-[14px] font-semibold tracking-[-0.01em] text-text-primary">
-            {initial.name ? t('mcptab.editServer') : t('mcptab.newServer')}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close')}
-            className="grid h-7 w-7 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
+    <SettingsDialogPortal>
+      <div className="vlm-settings-dialog-backdrop">
+        <div className="vlm-settings-dialog" role="dialog" aria-modal="true" style={{ width: 520 }}>
+          {/* Header */}
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="font-display text-[14px] font-semibold tracking-[-0.01em] text-text-primary">
+              {initial.name ? t('mcptab.editServer') : t('mcptab.newServer')}
+            </h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('common.close')}
+              className="grid h-7 w-7 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
-        <div className="flex flex-col gap-3">
-          {/* Name */}
-          <label className="flex flex-col gap-1">
-            <span className="vlm-mono-caps text-[10px] !text-text-muted">{t('agentstab.name')}</span>
-            <input
-              ref={nameRef}
-              type="text"
-              value={cfg.name}
-              onChange={(e) => setCfg((c) => ({ ...c, name: e.target.value }))}
-              placeholder={t('mcptab.namePlaceholder')}
-              className="h-8 rounded-md border border-border bg-bg-elevated px-2.5 text-[12.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
-            />
-          </label>
+          <div className="flex flex-col gap-3">
+            {/* Name */}
+            <label className="flex flex-col gap-1">
+              <span className="vlm-mono-caps text-[10px] !text-text-muted">{t('agentstab.name')}</span>
+              <input
+                ref={nameRef}
+                type="text"
+                value={cfg.name}
+                onChange={(e) => setCfg((c) => ({ ...c, name: e.target.value }))}
+                placeholder={t('mcptab.namePlaceholder')}
+                className="h-8 rounded-md border border-border bg-bg-elevated px-2.5 text-[12.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+              />
+            </label>
 
-          {/* Transport */}
-          <div className="flex flex-col gap-1">
-            <span className="vlm-mono-caps text-[10px] !text-text-muted">{t('mcptab.transport')}</span>
-            <div className="flex gap-3">
-              {(['stdio', 'sse'] as const).map((tp) => (
-                <label key={tp} className="flex cursor-pointer items-center gap-1.5">
+            {/* Transport */}
+            <div className="flex flex-col gap-1">
+              <span className="vlm-mono-caps text-[10px] !text-text-muted">{t('mcptab.transport')}</span>
+              <div className="flex gap-3">
+                {(['stdio', 'sse'] as const).map((tp) => (
+                  <label key={tp} className="flex cursor-pointer items-center gap-1.5">
+                    <input
+                      type="radio"
+                      name="transport"
+                      checked={cfg.transport === tp}
+                      onChange={() => setCfg((c) => ({ ...c, transport: tp }))}
+                      className="accent-text-primary"
+                    />
+                    <span className="text-[12.5px] text-text-secondary">{tp}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {isStdio ? (
+              <>
+                {/* Command */}
+                <label className="flex flex-col gap-1">
+                  <span className="vlm-mono-caps text-[10px] !text-text-muted">{t('mcptab.command')}</span>
                   <input
-                    type="radio"
-                    name="transport"
-                    checked={cfg.transport === tp}
-                    onChange={() => setCfg((c) => ({ ...c, transport: tp }))}
-                    className="accent-text-primary"
+                    type="text"
+                    value={cfg.command ?? ''}
+                    onChange={(e) => setCfg((c) => ({ ...c, command: e.target.value }))}
+                    placeholder={t('mcptab.commandPlaceholder')}
+                    className="h-8 rounded-md border border-border bg-bg-elevated px-2.5 font-mono text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
                   />
-                  <span className="text-[12.5px] text-text-secondary">{tp}</span>
                 </label>
-              ))}
+
+                {/* Args */}
+                <label className="flex flex-col gap-1">
+                  <span className="vlm-mono-caps text-[10px] !text-text-muted">{t('mcptab.args')}</span>
+                  <input
+                    type="text"
+                    value={(cfg.args ?? []).join(' ')}
+                    onChange={(e) =>
+                      setCfg((c) => ({ ...c, args: e.target.value.split(' ').filter(Boolean) }))
+                    }
+                    placeholder={t('mcptab.argsPlaceholder')}
+                    className="h-8 rounded-md border border-border bg-bg-elevated px-2.5 font-mono text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+                  />
+                </label>
+              </>
+            ) : (
+              <label className="flex flex-col gap-1">
+                <span className="vlm-mono-caps text-[10px] !text-text-muted">{t('mcptab.url')}</span>
+                <input
+                  type="url"
+                  value={cfg.url ?? ''}
+                  onChange={(e) => setCfg((c) => ({ ...c, url: e.target.value }))}
+                  placeholder={t('mcptab.urlPlaceholder')}
+                  className="h-8 rounded-md border border-border bg-bg-elevated px-2.5 font-mono text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+                />
+              </label>
+            )}
+
+            {/* Env */}
+            <label className="flex flex-col gap-1">
+              <span className="vlm-mono-caps text-[10px] !text-text-muted">
+                {t('mcptab.envVars')}
+              </span>
+              <textarea
+                value={envText}
+                onChange={(e) => setEnvText(e.target.value)}
+                rows={3}
+                placeholder={'GITHUB_TOKEN=ghp_...\nAPI_KEY=sk-...'}
+                className="resize-none rounded-md border border-border bg-bg-elevated px-2.5 py-2 font-mono text-[11.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+              />
+            </label>
+
+            {/* Enabled toggle */}
+            <div className="flex items-center justify-between py-1">
+              <span className="text-[13px] text-text-primary">{t('mcptab.enabled')}</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cfg.enabled}
+                onClick={() => setCfg((c) => ({ ...c, enabled: !c.enabled }))}
+                className={cn(
+                  'relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150',
+                  cfg.enabled
+                    ? 'bg-text-primary'
+                    : 'border border-border-strong bg-bg-overlay'
+                )}
+              >
+                <span
+                  className={cn(
+                    'absolute top-0.5 h-4 w-4 rounded-full bg-bg-base shadow transition-transform duration-150',
+                    cfg.enabled ? 'translate-x-4' : 'translate-x-0.5'
+                  )}
+                />
+              </button>
             </div>
           </div>
 
-          {isStdio ? (
-            <>
-              {/* Command */}
-              <label className="flex flex-col gap-1">
-                <span className="vlm-mono-caps text-[10px] !text-text-muted">{t('mcptab.command')}</span>
-                <input
-                  type="text"
-                  value={cfg.command ?? ''}
-                  onChange={(e) => setCfg((c) => ({ ...c, command: e.target.value }))}
-                  placeholder={t('mcptab.commandPlaceholder')}
-                  className="h-8 rounded-md border border-border bg-bg-elevated px-2.5 font-mono text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
-                />
-              </label>
-
-              {/* Args */}
-              <label className="flex flex-col gap-1">
-                <span className="vlm-mono-caps text-[10px] !text-text-muted">{t('mcptab.args')}</span>
-                <input
-                  type="text"
-                  value={(cfg.args ?? []).join(' ')}
-                  onChange={(e) =>
-                    setCfg((c) => ({ ...c, args: e.target.value.split(' ').filter(Boolean) }))
-                  }
-                  placeholder={t('mcptab.argsPlaceholder')}
-                  className="h-8 rounded-md border border-border bg-bg-elevated px-2.5 font-mono text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
-                />
-              </label>
-            </>
-          ) : (
-            <label className="flex flex-col gap-1">
-              <span className="vlm-mono-caps text-[10px] !text-text-muted">{t('mcptab.url')}</span>
-              <input
-                type="url"
-                value={cfg.url ?? ''}
-                onChange={(e) => setCfg((c) => ({ ...c, url: e.target.value }))}
-                placeholder={t('mcptab.urlPlaceholder')}
-                className="h-8 rounded-md border border-border bg-bg-elevated px-2.5 font-mono text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
-              />
-            </label>
-          )}
-
-          {/* Env */}
-          <label className="flex flex-col gap-1">
-            <span className="vlm-mono-caps text-[10px] !text-text-muted">
-              {t('mcptab.envVars')}
-            </span>
-            <textarea
-              value={envText}
-              onChange={(e) => setEnvText(e.target.value)}
-              rows={3}
-              placeholder={'GITHUB_TOKEN=ghp_...\nAPI_KEY=sk-...'}
-              className="resize-none rounded-md border border-border bg-bg-elevated px-2.5 py-2 font-mono text-[11.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
-            />
-          </label>
-
-          {/* Enabled toggle */}
-          <div className="flex items-center justify-between py-1">
-            <span className="text-[13px] text-text-primary">{t('mcptab.enabled')}</span>
+          {/* Footer */}
+          <div className="mt-5 flex justify-end gap-2">
             <button
               type="button"
-              role="switch"
-              aria-checked={cfg.enabled}
-              onClick={() => setCfg((c) => ({ ...c, enabled: !c.enabled }))}
-              className={cn(
-                'relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150',
-                cfg.enabled
-                  ? 'bg-text-primary'
-                  : 'border border-border-strong bg-bg-overlay'
-              )}
+              onClick={onClose}
+              className="inline-flex h-8 items-center rounded-md border border-border-faint px-3 text-[12px] text-text-tertiary hover:border-border hover:text-text-secondary"
             >
-              <span
-                className={cn(
-                  'absolute top-0.5 h-4 w-4 rounded-full bg-bg-base shadow transition-transform duration-150',
-                  cfg.enabled ? 'translate-x-4' : 'translate-x-0.5'
-                )}
-              />
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!cfg.name.trim()}
+              className="vlm-cta h-8 px-4 text-[12px] disabled:opacity-40"
+            >
+              {t('common.save')}
             </button>
           </div>
         </div>
-
-        {/* Footer */}
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-8 items-center rounded-md border border-border-faint px-3 text-[12px] text-text-tertiary hover:border-border hover:text-text-secondary"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!cfg.name.trim()}
-            className="vlm-cta h-8 px-4 text-[12px] disabled:opacity-40"
-          >
-            {t('common.save')}
-          </button>
-        </div>
       </div>
-    </div>
+    </SettingsDialogPortal>
   );
 }
 

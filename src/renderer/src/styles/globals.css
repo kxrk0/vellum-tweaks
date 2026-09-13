@@ -14356,10 +14356,15 @@ textarea.vlm-settings-input { height: auto; padding: 8px 10px; resize: vertical;
    deliberately transparent, because its other users are rows sitting on the
    pane. A dialog wearing it was see-through — the search field and the empty
    state behind it read straight through the form. */
+/* Covers the WHOLE settings window, rail included — it is portalled to the
+   modal (see SettingsDialogPortal), whose own `position: relative` is what
+   `inset: 0` resolves against. Inside a tab it stopped square at the rail,
+   leaving the left column sharp and undimmed beside a dimmed form. */
 .vlm-settings-dialog-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 50;
+  z-index: 60;
+  border-radius: inherit;
   display: flex;
   align-items: center;
   justify-content: center;

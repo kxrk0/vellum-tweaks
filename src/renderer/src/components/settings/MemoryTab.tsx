@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Select } from '@/components/Select';
 import { Pin, Pencil, Trash2, X, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { SettingsDialogPortal } from './SettingsDialogPortal';
 import { Toggle } from './SettingsRow';
 import type { MemoryEntry, MemoryIndex, MemoryType } from '@shared/types';
 import { t, type TranslationKey } from '@/i18n';
@@ -75,99 +76,101 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
        sitting on the pane. A dialog borrowing it was see-through, and the
        search field and the empty state behind it read straight through the
        form (user screenshot 2026-09-13). */
-    <div
-      className="vlm-settings-dialog-backdrop"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
-    >
-      <div className="vlm-settings-dialog vlm-settings-dialog--framed" role="dialog" aria-modal="true">
-        <header className="vlm-settings-dialog-head">
-          <h2 className="vlm-settings-dialog-title">
-            {isNew ? t('memtab.new') : t('memtab.edit')}
-          </h2>
-          <button
-            type="button"
-            onClick={onCancel}
-            aria-label={t('memtab.closeDialog')}
-            className="vlm-settings-dialog-x"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </header>
+    <SettingsDialogPortal>
+      <div
+        className="vlm-settings-dialog-backdrop"
+        onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
+      >
+        <div className="vlm-settings-dialog vlm-settings-dialog--framed" role="dialog" aria-modal="true">
+          <header className="vlm-settings-dialog-head">
+            <h2 className="vlm-settings-dialog-title">
+              {isNew ? t('memtab.new') : t('memtab.edit')}
+            </h2>
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label={t('memtab.closeDialog')}
+              className="vlm-settings-dialog-x"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </header>
 
-        <div className="vlm-settings-dialog-body">
-          <Field label={t('common.name')}>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t('memtab.namePlaceholder')}
-              className="vlm-settings-input"
-              autoFocus
-            />
-          </Field>
+          <div className="vlm-settings-dialog-body">
+            <Field label={t('common.name')}>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t('memtab.namePlaceholder')}
+                className="vlm-settings-input"
+                autoFocus
+              />
+            </Field>
 
-          <Field label={t('common.description')}>
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={t('memtab.descPlaceholder')}
-              className="vlm-settings-input"
-            />
-          </Field>
+            <Field label={t('common.description')}>
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder={t('memtab.descPlaceholder')}
+                className="vlm-settings-input"
+              />
+            </Field>
 
-          <Field label={t('memtab.type')}>
-            <Select
-              value={type}
-              onChange={(v) => setType(v as MemoryType)}
-              options={ALL_TYPES.map((ty) => ({ value: ty, label: t(TYPE_META[ty].label) }))}
-              className="w-full"
-            />
-          </Field>
+            <Field label={t('memtab.type')}>
+              <Select
+                value={type}
+                onChange={(v) => setType(v as MemoryType)}
+                options={ALL_TYPES.map((ty) => ({ value: ty, label: t(TYPE_META[ty].label) }))}
+                className="w-full"
+              />
+            </Field>
 
-          {/* Pinned is a state, not a field: a 32px square button under its own
-              caps label, beside a full-width select, read as a broken control. */}
-          <button
-            type="button"
-            onClick={() => setPinned((p) => !p)}
-            aria-pressed={pinned}
-            className={cn('vlm-settings-dialog-pin', pinned && 'is-on')}
-          >
-            <Pin className={cn('h-3.5 w-3.5 shrink-0', pinned && 'fill-current')} />
-            <span className="flex-1 text-left">{t('memtab.pinned')}</span>
-            <Toggle checked={pinned} onChange={setPinned} />
-          </button>
+            {/* Pinned is a state, not a field: a 32px square button under its own
+                caps label, beside a full-width select, read as a broken control. */}
+            <button
+              type="button"
+              onClick={() => setPinned((p) => !p)}
+              aria-pressed={pinned}
+              className={cn('vlm-settings-dialog-pin', pinned && 'is-on')}
+            >
+              <Pin className={cn('h-3.5 w-3.5 shrink-0', pinned && 'fill-current')} />
+              <span className="flex-1 text-left">{t('memtab.pinned')}</span>
+              <Toggle checked={pinned} onChange={setPinned} />
+            </button>
 
-          <Field label={t('memtab.body')}>
-            <textarea
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              rows={8}
-              placeholder={t('memtab.bodyPlaceholder')}
-              className="vlm-settings-input resize-y font-mono text-[12px] leading-relaxed"
-            />
-          </Field>
+            <Field label={t('memtab.body')}>
+              <textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                rows={8}
+                placeholder={t('memtab.bodyPlaceholder')}
+                className="vlm-settings-input resize-y font-mono text-[12px] leading-relaxed"
+              />
+            </Field>
+          </div>
+
+          <footer className="vlm-settings-dialog-foot">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="h-8 rounded-lg border border-border-faint px-3 text-[12px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-primary"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!name.trim() || saving}
+              className="vlm-cta h-8 px-3 text-[12px]"
+            >
+              {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
+            </button>
+          </footer>
         </div>
-
-        <footer className="vlm-settings-dialog-foot">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="h-8 rounded-lg border border-border-faint px-3 text-[12px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-primary"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!name.trim() || saving}
-            className="vlm-cta h-8 px-3 text-[12px]"
-          >
-            {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
-          </button>
-        </footer>
       </div>
-    </div>
+    </SettingsDialogPortal>
   );
 }
 
