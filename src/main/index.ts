@@ -336,6 +336,23 @@ function createWindow(): void {
     mainWindow?.show();
   });
 
+  // A frozen renderer looks exactly like a dead one — the window paints
+  // nothing and takes no input. Recorded, not reloaded: a reload would throw
+  // away an unsent draft and a running turn's on-screen history, and the
+  // common cause is a long synchronous task that finishes on its own. The
+  // record is what turns "it went grey" into something with a timestamp.
+  mainWindow.webContents.on('unresponsive', () => {
+    logger.warn('[window] renderer stopped responding');
+    void crashReporter.record({
+      source: 'renderer',
+      type: 'gpu-process',
+      message: 'renderer unresponsive',
+    });
+  });
+  mainWindow.webContents.on('responsive', () => {
+    logger.info('[window] renderer responding again');
+  });
+
   // Production logs show ready-to-show NEVER fires on this frameless
   // show:false window (13/13 boots hit the 4s insurance) — every launch sat
   // on a 4-second blank. did-finish-load is reliable and lands right next to

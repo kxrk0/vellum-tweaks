@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Brain, FileText } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { useInspect } from '@/stores/inspect';
@@ -18,21 +19,58 @@ import { SubagentsFor } from '../chat/SubagentRow';
 
 const isLive = (t: ToolCallView): boolean => t.status === 'pending' || t.status === 'running';
 
+/** What a thinking step says right now, by the moment it started. */
+type LiveThought = { text: string; endedAt?: number };
+
+/**
+ * Reasoning arrives as a stream, and a thinking member is a COPY of it taken
+ * when the run was opened. So the panel showed the first words the model had
+ * written at that instant and then sat there — the one part of a turn a person
+ * opens Inspect to watch was the one part that never moved (user report
+ * 2026-09-14). Tool steps never had this problem: they are stored as an id and
+ * read live out of the chat store.
+ *
+ * The turn still streaming is the only one that can change, and `startedAt` is
+ * the thinking block's identity, so the fresh text is one map away.
+ */
+function liveThoughtsOf(turns: ReturnType<typeof useChat.getState>['turns']): Map<number, LiveThought> {
+  const map = new Map<number, LiveThought>();
+  const last = turns[turns.length - 1];
+  if (!last || last.kind !== 'assistant') return map;
+  for (const block of last.turn.body) {
+    if (block.kind !== 'thinking') continue;
+    map.set(
+      block.startedAt,
+      block.endedAt !== undefined
+        ? { text: block.text, endedAt: block.endedAt }
+        : { text: block.text }
+    );
+  }
+  return map;
+}
+
 export function InspectPanel() {
   const tt = useT();
   const members = useInspect((s) => s.members);
   const selected = useInspect((s) => s.selected);
   const select = useInspect((s) => s.select);
   const toolCalls = useChat((s) => s.toolCalls);
+  const turns = useChat((s) => s.turns);
+  const liveThoughts = useMemo(() => liveThoughtsOf(turns), [turns]);
+  /** The member as it stands NOW — a thought that is still being written
+   *  reads from the running turn, not from the copy taken when it opened. */
+  const fresh = (m: ActivityMember): ActivityMember =>
+    m.kind === 'thinking' ? { ...m, ...(liveThoughts.get(m.startedAt) ?? {}) } : m;
 
   const tools = toolIdsOf(members).map((id) => toolCalls[id]).filter((t): t is ToolCallView => Boolean(t));
   if (members.length === 0) {
     return <div className="vlm-inspect-empty">{tt('inspect.empty')}</div>;
   }
   const live = tools.some(isLive);
-  const picked: ActivityMember | undefined =
+  const pickedRaw: ActivityMember | undefined =
     members.find((m, i) => (m.kind === 'tool' ? m.id === selected : thinkingKey(i) === selected)) ??
     members.find((m) => m.kind === 'tool');
+  const picked = pickedRaw ? fresh(pickedRaw) : undefined;
 
   return (
     <div className="vlm-inspect">
@@ -41,7 +79,8 @@ export function InspectPanel() {
         {live && <span className="vlm-inspect-live">{tt('inspect.live')}</span>}
       </div>
       <div className="vlm-inspect-steps">
-        {members.map((m, i) => {
+        {members.map((raw, i) => {
+          const m = fresh(raw);
           if (m.kind === 'thinking') {
             const key = thinkingKey(i);
             const secs = m.endedAt && m.endedAt > m.startedAt ? Math.max(1, Math.round((m.endedAt - m.startedAt) / 1000)) : null;

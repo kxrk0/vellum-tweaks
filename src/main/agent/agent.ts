@@ -29,6 +29,8 @@ import { logger } from '../core/logger';
 import { buildSystemPrompt, buildVolatileContext } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
 import { partitionToolBatches } from './tool-batching';
+import { repairToolFrames, INTERRUPTED_RESULT } from './history-repair';
+import { isGatedTool, gatingSkill, gateRefusal } from './skill-gate';
 import { buildFileMap } from './prompts/file-map';
 import { supports1MContext, CONTEXT_1M_WINDOW } from '../providers/anthropic';
 import type { HookManager } from '../hooks/manager';
@@ -340,6 +342,9 @@ export class Agent {
   /** The list the model last sent through update_plan — held across turns, the way a plan is. */
   private plan: PlanStep[] | null = null;
   private planNudged = false;
+  /** Skills whose procedure this session has already been handed or refused
+   *  once — the skill gate asks for each one exactly once. */
+  private readonly skillsLoaded = new Set<string>();
 
   /** Consecutive auto-compact failures. Two strikes and the loop stops
    *  retrying a call that has failed the same way twice. */
@@ -1096,6 +1101,12 @@ export class Agent {
       // so the provider's cache holds. The OpenAI translation splits a mixed
       // user message into tool messages + a trailing user message, so this
       // lands in the right place on both shapes.
+      // Every tool call in history must be answered before anything is sent.
+      // The frame is closed where it is opened now, so this is the net under
+      // that — and the ONLY thing that can heal a chat whose broken frame was
+      // already written to SQLite and replayed at construction. Repaired in
+      // place: a conversation that has been made sendable once stays sendable.
+      this.history = repairToolFrames(this.history);
       let outboundMessages = this.history;
       if (volatileContext && outboundMessages.length > 0) {
         const last = outboundMessages[outboundMessages.length - 1]!;
@@ -1112,7 +1123,12 @@ export class Agent {
         const p = this.deps.privacy.get();
         if (p.redactSecrets || p.redactPii || p.redactFilePaths) {
           const rSys = this.deps.privacy.redactPrompt(system);
-          const rMsgs = this.deps.privacy.redactInputObject(this.history);
+          // Redact what is ACTUALLY going out, not the stored history: reading
+          // from `this.history` here threw away the volatile workspace context
+          // appended just above, and redactSecrets is on by default — so the
+          // working set, the dev servers and the live preview reached the model
+          // only for users who had turned redaction off.
+          const rMsgs = this.deps.privacy.redactInputObject(outboundMessages);
           outboundSystem = rSys.text;
           outboundMessages = rMsgs.value;
           redactionCount = rSys.matches.length + rMsgs.matches.length;
@@ -1405,51 +1421,75 @@ export class Agent {
         const runOrReuse = (tu: { id: string; name: string; input: Record<string, unknown> }) =>
           eagerStarted.get(tu.id) ?? this.executeTool(tu);
         const batches = partitionToolBatches(toolUses, isEagerSafe);
-        for (const batch of batches) {
-          // Seeing-agent channel: a tool that returned images (take_screenshot)
-          // packs them into the tool_result as canonical image blocks so a
-          // vision model actually SEES the rendered page. Text-only providers
-          // drop the image blocks in their own translation layer.
-          const toResultBlock = (
-            tu: { id: string },
-            result: { content: string; isError?: boolean; images?: Array<{ mediaType: string; base64: string }> },
-          ): ContentBlock => ({
-            type: 'tool_result',
-            tool_use_id: tu.id,
-            content:
-              result.images && result.images.length > 0
-                ? [
-                    { type: 'text' as const, text: result.content },
-                    ...result.images.map((img) => ({
-                      type: 'image' as const,
-                      source: { type: 'base64' as const, media_type: img.mediaType, data: img.base64 },
-                    })),
-                  ]
-                : result.content,
-            is_error: result.isError
-          });
+        try {
+          for (const batch of batches) {
+            // Seeing-agent channel: a tool that returned images (take_screenshot)
+            // packs them into the tool_result as canonical image blocks so a
+            // vision model actually SEES the rendered page. Text-only providers
+            // drop the image blocks in their own translation layer.
+            const toResultBlock = (
+              tu: { id: string },
+              result: { content: string; isError?: boolean; images?: Array<{ mediaType: string; base64: string }> },
+            ): ContentBlock => ({
+              type: 'tool_result',
+              tool_use_id: tu.id,
+              content:
+                result.images && result.images.length > 0
+                  ? [
+                      { type: 'text' as const, text: result.content },
+                      ...result.images.map((img) => ({
+                        type: 'image' as const,
+                        source: { type: 'base64' as const, media_type: img.mediaType, data: img.base64 },
+                      })),
+                    ]
+                  : result.content,
+              is_error: result.isError
+            });
 
-          if (batch.parallel) {
-            const blocks = await Promise.all(
-              batch.calls.map(async (tu): Promise<ContentBlock> => toResultBlock(tu, await runOrReuse(tu)))
-            );
-            resultBlocks.push(...blocks);
-          } else {
-            for (const tu of batch.calls) {
-              resultBlocks.push(toResultBlock(tu, await runOrReuse(tu)));
+            if (batch.parallel) {
+              const blocks = await Promise.all(
+                batch.calls.map(async (tu): Promise<ContentBlock> => toResultBlock(tu, await runOrReuse(tu)))
+              );
+              resultBlocks.push(...blocks);
+            } else {
+              for (const tu of batch.calls) {
+                resultBlocks.push(toResultBlock(tu, await runOrReuse(tu)));
+              }
             }
           }
-        }
-        this.history.push({ role: 'user', content: resultBlocks });
-        // Persist the tool_result frame too — without it the stored
-        // history is malformed (tool_use blocks with no matching result)
-        // and a reloaded session shows tool calls with no raw output.
-        if (this.deps.chatPersistence && this.deps.currentChatId) {
-          this.deps.chatPersistence.appendMessage(
-            this.deps.currentChatId,
-            'user',
-            resultBlocks
+        } finally {
+          // The frame closes whatever happened inside it. A tool that threw,
+          // a stop pressed mid-batch, a window closing between the assistant
+          // message and its results — each one used to leave tool_use blocks
+          // with nothing answering them, and the provider rejects the WHOLE
+          // conversation from then on ("insufficient tool messages following
+          // tool_calls message", HTTP 400): not the turn, the conversation,
+          // because the malformed frame is in history and replays with every
+          // later message. Three files written, the turn interrupted, and
+          // every message after it refused (user screenshot 2026-09-14).
+          const answered = new Set(
+            resultBlocks.map((b) => (b.type === 'tool_result' ? b.tool_use_id : ''))
           );
+          for (const tu of toolUses) {
+            if (answered.has(tu.id)) continue;
+            resultBlocks.push({
+              type: 'tool_result',
+              tool_use_id: tu.id,
+              content: INTERRUPTED_RESULT,
+              is_error: true,
+            });
+          }
+          this.history.push({ role: 'user', content: resultBlocks });
+          // Persist the tool_result frame too — without it the stored
+          // history is malformed (tool_use blocks with no matching result)
+          // and a reloaded session shows tool calls with no raw output.
+          if (this.deps.chatPersistence && this.deps.currentChatId) {
+            this.deps.chatPersistence.appendMessage(
+              this.deps.currentChatId,
+              'user',
+              resultBlocks
+            );
+          }
         }
 
         // Intercept terminal-style tools that signal "wait for the user".
@@ -1784,6 +1824,32 @@ export class Agent {
           `nothing changed. Re-issue it. If the argument is large, make the edit smaller or split it across calls.`,
         isError: true,
       };
+    }
+
+    if (resolvedName === 'run_skill' && typeof tu.input['skill'] === 'string') {
+      this.skillsLoaded.add(tu.input['skill'].trim());
+    }
+
+    // A skill that names the files it covers is asked for BEFORE they are
+    // written, once per session. See `skill-gate.ts` for why the prompt alone
+    // was not enough.
+    if (isGatedTool(resolvedName)) {
+      const target = typeof tu.input['path'] === 'string' ? tu.input['path'].trim() : '';
+      if (target) {
+        const skills = this.deps.skillLoader?.()?.list() ?? [];
+        const id = gatingSkill(
+          skills.map((s) => ({ id: s.id, paths: s.frontmatter.paths })),
+          target,
+          this.skillsLoaded
+        );
+        if (id) {
+          // Marked here, not when run_skill returns: the model may decide the
+          // skill does not apply and write anyway, and a gate that re-fires
+          // on that decision is a loop, not a rule.
+          this.skillsLoaded.add(id);
+          return { content: gateRefusal(id, target), isError: true };
+        }
+      }
     }
 
     // Two-tier self-correction guard.

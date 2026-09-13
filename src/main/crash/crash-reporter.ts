@@ -99,6 +99,46 @@ export class CrashReporter {
 
   setWindow(get: () => BrowserWindow | null) { this.getWindow = get; }
 
+  /** Reloads attempted in this window of time — the loop guard below. */
+  private recoveries: number[] = [];
+
+  /**
+   * A dead renderer is a GREY RECTANGLE.
+   *
+   * Nothing in the app noticed: the crash was written to a JSONL nobody had
+   * open and the window sat there painted its background colour, with no
+   * error, no overlay, and no way back but the task manager (user screenshot
+   * 2026-09-14, 02:00 — a window with nothing in it). The ErrorBoundary cannot
+   * help here; it is React, and React died with the process.
+   *
+   * So main reloads it. Bounded, because a renderer that dies ON BOOT would
+   * otherwise reload forever: three attempts inside five minutes, and after
+   * that the window is left alone and the reason is logged, since a flashing
+   * window is worse than a still one.
+   */
+  recoverWindow(reason: string): void {
+    const WINDOW_MS = 5 * 60_000;
+    const MAX_RECOVERIES = 3;
+    const now = Date.now();
+    this.recoveries = this.recoveries.filter((t) => now - t < WINDOW_MS);
+    if (this.recoveries.length >= MAX_RECOVERIES) {
+      console.error(`[crash] ${reason} — not reloading again (${MAX_RECOVERIES} times in 5 minutes)`);
+      return;
+    }
+    this.recoveries.push(now);
+    try {
+      const win = this.getWindow();
+      if (!win || win.isDestroyed()) return;
+      console.error(`[crash] ${reason} — reloading the window`);
+      win.reload();
+      // A crashed renderer can leave the window hidden behind whatever the
+      // user switched to; the reload is only useful if they can see it.
+      if (win.isMinimized()) win.restore();
+    } catch (err) {
+      console.error('[crash] window recovery failed:', err);
+    }
+  }
+
   async record(report: Omit<CrashReport, 'id' | 'ts'>): Promise<CrashReport> {
     const full: CrashReport = {
       id: Math.random().toString(36).slice(2, 11),
@@ -180,5 +220,7 @@ export function installMainProcessHandlers(reporter: CrashReporter) {
       message: `render process gone: ${details.reason}`,
       context: details as unknown as Record<string, unknown>,
     });
+    if (details.reason === 'clean-exit') return;
+    reporter.recoverWindow(`render process gone: ${details.reason}`);
   });
 }
