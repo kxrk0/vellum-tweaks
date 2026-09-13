@@ -361,14 +361,13 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
 
   return (
     <div
-      className="absolute inset-0 z-50 flex items-center justify-center"
-      style={{ background: 'rgba(0,0,0,0.78)' }}
+      className="vlm-settings-dialog-backdrop"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
     >
       <div
-        className="vlm-surface-card relative flex flex-col gap-4 p-5 focus-within:outline-none"
+        className="vlm-settings-dialog focus-within:outline-none"
         style={{ width: 540, maxHeight: '90vh', overflow: 'auto' }}
         onKeyDown={handleKeyDown}
         tabIndex={-1}

@@ -121,14 +121,13 @@ function InlineEditor({ initial, onSave, onCancel }: InlineEditorProps) {
 
   return (
     <div
-      className="absolute inset-0 z-50 flex items-center justify-center"
-      style={{ background: 'rgba(0,0,0,0.72)' }}
+      className="vlm-settings-dialog-backdrop"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
     >
       <div
-        className="vlm-surface-card relative flex flex-col gap-4 p-5"
+        className="vlm-settings-dialog"
         style={{ width: 560, maxHeight: '88vh', overflowY: 'auto' }}
       >
         {/* Header */}

@@ -14351,6 +14351,134 @@ textarea.vlm-settings-input { height: auto; padding: 8px 10px; resize: vertical;
 /* Settings carries no dark cards: inside the modal a surface card is a
    hairline frame on the base, no fill, no gradient edge, no shadow
    (user screenshot 2026-09-06, Spend Limits). */
+/* ── A dialog inside the settings modal ───────────────────────────────
+   It cannot borrow .vlm-surface-card: inside this modal that class is
+   deliberately transparent, because its other users are rows sitting on the
+   pane. A dialog wearing it was see-through — the search field and the empty
+   state behind it read straight through the form. */
+.vlm-settings-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--vlm-scrim-soft);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.vlm-settings-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 480px;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 18px 20px 16px;
+  overflow-y: auto;
+  /* Opaque, and DARKER than the pane it covers. On --bg-overlay the fields
+     were invisible: the modal paints every input transparent, so a
+     --border-default hairline had two values of contrast against the card
+     under it and the form read as labels floating over nothing. */
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 16px;
+  box-shadow: var(--shadow-pop);
+}
+
+/* The framed variant: a head, a scrolling body, a foot, each with its own
+   inset and a hairline between. The plain variant above is one padded column
+   and stays as it is for the dialogs that only hold a few rows. */
+.vlm-settings-dialog--framed {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.vlm-settings-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 14px 16px 13px 18px;
+  border-bottom: 1px solid var(--border-faint);
+}
+.vlm-settings-dialog-title {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+.vlm-settings-dialog-x {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.vlm-settings-dialog-x:hover {
+  background: var(--vlm-soft-bg-hover);
+  color: var(--text-primary);
+}
+.vlm-settings-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-height: 0;
+  padding: 16px 18px;
+  overflow-y: auto;
+}
+.vlm-settings-dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border-faint);
+}
+
+/* A label is a label, not an announcement. Six mono-caps headings down one
+   short form shouted over the fields they named. */
+.vlm-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.vlm-settings-field-label {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+/* Pinned is a state on its own row, not a square button under a caps label
+   beside a full-width select. */
+.vlm-settings-dialog-pin {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 11px;
+  border: 1px solid var(--border-faint);
+  border-radius: 10px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: border-color 130ms ease, color 130ms ease;
+}
+.vlm-settings-dialog-pin:hover { border-color: var(--border-default); color: var(--text-secondary); }
+.vlm-settings-dialog-pin.is-on { color: var(--text-primary); }
+
 .vlm-settings-modal .vlm-surface-card {
   background: transparent;
   border: 1px solid var(--border-faint);
@@ -14362,6 +14490,16 @@ textarea.vlm-settings-input { height: auto; padding: 8px 10px; resize: vertical;
    screenshot 2026-09-06, Privacy). */
 .vlm-settings-modal :is(input, textarea) {
   background: transparent;
+}
+/* ...except inside a dialog, which is a surface of its own: a transparent
+   field there is a label with nothing under it. Equal specificity to the rule
+   above, so this has to come after it. */
+.vlm-settings-dialog :is(input, textarea) {
+  background: var(--bg-base);
+  border-color: var(--border-default);
+}
+.vlm-settings-dialog :is(input, textarea):focus {
+  border-color: var(--border-strong);
 }
 .vlm-settings-modal .vlm-cta {
   height: 26px;

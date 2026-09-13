@@ -110,11 +110,8 @@ function EditModal({
   const isStdio = cfg.transport === 'stdio';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div
-        className="vlm-surface-card relative w-full max-w-[520px] overflow-hidden rounded-xl p-5 shadow-[var(--shadow-pop)]"
-        style={{ border: '1px solid rgba(255,255,255,0.08)' }}
-      >
+    <div className="vlm-settings-dialog-backdrop">
+      <div className="vlm-settings-dialog" role="dialog" aria-modal="true" style={{ width: 520 }}>
         {/* Header */}
         <div className="mb-4 flex items-center justify-between">
           <h3 className="font-display text-[14px] font-semibold tracking-[-0.01em] text-text-primary">

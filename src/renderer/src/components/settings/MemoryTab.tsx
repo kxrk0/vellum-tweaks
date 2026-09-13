@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Select } from '@/components/Select';
 import { Pin, Pencil, Trash2, X, Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { Toggle } from './SettingsRow';
 import type { MemoryEntry, MemoryIndex, MemoryType } from '@shared/types';
 import { t, type TranslationKey } from '@/i18n';
 
@@ -69,33 +70,31 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
   };
 
   return (
-    /* Backdrop */
+    /* The card is NOT a .vlm-surface-card: inside the settings modal that
+       class is deliberately transparent, because its other users are rows
+       sitting on the pane. A dialog borrowing it was see-through, and the
+       search field and the empty state behind it read straight through the
+       form (user screenshot 2026-09-13). */
     <div
-      className="absolute inset-0 z-50 flex items-center justify-center"
-      style={{ background: 'rgba(0,0,0,0.72)' }}
+      className="vlm-settings-dialog-backdrop"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
     >
-      <div
-        className="vlm-surface-card relative flex flex-col gap-4 p-5"
-        style={{ width: 480, maxHeight: '88vh', overflow: 'auto' }}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
+      <div className="vlm-settings-dialog vlm-settings-dialog--framed" role="dialog" aria-modal="true">
+        <header className="vlm-settings-dialog-head">
+          <h2 className="vlm-settings-dialog-title">
             {isNew ? t('memtab.new') : t('memtab.edit')}
           </h2>
           <button
             type="button"
             onClick={onCancel}
             aria-label={t('memtab.closeDialog')}
-            className="grid h-6 w-6 place-items-center rounded text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+            className="vlm-settings-dialog-x"
           >
             <X className="h-3.5 w-3.5" />
           </button>
-        </div>
+        </header>
 
-        {/* Fields */}
-        <div className="flex flex-col gap-3">
+        <div className="vlm-settings-dialog-body">
           <Field label={t('common.name')}>
             <input
               type="text"
@@ -103,6 +102,7 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
               onChange={(e) => setName(e.target.value)}
               placeholder={t('memtab.namePlaceholder')}
               className="vlm-settings-input"
+              autoFocus
             />
           </Field>
 
@@ -116,51 +116,44 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
             />
           </Field>
 
-          <div className="flex gap-3">
-            <Field label={t('memtab.type')} className="flex-1">
-              <Select
-                value={type}
-                onChange={(v) => setType(v as MemoryType)}
-                options={ALL_TYPES.map((ty) => ({ value: ty, label: t(TYPE_META[ty].label) }))}
-                className="w-full"
-              />
-            </Field>
+          <Field label={t('memtab.type')}>
+            <Select
+              value={type}
+              onChange={(v) => setType(v as MemoryType)}
+              options={ALL_TYPES.map((ty) => ({ value: ty, label: t(TYPE_META[ty].label) }))}
+              className="w-full"
+            />
+          </Field>
 
-            <Field label={t('memtab.pinned')} className="w-auto justify-center">
-              <button
-                type="button"
-                onClick={() => setPinned((p) => !p)}
-                aria-label={pinned ? t('memtab.unpinAria') : t('memtab.pinAria')}
-                aria-pressed={pinned}
-                className={cn(
-                  'mt-0.5 grid h-8 w-8 place-items-center rounded-md border transition-colors',
-                  pinned
-                    ? 'border-border-strong bg-bg-elevated text-text-primary'
-                    : 'border-border bg-bg-elevated text-text-muted hover:text-text-secondary'
-                )}
-              >
-                <Pin className={cn('h-3.5 w-3.5', pinned && 'fill-current')} />
-              </button>
-            </Field>
-          </div>
+          {/* Pinned is a state, not a field: a 32px square button under its own
+              caps label, beside a full-width select, read as a broken control. */}
+          <button
+            type="button"
+            onClick={() => setPinned((p) => !p)}
+            aria-pressed={pinned}
+            className={cn('vlm-settings-dialog-pin', pinned && 'is-on')}
+          >
+            <Pin className={cn('h-3.5 w-3.5 shrink-0', pinned && 'fill-current')} />
+            <span className="flex-1 text-left">{t('memtab.pinned')}</span>
+            <Toggle checked={pinned} onChange={setPinned} />
+          </button>
 
           <Field label={t('memtab.body')}>
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              rows={10}
+              rows={8}
               placeholder={t('memtab.bodyPlaceholder')}
-              className="vlm-settings-input resize-none font-mono text-[12px] leading-relaxed"
+              className="vlm-settings-input resize-y font-mono text-[12px] leading-relaxed"
             />
           </Field>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-2">
+        <footer className="vlm-settings-dialog-foot">
           <button
             type="button"
             onClick={onCancel}
-            className="h-8 rounded-md border border-border px-3 text-[12px] text-text-tertiary hover:bg-bg-elevated hover:text-text-primary"
+            className="h-8 rounded-lg border border-border-faint px-3 text-[12px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-primary"
           >
             {t('common.cancel')}
           </button>
@@ -172,7 +165,7 @@ function EditModal({ entry, onSave, onCancel }: EditModalProps) {
           >
             {saving ? t('onbf.saving') : <><Check className="h-3.5 w-3.5" />{t('common.save')}</>}
           </button>
-        </div>
+        </footer>
       </div>
     </div>
   );
@@ -188,8 +181,8 @@ function Field({
   className?: string;
 }) {
   return (
-    <div className={cn('flex flex-col gap-1', className)}>
-      <span className="vlm-mono-caps">{label}</span>
+    <div className={cn('vlm-settings-field', className)}>
+      <span className="vlm-settings-field-label">{label}</span>
       {children}
     </div>
   );
