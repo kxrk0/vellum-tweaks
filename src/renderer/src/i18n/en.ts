@@ -51,6 +51,8 @@ export const en = {
   'terminal.title': 'Terminal',
   'terminal.exited': 'Terminal · exited',
   'terminal.open': 'Open terminal (Ctrl+`)',
+  'terminal.maximize': 'Maximize terminal',
+  'terminal.restoreSize': 'Restore terminal size',
   'terminal.hide': 'Hide terminal (Ctrl+`)',
   'terminal.newTab': 'New terminal',
   'terminal.closeTab': 'Close this terminal',

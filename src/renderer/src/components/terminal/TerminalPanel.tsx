@@ -8,7 +8,9 @@ import '@xterm/xterm/css/xterm.css';
 import {
   Eraser,
   ChevronDown,
+  Maximize2,
   MessageSquareShare,
+  Minimize2,
   Plus,
   RotateCw,
   SquareTerminal,
@@ -60,7 +62,10 @@ const INK_GILT_THEME = {
   brightWhite: '#E6E8EA',
 } as const;
 
-const MAX_HEIGHT_RATIO = 0.7;
+/** How much of the centre column a DRAGGED panel may take before it becomes
+ *  full-screen. Past this there is no longer a usable conversation above it,
+ *  so the honest state is "covering the composer" rather than "1cm of chat". */
+const FULL_THRESHOLD = 0.94;
 
 interface Tab {
   /** Stable React key — survives the placeholder → real-session transition. */
@@ -88,9 +93,16 @@ const freshTab = (): Tab => ({ key: `t${nextTabKey++}`, sessionId: null, dead: f
 export function TerminalPanel() {
   const open = useTerminal((s) => s.open);
   const height = useTerminal((s) => s.height);
+  const full = useTerminal((s) => s.full);
   const setOpen = useTerminal((s) => s.setOpen);
   const setHeight = useTerminal((s) => s.setHeight);
+  const setFull = useTerminal((s) => s.setFull);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+  /** Bumped when the conversation is replaced — New Agent, or picking a
+   *  project's chat. A full-screen terminal is about the work in front of you;
+   *  starting different work puts the composer back (user call 2026-09-13). */
+  const contextEpoch = useChat((s) => s.contextEpoch);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const [started, setStarted] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -291,8 +303,12 @@ export function TerminalPanel() {
       draggingRef.current = true;
       setDragging(true);
       const startY = e.clientY;
-      const startH = useTerminal.getState().height;
-      const maxH = Math.round(window.innerHeight * MAX_HEIGHT_RATIO);
+      // Dragging out of full starts from the height it covers, not from the
+      // stored one — otherwise the panel jumps the moment the pointer moves.
+      const column = panelRef.current?.parentElement?.clientHeight ?? window.innerHeight;
+      const wasFull = useTerminal.getState().full;
+      const startH = wasFull ? column : useTerminal.getState().height;
+      const fullAt = Math.round(column * FULL_THRESHOLD);
       const prevCursor = document.body.style.cursor;
       document.body.style.cursor = 'row-resize';
       document.body.style.userSelect = 'none';
@@ -301,10 +317,19 @@ export function TerminalPanel() {
       let frame = 0;
       const flush = (): void => {
         frame = 0;
-        if (pending !== null) setHeight(pending);
+        if (pending === null) return;
+        // Past the threshold the panel takes the whole column and the stored
+        // height is left where it was, so leaving full restores the size the
+        // user had chosen rather than a near-full one.
+        if (pending >= fullAt) {
+          setFull(true);
+        } else {
+          setFull(false);
+          setHeight(pending);
+        }
       };
       const onMove = (ev: PointerEvent): void => {
-        pending = Math.min(maxH, Math.max(80, startH + (startY - ev.clientY)));
+        pending = Math.min(column, Math.max(80, startH + (startY - ev.clientY)));
         if (!frame) frame = requestAnimationFrame(flush);
       };
       const onUp = (): void => {
@@ -321,29 +346,45 @@ export function TerminalPanel() {
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
     },
-    [setHeight]
+    [setHeight, setFull]
   );
 
   /** Double-click on the handle cycles compact → half → tall so a TUI can be
    *  given a full-height view in one gesture instead of a drag. */
   const onHandleDoubleClick = useCallback((): void => {
-    const presets = [0.32, 0.55, MAX_HEIGHT_RATIO].map((r) =>
-      Math.round(window.innerHeight * r)
-    );
+    if (useTerminal.getState().full) {
+      setFull(false);
+      return;
+    }
+    const column = panelRef.current?.parentElement?.clientHeight ?? window.innerHeight;
+    const presets = [0.32, 0.55, 0.78].map((r) => Math.round(column * r));
     const current = useTerminal.getState().height;
     const next = presets.find((p) => p > current + 8) ?? presets[0]!;
     setHeight(next);
-  }, [setHeight]);
+  }, [setHeight, setFull]);
+
+  // Starting different work puts the composer back. Both triggers are real
+  // context changes: a workspace bind, and the conversation being replaced —
+  // which is what New Agent and picking a project's chat both do.
+  useEffect(() => {
+    setFull(false);
+  }, [workspaceRoot, contextEpoch, setFull]);
+
+  const isFull = open && full;
 
   return (
     <div
+      ref={panelRef}
       className={cn(
         'vlm-terminal-panel',
         open ? 'is-open' : 'is-collapsed',
+        isFull && 'is-full',
         dragging && 'is-dragging',
         activeTab?.dead && 'is-dead'
       )}
-      style={{ height: open ? height : 0 }}
+      // Full covers the column through `inset: 0`; an inline height would
+      // win over `bottom` and leave the panel short of the floor.
+      style={isFull ? undefined : { height: open ? height : 0 }}
     >
       {open ? (
         <>
@@ -403,6 +444,19 @@ export function TerminalPanel() {
                 onClick={addTab}
               >
                 <Plus size={13} strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                className="vlm-terminal-icon-btn"
+                title={isFull ? tt('terminal.restoreSize') : tt('terminal.maximize')}
+                aria-pressed={isFull}
+                onClick={() => setFull(!isFull)}
+              >
+                {isFull ? (
+                  <Minimize2 size={13} strokeWidth={1.75} />
+                ) : (
+                  <Maximize2 size={13} strokeWidth={1.75} />
+                )}
               </button>
               <button
                 type="button"

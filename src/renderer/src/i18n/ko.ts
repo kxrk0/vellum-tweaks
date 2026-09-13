@@ -44,6 +44,8 @@ export const ko: Record<TranslationKey, string> = {
   'terminal.title': '터미널',
   'terminal.exited': '터미널 · 종료됨',
   'terminal.open': '터미널 열기 (Ctrl+`)',
+  'terminal.maximize': '터미널 최대화',
+  'terminal.restoreSize': '터미널 크기 복원',
   'terminal.hide': '터미널 숨기기 (Ctrl+`)',
   'terminal.newTab': '새 터미널',
   'terminal.closeTab': '이 터미널 닫기',

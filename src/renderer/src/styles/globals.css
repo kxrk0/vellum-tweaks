@@ -2715,6 +2715,18 @@ textarea.vlm-settings-input {
   border-right: 1px solid var(--border-faint);
   box-shadow: 0 -12px 32px -16px rgba(0, 0, 0, 0.6);
 }
+/* Full screen: the panel covers the centre column, composer included. Taken
+   out of the flow rather than grown to 100% — as a flex child it would have
+   squeezed the conversation to a sliver above it instead of replacing it, and
+   the scroll position of that sliver is not something anyone wants back. */
+.vlm-terminal-panel.is-full {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border-top-width: 0;
+  border-right-width: 0;
+  box-shadow: none;
+}
 /* While the top edge is being dragged the height must follow the pointer
    exactly. With the transition on, every move started a fresh 200ms animation
    and the edge lagged the cursor the whole way down. */
@@ -7327,6 +7339,7 @@ textarea.vlm-settings-input {
 /* ── Hub center stage ─────────────────────────────────────────────── */
 
 .vlm-hub-center {
+  position: relative;   /* the full-screen terminal covers this box */
   display: flex;
   flex-direction: column;
   flex: 1;

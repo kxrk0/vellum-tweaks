@@ -44,6 +44,8 @@ export const ja: Record<TranslationKey, string> = {
   'terminal.title': 'ターミナル',
   'terminal.exited': 'ターミナル · 終了',
   'terminal.open': 'ターミナルを開く (Ctrl+`)',
+  'terminal.maximize': 'ターミナルを最大化',
+  'terminal.restoreSize': 'ターミナルのサイズを戻す',
   'terminal.hide': 'ターミナルを隠す (Ctrl+`)',
   'terminal.newTab': '新しいターミナル',
   'terminal.closeTab': 'このターミナルを閉じる',

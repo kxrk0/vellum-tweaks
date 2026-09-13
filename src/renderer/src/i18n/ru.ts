@@ -44,6 +44,8 @@ export const ru: Record<TranslationKey, string> = {
   'terminal.title': 'Терминал',
   'terminal.exited': 'Терминал · завершён',
   'terminal.open': 'Открыть терминал (Ctrl+`)',
+  'terminal.maximize': 'Развернуть терминал',
+  'terminal.restoreSize': 'Восстановить размер терминала',
   'terminal.hide': 'Скрыть терминал (Ctrl+`)',
   'terminal.newTab': 'Новый терминал',
   'terminal.closeTab': 'Закрыть этот терминал',

@@ -44,6 +44,8 @@ export const tr: Record<TranslationKey, string> = {
   'terminal.title': 'Terminal',
   'terminal.exited': 'Terminal · kapandı',
   'terminal.open': 'Terminali aç (Ctrl+`)',
+  'terminal.maximize': 'Terminali büyüt',
+  'terminal.restoreSize': 'Terminal boyutunu geri al',
   'terminal.hide': 'Terminali gizle (Ctrl+`)',
   'terminal.newTab': 'Yeni terminal',
   'terminal.closeTab': 'Bu terminali kapat',

@@ -44,6 +44,8 @@ export const zh: Record<TranslationKey, string> = {
   'terminal.title': '终端',
   'terminal.exited': '终端 · 已退出',
   'terminal.open': '打开终端 (Ctrl+`)',
+  'terminal.maximize': '最大化终端',
+  'terminal.restoreSize': '还原终端大小',
   'terminal.hide': '隐藏终端 (Ctrl+`)',
   'terminal.newTab': '新建终端',
   'terminal.closeTab': '关闭此终端',

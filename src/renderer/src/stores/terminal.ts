@@ -9,9 +9,16 @@ interface TerminalUiState {
   /** Panel height in px while open. Clamped to a sane floor here; the ceiling
    *  (viewport-relative) is applied at the drag site where window height is known. */
   height: number;
+  /** The panel covers the whole centre column, composer included. Reached by
+   *  dragging the top edge to the top, or the header's maximize button.
+   *  Deliberately NOT persisted: a full-screen terminal is something you are
+   *  doing right now, and coming back to it on the next launch with the
+   *  composer hidden reads as a broken window. */
+  full: boolean;
   toggle: () => void;
   setOpen: (open: boolean) => void;
   setHeight: (height: number) => void;
+  setFull: (full: boolean) => void;
 }
 
 export const TERMINAL_MIN_HEIGHT = 120;
@@ -45,8 +52,12 @@ function initialHeight(): number {
 export const useTerminal = create<TerminalUiState>((set) => ({
   open: false,
   height: initialHeight(),
-  toggle: () => set((s) => ({ open: !s.open })),
-  setOpen: (open) => set({ open }),
+  full: false,
+  // Closing the panel drops full with it: reopening a hidden composer by
+  // pressing Ctrl+` twice is not something anyone would guess.
+  toggle: () => set((s) => (s.open ? { open: false, full: false } : { open: true })),
+  setOpen: (open) => set(open ? { open } : { open, full: false }),
+  setFull: (full) => set({ full }),
   setHeight: (height) => {
     const clamped = Math.max(TERMINAL_MIN_HEIGHT, Math.round(height));
     try {

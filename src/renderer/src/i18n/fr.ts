@@ -44,6 +44,8 @@ export const fr: Record<TranslationKey, string> = {
   'terminal.title': 'Terminal',
   'terminal.exited': 'Terminal · terminé',
   'terminal.open': 'Ouvrir le terminal (Ctrl+`)',
+  'terminal.maximize': 'Agrandir le terminal',
+  'terminal.restoreSize': 'Restaurer la taille du terminal',
   'terminal.hide': 'Masquer le terminal (Ctrl+`)',
   'terminal.newTab': 'Nouveau terminal',
   'terminal.closeTab': 'Fermer ce terminal',

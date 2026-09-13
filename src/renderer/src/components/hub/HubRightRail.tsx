@@ -15,6 +15,8 @@ import { InspectPanel } from './InspectPanel';
 import { RailTerminalPane } from './RailTerminalPane';
 import { getRailTerminalSessionId } from '@/lib/rail-terminal-session';
 import { useT } from '@/i18n';
+import { useWindowSize } from '@/hooks/useWindowSize';
+import { RAIL_MIN, RAIL_MAX, effectiveRailWidth, maxRailWidth } from '@/lib/rail-width';
 
 /**
  * HubRightRail — the Agents Window tool rail (Cursor register). Collapsed
@@ -50,9 +52,6 @@ const TABS: ReadonlyArray<TabDef> = [
 const EDITOR_TAB: TabDef = { id: 'editor', icon: FileCode2, labelKey: 'rail.editor' };
 
 const RAIL_W_LS = 'vlm-rail-width';
-const RAIL_MIN = 280;
-// Roomy ceiling — the Preview tab wants real width to render a site legibly.
-const RAIL_MAX = 720;
 // Auto-open target for Preview: comfortable page width without swallowing the
 // whole window.
 const PREVIEW_MIN_W = 480;
@@ -73,13 +72,21 @@ export function HubRightRail() {
   const widthRef = useRef(width);
   widthRef.current = width;
 
+  // What the window can afford right now. The STORED width is left alone, so
+  // maximizing gives the user back the rail they chose instead of making them
+  // drag it out again.
+  const { width: winW } = useWindowSize();
+  const sidebarOpen = useLayout((s) => s.sidebarOpen);
+  const shownWidth = effectiveRailWidth(width, winW, sidebarOpen);
+
   // Drag the left edge — the rail sits on the right, so dragging LEFT grows it.
   const startResize = useCallback((e: React.MouseEvent): void => {
     e.preventDefault();
     const startX = e.clientX;
     const startW = widthRef.current;
+    const max = maxRailWidth(window.innerWidth, useLayout.getState().sidebarOpen);
     const move = (ev: MouseEvent): void => {
-      const next = Math.min(RAIL_MAX, Math.max(RAIL_MIN, startW + (startX - ev.clientX)));
+      const next = Math.min(max, Math.max(Math.min(RAIL_MIN, max), startW + (startX - ev.clientX)));
       setWidth(next);
     };
     const up = (): void => {
@@ -293,7 +300,7 @@ export function HubRightRail() {
     <aside
       className="vlm-rail vlm-rail--open"
       aria-label={tt('rail.aria')}
-      style={{ width: `${width}px` }}
+      style={{ width: `${shownWidth}px` }}
     >
       <div
         className="vlm-rail-resizer"

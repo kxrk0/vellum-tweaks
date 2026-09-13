@@ -183,6 +183,10 @@ interface ChatState {
   // Conversation
   turns: Turn[];
   toolCalls: Record<string, ToolCallView>;
+  /** Bumped whenever the conversation is REPLACED — a new chat, or a session
+   *  switch. A number, so a subscriber can react to "the context changed"
+   *  without subscribing to `turns` and re-rendering on every text delta. */
+  contextEpoch: number;
   /** Currently composing input (textarea state). Lives here so we can
    *  preserve it across re-renders cleanly. */
   draft: string;
@@ -275,6 +279,7 @@ export const useChat = create<ChatState>((set) => ({
   modelsByProvider: {},
   turns: [],
   toolCalls: {},
+  contextEpoch: 0,
   draft: '',
   planFirst: false,
   tokenUsage: null,
@@ -440,13 +445,14 @@ export const useChat = create<ChatState>((set) => ({
     // text doesn't surface if the user starts a new session with the same id.
     const { activeChatId } = useChatSessions.getState();
     lsRemove(draftStorageKey(activeChatId));
-    set({ turns: [], toolCalls: {} });
+    set((s) => ({ turns: [], toolCalls: {}, contextEpoch: s.contextEpoch + 1 }));
   },
 
   // busy resets on session load: with parallel sessions, switching away from
   // a running chat must not leave the incoming (idle) chat's composer locked.
   // Returning to the running chat re-arms busy via its synthetic turn-started.
-  loadTurns: (turns, toolCalls) => set({ turns, toolCalls, busy: false }),
+  loadTurns: (turns, toolCalls) =>
+    set((s) => ({ turns, toolCalls, busy: false, contextEpoch: s.contextEpoch + 1 })),
 
   editTurnAt: (turnIndex, text) => {
     const id = `u-${Date.now().toString(36)}`;
