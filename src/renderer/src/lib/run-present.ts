@@ -92,8 +92,15 @@ export function isFailedCall(tool: ToolCallView): boolean {
  *  command contains, so the three parts can be read back apart. */
 const SIG_SEP = String.fromCharCode(0);
 
-/** Name + target + outcome. Two calls that differ in any of the three are
- *  two different things and never share a row. */
+/** The model's own sentence about the call, which is what the row SHOWS. */
+function reasonOf(tool: ToolCallView): string {
+  const reason = (tool.finalInput ?? {})['reason'];
+  return typeof reason === 'string' ? reason.trim() : '';
+}
+
+/** Name + target + outcome + the stated intent. The first three decide whether
+ *  two calls are the same call; the fourth is what the reader actually reads,
+ *  and it is carried so a retry can be recognised by it. */
 export function signatureOf(tool: ToolCallView): string {
   const input = tool.finalInput ?? {};
   let target = '';
@@ -104,20 +111,30 @@ export function signatureOf(tool: ToolCallView): string {
       break;
     }
   }
-  return `${tool.name}\u0000${target}\u0000${isFailedCall(tool) ? 'err' : 'ok'}`;
+  const outcome = isFailedCall(tool) ? 'err' : 'ok';
+  return [tool.name, target, outcome, reasonOf(tool)].join(SIG_SEP);
 }
 
 /**
- * Is `next` the same call as `prev`, succeeding where it failed?
+ * Is `next` the same step as `prev`, succeeding where it failed?
  *
- * Same tool, same target, and the outcome moved err → ok. Anything else — a
- * different file, a different command, or a second failure — is not a retry
- * and keeps its own row.
+ * Same tool, outcome err → ok, and either the same target OR the same stated
+ * intent. The intent matters because it is what the row SHOWS: the transcript
+ * renders `reason` in preference to the command, so a model that retried the
+ * same step with a DIFFERENT command left two rows reading the same sentence,
+ * one `exit 2` above one `exit 0` (user screenshot 2026-09-14). Matching on
+ * the target alone could not see that they were one step.
+ *
+ * A second failure is not a retry, and neither is a different intent on the
+ * same file — both keep their own row.
  */
 export function isRetryOf(prevSig: string, nextSig: string): boolean {
   const p = prevSig.split(SIG_SEP);
   const n = nextSig.split(SIG_SEP);
-  return p[0] === n[0] && p[1] === n[1] && p[2] === 'err' && n[2] === 'ok';
+  if (p[0] !== n[0] || p[2] !== 'err' || n[2] !== 'ok') return false;
+  const sameTarget = p[1] === n[1];
+  const sameIntent = !!p[3] && p[3] === n[3];
+  return sameTarget || sameIntent;
 }
 
 function mergeThought(a: ThoughtChip | null, b: ThoughtChip | null): ThoughtChip | null {

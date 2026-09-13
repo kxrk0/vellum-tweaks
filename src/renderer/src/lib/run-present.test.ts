@@ -119,6 +119,47 @@ describe('the same call twice', () => {
     expect(retried.ids).toEqual(['b', 'c', 'd']);
   });
 
+  it('recognises a retry that used a DIFFERENT command for the same intent', () => {
+    // The shape the first version missed (user screenshot 2026-09-14): the row
+    // shows `reason`, so two different commands with one intent read as the
+    // same sentence twice — `exit 2` above `exit 0`.
+    const intent = 'Dosyanın diskte gerçekten var olduğunu doğruluyorum';
+    const run = presentRun(
+      [tool('a'), tool('b')],
+      calls(
+        call(
+          'a',
+          'execute_command',
+          { command: 'test -f index.html', reason: intent },
+          { status: 'error', isError: true }
+        ),
+        call('b', 'execute_command', { command: 'ls -l index.html', reason: intent })
+      )
+    );
+    expect(run.steps).toHaveLength(1);
+    const only = run.steps[0]!;
+    if (only.kind !== 'tool') throw new Error('unreachable');
+    expect(only.retries).toBe(1);
+    expect(only.ids).toEqual(['a', 'b']);
+    expect(run.failed).toBe(1);
+  });
+
+  it('the same file with a different stated intent stays two steps', () => {
+    const run = presentRun(
+      [tool('a'), tool('b')],
+      calls(
+        call(
+          'a',
+          'replace_in_file',
+          { path: 'x.ts', reason: 'Renaming the handler' },
+          { status: 'error', isError: true }
+        ),
+        call('b', 'execute_command', { command: 'npm test', reason: 'Running the suite' })
+      )
+    );
+    expect(run.steps).toHaveLength(2);
+  });
+
   it('a second failure is not a retry — only err → ok merges', () => {
     const run = presentRun(
       [tool('a'), tool('b')],
