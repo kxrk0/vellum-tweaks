@@ -12,6 +12,7 @@ import { THEMES, type ThemeName } from '../../lib/theme';
 // `#features` clicked from /changelog scrolls to nothing.
 const LINKS = [
   { href: '/#features', label: 'Features' },
+  { href: '/#pricing', label: 'Plans' },
   { href: '/changelog', label: 'Changelog' },
   { href: '/#faq', label: 'FAQ' },
 ] as const;

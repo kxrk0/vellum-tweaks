@@ -12,14 +12,18 @@
   },
   "//deps": "marked renders CHANGELOG.md on /changelog, at build time only. Inline markdown (code spans inside bold inside a link) is a solved problem with edge cases; a hand-rolled parser for it would be wrong quietly. lucide-react is the single icon system.",
   "dependencies": {
+    "@auth/pg-adapter": "^1.11.3",
     "lucide-react": "^1.44.0",
     "marked": "^16.4.2",
     "next": "16.3.4",
+    "next-auth": "^5.0.0-beta.32",
+    "pg": "^8.23.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "sass": "^1.104.0",

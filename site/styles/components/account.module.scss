@@ -1,0 +1,285 @@
+@use '../tokens' as *;
+
+// The account surfaces — sign in, connect a device, the account itself.
+//
+// One stylesheet for three pages because they are one register: a single
+// bordered card on a quiet ground, the same panel shape the app's settings
+// window uses. Splitting them would be three files agreeing by hand.
+
+.page {
+  padding: calc(#{$nav-height} + #{$space-xl}) 0 $space-section;
+}
+
+// Sign-in and activate are one card and nothing else, so they sit in the
+// upper third rather than centred in the viewport — a lone card in the middle
+// of a tall screen reads as an error state.
+.centered {
+  padding: calc(#{$nav-height} + #{$space-xxl}) 0 $space-section;
+}
+
+.card {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: $space-xl;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: $radius-xl;
+}
+
+.cardTitle {
+  margin: 0 0 $space-sm;
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.cardNote {
+  margin: 0 0 $space-lg;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.fine {
+  margin: $space-lg 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-tertiary);
+}
+
+.problem {
+  margin: 0 0 $space-md;
+  padding: $space-sm $space-md;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: $radius-md;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+// ── The device waiting on approval ─────────────────────────────────────────
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: $space-md;
+}
+
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: $space-md;
+  background: var(--elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-md;
+}
+
+.pendingLabel {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.pendingMeta {
+  font-family: $font-mono;
+  font-size: 11.5px;
+  color: var(--ink-tertiary);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  color: var(--ink-tertiary);
+}
+
+.input {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--base);
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  font-family: $font-mono;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+
+  &:focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: -1px;
+    border-color: var(--border-strong);
+  }
+}
+
+// ── The account page ───────────────────────────────────────────────────────
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: $space-md;
+  padding-bottom: $space-lg;
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: $radius-pill;
+  border: 1px solid var(--border);
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.email {
+  font-family: $font-mono;
+  font-size: 12.5px;
+  color: var(--ink-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.panel {
+  margin-top: $space-xl;
+  padding: $space-lg;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: $radius-lg;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: $space-sm;
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.chip {
+  padding: 2px 8px;
+  background: var(--elevated);
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-pill;
+  font-family: $font-mono;
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.panelNote {
+  margin: 6px 0 $space-md;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.listItem {
+  position: relative;
+  padding-left: $space-md;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+
+  // A rule, not a bullet: the list is a set of facts, not a sequence.
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.62em;
+    width: 7px;
+    height: 1px;
+    background: var(--border-strong);
+  }
+}
+
+.empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-tertiary);
+}
+
+.devices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.device {
+  display: flex;
+  align-items: center;
+  gap: $space-md;
+  padding: $space-md 0;
+  border-top: 1px solid var(--border-faint);
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+
+.deviceText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.deviceLabel {
+  font-size: 14px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deviceMeta {
+  font-family: $font-mono;
+  font-size: 11.5px;
+  color: var(--ink-tertiary);
+}
+
+@include below($bp-phone) {
+  .head {
+    flex-wrap: wrap;
+  }
+
+  .card {
+    padding: $space-lg;
+  }
+}

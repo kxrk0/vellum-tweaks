@@ -1,0 +1,104 @@
+@use '../tokens' as *;
+
+.head {
+  max-width: $prose;
+  margin-bottom: $space-xxl;
+}
+
+// Three equal columns that collapse to one. The free plan is the one that is
+// actually available, so it carries the edge — the usual "most popular" ring
+// on the middle card would be an ornament here, since the middle card cannot
+// be bought.
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: $space-md;
+
+  @include below($bp-wide) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  padding: $space-lg;
+  background: var(--surface);
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-lg;
+
+  &[data-current] {
+    border-color: var(--border-strong);
+    background: var(--elevated);
+  }
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: $space-sm;
+  padding-bottom: $space-md;
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.price {
+  font-family: $font-mono;
+  font-size: 13px;
+  color: var(--ink-tertiary);
+}
+
+.note {
+  margin: $space-md 0 $space-md;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  // Pushes the foot to the bottom so three cards of different length still
+  // line their buttons up.
+  flex: 1;
+}
+
+.item {
+  position: relative;
+  padding-left: $space-md;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.6em;
+    width: 7px;
+    height: 1px;
+    background: var(--border-strong);
+  }
+}
+
+.foot {
+  margin-top: $space-lg;
+}
+
+.pending {
+  font-family: $font-mono;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}

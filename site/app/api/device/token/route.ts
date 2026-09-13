@@ -1,0 +1,81 @@
+import crypto from 'node:crypto';
+
+import { db, hasDb } from '../../../../lib/db';
+import { issueLicense } from '../../../../lib/license';
+
+/**
+ * Step two: the app polls with its device_code until the person approves.
+ *
+ * Answers in the vocabulary of RFC 8628 — `authorization_pending`,
+ * `expired_token`, `access_denied` — because the app has to tell "keep
+ * waiting" apart from "start over", and a single generic error would make it
+ * poll a dead code forever.
+ *
+ * One approval mints one license: the row is marked claimed in the same
+ * statement that reads it, so a replayed poll finds nothing.
+ */
+
+export async function POST(req: Request): Promise<Response> {
+  if (!hasDb()) {
+    return Response.json({ error: 'accounts are not configured on this server' }, { status: 503 });
+  }
+
+  let body: { deviceCode?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    body = {};
+  }
+  const deviceCode = typeof body.deviceCode === 'string' ? body.deviceCode : null;
+  if (!deviceCode) return Response.json({ error: 'invalid_request' }, { status: 400 });
+
+  const { rows } = await db().query<{
+    user_id: number | null;
+    label: string;
+    platform: string | null;
+    app_version: string | null;
+    approved_at: Date | null;
+    claimed_at: Date | null;
+    expired: boolean;
+    email: string | null;
+  }>(
+    `SELECT c.user_id, c.label, c.platform, c.app_version, c.approved_at, c.claimed_at,
+            (c.expires_at < now()) AS expired, u.email
+       FROM device_codes c
+       LEFT JOIN users u ON u.id = c.user_id
+      WHERE c.device_code = $1`,
+    [deviceCode]
+  );
+
+  const row = rows[0];
+  // An unknown code and a claimed one are the same answer on purpose: both mean
+  // this handle is spent, and distinguishing them would confirm that a guessed
+  // code once existed.
+  if (!row || row.claimed_at) return Response.json({ error: 'expired_token' }, { status: 400 });
+  if (row.expired) return Response.json({ error: 'expired_token' }, { status: 400 });
+  if (!row.approved_at || !row.user_id || !row.email) {
+    return Response.json({ error: 'authorization_pending' }, { status: 428 });
+  }
+
+  // Claim first. If minting then fails the person re-runs sign-in, which is a
+  // better failure than a code that can mint twice.
+  const claim = await db().query(
+    'UPDATE device_codes SET claimed_at = now() WHERE device_code = $1 AND claimed_at IS NULL',
+    [deviceCode]
+  );
+  if (claim.rowCount === 0) return Response.json({ error: 'expired_token' }, { status: 400 });
+
+  // A fresh device id, minted here rather than taken from the app: a
+  // machine-reported identifier is a claim the client makes about itself, and
+  // this one is what the account page revokes by.
+  const { token, tier, expiresAt } = await issueLicense({
+    userId: String(row.user_id),
+    email: row.email,
+    deviceId: crypto.randomUUID(),
+    label: row.label,
+    platform: row.platform,
+    appVersion: row.app_version,
+  });
+
+  return Response.json({ token, tier, email: row.email, expiresAt });
+}

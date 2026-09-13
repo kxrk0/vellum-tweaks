@@ -29,6 +29,13 @@ Group=vellumsite
 WorkingDirectory=/srv/vellumcode-site/current
 ExecStart=/usr/bin/node server.js
 
+; Accounts, if this box has them: DATABASE_URL, AUTH_SECRET, the Google
+; client pair and the license signing key. Written by
+; scripts/provision-accounts.mjs, never by a deploy, and never in the repo. The
+; leading `-` keeps the unit bootable on a box that has no accounts configured
+; — the site renders every page that does not touch one.
+EnvironmentFile=-/etc/vellumcode-site.env
+
 Environment=NODE_ENV=production
 Environment=PORT=3000
 ; Loopback only. Caddy is the one thing that talks to this process; binding it

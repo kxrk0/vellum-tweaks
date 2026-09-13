@@ -6,6 +6,8 @@ import { Shell } from './ui/primitives';
 const LINKS = [
   { href: '/#features', label: 'Features', external: false },
   { href: '/changelog', label: 'Changelog', external: false },
+  { href: '/#pricing', label: 'Plans', external: false },
+  { href: '/account', label: 'Account', external: false },
   { href: '/#faq', label: 'FAQ', external: false },
   { href: '/#download', label: 'Download', external: false },
   { href: 'https://github.com/kxrk0/vellum-code-releases/releases', label: 'Releases', external: true },

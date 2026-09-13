@@ -5,17 +5,20 @@ import { app } from 'electron';
 import type { LicensePayload, Tier } from '../../shared/types';
 
 // ---------------------------------------------------------------------------
-// Embedded public key
-// Replace with the production Ed25519 public key from the licensing service
-// before shipping. Format: raw 32-byte public key.
-// Generate with: openssl genpkey -algorithm ed25519
-//   then extract raw bytes: openssl pkey -in key.pem -pubout -outform DER | tail -c 32
+// Embedded public key — the raw 32 bytes of the licensing service's Ed25519
+// key. Its private half lives only in the site's environment on the server;
+// it is not in this repository and never will be. Replacing this constant
+// invalidates every license already issued, which is the intended cost of a
+// key rotation.
+//
+// Until 2026-09-13 this was 0x00..0x1f — a placeholder, so `activate()` could
+// not verify a real token and the paid tiers were unreachable by design.
 // ---------------------------------------------------------------------------
 const EMBEDDED_PUBLIC_KEY = new Uint8Array([
-  0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-  0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
-  0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
-  0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f,
+  0xce, 0x19, 0x47, 0xdc, 0x4d, 0x74, 0xc6, 0xa7,
+  0xb0, 0x6f, 0xcc, 0x87, 0x06, 0x8d, 0x88, 0x36,
+  0xf4, 0x10, 0x44, 0x96, 0x23, 0x56, 0x96, 0x1e,
+  0x35, 0x47, 0x82, 0x73, 0xe2, 0xa3, 0x95, 0xd1,
 ]);
 
 const LICENSE_FILE = 'license.json';

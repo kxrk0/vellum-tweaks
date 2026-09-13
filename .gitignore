@@ -23,3 +23,9 @@ webview-ui/dist/
 
 # Transient archive written by scripts/deploy-site.mjs.
 vellumcode-site-src.tar.gz
+
+# Signing material and server environment never live in the repo.
+*.pem
+.env*.local
+site/.env*
+site/.env.provision
