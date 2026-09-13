@@ -1330,84 +1330,54 @@ textarea.vlm-settings-input {
 }
 
 /* ── Find ─────────────────────────────────────────────────────────────
-   The search used to be a permanent field at the top of the rail, above the
-   fourteen section names — which made it read as a fifteenth destination, in
-   the one column you are never looking at. It is an icon at the top of the
-   CONTENT now, opening into a field the width of the panels under it. */
+   A mini box at the FOOT of the rail, the width of the rail. It was a field
+   at the top of the rail — a fifteenth destination above fourteen names —
+   and then an icon over the content, which pushed each tab's own title down
+   a row before anything was read. Down here it is out of the reading path
+   and still one keystroke away (^F). */
 .vlm-settings-find {
   display: flex;
-  justify-content: flex-end;
-  margin-bottom: 12px;
-}
-.vlm-settings-find-btn {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
-}
-.vlm-settings-find-btn:hover {
-  background: var(--vlm-soft-bg-hover);
-  border-color: var(--vlm-soft-border);
-  color: var(--text-primary);
-}
-.vlm-settings-find-field {
-  display: flex;
   align-items: center;
-  gap: 9px;
-  width: 100%;
-  height: 32px;
-  padding: 0 8px 0 11px;
-  border: 1px solid var(--border-default);
-  border-radius: 9px;
-  background: var(--bg-surface);
+  gap: 7px;
+  /* Pushes itself to the bottom of the rail's column. */
+  margin-top: auto;
+  margin-inline: 2px;
+  padding: 0 9px;
+  height: 28px;
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+  background: var(--bg-base);
+  color: var(--text-muted);
+  cursor: text;
+  transition: border-color 130ms ease, color 130ms ease;
+}
+.vlm-settings-find:focus-within {
+  border-color: var(--border-strong);
   color: var(--text-tertiary);
 }
-.vlm-settings-find-field input {
+.vlm-settings-find input {
   flex: 1;
   min-width: 0;
   border: 0;
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12px;
   outline: none;
 }
-.vlm-settings-find-field input::placeholder { color: var(--text-muted); }
-/* The native clear affordance duplicates the close button beside it. */
-.vlm-settings-find-field input::-webkit-search-cancel-button { display: none; }
-.vlm-settings-find-close {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  flex: none;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
-.vlm-settings-find-close:hover {
-  background: var(--vlm-soft-bg-hover);
-  color: var(--text-primary);
-}
+.vlm-settings-find input::placeholder { color: var(--text-muted); }
+.vlm-settings-find input::-webkit-search-cancel-button { display: none; }
 
 /* ── Content pane ─────────────────────────────────────────────── */
 .vlm-settings-content {
   grid-column: 2;
   /* Panels draw their own edges, so the pane no longer has to hold the rows
      off the rail with padding — it holds the PANELS off it, which is less. */
-  /* Even side padding: the column is centred inside it, and the scroll
-     gutter — which `scrollbar-gutter: stable` reserves INSIDE the padding
-     box — is cleared by the space the centring already leaves. */
-  padding: 26px 32px 36px 32px;
+  /* The panels fill the pane; the padding is the only inset (user call
+     2026-09-13 — a capped, centred column left a strip of nothing down both
+     sides of every tab). The right side carries a little more because
+     `scrollbar-gutter: stable` reserves the bar INSIDE the padding box. */
+  padding: 22px 22px 36px 26px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -1415,13 +1385,11 @@ textarea.vlm-settings-input {
    centred in the pane, so the visual centre is identical across all tabs
    regardless of each tab's own wrapper. */
 .vlm-settings-content > * {
-  /* A panel is a measure, not a banner: past ~700px the label and its control
-     sit at opposite ends of a line nobody reads across. Under the pane's own
-     width so the column never grows into the scroll gutter — and CENTRED in
-     what is left, because left-aligning it opened a gutter down the right of
-     every tab (user screenshot 2026-09-13). */
-  max-width: 660px;
-  margin-inline: auto;
+  /* Full width of the pane. A 660px measure was the right call for prose and
+     the wrong one here: a settings row is a label at one edge and a control
+     at the other, and capping it only bought two strips of empty pane. */
+  max-width: none;
+  margin-inline: 0;
 }
 
 /* ── Setting cards ─────────────────────────────────────────────── */

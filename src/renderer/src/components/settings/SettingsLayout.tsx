@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { Search } from 'lucide-react';
 import { t } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { useLicenseStore } from '@/stores/license';
@@ -111,8 +111,6 @@ export function SettingsLayout({
 
   // Ctrl+F focuses the search input — placeholder already advertises the key.
   const searchInputRef = useRef<HTMLInputElement>(null);
-  /** The find field is closed until asked for — see the note at its markup. */
-  const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
@@ -122,13 +120,11 @@ export function SettingsLayout({
           if (active.closest('.monaco-editor')) return;
           if (active.tagName === 'TEXTAREA') return;
         }
-        e.preventDefault();
-        setSearchOpen(true);
-        // The field may not be mounted yet when the shortcut opens it.
-        requestAnimationFrame(() => {
-          searchInputRef.current?.focus();
-          searchInputRef.current?.select();
-        });
+        if (searchInputRef.current) {
+          e.preventDefault();
+          searchInputRef.current.focus();
+          searchInputRef.current.select();
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown);
@@ -177,52 +173,27 @@ export function SettingsLayout({
             })}
           </div>
         ))}
+
+        {/* Find sits at the FOOT of the rail, the width of the rail (user call
+            2026-09-13). It was a field at the top, above fourteen names, which
+            read as a fifteenth destination; then an icon over the content,
+            which pushed the tab's own title down a row. Down here it is out of
+            the reading path and still one keystroke away. */}
+        <label className="vlm-settings-find">
+          <Search size={12} strokeWidth={1.75} aria-hidden />
+          <input
+            ref={searchInputRef}
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') onSearchChange(''); }}
+            placeholder={t('settings.searchPlaceholder')}
+          />
+        </label>
       </nav>
 
       {/* Content */}
       <div className="vlm-settings-content">
-        {/* Search opens over the content, not in the rail. A permanent field
-            above fourteen names read as a fifteenth destination, and it sat
-            in the one column that is never where you are looking. Closed it
-            is an icon; open it is a field the width of the panels under it. */}
-        <div className="vlm-settings-find">
-          {searchOpen ? (
-            <div className="vlm-settings-find-field">
-              <Search size={13} strokeWidth={1.75} aria-hidden />
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={searchQuery}
-                onChange={(e) => onSearchChange(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    onSearchChange('');
-                    setSearchOpen(false);
-                  }
-                }}
-                placeholder={t('settings.searchPlaceholder')}
-              />
-              <button
-                type="button"
-                className="vlm-settings-find-close"
-                aria-label={t('common.close')}
-                onClick={() => { onSearchChange(''); setSearchOpen(false); }}
-              >
-                <X size={12} strokeWidth={2} aria-hidden />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="vlm-settings-find-btn"
-              aria-label={t('settings.searchPlaceholder')}
-              title={`${t('settings.searchPlaceholder')} · ^F`}
-              onClick={() => setSearchOpen(true)}
-            >
-              <Search size={14} strokeWidth={1.75} aria-hidden />
-            </button>
-          )}
-        </div>
         {children}
       </div>
     </div>
