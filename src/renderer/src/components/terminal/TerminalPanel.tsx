@@ -5,7 +5,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { Eraser, ChevronDown, MessageSquareShare, Plus, RotateCw, X } from 'lucide-react';
+import {
+  Eraser,
+  ChevronDown,
+  MessageSquareShare,
+  Plus,
+  RotateCw,
+  SquareTerminal,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
 import { cn } from '@/lib/cn';
@@ -139,6 +148,30 @@ export function TerminalPanel() {
   }, [workspaceRoot]);
 
   const activeTab = tabs.find((t) => t.key === activeKey) ?? null;
+
+  // What each shell IS, by session id. Main names them (`TerminalSessionMeta
+  // .title`); the panel never asked, which is why the tabs could only count.
+  // One list() per tab-set change, not per render.
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const sessionIds = tabs.map((t) => t.sessionId).filter(Boolean).join(',');
+  useEffect(() => {
+    if (!started || !sessionIds) return;
+    let cancelled = false;
+    void window.api.terminal
+      .list()
+      .then((sessions) => {
+        if (cancelled) return;
+        setTitles(Object.fromEntries(sessions.map((s) => [s.id, s.title])));
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [started, sessionIds]);
+
+  // The folder the shell is in, for the header. The full path belongs in the
+  // prompt, not in the chrome above it.
+  const cwdLabel = workspaceRoot
+    ? workspaceRoot.split(/[\\/]/).filter(Boolean).pop() ?? null
+    : null;
 
   const addTab = useCallback((): void => {
     const t = freshTab();
@@ -295,48 +328,16 @@ export function TerminalPanel() {
             aria-orientation="horizontal"
             title={tt('terminal.resizeHandle')}
           />
+          {/* One quiet row: where the shell is on the left, what you can do to
+              it on the right. The numbered tab pills that used to sit here
+              moved into the session column beside the terminal, which is where
+              an editor puts them and where a name fits. */}
           <div className="vlm-terminal-header">
-            <span className="vlm-mono-caps vlm-terminal-eyebrow">
-              {activeTab?.dead ? tt('terminal.exited') : tt('terminal.title')}
+            <span className="vlm-term-where">
+              <SquareTerminal size={12} strokeWidth={1.75} aria-hidden />
+              {activeTab?.dead ? tt('terminal.exited') : (cwdLabel ?? tt('terminal.title'))}
             </span>
-            <div className="vlm-terminal-tabs" role="tablist">
-              {tabs.map((tab, i) => (
-                <div
-                  key={tab.key}
-                  role="tab"
-                  aria-selected={tab.key === activeKey}
-                  className={cn(
-                    'vlm-terminal-tab',
-                    tab.key === activeKey && 'is-active',
-                    tab.dead && 'is-dead'
-                  )}
-                  onClick={() => setActiveKey(tab.key)}
-                >
-                  <span className="vlm-terminal-tab-label">{i + 1}</span>
-                  {tabs.length > 1 && (
-                    <button
-                      type="button"
-                      className="vlm-terminal-tab-close"
-                      title={tt('terminal.closeTab')}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        closeTab(tab.key);
-                      }}
-                    >
-                      <X size={10} strokeWidth={2} />
-                    </button>
-                  )}
-                </div>
-              ))}
-              <button
-                type="button"
-                className="vlm-terminal-icon-btn"
-                title={tt('terminal.newTab')}
-                onClick={addTab}
-              >
-                <Plus size={13} strokeWidth={1.75} />
-              </button>
-            </div>
+            <span className="flex-1" />
             <div className="vlm-terminal-header-actions">
               <button
                 type="button"
@@ -371,6 +372,14 @@ export function TerminalPanel() {
               <button
                 type="button"
                 className="vlm-terminal-icon-btn"
+                title={tt('terminal.newTab')}
+                onClick={addTab}
+              >
+                <Plus size={13} strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                className="vlm-terminal-icon-btn"
                 title={tt('terminal.hide')}
                 onClick={() => setOpen(false)}
               >
@@ -384,31 +393,71 @@ export function TerminalPanel() {
           host's computed width, which under border-box includes padding — padding
           on the host itself makes fit() overestimate by ~2 columns and the right
           edge clips behind overflow:hidden. */}
-      <div
-        className="vlm-terminal-host-frame"
-        style={{ display: open ? 'block' : 'none' }}
-      >
-        {started &&
-          tabs.map((t) => (
-            <TerminalView
-              key={t.key}
-              tabKey={t.key}
-              sessionId={t.sessionId}
-              active={t.key === activeKey && open}
-              cwd={workspaceRoot ?? undefined}
-              controlsRef={t.key === activeKey ? activeViewRef : null}
-              onSession={(id) =>
-                setTabs((prev) =>
-                  prev.map((x) => (x.key === t.key ? { ...x, sessionId: id } : x))
-                )
-              }
-              onDead={() =>
-                setTabs((prev) =>
-                  prev.map((x) => (x.key === t.key ? { ...x, dead: true } : x))
-                )
-              }
-            />
-          ))}
+      <div className="vlm-term-body" style={{ display: open ? 'flex' : 'none' }}>
+        <div className="vlm-terminal-host-frame">
+          {started &&
+            tabs.map((t) => (
+              <TerminalView
+                key={t.key}
+                tabKey={t.key}
+                sessionId={t.sessionId}
+                active={t.key === activeKey && open}
+                cwd={workspaceRoot ?? undefined}
+                controlsRef={t.key === activeKey ? activeViewRef : null}
+                onSession={(id) =>
+                  setTabs((prev) =>
+                    prev.map((x) => (x.key === t.key ? { ...x, sessionId: id } : x))
+                  )
+                }
+                onDead={() =>
+                  setTabs((prev) =>
+                    prev.map((x) => (x.key === t.key ? { ...x, dead: true } : x))
+                  )
+                }
+              />
+            ))}
+        </div>
+
+        {/* The sessions, beside the terminal rather than above it. A shell has
+            a NAME — the numbered pills said "1 2 3" about three identical
+            things, which is the one question a label should not leave open. */}
+        {tabs.length > 1 && (
+          <aside className="vlm-term-sessions" role="tablist" aria-label={tt('terminal.title')}>
+            {tabs.map((tab, i) => (
+              <div
+                key={tab.key}
+                role="tab"
+                aria-selected={tab.key === activeKey}
+                className={cn(
+                  'vlm-term-session',
+                  tab.key === activeKey && 'is-active',
+                  tab.dead && 'is-dead'
+                )}
+                onClick={() => setActiveKey(tab.key)}
+                title={tab.sessionId ? (titles[tab.sessionId] ?? '') : ''}
+              >
+                <SquareTerminal size={12} strokeWidth={1.75} className="shrink-0" aria-hidden />
+                <span className="vlm-term-session-name">
+                  {(tab.sessionId && titles[tab.sessionId]) || `${tt('terminal.title')} ${i + 1}`}
+                </span>
+                {tab.dead && (
+                  <TriangleAlert size={11} strokeWidth={2} className="shrink-0" aria-hidden />
+                )}
+                <button
+                  type="button"
+                  className="vlm-term-session-close"
+                  title={tt('terminal.closeTab')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeTab(tab.key);
+                  }}
+                >
+                  <X size={10} strokeWidth={2} />
+                </button>
+              </div>
+            ))}
+          </aside>
+        )}
       </div>
     </div>
   );

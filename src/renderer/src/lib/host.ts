@@ -697,7 +697,8 @@ export interface VellumCodeApi {
   /** Hub-mode projects — CRUD + change subscription. */
   projects: {
     list(): Promise<Project[]>;
-    create(name: string, workspaceRoot: string | null): Promise<Project>;
+    /** null when main refused the folder — a session sandbox is not a repo. */
+    create(name: string, workspaceRoot: string | null): Promise<Project | null>;
     rename(id: string, name: string): Promise<void>;
     delete(id: string): Promise<void>;
     onChanged(cb: (projects: Project[]) => void): () => void;

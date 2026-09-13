@@ -114,6 +114,9 @@ export const useProjects = create<ProjectsState>((set, get) => ({
     if (!window.api?.projects) return null;
     try {
       const project = await window.api.projects.create(name, workspaceRoot);
+      // Main refuses a session sandbox — a chat with no project works in one,
+      // and it is not a repository. Nothing to select, nothing to insert.
+      if (!project) return null;
       // Main fires projects:changed synchronously before the IPC resolves,
       // so by the time we get here the bootstrap listener has already set
       // the new list. Optimistic insertion would duplicate the entry.

@@ -149,7 +149,7 @@ import { registerExtensionHandlers } from './ipc/extensions';
 import { ExtensionHostManager } from './extensions/host-manager';
 import { registerExtHostHandlers } from './ipc/exthost';
 import { DiscordPresence, VELLUM_DISCORD_CLIENT_ID } from './integrations/discord-presence';
-import { registerProjectHandlers, isRegisteredProjectPath } from './ipc/projects';
+import { registerProjectHandlers, isRegisteredProjectPath, pruneScratchProjects } from './ipc/projects';
 
 // Crash reporter — instantiated before app.whenReady so uncaught exceptions
 // during module initialisation are captured.
@@ -1053,7 +1053,11 @@ if (!gotLock) {
     });
 
     // Hub-mode projects — flat store persisted to userData/projects.json.
-    registerProjectHandlers();
+    registerProjectHandlers((p) => workspace.isScratchPath(p));
+    // Repair state written before that guard existed: session sandboxes that
+    // were filed under the user's repositories.
+    const pruned = pruneScratchProjects((p) => workspace.isScratchPath(p));
+    if (pruned > 0) logger.info(`[projects] dropped ${pruned} session sandbox(es) from the repository list`);
 
     // Skill engine — Phase 16A.
     const skillLoader = new SkillLoader(getWindow());
