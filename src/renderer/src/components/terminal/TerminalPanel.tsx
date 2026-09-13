@@ -94,6 +94,7 @@ export function TerminalPanel() {
 
   const [started, setStarted] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   /** True while the resize handle is being dragged. Refits are suppressed for
@@ -273,20 +274,49 @@ export function TerminalPanel() {
     return () => cancelAnimationFrame(raf);
   }, [open, height, activeKey]);
 
+  /**
+   * Drag the top edge to resize.
+   *
+   * Two things made this trail the cursor badly enough to read as stutter
+   * (user report 2026-09-13). The panel carries `transition: height 200ms`,
+   * so every pointermove started a NEW animation toward the new height and
+   * the edge was permanently chasing the mouse — `is-dragging` turns the
+   * transition off for the duration and back on for the toggle, which is what
+   * it was written for. And each move wrote straight to the store, so a
+   * 120 Hz mouse re-rendered the panel 120 times a second; the writes are
+   * coalesced to one per frame now.
+   */
   const onHandlePointerDown = useCallback(
     (e: React.PointerEvent): void => {
       e.preventDefault();
       draggingRef.current = true;
+      setDragging(true);
       const startY = e.clientY;
       const startH = useTerminal.getState().height;
       const maxH = Math.round(window.innerHeight * MAX_HEIGHT_RATIO);
+      const prevCursor = document.body.style.cursor;
+      document.body.style.cursor = 'row-resize';
+      document.body.style.userSelect = 'none';
+
+      let pending: number | null = null;
+      let frame = 0;
+      const flush = (): void => {
+        frame = 0;
+        if (pending !== null) setHeight(pending);
+      };
       const onMove = (ev: PointerEvent): void => {
-        setHeight(Math.min(maxH, startH + (startY - ev.clientY)));
+        pending = Math.min(maxH, Math.max(80, startH + (startY - ev.clientY)));
+        if (!frame) frame = requestAnimationFrame(flush);
       };
       const onUp = (): void => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
+        if (frame) cancelAnimationFrame(frame);
+        flush();
+        document.body.style.cursor = prevCursor;
+        document.body.style.userSelect = '';
         draggingRef.current = false;
+        setDragging(false);
         activeViewRef.current?.refit();
       };
       window.addEventListener('pointermove', onMove);
@@ -311,6 +341,7 @@ export function TerminalPanel() {
       className={cn(
         'vlm-terminal-panel',
         open ? 'is-open' : 'is-collapsed',
+        dragging && 'is-dragging',
         focused && 'is-focused',
         activeTab?.dead && 'is-dead'
       )}

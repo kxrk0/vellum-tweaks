@@ -509,6 +509,12 @@ export const api = {
    * Diagnostics bridge — renderer subscribes to Request broadcasts and
    * invokes Response to send Monaco markers back to main.
    */
+  screenshot: {
+    /** Full-resolution capture as a data URL, or null when it is gone. */
+    read: (absPath: string): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.Screenshot.Read, absPath),
+  },
+
   railBrowser: {
     /** Subscribe to agent browser commands. Returns unsubscribe fn. */
     onRequest: (cb: (req: RailBrowserRequestPayload) => void): (() => void) => {

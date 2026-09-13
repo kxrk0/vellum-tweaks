@@ -232,6 +232,16 @@ export const IPC = {
    *  reported opening a page while the tab the user was looking at still
    *  showed whatever they had typed. These commands round-trip through the
    *  renderer because the <webview> only exists there. */
+  /** Screenshots the agent captured, read back at full resolution. The
+   *  renderer cannot load them with a file:// URL — img-src is 'self' data:
+   *  blob: and widening it to file: to show a thumbnail is a bad trade — so
+   *  the bytes come through here, on demand, only when one is opened. */
+  Screenshot: {
+    /** invoke(absPath): data URL, or null when the file is gone or out of
+     *  bounds. Confined to the app's own screenshots directory. */
+    Read: 'screenshot:read',
+  },
+
   RailBrowser: {
     /** Main → renderer: { id, action, ... } — drive the rail's webview. */
     Request: 'rail-browser:request',

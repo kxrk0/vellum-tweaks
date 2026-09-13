@@ -266,6 +266,9 @@ export interface VellumCodeApi {
     onChanged(cb: (hooks: HookConfig[]) => void): () => void;
     onFired(cb: (event: { event: HookEvent; result: HookExecutionResult; hookName: string }) => void): () => void;
   };
+  screenshot: {
+    read(absPath: string): Promise<string | null>;
+  };
   railBrowser: {
     onRequest(cb: (req: RailBrowserRequestPayload) => void): () => void;
     respond(payload: RailBrowserResponsePayload): Promise<void>;

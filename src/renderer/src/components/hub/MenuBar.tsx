@@ -6,7 +6,6 @@ import { host } from '@/lib/host';
 import { toast } from '@/lib/toast';
 import { serializeTurnsToMarkdown } from '@/lib/slash-commands';
 import { cn } from '@/lib/cn';
-import { Ellipsis } from 'lucide-react';
 
 /**
  * MenuBar — a VS Code-style application menu (File / Edit / Selection / View /
@@ -191,39 +190,27 @@ const MENUS: Menu[] = [
 ];
 
 /**
- * One menu, not eight. File / Edit / Selection / View / Go / Run / Terminal /
- * Help was the last piece of IDE chrome in a chat-first window (user call
- * 2026-09-02). The groups above survive as separators; an item that several
- * groups carried (Toggle Terminal, Keyboard Shortcuts) appears once.
+ * Eight menus, named. They were folded into a single `…` on 2026-09-02 as
+ * "the last piece of IDE chrome in a chat-first window", and the user has
+ * called that back (2026-09-13): File / Edit / Selection / View / Go / Run /
+ * Terminal / Help are where a desktop app's commands live, and one anonymous
+ * ellipsis made the reader open it to find out what was inside.
+ *
+ * Menubar behaviour, which is not the same as eight dropdowns: once ONE is
+ * open, hovering another switches to it without a second click. That is the
+ * whole reason a menubar is faster than a row of buttons.
  */
-const ITEMS: MenuEntry[] = (() => {
-  const out: MenuEntry[] = [];
-  const seen = new Set<string>();
-  for (const menu of MENUS) {
-    let opened = false;
-    for (const entry of menu.items) {
-      if (entry === 'separator') continue;
-      if (seen.has(entry.label)) continue;
-      seen.add(entry.label);
-      if (!opened && out.length > 0) out.push('separator');
-      opened = true;
-      out.push(entry);
-    }
-  }
-  return out;
-})();
-
 export function MenuBar() {
-  const [open, setOpen] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!openId) return;
     const onDown = (e: MouseEvent): void => {
-      if (barRef.current && !barRef.current.contains(e.target as Node)) setOpen(false);
+      if (barRef.current && !barRef.current.contains(e.target as Node)) setOpenId(null);
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') setOpenId(null);
     };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
@@ -231,44 +218,49 @@ export function MenuBar() {
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [openId]);
 
   return (
     <div ref={barRef} className="vlm-menubar app-region-no-drag">
-      <div className="vlm-menubar-item">
-        <button
-          type="button"
-          className={cn('vlm-menubar-title', open && 'is-open')}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label="Menu"
-          onClick={() => setOpen((v) => !v)}
-        >
-          <Ellipsis className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
-        </button>
-        {open && (
-          <div className="vlm-menubar-dropdown vlm-rise" role="menu">
-            {ITEMS.map((entry, i) =>
-              entry === 'separator' ? (
-                <div key={i} className="vlm-menubar-sep" role="separator" />
-              ) : (
-                <button
-                  key={i}
-                  type="button"
-                  role="menuitem"
-                  className="vlm-menubar-menuitem"
-                  onClick={() => { setOpen(false); entry.run(); }}
-                >
-                  <span className="vlm-menubar-menuitem-label">{entry.label}</span>
-                  {entry.shortcut && (
-                    <span className="vlm-menubar-menuitem-kbd">{entry.shortcut}</span>
-                  )}
-                </button>
-              )
+      {MENUS.map((menu) => {
+        const open = openId === menu.id;
+        return (
+          <div key={menu.id} className="vlm-menubar-item">
+            <button
+              type="button"
+              className={cn('vlm-menubar-title', open && 'is-open')}
+              aria-haspopup="menu"
+              aria-expanded={open}
+              onClick={() => setOpenId(open ? null : menu.id)}
+              onMouseEnter={() => { if (openId) setOpenId(menu.id); }}
+            >
+              {menu.label}
+            </button>
+            {open && (
+              <div className="vlm-menubar-dropdown vlm-rise" role="menu">
+                {menu.items.map((entry, i) =>
+                  entry === 'separator' ? (
+                    <div key={i} className="vlm-menubar-sep" role="separator" />
+                  ) : (
+                    <button
+                      key={i}
+                      type="button"
+                      role="menuitem"
+                      className="vlm-menubar-menuitem"
+                      onClick={() => { setOpenId(null); entry.run(); }}
+                    >
+                      <span className="vlm-menubar-menuitem-label">{entry.label}</span>
+                      {entry.shortcut && (
+                        <span className="vlm-menubar-menuitem-kbd">{entry.shortcut}</span>
+                      )}
+                    </button>
+                  )
+                )}
+              </div>
             )}
           </div>
-        )}
-      </div>
+        );
+      })}
     </div>
   );
 }

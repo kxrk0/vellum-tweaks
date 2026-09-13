@@ -252,7 +252,7 @@ function AssistantMessageInner({
         const settledCalls = useChat.getState().toolCalls;
         // The screenshots this turn took, in order — the design loop's
         // edit→look→judge cycle, shown rather than summarised.
-        const shots: Array<{ mediaType: string; base64: string; caption?: string }> = [];
+        const shots: Array<{ mediaType: string; base64: string; caption?: string; path?: string }> = [];
         for (const id of turn.toolCallIds) {
           const d = settledCalls[id]?.display;
           if (d && d.kind === 'image') shots.push(d);

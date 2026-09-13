@@ -150,6 +150,7 @@ import { ExtensionHostManager } from './extensions/host-manager';
 import { registerExtHostHandlers } from './ipc/exthost';
 import { DiscordPresence, VELLUM_DISCORD_CLIENT_ID } from './integrations/discord-presence';
 import { registerProjectHandlers, isRegisteredProjectPath, pruneScratchProjects } from './ipc/projects';
+import { registerScreenshotHandlers } from './ipc/screenshot';
 
 // Crash reporter — instantiated before app.whenReady so uncaught exceptions
 // during module initialisation are captured.
@@ -1053,6 +1054,7 @@ if (!gotLock) {
     });
 
     // Hub-mode projects — flat store persisted to userData/projects.json.
+    registerScreenshotHandlers();
     registerProjectHandlers((p) => workspace.isScratchPath(p));
     // Repair state written before that guard existed: session sandboxes that
     // were filed under the user's repositories.

@@ -358,6 +358,11 @@ export type ToolDisplay =
       mediaType: string;
       base64: string;
       caption?: string;
+      /** Absolute path to the FULL-RESOLUTION PNG on disk. `base64` is the
+       *  downscaled JPEG the model receives and the card shows; opening the
+       *  card should show what was actually captured, not a 1200px re-encode
+       *  of it. Absent for captures that were never written to disk. */
+      path?: string;
     };
 
 export type AgentEvent =

@@ -2713,6 +2713,11 @@ textarea.vlm-settings-input {
   background: var(--bg-base);
   box-shadow: 0 -12px 32px -16px rgba(0, 0, 0, 0.6);
 }
+/* While the top edge is being dragged the height must follow the pointer
+   exactly. With the transition on, every move started a fresh 200ms animation
+   and the edge lagged the cursor the whole way down. */
+.vlm-terminal-panel.is-dragging { transition: none; }
+
 .vlm-terminal-panel.is-focused {
   border-top-color: transparent;
 }
@@ -6468,15 +6473,17 @@ textarea.vlm-settings-input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 24px;
-  min-width: 24px;
-  padding: 0 6px;
+  height: 22px;
+  padding: 0 7px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-tertiary);
-  font-size: 12.5px;
-  font-weight: 500;
+  /* Eight titles on a 34px bar: one notch down from body size and regular
+     weight, so the row reads as chrome and not as eight buttons. */
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 140ms var(--ease-out-soft), color 140ms var(--ease-out-soft);
 }
@@ -9848,43 +9855,41 @@ textarea.vlm-settings-input {
 .vlm-perm-item.is-active .vlm-perm-item-check { opacity: 1; }
 
 /* ── The screenshots a turn took ───────────────────────────────────────────
-   A row that wraps, each frame captioned with what it is. Not a before/after
-   pair: two captures in one turn are usually two views, not two states. */
+   One grid, one aspect ratio, no captions. Sizing each tile to its own image
+   gave a row of portrait and landscape captures three different gutter widths,
+   and the caption under each was a truncated file:// path — unreadable,
+   unclickable, and repeated once per shot. What a capture is belongs in the
+   tooltip and in the lightbox; the tile is a thumbnail. */
 .vlm-turn-shots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
 }
 .vlm-turn-shot {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-  flex: 1 1 220px;
-  max-width: 340px;
-  margin: 0;
-}
-.vlm-turn-shot-img {
-  width: 100%;
-  max-height: 220px;
-  object-fit: contain;
-  object-position: top;
+  display: block;
+  padding: 0;
   border: 1px solid var(--border-faint);
   border-radius: 10px;
   background: var(--bg-base);
+  overflow: hidden;
   cursor: zoom-in;
+  aspect-ratio: 16 / 10;
   transition: border-color 130ms ease;
 }
-.vlm-turn-shot-img:hover { border-color: var(--border-strong); }
-.vlm-turn-shot-cap {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  line-height: 1.3;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.vlm-turn-shot:hover { border-color: var(--border-strong); }
+.vlm-turn-shot:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 2px;
+}
+.vlm-turn-shot-img {
+  width: 100%;
+  height: 100%;
+  /* Cover, anchored at the top: a page screenshot is read from its header
+     down, and `contain` left letterbox bars that made the grid look broken. */
+  object-fit: cover;
+  object-position: top center;
+  display: block;
 }
 
 /* ── Tool approval prompt ──────────────────────────────────────────────────
@@ -13856,7 +13861,11 @@ textarea.vlm-settings-input {
   /* The brand block is 240px and the right cluster ~140; keeping the centred
      crumbs inside what is left of the bar is why they never collide with
      either as the window narrows. */
-  max-width: max(0px, calc(100vw - 540px));
+  /* The left cluster is now the brand plus eight named menus (~470px) and
+     the right one the panel toggle plus the window controls (~170px). The
+     crumbs are centred on the BAR, so they may only be as wide as twice the
+     smaller margin — beyond that they would run under the menus. */
+  max-width: max(0px, calc(100vw - 940px));
   overflow: hidden;
   font-size: 12px;
   color: var(--text-muted);

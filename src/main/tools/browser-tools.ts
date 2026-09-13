@@ -123,7 +123,10 @@ The screenshot is attached — inspect it before claiming the page looks right.`
           kind: 'image',
           mediaType: 'image/jpeg',
           base64: jpegBase64,
-          caption: `${url} · ${width}×${height}`
+          caption: `${url} · ${width}×${height}`,
+          // The card previews the JPEG and opens the PNG: a 1200px re-encode
+          // is the model's budget, not the reader's.
+          path: outPath
         }
       };
     } catch (err) {
@@ -247,12 +250,32 @@ export const browserTool: Tool = {
     }
 
     if (action === 'screenshot' && res.base64) {
-      const caption = `${res.url ?? 'page'} · ${res.width}×${res.height}`;
+      // The renderer hands back the capture at FULL resolution. Main keeps the
+      // PNG and makes the model's copy from it: the ≤1200px JPEG is a token
+      // budget, and it should not also be the only thing the reader can open.
+      const { nativeImage } = await import('electron');
+      const full = nativeImage.createFromBuffer(Buffer.from(res.base64, 'base64'));
+      const dir = path.join(app.getPath('userData'), 'screenshots');
+      await fs.mkdir(dir, { recursive: true });
+      const outPath = path.join(dir, `browser-${Date.now()}.png`);
+      await fs.writeFile(outPath, full.toPNG());
+
+      const { width, height } = full.getSize();
+      const forModel = width > 1200 ? full.resize({ width: 1200 }) : full;
+      const jpegBase64 = forModel.toJPEG(80).toString('base64');
+      const caption = `${res.url ?? 'page'} · ${width}×${height}`;
       return {
-        content: `Captured the browser tab (${res.width}x${res.height}px) showing ${res.url}.
+        content: `Captured the browser tab (${width}x${height}px) showing ${res.url}.
+Saved to: ${outPath}
 The screenshot is attached — inspect it before claiming the page looks right.`,
-        images: [{ mediaType: 'image/jpeg', base64: res.base64 }],
-        display: { kind: 'image', mediaType: 'image/jpeg', base64: res.base64, caption },
+        images: [{ mediaType: 'image/jpeg', base64: jpegBase64 }],
+        display: {
+          kind: 'image',
+          mediaType: 'image/jpeg',
+          base64: jpegBase64,
+          caption,
+          path: outPath,
+        },
       };
     }
 

@@ -140,11 +140,13 @@ async function runAction(
     }
 
     case 'screenshot': {
+      // FULL resolution, unencoded. Main writes the PNG and makes the model's
+      // downscaled copy from it — downscaling here threw the original away,
+      // so the card could only ever show a 1200px re-encode of what was
+      // actually on screen.
       const shot = await w.capturePage();
       const size = shot.getSize();
-      // Same budget as take_screenshot: a bounded number of image tokens.
-      const forModel = size.width > 1200 ? shot.resize({ width: 1200 }) : shot;
-      const dataUrl = forModel.toDataURL();
+      const dataUrl = shot.toDataURL();
       return {
         base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
         width: size.width,
