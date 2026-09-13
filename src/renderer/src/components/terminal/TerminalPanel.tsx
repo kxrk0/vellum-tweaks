@@ -275,7 +275,16 @@ export function TerminalPanel() {
     );
   }, []);
 
-  // Re-fit + focus the active view when the panel opens, resizes or switches tab.
+  // Re-fit + focus the active view when the panel opens, resizes, switches tab
+  // or takes over the column.
+  //
+  // `full` belongs in these dependencies: entering full-screen does not change
+  // `height` — the panel drops its inline height and grows through `inset: 0` —
+  // so without it nothing re-measured, and the shell went on believing the row
+  // count it had before. A full-screen program then drew its input line at a
+  // row below the visible box (user screenshot 2026-09-13: the prompt sitting
+  // under the taskbar, and dragging the handle fixing it, because dragging was
+  // the only path that called refit).
   useEffect(() => {
     if (!open || draggingRef.current) return;
     const raf = requestAnimationFrame(() => {
@@ -283,7 +292,35 @@ export function TerminalPanel() {
       activeViewRef.current?.focus();
     });
     return () => cancelAnimationFrame(raf);
-  }, [open, height, activeKey]);
+  }, [open, height, activeKey, full]);
+
+  // And again when the height animation ENDS.
+  //
+  // The panel animates its height over 200ms; the effect above measures one
+  // frame in, when the box is a fraction of the way there. The ResizeObserver
+  // inside the view follows the animation, but the last frame of a CSS
+  // transition and the observer's last callback are not guaranteed to be the
+  // same box — this is the one event that fires when the box has settled.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const onEnd = (e: TransitionEvent): void => {
+      if (e.propertyName !== 'height' || e.target !== panel) return;
+      activeViewRef.current?.refit();
+    };
+    panel.addEventListener('transitionend', onEnd);
+    return () => panel.removeEventListener('transitionend', onEnd);
+  }, []);
+
+  // The interface can be scaled (Appearance → Font Size), which changes every
+  // measurement the terminal took. webFrame.setZoomFactor does not fire resize.
+  useEffect(() => {
+    const onZoom = (): void => {
+      requestAnimationFrame(() => activeViewRef.current?.refit());
+    };
+    window.addEventListener('vlm-zoom-changed', onZoom);
+    return () => window.removeEventListener('vlm-zoom-changed', onZoom);
+  }, []);
 
   /**
    * Drag the top edge to resize.

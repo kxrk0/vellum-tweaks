@@ -82,6 +82,10 @@ export function applyFontSize(value: string): void {
   // webFrame zoom scales the whole UI relative to the window (like Ctrl+/-),
   // unlike a CSS `zoom` on the height-locked root, which would clip.
   window.api?.ui?.setZoomFactor(zoom);
+  // Zooming the frame invalidates every measurement anything took in CSS
+  // pixels, and it fires no resize event. The terminal is the one surface that
+  // must tell a process about it — a pty holds a row count, not a box.
+  window.dispatchEvent(new CustomEvent('vlm-zoom-changed', { detail: zoom }));
 }
 
 export function applyDensity(value: string): void {
