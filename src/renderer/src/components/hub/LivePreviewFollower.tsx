@@ -22,15 +22,32 @@ import { presentRun } from '@/lib/run-present';
  *    would rebuild the panel dozens of times a second.
  */
 
-/** The members of the last stretch of work in the running turn, if any. */
+/**
+ * The members of the last stretch of work in the running turn, if any.
+ *
+ * Thinking counts. It used to be skipped, and thinking is what a turn does
+ * FIRST — so the follower sat still through the one part of a turn a person
+ * most wants to watch and only woke up once a tool had run, if one ever did
+ * (user report 2026-09-14: "it starts thinking and nothing happens").
+ */
 function runningMembers(body: readonly unknown[]): ActivityMember[] | null {
   const segments = segmentBody(body as Parameters<typeof segmentBody>[0]);
   for (let i = segments.length - 1; i >= 0; i -= 1) {
     const segment = segments[i]!;
     if (segment.kind === 'activity') return segment.members;
-    // A lone call is a stretch of one — worth following too, or a turn that
-    // has made exactly one call so far would not be watchable.
+    // A lone call or a lone thought is a stretch of one — worth following too,
+    // or a turn that has taken exactly one step so far would not be watchable.
     if (segment.kind === 'tool') return [{ kind: 'tool', id: segment.id }];
+    if (segment.kind === 'thinking') {
+      return [
+        {
+          kind: 'thinking',
+          text: segment.text,
+          startedAt: segment.startedAt,
+          ...(segment.endedAt !== undefined ? { endedAt: segment.endedAt } : {}),
+        },
+      ];
+    }
   }
   return null;
 }
@@ -64,19 +81,27 @@ export function LivePreviewFollower() {
 
     const run = presentRun(members, toolCalls);
     const newest = run.steps[run.steps.length - 1];
-    if (!newest || newest.key === lastKey.current) return;
-    lastKey.current = newest.key;
+    if (!newest) return;
 
-    const { railOpen, railTab } = useLayout.getState();
+    const railTab = useLayout.getState().railTab;
+
     if (!surfaced.current) {
-      // First step of the run: this is the one moment the follower is allowed
-      // to change which tab you are on, and only from a closed rail or Inspect.
-      if (railOpen && railTab !== 'inspect') return;
+      // The toggle IS the consent. It used to refuse whenever the rail was
+      // open on another tab — which is the normal case, the Browser tab — so
+      // turning live preview on did nothing at all and the user had to open
+      // Inspect by hand, which is the one thing the toggle exists to avoid.
+      // Once per run, it opens.
       surfaced.current = true;
+      lastKey.current = newest.key;
       openRun(members, newest.key);
       return;
     }
+
+    // After that it follows only while the reader is still there: switching
+    // to Git or Terminal mid-run stops it, and coming back resumes it.
     if (railTab !== 'inspect') return;
+    if (newest.key === lastKey.current) return;
+    lastKey.current = newest.key;
     openRun(members, newest.key);
     select(newest.key);
   }, [enabled, busy, turns, toolCalls, openRun, select]);

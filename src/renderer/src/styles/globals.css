@@ -7584,7 +7584,6 @@ textarea.vlm-settings-input {
 }
 
 
-
 .vlm-hub-project-newchat {
   display: grid;
   place-items: center;
@@ -7788,7 +7787,6 @@ textarea.vlm-settings-input {
 @media (prefers-reduced-motion: reduce) {
   .vlm-hub-welcome > *, .vlm-hub-welcome > .vlm-hub-headline { animation: none; }
 }
-
 
 
 /* Projects skeleton — shown while the first project list loads so a returning
@@ -9074,7 +9072,6 @@ textarea.vlm-settings-input {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 
 /* Changes panel */
 .vlm-changes-toolbar {
@@ -10373,13 +10370,18 @@ textarea.vlm-settings-input {
   flex: none;
   height: 26px;
   padding: 0 10px;
-  background: var(--bg-base);
-  border: 1px solid var(--border-default);
+  /* No plate. It sat in a filled, bordered capsule while the model picker
+     beside it — the same kind of control, in the same row — was a bare label
+     that lights on hover, so one side of the composer shouted and the other
+     did not (user call 2026-09-14). Same register as .vlm-ctx-pill now: the
+     mark and the word carry it, and the ground appears only under the cursor. */
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: 999px;
   font-family: inherit;
   font-size: 12px;
   font-weight: 400;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   cursor: pointer;
   transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
 }
@@ -10387,7 +10389,6 @@ textarea.vlm-settings-input {
 .vlm-perm-pill:hover,
 .vlm-perm-pill.is-open {
   background: var(--vlm-soft-bg-hover);
-  border-color: var(--vlm-soft-border-hover);
   color: var(--text-primary);
 }
 
@@ -10402,17 +10403,6 @@ textarea.vlm-settings-input {
   white-space: nowrap;
 }
 
-.vlm-perm-pill.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
-  color: var(--accent-strong);
-}
-
-.vlm-perm-pill.is-active:hover {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  border-color: var(--accent);
-  color: var(--accent-strong);
-}
 
 .vlm-perm-pill-caret {
   color: var(--text-muted);
@@ -10732,15 +10722,9 @@ textarea.vlm-settings-input {
 /* Workspace pill — sits under the input, "📁 project ▾" affordance. */
 
 
-
 /* The Agent / Plan / Debug / Ask / Multitask chip moves under the input
    alongside the workspace pill — small + flat so it doesn't compete
    with the primary action row. */
-
-
-
-
-
 
 
 
@@ -10872,7 +10856,6 @@ textarea.vlm-settings-input {
 .vlm-run-diffstat-add { color: var(--success); }
 .vlm-run-diffstat-del { color: var(--danger); }
 
-
 /* Bodyless rows inside an expanded ExploreGroup — one line per call,
    indented behind the same faint rail as the legacy steps list. */
 .vlm-explore-rows {
@@ -10939,7 +10922,6 @@ textarea.vlm-settings-input {
   font-size: 10px;
   color: var(--text-muted);
 }
-
 
 /* Collapse animation wrapper — CSS-grid 0fr→1fr transition gives a
    smooth auto-height open/close without measuring the body ourselves.
@@ -13144,7 +13126,6 @@ textarea.vlm-settings-input {
   flex-shrink: 0;
 }
 
-
 /* Review-changes overlay — filepeek shell around the full git diff HEAD. */
 .vlm-review-panel {
   width: min(980px, 100%);
@@ -13457,7 +13438,6 @@ textarea.vlm-settings-input {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-
 
 /* === Settings — centered modal (not fullscreen) ===================== */
 .vlm-settings-backdrop {
@@ -13829,7 +13809,6 @@ textarea.vlm-settings-input {
   }
 }
 
-
 /* === Intent-grouped review ========================================
    The Review Changes overlay clustered by PURPOSE. Load-bearing groups
    sort first and open pre-expanded; low model-confidence is flagged in
@@ -14108,7 +14087,6 @@ textarea.vlm-settings-input {
    the dock. What the model wrote and what the reader typed still is. */
 .vlm-turn-head, .vlm-run, .vlm-turn-card, .vlm-todo, .vlm-inspect-steps { user-select: none; }
 @media (prefers-reduced-motion: reduce) { .vlm-turn-steps, .vlm-turn-steps-inner { transition: none; } }
-
 
 /* The closing card: "Created 3 files +43 −0 · Undo · Review", one row a file. */
 .vlm-turn-card {
