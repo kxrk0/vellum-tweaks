@@ -1,5 +1,57 @@
 # Changelog
 
+## v0.4.1 — 2026-09-13
+
+A paste that arrived twice, a terminal that came back blank, and one look for
+every menu in the app.
+
+### The terminal
+
+- One right-click pasted the clipboard twice, the second copy arriving about a
+  second later on its own. Every terminal program asks for mouse tracking, and
+  once it is on, the right button was reported to the program — which answers a
+  right-click by pasting the clipboard itself. Two pastes for one click. The
+  right button now stops at the panel and never reaches the program; measured
+  against a bare pty, where the click alone inserted the clipboard with nothing
+  pasted by us.
+- Pasting goes through the terminal's own paste path, so text arrives wrapped
+  as a paste rather than as a burst of keystrokes. A program that reads it as
+  typing has to guess where the paste ended, and guessing is what made the
+  same text land a second time.
+- A program that copies something now reaches the system clipboard. It would
+  announce that it had copied and nothing was there — the sequence it uses to
+  hand text to the terminal had no handler. Reading the clipboard back is
+  refused: anything that can print to a terminal could otherwise ask what you
+  last copied.
+- Switching to another terminal and back left the pane blank with a stray block
+  in the corner, until selecting text brought it back. While a tab is hidden it
+  has no box to draw into and the GPU renderer keeps nothing for it; returning
+  now rebuilds and repaints.
+- The session column is as wide as its longest name instead of a fixed width
+  that left a short name in a field of nothing. The toolbar separates what you
+  do to the shell from what you do to the panel. Right-clicking a session opens
+  its actions: new, restart, send output to chat, clear, close others, close.
+
+### One menu, everywhere
+
+- Every dropdown, popover and right-click menu was drawing its own surface —
+  five greys stacked on a grey window in the worst of them. They now share one:
+  a single ground, one hairline, the theme's own shadow, labels in full ink,
+  icons a step behind, and the same quiet hover the rest of the app uses. It
+  resolves through theme tokens, so light and high-contrast get their own
+  answer rather than a dark one with the lights turned up.
+- Settings joined it. The left column sat on a lighter ground than the pane
+  beside it and read as a pale block; it shares the pane's ground now, with the
+  hairline doing the separating, and its names are legible at rest instead of
+  looking disabled.
+
+### Discord
+
+- The presence card carried a "View Repository" button pointing at whatever
+  remote the open project had — a private repository handed to everyone on a
+  friends list. It is one button to the product site now, and the app no longer
+  reads the git remote for presence at all.
+
 ## v0.4.0 — 2026-09-13
 
 Accounts. Signing in is optional, carries your plan between machines, and
