@@ -49,6 +49,7 @@ export const ja: Record<TranslationKey, string> = {
   'terminal.hide': 'ターミナルを隠す (Ctrl+`)',
   'terminal.newTab': '新しいターミナル',
   'terminal.closeTab': 'このターミナルを閉じる',
+  'terminal.closeOthers': '他のターミナルを閉じる',
   'terminal.clear': 'クリア',
   'terminal.restart': 'シェルを再起動',
   'terminal.resizeHandle': 'ドラッグでサイズ変更 · ダブルクリックでサイズ切替',

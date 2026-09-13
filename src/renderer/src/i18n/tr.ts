@@ -49,6 +49,7 @@ export const tr: Record<TranslationKey, string> = {
   'terminal.hide': 'Terminali gizle (Ctrl+`)',
   'terminal.newTab': 'Yeni terminal',
   'terminal.closeTab': 'Bu terminali kapat',
+  'terminal.closeOthers': 'Diğer terminalleri kapat',
   'terminal.clear': 'Temizle',
   'terminal.restart': "Shell'i yeniden başlat",
   'terminal.resizeHandle': 'Boyutlandırmak için sürükle · çift tık boyut değiştirir',

@@ -49,6 +49,7 @@ export const ru: Record<TranslationKey, string> = {
   'terminal.hide': 'Скрыть терминал (Ctrl+`)',
   'terminal.newTab': 'Новый терминал',
   'terminal.closeTab': 'Закрыть этот терминал',
+  'terminal.closeOthers': 'Закрыть другие терминалы',
   'terminal.clear': 'Очистить',
   'terminal.restart': 'Перезапустить оболочку',
   'terminal.resizeHandle': 'Перетащите для изменения размера · двойной клик меняет размер',

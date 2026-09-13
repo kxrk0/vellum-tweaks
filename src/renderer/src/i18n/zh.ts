@@ -49,6 +49,7 @@ export const zh: Record<TranslationKey, string> = {
   'terminal.hide': '隐藏终端 (Ctrl+`)',
   'terminal.newTab': '新建终端',
   'terminal.closeTab': '关闭此终端',
+  'terminal.closeOthers': '关闭其他终端',
   'terminal.clear': '清屏',
   'terminal.restart': '重启 Shell',
   'terminal.resizeHandle': '拖动调整大小 · 双击切换尺寸',

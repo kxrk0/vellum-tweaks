@@ -49,6 +49,7 @@ export const it: Record<TranslationKey, string> = {
   'terminal.hide': 'Nascondi terminale (Ctrl+`)',
   'terminal.newTab': 'Nuovo terminale',
   'terminal.closeTab': 'Chiudi questo terminale',
+  'terminal.closeOthers': 'Chiudi gli altri terminali',
   'terminal.clear': 'Pulisci',
   'terminal.restart': 'Riavvia la shell',
   'terminal.resizeHandle': 'Trascina per ridimensionare · doppio clic cambia dimensione',

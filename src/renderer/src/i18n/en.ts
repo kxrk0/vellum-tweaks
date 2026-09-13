@@ -56,6 +56,7 @@ export const en = {
   'terminal.hide': 'Hide terminal (Ctrl+`)',
   'terminal.newTab': 'New terminal',
   'terminal.closeTab': 'Close this terminal',
+  'terminal.closeOthers': 'Close other terminals',
   'terminal.clear': 'Clear',
   'terminal.restart': 'Restart shell',
   'terminal.resizeHandle': 'Drag to resize · double-click to cycle size',

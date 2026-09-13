@@ -49,6 +49,7 @@ export const ko: Record<TranslationKey, string> = {
   'terminal.hide': '터미널 숨기기 (Ctrl+`)',
   'terminal.newTab': '새 터미널',
   'terminal.closeTab': '이 터미널 닫기',
+  'terminal.closeOthers': '다른 터미널 닫기',
   'terminal.clear': '지우기',
   'terminal.restart': '셸 재시작',
   'terminal.resizeHandle': '드래그로 크기 조절 · 더블클릭으로 크기 전환',
