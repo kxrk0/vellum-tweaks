@@ -62,6 +62,20 @@ const INK_GILT_THEME = {
   brightWhite: '#E6E8EA',
 } as const;
 
+/**
+ * When to measure the box again after a terminal appears.
+ *
+ * The panel animates its height over 200ms and the view mounts inside that
+ * animation, so the first measurement is of a box that is still moving — and
+ * the shell is born believing a row count it never settles on. A full-screen
+ * program then anchors its prompt below the visible area, and only a drag puts
+ * it right, because a drag was the one thing that measured again.
+ *
+ * `refit` sends nothing when the geometry has not moved, so on a terminal that
+ * opened cleanly these cost two measurements and no IPC.
+ */
+const SETTLE_REFITS_MS = [260, 700] as const;
+
 /** How much of the centre column a DRAGGED panel may take before it becomes
  *  full-screen. Past this there is no longer a usable conversation above it,
  *  so the honest state is "covering the composer" rather than "1cm of chat". */
@@ -902,6 +916,11 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
             refit();
             termRef.current?.focus();
           });
+          for (const delay of SETTLE_REFITS_MS) {
+            window.setTimeout(() => {
+              if (!disposed) refit();
+            }, delay);
+          }
           // Backstop for the pre-open font load: if load() resolved without a
           // match (family name drift, Font Loading API quirk), the ready
           // promise still lands after every face settles — re-fit so the
@@ -959,6 +978,20 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
         fitRef.current = null;
         sessionIdRef.current = null;
       };
+
+      // The teardown above is assigned at the END of an async body, so there is
+      // a window in which React has already run this effect's cleanup and
+      // found nothing to call. Everything this run created — the listeners, the
+      // subscriptions, the terminal itself — then stayed attached to the same
+      // host and the same pty. Two right-click handlers meant two clipboard
+      // reads and two writes, which is why one paste reached the shell twice,
+      // the second copy arriving whenever the second promise happened to
+      // resolve (measured: 441ms apart). If the window closed while we were
+      // awaiting, clean up now.
+      if (disposed) {
+        cleanup();
+        cleanup = null;
+      }
     })();
 
     return () => {
