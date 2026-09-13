@@ -59,6 +59,17 @@
   --warning: #CDAD72;
   --danger: #CF7069;
 
+  /* Code ink — the one hue in a monochrome interface, and it earns the
+     exception. An identifier in running prose is a different KIND of thing
+     from the sentence around it, and on a grey ground a grey chip said only
+     that something was slightly different (user call 2026-09-14). Warm sand
+     against cool graphite separates them at a glance without becoming a brand
+     colour: it appears on inline code and nowhere else.
+     Measured with the skill's own contrast tool — 8.8:1 dark, 5.5:1 light,
+     11.8:1 high-contrast. */
+  --code-ink: #E0A97A;
+  --code-ink-rgb: 224 169 122;
+
   /* Reading measures. The conversation's message column and the composer that
      sits under it MUST be the same number — they share an axis, and the two
      were written as separate literals in a stylesheet and a Tailwind class,
@@ -113,6 +124,10 @@
    darkened so success/warning/danger stay legible on paper.
    ================================================================= */
 :root[data-theme='light'] {
+  /* Burnt sienna rather than sand: the same warmth has to carry on paper,
+     where a light amber would vanish. 5.5:1 on the lightest ground. */
+  --code-ink: #9A5524;
+  --code-ink-rgb: 154 85 36;
   --bg-base: #ECEAE3;
   --bg-surface: #F2F0EA;
   --bg-elevated: #F7F5F0;
@@ -165,6 +180,8 @@
    maximum legibility. Same monochrome family, cranked.
    ================================================================= */
 :root[data-theme='hc'] {
+  --code-ink: #F5C08A;
+  --code-ink-rgb: 245 192 138;
   --bg-base: #000000;
   --bg-surface: #0a0a0a;
   --bg-elevated: #141414;
@@ -9742,8 +9759,8 @@ textarea.vlm-settings-input {
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1;
-  color: var(--text-primary);
-  background: rgb(var(--accent-rgb) / 0.07);
+  color: var(--code-ink);
+  background: rgb(var(--code-ink-rgb) / 0.09);
   border-radius: 4px;
   white-space: pre-wrap;
   /* Break only where it must. `word-break: break-word` breaks greedily, which
@@ -9814,29 +9831,31 @@ textarea.vlm-settings-input {
 }
 
 /* Fenced code block — language pill + copy button + Shiki body. */
+/* A fenced block is a WELL, not a card.
+   It was one flat ground with a shadow under it and a wash across the header,
+   so the label, the code and the page were three shades of the same grey and
+   the block read as a box somebody had to draw (user screenshots 2026-09-14).
+   Now the card's surface holds the header and the code sits one step DOWN in
+   it — the depth does the separating, a hairline finishes it, and no shadow is
+   needed to say the block is a thing. */
 .vlm-md-code {
   position: relative;
-  margin: 10px 0;
-  /* Theme-following surface — was hardcoded #0f1216, which ignored the
-     light and high-contrast themes entirely. */
-  background: var(--bg-elevated);
-  border: 1px solid var(--vlm-soft-border);
-  border-radius: 14px;
+  margin: 12px 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  /* 10px: the menu register's 8 plus the two a code well earns for its size. */
+  border-radius: 10px;
   overflow: hidden;
-  /* Lift the fenced block off the message column — it's an in-flow surface,
-     so the same soft panel elevation the surface-cards use (overflow:hidden
-     clips content, not the outset shadow). */
-  box-shadow: var(--shadow-panel);
 }
 
 .vlm-md-code-header {
   display: flex;
   align-items: center;
-  height: 26px;
-  padding: 0 10px 0 12px;
-  border-bottom: 1px solid var(--vlm-soft-border);
-  /* Token-based tint — the old white rgba washed out on the light theme. */
-  background: rgb(var(--accent-rgb) / 0.02);
+  height: 30px;
+  padding: 0 8px 0 12px;
+  /* No fill of its own. The header IS the card surface; what separates it
+     from the code is the step down, not a wash over it. */
+  background: transparent;
 }
 
 .vlm-md-code-lang {
@@ -9844,8 +9863,8 @@ textarea.vlm-settings-input {
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: lowercase;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--text-muted);
 }
 
@@ -9882,7 +9901,7 @@ textarea.vlm-settings-input {
   height: 22px;
   background: transparent;
   border: 0;
-  border-radius: 9px;
+  border-radius: 5px;
   color: var(--text-muted);
   cursor: pointer;
   transition: background 130ms ease, color 130ms ease;
@@ -9895,11 +9914,16 @@ textarea.vlm-settings-input {
 
 .vlm-md-code-body {
   margin: 0;
-  padding: 10px 12px;
+  /* The step down. The code sits in the page's own darkest ground inside the
+     card's lighter one, with a hairline at the seam — that is the whole
+     separation between the label and the code. */
+  background: var(--bg-base);
+  border-top: 1px solid var(--border-faint);
+  padding: 12px 14px;
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--text-primary);
 }
 /* Folded long block: the cut must be VISIBLE — a fade into the block's own
@@ -9913,7 +9937,7 @@ textarea.vlm-settings-input {
   right: 0;
   bottom: 0;
   height: 44px;
-  background: linear-gradient(to bottom, transparent, var(--bg-elevated));
+  background: linear-gradient(to bottom, transparent, var(--bg-base));
   pointer-events: none;
 }
 

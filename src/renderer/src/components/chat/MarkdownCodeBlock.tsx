@@ -182,7 +182,7 @@ export function MarkdownCodeBlock({ code, lang, filePath }: Props) {
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
-          className="vlm-focus-ring vlm-press w-full border-t border-border-faint bg-bg-elevated px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-tertiary transition-colors hover:bg-bg-overlay hover:text-text-primary"
+          className="vlm-focus-ring vlm-press w-full border-t border-border-faint bg-bg-surface px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-tertiary transition-colors hover:bg-[var(--vlm-soft-bg-hover)] hover:text-text-primary"
           aria-expanded={expanded}
         >
           {expanded
