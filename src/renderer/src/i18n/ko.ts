@@ -1099,7 +1099,6 @@ export const ko: Record<TranslationKey, string> = {
   'acc.dispatchHint': '⌘↵ 디스패치',
   'acc.dispatching': '디스패치 중…',
   'acc.dispatch': '디스패치',
-  'acc.newPro': '새로 만들기 (Pro)',
   'acc.dispatchNew': '새 에이전트 작업 디스패치',
   'acc.new': '새로 만들기',
   'acc.agents': '에이전트',
@@ -1204,7 +1203,7 @@ export const ko: Record<TranslationKey, string> = {
   'rulestab.empty': '아직 규칙이 없습니다. YAML+markdown 파일을 다음 위치에 두세요:',
 
   'settings.planPro': 'Pro 플랜',
-  'settings.planTeam': '팀 플랜',
+  'settings.planMax': 'Max 플랜',
   'settings.planFree': '무료 플랜',
   'settings.sectionsAria': '설정 섹션',
   'settings.searchPlaceholder': '설정 검색  Ctrl+F',

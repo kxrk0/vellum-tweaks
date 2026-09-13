@@ -1108,7 +1108,6 @@ export const en = {
   'acc.dispatchHint': '⌘↵ dispatch',
   'acc.dispatching': 'Dispatching…',
   'acc.dispatch': 'Dispatch',
-  'acc.newPro': 'New (Pro)',
   'acc.dispatchNew': 'Dispatch new agent task',
   'acc.new': 'New',
   'acc.agents': 'Agents',
@@ -1213,7 +1212,7 @@ export const en = {
   'rulestab.empty': 'No rules yet. Drop YAML+markdown files in',
 
   'settings.planPro': 'Pro Plan',
-  'settings.planTeam': 'Team Plan',
+  'settings.planMax': 'Max Plan',
   'settings.planFree': 'Free Plan',
   'settings.sectionsAria': 'Settings sections',
   'settings.searchPlaceholder': 'Search settings  Ctrl+F',

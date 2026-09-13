@@ -61,7 +61,7 @@ describe('verifyStoredLicense', () => {
     const stored = storedFor(basePayload);
     // Attacker edits the on-disk payload to elevate the tier, leaving the
     // signed payloadB64 + signature untouched.
-    const tampered: StoredLicense = { ...stored, payload: { ...basePayload, tier: 'team' } };
+    const tampered: StoredLicense = { ...stored, payload: { ...basePayload, tier: 'max' } };
     expect(verifyStoredLicense(tampered, publicKey, NOW)?.tier).toBe('pro');
   });
 

@@ -1094,7 +1094,6 @@ export const zh: Record<TranslationKey, string> = {
   'acc.dispatchHint': '⌘↵ 派发',
   'acc.dispatching': '正在派发…',
   'acc.dispatch': '派发',
-  'acc.newPro': '新建（Pro）',
   'acc.dispatchNew': '派发新的智能体任务',
   'acc.new': '新建',
   'acc.agents': '智能体',
@@ -1199,7 +1198,7 @@ export const zh: Record<TranslationKey, string> = {
   'rulestab.empty': '还没有规则。将 YAML+markdown 文件放入',
 
   'settings.planPro': 'Pro 方案',
-  'settings.planTeam': '团队方案',
+  'settings.planMax': 'Max 方案',
   'settings.planFree': '免费方案',
   'settings.sectionsAria': '设置分区',
   'settings.searchPlaceholder': '搜索设置  Ctrl+F',

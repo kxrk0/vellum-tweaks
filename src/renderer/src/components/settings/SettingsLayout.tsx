@@ -4,6 +4,7 @@ import { t } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { SECTION_ICONS } from './section-icons';
 import { useLicenseStore } from '@/stores/license';
+import type { Tier } from '@shared/types';
 
 /**
  * Keyword aliases — let users find a section by intent, not just exact label.
@@ -62,9 +63,9 @@ interface Props {
   children: React.ReactNode;
 }
 
-function tierLabel(tier: 'free' | 'pro' | 'team'): string {
+function tierLabel(tier: Tier): string {
   if (tier === 'pro') return t('settings.planPro');
-  if (tier === 'team') return t('settings.planTeam');
+  if (tier === 'max') return t('settings.planMax');
   return t('settings.planFree');
 }
 

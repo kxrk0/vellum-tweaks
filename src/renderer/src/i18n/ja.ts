@@ -1099,7 +1099,6 @@ export const ja: Record<TranslationKey, string> = {
   'acc.dispatchHint': '⌘↵ ディスパッチ',
   'acc.dispatching': 'ディスパッチ中…',
   'acc.dispatch': 'ディスパッチ',
-  'acc.newPro': '新規 (Pro)',
   'acc.dispatchNew': '新しいエージェントタスクをディスパッチ',
   'acc.new': '新規',
   'acc.agents': 'エージェント',
@@ -1204,7 +1203,7 @@ export const ja: Record<TranslationKey, string> = {
   'rulestab.empty': 'まだルールはありません。YAML+markdown ファイルを置く場所:',
 
   'settings.planPro': 'Pro プラン',
-  'settings.planTeam': 'チームプラン',
+  'settings.planMax': 'Max プラン',
   'settings.planFree': '無料プラン',
   'settings.sectionsAria': '設定セクション',
   'settings.searchPlaceholder': '設定を検索  Ctrl+F',

@@ -7,19 +7,36 @@
    License / entitlements                                      */
 /* ============================================================ */
 
-export type Tier = 'free' | 'pro' | 'team';
+export type Tier = 'free' | 'pro' | 'max';
 
+/**
+ * What a paid tier actually buys — and what it deliberately does not.
+ *
+ * No entitlement gates a MODEL. Every tier reaches every provider with the
+ * user's own keys, because that is the product's premise and a paid tier that
+ * rations model access would be selling back the thing the user already pays
+ * their provider for. The old list gated the fleet, the codebase map and the
+ * reviewer behind Pro: all three run on the user's own machine against the
+ * user's own key, so the lock cost a local feature and earned nothing.
+ *
+ * What is left is what actually costs us to run — a server holding state
+ * between someone's machines — plus the controls an organisation, not a
+ * person, asks for.
+ */
 export type Entitlement =
-  | 'background-agents'
-  | 'codebase-map'
-  | 'ai-reviewer'
-  | 'skills-marketplace'
+  /** Settings, memory and permission rules follow the account between machines. */
+  | 'cloud-sync'
+  /** Chats are kept server-side and can be picked up on another machine. */
+  | 'chat-archive'
+  /** Reach a `vellum serve` runner through the account instead of a tunnel. */
+  | 'remote-relay'
+  /** Org policy, SSO, shared permission rules, audit export. */
   | 'org-controls';
 
 export const ENTITLEMENTS: Record<Tier, Entitlement[]> = {
   free: [],
-  pro: ['background-agents', 'codebase-map', 'ai-reviewer', 'skills-marketplace'],
-  team: ['background-agents', 'codebase-map', 'ai-reviewer', 'skills-marketplace', 'org-controls'],
+  pro: ['cloud-sync', 'chat-archive', 'remote-relay'],
+  max: ['cloud-sync', 'chat-archive', 'remote-relay', 'org-controls'],
 };
 
 /** A config file from another agent app that Vellum can adopt — surfaced by

@@ -1101,7 +1101,6 @@ export const es: Record<TranslationKey, string> = {
   'acc.dispatchHint': '⌘↵ despachar',
   'acc.dispatching': 'Despachando…',
   'acc.dispatch': 'Despachar',
-  'acc.newPro': 'Nuevo (Pro)',
   'acc.dispatchNew': 'Despachar nueva tarea de agente',
   'acc.new': 'Nuevo',
   'acc.agents': 'Agentes',
@@ -1206,7 +1205,7 @@ export const es: Record<TranslationKey, string> = {
   'rulestab.empty': 'Aún no hay reglas. Suelta archivos YAML+markdown en',
 
   'settings.planPro': 'Plan Pro',
-  'settings.planTeam': 'Plan Equipo',
+  'settings.planMax': 'Plan Max',
   'settings.planFree': 'Plan Gratis',
   'settings.sectionsAria': 'Secciones de ajustes',
   'settings.searchPlaceholder': 'Buscar ajustes  Ctrl+F',

@@ -1101,7 +1101,6 @@ export const ru: Record<TranslationKey, string> = {
   'acc.dispatchHint': '⌘↵ отправить',
   'acc.dispatching': 'Отправка…',
   'acc.dispatch': 'Отправить',
-  'acc.newPro': 'Новое (Pro)',
   'acc.dispatchNew': 'Отправить новую задачу агента',
   'acc.new': 'Новое',
   'acc.agents': 'Агенты',
@@ -1206,7 +1205,7 @@ export const ru: Record<TranslationKey, string> = {
   'rulestab.empty': 'Правил пока нет. Положите файлы YAML+markdown в',
 
   'settings.planPro': 'План Pro',
-  'settings.planTeam': 'Командный план',
+  'settings.planMax': 'План Max',
   'settings.planFree': 'Бесплатный план',
   'settings.sectionsAria': 'Разделы настроек',
   'settings.searchPlaceholder': 'Поиск по настройкам  Ctrl+F',

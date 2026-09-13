@@ -1101,7 +1101,6 @@ export const tr: Record<TranslationKey, string> = {
   'acc.dispatchHint': '⌘↵ gönder',
   'acc.dispatching': 'Gönderiliyor…',
   'acc.dispatch': 'Gönder',
-  'acc.newPro': 'Yeni (Pro)',
   'acc.dispatchNew': 'Yeni ajan görevi gönder',
   'acc.new': 'Yeni',
   'acc.agents': 'Ajanlar',
@@ -1206,7 +1205,7 @@ export const tr: Record<TranslationKey, string> = {
   'rulestab.empty': 'Henüz kural yok. YAML+markdown dosyalarını şuraya bırak:',
 
   'settings.planPro': 'Pro Plan',
-  'settings.planTeam': 'Takım Planı',
+  'settings.planMax': 'Max Planı',
   'settings.planFree': 'Ücretsiz Plan',
   'settings.sectionsAria': 'Ayar bölümleri',
   'settings.searchPlaceholder': 'Ayarlarda ara  Ctrl+F',

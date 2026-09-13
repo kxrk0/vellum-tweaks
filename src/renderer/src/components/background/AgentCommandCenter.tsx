@@ -18,7 +18,6 @@ import {
 import { cn } from '@/lib/cn';
 import { useBackground } from '@/stores/background';
 import type { BackgroundTaskSummary, BackgroundTaskStatus, ModeId } from '@shared/types';
-import { PremiumLock } from '@/components/license/PremiumLock';
 import { t } from '@/i18n';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -388,7 +387,10 @@ export function AgentCommandCenter(): ReactElement {
             </span>
           )}
         </span>
-        <PremiumLock entitlement="background-agents" fallbackLabel={t('acc.newPro')}>
+        {/* The fleet runs on this machine against this user's own key, so
+            there is nothing here for a tier to sell. The Pro lock that used to
+            stand in this spot charged for local compute. */}
+        <>
           <button
             type="button"
             className="vlm-acc-new-btn"
@@ -398,7 +400,7 @@ export function AgentCommandCenter(): ReactElement {
             <Plus className="h-3 w-3" />
             {t('acc.new')}
           </button>
-        </PremiumLock>
+        </>
       </div>
 
       {/* Kanban board — horizontal 3-column scroll */}

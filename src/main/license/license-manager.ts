@@ -72,7 +72,7 @@ function isLicensePayload(val: unknown): val is LicensePayload {
   if (typeof val !== 'object' || val === null) return false;
   const p = val as Record<string, unknown>;
   return (
-    (p['tier'] === 'free' || p['tier'] === 'pro' || p['tier'] === 'team') &&
+    (p['tier'] === 'free' || p['tier'] === 'pro' || p['tier'] === 'max') &&
     typeof p['email'] === 'string' &&
     typeof p['seatId'] === 'string' &&
     typeof p['issuedAt'] === 'number' &&
