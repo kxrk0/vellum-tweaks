@@ -19,12 +19,26 @@ export interface ChangedFile {
  * replaces the `◇ 3 files changed · 22s` line (user call 2026-09-05). Undo is
  * the same walk `/undo` takes; Review opens the changes overlay.
  */
+/**
+ * How many rows the card shows before it stops.
+ *
+ * A turn that touched sixty-six files drew sixty-six rows and pushed the
+ * composer off the screen — the card stopped being a summary and became the
+ * transcript (user screenshot 2026-09-14). Five is enough to see WHAT kind of
+ * files moved; the count in the head already says how many, and Review opens
+ * all of them.
+ */
+const ROWS_SHOWN = 5;
+
 export function TurnFilesCard({ files, edited }: { files: ChangedFile[]; edited: boolean }) {
   const tt = useT();
   const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const added = files.reduce((n, f) => n + f.added, 0);
   const removed = files.reduce((n, f) => n + f.removed, 0);
   const title = tt(pluralKey(edited ? 'turn.card.edited' : 'turn.card.created', files.length), { count: files.length });
+  const shown = expanded ? files : files.slice(0, ROWS_SHOWN);
+  const hidden = files.length - shown.length;
 
   const undo = async (): Promise<void> => {
     const chatId = useChatSessions.getState().activeChatId;
@@ -64,7 +78,7 @@ export function TurnFilesCard({ files, edited }: { files: ChangedFile[]; edited:
         </span>
       </div>
       <div className="vlm-turn-card-files">
-        {files.map((f) => {
+        {shown.map((f) => {
           const slash = f.path.lastIndexOf('/');
           const dir = slash >= 0 ? f.path.slice(0, slash + 1) : '';
           const base = slash >= 0 ? f.path.slice(slash + 1) : f.path;
@@ -78,6 +92,24 @@ export function TurnFilesCard({ files, edited }: { files: ChangedFile[]; edited:
             </button>
           );
         })}
+        {hidden > 0 && (
+          <button
+            type="button"
+            className="vlm-turn-card-more"
+            onClick={() => setExpanded(true)}
+          >
+            {tt(pluralKey('turn.card.more', hidden), { count: hidden })}
+          </button>
+        )}
+        {expanded && files.length > ROWS_SHOWN && (
+          <button
+            type="button"
+            className="vlm-turn-card-more"
+            onClick={() => setExpanded(false)}
+          >
+            {tt('turn.card.less')}
+          </button>
+        )}
       </div>
     </div>
   );

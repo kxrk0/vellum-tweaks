@@ -9730,13 +9730,21 @@ textarea.vlm-settings-input {
    leading. */
 .vlm-md-inline-code {
   display: inline;
-  padding: 0;
+  /* A ground, at last — but one that costs the line nothing.
+     The face change alone was the whole signal (2026-09-05) and in a dense
+     answer it stopped being one: identifiers disappeared into the sentence
+     (user call 2026-09-14, pointing at a reference where they do not). The
+     padding is horizontal only and cancelled by an equal negative margin, so
+     the chip lifts the token without moving a single character, and the unit
+     line-height still keeps identifier-dense lines on the prose leading. */
+  padding: 1px 4px;
+  margin: 0 -2px;
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1;
   color: var(--text-primary);
-  background: transparent;
-  border-radius: 0;
+  background: rgb(var(--accent-rgb) / 0.07);
+  border-radius: 4px;
   white-space: pre-wrap;
   /* Break only where it must. `word-break: break-word` breaks greedily, which
      chopped `screenshot-1789277658468.png` in half with room to spare on the
@@ -14101,6 +14109,33 @@ textarea.vlm-settings-input {
 .vlm-turn-card-acts button:hover { background: var(--bg-elevated); color: var(--text-primary); }
 .vlm-turn-card-acts button:disabled { opacity: 0.5; cursor: default; }
 .vlm-turn-card-files { border-top: 1px solid var(--border-faint); }
+
+/* Expanded, the list is scrollable rather than endless: a turn that touched
+   sixty-six files must not push the composer off the screen to show them. */
+.vlm-turn-card-files:has(> .vlm-turn-card-file:nth-child(6)) {
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.vlm-turn-card-more {
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  border-top: 1px solid var(--border-faint);
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms var(--ease-out-soft), background 120ms var(--ease-out-soft);
+}
+.vlm-turn-card-more:hover {
+  background: var(--vlm-soft-bg-hover);
+  color: var(--text-primary);
+}
 .vlm-turn-card-file {
   display: flex;
   justify-content: space-between;
