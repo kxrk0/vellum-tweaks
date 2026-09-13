@@ -13,6 +13,7 @@ import type { ModeId, ProviderId, AgentEvent } from './types';
 import type { DeepLink, ImportCandidate, IntentGroupResult, PermissionMode, PermissionRule, PermissionRuleSet, Project } from '@shared/types';
 import type {
   AccountPhase,
+  AccountSnapshot,
   CrashReport,
   FileTreeEntry,
   EditorOpenedFile,
@@ -568,8 +569,8 @@ export interface VellumCodeApi {
     start(): Promise<AccountPhase>;
     cancel(): Promise<void>;
     signOut(): Promise<void>;
-    getState(): Promise<AccountPhase>;
-    onStateChanged(cb: (state: AccountPhase) => void): () => void;
+    getState(): Promise<AccountSnapshot>;
+    onStateChanged(cb: (snapshot: AccountSnapshot) => void): () => void;
   };
   /** Crash reporting — local-first JSONL log with optional remote stub. */
   crash: {

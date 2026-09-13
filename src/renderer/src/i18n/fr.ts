@@ -1212,6 +1212,8 @@ export const fr: Record<TranslationKey, string> = {
   'settings.noMatch': 'Aucun paramètre ne correspond à « {query} ».',
   'settings.tryTerms': 'Essayez des termes comme api, theme, permission ou cost.',
 
+  'account.guest': 'Non connecté',
+  'account.guestAction': 'SE CONNECTER',
   'account.title': 'Compte',
   'account.description': 'La connexion est facultative. Tous les fournisseurs, modèles et outils fonctionnent pareil sans elle.',
   'account.panelIdentity': 'Cet ordinateur',

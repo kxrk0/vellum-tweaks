@@ -1267,6 +1267,32 @@ textarea.vlm-settings-input {
   color: var(--text-primary);
   flex-shrink: 0;
 }
+/* Signed out, the card is a button: the row says there is no account and the
+   only thing it can do is open the one place that changes that. */
+.vlm-settings-user-card.is-guest {
+  width: 100%;
+  background: transparent;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+.vlm-settings-user-card.is-guest:hover { opacity: 0.78; }
+
+/* The avatar as Google returned it, fetched by main and stored as a data URI
+   — the renderer's CSP does not admit a remote image, and it should not have
+   to for a profile picture. */
+.vlm-settings-user-photo {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--border-faint);
+}
+
 .vlm-settings-user-info {
   min-width: 0;
   flex: 1;
@@ -3100,6 +3126,61 @@ textarea.vlm-settings-input {
   text-indent: 0.22em;
   color: var(--text-primary);
   user-select: all;
+}
+
+/* The person, at the head of the panel: picture, name, address, plan. It is
+   one row rather than three labelled ones because an identity is a single
+   fact, and splitting it into Signed-in-as / Plan rows read like a licence
+   record rather than an account. */
+.vlm-account-identity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 4px 0 12px;
+  border-bottom: 1px solid var(--border-faint);
+  margin-bottom: 4px;
+}
+
+.vlm-account-photo {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1px solid var(--border-faint);
+}
+
+.vlm-account-photo.is-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--bg-elevated);
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+.vlm-account-identity-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.vlm-account-identity-name {
+  font-size: 14px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vlm-account-identity-email {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vlm-account-email {

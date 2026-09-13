@@ -1212,6 +1212,8 @@ export const tr: Record<TranslationKey, string> = {
   'settings.noMatch': '"{query}" ile eşleşen ayar yok.',
   'settings.tryTerms': 'api, tema, izin veya maliyet gibi terimleri dene.',
 
+  'account.guest': 'Giriş yapılmadı',
+  'account.guestAction': 'GİRİŞ YAP',
   'account.title': 'Hesap',
   'account.description': 'Giriş zorunlu değil. Her sağlayıcı, model ve araç girişsiz de aynı şekilde çalışır.',
   'account.panelIdentity': 'Bu bilgisayar',

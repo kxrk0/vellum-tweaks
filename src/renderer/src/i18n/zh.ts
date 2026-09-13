@@ -1205,6 +1205,8 @@ export const zh: Record<TranslationKey, string> = {
   'settings.noMatch': '没有匹配"{query}"的设置。',
   'settings.tryTerms': '试试 api、theme、permission 或 cost 等词。',
 
+  'account.guest': '未登录',
+  'account.guestAction': '登录',
   'account.title': '账户',
   'account.description': '登录是可选的。所有提供方、模型和工具在未登录时同样可用。',
   'account.panelIdentity': '这台电脑',

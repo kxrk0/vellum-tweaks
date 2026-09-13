@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type {
   AccountPhase,
+  AccountSnapshot,
   AgentEvent,
   CheckpointRewindResult,
   ImportCandidate,
@@ -1290,9 +1291,9 @@ export const api = {
     start: (): Promise<AccountPhase> => ipcRenderer.invoke(IPC.Account.Start),
     cancel: (): Promise<void> => ipcRenderer.invoke(IPC.Account.Cancel),
     signOut: (): Promise<void> => ipcRenderer.invoke(IPC.Account.SignOut),
-    getState: (): Promise<AccountPhase> => ipcRenderer.invoke(IPC.Account.GetState),
-    onStateChanged: (cb: (state: AccountPhase) => void): (() => void) => {
-      const listener = (_e: unknown, s: AccountPhase): void => cb(s);
+    getState: (): Promise<AccountSnapshot> => ipcRenderer.invoke(IPC.Account.GetState),
+    onStateChanged: (cb: (snapshot: AccountSnapshot) => void): (() => void) => {
+      const listener = (_e: unknown, s: AccountSnapshot): void => cb(s);
       ipcRenderer.on(IPC.Account.StateChanged, listener);
       return () => ipcRenderer.off(IPC.Account.StateChanged, listener);
     }

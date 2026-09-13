@@ -1212,6 +1212,8 @@ export const ru: Record<TranslationKey, string> = {
   'settings.noMatch': 'Нет настроек по запросу «{query}».',
   'settings.tryTerms': 'Попробуйте термины api, theme, permission или cost.',
 
+  'account.guest': 'Вы не вошли',
+  'account.guestAction': 'ВОЙТИ',
   'account.title': 'Аккаунт',
   'account.description': 'Вход необязателен. Любой провайдер, модель и инструмент работают так же и без него.',
   'account.panelIdentity': 'Этот компьютер',

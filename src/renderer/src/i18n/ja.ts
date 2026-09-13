@@ -1210,6 +1210,8 @@ export const ja: Record<TranslationKey, string> = {
   'settings.noMatch': '「{query}」に一致する設定はありません。',
   'settings.tryTerms': 'api・theme・permission・cost などを試してください。',
 
+  'account.guest': '未サインイン',
+  'account.guestAction': 'サインイン',
   'account.title': 'アカウント',
   'account.description': 'サインインは任意です。すべてのプロバイダー、モデル、ツールはサインインなしでも同じように動きます。',
   'account.panelIdentity': 'このコンピューター',

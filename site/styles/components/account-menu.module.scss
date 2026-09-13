@@ -1,0 +1,132 @@
+@use '../tokens' as *;
+
+// The avatar is 26px because the nav island's controls are 26–28px: the
+// account is one more control in that row, not a badge sitting above it.
+$size: 26px;
+
+.wrap {
+  position: relative;
+  display: flex;
+}
+
+.placeholder {
+  width: $size + 16px;
+  height: $size;
+}
+
+.signIn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: $radius-pill;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  text-decoration: none;
+  transition: color $motion-fast $ease, background $motion-fast $ease;
+
+  &:hover {
+    color: var(--ink);
+    background: var(--elevated);
+  }
+
+  @include below($bp-narrow) {
+    // The drawer carries it at phone width; two sign-in controls in one bar is
+    // one too many.
+    display: none;
+  }
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px 2px 2px;
+  background: transparent;
+  border: 0;
+  border-radius: $radius-pill;
+  cursor: pointer;
+  transition: background $motion-fast $ease;
+
+  &:hover,
+  &.triggerOpen {
+    background: var(--elevated);
+  }
+}
+
+.avatar {
+  width: $size;
+  height: $size;
+  border-radius: $radius-pill;
+  border: 1px solid var(--border);
+  object-fit: cover;
+}
+
+.fallback {
+  display: grid;
+  place-items: center;
+  width: $size;
+  height: $size;
+  border-radius: $radius-pill;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.caret {
+  color: var(--ink-tertiary);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  min-width: 218px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: $radius-lg;
+  box-shadow: var(--lift);
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--border-faint);
+  margin-bottom: 4px;
+}
+
+.name {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.email {
+  font-family: $font-mono;
+  font-size: 11px;
+  color: var(--ink-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: $radius-md;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  text-decoration: none;
+  transition: background $motion-fast $ease, color $motion-fast $ease;
+
+  &:hover {
+    background: var(--elevated);
+    color: var(--ink);
+  }
+}

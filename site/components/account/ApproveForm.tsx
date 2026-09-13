@@ -1,4 +1,4 @@
-import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 
 import { Button } from '../ui/Button';
 import { auth } from '../../lib/auth';
@@ -27,9 +27,8 @@ export function ApproveForm({
     if (!entered) return;
 
     // The WHERE clause is the whole authorisation check: an expired code, an
-    // already-claimed one, or one someone else has approved matches nothing
-    // and the page simply re-renders saying the code is not waiting.
-    await db().query(
+    // already-claimed one, or one someone else has approved matches nothing.
+    const res = await db().query(
       `UPDATE device_codes
           SET user_id = $1, approved_at = now()
         WHERE user_code = $2
@@ -38,7 +37,12 @@ export function ApproveForm({
           AND expires_at > now()`,
       [session.user.id, entered]
     );
-    revalidatePath('/activate');
+    // Nothing matched: fall back to re-rendering this page, which looks the
+    // code up again and says why it is not waiting.
+    if (res.rowCount === 0) redirect(`/activate?code=${encodeURIComponent(entered)}`);
+    // Approved. The next page hands the person back to the app rather than
+    // leaving them on a form that has done its job.
+    redirect('/activate/done');
   }
 
   return (

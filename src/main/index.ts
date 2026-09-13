@@ -465,7 +465,12 @@ if (!gotLock) {
 
     // Wire the deep-link router to the main window.
     registerLicenseHandlers(licenseManager, () => mainWindow);
-    registerAccountHandlers(new AccountService(licenseManager), () => mainWindow);
+    const accountService = new AccountService(licenseManager);
+    // The stored profile is read before the renderer can ask for it, so the
+    // settings rail draws the signed-in name on first paint rather than
+    // flashing a guest row.
+    void accountService.load();
+    registerAccountHandlers(accountService, () => mainWindow);
     deepLinkRouter.setWindow(getWindow());
     deepLinkRouter.setHandler((link) => {
       // A vellum:// link is untrusted external input. `workspace.open` silently

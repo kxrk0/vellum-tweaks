@@ -38,9 +38,11 @@ export async function POST(req: Request): Promise<Response> {
     claimed_at: Date | null;
     expired: boolean;
     email: string | null;
+    name: string | null;
+    image: string | null;
   }>(
     `SELECT c.user_id, c.label, c.platform, c.app_version, c.approved_at, c.claimed_at,
-            (c.expires_at < now()) AS expired, u.email
+            (c.expires_at < now()) AS expired, u.email, u.name, u.image
        FROM device_codes c
        LEFT JOIN users u ON u.id = c.user_id
       WHERE c.device_code = $1`,
@@ -93,7 +95,17 @@ export async function POST(req: Request): Promise<Response> {
     );
 
     await client.query('COMMIT');
-    return Response.json({ token, tier, email: row.email, expiresAt });
+    // The name and the avatar ride along so the app can show who is signed in
+    // without a second call. They are NOT in the signed license: that payload
+    // is what the app verifies and enforces, and a display name is neither.
+    return Response.json({
+      token,
+      tier,
+      expiresAt,
+      email: row.email,
+      name: row.name,
+      image: row.image,
+    });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('[device/token] could not issue a license', err);

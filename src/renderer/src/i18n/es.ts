@@ -1212,6 +1212,8 @@ export const es: Record<TranslationKey, string> = {
   'settings.noMatch': 'Ningún ajuste coincide con «{query}».',
   'settings.tryTerms': 'Prueba términos como api, theme, permission o cost.',
 
+  'account.guest': 'Sin sesión',
+  'account.guestAction': 'INICIAR SESIÓN',
   'account.title': 'Cuenta',
   'account.description': 'Iniciar sesión es opcional. Todos los proveedores, modelos y herramientas funcionan igual sin ello.',
   'account.panelIdentity': 'Este equipo',

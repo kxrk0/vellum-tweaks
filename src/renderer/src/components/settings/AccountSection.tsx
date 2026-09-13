@@ -28,12 +28,15 @@ export function AccountSection() {
   const signOut = useAccount((s) => s.signOut);
   const init = useAccount((s) => s.init);
   const license = useLicenseStore((s) => s.status);
+  const profile = useAccount((s) => s.profile);
 
   useEffect(() => {
     void init();
   }, [init]);
 
   const signedIn = license.payload !== null;
+  const email = profile?.email ?? license.payload?.email ?? '';
+  const initial = (profile?.name ?? email ?? '?').charAt(0).toUpperCase();
   const planLabel =
     license.tier === 'max' ? 'Max' : license.tier === 'pro' ? 'Pro' : tt('account.planFree');
 
@@ -42,21 +45,27 @@ export function AccountSection() {
       <SettingsPanel title={tt('account.panelIdentity')} note={tt('account.panelIdentityNote')}>
         {signedIn ? (
           <>
-            <SettingsRow
-              variant="custom"
-              label={tt('account.signedInAs')}
-              control={<span className="vlm-account-email">{license.payload?.email}</span>}
-            />
-            <SettingsRow
-              variant="custom"
-              label={tt('account.plan')}
-              control={
-                <span className="vlm-account-plan">
-                  <Check size={12} strokeWidth={2.25} aria-hidden />
-                  {planLabel}
+            {/* The person, before the facts about them: a name and a face are
+                what makes this read as an account rather than a licence key. */}
+            <div className="vlm-account-identity">
+              {profile?.avatar ? (
+                <img src={profile.avatar} alt="" className="vlm-account-photo" />
+              ) : (
+                <span className="vlm-account-photo is-fallback" aria-hidden>
+                  {initial}
                 </span>
-              }
-            />
+              )}
+              <span className="vlm-account-identity-text">
+                <span className="vlm-account-identity-name">
+                  {profile?.name ?? tt('account.signedInAs')}
+                </span>
+                <span className="vlm-account-identity-email">{email}</span>
+              </span>
+              <span className="vlm-account-plan">
+                <Check size={12} strokeWidth={2.25} aria-hidden />
+                {planLabel}
+              </span>
+            </div>
             <SettingsRow
               variant="button"
               label={tt('account.signOut')}

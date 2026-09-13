@@ -1212,6 +1212,8 @@ export const it: Record<TranslationKey, string> = {
   'settings.noMatch': 'Nessuna impostazione corrisponde a "{query}".',
   'settings.tryTerms': 'Prova termini come api, theme, permission o cost.',
 
+  'account.guest': 'Non connesso',
+  'account.guestAction': 'ACCEDI',
   'account.title': 'Account',
   'account.description': 'L\'accesso è facoltativo. Ogni fornitore, modello e strumento funziona allo stesso modo senza.',
   'account.panelIdentity': 'Questo computer',

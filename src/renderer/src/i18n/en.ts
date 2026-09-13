@@ -1219,6 +1219,8 @@ export const en = {
   'settings.noMatch': 'No settings match "{query}".',
   'settings.tryTerms': 'Try terms like api, theme, permission, or cost.',
 
+  'account.guest': 'Not signed in',
+  'account.guestAction': 'SIGN IN',
   'account.title': 'Account',
   'account.description': 'Signing in is optional. Every provider, model and tool works the same without one.',
   'account.panelIdentity': 'This computer',

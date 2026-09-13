@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { Search } from 'lucide-react';
+import { Search, UserRound } from 'lucide-react';
 import { t } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { SECTION_ICONS } from './section-icons';
 import { useLicenseStore } from '@/stores/license';
+import { useAccount } from '@/stores/account';
 import type { Tier } from '@shared/types';
 
 /**
@@ -79,10 +80,17 @@ export function SettingsLayout({
 }: Props) {
   const licenseStatus = useLicenseStore((s) => s.status);
   const hydrated = useLicenseStore((s) => s.hydrated);
+  const profile = useAccount((s) => s.profile);
 
-  const email = licenseStatus.payload?.email ?? 'irealfrex@gmail.com';
+  // Signed out, the rail said `irealfrex@gmail.com` — one developer's address
+  // hardcoded as a placeholder, shown to every person who installed the app
+  // (user report 2026-09-13). Signed out there is no account, and the row says
+  // so and offers the one thing that changes it.
+  const signedIn = licenseStatus.payload !== null;
+  const email = profile?.email ?? licenseStatus.payload?.email ?? null;
+  const displayName = profile?.name ?? email;
   const tier = hydrated ? licenseStatus.tier : 'free';
-  const avatarLetter = email[0]?.toUpperCase() ?? 'U';
+  const avatarLetter = (displayName ?? 'G')[0]?.toUpperCase() ?? 'G';
   const planLabel = tierLabel(tier);
 
   const q = searchQuery.toLowerCase().trim();
@@ -138,15 +146,35 @@ export function SettingsLayout({
       {/* Rail */}
       <nav className="vlm-settings-rail" aria-label={t('settings.sectionsAria')}>
         {/* User card */}
-        <div className="vlm-settings-user-card">
-          <div className="vlm-settings-user-avatar" aria-hidden>
-            {avatarLetter}
+        {signedIn ? (
+          <div className="vlm-settings-user-card">
+            {profile?.avatar ? (
+              <img src={profile.avatar} alt="" className="vlm-settings-user-photo" />
+            ) : (
+              <div className="vlm-settings-user-avatar" aria-hidden>
+                {avatarLetter}
+              </div>
+            )}
+            <div className="vlm-settings-user-info">
+              <div className="vlm-settings-user-email">{displayName}</div>
+              <div className="vlm-settings-user-tier">{planLabel}</div>
+            </div>
           </div>
-          <div className="vlm-settings-user-info">
-            <div className="vlm-settings-user-email">{email}</div>
-            <div className="vlm-settings-user-tier">{planLabel}</div>
-          </div>
-        </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onActiveIdChange('account')}
+            className="vlm-settings-user-card is-guest"
+          >
+            <div className="vlm-settings-user-avatar" aria-hidden>
+              <UserRound size={13} strokeWidth={1.75} />
+            </div>
+            <div className="vlm-settings-user-info">
+              <div className="vlm-settings-user-email">{t('account.guest')}</div>
+              <div className="vlm-settings-user-tier">{t('account.guestAction')}</div>
+            </div>
+          </button>
+        )}
 
         {noMatches && (
           <div className="mt-3 px-2 text-[11px] leading-relaxed text-text-muted">

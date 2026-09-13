@@ -11,11 +11,11 @@ export function registerAccountHandlers(
   ipcMain.handle(IPC.Account.Start, () => account.start());
   ipcMain.handle(IPC.Account.Cancel, () => account.cancel());
   ipcMain.handle(IPC.Account.SignOut, () => account.signOut());
-  ipcMain.handle(IPC.Account.GetState, () => account.getState());
+  ipcMain.handle(IPC.Account.GetState, () => account.getSnapshot());
 
   // The approval happens in a browser, so the renderer cannot learn the
   // outcome by asking — it has to be told.
-  account.onChange((state) => {
-    sendIfAlive(getMainWindow(), IPC.Account.StateChanged, state);
+  account.onChange((snapshot) => {
+    sendIfAlive(getMainWindow(), IPC.Account.StateChanged, snapshot);
   });
 }

@@ -1,8 +1,10 @@
 import { app, shell } from 'electron';
+import fs from 'node:fs/promises';
 import os from 'node:os';
+import path from 'node:path';
 
 import { SITE_URL } from '../../shared/brand';
-import type { AccountPhase } from '../../shared/types';
+import type { AccountPhase, AccountProfile, AccountSnapshot } from '../../shared/types';
 import type { LicenseManager } from '../license/license-manager';
 
 /**
@@ -33,6 +35,40 @@ interface CodeResponse {
 /** A request to our own server should answer in seconds or be treated as down. */
 const REQUEST_TIMEOUT_MS = 15_000;
 
+/** Where the display profile lives. The LICENSE lives in license.json beside it. */
+const PROFILE_FILE = 'account.json';
+
+/**
+ * An avatar above this is not fetched.
+ *
+ * Google serves a 96px JPEG in the low tens of kilobytes; anything far past
+ * that is not the picture we asked for, and it ends up base64 in a JSON file
+ * that is read on every launch.
+ */
+const MAX_AVATAR_BYTES = 512 * 1024;
+
+/**
+ * Fetch an avatar and return it as a data URI.
+ *
+ * The renderer's CSP is `img-src 'self' data: blob:`, so a Google URL would be
+ * blocked outright — and widening the policy to load one image from a third
+ * party is a worse trade than fetching it once in main. A failure here is not
+ * a failure of anything: the account surfaces fall back to an initial.
+ */
+async function fetchAvatar(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!res.ok) return null;
+    const type = res.headers.get('content-type') ?? '';
+    if (!type.startsWith('image/')) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength > MAX_AVATAR_BYTES) return null;
+    return `data:${type};base64,${buf.toString('base64')}`;
+  } catch {
+    return null;
+  }
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<{ ok: boolean; status: number; data: T }> {
   const res = await fetch(url, {
     method: 'POST',
@@ -53,24 +89,57 @@ async function postJson<T>(url: string, body: unknown): Promise<{ ok: boolean; s
 
 export class AccountService {
   private state: AccountPhase = { phase: 'idle' };
-  private listeners = new Set<(state: AccountPhase) => void>();
+  private profile: AccountProfile | null = null;
+  private listeners = new Set<(snapshot: AccountSnapshot) => void>();
   /** Set while a poll loop is running; clearing it is how cancel stops one. */
   private activeDeviceCode: string | null = null;
 
   constructor(private readonly license: LicenseManager) {}
 
-  getState(): AccountPhase {
-    return this.state;
+  private get profilePath(): string {
+    return path.join(app.getPath('userData'), PROFILE_FILE);
   }
 
-  onChange(cb: (state: AccountPhase) => void): () => void {
+  /**
+   * Read the stored profile back at boot.
+   *
+   * The LICENSE is the authority on whether this machine is signed in — this
+   * file is only the name and picture to draw beside it. So a profile whose
+   * email no longer matches the license is dropped rather than shown: it is
+   * the remains of an account that signed out, or of a different one.
+   */
+  async load(): Promise<void> {
+    try {
+      const raw = await fs.readFile(this.profilePath, 'utf8');
+      const parsed = JSON.parse(raw) as AccountProfile;
+      const license = await this.license.load();
+      if (license && parsed?.email === license.email) {
+        this.profile = { ...parsed, tier: license.tier };
+      } else if (parsed) {
+        await fs.rm(this.profilePath, { force: true });
+      }
+    } catch {
+      /* no profile on disk — signed out, which is the default state anyway */
+    }
+  }
+
+  getSnapshot(): AccountSnapshot {
+    return { phase: this.state, profile: this.profile };
+  }
+
+  onChange(cb: (snapshot: AccountSnapshot) => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
   }
 
   private set(state: AccountPhase): void {
     this.state = state;
-    for (const cb of this.listeners) cb(state);
+    this.emit();
+  }
+
+  private emit(): void {
+    const snapshot = this.getSnapshot();
+    for (const cb of this.listeners) cb(snapshot);
   }
 
   /**
@@ -143,10 +212,14 @@ export class AccountService {
 
       let res;
       try {
-        res = await postJson<{ token?: string; tier?: string; email?: string; error?: string }>(
-          `${SITE_URL}/api/device/token`,
-          { deviceCode: code.deviceCode }
-        );
+        res = await postJson<{
+          token?: string;
+          tier?: string;
+          email?: string;
+          name?: string | null;
+          image?: string | null;
+          error?: string;
+        }>(`${SITE_URL}/api/device/token`, { deviceCode: code.deviceCode });
       } catch {
         // A dropped network while someone walks to their browser is not a
         // failure; the deadline above is what ends this loop.
@@ -178,6 +251,16 @@ export class AccountService {
         });
         return;
       }
+      // The picture is fetched before the state changes, so the account
+      // surfaces do not draw an initial and then swap it for an avatar a
+      // second later.
+      this.profile = {
+        email: activated.payload.email,
+        name: res.data.name ?? null,
+        avatar: res.data.image ? await fetchAvatar(res.data.image) : null,
+        tier: activated.payload.tier,
+      };
+      await this.writeProfile();
       this.set({
         phase: 'done',
         email: activated.payload.email,
@@ -187,10 +270,22 @@ export class AccountService {
     }
   }
 
+  private async writeProfile(): Promise<void> {
+    if (!this.profile) return;
+    try {
+      await fs.writeFile(this.profilePath, JSON.stringify(this.profile, null, 2), 'utf8');
+    } catch {
+      // The profile is a convenience; failing to cache it costs an initial
+      // instead of an avatar on the next launch, and nothing else.
+    }
+  }
+
   /** Forget the license on this machine. The account and its other devices are untouched. */
   async signOut(): Promise<void> {
     this.cancel();
     await this.license.deactivate();
+    this.profile = null;
+    await fs.rm(this.profilePath, { force: true }).catch(() => {});
     this.set({ phase: 'idle' });
   }
 }

@@ -6,6 +6,7 @@ import s from '../../styles/components/nav.module.scss';
 import { cx } from '../../lib/cx';
 import { ButtonLink } from '../ui/Button';
 import { useTheme } from '../ThemeProvider';
+import { AccountMenu } from './AccountMenu';
 import { THEMES, type ThemeName } from '../../lib/theme';
 
 // Absolute, not bare fragments: the site is more than one page now, and
@@ -94,6 +95,8 @@ export function Nav() {
               </ButtonLink>
             </span>
 
+            <AccountMenu />
+
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}
@@ -118,6 +121,9 @@ export function Nav() {
             ))}
             <a href="/#download" onClick={() => setOpen(false)} className={s.drawerLink}>
               Download
+            </a>
+            <a href="/account" onClick={() => setOpen(false)} className={s.drawerLink}>
+              Account
             </a>
 
             {/* The theme control is hidden from the bar on a phone, so the

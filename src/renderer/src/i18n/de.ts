@@ -1212,6 +1212,8 @@ export const de: Record<TranslationKey, string> = {
   'settings.noMatch': 'Keine Einstellungen passen zu „{query}".',
   'settings.tryTerms': 'Versuche Begriffe wie api, theme, permission oder cost.',
 
+  'account.guest': 'Nicht angemeldet',
+  'account.guestAction': 'ANMELDEN',
   'account.title': 'Konto',
   'account.description': 'Die Anmeldung ist optional. Jeder Anbieter, jedes Modell und jedes Werkzeug funktioniert auch ohne.',
   'account.panelIdentity': 'Dieser Rechner',

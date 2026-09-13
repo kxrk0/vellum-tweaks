@@ -77,6 +77,30 @@ export type AccountPhase =
   /** Gave up, was cancelled, or the server refused. */
   | { phase: 'error'; message: string };
 
+/**
+ * Who is signed in on this machine, for display only.
+ *
+ * Deliberately NOT part of LicensePayload: that payload is signed and is what
+ * the app enforces a tier from, and a display name is neither a claim worth
+ * signing nor one worth verifying. The avatar is stored as a data URI because
+ * the renderer's CSP is `img-src 'self' data: blob:` — a Google URL would be
+ * blocked, and widening the policy for a profile picture is not a trade worth
+ * making.
+ */
+export interface AccountProfile {
+  email: string;
+  name: string | null;
+  /** data: URI, or null when the account has no avatar or it could not be fetched. */
+  avatar: string | null;
+  tier: Tier;
+}
+
+/** What the renderer needs to draw the account surfaces: the handshake, and who is signed in. */
+export interface AccountSnapshot {
+  phase: AccountPhase;
+  profile: AccountProfile | null;
+}
+
 export interface LicenseStatus {
   tier: Tier;
   payload: LicensePayload | null;

@@ -1210,6 +1210,8 @@ export const ko: Record<TranslationKey, string> = {
   'settings.noMatch': '"{query}"와 일치하는 설정이 없습니다.',
   'settings.tryTerms': 'api, theme, permission, cost 같은 용어를 시도해 보세요.',
 
+  'account.guest': '로그인 안 됨',
+  'account.guestAction': '로그인',
   'account.title': '계정',
   'account.description': '로그인은 선택입니다. 모든 공급자와 모델, 도구는 로그인 없이도 똑같이 작동합니다.',
   'account.panelIdentity': '이 컴퓨터',
