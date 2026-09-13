@@ -8859,6 +8859,11 @@ textarea.vlm-settings-input {
   from { opacity: 0; transform: translateY(-4px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+/* Shared by every upward-opening popover (context menus, the select menu). */
+@keyframes vlm-pop-up {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
 .vlm-ctxbar-sep { color: var(--text-muted); font-size: 12px; }
 .vlm-ctxbar-pill.is-static { cursor: default; }
 .vlm-ctxbar-pill.is-static:hover { background: transparent; color: var(--text-tertiary); }
@@ -8997,51 +9002,74 @@ textarea.vlm-settings-input {
   white-space: nowrap;
 }
 
+/* ── The context dropdowns ─────────────────────────────────────────────────
+   Same card as the permission menu, because they are the same kind of thing:
+   a short list of states you can move between, opened from a pill in the
+   composer's row. It used to carry `border: 1px solid var(--border)` — a
+   token that does not exist, so the declaration was invalid and the card had
+   NO edge at all, which is most of why it read as a grey blob (user call
+   2026-09-13). Everything here is a token now, so paper and high contrast
+   re-skin it whole. */
 .vlm-ctxbar-menu {
   z-index: 60;
-  min-width: 180px;
-  max-height: 260px;
+  min-width: 224px;
+  max-width: 340px;
+  max-height: 300px;
   overflow-y: auto;
-  padding: 4px;
-  background: var(--bg-overlay);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: var(--shadow-panel);
+  padding: 5px;
+  background: rgb(var(--bg-overlay-rgb) / 0.98);
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-pop);
+  animation: vlm-pop-up 120ms var(--ease-out-soft) both;
 }
-/* Same 100ms popover entrance as slash/mention/menubar - mirrored for an
-   upward-opening menu; the --above variant reuses the downward keyframe. */
-@keyframes vlm-pop-up {
-  from { opacity: 0; transform: translateY(4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.vlm-ctxbar-menu {
-  animation: vlm-pop-up 100ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
+.vlm-ctxbar-menu.is-down { animation-name: vlm-pop-down; }
 @media (prefers-reduced-motion: reduce) {
   .vlm-ctxbar-menu,
   .vlm-preview-menu { animation: none; }
 }
+
 .vlm-ctxbar-menu-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 8px;
+  min-height: 28px;
+  padding: 0 8px 0 10px;
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: 9px;
+  text-align: left;
+  font-family: inherit;
   font-size: 12px;
   color: var(--text-secondary);
   cursor: pointer;
-  text-align: left;
+  transition: background 120ms ease, color 120ms ease;
 }
 .vlm-ctxbar-menu-item:hover:not(:disabled) {
   background: var(--vlm-soft-bg-hover);
   color: var(--text-primary);
 }
 .vlm-ctxbar-menu-item:focus-visible {
-  outline: 1px solid var(--border-strong);
+  outline: 1px solid var(--text-primary);
   outline-offset: -1px;
+}
+/* The one you are on is MARKED, not boxed — the same 2px rule the permission
+   menu and the terminal's session column use. */
+.vlm-ctxbar-menu-item.is-current {
+  color: var(--text-primary);
+  background: var(--vlm-soft-bg-hover);
+}
+.vlm-ctxbar-menu-item.is-current::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--text-primary);
 }
 /* A branch you cannot switch to while the tree is dirty. Reads as unavailable,
    not as broken — the note above it says why, and offers the way out. */
@@ -9049,22 +9077,59 @@ textarea.vlm-settings-input {
   color: var(--text-muted);
   cursor: default;
 }
-/* The dirty-tree note. Quiet: this is a state, not an alarm — so it borrows
-   the muted ink rather than --warning. */
-.vlm-ctxbar-menu-note {
-  color: var(--text-tertiary);
+/* Branch and runner names are identifiers, so they get the mono face — the
+   same register paths and commands wear everywhere else in the app. */
+.vlm-ctxbar-menu-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 11.5px;
 }
+
+/* The dirty-tree note. Not an alarm and not a menu row either: it is the one
+   thing in the card that explains why the rest is unavailable, and it opens
+   the review panel. A soft block with its own well, and a hairline under it
+   instead of a separate separator element. */
+.vlm-ctxbar-menu-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  margin-bottom: 5px;
+  padding: 8px 9px;
+  background: var(--vlm-soft-bg);
+  border: 0;
+  border-radius: 10px;
+  text-align: left;
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
 .vlm-ctxbar-menu-note:hover {
-  color: var(--accent);
+  background: var(--vlm-soft-bg-hover);
+  color: var(--text-primary);
 }
-.vlm-ctxbar-menu-sep {
-  height: 1px;
-  margin: 4px 2px;
-  background: var(--border-faint);
+.vlm-ctxbar-menu-note-well {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-top: -1px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-tertiary);
 }
+.vlm-ctxbar-menu-note:hover .vlm-ctxbar-menu-note-well { color: var(--text-primary); }
+
 .vlm-ctxbar-menu-empty {
-  padding: 6px 8px;
+  padding: 7px 10px;
   font-size: 11.5px;
   color: var(--text-muted);
 }

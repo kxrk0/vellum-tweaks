@@ -161,15 +161,16 @@ export function ContextBar({ className }: { className?: string }) {
                   <button
                     type="button"
                     role="menuitem"
-                    className="vlm-ctxbar-menu-item vlm-ctxbar-menu-note"
+                    className="vlm-ctxbar-menu-note"
                     onClick={openChanges}
                   >
-                    <FileDiff size={11} strokeWidth={1.75} aria-hidden />
+                    <span className="vlm-ctxbar-menu-note-well" aria-hidden>
+                      <FileDiff size={12} strokeWidth={1.75} />
+                    </span>
                     <span className="min-w-0 flex-1">
                       {tt('ctxbar.dirtyBlocks', { count: dirtyCount })}
                     </span>
                   </button>
-                  <div className="vlm-ctxbar-menu-sep" role="none" />
                 </>
               )}
               {branchMenu.branches.map((b) => {
@@ -183,14 +184,16 @@ export function ContextBar({ className }: { className?: string }) {
                     key={b}
                     type="button"
                     role="menuitem"
-                    className="vlm-ctxbar-menu-item"
+                    className={`vlm-ctxbar-menu-item${isCurrent ? ' is-current' : ''}`}
                     disabled={blocked}
                     aria-disabled={blocked || undefined}
-                    title={blocked ? tt('ctxbar.dirtyBlocks', { count: dirtyCount }) : undefined}
+                    title={blocked ? tt('ctxbar.dirtyBlocks', { count: dirtyCount }) : b}
                     onClick={() => void checkout(b)}
                   >
-                    <span className="min-w-0 flex-1 truncate">{b}</span>
-                    {isCurrent && <Check size={11} strokeWidth={2} aria-hidden />}
+                    <span className="vlm-ctxbar-menu-name">{b}</span>
+                    {isCurrent && (
+                      <Check size={12} strokeWidth={2.25} className="shrink-0" aria-hidden />
+                    )}
                   </button>
                 );
               })}
@@ -204,9 +207,14 @@ export function ContextBar({ className }: { className?: string }) {
         <Pill icon={Monitor} label={tt('ctxbar.local')} onClick={() => void openRunners()} />
         {runnerMenu && createPortal(
           <div ref={menuRef} className={`vlm-ctxbar-menu${'top' in place ? ' is-down' : ''}`} style={place} role="menu">
-            <button type="button" role="menuitem" className="vlm-ctxbar-menu-item" onClick={() => setRunnerMenu(null)}>
-              <span className="min-w-0 flex-1 truncate">{tt('ctxbar.local')}</span>
-              <Check size={11} strokeWidth={2} aria-hidden />
+            <button
+              type="button"
+              role="menuitem"
+              className="vlm-ctxbar-menu-item is-current"
+              onClick={() => setRunnerMenu(null)}
+            >
+              <span className="vlm-ctxbar-menu-name">{tt('ctxbar.local')}</span>
+              <Check size={12} strokeWidth={2.25} className="shrink-0" aria-hidden />
             </button>
             {runnerMenu.map((name) => (
               <button
@@ -221,7 +229,7 @@ export function ContextBar({ className }: { className?: string }) {
                   );
                 }}
               >
-                <span className="min-w-0 flex-1 truncate">{name}</span>
+                <span className="vlm-ctxbar-menu-name">{name}</span>
               </button>
             ))}
             {runnerMenu.length === 0 && (
