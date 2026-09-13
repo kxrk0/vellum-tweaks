@@ -40,6 +40,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 import yaml from 'js-yaml';
 
 /**
@@ -93,7 +94,11 @@ const cfg = {
   user: process.env.VELLUM_FEED_USER || 'root',
   path: process.env.VELLUM_FEED_PATH || '/var/www/updates',
   owner: process.env.VELLUM_FEED_OWNER || 'caddy:caddy',
-  key: process.env.VELLUM_FEED_KEY || null,
+  // Same box and same key as the site deploy, so default to the same file it
+  // does. Leaving this null meant ssh fell back to a default key name that
+  // does not exist here, and a release that had already built, signed and
+  // written its notes died on "Permission denied (publickey)".
+  key: process.env.VELLUM_FEED_KEY || join(homedir(), '.ssh', 'vellumcode_vds'),
   archiveRepo: process.env.VELLUM_ARCHIVE_REPO || 'kxrk0/vellum-code-releases',
   skipArchive: process.env.VELLUM_SKIP_ARCHIVE === '1',
   skipSite: process.env.VELLUM_SKIP_SITE === '1',
