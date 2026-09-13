@@ -57,25 +57,48 @@ export async function POST(req: Request): Promise<Response> {
     return Response.json({ error: 'authorization_pending' }, { status: 428 });
   }
 
-  // Claim first. If minting then fails the person re-runs sign-in, which is a
-  // better failure than a code that can mint twice.
-  const claim = await db().query(
-    'UPDATE device_codes SET claimed_at = now() WHERE device_code = $1 AND claimed_at IS NULL',
-    [deviceCode]
-  );
-  if (claim.rowCount === 0) return Response.json({ error: 'expired_token' }, { status: 400 });
+  // Claim and mint in ONE transaction.
+  //
+  // Claiming first on its own connection was the plan — better a burnt code
+  // than one that mints twice — until minting failed on a misconfigured
+  // server: the code was spent, the device row was written, and the person
+  // was told to start again by an app that could only fail the same way. The
+  // transaction keeps single-use (the claim's WHERE is the lock) AND leaves
+  // the code usable when the failure is ours.
+  const client = await db().connect();
+  try {
+    await client.query('BEGIN');
+    const claim = await client.query(
+      'UPDATE device_codes SET claimed_at = now() WHERE device_code = $1 AND claimed_at IS NULL',
+      [deviceCode]
+    );
+    if (claim.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return Response.json({ error: 'expired_token' }, { status: 400 });
+    }
 
-  // A fresh device id, minted here rather than taken from the app: a
-  // machine-reported identifier is a claim the client makes about itself, and
-  // this one is what the account page revokes by.
-  const { token, tier, expiresAt } = await issueLicense({
-    userId: String(row.user_id),
-    email: row.email,
-    deviceId: crypto.randomUUID(),
-    label: row.label,
-    platform: row.platform,
-    appVersion: row.app_version,
-  });
+    // A fresh device id, minted here rather than taken from the app: a
+    // machine-reported identifier is a claim the client makes about itself,
+    // and this one is what the account page revokes by.
+    const { token, tier, expiresAt } = await issueLicense(
+      {
+        userId: String(row.user_id),
+        email: row.email,
+        deviceId: crypto.randomUUID(),
+        label: row.label,
+        platform: row.platform,
+        appVersion: row.app_version,
+      },
+      client
+    );
 
-  return Response.json({ token, tier, email: row.email, expiresAt });
+    await client.query('COMMIT');
+    return Response.json({ token, tier, email: row.email, expiresAt });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[device/token] could not issue a license', err);
+    return Response.json({ error: 'server_error' }, { status: 500 });
+  } finally {
+    client.release();
+  }
 }

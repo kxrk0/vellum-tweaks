@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { Pool, PoolClient } from 'pg';
 
 import { db } from './db';
 
@@ -41,11 +42,26 @@ function b64url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/**
+ * The key arrives base64-encoded, and that is not fussiness.
+ *
+ * It was carried as a PEM with literal `\n` escapes on one line, and systemd's
+ * EnvironmentFile expands those into real newlines — so the variable ended at
+ * the first one and the server held exactly `-----BEGIN PRIVATE KEY-----`, 27
+ * characters of a key. OpenSSL answered ERR_OSSL_UNSUPPORTED, every mint
+ * returned 500, and by then the sign-in had already been approved. Base64
+ * contains no newline, and nothing between the env file and this process
+ * rewrites it.
+ */
 function signingKey(): crypto.KeyObject {
-  const pem = process.env.LICENSE_PRIVATE_KEY;
-  if (!pem) throw new Error('LICENSE_PRIVATE_KEY is not set — this server cannot issue licenses.');
-  // The env file holds the PEM with literal \n so it survives one line.
-  return crypto.createPrivateKey({ key: pem.replace(/\n/g, '\n'), format: 'pem' });
+  const encoded = process.env.LICENSE_PRIVATE_KEY_B64;
+  if (!encoded) {
+    throw new Error('LICENSE_PRIVATE_KEY_B64 is not set — this server cannot issue licenses.');
+  }
+  return crypto.createPrivateKey({
+    key: Buffer.from(encoded, 'base64').toString('utf8'),
+    format: 'pem',
+  });
 }
 
 export function signLicense(payload: LicensePayload): string {
@@ -73,20 +89,30 @@ export async function tierFor(userId: string): Promise<Tier> {
   return sub.tier;
 }
 
-/** Mint a license for one device of one account, and record the device. */
-export async function issueLicense(args: {
-  userId: string;
-  email: string;
-  deviceId: string;
-  label: string;
-  platform: string | null;
-  appVersion: string | null;
-}): Promise<{ token: string; tier: Tier; expiresAt: number }> {
+/**
+ * Mint a license for one device of one account, and record the device.
+ *
+ * Takes an optional client so the caller can run this inside its own
+ * transaction — the device-token route claims the code and mints in one, so a
+ * failure here leaves neither behind.
+ */
+export async function issueLicense(
+  args: {
+    userId: string;
+    email: string;
+    deviceId: string;
+    label: string;
+    platform: string | null;
+    appVersion: string | null;
+  },
+  client?: Pool | PoolClient
+): Promise<{ token: string; tier: Tier; expiresAt: number }> {
+  const sql = client ?? db();
   const tier = await tierFor(args.userId);
   const now = Date.now();
   const expiresAt = now + LICENSE_DAYS * 86_400_000;
 
-  await db().query(
+  await sql.query(
     `INSERT INTO devices (id, user_id, label, platform, app_version)
      VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (id) DO UPDATE

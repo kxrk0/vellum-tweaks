@@ -17,9 +17,11 @@
  *     console.cloud.google.com → APIs & Services → Credentials → OAuth client
  *     ID (Web application). Authorised redirect URI:
  *     https://vellumcode.com/api/auth/callback/google
- *   LICENSE_PRIVATE_KEY  the Ed25519 private key whose public half is embedded
- *     in src/main/license/license-manager.ts. Without the matching pair the app
- *     refuses every license this server issues.
+ *   LICENSE_PRIVATE_KEY_B64  the Ed25519 private key PEM, base64-encoded,
+ *     whose public half is embedded in src/main/license/license-manager.ts.
+ *     Without the matching pair the app refuses every license this server
+ *     issues. Base64 because a PEM is several lines and every layer in
+ *     between treats newlines differently — see the note at the constant.
  *
  * Put them in a local file the repo ignores — `site/.env.provision` —
  * as KEY=value lines, or export them before running this.
@@ -154,9 +156,16 @@ if (schemaOnly) {
 
 const googleId = requireSecret('AUTH_GOOGLE_ID', 'Google OAuth client ID for the web application.');
 const googleSecret = requireSecret('AUTH_GOOGLE_SECRET', 'Google OAuth client secret.');
-const licenseKey = requireSecret(
-  'LICENSE_PRIVATE_KEY',
-  'Ed25519 private key (PEM) whose public half is embedded in the app.'
+// The key travels base64 the whole way — in site/.env.provision, in the
+// server's env file, and into the process. A PEM is several lines and every
+// layer between here and Node treats newlines differently: a KEY=value file
+// ends the value at the first one, and systemd expands backslash-n escapes
+// back into real newlines. Encoding once, at the source, removes all of them
+// from the path; a mistake here truncates a private key to its header and the
+// failure surfaces as an OpenSSL error at the first sign-in.
+const licenseKeyB64 = requireSecret(
+  'LICENSE_PRIVATE_KEY_B64',
+  'Ed25519 private key PEM, base64-encoded, whose public half is embedded in the app.'
 );
 
 // Auth.js signs its session cookies with this. Generated here and kept, because
@@ -183,7 +192,7 @@ AUTH_URL=${cfg.origin}
 AUTH_TRUST_HOST=true
 AUTH_GOOGLE_ID=${googleId}
 AUTH_GOOGLE_SECRET=${googleSecret}
-LICENSE_PRIVATE_KEY=${licenseKey.replace(/\r?\n/g, '\\n')}
+LICENSE_PRIVATE_KEY_B64=${licenseKeyB64}
 NEXT_PUBLIC_SITE_ORIGIN=${cfg.origin}
 ENV_EOF
 chmod 600 /etc/vellumcode-site.env
