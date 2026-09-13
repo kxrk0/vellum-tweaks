@@ -12,7 +12,7 @@ import { thinkingKey } from '@/lib/run-summary';
  * that is hidden here — it is *folded*, and the Inspect rail still holds every
  * call in order.
  *
- * Three judgements, all on consecutive members:
+ * Four judgements, all on consecutive members:
  *
  *  1. A thought under `THINK_FLOOR_MS` is not an event, it is the pause before
  *     one: it becomes a `⟳ 2s` chip on the step it led to. A thought that is
@@ -21,7 +21,14 @@ import { thinkingKey } from '@/lib/run-summary';
  *  2. Consecutive calls with the same name, target and outcome are one row
  *     with a `×N`. The repetition is the story: `Fix card:hover ×4 — failed`
  *     says the agent is stuck, which six identical rows in a row do not.
- *  3. Nothing else is merged. A run that reads A, then B, then A is three
+ *  3. A step that FAILED and was immediately retried to success is one step
+ *     that took two attempts, not two steps. It keeps the failed row's key, so
+ *     the row is the same element and the outcome changes inside it rather
+ *     than a dead row being left above a live one (user screenshot
+ *     2026-09-13: the same sentence twice, `failed` over `+5 −3`). The attempt
+ *     count rides as a chip, the head still counts the failure, and Inspect
+ *     still holds both calls.
+ *  4. Nothing else is merged. A run that reads A, then B, then A is three
  *     steps, because that is what happened.
  */
 
@@ -62,6 +69,8 @@ export type RunStep =
       /** Every call the row stands for, in order. */
       ids: string[];
       count: number;
+      /** Attempts that failed before the one this row now shows. */
+      retries: number;
       thought: ThoughtChip | null;
     };
 
@@ -79,6 +88,10 @@ export function isFailedCall(tool: ToolCallView): boolean {
   return tool.isError === true || tool.status === 'error';
 }
 
+/** Field separator inside a signature — a character no tool name, path or
+ *  command contains, so the three parts can be read back apart. */
+const SIG_SEP = String.fromCharCode(0);
+
 /** Name + target + outcome. Two calls that differ in any of the three are
  *  two different things and never share a row. */
 export function signatureOf(tool: ToolCallView): string {
@@ -92,6 +105,19 @@ export function signatureOf(tool: ToolCallView): string {
     }
   }
   return `${tool.name}\u0000${target}\u0000${isFailedCall(tool) ? 'err' : 'ok'}`;
+}
+
+/**
+ * Is `next` the same call as `prev`, succeeding where it failed?
+ *
+ * Same tool, same target, and the outcome moved err → ok. Anything else — a
+ * different file, a different command, or a second failure — is not a retry
+ * and keeps its own row.
+ */
+export function isRetryOf(prevSig: string, nextSig: string): boolean {
+  const p = prevSig.split(SIG_SEP);
+  const n = nextSig.split(SIG_SEP);
+  return p[0] === n[0] && p[1] === n[1] && p[2] === 'err' && n[2] === 'ok';
 }
 
 function mergeThought(a: ThoughtChip | null, b: ThoughtChip | null): ThoughtChip | null {
@@ -167,6 +193,16 @@ export function presentRun(
       prev.id = tool.id;
       prev.count += 1;
       prev.thought = mergeThought(prev.thought, pending);
+    } else if (prev && prev.kind === 'tool' && isRetryOf(prev.sig, sig)) {
+      // The row that failed becomes the row that worked. `key` is deliberately
+      // left alone: React keeps the element, so the change is a change of
+      // state in one line instead of a removal and an insertion.
+      prev.ids.push(tool.id);
+      prev.id = tool.id;
+      prev.retries += prev.count;
+      prev.count = 1;
+      prev.sig = sig;
+      prev.thought = mergeThought(prev.thought, pending);
     } else {
       steps.push({
         kind: 'tool',
@@ -175,6 +211,7 @@ export function presentRun(
         id: tool.id,
         ids: [tool.id],
         count: 1,
+        retries: 0,
         thought: pending,
       });
     }

@@ -27,6 +27,7 @@ import { findPendingQuestion } from '@/lib/pending-question';
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
 import { PermissionModePill } from './chat/PermissionModePill';
+import { LivePreviewToggle } from './chat/LivePreviewToggle';
 import { SlashDropdown } from './SlashDropdown';
 import type { SlashDropdownNav } from './SlashDropdown';
 import { MentionDropdown, CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBLEMS_MENTION, DOCS_MENTION, type SpecialMention } from './MentionDropdown';
@@ -1691,6 +1692,7 @@ export function ChatInput() {
                mention/slash dropdowns still trigger on those keystrokes. */}
             <div className="flex min-w-0 items-center gap-2 px-3 pb-2.5">
               <AttachPlusButton onFiles={ingestFiles} />
+              <LivePreviewToggle />
               <PermissionModePill />
               <ContextBar className="vlm-ctxbar--inline" />
               {planFirst && (

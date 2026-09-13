@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react';
-import { ChevronRight, Brain, FileText } from 'lucide-react';
+import { ChevronRight, Brain, FileText, RotateCw } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { useInspect } from '@/stores/inspect';
 import { cn } from '@/lib/cn';
@@ -134,6 +134,7 @@ function ExploreGroupInner({ members, growing = false }: Props) {
     const line = lineOf(step);
     if (!line) return null;
     const { key, Icon, sentence, live, meta, count, thought } = line;
+    const retries = step.kind === 'tool' ? step.retries : 0;
     // A step the model repeated is the story, not an accident: the count
     // reads danger when what it repeated was failing.
     const repeatTone = meta?.tone === 'fail' ? 'is-fail' : 'is-plain';
@@ -147,8 +148,27 @@ function ExploreGroupInner({ members, growing = false }: Props) {
         aria-label={sentence}
       >
         <Icon className="vlm-run-icon" strokeWidth={1.7} aria-hidden />
-        <span className={cn('vlm-run-text', live && 'vlm-thinking-shimmer')}>{sentence}</span>
+        {/* Keyed on what the row currently SAYS. A retried step keeps its row
+            and its place in the list, so when the outcome flips the text is
+            the only thing that changes — remounting just this span is what
+            lets the old wording leave upward and the new one arrive, instead
+            of a dead row sitting above a live one. */}
+        <span
+          key={`${sentence}|${meta?.text ?? ''}`}
+          className={cn('vlm-run-text', 'vlm-run-swap', live && 'vlm-thinking-shimmer')}
+        >
+          {sentence}
+        </span>
         {count > 1 && <span className={cn('vlm-run-count', repeatTone)}>×{count}</span>}
+        {retries > 0 && (
+          <span
+            className="vlm-run-retry"
+            title={tt(pluralKey('explore.retried', retries), { count: retries })}
+          >
+            <RotateCw strokeWidth={2} aria-hidden />
+            {retries}
+          </span>
+        )}
         {thought && (
           <span
             className="vlm-run-think"

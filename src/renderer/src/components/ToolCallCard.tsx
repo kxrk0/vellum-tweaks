@@ -613,12 +613,11 @@ function ToolCallCardInner({ toolId, forceOpen = false }: Props) {
           {/* File-mutation tools render a Monaco-flavoured line-by-line diff
              preview. Raw input JSON is never dumped — the header label + arg
              chips already carry the call's inputs. */}
-          {fileDiff && (
-            <StreamingFilePreview
-              diff={fileDiff}
-              streaming={!!tool.partialJson && !tool.finalInput}
-            />
-          )}
+          {/* ONE preview of the edit. There were two — this one and an inline
+             diff block under the card — drawing the same lines with different
+             colouring, one above the other (user screenshot 2026-09-13). The
+             second is gone and its stronger colouring came here. */}
+          {fileDiff && <StreamingFilePreview diff={fileDiff} streaming={isStreamingWrite} />}
           {tool.result !== undefined && (
             <ToolResultPreview
               toolName={tool.name}
@@ -633,16 +632,6 @@ function ToolCallCardInner({ toolId, forceOpen = false }: Props) {
         </div>
       )}
 
-      {/* Inline diff — behind the header's own chevron, not a second button.
-          The +/− counter in the header already says what changed; the diff is
-          the detail, and detail lives behind the row's one disclosure. */}
-      {fileDiff && fileDiff.lines.length > 0 && (
-        <InlineDiffBlock
-          lines={fileDiff.lines}
-          open={open}
-          streaming={isStreamingWrite}
-        />
-      )}
     </div>
   );
 }
@@ -654,82 +643,6 @@ function ToolCallCardInner({ toolId, forceOpen = false }: Props) {
  * calling the function tree at all when the toolId prop hasn't changed.
  */
 export const ToolCallCard = memo(ToolCallCardInner);
-
-// ── InlineDiffBlock ───────────────────────────────────────────────────────────
-//
-// Before/after diff for a write, shown when the tool row is expanded. There is
-// no toggle of its own: the row owns the one disclosure.
-//
-// CSS classes for the consumer to style:
-//   vlm-tool-diff-block       — the outer container (max-height + overflow-y: auto)
-//   vlm-tool-diff-line-add    — addition line  (green tint bg, white text)
-//   vlm-tool-diff-line-del    — deletion line  (red tint bg, white text)
-//   vlm-tool-diff-line-context — context line  (no tint, dimmer text)
-//   vlm-tool-diff-line-sep    — hunk separator (dimmer, centered ellipsis)
-
-const WRITE_LINE_LIMIT = 200;
-
-interface InlineDiffBlockProps {
-  lines: readonly DiffLine[];
-  /** Driven by the tool row's own disclosure — there is no second toggle. */
-  open: boolean;
-  /** True while the tool input is still streaming — follow the tail. */
-  streaming?: boolean;
-}
-
-function InlineDiffBlock({ lines, open, streaming }: InlineDiffBlockProps) {
-  const tt = useT();
-  const truncated = lines.length > WRITE_LINE_LIMIT;
-  const visibleLines = truncated ? lines.slice(0, WRITE_LINE_LIMIT) : lines;
-  const hiddenCount = lines.length - visibleLines.length;
-
-  // While streaming, keep the newest written lines in view — the block is
-  // height-capped with overflow, so without this the live tail scrolls out
-  // of sight immediately.
-  const blockRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!streaming || !open) return;
-    const el = blockRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lines.length, streaming, open]);
-
-  return (
-    <div className="vlm-tool-diff-wrapper">
-      {open && (
-        <div ref={blockRef} className="vlm-tool-diff-block" aria-label={tt('card.fileDiffAria')}>
-          <pre>
-            {visibleLines.map((line, idx) => {
-              if (line.kind === 'sep') {
-                return (
-                  <div key={idx} className="vlm-tool-diff-line-sep">
-                    {'···'}
-                  </div>
-                );
-              }
-              const prefix = line.kind === 'add' ? '+ ' : line.kind === 'del' ? '- ' : '  ';
-              const cls =
-                line.kind === 'add'
-                  ? 'vlm-tool-diff-line-add'
-                  : line.kind === 'del'
-                    ? 'vlm-tool-diff-line-del'
-                    : 'vlm-tool-diff-line-context';
-              return (
-                <div key={idx} className={cls}>
-                  {prefix}{line.text}
-                </div>
-              );
-            })}
-            {truncated && (
-              <div className="vlm-tool-diff-line-context">
-                {'  '}{tt(pluralKey('card.diffMore', hiddenCount), { count: hiddenCount })}
-              </div>
-            )}
-          </pre>
-        </div>
-      )}
-    </div>
-  );
-}
 
 // Raw git diff text render lives in ./chat/GitDiffText — shared with the
 // turn-level Review Changes overlay.

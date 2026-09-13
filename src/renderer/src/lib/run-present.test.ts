@@ -92,7 +92,7 @@ describe('the same call twice', () => {
     expect(ids(run.steps)).toEqual(['a', 'b', 'c']);
   });
 
-  it('separates a failing repeat from a succeeding one', () => {
+  it('a failed step that is retried to success is ONE row that took attempts', () => {
     const run = presentRun(
       [tool('a'), tool('b'), tool('c'), tool('d')],
       calls(
@@ -102,9 +102,44 @@ describe('the same call twice', () => {
         call('d', 'replace_in_file', { path: 'x.ts' })
       )
     );
-    const counts = run.steps.map((s) => (s.kind === 'tool' ? s.count : 0));
-    expect(counts).toEqual([1, 2, 1]);
+    // The two failures fold into one row, and the success takes that row over:
+    // the first edit, then the edit that needed three goes.
+    expect(run.steps).toHaveLength(2);
+    const retried = run.steps[1]!;
+    expect(retried.kind).toBe('tool');
+    if (retried.kind !== 'tool') throw new Error('unreachable');
+    expect(retried.count).toBe(1);
+    expect(retried.retries).toBe(2);
+    // The row is the one that failed — same element, new outcome.
+    expect(retried.key).toBe('b');
+    expect(retried.id).toBe('d');
+    // Nothing is hidden: the header still counts both failures, and Inspect
+    // still addresses every call.
     expect(run.failed).toBe(2);
+    expect(retried.ids).toEqual(['b', 'c', 'd']);
+  });
+
+  it('a second failure is not a retry — only err → ok merges', () => {
+    const run = presentRun(
+      [tool('a'), tool('b')],
+      calls(
+        call('a', 'replace_in_file', { path: 'x.ts' }, { status: 'error', isError: true }),
+        call('b', 'execute_command', { command: 'npm test' }, { status: 'error', isError: true })
+      )
+    );
+    expect(run.steps).toHaveLength(2);
+    expect(run.steps.every((s) => s.kind === 'tool' && s.retries === 0)).toBe(true);
+  });
+
+  it('success on a DIFFERENT target is its own step, not a retry', () => {
+    const run = presentRun(
+      [tool('a'), tool('b')],
+      calls(
+        call('a', 'replace_in_file', { path: 'x.ts' }, { status: 'error', isError: true }),
+        call('b', 'replace_in_file', { path: 'y.ts' })
+      )
+    );
+    expect(run.steps).toHaveLength(2);
   });
 
   it('counts every call for the header, not every row', () => {
