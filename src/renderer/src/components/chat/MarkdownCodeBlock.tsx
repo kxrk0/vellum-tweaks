@@ -36,6 +36,20 @@ export function MarkdownCodeBlock({ code, lang, filePath }: Props) {
   const [copied, setCopied] = useState(false);
   const resolved = resolveLang(lang);
   const displayLang = resolved ?? (lang || 'text');
+  /**
+   * A fence whose author said "text" — or said nothing — is not code.
+   *
+   * Models fence long prose this way constantly: a brief, a prompt, a plan.
+   * Six hundred lines of Turkish in a 12px mono face is a wall nobody reads
+   * (user screenshot 2026-09-14), and no renderer may style the INSIDE of a
+   * fence — the point of a fence is that its content is literal. What it may
+   * choose is the face, and prose belongs in the reading face.
+   *
+   * Narrow on purpose: a fence that NAMES a language stays mono even when the
+   * highlighter has never heard of it, because naming one is the author
+   * saying this is code.
+   */
+  const isProse = !lang || /^(text|txt|plain|plaintext)$/i.test(lang);
 
   useEffect(() => {
     if (!resolved) {
@@ -172,7 +186,14 @@ export function MarkdownCodeBlock({ code, lang, filePath }: Props) {
         />
       ) : (
         <pre
-          className={`vlm-md-code-body vlm-md-code-fallback ${foldable && !expanded ? 'vlm-md-code-body--folded' : ''}`}
+          className={[
+            'vlm-md-code-body',
+            'vlm-md-code-fallback',
+            isProse ? 'vlm-md-code-body--prose' : '',
+            foldable && !expanded ? 'vlm-md-code-body--folded' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           style={foldable && !expanded ? { maxHeight: '24em', overflow: 'hidden' } : undefined}
         >
           <code>{code}</code>

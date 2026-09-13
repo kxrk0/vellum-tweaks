@@ -8355,13 +8355,18 @@ textarea.vlm-settings-input {
   margin-bottom: 4px;
 }
 
+/* A quote is another voice: dimmer ink, a rule down the edge, and a ground
+   faint enough to mark the block without becoming a card. */
 .vlm-md-blockquote {
-  margin: 0 0 10px;
-  padding: 4px 0 4px 12px;
-  border-left: 2px solid var(--vlm-soft-border-hover);
+  margin: 12px 0;
+  padding: 8px 12px 8px 14px;
+  border-left: 2px solid var(--border-default);
+  border-radius: 0 6px 6px 0;
+  background: rgb(var(--accent-rgb) / 0.025);
   color: var(--text-secondary);
   font-style: italic;
 }
+.vlm-md-blockquote > .vlm-md-p:last-child { margin-bottom: 0; }
 
 /* Callouts — GitHub alert syntax (> [!NOTE] …) rendered as quiet cards:
    monochrome body, one functional hue on the rail + head only. */
@@ -9940,6 +9945,21 @@ textarea.vlm-settings-input {
   line-height: 1.6;
   color: var(--text-primary);
 }
+/* A fence the author called `text` holds prose, and prose reads in the
+   reading face. The fence still keeps everything a fence promises — the
+   content is literal, line breaks survive, copy takes the bytes as written —
+   but six hundred lines of a brief in a 12px mono face is a wall (user
+   screenshot 2026-09-14). Only the face and the leading change. */
+.vlm-md-code-body--prose,
+.vlm-md-code-body--prose code {
+  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--text-primary) 92%, var(--bg-base));
+}
+
 /* Folded long block: the cut must be VISIBLE — a fade into the block's own
    surface says "there is more" where a hard clip said nothing. (The class
    existed in JSX with no definition; max-height comes inline.) */
