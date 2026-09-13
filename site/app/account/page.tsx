@@ -3,7 +3,6 @@ import type { Metadata } from 'next';
 import { Panel, Row, PageTitle } from '../../components/account/Panel';
 import { EventLine } from '../../components/account/EventLine';
 import { ButtonLink } from '../../components/ui/Button';
-import { CopyCommand } from '../../components/ui/CopyCommand';
 import { auth } from '../../lib/auth';
 import { db } from '../../lib/db';
 import { listEvents } from '../../lib/events';
@@ -108,9 +107,6 @@ export default async function OverviewPage() {
           <ButtonLink href={release.downloadUrl ?? '/#download'} size="sm" external={Boolean(release.downloadUrl)}>
             Download
           </ButtonLink>
-        </Row>
-        <Row label="Command line" note="The same engine without the window.">
-          <CopyCommand command="npm i -g vellum-code" />
         </Row>
       </Panel>
 
