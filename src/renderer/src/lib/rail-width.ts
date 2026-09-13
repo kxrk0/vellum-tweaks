@@ -14,8 +14,23 @@
  * the width they chose without them having to drag it back.
  */
 
-/** Roomy ceiling — the Browser tab wants real width to render a site legibly. */
-export const RAIL_MAX = 720;
+/**
+ * Roomy ceiling — the Browser tab wants real width to render a site legibly.
+ *
+ * Measured on the window that prompted this (1920, sidebar open, 2026-09-14):
+ * the pane left of the rail was 942px wide holding a 640px column, so 151px of
+ * empty column sat between the composer and the rail — and the rail could not
+ * take it, because at 738 it was already at this ceiling. Raising it by ten
+ * more would have moved the wall ten pixels and left the other hundred and
+ * forty.
+ *
+ * 860 leaves a maximized 1920 window an 820px centre pane — the chat column
+ * plus a hair, which is where the user settled it (2026-09-14). The gap
+ * closes at the wall. It is a CEILING, not a default — the
+ * stored width still decides, and on any smaller window CENTER_MIN binds long
+ * before this does.
+ */
+export const RAIL_MAX = 860;
 /** The width the drag handle will not go below on a roomy window. */
 export const RAIL_MIN = 280;
 /**
@@ -36,13 +51,17 @@ export const SIDEBAR_W = 240;
  * The most of the non-sidebar width the rail may claim.
  *
  * `available - CENTER_MIN` alone is a floor rule: it lets the rail take every
- * pixel above 560 and hands a restored 1450px window a 650px rail against a
- * 560px conversation — the panel beside the chat became the wider of the two
- * (user screenshot 2026-09-13). A share keeps the proportion right at every
- * size, and at 1920 it still clears RAIL_MAX so a maximized window loses
- * nothing.
+ * pixel above 560, and a share keeps the proportion sane at small sizes.
+ *
+ * Raised from 0.45 to 0.62 on 2026-09-14. At 0.45 the share, not the ceiling,
+ * was what stopped a maximized window's rail, so raising RAIL_MAX did nothing
+ * and the gap beside the composer stayed. The trade-off is named rather than
+ * hidden: above roughly 1500px the rail may now be dragged wider than the
+ * conversation. That is the user's drag to make, the conversation still keeps
+ * CENTER_MIN whatever happens, and the Browser tab showing a real site at a
+ * real width is what the width is for.
  */
-export const RAIL_SHARE = 0.45;
+export const RAIL_SHARE = 0.62;
 
 /**
  * The largest width the rail may take in a window this wide. Never below

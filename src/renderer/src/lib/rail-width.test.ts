@@ -6,6 +6,7 @@ import {
   RAIL_FLOOR,
   RAIL_SHARE,
   SIDEBAR_W,
+  CENTER_MIN,
 } from './rail-width';
 
 /**
@@ -20,13 +21,15 @@ describe('maxRailWidth', () => {
     expect(maxRailWidth(1920, true)).toBe(RAIL_MAX);
   });
 
-  it('keeps the conversation the wider column on a restored window', () => {
+  it('leaves the conversation its floor on a restored window', () => {
     const available = 1350 - SIDEBAR_W;
     const max = maxRailWidth(1350, true);
-    expect(max).toBe(Math.floor(available * RAIL_SHARE));
-    // The rule that bit: available - CENTER_MIN alone would have handed the
-    // rail more than the chat beside it.
-    expect(max).toBeLessThan(available - max);
+    // Whichever rule binds — the share or the centre column's floor — what is
+    // left for the conversation is never less than CENTER_MIN. That is the
+    // promise; which rule delivers it is an implementation detail, and it
+    // changed when the ceiling was raised for the Browser tab (2026-09-14).
+    expect(available - max).toBeGreaterThanOrEqual(CENTER_MIN);
+    expect(max).toBeLessThanOrEqual(Math.floor(available * RAIL_SHARE));
   });
 
   it("gives back the sidebar's width when it is closed", () => {
@@ -54,5 +57,16 @@ describe('effectiveRailWidth', () => {
 
   it('does not push the rail below the floor on a narrow window', () => {
     expect(effectiveRailWidth(700, 700, true)).toBe(RAIL_FLOOR);
+  });
+
+  it('every width below the ceiling is the user’s own, to the pixel', () => {
+    // A "snap to the ceiling" rule lived here for one revision and made the
+    // last few pixels of a drag do nothing (user report 2026-09-14). The
+    // stored width is honoured exactly; only the ceiling ever overrides it.
+    const max = maxRailWidth(1920, true);
+    for (const w of [max - 1, max - 5, max - 11, max - 200]) {
+      expect(effectiveRailWidth(w, 1920, true)).toBe(w);
+    }
+    expect(effectiveRailWidth(max + 50, 1920, true)).toBe(max);
   });
 });

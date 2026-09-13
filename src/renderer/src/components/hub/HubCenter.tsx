@@ -188,11 +188,11 @@ export function HubCenter() {
             </div>
 
             <SuggestedTasks workspaceRoot={workspaceRoot} />
-          </div>
-        )}
-        {/* The slash tip is the room's footer, not part of the question. */}
-        {!hasMessages && (
-          <div className="vlm-hub-foot">
+            {/* The tip travels WITH the question. It used to be the room's
+                footer, pinned to the floor of the column — which on a
+                maximized window left a hand's width of nothing between the
+                composer and it (user screenshot 2026-09-14). Centred with the
+                group, the welcome is one object at every window size. */}
             <SlashTipLine />
           </div>
         )}

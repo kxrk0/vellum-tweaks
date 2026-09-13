@@ -59,6 +59,15 @@
   --warning: #CDAD72;
   --danger: #CF7069;
 
+  /* Reading measures. The conversation's message column and the composer that
+     sits under it MUST be the same number — they share an axis, and the two
+     were written as separate literals in a stylesheet and a Tailwind class,
+     which is a drift waiting to happen. The welcome screen's column is its own
+     measure: it holds a question, not a transcript. Both were widened at
+     the user's eye on 2026-09-14. */
+  --vlm-chat-col: 739px;
+  --vlm-welcome-col: 659px;
+
   /* Elevation — top hairline + soft shadow */
   --hairline-top: rgba(233, 231, 227, 0.05);
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.55);
@@ -7698,12 +7707,12 @@ textarea.vlm-settings-input {
 
 /* Welcome state — vertically and horizontally centered */
 .vlm-hub-welcome {
-  /* One column that is 640px when the pane allows and the pane's width
-     when it does not: with the rail open in a small window the fixed
-     column overflowed and the composer was cut on the left (user
-     screenshot 2026-09-06). */
+  /* One column at its measure when the pane allows and the pane's width when
+     it does not: with the rail open in a small window the fixed column
+     overflowed and the composer was cut on the left (user screenshot
+     2026-09-06). */
   display: grid;
-  grid-template-columns: minmax(0, 640px);
+  grid-template-columns: minmax(0, var(--vlm-welcome-col));
   align-content: center;
   justify-content: center;
   justify-items: stretch;
@@ -7754,6 +7763,7 @@ textarea.vlm-settings-input {
 .vlm-hub-welcome > :nth-child(1) { animation-delay: 40ms; }
 .vlm-hub-welcome > :nth-child(2) { animation-delay: 130ms; }
 .vlm-hub-welcome > :nth-child(3) { animation-delay: 220ms; }
+.vlm-hub-welcome > :nth-child(4) { animation-delay: 300ms; }
 /* The headline types in — that is its entrance — so the rise rule above
    must not touch it: with equal specificity later in the cascade it had
    replaced the light's animation (screenshot 2026-09-06). */
@@ -7795,13 +7805,14 @@ textarea.vlm-settings-input {
 }
 
 .vlm-hub-input-wrap--conversation {
-  /* Same 720px column as the timeline content, centered. --vlm-sb is the
-     measured half-gutter of the timeline's symmetric scrollbar (published
-     from ChatTimeline) — padding by the same amount keeps the composer on
-     the message column's exact axis at every window width. */
+  /* The same column as the timeline content, centered — one token, so they
+     cannot disagree. --vlm-sb is the measured half-gutter of the timeline's
+     symmetric scrollbar (published from ChatTimeline); padding by the same
+     amount keeps the composer on the message column's exact axis at every
+     window width. */
   margin: 0 auto;
   padding: 0 calc(16px + var(--vlm-sb, 0px)) 16px;
-  max-width: calc(720px + 2 * var(--vlm-sb, 0px));
+  max-width: calc(var(--vlm-chat-col) + 2 * var(--vlm-sb, 0px));
 }
 
 /* Conversation state */
@@ -10055,7 +10066,12 @@ textarea.vlm-settings-input {
 .vlm-streaming-preview-path {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-secondary);
+  /* The path is the one thing that says WHICH file these lines belong to. */
+  color: var(--text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .vlm-streaming-preview-streaming {
@@ -10070,13 +10086,19 @@ textarea.vlm-settings-input {
 .vlm-streaming-preview-body {
   max-height: 320px;
   overflow: auto;
-  background: var(--vlm-soft-bg);
-  border-radius: 12px;
-  border: 1px solid var(--vlm-soft-border);
+  background: var(--bg-base);
+  /* 8px, like every other panel since the menus were unified. */
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
   padding: 4px 0;
   font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.55;
+  /* Code reads down the left edge; a diff that wraps mid-token is unreadable,
+     and this is the one view where a horizontal scrollbar is the right answer.
+     `overscroll-behavior` keeps the tail-follow from dragging the transcript
+     when the block hits its end. */
+  overscroll-behavior: contain;
 }
 
 .vlm-streaming-preview-sep {
@@ -10093,13 +10115,84 @@ textarea.vlm-settings-input {
   color: var(--text-secondary);
 }
 
-.vlm-diff-line.is-add {
-  background: rgba(46, 200, 130, 0.07);
+/* The written lines carry their own weight. This preview and the inline diff
+   below it drew the same edit twice (user screenshot 2026-09-13) — the second
+   one has gone, and its colouring came up here: a tint you can see, a rule down
+   the edge saying which side the line is on, and full ink on the text. Every
+   value is a theme token, so light and high-contrast resolve their own rather
+   than showing a dark-only rgba over paper. */
+/* Live preview toggle — the composer's eye. No plate, ever: the mark itself
+   carries the state (user call 2026-09-14), so hovering and switching it on
+   change the INK and the pupil, and nothing lights up behind it. */
+.vlm-live-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 160ms var(--ease-out-soft);
+}
+.vlm-live-toggle:hover { color: var(--text-secondary); }
+.vlm-live-toggle.is-on { color: var(--text-primary); }
+.vlm-live-toggle.is-on:hover { color: var(--text-primary); }
+/* Keyboard focus still needs a visible mark; it is a ring, not a fill. */
+.vlm-live-toggle:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: 1px;
+}
+/* The pupil opens as the mode comes on — the one piece of motion, and it is
+   the state changing rather than decoration. */
+.vlm-eye-pupil { transition: r 180ms var(--ease-out-soft); }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-eye-pupil { transition: none; }
 }
 
-.vlm-diff-line.is-del {
-  background: rgba(238, 95, 95, 0.07);
+/* A step that failed and was retried keeps its row; only its words change.
+   The old wording leaves upward and the new one arrives from below, so the
+   change reads as one line changing its mind rather than a dead row left
+   above a live one (user call 2026-09-13). */
+@keyframes vlm-run-swap-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
+.vlm-run-swap {
+  animation: vlm-run-swap-in 200ms var(--ease-out-soft) both;
+}
+/* The retry chip: what it cost, said once and quietly. */
+.vlm-run-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  color: var(--text-muted);
+  animation: vlm-run-swap-in 200ms var(--ease-out-soft) both;
+}
+.vlm-run-retry svg { width: 10px; height: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vlm-run-swap,
+  .vlm-run-retry { animation: none; }
+}
+
+.vlm-diff-line.is-add {
+  background: rgb(var(--success-rgb) / 0.12);
+  box-shadow: inset 2px 0 0 rgb(var(--success-rgb) / 0.55);
+}
+.vlm-diff-line.is-add:hover { background: rgb(var(--success-rgb) / 0.19); }
+
+.vlm-diff-line.is-del {
+  background: rgb(var(--danger-rgb) / 0.12);
+  box-shadow: inset 2px 0 0 rgb(var(--danger-rgb) / 0.55);
+}
+.vlm-diff-line.is-del:hover { background: rgb(var(--danger-rgb) / 0.19); }
 
 .vlm-diff-line-no {
   user-select: none;
@@ -10118,13 +10211,8 @@ textarea.vlm-settings-input {
   color: var(--text-muted);
 }
 
-.vlm-diff-line.is-add .vlm-diff-line-sig {
-  color: rgba(74, 222, 160, 0.85);
-}
-
-.vlm-diff-line.is-del .vlm-diff-line-sig {
-  color: rgba(238, 95, 95, 0.85);
-}
+.vlm-diff-line.is-add .vlm-diff-line-sig { color: var(--success); }
+.vlm-diff-line.is-del .vlm-diff-line-sig { color: var(--danger); }
 
 .vlm-diff-line-text {
   white-space: pre-wrap;
@@ -10133,14 +10221,16 @@ textarea.vlm-settings-input {
   min-width: 0;
 }
 
-.vlm-diff-line.is-add .vlm-diff-line-text {
-  color: rgba(220, 240, 230, 0.95);
+.vlm-diff-line.is-add .vlm-diff-line-text,
+.vlm-diff-line.is-del .vlm-diff-line-text {
+  color: var(--text-primary);
 }
 
+/* A removed line is struck through: the sigil says it and the strike shows it,
+   which is the one place this view needs more than colour to be read. */
 .vlm-diff-line.is-del .vlm-diff-line-text {
-  color: rgba(245, 215, 215, 0.92);
   text-decoration: line-through;
-  text-decoration-color: rgba(238, 95, 95, 0.45);
+  text-decoration-color: rgb(var(--danger-rgb) / 0.5);
   text-decoration-thickness: 1px;
 }
 
@@ -14449,8 +14539,9 @@ textarea.vlm-settings-input {
 }
 @keyframes vlm-caret { to { visibility: hidden; } }
 /* The welcome's footer: the slash tip, out of the question's way. */
-.vlm-hub-foot { display: flex; justify-content: center; padding: 0 0 14px; }
-.vlm-hub-foot .vlm-hub-tipline { margin-top: 0; }
+/* The tip is centred with the rest of the welcome column, not pinned to the
+   floor — see HubCenter. */
+.vlm-hub-welcome > .vlm-hub-tipline { justify-self: center; }
 @media (prefers-reduced-motion: reduce) {
   .vlm-hub-caret { animation: none; }
   .vlm-hub-headline { animation: none; -webkit-text-fill-color: var(--text-primary); background: none; }
