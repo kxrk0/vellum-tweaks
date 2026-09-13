@@ -88,9 +88,33 @@
   --rail: linear-gradient(180deg, #FFFFFF 0%, #9C9C9A 100%);
   --rail-glow: 0 0 8px rgba(233, 231, 227, 0.30);
 
-  /* Motion */
+  /* Motion.
+
+     `--ease-out-soft` is an expo-out: 80% of the distance inside the first
+     quarter of the time. It lands an ENTRANCE well and it is the wrong curve
+     for everything else, because CSS plays the same curve in both directions
+     — so a panel closing on it dumps most of its height in the first 60ms and
+     then creeps, which is read as a snap, not as a close (user call
+     2026-09-14: "çok sert ve hızlı"). The three below are the grammar:
+
+       open   — quick to commit, long to settle
+       close  — eases IN, so it lets go gently and finishes decisively
+       glide  — symmetric, for a thing that moves rather than appears */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-open: cubic-bezier(0.16, 0.84, 0.24, 1);
+  --ease-close: cubic-bezier(0.45, 0.05, 0.25, 1);
+  --ease-glide: cubic-bezier(0.4, 0.14, 0.2, 1);
+
+  /* How long a disclosure takes. Named because six places used to pick their
+     own number between 180ms and 280ms, and a run that opens at one speed and
+     closes at another reads as two different controls. */
+  --dur-open: 420ms;
+  --dur-close: 340ms;
+
+  /* The crest of a live-text sweep — one step brighter than the strongest
+     ink, so the travelling band is a band and not a slightly lighter grey. */
+  --shimmer-crest: color-mix(in srgb, var(--text-primary) 80%, #FFFFFF);
 
   /* Shell typeface — overridden live by Settings → Appearance → Font Family */
   --app-font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
@@ -124,6 +148,10 @@
    darkened so success/warning/danger stay legible on paper.
    ================================================================= */
 :root[data-theme='light'] {
+  /* On paper the crest goes DOWN: the strongest ink is nearly black, and
+     mixing it toward white would make the sweep vanish exactly where it is
+     supposed to peak. */
+  --shimmer-crest: color-mix(in srgb, var(--text-primary) 82%, #000000);
   /* Burnt sienna rather than sand: the same warmth has to carry on paper,
      where a light amber would vanish. 5.5:1 on the lightest ground. */
   --code-ink: #9A5524;
@@ -180,6 +208,7 @@
    maximum legibility. Same monochrome family, cranked.
    ================================================================= */
 :root[data-theme='hc'] {
+  --shimmer-crest: #FFFFFF;
   --code-ink: #F5C08A;
   --code-ink-rgb: 245 192 138;
   --bg-base: #000000;
@@ -468,9 +497,12 @@ body {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
+  /* Closing: the body fades out first and quickly, and the shell keeps
+     giving up height after the words have gone — so the row closes on empty
+     space rather than swallowing text mid-sentence. */
   transition:
-    grid-template-rows 280ms var(--ease-out-soft),
-    opacity 220ms var(--ease-out-soft);
+    grid-template-rows var(--dur-close) var(--ease-close),
+    opacity 160ms var(--ease-close);
   /* When closed, the outer hairline sits flush against the header
      border with zero pixel bleed; we hide the inside with overflow
      on the inner wrapper (set in JSX). */
@@ -481,8 +513,8 @@ body {
   /* Let opacity start ~50ms into the row growth so the body fades
      through rather than appearing in the middle of the expansion. */
   transition:
-    grid-template-rows 280ms var(--ease-out-soft),
-    opacity 220ms var(--ease-out-soft) 60ms;
+    grid-template-rows var(--dur-open) var(--ease-open),
+    opacity 300ms var(--ease-open) 90ms;
 }
 
 /* Honor reduced-motion preferences — instant snap, no transition. */
@@ -573,21 +605,34 @@ body {
    actively streaming. Subtle gradient sweep over the label text — nothing
    shouty; just communicates "the model is working right now". */
 .vlm-thinking-shimmer {
+  /* A NARROW crest travelling over a quiet base — the same construction the
+     status line uses, and for the same reason. A 0%→50%→100% ramp across
+     200% is not a band, it is a slow crossfade between two neighbouring
+     greys: over a six-word label the whole line brightens and dims together,
+     which is why this read as vague rather than as motion (user call
+     2026-09-14, "belirsiz"). The crest is one step past the strongest ink so
+     there is somewhere brighter for it to go, and it is 12% of the width, so
+     what the eye catches is a highlight with an edge.
+
+     The base stays at secondary, not tertiary: this label says what the tool
+     is doing and has to be readable for the 88% of the sweep it is not lit. */
   background: linear-gradient(
-    90deg,
-    var(--text-tertiary) 0%,
-    var(--text-primary) 50%,
-    var(--text-tertiary) 100%
+    100deg,
+    var(--text-secondary) 0%,
+    var(--text-secondary) 44%,
+    var(--shimmer-crest) 50%,
+    var(--text-secondary) 56%,
+    var(--text-secondary) 100%
   );
-  background-size: 200% 100%;
+  background-size: 280% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: vlm-thinking-shimmer 2.4s linear infinite;
+  animation: vlm-thinking-shimmer 2.1s var(--ease-glide) infinite;
 }
 @keyframes vlm-thinking-shimmer {
-  0%   { background-position: 100% 0; }
-  100% { background-position: -100% 0; }
+  0%   { background-position: 140% 0; }
+  100% { background-position: -40% 0; }
 }
 
 /* The status line has honoured this since it was written; these two never did.
@@ -6351,15 +6396,15 @@ textarea.vlm-settings-input {
   grid-template-columns: minmax(0, 1fr);
   opacity: 0;
   transition:
-    grid-template-rows 260ms var(--ease-out-soft),
-    opacity 200ms var(--ease-out-soft);
+    grid-template-rows var(--dur-close) var(--ease-close),
+    opacity 150ms var(--ease-close);
 }
 .vlm-plan-step-body-wrap.is-open {
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
-    grid-template-rows 260ms var(--ease-out-soft),
-    opacity 200ms var(--ease-out-soft) 50ms;
+    grid-template-rows var(--dur-open) var(--ease-open),
+    opacity 300ms var(--ease-open) 90ms;
 }
 @media (prefers-reduced-motion: reduce) {
   .vlm-plan-step-body-wrap,
@@ -10274,11 +10319,11 @@ textarea.vlm-settings-input {
    change reads as one line changing its mind rather than a dead row left
    above a live one (user call 2026-09-13). */
 @keyframes vlm-run-swap-in {
-  from { opacity: 0; transform: translateY(4px); }
+  from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 .vlm-run-swap {
-  animation: vlm-run-swap-in 200ms var(--ease-out-soft) both;
+  animation: vlm-run-swap-in 360ms var(--ease-open) both;
 }
 /* The retry chip: what it cost, said once and quietly. */
 .vlm-run-retry {
@@ -10289,7 +10334,7 @@ textarea.vlm-settings-input {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 10px;
   color: var(--text-muted);
-  animation: vlm-run-swap-in 200ms var(--ease-out-soft) both;
+  animation: vlm-run-swap-in 360ms var(--ease-open) 80ms both;
 }
 .vlm-run-retry svg { width: 10px; height: 10px; }
 
@@ -10847,11 +10892,15 @@ textarea.vlm-settings-input {
   height: 11px;
   flex-shrink: 0;
   color: var(--text-muted);
-  transition: transform 180ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+  /* The mark turns for as long as the panel moves. At 180ms against a 420ms
+     open it had finished turning while the body was still arriving, which is
+     what made the disclosure feel like two separate events. */
+  transition: transform var(--dur-close) var(--ease-close), color 200ms var(--ease-glide);
 }
 
 .vlm-tool-event-chev.is-open {
   transform: rotate(90deg);
+  transition: transform var(--dur-open) var(--ease-open), color 200ms var(--ease-glide);
 }
 
 /* ── Activity run — one row per stretch of work ───────────────────────── */
@@ -10949,24 +10998,34 @@ textarea.vlm-settings-input {
 .vlm-tool-event-collapse {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 220ms var(--ease-out-soft);
+  transition: grid-template-rows var(--dur-close) var(--ease-close);
 }
 
 .vlm-tool-event-collapse.is-open {
   grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-open) var(--ease-open);
 }
 
 .vlm-tool-event-collapse-inner {
   overflow: hidden;
   min-height: 0;
   opacity: 0;
-  transform: translateY(-2px);
-  transition: opacity 200ms ease 30ms, transform 200ms var(--ease-out-soft) 30ms;
+  transform: translateY(-4px);
+  /* Out first, and faster than the height: content that is still solid while
+     the shell shrinks looks like it is being cut off. */
+  transition:
+    opacity 150ms var(--ease-close),
+    transform 220ms var(--ease-close);
 }
 
 .vlm-tool-event-collapse.is-open .vlm-tool-event-collapse-inner {
   opacity: 1;
   transform: translateY(0);
+  /* In behind the height, so the body arrives into a space that is already
+     opening for it. */
+  transition:
+    opacity 320ms var(--ease-open) 90ms,
+    transform 380ms var(--ease-open) 60ms;
 }
 
 .vlm-tool-event-body {
@@ -14081,16 +14140,19 @@ textarea.vlm-settings-input {
 .vlm-turn-head.is-live { color: var(--text-secondary); }
 .vlm-turn-head--fold { cursor: pointer; transition: color 140ms var(--ease-out-soft); }
 .vlm-turn-head--fold:hover { color: var(--text-secondary); }
-.vlm-turn-head-chev { flex: none; color: var(--text-muted); transition: transform 200ms var(--ease-out-soft); }
+.vlm-turn-head-chev { flex: none; color: var(--text-muted); transition: transform var(--dur-open) var(--ease-open); }
 .vlm-turn-head--fold.is-open .vlm-turn-head-chev { transform: rotate(90deg); }
 /* The fold animates both ways: a grid row from 1fr to 0fr and back, the
    inner block fading with it. Same curve as everything else that moves. */
 .vlm-turn-steps {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 360ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: grid-template-rows var(--dur-open) var(--ease-open);
 }
-.vlm-turn-steps.is-shut { grid-template-rows: 0fr; }
+.vlm-turn-steps.is-shut {
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-close) var(--ease-close);
+}
 .vlm-turn-steps-inner {
   min-height: 0;
   overflow: hidden;
@@ -14099,9 +14161,15 @@ textarea.vlm-settings-input {
   gap: 12px;
   opacity: 1;
   transform: translateY(0);
-  transition: opacity 260ms cubic-bezier(0.22, 0.61, 0.36, 1) 60ms, transform 360ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: opacity 320ms var(--ease-open) 90ms, transform 380ms var(--ease-open) 60ms;
 }
-.vlm-turn-steps.is-shut .vlm-turn-steps-inner { opacity: 0; transform: translateY(-4px); transition-delay: 0ms; }
+.vlm-turn-steps.is-shut .vlm-turn-steps-inner {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 150ms var(--ease-close),
+    transform 220ms var(--ease-close);
+}
 /* Nothing in the flow of steps is selectable: lines, the head, the cards,
    the dock. What the model wrote and what the reader typed still is. */
 .vlm-turn-head, .vlm-run, .vlm-turn-card, .vlm-todo, .vlm-inspect-steps { user-select: none; }
@@ -14304,9 +14372,12 @@ textarea.vlm-settings-input {
   height: 13px;
   flex: none;
   color: var(--text-muted);
-  transition: transform 200ms var(--ease-out-soft);
+  transition: transform var(--dur-close) var(--ease-close);
 }
-.vlm-run-chev.is-open { transform: rotate(90deg); }
+.vlm-run-chev.is-open {
+  transform: rotate(90deg);
+  transition: transform var(--dur-open) var(--ease-open);
+}
 .vlm-run-alert {
   flex: none;
   width: 5px;
@@ -14321,10 +14392,16 @@ textarea.vlm-settings-input {
 .vlm-run-steps {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 220ms var(--ease-out-soft);
+  transition: grid-template-rows var(--dur-close) var(--ease-close);
 }
-.vlm-run-steps.is-open { grid-template-rows: 1fr; }
+.vlm-run-steps.is-open {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-open) var(--ease-open);
+}
 .vlm-run-steps > div { overflow: hidden; }
+/* The steps carry their own fade. Height alone is a shutter: the lines stay
+   fully lit while the row that holds them shrinks, and the last frame is a
+   line at full strength disappearing into nothing. */
 .vlm-run-steps-inner {
   display: flex;
   flex-direction: column;
@@ -14332,6 +14409,18 @@ textarea.vlm-settings-input {
   margin: 2px 0 2px 6px;
   padding-inline-start: 14px;
   border-inline-start: 1px solid var(--border-faint);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 150ms var(--ease-close),
+    transform 220ms var(--ease-close);
+}
+.vlm-run-steps.is-open .vlm-run-steps-inner {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 320ms var(--ease-open) 90ms,
+    transform 380ms var(--ease-open) 60ms;
 }
 .vlm-run-steps-inner .vlm-run-line { margin-inline: 0; }
 
@@ -14377,6 +14466,27 @@ textarea.vlm-settings-input {
   transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
 }
 .vlm-run-more:hover { background: var(--bg-sidebar); color: var(--text-secondary); }
+
+/* A fold is state, not motion: with the preference set it changes instantly
+   and the steps are simply there or not. */
+@media (prefers-reduced-motion: reduce) {
+  .vlm-run-steps,
+  .vlm-run-steps.is-open,
+  .vlm-run-steps-inner,
+  .vlm-run-steps.is-open .vlm-run-steps-inner,
+  .vlm-run-chev,
+  .vlm-run-chev.is-open,
+  .vlm-tool-event-collapse,
+  .vlm-tool-event-collapse.is-open,
+  .vlm-tool-event-collapse-inner,
+  .vlm-tool-event-collapse.is-open .vlm-tool-event-collapse-inner,
+  .vlm-tool-event-chev,
+  .vlm-tool-event-chev.is-open {
+    transition: none;
+  }
+  .vlm-run-steps-inner { opacity: 1; transform: none; }
+  .vlm-tool-event-collapse-inner { opacity: 1; transform: none; }
+}
 
 /* Inspect: the stretch in full. */
 .vlm-inspect { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
