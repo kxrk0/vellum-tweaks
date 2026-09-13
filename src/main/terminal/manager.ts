@@ -18,6 +18,7 @@ import { app } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type { TerminalCreateOpts, TerminalProfile, TerminalSessionMeta } from '@shared/types';
+import { shellEnv } from './shell-env';
 import { logger } from '../core/logger';
 import { portableGitBashPath } from '../setup/portable-git';
 import { parseDevServerUrls } from './dev-server-parse';
@@ -439,9 +440,7 @@ export class TerminalManager {
       const all = [...this.builtinProfiles, ...this.userProfiles];
       const profile = all.find((p) => p.id === opts.profileId);
       if (profile) {
-        const mergedEnv: NodeJS.ProcessEnv = profile.env
-          ? { ...process.env, ...profile.env }
-          : (process.env as NodeJS.ProcessEnv);
+        const mergedEnv = shellEnv(process.env, profile.env);
         return {
           shell: profile.shell,
           args: profile.args ?? [],
@@ -460,21 +459,21 @@ export class TerminalManager {
         return {
           shell: gitBash,
           args: ['--login', '-i'],
-          env: { ...process.env, ...gitBashEnv() } as NodeJS.ProcessEnv,
+          env: shellEnv(process.env, gitBashEnv()),
           cwd: opts.cwd,
         };
       }
       return {
         shell: 'powershell.exe',
         args: [],
-        env: process.env as NodeJS.ProcessEnv,
+        env: shellEnv(process.env),
         cwd: opts.cwd,
       };
     }
     return {
       shell: process.env['SHELL'] ?? '/bin/bash',
       args: [],
-      env: process.env as NodeJS.ProcessEnv,
+      env: shellEnv(process.env),
       cwd: opts.cwd,
     };
   }
@@ -1156,7 +1155,7 @@ export class TerminalManager {
           // No TTY on this path, so width-aware CLIs would fall back to 80
           // cols and hard-wrap their output. Here (unlike the pty path) the
           // env hint is safe: the session is one-shot, nothing resizes it.
-          env: { ...process.env, COLUMNS: String(meta.cols), LINES: String(meta.rows) },
+          env: shellEnv(process.env, { COLUMNS: String(meta.cols), LINES: String(meta.rows) }),
           stdio: ['pipe', 'pipe', 'pipe'],
           // POSIX: own process group so killSession can SIGTERM the tree.
           detached: process.platform !== 'win32',
