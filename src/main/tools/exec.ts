@@ -186,7 +186,11 @@ export const executeCommandTool: Tool = {
     input_schema: {
       type: 'object',
       properties: {
-        command: { type: 'string', description: 'Full shell command, including args.' },
+        command: {
+          type: 'string',
+          description:
+            'Full shell command, including args. Required for a normal run and for background "start"; leave it out for "output", "stop" and "list", which act on a session_id.',
+        },
         reason: { type: 'string', description: 'One short sentence, in the language the user writes in, saying what this command is for. Shown as the label of the row: "Installing the test runner", "Running the suite to confirm the fix".' },
         cwd: {
           type: 'string',
@@ -208,7 +212,14 @@ export const executeCommandTool: Tool = {
           description: 'The session_id from a background "start" — required by "output" and "stop".'
         }
       },
-      required: ['command']
+      // NOT ['command']: the presence check runs before execute(), and
+      // background "stop" / "output" / "list" have no command to give — they
+      // act on a session_id. Declaring it required rejected a correct call
+      // with `Missing required field: "command"` and cost a turn to work
+      // around (observed 2026-09-13: the model retried as `echo stop`). The
+      // two paths that DO need one check for it themselves, with a message
+      // that says which path it is for.
+      required: []
     }
   },
   async execute(input, ctx) {
@@ -223,7 +234,15 @@ export const executeCommandTool: Tool = {
       return runBackground(backgroundRaw, input, ctx);
     }
 
-    const command = String(input['command']);
+    const command = String(input['command'] ?? '').trim();
+    if (!command) {
+      return {
+        content:
+          'execute_command: "command" is required for a normal run. Pass the shell command, ' +
+          'or use background: "list" / "output" / "stop" with a session_id.',
+        isError: true,
+      };
+    }
     const prompt = keyboardPromptIn(command);
     if (prompt) {
       return {

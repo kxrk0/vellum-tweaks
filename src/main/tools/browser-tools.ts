@@ -3,6 +3,29 @@ import * as path from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { assertAgentViewable } from '../core/agent-view-guard';
 import type { RailBrowserAction } from '@shared/types';
+import type { NativeImage } from 'electron';
+
+/**
+ * The width a capture is downscaled to before the model sees it, so a
+ * screenshot costs a bounded number of image tokens.
+ */
+const MODEL_IMAGE_WIDTH = 1200;
+/**
+ * Resample only when it actually buys something. A 1264px capture was being
+ * resampled to 1200 — a 5% cut that saves no meaningful tokens and softens
+ * exactly the thing a design loop is looking at: small text. Measured on
+ * 2026-09-13, the model could describe a page's layout from such a capture
+ * but declined to read a 13-digit number off it, correctly, because the
+ * digits had been smeared by a resample that gained nothing.
+ */
+const RESIZE_ABOVE = Math.round(MODEL_IMAGE_WIDTH * 1.25);
+
+/** The copy the model receives: full size unless it is genuinely oversized. */
+function forModel(image: NativeImage): { base64: string; width: number; height: number } {
+  const { width, height } = image.getSize();
+  const sized = width > RESIZE_ABOVE ? image.resize({ width: MODEL_IMAGE_WIDTH }) : image;
+  return { base64: sized.toJPEG(82).toString('base64'), width, height };
+}
 import type { Tool } from './types';
 
 /**
@@ -106,12 +129,11 @@ export const takeScreenshotTool: Tool = {
       const png = image.toPNG();
       await fs.writeFile(outPath, png);
 
-      const { width, height } = image.getSize();
-      // Seeing-agent channel: hand the capture to the MODEL too, downscaled
-      // (≤1200px wide) and JPEG-compressed so a screenshot costs a bounded
-      // number of image tokens instead of a full-res PNG.
-      const forModel = width > 1200 ? image.resize({ width: 1200 }) : image;
-      const jpegBase64 = forModel.toJPEG(80).toString('base64');
+      // Seeing-agent channel: hand the capture to the MODEL too, JPEG-
+      // compressed and downscaled only when it is genuinely oversized, so a
+      // screenshot costs a bounded number of image tokens without smearing
+      // the text on a capture that was already close to the budget.
+      const { base64: jpegBase64, width, height } = forModel(image);
       return {
         content:
           `Captured screenshot of ${url} (${width}x${height}px).
@@ -260,9 +282,7 @@ export const browserTool: Tool = {
       const outPath = path.join(dir, `browser-${Date.now()}.png`);
       await fs.writeFile(outPath, full.toPNG());
 
-      const { width, height } = full.getSize();
-      const forModel = width > 1200 ? full.resize({ width: 1200 }) : full;
-      const jpegBase64 = forModel.toJPEG(80).toString('base64');
+      const { base64: jpegBase64, width, height } = forModel(full);
       const caption = `${res.url ?? 'page'} · ${width}×${height}`;
       return {
         content: `Captured the browser tab (${width}x${height}px) showing ${res.url}.

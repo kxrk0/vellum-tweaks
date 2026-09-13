@@ -426,3 +426,53 @@ describe('a prompt with nobody at the keyboard', () => {
     expect(keyboardPromptIn('git log --oneline -5')).toBeNull();
   });
 });
+
+describe('execute_command — when a command is actually required', () => {
+  /**
+   * `required: ['command']` was unconditional, and the presence check runs
+   * BEFORE execute(). So `background: "stop"` — which acts on a session_id and
+   * has no command to give — was rejected with `Missing required field:
+   * "command"`. Observed 2026-09-13: the model worked around it by sending
+   * `echo stop`, which cost a turn and stopped nothing.
+   */
+  it('does not declare command required, so the session actions can be called', () => {
+    const required = executeCommandTool.definition.input_schema.required ?? [];
+    expect(required).not.toContain('command');
+  });
+
+  it('stops a background session with no command at all', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.stopBackground!.mockReturnValue({ stopped: true, output: 'bye' });
+
+    const result = await executeCommandTool.execute(
+      { background: 'stop', session_id: 'sess-1' },
+      ctx
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(term.stopBackground).toHaveBeenCalledWith('sess-1');
+  });
+
+  it('lists sessions with no command at all', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.listBackground!.mockReturnValue([]);
+    const result = await executeCommandTool.execute({ background: 'list' }, ctx);
+    expect(result.isError).toBeUndefined();
+    expect(term.listBackground).toHaveBeenCalled();
+  });
+
+  it('still refuses a blocking run with no command, and says which path needs one', async () => {
+    const { ctx, term } = makeBgCtx();
+    const result = await executeCommandTool.execute({}, ctx);
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('"command" is required');
+    expect(term.run).not.toHaveBeenCalled();
+  });
+
+  it('still refuses a background start with no command', async () => {
+    const { ctx, term } = makeBgCtx();
+    const result = await executeCommandTool.execute({ background: 'start' }, ctx);
+    expect(result.isError).toBe(true);
+    expect(term.startBackground).not.toHaveBeenCalled();
+  });
+});
