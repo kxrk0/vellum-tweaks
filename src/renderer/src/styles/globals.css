@@ -8130,11 +8130,23 @@ textarea.vlm-settings-input {
 
 /* ── Markdown body (Codex-style assistant answer) ──────────────────── */
 
+/* Emphasis needs somewhere to lift FROM.
+   Running prose and every emphasised thing in it were the same ink at 14px,
+   so a bold word differed from its sentence by weight alone and a full page
+   of answer read as one grey slab (user screenshot 2026-09-14). Body text
+   steps back a little — 88% of the strongest ink, which on the dark theme is
+   still ~12:1 — and strong, em, headings and inline code keep the full ink.
+   Nothing is tinted and nothing is boxed; the separation is the ink itself. */
+.vlm-md-p,
+.vlm-md-ul,
+.vlm-md-ol {
+  color: color-mix(in srgb, var(--text-primary) 88%, var(--bg-base));
+}
+
 .vlm-md-p {
   margin: 0 0 10px;
   font-size: 14px;
   line-height: 1.6;
-  color: var(--text-primary);
 }
 
 .vlm-md-p:last-child {
@@ -8142,8 +8154,27 @@ textarea.vlm-settings-input {
 }
 
 .vlm-md-strong {
-  font-weight: 600;
+  font-weight: 650;
+  /* Full ink against the stepped-back body, and a hair tighter — a bold word
+     at the same tracking as its sentence reads as heavier, not as emphasised. */
+  letter-spacing: -0.006em;
   color: var(--text-primary);
+}
+
+/* Italic alone is a whisper in a dense transcript. Full ink puts it on the
+   same plane as strong, so a sentence can emphasise without shouting. */
+.vlm-md-em {
+  font-style: italic;
+  color: var(--text-primary);
+}
+
+/* Both at once is the strongest thing a sentence can say — it gets the
+   editorial face, which appears nowhere else in running prose. */
+.vlm-md-strong .vlm-md-em,
+.vlm-md-em .vlm-md-strong {
+  font-family: 'Newsreader Variable', Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
 }
 
 /* Heading system — a document scale, not four sizes of the same bold line.
@@ -8346,7 +8377,10 @@ textarea.vlm-settings-input {
 .vlm-md-link {
   color: var(--text-primary);
   text-decoration: underline;
-  text-decoration-color: rgba(255, 255, 255, 0.22);
+  /* Token, not a white literal: at 22% white the underline was invisible on
+     the light theme's paper, so links there were indistinguishable from the
+     text around them. */
+  text-decoration-color: rgb(var(--accent-rgb) / 0.3);
   text-underline-offset: 2px;
   transition: text-decoration-color 130ms ease;
 }

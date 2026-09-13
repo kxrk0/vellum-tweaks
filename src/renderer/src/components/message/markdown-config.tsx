@@ -203,6 +203,11 @@ export const ANSWER_MARKDOWN = {
   strong({ children }: { children?: React.ReactNode }) {
     return <strong className="vlm-md-strong">{children}</strong>;
   },
+  // `em` had no class, so emphasis was whatever the browser does with italic
+  // — which against 14px body ink is close to nothing.
+  em({ children }: { children?: React.ReactNode }) {
+    return <em className="vlm-md-em">{children}</em>;
+  },
   table({ children }: { children?: React.ReactNode }) {
     return (
       <div className="vlm-md-table-wrap">

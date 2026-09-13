@@ -100,29 +100,45 @@ Follow what you wrote. Real copy, never lorem ipsum.
 
 ## 7. Prove it
 
-Assertions are not evidence. Run the numbers on the palette you actually used:
+Assertions are not evidence, and "I checked" is an assertion. Run both tools on
+what you actually wrote, and paste the output.
+
+**The audit** — does a system exist here, or was one averaged?
+
+```
+node "$VELLUM_SKILL_DIR/audit.mjs" <the files you wrote>
+```
+
+It counts decisions rather than judging taste: whether the sizes sit on a
+ratio, whether the spacing has a base, how many radii and colours and shadows
+are in play, and whether the defaults §5 bans are actually absent. It also
+catches the breakage a reader hits — a token defined only inside a theme block
+(undefined in the other theme), `outline: none` with nothing put back, an image
+with no alt, a `min-width` wider than a phone, a missing viewport meta.
+
+**Every MUST FIX is fixed before you are done.** A LOOK AT is a question you
+answer in your reply: "one radius everywhere" is a finding if it was an
+accident and an answer if §1 chose it.
+
+A clean report is not proof the design is good — the tool counts decisions and
+cannot see taste. A dirty one is proof it is not finished.
+
+**The contrast** — the palette you actually used:
 
 ```
 node "$VELLUM_SKILL_DIR/contrast.mjs" "<ink> on <surface>" "<muted> on <surface>"
 ```
 
-Every pair that carries body text must reach 4.5:1. A pair below 3:1 is not a
-text colour at any size — either change it or stop calling it text. Check the
-second theme too; a ratio that passes on one ground routinely fails on the
-other.
+Body text needs 4.5:1. Below 3:1 is not a text colour at any size — change it
+or stop calling it text. Check the second theme too; a ratio that passes on one
+ground routinely fails on the other.
 
-Then check what a reader will actually hit:
+**Then the things no script can see:**
 
-- **Both themes** resolve — every colour from a token, none defined only
-  inside a theme block.
-- **~400px wide** with no horizontal page scroll. Rows wrap or stack; tables,
-  code and diagrams scroll inside their own container.
-- **Keyboard** reaches every control, focus is visible, and no `outline: none`
-  without a replacement.
-- **Empty, long and broken states** exist — a 30-word title, no results, a
-  failed load.
+- **Empty, long and broken states** — a 30-word title, no results, a failed
+  load.
 - **Nothing overlaps** at the width where two neighbours are closest.
-- **Reduced motion** is respected.
+- **Keyboard** reaches every control in a sensible order.
 
 ## 8. Say what you decided
 
