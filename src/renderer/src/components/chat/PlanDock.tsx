@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import { useChat } from '@/stores/chat';
+import { useShallow } from 'zustand/react/shallow';
 import { stepsOf, type PlanStep } from './PlanChecklist';
 import { pluralKey, useT } from '@/i18n';
 import { cn } from '@/lib/cn';
@@ -33,9 +34,11 @@ export function currentPlanSteps(
 
 export function PlanDock() {
   const tt = useT();
-  const turns = useChat((s) => s.turns);
-  const toolCalls = useChat((s) => s.toolCalls);
-  const steps = useMemo(() => currentPlanSteps(turns, toolCalls), [turns, toolCalls]);
+  // The plan itself, compared by value. Both inputs get a new identity on
+  // every streamed delta, so a useMemo over them recomputed and re-rendered
+  // the dock sixty times a second to arrive at the same list — and the dock
+  // sits above the composer in every chat, plan or no plan.
+  const steps = useChat(useShallow((s) => currentPlanSteps(s.turns, s.toolCalls)));
   const done = steps.filter((s) => s.status === 'completed').length;
   const [folded, setFolded] = useState<boolean | null>(null);
   if (steps.length === 0) return null;

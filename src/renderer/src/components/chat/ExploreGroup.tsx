@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Brain, FileText, RotateCw } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
+import { useShallow } from 'zustand/react/shallow';
 import { ToolCallCard } from '../ToolCallCard';
 import { SubagentsFor } from './SubagentRow';
 import { cn } from '@/lib/cn';
-import type { ActivityMember } from '@/lib/activity-run';
+import { toolIdsOf, type ActivityMember } from '@/lib/activity-run';
 import { stepMetaOf, summarizeRun } from '@/lib/run-summary';
 import {
   presentRun,
@@ -118,7 +119,29 @@ interface Line {
 
 function ExploreGroupInner({ members, growing = false }: Props) {
   const tt = useT();
-  const toolCalls = useChat((s) => s.toolCalls);
+  /**
+   * Only this run's calls, and only when one of THEM changes.
+   *
+   * Subscribing to the whole `toolCalls` map meant every mounted run in the
+   * turn re-rendered on every streamed delta — the map's identity changes on
+   * each one — and each re-render recomputed `presentRun` from scratch. A
+   * long turn with twenty stretches paid that twenty times a frame, sixty
+   * times a second, which is why a fast provider with many small steps locked
+   * the window (user report 2026-09-14: deepseek-flash). Now a stretch
+   * re-renders when a step inside IT moves, and the one being written is the
+   * only one that moves.
+   */
+  const ids = useMemo(() => toolIdsOf(members), [members]);
+  const toolCalls = useChat(
+    useShallow((s) => {
+      const subset: Record<string, ToolCallView> = {};
+      for (const id of ids) {
+        const call = s.toolCalls[id];
+        if (call) subset[id] = call;
+      }
+      return subset;
+    })
+  );
   /** The step whose detail is open, by key. One at a time: a run with three
    *  diffs open at once is the wall this register exists to avoid. */
   const [openStep, setOpenStep] = useState<string | null>(null);

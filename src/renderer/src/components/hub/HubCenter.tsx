@@ -146,8 +146,10 @@ function SuggestedTasks({ workspaceRoot }: { workspaceRoot: string | null }) {
 }
 
 export function HubCenter() {
-  const turns = useChat((s) => s.turns);
-  const hasMessages = turns.length > 0;
+  // Whether there is a conversation at all, not what is in it: subscribing to
+  // the array re-rendered the whole centre column on every streamed delta, to
+  // decide a boolean that changes once.
+  const hasMessages = useChat((s) => s.turns.length > 0);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const gitStatus = useGit((s) => s.status);
 

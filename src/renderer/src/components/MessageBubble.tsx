@@ -256,10 +256,17 @@ function AssistantMessageInner({
         const settledCalls = useChat.getState().toolCalls;
         // The screenshots this turn took, in order — the design loop's
         // edit→look→judge cycle, shown rather than summarised.
+        // Both receipts below are drawn only once the turn has SETTLED, and
+        // both used to be computed on every frame of it — the diff parse in
+        // particular, for every write in the turn, sixty times a second,
+        // thrown away each time. A streaming turn now computes neither.
+        const receipts = !turn.streaming;
         const shots: Array<{ mediaType: string; base64: string; caption?: string; path?: string }> = [];
-        for (const id of turn.toolCallIds) {
-          const d = settledCalls[id]?.display;
-          if (d && d.kind === 'image') shots.push(d);
+        if (receipts) {
+          for (const id of turn.toolCallIds) {
+            const d = settledCalls[id]?.display;
+            if (d && d.kind === 'image') shots.push(d);
+          }
         }
         // The distinct files this turn changed — one quiet line under the
         // reply, the review panel one click away.
@@ -268,6 +275,7 @@ function AssistantMessageInner({
         // removed — the closing card's rows.
         let edited = false;
         const changedFiles: ChangedFile[] = (() => {
+          if (!receipts) return [];
           const byPath = new Map<string, ChangedFile>();
           for (const id of turn.toolCallIds) {
             const t = settledCalls[id];
