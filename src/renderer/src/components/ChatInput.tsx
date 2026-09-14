@@ -3,6 +3,7 @@ import { ArrowUp, X, ListChecks, Download } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { detectSecret } from '@/lib/secret-detect';
 import { planFirstPrompt } from '@/lib/plan-prompt';
+import { ImageLightbox } from './message/ImageLightbox';
 import { isVisionCapable } from '@/lib/vision-gate';
 import { usePermissions } from '@/stores/permissions';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
@@ -274,6 +275,9 @@ export function ChatInput() {
   const chatRecallExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Slash command state ────────────────────────────────────────────
+  /** The attachment the reader clicked, shown full size. The composer's
+   *  thumbnail is a reminder of what is attached, not a look at it. */
+  const [preview, setPreview] = useState<AttachmentImage | null>(null);
   const [slashOpen, setSlashOpen] = useState(false);
   const [slashQuery, setSlashQuery] = useState('');
 
@@ -912,6 +916,9 @@ export function ChatInput() {
 
   const removeAttachment = (id: string): void => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
+    // The lightbox holds its own copy of the image, so without this it would
+    // go on showing a picture that is no longer attached to anything.
+    setPreview((cur) => (cur && cur.id === id ? null : cur));
   };
 
   // ── Drag-drop ────────────────────────────────────────────────────
@@ -1120,6 +1127,7 @@ export function ChatInput() {
       setDraft('');
       historyPosRef.current = -1;
       setAttachments([]);
+      setPreview(null);
       return;
     }
 
@@ -1201,6 +1209,7 @@ export function ChatInput() {
     setDraft('');
     historyPosRef.current = -1;
     setAttachments([]);
+    setPreview(null);
     setPlanFirst(false);
   };
 
@@ -1540,74 +1549,46 @@ export function ChatInput() {
               </div>
             )}
 
-            {/* Image thumbnail row — 60×60 previews for pasted/attached images */}
+            {/* What is about to be sent, shown as what it is. The old row was
+                a 60×60 crop with the remove button sitting INSIDE the
+                picture — too small to recognise a screenshot by, and the one
+                control on it covered the corner it was meant to describe. */}
             {attachments.some((a) => a.kind === 'image') && (
-              <div
-                className="vlm-image-attachments"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'row',
-                  flexWrap: 'nowrap',
-                  overflowX: 'auto',
-                  gap: '8px',
-                  padding: '10px 14px 0',
-                  scrollbarWidth: 'none',
-                }}
-              >
+              <div className="vlm-attach-thumbs">
                 {(attachments.filter((a) => a.kind === 'image') as AttachmentImage[]).map((img) => (
-                  <div
-                    key={img.id}
-                    className="vlm-image-attachment"
-                    style={{
-                      position: 'relative',
-                      flexShrink: 0,
-                      width: '60px',
-                      height: '60px',
-                      borderRadius: '10px',
-                      border: '1px solid var(--vlm-soft-border)',
-                      overflow: 'hidden',
-                      boxShadow: 'var(--shadow-panel)',
-                    }}
-                  >
-                    <img
-                      className="vlm-image-attachment__img"
-                      src={`data:${img.mediaType};base64,${img.base64}`}
-                      alt={img.name}
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        display: 'block',
-                      }}
-                    />
+                  <div key={img.id} className="vlm-attach-thumb">
                     <button
                       type="button"
-                      className="vlm-image-attachment__remove"
+                      className="vlm-attach-thumb-open"
+                      onClick={() => setPreview(img)}
+                      title={img.name}
+                      aria-label={`Preview ${img.name}`}
+                    >
+                      <img
+                        src={`data:${img.mediaType};base64,${img.base64}`}
+                        alt={img.name}
+                        className="vlm-attach-thumb-img"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      className="vlm-attach-thumb-remove"
                       onClick={() => removeAttachment(img.id)}
                       aria-label={`Remove ${img.name}`}
-                      style={{
-                        position: 'absolute',
-                        top: '3px',
-                        right: '3px',
-                        width: '16px',
-                        height: '16px',
-                        borderRadius: '50%',
-                        background: 'rgba(0,0,0,0.72)',
-                        border: '1px solid rgba(255,255,255,0.18)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                        color: 'rgba(255,255,255,0.85)',
-                        lineHeight: 1,
-                        padding: 0,
-                      }}
+                      title={`Remove ${img.name}`}
                     >
-                      <X style={{ width: '8px', height: '8px' }} strokeWidth={3} />
+                      <X className="h-2.5 w-2.5" strokeWidth={2.6} />
                     </button>
                   </div>
                 ))}
               </div>
+            )}
+            {preview && (
+              <ImageLightbox
+                src={`data:${preview.mediaType};base64,${preview.base64}`}
+                alt={preview.name}
+                onClose={() => setPreview(null)}
+              />
             )}
 
             {/* Attachment strip — name/size chips for non-image files only.
