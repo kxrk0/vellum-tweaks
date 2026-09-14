@@ -56,7 +56,7 @@ export function TurnFilesCard({ files, edited }: { files: ChangedFile[]; edited:
   };
 
   return (
-    <div className="vlm-turn-card">
+    <div className="vlm-turn-card vlm-turn-receipt">
       <div className="vlm-turn-card-head">
         <span className="vlm-turn-card-ic" aria-hidden>
           <FileCheck2 className="h-3.5 w-3.5" strokeWidth={1.8} />

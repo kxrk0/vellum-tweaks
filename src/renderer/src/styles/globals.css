@@ -14175,6 +14175,23 @@ textarea.vlm-settings-input {
 .vlm-turn-head, .vlm-run, .vlm-turn-card, .vlm-todo, .vlm-inspect-steps { user-select: none; }
 @media (prefers-reduced-motion: reduce) { .vlm-turn-steps, .vlm-turn-steps-inner { transition: none; } }
 
+/* The receipts — the shots the agent looked at, the files it changed. Both
+   appear the instant the turn settles, which is the same instant the fold
+   shuts: two things moving at once, and the one that matters (the answer
+   arriving where the steps used to be) loses. They wait out the close and
+   come in after it, so the turn resolves in the order it reads — steps away,
+   answer in place, then the receipts under it. */
+@keyframes vlm-receipt-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.vlm-turn-receipt {
+  animation: vlm-receipt-in 380ms var(--ease-open) var(--dur-close) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-turn-receipt { animation: none; }
+}
+
 /* The closing card: "Created 3 files +43 −0 · Undo · Review", one row a file. */
 .vlm-turn-card {
   margin-top: 12px;

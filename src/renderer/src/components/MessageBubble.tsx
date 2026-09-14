@@ -24,6 +24,7 @@ import { usePendingQuestion } from '@/lib/pending-question';
 import { TurnFilesCard, type ChangedFile } from './chat/TurnFilesCard';
 import { parseDiffPreview, countDiff } from './chat/diff-preview';
 import { segmentBody } from '@/lib/activity-run';
+import { pickAnswerIndex } from '@/lib/turn-answer';
 import { SubagentRow } from './chat/SubagentRow';
 import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
@@ -196,8 +197,11 @@ function AssistantMessageInner({
           // streams: only the text that ENDS the body can be the answer
           // (screenshot 2026-09-06 — a full paragraph stood between two
           // steps because it was the last text, not the last thing).
-          const lastSeg = segments[segments.length - 1];
-          const answerIndex = completionIds.length === 0 && lastSeg?.kind === 'text' ? segments.length - 1 : -1;
+          const answerIndex = pickAnswerIndex(segments, {
+            streaming: turn.streaming,
+            hasSignoff: completionIds.length > 0,
+            interrupted: Boolean(turn.error || turn.aborted),
+          });
           const nodes = segments.map((seg, i) => {
             // The run still being written is the one the reader is watching;
             // every earlier one was closed by a text block and is history. This

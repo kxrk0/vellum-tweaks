@@ -48,7 +48,7 @@ export function TurnShotsCard({ shots }: { shots: ShotRef[] }) {
 
   return (
     <>
-      <div className="vlm-turn-shots">
+      <div className="vlm-turn-shots vlm-turn-receipt">
         {shots.map((shot, i) => (
           <button
             key={i}
