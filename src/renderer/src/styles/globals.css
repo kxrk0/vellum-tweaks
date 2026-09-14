@@ -8304,20 +8304,23 @@ textarea.vlm-settings-input {
 .vlm-md-ul .vlm-md-ul { list-style-type: circle; }
 .vlm-md-ul .vlm-md-ul .vlm-md-ul { list-style-type: square; }
 
-/* Models often write a lone **Bold** line as a pseudo-heading instead of
-   real markdown headings. Give that pattern heading rhythm — space above,
-   tucked content below — so it structures the answer the way the model
-   meant it to. (:has is fine — Electron Chromium.) */
-.vlm-md-p:has(> .vlm-md-strong:only-child) {
+/* Models often write a lone **Bold** line as a pseudo-heading instead of real
+   markdown headings. Give that pattern heading rhythm — space above, tucked
+   content below — so it structures the answer the way the model meant it to.
+   The class is set in the paragraph renderer rather than by `:has`, because
+   the shape alone is not enough: a model marks a whole SENTENCE bold to
+   emphasise it, and that is not a heading at any length (see
+   lib/pseudo-heading). */
+.vlm-md-p--head {
   margin: 18px 0 6px;
 }
-.vlm-md-p:has(> .vlm-md-strong:only-child) > .vlm-md-strong {
+.vlm-md-p--head > .vlm-md-strong {
   /* h3's size and ink, so a 600-line survey has places to hold on to
      without asking the model for `##`. */
   font-size: 14px;
   letter-spacing: -0.01em;
 }
-.vlm-md-p:has(> .vlm-md-strong:only-child):first-child {
+.vlm-md-p--head:first-child {
   margin-top: 0;
 }
 

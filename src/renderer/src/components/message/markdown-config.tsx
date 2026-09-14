@@ -4,6 +4,7 @@ import type { PluggableList } from 'unified';
 import { Info, Lightbulb, AlertTriangle, OctagonAlert, Megaphone, ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
 import { withMarks } from '@/lib/emoji-marks';
+import { isPseudoHeading } from '@/lib/pseudo-heading';
 import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
 // Non-reactive `t()`: this map is a set of render functions, not components, so
@@ -78,6 +79,12 @@ function MdImage({ src, alt }: { src?: string; alt?: string }) {
  * ANSWER_MARKDOWN — primary assistant text; tighter typography, Shiki code
  * blocks, external links routed through main's shell.
  */
+/** `**bold**`. Named at module scope so the paragraph renderer can recognise
+ *  a child as one — react-markdown hands it the component, not a tag name. */
+function MdStrong({ children }: { children?: React.ReactNode }) {
+  return <strong className="vlm-md-strong">{children}</strong>;
+}
+
 export const ANSWER_MARKDOWN = {
   code({ children, className: cls, node }: { children?: React.ReactNode; className?: string; node?: { data?: { meta?: string | null } } }) {
     const isInline = !cls;
@@ -156,7 +163,13 @@ export const ANSWER_MARKDOWN = {
     );
   },
   p({ children }: { children?: React.ReactNode }) {
-    return <p className="vlm-md-p">{withMarks(children)}</p>;
+    // A model writes `**Setup**` where it means a heading, and `**a whole
+    // sentence**` where it means emphasis. Only the first gets heading
+    // rhythm; see lib/pseudo-heading.
+    const head = isPseudoHeading(children, MdStrong);
+    return (
+      <p className={head ? 'vlm-md-p vlm-md-p--head' : 'vlm-md-p'}>{withMarks(children)}</p>
+    );
   },
   ul({ children }: { children?: React.ReactNode }) {
     return <ul className="vlm-md-ul">{children}</ul>;
@@ -201,9 +214,7 @@ export const ANSWER_MARKDOWN = {
   img({ src, alt }: { src?: string; alt?: string }) {
     return <MdImage src={src} alt={alt} />;
   },
-  strong({ children }: { children?: React.ReactNode }) {
-    return <strong className="vlm-md-strong">{children}</strong>;
-  },
+  strong: MdStrong,
   // `em` had no class, so emphasis was whatever the browser does with italic
   // — which against 14px body ink is close to nothing.
   em({ children }: { children?: React.ReactNode }) {
