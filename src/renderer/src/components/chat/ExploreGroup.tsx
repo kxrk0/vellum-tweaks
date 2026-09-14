@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Brain, FileText, RotateCw } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
 import { useInspect } from '@/stores/inspect';
@@ -12,6 +12,7 @@ import {
   type RunStep,
   type ThoughtChip,
 } from '@/lib/run-present';
+import { stepFlow, type StepFlow } from '@/lib/run-flow';
 import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
 import { useT, pluralKey } from '@/i18n';
 
@@ -57,6 +58,51 @@ const EXCERPT_CHARS = 120;
 function excerpt(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   return flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS - 1)}…` : flat;
+}
+
+/** How long the outgoing step stays on screen. Half of it overlaps the new
+ *  one arriving, so the slot never looks empty. */
+const SLOT_LEAVE_MS = 260;
+
+/**
+ * One place where work-in-place happens.
+ *
+ * A write, a command, a dispatch: while the run is live these do not stack.
+ * The slot holds one, and when the next arrives the old wording fades out and
+ * the new fades in where it stood — a progression rather than a page that
+ * grows nine rows while you watch it.
+ *
+ * Both are mounted during the swap so the height never collapses between
+ * them: the outgoing one is taken out of flow and fades where it was, and the
+ * incoming one takes its place immediately.
+ */
+function RunSlot({ stepKey, children }: { stepKey: string; children: React.ReactNode }) {
+  const [leaving, setLeaving] = useState<{ key: string; node: React.ReactNode } | null>(null);
+  const prev = useRef<{ key: string; node: React.ReactNode }>({ key: stepKey, node: children });
+
+  useEffect(() => {
+    if (prev.current.key === stepKey) {
+      prev.current = { key: stepKey, node: children };
+      return;
+    }
+    setLeaving(prev.current);
+    prev.current = { key: stepKey, node: children };
+    const id = setTimeout(() => setLeaving(null), SLOT_LEAVE_MS);
+    return () => clearTimeout(id);
+  }, [stepKey, children]);
+
+  return (
+    <div className="vlm-run-slot">
+      {leaving && (
+        <div className="vlm-run-slot-leaving" aria-hidden>
+          {leaving.node}
+        </div>
+      )}
+      <div key={stepKey} className="vlm-run-slot-current">
+        {children}
+      </div>
+    </div>
+  );
 }
 
 interface Line {
@@ -187,6 +233,26 @@ function ExploreGroupInner({ members, growing = false }: Props) {
     );
   };
 
+  /**
+   * The live split. A trail accumulates; work-in-place replaces (lib/run-flow).
+   *
+   * Only while the run is being written — a settled run renders every step as
+   * a line, in order, because a calm progression must not cost the record of
+   * what happened.
+   */
+  const flowOf = (step: RunStep): StepFlow =>
+    step.kind === 'thinking' ? 'line' : stepFlow(toolCalls[step.id]?.name ?? '');
+  const liveSteps = growing
+    ? run.steps.reduce<{ lines: RunStep[]; slot: RunStep | null }>(
+        (acc, step) => {
+          if (flowOf(step) === 'line') acc.lines.push(step);
+          else acc.slot = step;
+          return acc;
+        },
+        { lines: [], slot: null }
+      )
+    : null;
+
   const summary = summarizeRun(run.tools, tt);
 
   // One step is the line; two or more is a stretch, and a stretch gets a head.
@@ -194,10 +260,33 @@ function ExploreGroupInner({ members, growing = false }: Props) {
     return <div className="vlm-run">{run.steps.map(renderLine)}</div>;
   }
 
+
   // Open while the run is being written, open when it failed, folded when it
   // is quiet and done. A manual toggle always wins and sticks.
   const open = openOverride ?? (growing || run.live || run.failed > 0);
   const view = windowRun(run.steps, showAll);
+
+  const stepsBody = liveSteps ? (
+    <>
+      {liveSteps.lines.map(renderLine)}
+      {liveSteps.slot && <RunSlot stepKey={liveSteps.slot.key}>{renderLine(liveSteps.slot)}</RunSlot>}
+    </>
+  ) : (
+    <>
+      {view.head.map(renderLine)}
+      {view.hidden > 0 && (
+        <button
+          type="button"
+          className="vlm-run-more"
+          onClick={() => setShowAll(true)}
+          aria-label={tt(pluralKey('explore.moreSteps', view.hidden), { count: view.hidden })}
+        >
+          {tt(pluralKey('explore.moreSteps', view.hidden), { count: view.hidden })}
+        </button>
+      )}
+      {view.tail.map(renderLine)}
+    </>
+  );
 
   return (
     <div className="vlm-run">
@@ -218,20 +307,7 @@ function ExploreGroupInner({ members, growing = false }: Props) {
       <div className={cn('vlm-run-steps', open && 'is-open')} aria-hidden={!open}>
         <div>
           <div className="vlm-run-steps-inner">
-            {view.head.map(renderLine)}
-            {view.hidden > 0 && (
-              <button
-                type="button"
-                className="vlm-run-more"
-                onClick={() => setShowAll(true)}
-                aria-label={tt(pluralKey('explore.moreSteps', view.hidden), {
-                  count: view.hidden,
-                })}
-              >
-                {tt(pluralKey('explore.moreSteps', view.hidden), { count: view.hidden })}
-              </button>
-            )}
-            {view.tail.map(renderLine)}
+            {stepsBody}
           </div>
         </div>
       </div>

@@ -14499,6 +14499,35 @@ textarea.vlm-settings-input {
 }
 .vlm-run-steps-inner .vlm-run-line { margin-inline: 0; }
 
+/* Work-in-place: one slot, and the step in it is replaced rather than stacked
+   (lib/run-flow). The outgoing step is lifted out of flow so the incoming one
+   takes its place at once — the row never collapses to nothing between them,
+   which is what would make a calm swap read as a jump. */
+.vlm-run-slot {
+  position: relative;
+}
+.vlm-run-slot-current {
+  animation: vlm-slot-in 320ms var(--ease-open) 120ms both;
+}
+.vlm-run-slot-leaving {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: vlm-slot-out 260ms var(--ease-close) both;
+}
+@keyframes vlm-slot-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes vlm-slot-out {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-run-slot-current { animation: none; }
+  .vlm-run-slot-leaving { display: none; }
+}
+
 /* The step the model repeated — the count IS the finding, so a failing repeat
    is the only thing in the row allowed to wear the danger colour. */
 .vlm-run-count {
