@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactElement } from 'react';
+import { memo, useEffect, useRef, useState, type ReactElement } from 'react';
 import type { DiffLine } from './chat/diff-preview';
+import { pluralKey, useT } from '@/i18n';
 
 /**
  * Renders the (already-parsed) line-by-line diff for a `write_to_file` /
@@ -17,6 +18,13 @@ const PARTIAL_HINT = '⠂ streaming';
 // write-phase stutter. The full diff is shown (capped separately) once done.
 const STREAM_ROW_CAP = 220;
 
+// And cap the SETTLED diff too. The cap above was gated on `streaming`, so
+// opening a finished 3000-line write mounted 3000 rows in one commit and the
+// click froze the window (user report 2026-09-14). A diff this long is read
+// from the top, not the tail, so the settled cut keeps the head and offers
+// the rest — the cap is a fold, not a ceiling.
+const SETTLED_ROW_CAP = 600;
+
 interface Props {
   /** Pre-parsed diff: the file path + the line buffer. */
   diff: { filePath: string; lines: DiffLine[] };
@@ -24,8 +32,13 @@ interface Props {
   streaming: boolean;
 }
 
-export function StreamingFilePreview({ diff, streaming }: Props): ReactElement | null {
+export const StreamingFilePreview = memo(function StreamingFilePreview({
+  diff,
+  streaming,
+}: Props): ReactElement | null {
+  const t = useT();
   const { filePath, lines } = diff;
+  const [showAll, setShowAll] = useState(false);
 
   // While the diff streams in, keep its (capped, scrollable) body pinned to
   // the last line so the newest content stays in view.
@@ -38,9 +51,17 @@ export function StreamingFilePreview({ diff, streaming }: Props): ReactElement |
 
   if (!filePath && lines.length === 0) return null;
 
-  const overflow = streaming && lines.length > STREAM_ROW_CAP;
-  const shown = overflow ? lines.slice(-STREAM_ROW_CAP) : lines;
-  const hiddenCount = lines.length - shown.length;
+  // Streaming keeps the tail (the newest line is the one being written);
+  // settled keeps the head (a file is read from the top).
+  const streamOverflow = streaming && lines.length > STREAM_ROW_CAP;
+  const settledOverflow = !streaming && !showAll && lines.length > SETTLED_ROW_CAP;
+  const shown = streamOverflow
+    ? lines.slice(-STREAM_ROW_CAP)
+    : settledOverflow
+      ? lines.slice(0, SETTLED_ROW_CAP)
+      : lines;
+  const hiddenCount = streamOverflow ? lines.length - shown.length : 0;
+  const restCount = settledOverflow ? lines.length - shown.length : 0;
 
   return (
     <div className="vlm-streaming-preview">
@@ -72,7 +93,16 @@ export function StreamingFilePreview({ diff, streaming }: Props): ReactElement |
             </div>
           );
         })}
+        {restCount > 0 && (
+          <button
+            type="button"
+            className="vlm-streaming-preview-more"
+            onClick={() => setShowAll(true)}
+          >
+            {t(pluralKey('card.showMoreLines', restCount), { count: restCount })}
+          </button>
+        )}
       </div>
     </div>
   );
-}
+});

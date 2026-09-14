@@ -6,6 +6,7 @@ import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
 import { withMarks } from '@/lib/emoji-marks';
 import { loneBoldRun, headingIsSentence } from '@/lib/pseudo-heading';
 import { host } from '@/lib/host';
+import { iconForFile } from '@/lib/file-icon';
 import { peekFile } from '@/lib/file-peek';
 // Non-reactive `t()`: this map is a set of render functions, not components, so
 // it cannot call a hook. The consumers (AssistantText, MarkdownCodeBlock) all
@@ -94,12 +95,26 @@ export const ANSWER_MARKDOWN = {
       const text = typeof children === 'string' ? children : null;
       const ref = text ? parseFileRef(text) : null;
       if (ref) {
+        // The mark says what kind of file it is before the name does, and the
+        // whole thing is one target: a dotted underline asked the reader to
+        // notice a decoration, where a chip says "this is a thing you can
+        // open" (user call 2026-09-14, with the reference).
+        const Mark = iconForFile(ref.path);
         return (
           <code
-            className="vlm-md-inline-code cursor-pointer underline decoration-[var(--border-strong)] decoration-dotted underline-offset-2 hover:decoration-[var(--text-secondary)]"
+            className="vlm-md-inline-code vlm-file-ref"
+            role="button"
+            tabIndex={0}
             title={t('changes.peek')}
             onClick={() => peekFile(ref.path, ref.line)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                peekFile(ref.path, ref.line);
+              }
+            }}
           >
+            <Mark className="vlm-file-ref-icon" strokeWidth={1.9} aria-hidden />
             {children}
           </code>
         );
@@ -250,7 +265,11 @@ export const THINKING_MARKDOWN = {
     if (isInline) {
       return (
         <code
-          className="rounded bg-bg-elevated px-1 py-0.5 font-mono text-[11.5px] text-text-primary whitespace-nowrap"
+          // Never `whitespace-nowrap`: reasoning quotes whole expressions
+          // inline, and one of those wider than the panel made the whole
+          // thought scroll sideways (user screenshot 2026-09-14). It wraps,
+          // and breaks mid-token when a token is the thing that is too long.
+          className="rounded bg-bg-elevated px-1 py-0.5 font-mono text-[11.5px] text-text-primary [overflow-wrap:anywhere] [word-break:break-word]"
           style={{ fontFamily: "'Geist Mono Variable', ui-monospace, monospace" }}
         >
           {children}

@@ -62,3 +62,41 @@ describe('findToolArgLeak', () => {
     expect(findToolArgLeak(text)).toBeNull();
   });
 });
+
+describe('a leak that never closes', () => {
+  // gpt-oss 120b, 2026-09-14: a write_to_file's arguments opened in the text
+  // channel and a whole page of HTML poured into the chat behind them. No
+  // closing brace ever arrived, so the complete-object path could not fire.
+  const runaway =
+    'Sayfayı yazıyorum.\n\n{ "path": "index.html", "content": "<!DOCTYPE html>\n' +
+    '<html lang=\'tr\'> <head> <style> html { font-size: 12px; } h1 { font-size: 4rem; }';
+
+  it('takes the runaway object and leaves the prose', () => {
+    expect(stripToolArgLeak(runaway)).toBe('Sayfayı yazıyorum.');
+  });
+
+  it('leaves prose that merely contains a brace', () => {
+    const prose = 'The rule is { and nothing else }, which reads oddly.';
+    expect(stripToolArgLeak(prose)).toBe(prose);
+  });
+
+  it('leaves an unterminated object whose keys are not tool arguments', () => {
+    const other = 'Here is the shape:\n\n{ "firstName": "Ada", "lastName": "Lov';
+    expect(stripToolArgLeak(other)).toBe(other);
+  });
+
+  it('leaves a runaway object inside a fence — that is code being shown', () => {
+    const fenced = 'Like this:\n\n```json\n{ "path": "index.html", "content": "<!DOCTYPE html>';
+    expect(stripToolArgLeak(fenced)).toBe(fenced);
+  });
+
+  it('still needs a structural key — a lone reason is a sentence', () => {
+    const soft = 'Thinking out loud:\n\n{ "reason": "because the header needs to';
+    expect(stripToolArgLeak(soft)).toBe(soft);
+  });
+
+  it('leaves an attempt_completion result to its own salvage path', () => {
+    const completion = 'Done.\n\n{ "result": "I built the page and verified it';
+    expect(stripToolArgLeak(completion)).toBe(completion);
+  });
+});

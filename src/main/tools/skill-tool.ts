@@ -30,15 +30,63 @@ export function describeAvailableSkills(skills: readonly SkillSummary[]): string
   return skills.map((s) => `- \`${s.id}\`: ${s.description || s.name}`).join('\n');
 }
 
-/** Wrap the resolved body so the model can tell instructions from its own reasoning. */
-export function formatSkillBody(id: string, dir: string, body: string): string {
+/**
+ * Wrap the resolved body so the model can tell instructions from its own
+ * reasoning — and lead with the procedure as a LIST.
+ *
+ * A skill body is prose, and prose is what a weak model skims. Measured with
+ * the design skill on deepseek-flash: handed six pages it wrote the page first
+ * and read the procedure afterwards; handed the same procedure as numbered
+ * steps with an instruction to put them in `update_plan`, it worked through
+ * them in order. The body still travels in full — the steps are the index to
+ * it, not a replacement for it.
+ */
+export function formatSkillBody(
+  id: string,
+  dir: string,
+  body: string,
+  steps: readonly string[] = []
+): string {
+  const head =
+    steps.length > 0
+      ? [
+          `This skill is ${steps.length} steps. Put them in \`update_plan\` before you start, ` +
+            'and mark each one completed as you finish it:',
+          ...steps.map((s, i) => `${i + 1}. ${s}`),
+          '',
+          'The steps are the contract. The body below is how to carry each one out.',
+          '',
+        ]
+      : [];
   return [
     `<skill name="${id}">`,
+    ...head,
     body.trim(),
     '',
     `Base directory: ${dir}`,
-    'Relative paths inside this skill resolve against that directory.',
+    'Relative paths inside this skill resolve against that directory. It sits ' +
+      'OUTSIDE the workspace, so read_file and list_files will refuse it — that ' +
+      'is the sandbox working, not the skill being unavailable. Run its scripts ' +
+      'with this skill\'s own tools, or with execute_command using the absolute ' +
+      'path above.',
     '</skill>',
+  ].join('\n');
+}
+
+/** The harness's own run of a `when: load` check, appended to the result. */
+export function formatCheckOutput(
+  results: readonly { name: string; output: string; code: number | null }[]
+): string {
+  if (results.length === 0) return '';
+  return [
+    '',
+    '<skill-checks ran-by="harness">',
+    ...results.map((r) =>
+      [`$ ${r.name} — ${r.code === 0 ? 'OK' : `exit ${r.code ?? '?'}`}`, r.output.trim() || '(no output)'].join(
+        '\n'
+      )
+    ),
+    '</skill-checks>',
   ].join('\n');
 }
 
@@ -93,7 +141,39 @@ export const runSkillTool: Tool = {
     try {
       const body = await loader.resolve(id, args);
       const dir = entry.path.replace(/[\\/][^\\/]+$/, '');
-      return { content: formatSkillBody(id, dir, body) };
+      const steps = loader.stepsFor(id);
+
+      // `when: load` checks run HERE, in the harness, and their output rides
+      // back with the instructions. A skill that needs a number before the
+      // work starts (the direction generator, an environment probe) gets it
+      // without asking the model to remember to run anything.
+      const checks = loader.checksFor(id, 'load');
+      const results: Array<{ name: string; output: string; code: number | null }> = [];
+      const root = ctx.workspace.getRoot();
+      for (const check of checks) {
+        if (!root) break;
+        try {
+          const run = await ctx.terminal.run(check.command, root, {
+            signal: ctx.signal,
+            timeoutMs: 120_000,
+          });
+          results.push({
+            name: check.name,
+            output: run.output,
+            code: run.timedOut ? null : run.code ?? 0,
+          });
+        } catch (err) {
+          results.push({
+            name: check.name,
+            output: err instanceof Error ? err.message : String(err),
+            code: null,
+          });
+        }
+      }
+
+      return {
+        content: formatSkillBody(id, dir, body, steps) + formatCheckOutput(results),
+      };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return { content: `Could not load skill "${id}": ${message}`, isError: true };

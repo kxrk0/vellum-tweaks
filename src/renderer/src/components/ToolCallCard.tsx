@@ -23,6 +23,10 @@ import {
   MessagesSquare,
   Globe,
   Camera,
+  Brush,
+  Contrast,
+  Wand2,
+  Plug,
   Sparkles,
   Zap,
 } from 'lucide-react';
@@ -34,7 +38,7 @@ import { hasAnsi, parseAnsi } from '@/lib/ansi';
 import { isExploreTool } from '@/lib/explore-tools';
 import { autoExpandShell, autoExpandDiffs, SHELL_TOOLS, DIFF_TOOLS } from '@/lib/tool-view-prefs';
 import { StreamingFilePreview } from './StreamingFilePreview';
-import { parseDiffPreview, countDiff, type DiffLine } from './chat/diff-preview';
+import { parseDiffPreview, diffMetaOf, type DiffLine } from './chat/diff-preview';
 import { PlanChecklist } from './chat/PlanChecklist';
 import { AskFollowupCard } from './AskFollowupCard';
 import { GitDiffText } from './chat/GitDiffText';
@@ -228,22 +232,75 @@ interface LiveOutputTailProps {
   text: string;
 }
 
-function LiveOutputTail({ text }: LiveOutputTailProps) {
+/**
+ * Lines kept in the live pane.
+ *
+ * The store holds 16 KB of tail — the right amount to KEEP, and far more than
+ * this pane can ever show: it is 180px tall, about eleven lines. Laying out
+ * three hundred wrapped lines of a build's output on every chunk, sixty times
+ * a second, is work for text nobody can see. The whole buffer is still the
+ * result once the command ends.
+ */
+const LIVE_TAIL_LINES = 80;
+
+function tailLines(text: string, count: number): string {
+  let cut = text.length;
+  for (let n = 0; n < count; n++) {
+    const next = text.lastIndexOf('\n', cut - 1);
+    if (next < 0) return text;
+    cut = next;
+  }
+  return text.slice(cut + 1);
+}
+
+const LiveOutputTail = memo(function LiveOutputTail({ text }: LiveOutputTailProps) {
   const ref = useRef<HTMLPreElement | null>(null);
+  const shown = useMemo(() => tailLines(text, LIVE_TAIL_LINES), [text]);
+
+  /**
+   * One layout read per frame, at most every 120ms.
+   *
+   * Reading `scrollHeight` straight out of an effect forces a synchronous
+   * reflow right after React mutated the DOM, and a chatty build arrives at
+   * chunk rate — so the pane bought one forced layout per chunk on a growing
+   * text node. Inside a frame the browser was going to lay out anyway, the
+   * read is free; the pin rides along in the same frame.
+   */
+  const frame = useRef(0);
+  const lastRun = useRef(0);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-    if (nearBottom) el.scrollTop = el.scrollHeight;
-  }, [text]);
+    const wait = Math.max(0, 120 - (Date.now() - lastRun.current));
+    const schedule = (): void => {
+      frame.current = requestAnimationFrame(() => {
+        lastRun.current = Date.now();
+        const el = ref.current;
+        if (!el) return;
+        // Only when the reader is already at the foot: scrolling up to read
+        // what went past must not be yanked back down by the next chunk.
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) {
+          el.scrollTop = el.scrollHeight;
+        }
+      });
+    };
+    if (wait === 0) {
+      schedule();
+      return () => cancelAnimationFrame(frame.current);
+    }
+    const id = window.setTimeout(schedule, wait);
+    return () => {
+      window.clearTimeout(id);
+      cancelAnimationFrame(frame.current);
+    };
+  }, [shown]);
+
   return (
     <div className="vlm-tool-live">
       <pre ref={ref} className="vlm-tool-live-output" aria-label={t('card.liveOutputAria')}>
-        {renderTerminalText(text)}
+        {renderTerminalText(shown)}
       </pre>
     </div>
   );
-}
+});
 
 // ── AnsiText ──────────────────────────────────────────────────────────────────
 //
@@ -277,6 +334,19 @@ function renderTerminalText(text: string) {
   return hasAnsi(text) ? <AnsiText text={text} /> : text;
 }
 
+/**
+ * The mark for a tool this build has never heard of — one a skill contributed,
+ * a plugin declared, or an MCP server exposed. It used to fall through to the
+ * file-read glyph, which says something false about what just happened.
+ */
+export function iconForTool(name: string): typeof FileText {
+  const known = TOOL_ICONS[name];
+  if (known) return known;
+  // Both shapes: `mcp__server__tool` is what is sent now, `mcp.server.tool` is
+  // what archived transcripts carry (the dots were rejected by every provider).
+  return name.startsWith('mcp__') || name.startsWith('mcp.') ? Plug : Wand2;
+}
+
 export const TOOL_ICONS: Record<string, typeof FileText> = {
   read_file: FileText,
   new_task: Layers,
@@ -306,6 +376,14 @@ export const TOOL_ICONS: Record<string, typeof FileText> = {
   take_screenshot: Camera,
   browser_screenshot: Camera,
   run_skill: Zap,
+
+  // Tools a SKILL brings with it. They are not in the registry — they exist
+  // only in a session that loaded the skill — so they arrived here as the
+  // generic file mark, three design steps all wearing the glyph of a file read
+  // (user screenshot 2026-09-14). A brush and a contrast disc say what they
+  // are at a glance.
+  design_audit: Brush,
+  design_contrast: Contrast,
 
   // Semantic search is not a filename scan — it is the whole point of having
   // it next to search_files, so it cannot wear the same mark.
@@ -428,10 +506,25 @@ function ToolCallCardInner({ toolId, forceOpen = false, headless = false }: Prop
   // Bumped when the in-progress "hold" (below) expires, to force a re-render.
   const [, bumpHold] = useState(0);
 
-  // Parsed file-mutation diff (when this tool is a write/replace). Memoised
-  // off `tool` so it only re-derives when a new chunk arrives.
+  // The path and the ± counts — all the CLOSED card needs, and cheap enough
+  // to re-derive on every chunk of a streaming write.
+  const diffMeta = useMemo(() => (tool ? diffMetaOf(tool) : null), [tool]);
+
+  /**
+   * The lines themselves, built only for a card that has been opened.
+   *
+   * Every frame of a streaming write used to materialise one object per line
+   * of the file to draw a body nobody had asked for — the card is collapsed
+   * by default and the header shows `+154`, not the file. Sticky rather than
+   * gated on `open`: unmounting the body on close leaves the collapse with no
+   * height to give up and the fold snaps shut instead of closing.
+   */
+  const [bodyWanted, setBodyWanted] = useState(false);
+  useEffect(() => {
+    if (open) setBodyWanted(true);
+  }, [open]);
   const fileDiff = useMemo(() => {
-    if (!tool) return null;
+    if (!tool || !diffMeta || !bodyWanted) return null;
     if (tool.name === 'write_to_file' || tool.name === 'replace_in_file') {
       return parseDiffPreview(
         tool.name,
@@ -442,11 +535,9 @@ function ToolCallCardInner({ toolId, forceOpen = false, headless = false }: Prop
     if (tool.name === 'multi_edit_file') {
       const input = tool.finalInput;
       if (!input) return null;
-      const filePath = typeof input['path'] === 'string' ? input['path'] : '';
       const edits = Array.isArray(input['edits'])
         ? (input['edits'] as Array<Record<string, unknown>>)
         : [];
-      if (edits.length === 0) return null;
       const lines: DiffLine[] = [];
       edits.forEach((edit, idx) => {
         if (idx > 0) lines.push({ no: null, kind: 'sep', text: '' });
@@ -455,10 +546,10 @@ function ToolCallCardInner({ toolId, forceOpen = false, headless = false }: Prop
         oldText.split('\n').forEach((text, i) => lines.push({ no: i + 1, kind: 'del', text }));
         newText.split('\n').forEach((text, i) => lines.push({ no: i + 1, kind: 'add', text }));
       });
-      return { filePath, lines };
+      return { filePath: diffMeta.filePath, lines };
     }
     return null;
-  }, [tool]);
+  }, [tool, diffMeta, bodyWanted]);
 
   // A streaming write reports itself through the header's live +/− counter,
   // which ticks up as the content arrives. The diff body used to pop open on
@@ -509,8 +600,8 @@ function ToolCallCardInner({ toolId, forceOpen = false, headless = false }: Prop
   }
 
   const Icon = TOOL_ICONS[tool.name] ?? FileText;
-  const label = describeToolEvent(tool, live, fileDiff?.filePath);
-  const diffStat = fileDiff ? countDiff(fileDiff.lines) : null;
+  const label = describeToolEvent(tool, live, diffMeta?.filePath);
+  const diffStat = diffMeta;
   // Error/warning counts for the header when the tool reported diagnostics
   // (run_tsc / run_eslint / get_diagnostics) — visible without disclosure.
   const diagStat =
@@ -546,7 +637,7 @@ function ToolCallCardInner({ toolId, forceOpen = false, headless = false }: Prop
   // 2026-09-02).
   const childCarriesBody = tool.name === 'new_task';
   const hasBody =
-    (tool.result !== undefined || !!fileDiff) && !boringEditSuccess && !trivialConfirmSuccess && !childCarriesBody;
+    (tool.result !== undefined || !!diffMeta) && !boringEditSuccess && !trivialConfirmSuccess && !childCarriesBody;
   // Generic / MCP calls get key=value chips in the header instead of a JSON
   // body dump — same register as opencode's GenericTool.
   const inputChips = KNOWN_VERB_TOOLS.has(tool.name) ? [] : genericInputChips(tool.finalInput);
@@ -736,11 +827,17 @@ function peekLoc(loc: string): void {
 
 function DiagnosticsView({ text }: { text: string }) {
   const tt = useT();
+  const [expanded, setExpanded] = useState(false);
   const rows = useMemo(() => parseDiagnostics(text), [text]);
   if (!rows) return <pre className="vlm-tool-event-output">{text}</pre>;
+  // The same ceiling the structured view has. A failing typecheck reports
+  // hundreds of lines, and this path parsed them out of text and drew a row
+  // for every one — the only preview left in the card with no floor under it.
+  const folded = rows.length > DIAG_MAX_ROWS && !expanded;
+  const shown = folded ? rows.slice(0, DIAG_MAX_ROWS) : rows;
   return (
     <div className="vlm-diag-list">
-      {rows.map((r, i) => (
+      {shown.map((r, i) => (
         <div key={i} className="vlm-diag-row">
           <span className={`vlm-diag-sev vlm-diag-sev--${r.severity.toLowerCase()}`}>
             {r.severity}
@@ -760,6 +857,15 @@ function DiagnosticsView({ text }: { text: string }) {
           </div>
         </div>
       ))}
+      {folded && (
+        <button
+          type="button"
+          className="vlm-tool-result-trigger"
+          onClick={() => setExpanded(true)}
+        >
+          {tt('hub.showMore', { count: rows.length - DIAG_MAX_ROWS })}
+        </button>
+      )}
     </div>
   );
 }
@@ -1692,6 +1798,12 @@ export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverrid
       const act = typeof input['action'] === 'string' ? input['action'] : 'list';
       return verb('tool.sessions', { action: act });
     }
+    // A skill's own tools. Named for what they DO — the raw tool id is still
+    // one hover away in Inspect, and in the head sentence.
+    case 'design_audit':
+      return verb('tool.designAudit');
+    case 'design_contrast':
+      return verb('tool.designContrast');
     case 'run_skill': {
       // Which procedure the agent decided to follow is the whole content of
       // this step — "Loading skill" says only that one exists.

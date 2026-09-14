@@ -188,6 +188,27 @@ export function resetAgentShellCache(): void {
   agentShellCache = null;
 }
 
+/**
+ * Which dialect `execute_command` will be interpreted in, for the system
+ * prompt. Resolution is async and the prompt builder is not, so this reports
+ * the CACHED pick and kicks a resolve when there is none — the first turn of a
+ * session may go without the line and every later one has it.
+ *
+ * It exists because a model told only "Platform: win32" writes cmd.exe: a real
+ * run typed `dir /b /s "%USERPROFILE%\\.vellum" 2>nul`, and in Git Bash that
+ * created a FILE named `nul` in the user's repository, which then showed up as
+ * an uncommitted change nobody had written (user screenshot 2026-09-14).
+ */
+export function agentShellDialect(): 'bash' | 'powershell' | null {
+  if (!agentShellCache) {
+    void resolveAgentShell().catch(() => undefined);
+    return null;
+  }
+  const base = path.basename(agentShellCache.shell).toLowerCase();
+  return base.startsWith('powershell') || base.startsWith('pwsh') ? 'powershell' : 'bash';
+}
+
+
 async function resolveAgentShell(): Promise<{ shell: string; args: string[] }> {
   if (agentShellCache) return agentShellCache;
   if (process.platform === 'win32') {
@@ -815,6 +836,10 @@ export class TerminalManager {
         ? ['-c', command]
         : [];
 
+    // No `windowsVerbatimArguments` here, deliberately: this path passes the
+    // command as ONE argv entry to `powershell -Command` / `sh -c`, and Node's
+    // quoting of a single argument is exactly right. The CLI's shell-runner
+    // hands cmd.exe a whole command line and does need it (see that file).
     const proc = cp.spawn(shell, shellArgs, {
       cwd: session.meta.cwd,
       env,

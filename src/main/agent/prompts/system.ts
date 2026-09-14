@@ -43,6 +43,9 @@ export interface BuildPromptArgs {
   mode: ModeConfig;
   /** Which house style to write in. Defaults to `generic` — the explicit one. */
   family?: PromptFamilyId;
+  /** The model answering, named in the opening line. Session-stable: changing
+   *  the model drops the agent, so this never moves inside a cached prefix. */
+  modelName?: string;
   workspaceRoot: string | undefined;
   /** Merged CLAUDE.md / AGENTS.md cascade for the current workspace. */
   claudemd?: ClaudeMdLoaded;
@@ -54,6 +57,9 @@ export interface BuildPromptArgs {
   dna?: ProjectDNA;
   /** User-authored design taste profile — .vellum/taste.md verbatim. */
   taste?: string;
+  /** Which dialect execute_command runs in. Null when the shell has not been
+   *  resolved yet; the line is omitted rather than guessed. */
+  shell?: 'bash' | 'powershell' | null;
 }
 
 /**
@@ -88,14 +94,31 @@ export interface VolatileContextArgs {
   toolHints?: string[];
   /** Compact one-line-per-directory workspace map (prompts/file-map.ts). */
   fileMap?: string;
+  /**
+   * Where this repository stands with its remote, and what is missing if a
+   * push would fail. The model guessed at all of it before — it ran
+   * `git remote -v` to find out whether there was one, or pushed and read the
+   * error.
+   */
+  gitConnection?: {
+    branch: string | null;
+    upstream: string | null;
+    ahead: number;
+    behind: number;
+    remotes: string[];
+    login: string | null;
+    /** The single blocking fact, when there is one. */
+    gap: string | null;
+  };
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, family, workspaceRoot, claudemd, memoryDigest, skills, dna, taste } = args;
+  const { mode, family, modelName, workspaceRoot, claudemd, memoryDigest, skills, dna, taste, shell } =
+    args;
   const platform = `${os.platform()} ${os.release()}`;
 
   const parts: string[] = [
-    ...familyContract(family ?? 'generic'),
+    ...familyContract(family ?? 'generic', modelName),
     '',
     `## Active mode: ${mode.label}`,
     '',
@@ -107,6 +130,22 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
       : `- No workspace folder is open. You can still WRITE: a relative path saves into Vellum's scratch directory and the result tells the user the full path. Do that instead of printing a file's contents and asking the user to save it by hand. An absolute path outside a project (the user's Desktop, say) also works — it surfaces an approval the user must accept.`,
     `- Platform: ${platform}`,
   ];
+
+  // The dialect, not just the OS. "win32" alone reads as cmd.exe to a model,
+  // and cmd syntax in the shell it actually gets fails in ways that leave
+  // litter behind: a real run typed `dir /b /s "%USERPROFILE%\.vellum" 2>nul`,
+  // and under Git Bash that wrote a FILE named `nul` into the user's
+  // repository, which surfaced as an uncommitted change nobody had authored
+  // (user screenshot 2026-09-14).
+  if (shell === 'bash') {
+    parts.push(
+      '- Shell: `execute_command` runs in **bash** (Git Bash on Windows). POSIX syntax — `&&`, `|`, `2>/dev/null`, forward slashes, `$VAR`. NEVER cmd.exe or PowerShell syntax: `dir`, `%VAR%`, `2>nul` and `>NUL` either fail or create a file called `nul`.'
+    );
+  } else if (shell === 'powershell') {
+    parts.push(
+      '- Shell: `execute_command` runs in **PowerShell**. Use PowerShell syntax (`Get-ChildItem`, `$env:VAR`, `2>$null`); `&&` does not chain on Windows PowerShell 5.x, so run one command at a time.'
+    );
+  }
 
   // Skills the model may pull in. Named here because the tool schema alone
   // does not say which ones exist in THIS workspace.
@@ -203,7 +242,7 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
  * pay for an empty heading.
  */
 export function buildVolatileContext(args: VolatileContextArgs): string {
-  const { rules, workingSet, tightContext, devServers, activePreview, churn, coreFiles, toolHints, fileMap } = args;
+  const { rules, workingSet, tightContext, devServers, activePreview, churn, coreFiles, toolHints, fileMap, gitConnection } = args;
   // Repo-wide orientation (churn, core files, the map) earns its tokens while
   // a task is still finding its footing. Once there IS a working set, or when
   // the model's context is better spent on the task itself, it stops paying.
@@ -240,6 +279,34 @@ export function buildVolatileContext(args: VolatileContextArgs): string {
     parts.push(
       'These are the files this task has read or changed, with what imports them. Prefer them over re-discovering the repository; re-read one before editing it again if you changed it earlier in the turn.'
     );
+    parts.push('');
+  }
+
+  // Git standing — branch, upstream gap, remote, account. Three lines that
+  // replace three shell calls, and name the one thing that would make a push
+  // fail before the model tries it.
+  if (gitConnection && gitConnection.branch) {
+    parts.push('## Git');
+    parts.push('');
+    const gap =
+      gitConnection.ahead === 0 && gitConnection.behind === 0
+        ? 'in sync'
+        : [
+            gitConnection.ahead > 0 ? `${gitConnection.ahead} ahead` : '',
+            gitConnection.behind > 0 ? `${gitConnection.behind} behind` : ''
+          ]
+            .filter(Boolean)
+            .join(', ');
+    parts.push(
+      `- Branch: ${gitConnection.branch}${
+        gitConnection.upstream ? ` → ${gitConnection.upstream} (${gap})` : ' (no upstream)'
+      }`
+    );
+    if (gitConnection.remotes.length > 0) {
+      parts.push(`- Remote: ${gitConnection.remotes.join(', ')}`);
+    }
+    if (gitConnection.login) parts.push(`- GitHub: signed in as ${gitConnection.login}`);
+    if (gitConnection.gap) parts.push(`- Blocking: ${gitConnection.gap}`);
     parts.push('');
   }
 

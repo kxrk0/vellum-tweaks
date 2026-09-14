@@ -80,6 +80,35 @@ function portWasStartedHere(url: URL, terminal?: TerminalRunner): boolean {
  * `hostAllowlist` is the workspace's `.vellum/env.yaml allowedHosts`, already
  * loaded by the caller; entries match either `host:port` or the bare hostname.
  */
+/**
+ * What a browser is FOR. Chromium will happily render `script.js` as a wall of
+ * plain text, and a model reaching for the browser to read source does exactly
+ * that: it spends a navigation and a screenshot to get bytes `read_file`
+ * returns directly, and leaves the user's preview tab showing a text dump of
+ * their own source (user screenshot 2026-09-14).
+ *
+ * A page, a picture and a PDF render. Everything else inside the workspace is
+ * source, and source is read.
+ */
+const RENDERABLE_FILE_EXT = new Set([
+  '.html', '.htm', '.xhtml', '.svg', '.pdf',
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.bmp', '.ico',
+]);
+
+function assertRenderable(filePath: string): void {
+  const dot = filePath.lastIndexOf('.');
+  const slash = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+  // No extension at all is usually a directory, and a directory listing is a
+  // legitimate thing to open.
+  if (dot < 0 || dot < slash) return;
+  const ext = filePath.slice(dot).toLowerCase();
+  if (RENDERABLE_FILE_EXT.has(ext)) return;
+  throw new BlockedUrlError(
+    `${ext} is source, not a page — the browser would show it as plain text. ` +
+      `Use read_file to read it. Open the HTML that loads it if you want to see the result.`
+  );
+}
+
 export async function assertAgentViewable(
   raw: string,
   ctx: AgentViewContext,
@@ -110,6 +139,7 @@ export async function assertAgentViewable(
           `Serve the file over a local dev server and screenshot that instead.`
       );
     }
+    assertRenderable(filePath);
     return url;
   }
 

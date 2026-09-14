@@ -43,6 +43,11 @@ import type {
   SearchMatch,
 
   GitStatusSummary,
+  GitConnection,
+  OutgoingCommits,
+  GhRepoSummary,
+  McpCatalogEntry,
+  McpToolSummary,
   LspLocation,
   LspHover,
   LspRenameLocation,
@@ -331,6 +336,37 @@ export interface VellumCodeApi {
     /** Push the current branch to `remote` (default `origin`). Refuses
      *  main/master unless `force:true`; uses --force-with-lease when forced. */
     push(payload?: { remote?: string; force?: boolean }): Promise<{ branch: string; output: string }>;
+    /** Pull the current branch. Throws when the working tree is dirty. */
+    pull(payload?: { remote?: string; rebase?: boolean }): Promise<{ output: string }>;
+    /** Fetch + prune; returns the gap it just learned about. */
+    fetch(payload?: { remote?: string }): Promise<{ ahead: number; behind: number }>;
+    /** Add a remote. Only https:// and git@ URLs are accepted. */
+    addRemote(payload: { name: string; url: string }): Promise<void>;
+    /** Commits this branch has and its upstream does not, newest first.
+     *  `upstream: null` means the branch tracks nothing. */
+    outgoing(limit?: number): Promise<OutgoingCommits>;
+  };
+  /** The wiring around the working tree: git binary, identity, remote, and
+   *  GitHub credential — four failures the UI has to tell apart. */
+  gitConnection: {
+    status(force?: boolean): Promise<GitConnection>;
+    setIdentity(payload: { name: string; email: string }): Promise<void>;
+    onChanged(cb: (c: GitConnection) => void): () => void;
+  };
+  github: {
+    /** Runs `gh auth login --web` in a terminal session the dock adopts. */
+    login(): Promise<{ sessionId: string }>;
+    logout(): Promise<void>;
+    setToken(token: string): Promise<void>;
+    hasToken(): Promise<boolean>;
+    listRepos(limit?: number): Promise<GhRepoSummary[]>;
+    clone(payload: { nameWithOwner: string; parentDir?: string }): Promise<string>;
+    publish(payload: { name: string; private: boolean }): Promise<string>;
+    defaultCloneDir(): Promise<string>;
+  };
+  mcpCatalog: {
+    list(): Promise<McpCatalogEntry[]>;
+    install(id: string): Promise<void>;
   };
   /** Local HTTP API server — Phase B "vellum serve". Read-only JSON
    *  endpoints on 127.0.0.1; started on demand. */
@@ -412,6 +448,10 @@ export interface VellumCodeApi {
     start(name: string): Promise<void>;
     stop(name: string): Promise<void>;
     restart(name: string): Promise<void>;
+    /** Live state of every configured server. */
+    statuses(): Promise<MCPServerStatus[]>;
+    /** The tools currently bridged into the agent's registry, by server. */
+    listTools(): Promise<McpToolSummary[]>;
     onStatusUpdate(cb: (status: MCPServerStatus) => void): () => void;
   };
   /** Project DNA — workspace structural fingerprint (Phase 15C). */
@@ -714,7 +754,8 @@ export interface VellumCodeApi {
     /** null when main refused the folder — a session sandbox is not a repo. */
     create(name: string, workspaceRoot: string | null): Promise<Project | null>;
     rename(id: string, name: string): Promise<void>;
-    delete(id: string): Promise<void>;
+    /** Resolves with the number of chats deleted alongside the project. */
+    delete(id: string): Promise<number>;
     onChanged(cb: (projects: Project[]) => void): () => void;
   };
   /** CLAUDE.md cascade inspector — debug surface for the loaded fragment list. */

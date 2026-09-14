@@ -160,6 +160,44 @@ function mutateLastAssistant(
   return { turns: next };
 }
 
+/**
+ * Settle any call the turn left in flight.
+ *
+ * A tool call that was STARTED but never executed keeps `pending` forever, and
+ * the transcript draws it as work still happening: a spinner that never stops,
+ * on a row whose file was in fact written by a later, successful call (user
+ * screenshot 2026-09-14 — the same sentence twice, one spinning, one with
+ * `+17`). It happens whenever a stream is cut mid-call and the recovery
+ * re-issues it: the first `tool-use-start` has no execution behind it and
+ * never will.
+ *
+ * A turn that has ended cannot have a running tool. Failed is the honest
+ * reading — the call never ran — and it is what the row already knows how to
+ * draw.
+ */
+function settleOrphanCalls(state: ChatTimelineState): Record<string, ToolCallView> | null {
+  let idx = -1;
+  for (let i = state.turns.length - 1; i >= 0; i--) {
+    if (state.turns[i]!.kind === 'assistant') { idx = i; break; }
+  }
+  const last = idx < 0 ? null : state.turns[idx]!;
+  if (!last || last.kind !== 'assistant') return null;
+
+  let next: Record<string, ToolCallView> | null = null;
+  for (const id of last.turn.toolCallIds) {
+    const call = state.toolCalls[id];
+    if (!call || (call.status !== 'pending' && call.status !== 'running')) continue;
+    next ??= { ...state.toolCalls };
+    next[id] = {
+      ...call,
+      status: 'error',
+      isError: true,
+      result: call.result ?? 'The turn ended before this call ran.',
+    };
+  }
+  return next;
+}
+
 export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Partial<ChatTimelineState> {
   switch (event.type) {
     case 'turn-started': {
@@ -309,7 +347,13 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
 
     case 'turn-end': {
       const finalising = event.final ?? true;
-      return mutateLastAssistant(state, (a) => ({
+      // Only a FINAL turn-end settles orphans: an intermediate one is emitted
+      // before that iteration's tools have run, and every one of them is
+      // legitimately pending at that moment.
+      const swept = finalising ? settleOrphanCalls(state) : null;
+      return {
+        ...(swept ? { toolCalls: swept } : {}),
+        ...mutateLastAssistant(state, (a) => ({
         ...a,
         body: closeThinkingBlock(a.body),
         // Intermediate turn-ends (more tool iterations coming) keep the turn
@@ -321,14 +365,18 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
         ...(finalising && !a.endedAt ? { endedAt: Date.now() } : {}),
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
-      }));
+        })),
+      };
     }
 
     // error and aborted close the turn in place of turn-end, which the agent
     // does not emit on those paths — so they carry endedAt themselves, or the
     // header would read "Worked" with no duration after a failed turn.
-    case 'error':
-      return mutateLastAssistant(state, (a) => ({
+    case 'error': {
+      const swept = settleOrphanCalls(state);
+      return {
+        ...(swept ? { toolCalls: swept } : {}),
+        ...mutateLastAssistant(state, (a) => ({
         ...a,
         body: closeThinkingBlock(a.body),
         streaming: false,
@@ -336,10 +384,15 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
         error: event.message || 'The model returned an error.',
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
-      }));
+        })),
+      };
+    }
 
-    case 'aborted':
-      return mutateLastAssistant(state, (a) => ({
+    case 'aborted': {
+      const swept = settleOrphanCalls(state);
+      return {
+        ...(swept ? { toolCalls: swept } : {}),
+        ...mutateLastAssistant(state, (a) => ({
         ...a,
         body: closeThinkingBlock(a.body),
         streaming: false,
@@ -347,7 +400,9 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
         aborted: true,
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
-      }));
+        })),
+      };
+    }
 
     // Mid-run steering injected between agent iterations: close the streaming
     // assistant turn where it stands, drop the user bubble in at its true

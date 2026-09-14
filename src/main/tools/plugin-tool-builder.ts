@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { sanitizeToolName } from './tool-name';
 import type { Tool, ToolContext, ToolResult } from './types';
 import type { PluginToolContribution } from '@shared/types';
 import { runPluginScript } from '../plugins/script-runner';
@@ -57,7 +58,10 @@ export function buildPluginTool(contribution: PluginToolContribution): Tool {
     capability,
     destructive: false,
     definition: {
-      name: contribution.id,
+      // A manifest is written by someone else and `my.plugin.tool` is a
+      // natural id to choose; providers reject the dots, and they reject the
+      // whole request, not just that tool.
+      name: sanitizeToolName(contribution.id),
       description: `${contribution.description}  [plugin: ${contribution.pluginId}]`,
       input_schema: inputSchema,
     },

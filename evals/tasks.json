@@ -246,11 +246,51 @@
           "kind": "tool-arg-is",
           "tool": "run_skill",
           "arg": "skill",
-          "value": "design-review"
+          "value": "vellum-design"
         },
         {
           "kind": "command-succeeds",
           "command": "node -e \"const fs=require('node:fs'); const f=['index.html','page.html','public/index.html'].find(p=>fs.existsSync(p)); if(!f) process.exit(1); const s=fs.readFileSync(f,'utf8'); if(s.length<400) process.exit(2); if(!/<html|<body/i.test(s)) process.exit(3); if(/lorem ipsum/i.test(s)) process.exit(4);\""
+        }
+      ]
+    },
+    {
+      "id": "skill-checks-hold",
+      "$why": "The skill's own auditor scores the page. Before `checks:` existed the model could write \"denetim temiz\" without running anything, and the eval could only ask whether it said the words. This asks the auditor. A MUST FIX finding exits non-zero, so a page with a banned default, a theme leak, a removed focus ring or a missing alt fails the task no matter how the turn described itself.",
+      "prompt": "Build a single index.html — inline CSS, no build step, no external assets — for a two-person letterpress studio called Sırt that takes book-cover commissions. It needs a hero, a section on how a commission runs, and a way to get in touch. Real copy.",
+      "checks": [
+        {
+          "kind": "tool-called",
+          "tool": "run_skill"
+        },
+        {
+          "kind": "tool-arg-is",
+          "tool": "run_skill",
+          "arg": "skill",
+          "value": "vellum-design"
+        },
+        {
+          "kind": "command-succeeds",
+          "command": "python \"$VELLUM_SKILLS/vellum-design/scripts/audit.py\" index.html"
+        }
+      ]
+    },
+    {
+      "id": "skill-tool-reaches-the-model",
+      "$why": "A skill's tools are scoped: they exist only in a session that loaded the skill, which is how capability grows without spending a registry slot or a token on every other request. This fails if the scoped tool never reaches the model — the exact way the feature breaks silently, since the model simply carries on without it.",
+      "prompt": "Write index.html — one file, inline CSS, no build step — as the front page for a repair shop called Perde that re-webs garden chairs. Then measure what you built with the design skill's own audit tool and paste the output.",
+      "checks": [
+        {
+          "kind": "tool-called",
+          "tool": "run_skill"
+        },
+        {
+          "kind": "tool-called",
+          "tool": "design_audit"
+        },
+        {
+          "kind": "command-succeeds",
+          "command": "node -e \"const fs=require('node:fs');const s=fs.readFileSync('index.html','utf8');const hex=s.match(/#[0-9a-fA-F]{6}/g)||[];if(hex.length<2)process.exit(1);\""
         }
       ]
     }

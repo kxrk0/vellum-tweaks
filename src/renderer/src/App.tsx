@@ -5,6 +5,7 @@ import type { AgentEvent } from '@/lib/types';
 import { pushRecentWorkspace } from '@/lib/recent-workspaces';
 import { useWorkspaceSettings } from '@/stores/workspaceSettings';
 import { FeatureTour, isTourCompleted } from './components/onboarding/FeatureTour';
+import { mergeDeltas } from '@/lib/merge-deltas';
 import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
 import { useStarred } from '@/stores/starred';
@@ -12,9 +13,8 @@ import { useLayout } from '@/stores/layout';
 import { bootstrapBackground } from '@/stores/background';
 import { bootstrapSubagents } from '@/stores/subagents';
 import { useChatSessions } from '@/stores/chat-sessions';
+import { useContextStore } from '@/stores/context';
 import { useProjects } from '@/stores/projects';
-import { toast } from '@/lib/toast';
-import { t } from '@/i18n';
 import { DiffPreviewOverlay } from './components/diff/DiffPreviewOverlay';
 import { useDiff } from '@/stores/diff';
 import { anyOverlayOpen } from '@/stores/overlay-stack';
@@ -36,6 +36,8 @@ import { ConversationSearchOverlay } from './components/overlays/ConversationSea
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { FileOpenListener } from './components/listeners/FileOpenListener';
 import { WorkspaceSwitcherOverlay } from './components/overlays/WorkspaceSwitcherOverlay';
+import { GitHubRepoOverlay } from './components/hub/GitHubRepoOverlay';
+import { McpConnectionsOverlay } from './components/overlays/McpConnectionsOverlay';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { HooksFiredListener } from './components/listeners/HooksFiredListener';
 import { KeyHealthListener } from './components/listeners/KeyHealthListener';
@@ -142,26 +144,12 @@ export function App() {
     return registerBuiltInCommands({ openSettings, openConversationGraph, openRecipePalette });
   }, [openSettings, openConversationGraph, openRecipePalette]);
 
-  // Advisory post-turn typecheck. Main runs it AFTER the turn has settled and
-  // broadcasts only on failure; the model is never told, so it cannot answer
-  // the same turn twice — that duplication is why the automatic verify loop
-  // was removed. One line, and the repair prompt is one click away, unsent.
-  useEffect(() => {
-    const off = window.api?.verify?.onTurnCheck?.((p) => {
-      const label = p.stage === 'typecheck' ? 'tsc' : p.stage;
-      const count = p.errorCount != null ? ` (${p.errorCount})` : '';
-      toast.error(t('verify.turnFailed', { stage: label, count }), {
-        label: t('verify.askFix'),
-        onClick: () =>
-          window.dispatchEvent(
-            new CustomEvent('vlm:fill-chat-input', {
-              detail: { text: t('verify.fixPrompt', { stage: label }) },
-            })
-          ),
-      });
-    });
-    return off;
-  }, []);
+  // The advisory post-turn typecheck no longer toasts (user call 2026-09-14).
+  // It fired on every turn that left the tree red — which, mid-task, is most
+  // of them — and a banner over the composer saying "tsc errors" is noise
+  // when the agent is three steps from fixing them. Main still runs the check
+  // and still broadcasts; nothing in the transcript claims otherwise, and the
+  // rail's Changes tab and `/verify` are where a human asks on purpose.
 
   // Hub sidebar settings shortcut — dispatch vlm:open-settings to open Settings modal.
   useEffect(() => {
@@ -227,6 +215,14 @@ export function App() {
   useEffect(() => {
     if (activeChatId) void bootstrapSnapshots(activeChatId);
   }, [activeChatId, bootstrapSnapshots]);
+
+  // A compaction belongs to the conversation it compacted. Both of these are
+  // read by the context inspector, and neither was cleared on a switch — so
+  // the panel reported another chat's compaction, and a compaction running in
+  // the chat you left showed its progress bar in the one you opened.
+  useEffect(() => {
+    useContextStore.setState({ compactProgress: null, lastCompactResult: null });
+  }, [activeChatId]);
 
   // Track recent workspaces and refresh per-workspace settings whenever the path changes.
   useEffect(() => {
@@ -405,11 +401,13 @@ export function App() {
       flushRaf = 0;
       flushTimer = undefined;
       if (eventQueue.length === 0) return;
-      // Drain into Zustand: each call is a sync set(), and Zustand batches
-      // listener notifications across the synchronous block. React 18
-      // batches the resulting renders into one commit, so the entire queue
-      // costs us a single ChatTimeline + active-bubble render.
-      const drained = eventQueue.splice(0);
+      // Drain into Zustand as FEW set() calls as the queue allows. React 18
+      // batches the renders either way — what it does not batch is the store
+      // itself: every applyAgentEvent is a set(), and every set() re-runs all
+      // ~85 live useChat selectors in the tree. A fast provider put 200
+      // events in a frame, which is 17,000 selector runs to paint one frame
+      // (user report 2026-09-14). Merged, the same frame is a handful.
+      const drained = mergeDeltas(eventQueue.splice(0));
       for (const e of drained) applyAgentEvent(e);
     };
 
@@ -624,6 +622,8 @@ export function App() {
       <ErrorBoundary fallback={() => null}><QuickFileOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><FileOpenListener /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><WorkspaceSwitcherOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><GitHubRepoOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><McpConnectionsOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><HooksFiredListener /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><KeyHealthListener /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><SettingsImportModal workspaceRoot={workspaceRoot} /></ErrorBoundary>

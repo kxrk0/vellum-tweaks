@@ -24,14 +24,11 @@ export function registerSuggestionsHandlers(
     // Dirty working tree — review + commit is the highest-signal next step.
     try {
       const status = await git.for(root).status();
-      const dirty = status.files.length;
-      if (dirty > 0) {
-        out.push({
-          label: `Review ${dirty} uncommitted change${dirty === 1 ? '' : 's'}`,
-          prompt:
-            'Look at the uncommitted changes in the working tree (git_status + git_diff), summarise what they do, flag anything suspicious, and propose a commit split with messages.',
-        });
-      }
+      // No "Review N uncommitted changes" chip: the welcome's own status line
+      // carries that number and opens the review panel directly (user call
+      // 2026-09-14). The chip said it a second time and answered it the long
+      // way round — a prompt in the composer, a model call, a summary of a
+      // diff the app can simply show.
       if (status.ahead > 0) {
         out.push({
           label: `${status.ahead} unpushed commit${status.ahead === 1 ? '' : 's'}`,

@@ -33,6 +33,34 @@ describe('agent-view-guard / assertAgentViewable', () => {
     await expect(assertAgentViewable(url, { workspace: workspace() })).resolves.toBeInstanceOf(URL);
   });
 
+  // A browser renders pages. Chromium will also render `script.js` as a wall of
+  // plain text, and a model reaching for the browser to READ source does just
+  // that — a navigation and a screenshot for bytes read_file returns directly,
+  // with the user's preview tab left showing a dump of their own source (user
+  // screenshot 2026-09-14).
+  it('refuses source inside the workspace and names the tool that reads it', async () => {
+    const url = pathToFileURL(path.join(ROOT, 'script.js')).toString();
+    await expect(assertAgentViewable(url, { workspace: workspace() })).rejects.toThrow(/read_file/);
+    for (const name of ['style.css', 'notes.md', 'data.json', 'main.ts']) {
+      const u = pathToFileURL(path.join(ROOT, name)).toString();
+      await expect(assertAgentViewable(u, { workspace: workspace() })).rejects.toBeInstanceOf(
+        BlockedUrlError
+      );
+    }
+  });
+
+  it('still renders what a browser is for', async () => {
+    for (const name of ['index.html', 'page.htm', 'logo.svg', 'shot.png', 'manual.pdf']) {
+      const u = pathToFileURL(path.join(ROOT, name)).toString();
+      await expect(assertAgentViewable(u, { workspace: workspace() })).resolves.toBeInstanceOf(URL);
+    }
+  });
+
+  it('a directory has no extension and still opens — a listing is a page', async () => {
+    const u = pathToFileURL(path.join(ROOT, 'public')).toString();
+    await expect(assertAgentViewable(u, { workspace: workspace() })).resolves.toBeInstanceOf(URL);
+  });
+
   it('refuses a file outside the workspace', async () => {
     const outside = process.platform === 'win32' ? 'C:\\Windows\\win.ini' : '/etc/passwd';
     const url = pathToFileURL(outside).toString();

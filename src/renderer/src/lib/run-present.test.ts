@@ -305,6 +305,54 @@ describe('the window', () => {
   });
 });
 
+describe('a live run is the work, not the reasoning between it', () => {
+  // The screenshots that prompted this: a running turn showed four
+  // `Thought for 1s — …` rows and one call, and the same conversation reopened
+  // after a restart showed the calls the thoughts had pushed out of the
+  // window (user report 2026-09-14, gpt-oss:120b).
+  it('demotes a short thought to a chip on the step it led to, live included', () => {
+    const run = presentRun(
+      [think('deciding', 1_200), tool('a')],
+      calls(call('a', 'read_file', { path: 'a.ts' }))
+    );
+    expect(run.steps.map((s) => s.kind)).toEqual(['tool']);
+    const step = run.steps[0]!;
+    if (step.kind !== 'tool') throw new Error('expected a tool step');
+    expect(step.thought).toEqual({ secs: 1, count: 1 });
+  });
+
+  it('leaves nothing blank in between: the pause holds a line until the call arrives', () => {
+    const waiting = presentRun([think('deciding', 1_200)], {});
+    expect(waiting.steps.map((s) => s.kind)).toEqual(['thinking']);
+  });
+
+  it('keeps a thought that is still arriving on its own line', () => {
+    const run = presentRun([think('mid-sentence', 800, true)], {});
+    const step = run.steps[0]!;
+    if (step.kind !== 'thinking') throw new Error('expected a thinking step');
+    expect(step.endedAt).toBeUndefined();
+  });
+
+  it('still gives a long deliberation its own line', () => {
+    const run = presentRun(
+      [think('a real think', 12_000), tool('a')],
+      calls(call('a', 'read_file', { path: 'a.ts' }))
+    );
+    expect(run.steps.map((s) => s.kind)).toEqual(['thinking', 'tool']);
+  });
+
+  it('rolls several short pauses into one chip, not one per pause', () => {
+    const run = presentRun(
+      [think('one', 900), think('two', 900), tool('a')],
+      calls(call('a', 'write_to_file', { path: 'a.ts' }))
+    );
+    expect(run.steps.map((s) => s.kind)).toEqual(['tool']);
+    const step = run.steps[0]!;
+    if (step.kind !== 'tool') throw new Error('expected a tool step');
+    expect(step.thought).toEqual({ secs: 2, count: 2 });
+  });
+});
+
 describe('a burst of reasoning', () => {
   it('is one deliberation, not six', () => {
     // A model that reasons in bursts emits several thinking blocks with
@@ -313,8 +361,7 @@ describe('a burst of reasoning', () => {
     // geliyormuş gibi").
     const run = presentRun(
       [think('first', 900), think('second', 900), think('third', 900)],
-      {},
-      { live: true }
+      {}
     );
     expect(run.steps).toHaveLength(1);
     const step = run.steps[0]!;
@@ -323,16 +370,15 @@ describe('a burst of reasoning', () => {
   });
 
   it('keeps its key, so the line is the same element throughout', () => {
-    const one = presentRun([think('first', 900)], {}, { live: true });
-    const two = presentRun([think('first', 900), think('second', 900)], {}, { live: true });
+    const one = presentRun([think('first', 900)], {});
+    const two = presentRun([think('first', 900), think('second', 900)], {});
     expect(two.steps[0]!.key).toBe(one.steps[0]!.key);
   });
 
   it('a tool between two thoughts still separates them', () => {
     const run = presentRun(
       [think('before', 12_000), tool('a'), think('after', 12_000)],
-      calls(call('a', 'read_file', { path: 'a.ts' })),
-      { live: true }
+      calls(call('a', 'read_file', { path: 'a.ts' }))
     );
     expect(run.steps.map((s) => s.kind)).toEqual(['thinking', 'tool', 'thinking']);
   });

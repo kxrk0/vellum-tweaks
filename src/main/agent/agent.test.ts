@@ -330,18 +330,37 @@ describe('Agent.runLoop', () => {
     expect(events.some((e) => e.type === 'user-injected')).toBe(false);
   });
 
-  it('bounds truncation continues so a model that keeps maxing out cannot loop forever', async () => {
+  it('keeps going while each cut segment actually says something', async () => {
+    // Gemini 3.x through Google's OpenAI-compatible endpoint ends every stream
+    // after 5–150 characters with no finish_reason. A flat budget of three cut
+    // a page-long answer off and said nothing about it (log, 2026-09-14), so a
+    // segment that produced text refunds the round it cost.
     const truncated: StreamChunk[] = [
       { type: 'message-start' },
       { type: 'text-delta', text: 'more…' },
       { type: 'message-stop', stopReason: 'max_tokens', usage: { inputTokens: 1, outputTokens: 2 } },
     ];
-    // Five scripted max_tokens turns — more than the continue budget allows.
     const { agent, provider } = makeAgent([truncated, truncated, truncated, truncated, truncated]);
 
     await agent.sendMessage('write an enormous file');
 
-    // Initial turn + exactly MAX_TRUNCATION_CONTINUES (3) auto-continues.
+    // All five cut segments ran — and the sixth call is the stub's clean
+    // close, which is how the run ends. The old flat budget stopped at four
+    // with the answer unfinished.
+    expect(provider.calls.length).toBeGreaterThan(4);
+  });
+
+  it('stops when the continues stop producing anything', async () => {
+    const silent: StreamChunk[] = [
+      { type: 'message-start' },
+      { type: 'message-stop', stopReason: 'max_tokens', usage: { inputTokens: 1, outputTokens: 0 } },
+    ];
+    const { agent, provider } = makeAgent([silent, silent, silent, silent, silent, silent]);
+
+    await agent.sendMessage('write an enormous file');
+
+    // Initial turn + exactly MAX_TRUNCATION_CONTINUES (3) empty continues.
+    // (The empty-turn guard is not in play: the stop reason is max_tokens.)
     expect(provider.calls).toHaveLength(4);
   });
 

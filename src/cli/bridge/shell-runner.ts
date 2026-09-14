@@ -170,6 +170,14 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
           cwd: runCwd,
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true,
+          // The command is ALREADY a command line. Node re-quotes each argv
+          // entry for Windows, which doubles the quotes inside it: a command
+          // reading `python "C:\\…\\audit.py" index.html` reached python as a
+          // filename that literally began with a quote, and every quoted path
+          // this agent ran through the CLI failed with `Errno 22` (found by
+          // the vellum-design evals, 2026-09-14). Verbatim hands cmd.exe the
+          // line as written, which is what a shell is for.
+          ...(isWin ? { windowsVerbatimArguments: true } : {}),
           // POSIX: own process group so a tree-kill can signal the whole group
           // (`process.kill(-pid)`). Without this, killing /bin/sh can orphan the
           // real grandchild (`sleep`, a dev server), which keeps the stdout pipe
@@ -303,6 +311,9 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
         cwd: runCwd,
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
+        // See run(): the command is already a command line, and Node would
+        // re-quote it.
+        ...(isWin ? { windowsVerbatimArguments: true } : {}),
         detached: !isWin,
       });
 

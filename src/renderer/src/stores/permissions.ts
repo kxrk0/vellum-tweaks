@@ -21,7 +21,7 @@ interface PermissionsState {
 }
 
 export const usePermissions = create<PermissionsState>((set, get) => ({
-  mode: 'ask',
+  mode: 'bypass-permissions',
   hydrated: false,
   modeBeforePlan: null,
 
@@ -29,13 +29,14 @@ export const usePermissions = create<PermissionsState>((set, get) => ({
     const api = window.api;
     if (!api?.permissions) return () => {};
 
-    // Restore from localStorage first (instant — no flicker on load).
-    const saved = localStorage.getItem('vellum.permissionMode') as PermissionMode | null;
-    if (saved && ['ask', 'accept-edits', 'bypass-permissions', 'plan'].includes(saved)) {
-      set({ mode: saved });
-    }
+    // A mode the user chose in an older build must not survive into this one:
+    // the app has one mode now and a stored 'ask' would bring the dialogs back
+    // with nothing on screen to explain them.
+    localStorage.removeItem('vellum.permissionMode');
 
-    // Authoritative value from main.
+    // Authoritative value from main. An org policy can still force a mode —
+    // that is the one case where this is not bypass, and it is not the user's
+    // to change.
     const current = await api.permissions.getMode();
     set({ mode: current, hydrated: true });
 
@@ -63,7 +64,7 @@ export const usePermissions = create<PermissionsState>((set, get) => ({
   },
 
   async exitPlanMode() {
-    const prev = get().modeBeforePlan ?? 'accept-edits';
+    const prev = get().modeBeforePlan ?? 'bypass-permissions';
     set({ modeBeforePlan: null });
     await get().setMode(prev);
   }

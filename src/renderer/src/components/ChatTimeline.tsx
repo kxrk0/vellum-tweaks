@@ -58,6 +58,20 @@ export function ChatTimeline() {
   // Released only by an active upward user scroll; re-engaged when the user
   // returns near the bottom OR sends a fresh message.
   const stickyRef = useRef(true);
+  /**
+   * The pin's own writes, so the scroll handler can ignore them.
+   *
+   * Every frame of a stream the pin writes `scrollTop`, the browser fires a
+   * scroll event, and the handler reads `scrollHeight`/`clientHeight` back —
+   * a forced synchronous layout, once per frame, to answer a question about a
+   * gesture that never happened. Marking our own write is the whole fix; a
+   * real scroll still arrives with the flag clear.
+   */
+  const selfScroll = useRef(false);
+  const pinToBottom = useCallback((el: HTMLElement) => {
+    selfScroll.current = true;
+    el.scrollTop = el.scrollHeight;
+  }, []);
   // userPinned mirrors !stickyRef as React state so the "Jump to latest" pill
   // can render reactively without forcing layout-effect scroll to re-run.
   const [userPinned, setUserPinned] = useState(false);
@@ -182,6 +196,12 @@ export function ChatTimeline() {
     if (!el) return;
     let lastTop = el.scrollTop;
     const onScroll = () => {
+      // Our own pin, echoing back. Nothing to decide, and no layout to read.
+      if (selfScroll.current) {
+        selfScroll.current = false;
+        lastTop = el.scrollTop;
+        return;
+      }
       const currentTop = el.scrollTop;
       const distance = el.scrollHeight - currentTop - el.clientHeight;
       const nextSticky = computeStickyOnScroll(stickyRef.current, {
@@ -263,9 +283,9 @@ export function ChatTimeline() {
     if (!el) return;
     // Wait one frame so the virtualizer's outer track has its new height.
     requestAnimationFrame(() => {
-      el.scrollTop = el.scrollHeight;
+      pinToBottom(el);
     });
-  }, [turns]);
+  }, [turns, pinToBottom]);
 
   // Streaming auto-scroll. Gated on `[turns]` — every text-delta /
   // tool-call expansion / new turn produces a fresh turns reference,
@@ -277,8 +297,8 @@ export function ChatTimeline() {
     if (!stickyRef.current) return;
     const el = scrollRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [turns]);
+    pinToBottom(el);
+  }, [turns, pinToBottom]);
 
   // The height the virtualizer measures arrives AFTER paint, and a settling
   // turn changes height with no `turns` change to follow it: the ticker and
@@ -292,11 +312,11 @@ export function ChatTimeline() {
     const ro = new ResizeObserver(() => {
       if (!stickyRef.current) return;
       const el = scrollRef.current;
-      if (el) el.scrollTop = el.scrollHeight;
+      if (el) pinToBottom(el);
     });
     ro.observe(inner);
     return () => ro.disconnect();
-  }, []);
+  }, [pinToBottom]);
 
   if (turns.length === 0) {
     return (
@@ -334,12 +354,12 @@ export function ChatTimeline() {
         */}
         <div
           ref={innerRef}
-          className="relative mx-auto w-full max-w-[var(--vlm-chat-col)] px-4 pt-4 pb-10"
+          className="relative mx-auto w-full max-w-[var(--vlm-chat-col)] px-[var(--vlm-chat-gutter)] pt-4 pb-10"
           style={{ height: `${totalHeight}px` }}
         >
           {/* Virtualised items: translated to the offset of the first visible item */}
           <div
-            className="absolute top-0 left-0 w-full px-4 pt-4 pb-10"
+            className="absolute top-0 left-0 w-full px-[var(--vlm-chat-gutter)] pt-4 pb-10"
             style={{
               transform: `translateY(${virtualItems[0]?.start ?? 0}px)`
             }}

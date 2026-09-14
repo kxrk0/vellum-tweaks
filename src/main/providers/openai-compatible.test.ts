@@ -32,17 +32,22 @@ interface OAIChunk {
 }
 
 let scriptedChunks: OAIChunk[] = [];
+/** The body of the last `chat.completions.create` — what actually went out. */
+let lastRequestBody: Record<string, unknown> = {};
 
 vi.mock('openai', () => {
   return {
     default: class OpenAI {
       chat = {
         completions: {
-          create: vi.fn(async () => ({
-            async *[Symbol.asyncIterator](): AsyncIterator<OAIChunk> {
-              for (const c of scriptedChunks) yield c;
-            },
-          })),
+          create: vi.fn(async (body: Record<string, unknown>) => {
+            lastRequestBody = body;
+            return {
+              async *[Symbol.asyncIterator](): AsyncIterator<OAIChunk> {
+                for (const c of scriptedChunks) yield c;
+              },
+            };
+          }),
         },
       };
     },
@@ -563,5 +568,94 @@ describe('buildOpenAiMessages — an image the user attached', () => {
       { vision: true }
     );
     expect(out[0]!.content).toBe('hi');
+  });
+});
+
+describe('a stream that never says why it stopped', () => {
+  // Gemini 3.x through Google's OpenAI-compatible endpoint ends every stream
+  // without a `finish_reason`. What the stream DID is the only thing left to
+  // read it by, and the order matters (user screenshots 2026-09-14).
+  it('is a TOOL turn when a call is pending — the call must still run', async () => {
+    scriptedChunks = [
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                { index: 0, id: 'call_1', function: { name: 'list_files', arguments: '{"path":"."}' } },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+    const out = await drain();
+    const stop = out.find((c) => c.type === 'message-stop');
+    // Reading this as a cut answer left the row on screen and the call unrun.
+    expect(stop && 'stopReason' in stop ? stop.stopReason : null).toBe('tool_use');
+  });
+
+  it('is a CUT answer when text arrived and nothing is pending', async () => {
+    scriptedChunks = [{ choices: [{ delta: { content: 'half a sent' } }] }];
+    const out = await drain();
+    const stop = out.find((c) => c.type === 'message-stop');
+    expect(stop && 'stopReason' in stop ? stop.stopReason : null).toBe('max_tokens');
+  });
+
+  it('is an ordinary end when the stream said nothing at all', async () => {
+    scriptedChunks = [{ choices: [{ delta: {} }] }];
+    const out = await drain();
+    const stop = out.find((c) => c.type === 'message-stop');
+    expect(stop && 'stopReason' in stop ? stop.stopReason : null).toBe('end_turn');
+  });
+
+  it('leaves a stream that DID say why it stopped alone', async () => {
+    scriptedChunks = [
+      { choices: [{ delta: { content: 'done.' }, finish_reason: 'stop' }] },
+    ];
+    const out = await drain();
+    const stop = out.find((c) => c.type === 'message-stop');
+    expect(stop && 'stopReason' in stop ? stop.stopReason : null).toBe('end_turn');
+  });
+});
+
+describe('parallel_tool_calls', () => {
+  // Google's compatibility layer documents no such field, and an undocumented
+  // field is a guess about someone else's parser — worth removing while
+  // Gemini answers one sentence and stops (2026-09-14).
+  const withFlag = (flag?: boolean) =>
+    new OpenAICompatibleProvider({
+      id: 'google',
+      displayName: 'Test',
+      baseURL: 'https://test.example/v1',
+      staticModels: [],
+      modelsEndpoint: null,
+      ...(flag === undefined ? {} : { parallelToolCallsFlag: flag }),
+    });
+
+  async function send(p: ReturnType<typeof withFlag>): Promise<void> {
+    scriptedChunks = [{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }];
+    for await (const _ of p.stream(
+      {
+        model: 'm',
+        messages: [{ role: 'user', content: 'hi' }],
+        tools: [{ name: 't', description: 'd', input_schema: { type: 'object', properties: {} } }],
+      },
+      'k'
+    )) {
+      void _;
+    }
+  }
+
+  it('rides along by default — some servers need it to call more than once', async () => {
+    await send(withFlag(undefined));
+    expect(lastRequestBody['parallel_tool_calls']).toBe(true);
+  });
+
+  it('is left out where the provider has never documented it', async () => {
+    await send(withFlag(false));
+    expect('parallel_tool_calls' in lastRequestBody).toBe(false);
+    // The tools themselves still go.
+    expect(Array.isArray(lastRequestBody['tools'])).toBe(true);
   });
 });

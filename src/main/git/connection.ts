@@ -1,0 +1,328 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import type { GitConnection, GitRemote } from '@shared/types';
+import { logger } from '../core/logger';
+
+const execFileAsync = promisify(execFile);
+
+/** Every probe here is a shell-out on the UI's critical path. Two seconds is
+ *  long for `git --version` and short enough that a hung binary (a stale
+ *  network drive, a credential helper waiting on a prompt) never freezes the
+ *  connection card. */
+const PROBE_TIMEOUT_MS = 4000;
+/** The card is read on every panel mount and on every poll tick; re-shelling
+ *  six processes for each would cost more than the answer is worth. */
+const CACHE_TTL_MS = 15_000;
+/** The prompt's snapshot tolerates more staleness than a panel the user is
+ *  looking at: a branch that changed thirty seconds ago is still the branch. */
+const SNAPSHOT_TTL_MS = 60_000;
+
+/** SecretStore key holding the fallback Personal Access Token. */
+export const GITHUB_TOKEN_KEY = 'github:token';
+
+export interface GitConnectionDeps {
+  /** Current workspace root, or null when no folder is open. */
+  root(): string | null;
+  /** The PAT, when the user set one — gh's own credential wins over it. */
+  token(): Promise<string | null>;
+}
+
+/**
+ * GitConnectionService — the one place that answers "can this machine talk to
+ * git and to GitHub, and as whom".
+ *
+ * The app had every local git operation and a gh wrapper for pull requests,
+ * but nothing that could say WHY a push failed: no git binary, no identity, no
+ * remote, or no GitHub credential are four different problems with four
+ * different fixes, and all four used to surface as the same red toast.
+ */
+export class GitConnectionService {
+  private cache: { ts: number; value: GitConnection } | null = null;
+  private inFlight: Promise<GitConnection> | null = null;
+
+  constructor(private readonly deps: GitConnectionDeps) {}
+
+  /** Cached snapshot. `force` re-probes — used after a login or a clone. */
+  async status(force = false): Promise<GitConnection> {
+    if (!force && this.cache && Date.now() - this.cache.ts < CACHE_TTL_MS) {
+      return this.cache.value;
+    }
+    // Coalesce: the panel, the poller and the prompt builder all ask at once.
+    if (!force && this.inFlight) return this.inFlight;
+    const probe = this.probe().then((value) => {
+      this.cache = { ts: Date.now(), value };
+      this.inFlight = null;
+      return value;
+    }).catch((err) => {
+      this.inFlight = null;
+      throw err;
+    });
+    this.inFlight = probe;
+    return probe;
+  }
+
+  /** Drop the cache so the next read re-probes (login, logout, clone, remote add). */
+  invalidate(): void {
+    this.cache = null;
+  }
+
+  /**
+   * The cached snapshot, synchronously, for callers that cannot await — the
+   * system-prompt builder runs inside a turn. A stale or missing entry kicks
+   * ONE background probe (the same shape as GitService.churnSummary), so the
+   * first turn of a session may go without the section and every later one
+   * has it. Never shells on the prompt's critical path.
+   */
+  snapshot(): GitConnection | null {
+    const fresh = this.cache && Date.now() - this.cache.ts < SNAPSHOT_TTL_MS;
+    if (!fresh) void this.status(true).catch(() => undefined);
+    return this.cache?.value ?? null;
+  }
+
+  /**
+   * Environment for a child process that talks to GitHub. gh keeps its own
+   * credential in the OS keyring and needs no help; the PAT is only exported
+   * when there is one, and it never lands in a config file the workspace
+   * could commit.
+   */
+  async githubEnv(): Promise<NodeJS.ProcessEnv> {
+    const token = await this.deps.token();
+    if (!token) return { ...process.env };
+    return { ...process.env, GH_TOKEN: token, GITHUB_TOKEN: token };
+  }
+
+  /** `git config --global user.name/email` — the only config write we make,
+   *  and only when the user typed both fields themselves. */
+  async setIdentity(name: string, email: string): Promise<void> {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+    if (!cleanName || !cleanEmail) throw new Error('Both a name and an email are required.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error(`"${cleanEmail}" is not an email address git will accept.`);
+    }
+    await this.git(['config', '--global', 'user.name', cleanName]);
+    await this.git(['config', '--global', 'user.email', cleanEmail]);
+    this.invalidate();
+  }
+
+  // ── Probes ─────────────────────────────────────────────────────────────────
+
+  private async probe(): Promise<GitConnection> {
+    const root = this.deps.root();
+    const version = await this.gitVersion();
+
+    const base: GitConnection = {
+      gitAvailable: version !== null,
+      gitVersion: version,
+      identity: { name: null, email: null },
+      isRepo: false,
+      branch: null,
+      upstream: null,
+      ahead: 0,
+      behind: 0,
+      remotes: [],
+      github: { cliInstalled: false, login: null, tokenSource: null, scopes: [] }
+    };
+
+    if (version === null) {
+      // No git binary: every GitHub probe below would fail for the same
+      // reason, but gh is a separate binary — ask anyway, so "install git"
+      // and "sign in" are not conflated.
+      base.github = await this.probeGithub();
+      return base;
+    }
+
+    const [identity, repo, github] = await Promise.all([
+      this.probeIdentity(),
+      root ? this.probeRepo(root) : Promise.resolve(null),
+      this.probeGithub()
+    ]);
+
+    return { ...base, identity, github, ...(repo ?? {}) };
+  }
+
+  private async gitVersion(): Promise<string | null> {
+    try {
+      const out = await this.git(['--version']);
+      return out.trim().replace(/^git version /, '') || null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async probeIdentity(): Promise<{ name: string | null; email: string | null }> {
+    const [name, email] = await Promise.all([
+      this.git(['config', '--get', 'user.name']).then((s) => s.trim() || null).catch(() => null),
+      this.git(['config', '--get', 'user.email']).then((s) => s.trim() || null).catch(() => null)
+    ]);
+    return { name, email };
+  }
+
+  private async probeRepo(root: string): Promise<Partial<GitConnection> | null> {
+    try {
+      await this.git(['rev-parse', '--is-inside-work-tree'], root);
+    } catch {
+      return { isRepo: false };
+    }
+    const branch = await this.git(['rev-parse', '--abbrev-ref', 'HEAD'], root)
+      .then((s) => s.trim())
+      .catch(() => '');
+    const upstream = await this.git(
+      ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'],
+      root
+    ).then((s) => s.trim() || null).catch(() => null);
+
+    let ahead = 0;
+    let behind = 0;
+    if (upstream) {
+      // `--count --left-right` prints "<behind>\t<ahead>" for upstream...HEAD.
+      const counts = await this.git(
+        ['rev-list', '--left-right', '--count', `${upstream}...HEAD`],
+        root
+      ).then((s) => s.trim()).catch(() => '');
+      const [b, a] = counts.split(/\s+/);
+      behind = Number(b) || 0;
+      ahead = Number(a) || 0;
+    }
+
+    return {
+      isRepo: true,
+      branch: branch && branch !== 'HEAD' ? branch : null,
+      upstream,
+      ahead,
+      behind,
+      remotes: await this.probeRemotes(root)
+    };
+  }
+
+  private async probeRemotes(root: string): Promise<GitRemote[]> {
+    try {
+      const raw = await this.git(['remote', '-v'], root);
+      const seen = new Map<string, string>();
+      for (const line of raw.split('\n')) {
+        // "origin\thttps://github.com/u/r.git (fetch)"
+        const m = line.match(/^(\S+)\s+(\S+)\s+\(fetch\)$/);
+        if (m?.[1] && m[2] && !seen.has(m[1])) seen.set(m[1], m[2]);
+      }
+      return [...seen.entries()].map(([name, url]) => ({ name, url }));
+    } catch {
+      return [];
+    }
+  }
+
+  private async probeGithub(): Promise<GitConnection['github']> {
+    const installed = await this.gh(['--version']).then(() => true).catch(() => false);
+    if (!installed) {
+      // No gh: a PAT still authenticates the MCP server and any HTTPS remote
+      // that reads GITHUB_TOKEN, so it is a credential even with no CLI.
+      const token = await this.deps.token();
+      return {
+        cliInstalled: false,
+        login: null,
+        tokenSource: token ? 'pat' : null,
+        scopes: []
+      };
+    }
+
+    const env = await this.githubEnv();
+    const login = await this.gh(['api', 'user', '--jq', '.login'], env)
+      .then((s) => s.trim() || null)
+      .catch(() => null);
+    if (!login) {
+      return { cliInstalled: true, login: null, tokenSource: null, scopes: [] };
+    }
+    const token = await this.deps.token();
+    // `gh auth status` names the source and the scopes; it writes to stderr on
+    // older versions, which execFile hands back on the error path — hence the
+    // catch returning the raw text instead of nothing.
+    const statusText = await this.gh(['auth', 'status'], env).catch((err: unknown) =>
+      err instanceof Error && 'stderr' in err ? String((err as { stderr?: string }).stderr ?? '') : ''
+    );
+    const scopes = parseScopes(statusText);
+    return {
+      cliInstalled: true,
+      login,
+      // gh answered as somebody. If we exported a PAT into its environment,
+      // that PAT is who it answered as — gh prefers GH_TOKEN over its keyring.
+      tokenSource: token ? 'pat' : 'gh',
+      scopes
+    };
+  }
+
+  // ── Shell ──────────────────────────────────────────────────────────────────
+
+  private async git(args: string[], cwd?: string): Promise<string> {
+    const { stdout } = await execFileAsync('git', args, {
+      cwd: cwd ?? undefined,
+      timeout: PROBE_TIMEOUT_MS,
+      maxBuffer: 1024 * 1024,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      windowsHide: true
+    });
+    return stdout;
+  }
+
+  private async gh(args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
+    const { stdout } = await execFileAsync('gh', args, {
+      timeout: PROBE_TIMEOUT_MS,
+      maxBuffer: 1024 * 1024,
+      env: env ?? process.env,
+      windowsHide: true
+    });
+    return stdout;
+  }
+}
+
+/**
+ * Pull the token scopes out of `gh auth status`. The line reads
+ * `- Token scopes: 'gist', 'read:org', 'repo'` — quoting and spacing have
+ * changed across gh versions, so the parse is deliberately loose and an
+ * unrecognised shape yields an empty list rather than a wrong one.
+ */
+export function parseScopes(statusText: string): string[] {
+  const line = statusText.split('\n').find((l) => /token scopes:/i.test(l));
+  if (!line) return [];
+  const after = line.slice(line.toLowerCase().indexOf('token scopes:') + 'token scopes:'.length);
+  return after
+    .split(',')
+    .map((s) => s.trim().replace(/^['"]|['"]$/g, ''))
+    .filter((s) => s.length > 0 && !s.includes(' '));
+}
+
+/** A one-line description of what is missing, for the agent's prompt and for
+ *  a failed action's message. Null when nothing is missing. */
+export function connectionGap(c: GitConnection): string | null {
+  if (!c.gitAvailable) return 'git is not installed or not on PATH.';
+  if (!c.identity.name || !c.identity.email) {
+    return 'git has no user.name/user.email — commits will be refused.';
+  }
+  if (c.isRepo && c.remotes.length === 0) return 'this repository has no remote.';
+  if (c.isRepo && !c.github.login && c.remotes.some((r) => /github\.com/i.test(r.url))) {
+    return 'not signed in to GitHub — push and pull-request actions will fail.';
+  }
+  return null;
+}
+
+export function logConnection(c: GitConnection): void {
+  logger.debug(
+    `git connection: git=${c.gitVersion ?? 'missing'} repo=${c.isRepo} ` +
+      `branch=${c.branch ?? '-'} remotes=${c.remotes.length} gh=${c.github.login ?? 'anonymous'}`
+  );
+}
+
+
+/**
+ * The live service, for callers that cannot be handed one — the agent's
+ * prompt builder is assembled deep inside the chat pipeline, and threading a
+ * service through six positional parameters to read one cached object is a
+ * worse trade than this registration.
+ */
+let activeService: GitConnectionService | null = null;
+
+export function setActiveGitConnection(service: GitConnectionService): void {
+  activeService = service;
+}
+
+export function gitConnectionSnapshot(): GitConnection | null {
+  return activeService?.snapshot() ?? null;
+}

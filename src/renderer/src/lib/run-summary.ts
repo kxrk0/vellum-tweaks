@@ -1,7 +1,7 @@
 import type { ToolCallView } from '@/stores/chat';
 import { runClass, RUN_CLASS_ORDER, type RunClass } from '@/lib/explore-tools';
 import { pluralKey, type TranslationKey } from '@/i18n';
-import { parseDiffPreview, countDiff } from '@/components/chat/diff-preview';
+import { diffMetaOf } from '@/components/chat/diff-preview';
 
 /**
  * The sentence a stretch of work is: "Ran 2 commands (1 failed), read 3
@@ -40,6 +40,10 @@ export function baseName(p: string): string {
  *  target counts on its own, since it cannot be shown to be the same as
  *  anything. */
 function distinctTargets(tools: ToolCallView[], cls: RunClass): { paths: string[]; loose: number } {
+  // A Set, not `paths.includes`: the sentence is rebuilt whenever the stretch
+  // moves, and a scan inside a scan made that quadratic in the number of
+  // calls — exactly the shape a long turn has.
+  const seen = new Set<string>();
   const paths: string[] = [];
   let loose = 0;
   for (const t of tools) {
@@ -49,10 +53,25 @@ function distinctTargets(tools: ToolCallView[], cls: RunClass): { paths: string[
       loose += 1;
       continue;
     }
-    if (!paths.includes(p)) paths.push(p);
+    if (seen.has(p)) continue;
+    seen.add(p);
+    paths.push(p);
   }
   return { paths, loose };
 }
+
+/**
+ * What a tool outside the classes is CALLED in a sentence.
+ *
+ * "called design_audit, design_contrast" names two identifiers; the reader
+ * wants the work. Only tools this build knows are renamed — anything else
+ * keeps its own name, because an invented description of an unknown tool is
+ * worse than its id.
+ */
+const TOOL_PHRASES: Record<string, string> = {
+  design_audit: 'audited the design',
+  design_contrast: 'measured contrast',
+};
 
 const NAMED_CLASSES: Partial<Record<RunClass, 'explore.created' | 'explore.edited'>> = {
   create: 'explore.created',
@@ -93,6 +112,27 @@ export function summarizeRun(tools: ToolCallView[], tt: Translate): string {
         // is all a folded run shows, a miscount is all the reader gets.
         const n = paths.length + loose || counts[c]!;
         part = tt(pluralKey(RUN_KEY[c], n), { count: n });
+      } else if (c === 'other') {
+        // "1 other call" names nothing. Whatever fell outside the classes is
+        // still a tool with a name, and the name is the only thing that makes
+        // the row worth reading — an MCP tool, a plugin's, a new one the
+        // classifier has not learned yet.
+        const names: string[] = [];
+        let allPhrased = true;
+        for (const t of tools) {
+          if (runClass(t.name) !== 'other') continue;
+          const phrase = TOOL_PHRASES[t.name];
+          if (!phrase) allPhrased = false;
+          const label = phrase ?? t.name;
+          if (!names.includes(label)) names.push(label);
+        }
+        const n = counts[c]!;
+        part =
+          names.length === 0 || names.length > MAX_NAMED_FILES
+            ? tt(pluralKey(RUN_KEY[c], n), { count: n })
+            : allPhrased
+              ? names.join(', ')
+              : tt('run.called', { names: names.join(', ') });
       } else {
         // A command is an event, not a target: two runs of `npm test` are two.
         const n = counts[c]!;
@@ -111,8 +151,9 @@ export function stepMetaOf(tool: ToolCallView): { text: string; tone: 'add' | 'f
     return { text: code ? `exit ${code[1]}` : 'failed', tone: 'fail' };
   }
   if (tool.name === 'write_to_file' || tool.name === 'replace_in_file') {
-    const d = countDiff(parseDiffPreview(tool.name, tool.finalInput, tool.partialJson).lines);
-    if (d.added || d.removed) return { text: `+${d.added}${d.removed ? ` −${d.removed}` : ''}`, tone: 'add' };
+    const d = diffMetaOf(tool);
+    if (d && (d.added || d.removed))
+      return { text: `+${d.added}${d.removed ? ` −${d.removed}` : ''}`, tone: 'add' };
   }
   if (tool.name === 'execute_command' && tool.result !== undefined) return { text: 'exit 0', tone: 'plain' };
   return null;

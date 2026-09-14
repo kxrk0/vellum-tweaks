@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GoogleProvider } from './google';
+import { GoogleProvider, googlePriceFor } from './google';
 
 /**
  * GoogleProvider tests — focused on the native `fetchAvailableModels`
@@ -171,25 +171,44 @@ describe('GoogleProvider — fetchAvailableModels', () => {
     expect(flash?.supportsExtendedThinking).toBeFalsy();
   });
 
-  it('flags flash/exp/learnlm models as freeTier=true, pro/ultra as freeTier=false', async () => {
+  it('prices a model from the published table, and says nothing about one it does not know', async () => {
+    // The flag used to be a guess off the id — anything with `flash`, `-exp`
+    // or `learnlm` was "free" — which called a paid 2.5 Flash free and, once
+    // Google shipped its 3.x names, labelled the entire list free (user
+    // screenshot 2026-09-14).
     mockFetchOk({
       models: [
-        makeNativeModel({ name: 'models/gemini-1.5-flash', displayName: 'Flash' }),
-        makeNativeModel({ name: 'models/gemini-2.0-flash-exp', displayName: 'Flash Exp' }),
-        makeNativeModel({ name: 'models/learnlm-1.5-pro-experimental', displayName: 'LearnLM' }),
-        makeNativeModel({ name: 'models/gemini-1.5-pro', displayName: 'Pro' }),
-        makeNativeModel({ name: 'models/gemini-ultra', displayName: 'Ultra' })
+        makeNativeModel({ name: 'models/gemini-2.5-flash', displayName: '2.5 Flash' }),
+        makeNativeModel({ name: 'models/gemini-2.5-pro', displayName: '2.5 Pro' }),
+        makeNativeModel({ name: 'models/gemini-3.7-flash', displayName: '3.7 Flash' })
       ]
     });
 
     const provider = new GoogleProvider();
     const models = await provider.fetchAvailableModels('k');
 
-    expect(models.find((m) => m.id === 'gemini-1.5-flash')?.freeTier).toBe(true);
-    expect(models.find((m) => m.id === 'gemini-2.0-flash-exp')?.freeTier).toBe(true);
-    expect(models.find((m) => m.id === 'learnlm-1.5-pro-experimental')?.freeTier).toBe(true);
-    expect(models.find((m) => m.id === 'gemini-1.5-pro')?.freeTier).toBe(false);
-    expect(models.find((m) => m.id === 'gemini-ultra')?.freeTier).toBe(false);
+    const flash = models.find((m) => m.id === 'gemini-2.5-flash')!;
+    expect(flash.freeTier).toBe(true);
+    expect(flash.inputCostPerMTok).toBe(0.3);
+    expect(flash.outputCostPerMTok).toBe(2.5);
+
+    const pro = models.find((m) => m.id === 'gemini-2.5-pro')!;
+    expect(pro.freeTier).toBe(false);
+    expect(pro.inputCostPerMTok).toBe(1.25);
+
+    // Unknown id: no price claim and no free pill — the picker prints a price
+    // only for a finite number.
+    const unknown = models.find((m) => m.id === 'gemini-3.7-flash')!;
+    expect(unknown.freeTier).toBe(false);
+    expect(Number.isFinite(unknown.inputCostPerMTok)).toBe(false);
+  });
+
+  it('matches the longest prefix, so a dated id keeps its family price', () => {
+    expect(googlePriceFor('gemini-2.5-flash-preview-09-2026')?.input).toBe(0.3);
+    // `-lite` is its own product and must not be read as the family above it.
+    expect(googlePriceFor('gemini-2.5-flash-lite-001')?.input).toBe(0.1);
+    expect(googlePriceFor('gemini-2.5-pro-latest')?.output).toBe(10);
+    expect(googlePriceFor('imagen-4.0-generate')).toBeNull();
   });
 });
 
@@ -213,5 +232,65 @@ describe('GoogleProvider — validateKey', () => {
     const r = await new GoogleProvider().validateKey('bad-key');
     expect(r.valid).toBe(false);
     expect(r.error).toBe('Invalid API key');
+  });
+});
+
+/**
+ * A paid key, a green dot beside "Google", and a model list reading
+ * "No matches" (user screenshot 2026-09-14). Two causes, both here.
+ */
+describe('GoogleProvider — an empty list is not an answer', () => {
+  it('reads every page: the chat models can sit behind the first 50', async () => {
+    const pages = [
+      {
+        models: [makeNativeModel({ name: 'models/embedding-001', supportedGenerationMethods: ['embedContent'] })],
+        nextPageToken: 'page-2',
+      },
+      {
+        models: [makeNativeModel({ name: 'models/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro' })],
+      },
+    ];
+    let call = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => pages[Math.min(call++, pages.length - 1)],
+        text: async () => '',
+      }))
+    );
+
+    const provider = new GoogleProvider();
+    const models = await provider.fetchAvailableModels('k');
+    // One page would have found nothing but an embedding model.
+    expect(models.map((m) => m.id)).toEqual(['gemini-2.5-pro']);
+  });
+
+  it('ships a catalogue the picker can show when the live one cannot be had', () => {
+    // The floor. A provider with a working key, a dot beside its name and an
+    // empty list gives the user no id and no reason.
+    const ids = new GoogleProvider().models.map((m) => m.id);
+    expect(ids).toContain('gemini-2.5-pro');
+    expect(ids).toContain('gemini-2.5-flash');
+  });
+
+  it('says WHY a refused list was refused', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 403,
+        text: async () => JSON.stringify({ error: { message: 'Requests from referer are blocked.' } }),
+        json: async () => ({}),
+      }))
+    );
+    const { logger } = await import('../core/logger');
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const models = await new GoogleProvider().fetchAvailableModels('k');
+    expect(models).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('HTTP 403 — Requests from referer are blocked.')
+    );
+    warn.mockRestore();
   });
 });

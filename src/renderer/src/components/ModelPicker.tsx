@@ -308,7 +308,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
 
         {providerMenuOpen ? (
           /* Provider list — replaces the model list while choosing. */
-          <div className="min-h-0 flex-1 overflow-y-auto py-1">
+          <div className="vlm-popover-list min-h-0 flex-1 overflow-y-auto py-1">
             {railProviders.map((p) => {
               const isView = p === viewProvider;
               const isConfigured = configuredProviders.includes(p);
@@ -367,7 +367,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
         </div>
 
         {/* Scrollable list */}
-        <div className="min-h-0 flex-1 overflow-y-auto py-1">
+        <div className="vlm-popover-list min-h-0 flex-1 overflow-y-auto py-1">
           {loading && (
             <div className="px-3 py-6 text-center text-[11.5px] text-text-muted">
               {tt('picker.loading')}
@@ -390,7 +390,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
                 onMouseEnter={() => setActiveIdx(idx)}
                 title={m.id}
                 className={cn(
-                  'vlm-popover-item vlm-popover-item--compact w-full',
+                  'vlm-popover-item vlm-popover-item--compact',
                   isActive && 'is-active',
                   isCursor && 'bg-[var(--vlm-soft-bg-hover)]'
                 )}

@@ -51,14 +51,14 @@ describe('mcpToolsAsVellumTools', () => {
       ])
     );
     const byName = Object.fromEntries(tools.map((t) => [t.definition.name, t.capability]));
-    expect(byName['mcp.gh.get_issue']).toBe('mcp-read');
-    expect(byName['mcp.gh.create_issue']).toBe('mcp-all');
+    expect(byName['mcp__gh__get_issue']).toBe('mcp-read');
+    expect(byName['mcp__gh__create_issue']).toBe('mcp-all');
   });
 
   it('namespaces the tool name and delegates execute to callTool', async () => {
     const mgr = fakeManager([{ serverName: 'db', toolName: 'list_tables' }]);
     const tool = mcpToolsAsVellumTools(mgr)[0]!;
-    expect(tool.definition.name).toBe('mcp.db.list_tables');
+    expect(tool.definition.name).toBe('mcp__db__list_tables');
     const result = await tool.execute({ q: 1 }, {} as never);
     expect(result.content).toBe('ok');
     expect(mgr.callTool).toHaveBeenCalledWith('db', 'list_tables', { q: 1 });

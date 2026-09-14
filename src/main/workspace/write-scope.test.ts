@@ -69,3 +69,54 @@ describe('classifyWriteTarget', () => {
     expect(() => classifyWriteTarget('   ', ROOT, SCRATCH, HOME)).toThrow();
   });
 });
+
+describe('a path written the way the shell writes it', () => {
+  const winOnly = process.platform === 'win32' ? it : it.skip;
+
+  winOnly('reads /c/Users/... as C:\\Users\\... rather than a folder called c', () => {
+    const inScratch = classifyWriteTarget(
+      '/c/Users/oguz/VellumCode/sessions/abc/index.html',
+      null,
+      'C:\\Users\\oguz\\VellumCode',
+      'C:\\Users\\oguz'
+    );
+    // Before the translation this resolved to C:\c\Users\… — outside every
+    // root, which is how a write into the agent's own session folder asked for
+    // approval in bypass mode (user screenshot 2026-09-14).
+    expect(inScratch.scope).toBe('scratch');
+  });
+
+  winOnly('reads the WSL spelling too', () => {
+    const target = classifyWriteTarget(
+      '/mnt/c/work/app/src/a.ts',
+      'C:\\work\\app',
+      'C:\\Users\\oguz\\VellumCode',
+      'C:\\Users\\oguz'
+    );
+    expect(target.scope).toBe('inside');
+  });
+
+  winOnly('leaves a real absolute path alone', () => {
+    const target = classifyWriteTarget(
+      'C:\\Users\\oguz\\Desktop\\note.md',
+      'C:\\work\\app',
+      'C:\\Users\\oguz\\VellumCode',
+      'C:\\Users\\oguz'
+    );
+    expect(target.scope).toBe('outside');
+  });
+});
+
+describe('the app scratch tree', () => {
+  it('is scratch however the path is spelled', () => {
+    const scratch = process.platform === 'win32' ? 'C:\\Users\\o\\VellumCode' : '/home/o/VellumCode';
+    const home = process.platform === 'win32' ? 'C:\\Users\\o' : '/home/o';
+    const abs =
+      process.platform === 'win32'
+        ? 'C:\\Users\\o\\VellumCode\\sessions\\abc\\index.html'
+        : '/home/o/VellumCode/sessions/abc/index.html';
+    // Spelled in full, with no project bound: the session folder the harness
+    // itself chose is not "outside".
+    expect(classifyWriteTarget(abs, null, scratch, home).scope).toBe('scratch');
+  });
+});

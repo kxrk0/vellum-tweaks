@@ -66,3 +66,45 @@ describe('parseMcpConfig', () => {
     expect(parseMcpConfig('[]')).toEqual([]);
   });
 });
+
+describe('remote servers', () => {
+  it('a bare url stays SSE — that is what the configs already in the wild mean', () => {
+    const out = parseMcpConfig(
+      JSON.stringify({ mcpServers: { remote: { url: 'https://example.com/sse' } } })
+    );
+    expect(out[0]).toMatchObject({ name: 'remote', transport: 'sse', url: 'https://example.com/sse' });
+  });
+
+  it('type: http selects Streamable HTTP, the transport hosted servers speak', () => {
+    for (const type of ['http', 'streamable-http', 'streamableHttp']) {
+      const out = parseMcpConfig(
+        JSON.stringify({ mcpServers: { gh: { type, url: 'https://api.githubcopilot.com/mcp/' } } })
+      );
+      expect(out[0], type).toMatchObject({ transport: 'http' });
+    }
+  });
+
+  it('keeps headers, which is where a hosted credential rides', () => {
+    const out = parseMcpConfig(
+      JSON.stringify({
+        mcpServers: {
+          gh: {
+            type: 'http',
+            url: 'https://api.githubcopilot.com/mcp/',
+            headers: { Authorization: 'Bearer ${secret:github:token}' }
+          }
+        }
+      })
+    );
+    expect(out[0]!.headers).toEqual({ Authorization: 'Bearer ${secret:github:token}' });
+  });
+
+  it('drops a headers block that is not all strings rather than half-applying it', () => {
+    const out = parseMcpConfig(
+      JSON.stringify({
+        mcpServers: { gh: { type: 'http', url: 'https://x.test/mcp', headers: { A: 1 } } }
+      })
+    );
+    expect(out[0]!.headers).toBeUndefined();
+  });
+});

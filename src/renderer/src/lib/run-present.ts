@@ -15,7 +15,7 @@ import { thinkingKey } from '@/lib/run-summary';
  * Four judgements, all on consecutive members:
  *
  *  1. A thought under `THINK_FLOOR_MS` is not an event, it is the pause before
- *     one: it becomes a `⟳ 2s` chip on the step it led to. A thought that is
+ *     one: it becomes a brain chip on the step it led to. A thought that is
  *     long — or still arriving, which is the live state of the turn — keeps
  *     its own line.
  *  2. Consecutive calls with the same name, target and outcome are one row
@@ -31,6 +31,16 @@ import { thinkingKey } from '@/lib/run-summary';
  *  4. Nothing else is merged. A run that reads A, then B, then A is three
  *     steps, because that is what happened.
  */
+
+/** A short thought with no step yet to ride on — the line that stands in
+ *  for one until the call it precedes arrives. */
+interface TrailingThought {
+  memberIndex: number;
+  text: string;
+  startedAt: number;
+  endedAt: number;
+  secs: number;
+}
 
 /** Below this a thought is not an event, it is the pause before one. */
 const THINK_FLOOR_MS = 4000;
@@ -143,25 +153,26 @@ function mergeThought(a: ThoughtChip | null, b: ThoughtChip | null): ThoughtChip
   return { secs: a.secs + b.secs, count: a.count + b.count };
 }
 
-export interface PresentOptions {
-  /**
-   * The run is still being written.
-   *
-   * Demotion is a judgement made with hindsight — a short thought becomes a
-   * chip on the step it LED TO — and hindsight arrives mid-render while the
-   * reader is watching: the thought had its own line until the next call
-   * landed, and then that line vanished into a chip, which looks like a row
-   * disappearing from under the eye (user report 2026-09-14). While the run
-   * is live every thought keeps its line; the chips appear when the turn
-   * settles, which is the same moment the run folds itself away.
-   */
-  live?: boolean;
-}
-
+/**
+ * Demotion happens LIVE too.
+ *
+ * For one day it did not: a short thought kept its line while the run was
+ * being written, on the theory that a line turning into a chip under the eye
+ * reads as a row vanishing. What it actually produced is the screenshot that
+ * killed it — a live run of nothing but `Thought for 1s — …` rows, with the
+ * calls between them pushed out of the window, and the same conversation
+ * reopened after a restart showing the tools it had hidden (user report
+ * 2026-09-14, gpt-oss:120b). Reasoning is not the work; it is what happens
+ * between two pieces of it.
+ *
+ * Nothing blinks out, because a short thought only becomes a chip when the
+ * step it led to ARRIVES, and that step takes the line the thought was
+ * holding. Until then the pause keeps its own row: still arriving, it reads
+ * "Thinking…"; finished with no call yet, it is the trailing line below.
+ */
 export function presentRun(
   members: readonly ActivityMember[],
-  calls: Record<string, ToolCallView>,
-  options: PresentOptions = {}
+  calls: Record<string, ToolCallView>
 ): RunPresentation {
   const steps: RunStep[] = [];
   const tools: ToolCallView[] = [];
@@ -173,8 +184,7 @@ export function presentRun(
   // A lone trailing thought has no step to ride on: it keeps the line it
   // would otherwise have been demoted out of, so a turn that ends mid-thought
   // still says what it is thinking about.
-  let trailing: { memberIndex: number; text: string; startedAt: number; endedAt: number; secs: number } | null =
-    null;
+  let trailing: TrailingThought | null = null;
 
   for (let i = 0; i < members.length; i += 1) {
     const member = members[i]!;
@@ -185,7 +195,7 @@ export function presentRun(
         ? 0
         : Math.max(1, Math.round((member.endedAt! - member.startedAt) / 1000));
 
-      if (streaming || options.live === true || secs * 1000 >= THINK_FLOOR_MS) {
+      if (streaming || secs * 1000 >= THINK_FLOOR_MS) {
         // Two thinking blocks with nothing between them are ONE deliberation
         // that the stream split — a model that reasons in bursts emitted six
         // of them in a row and the run drew six lines, which reads as the
@@ -223,13 +233,23 @@ ${member.text}`;
         trailing = null;
       } else {
         pending = mergeThought(pending, { secs, count: 1 });
-        trailing = {
-          memberIndex: i,
-          text: member.text,
-          startedAt: member.startedAt,
-          endedAt: member.endedAt!,
-          secs,
-        };
+        // A burst of short thoughts is ONE pause the stream split, the same
+        // way a burst of long ones is one deliberation: the trailing line
+        // keeps the first member's index — so it is the same element while it
+        // grows — and carries every word, so opening it shows the whole thing.
+        if (trailing) {
+          trailing.text = `${trailing.text}\n${member.text}`;
+          trailing.endedAt = member.endedAt!;
+          trailing.secs += secs;
+        } else {
+          trailing = {
+            memberIndex: i,
+            text: member.text,
+            startedAt: member.startedAt,
+            endedAt: member.endedAt!,
+            secs,
+          };
+        }
       }
       continue;
     }

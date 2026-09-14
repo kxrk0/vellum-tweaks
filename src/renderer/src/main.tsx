@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles/globals.css';
 import { App } from './App';
 import { bootstrapGitStore } from './stores/git';
+import { bootstrapGitConnectionStore } from './stores/git-connection';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { installRendererErrorHandlers } from './lib/install-error-handlers';
 import { injectPluginThemes } from './lib/plugin-themes';
@@ -23,6 +24,7 @@ void injectPluginThemes();
 // Start the git status subscription before any component mounts so
 // the file tree has status data from the first render.
 bootstrapGitStore();
+bootstrapGitConnectionStore();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

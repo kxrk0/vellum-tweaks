@@ -59,7 +59,7 @@ export async function resolveFastModel(
       // explore subagent, which asks for `fast`, died on its first request.
       const cheapest =
         (currentProvider === 'ollama' ? pickIncludedTier(p.models) : undefined) ??
-        pickCheapestDependable(p.models);
+        pickCheapestDependable(await availableOf(p, currentKey));
       if (cheapest) {
         return {
           fastProvider: p,
@@ -81,6 +81,47 @@ export async function resolveFastModel(
  * a retired one produced `404 This model is unavailable for free` on every
  * single auto-title. Cost is the tiebreaker, not the whole ordering.
  */
+/** Providers whose catalogue this process has already asked for. */
+const catalogueFetched = new Set<string>();
+
+/**
+ * The models a provider's key can actually call.
+ *
+ * `provider.models` is the static table — on a provider that retires ids it
+ * lists things that may no longer exist. Google's account showed it: the live
+ * list held 2.5 and 3.x only, the table still offered 2.0, and every auto-title
+ * died with `404 (no body)` (log, 2026-09-14).
+ *
+ * The live list only exists once something has asked for it, and nothing had:
+ * the model picker fetches it when the USER opens the picker, and the
+ * auto-titler runs long before that. So this asks, once per provider per
+ * process, and falls back to the table when the fetch cannot be had.
+ */
+async function availableOf(
+  p: {
+    id: string;
+    models: readonly { id: string; inputCostPerMTok: number }[];
+    fetchAvailableModels?: (key: string) => Promise<readonly { id: string; inputCostPerMTok: number }[]>;
+  },
+  apiKey: string
+): Promise<readonly { id: string; inputCostPerMTok: number }[]> {
+  const live = (p as { availableModels?: () => readonly { id: string; inputCostPerMTok: number }[] })
+    .availableModels;
+  const known = typeof live === 'function' ? live.call(p) : p.models;
+  if (known !== p.models && known.length > 0) return known;
+
+  if (typeof p.fetchAvailableModels === 'function' && !catalogueFetched.has(p.id)) {
+    catalogueFetched.add(p.id);
+    try {
+      const fetched = await p.fetchAvailableModels(apiKey);
+      if (fetched.length > 0) return fetched;
+    } catch {
+      // The table is the floor; a background errand does not surface this.
+    }
+  }
+  return p.models;
+}
+
 export function isFreeTierModel(id: string): boolean {
   return /(^|[:/\-])free($|[:/\-])/i.test(id);
 }
@@ -103,9 +144,35 @@ export function pickIncludedTier(
  * last resort — a provider that offers nothing else should still get a fast
  * model rather than none.
  */
+/**
+ * Models that answer something other than a chat: speech, images, video,
+ * embeddings, answer-attribution. A catalogue fetched live is full of them —
+ * Google's list alone carries TTS, Imagen and Veo — and the auto-titler asking
+ * one of those for a sentence is a 404 (log, 2026-09-14).
+ */
+function isNotAChatModel(id: string): boolean {
+  return /(^|[-_/:.])(tts|embedding|embed|imagen|image|veo|video|audio|aqa|vision|ocr)($|[-_/:.])/i.test(
+    id
+  );
+}
+
+/**
+ * The cheapest model worth trusting for a background errand.
+ *
+ * Cost is the ORDER, not the whole rule:
+ *  - a model with no published price sorts last rather than first. `NaN` in a
+ *    comparator makes the sort order undefined, which is how the picker
+ *    started handing back whatever happened to be first in the list;
+ *  - a free-tier slot is a promotion, not a product, and is taken only when
+ *    nothing else exists;
+ *  - a model that does not do chat is never taken at all.
+ */
 export function pickCheapestDependable(
   models: readonly { id: string; inputCostPerMTok: number }[]
 ): { id: string } | undefined {
-  const byCost = [...models].sort((a, b) => a.inputCostPerMTok - b.inputCostPerMTok);
+  const chat = models.filter((m) => !isNotAChatModel(m.id));
+  const rank = (m: { inputCostPerMTok: number }): number =>
+    Number.isFinite(m.inputCostPerMTok) ? m.inputCostPerMTok : Number.MAX_VALUE;
+  const byCost = [...chat].sort((a, b) => rank(a) - rank(b));
   return byCost.find((m) => !isFreeTierModel(m.id)) ?? byCost[0];
 }

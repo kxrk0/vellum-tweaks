@@ -49,6 +49,8 @@ function translateMcpServersObject(servers: Record<string, unknown>): MCPServerC
       args?: unknown;
       env?: unknown;
       url?: unknown;
+      headers?: unknown;
+      type?: unknown;
       disabled?: unknown;
     };
     const enabled = def.disabled !== true;
@@ -57,10 +59,19 @@ function translateMcpServersObject(servers: Record<string, unknown>): MCPServerC
       : undefined;
     const env = isStringRecord(def.env) ? def.env : undefined;
 
+    const headers = isStringRecord(def.headers) ? def.headers : undefined;
+
     if (typeof def.command === 'string' && def.command) {
       out.push({ name, transport: 'stdio', command: def.command, args, env, enabled });
     } else if (typeof def.url === 'string' && def.url) {
-      out.push({ name, transport: 'sse', url: def.url, enabled });
+      // `type` is how every other host spells the remote transport. Streamable
+      // HTTP is the one hosted servers speak today; a bare url with no type
+      // stays SSE, which is what the older configs in the wild mean.
+      const remote =
+        def.type === 'http' || def.type === 'streamable-http' || def.type === 'streamableHttp'
+          ? 'http'
+          : 'sse';
+      out.push({ name, transport: remote, url: def.url, headers, enabled });
     }
     // Neither a command nor a url — not a runnable server; skip it.
   }

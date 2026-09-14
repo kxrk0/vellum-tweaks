@@ -9,9 +9,9 @@ describe('familyContract', () => {
   it('gives every family the same identity and honesty rules', () => {
     for (const family of ['anthropic', 'openai', 'generic'] as const) {
       const body = text(family);
-      expect(body).toContain('You are Vellum Code');
-      expect(body).toContain('Honesty contract');
-      expect(body).toContain('Completion discipline');
+      expect(body).toContain('You operate in Vellum Code.');
+      expect(body).toContain('<honesty>');
+      expect(body).toContain('<completion_discipline>');
       // The shell replaced ~34 wrapper tools — every family has to know.
       expect(body).toContain('execute_command');
     }
@@ -20,9 +20,9 @@ describe('familyContract', () => {
   it('only spells out tool names for the tier that gets them wrong', () => {
     // Claude respects the published schema; warning it costs tokens and
     // implies a distrust that shows up in the output.
-    expect(text('anthropic')).not.toContain('Tool naming');
-    expect(text('openai')).not.toContain('Tool naming');
-    expect(text('generic')).toContain('Tool naming');
+    expect(text('anthropic')).not.toContain('<tool_names>');
+    expect(text('openai')).not.toContain('<tool_names>');
+    expect(text('generic')).toContain('<tool_names>');
     expect(text('generic')).toContain('replace_in_file');
   });
 
@@ -66,13 +66,20 @@ describe('familyContract', () => {
 describe('buildSystemPrompt', () => {
   const base = { mode: MODES.agent, workspaceRoot: 'C:/work/app' };
 
+  it('names the model in the opening line, and stays whole without one', () => {
+    expect(buildSystemPrompt({ ...base, modelName: 'claude-opus-5' })).toContain(
+      'powered by claude-opus-5'
+    );
+    expect(buildSystemPrompt(base)).toContain('You are an AI coding assistant.');
+  });
+
   it('never restates the tool list — those travel in the API tools field', () => {
     const prompt = buildSystemPrompt({ ...base, family: 'anthropic' });
     expect(prompt).not.toContain('Tools available this turn');
   });
 
   it('defaults to the explicit contract when no family is given', () => {
-    expect(buildSystemPrompt(base)).toContain('Tool naming');
+    expect(buildSystemPrompt(base)).toContain('<tool_names>');
   });
 
   it('names installed skills so the model knows what run_skill can load', () => {
@@ -103,7 +110,7 @@ describe('buildSystemPrompt', () => {
       family: 'anthropic',
       skills: [
         {
-          id: 'design-review',
+          id: 'vellum-design',
           description: 'Use before writing any UI',
           paths: ['**/*.tsx', '**/*.css'],
         },

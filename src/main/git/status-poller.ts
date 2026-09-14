@@ -100,7 +100,14 @@ export class GitStatusPoller {
 
   private async fetchStatus(root: string): Promise<GitStatusSummary> {
     const git = this.gitService.for(root);
-    const raw = await git.status();
+    // simple-git's status runs with a bare `-u`, which is `-uall`: every file
+    // inside an untracked directory becomes its own entry. A sandbox project
+    // that had run `npm install` reported 2,967 changes — `node_modules` and
+    // a parcel cache, one row each — and the Changes panel mounted a row for
+    // every one of them (user screenshot 2026-09-14). `-unormal` is git's own
+    // default and what `git status` prints for a human: the directory, once.
+    // A LATER -u wins, so this overrides the built-in flag.
+    const raw = await git.status(['-unormal']);
 
     const files: GitStatusFile[] = raw.files.map((f) => {
       const combined = `${f.index}${f.working_dir}`.trim();

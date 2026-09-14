@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileCheck2, Undo2 } from 'lucide-react';
+import { ChevronRight, Undo2 } from 'lucide-react';
 import { pluralKey, useT } from '@/i18n';
 import { peekFile } from '@/lib/file-peek';
 import { openReviewChanges } from '@/lib/open-changes';
@@ -14,10 +14,14 @@ export interface ChangedFile {
 }
 
 /**
- * The closing card of a turn that changed files — Codex's "Edited 2 files":
- * the count and the diff stat, Undo and Review, then one row a file. It
- * replaces the `◇ 3 files changed · 22s` line (user call 2026-09-05). Undo is
- * the same walk `/undo` takes; Review opens the changes overlay.
+ * The closing receipt of a turn that changed files: the count, the diff stat,
+ * and the two things to do about it.
+ *
+ * ONE ROW (user call 2026-09-14, with the reference): the head used to carry a
+ * 30px icon tile and the file list was always open beneath it, so a two-line
+ * fact arrived as a block four rows tall. The list is still here — it is what
+ * the row opens. Undo is the same walk `/undo` takes; Review opens the changes
+ * overlay.
  */
 /**
  * How many rows the card shows before it stops.
@@ -33,11 +37,13 @@ const ROWS_SHOWN = 5;
 export function TurnFilesCard({ files, edited }: { files: ChangedFile[]; edited: boolean }) {
   const tt = useT();
   const [busy, setBusy] = useState(false);
+  /** Whether the list is open at all, and whether it shows past the cap. */
   const [expanded, setExpanded] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const added = files.reduce((n, f) => n + f.added, 0);
   const removed = files.reduce((n, f) => n + f.removed, 0);
   const title = tt(pluralKey(edited ? 'turn.card.edited' : 'turn.card.created', files.length), { count: files.length });
-  const shown = expanded ? files : files.slice(0, ROWS_SHOWN);
+  const shown = showAll ? files : files.slice(0, ROWS_SHOWN);
   const hidden = files.length - shown.length;
 
   const undo = async (): Promise<void> => {
@@ -56,18 +62,23 @@ export function TurnFilesCard({ files, edited }: { files: ChangedFile[]; edited:
   };
 
   return (
-    <div className="vlm-turn-card vlm-turn-receipt">
+    <div className={`vlm-turn-card vlm-turn-receipt${expanded ? ' is-open' : ''}`}>
       <div className="vlm-turn-card-head">
-        <span className="vlm-turn-card-ic" aria-hidden>
-          <FileCheck2 className="h-3.5 w-3.5" strokeWidth={1.8} />
-        </span>
-        <span className="vlm-turn-card-title">
-          <span>{title}</span>
+        {/* The whole left side is the fold: a summary you can open is one
+            control, not a label with a chevron parked beside it. */}
+        <button
+          type="button"
+          className="vlm-turn-card-summary"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+        >
+          <span className="vlm-turn-card-title">{title}</span>
           <span className="vlm-turn-card-sum">
             <span className="vlm-run-diffstat-add">+{added}</span>{' '}
             <span className="vlm-run-diffstat-del">−{removed}</span>
           </span>
-        </span>
+          <ChevronRight className="vlm-turn-card-chev" strokeWidth={2} aria-hidden />
+        </button>
         <span className="vlm-turn-card-acts">
           <button type="button" onClick={() => void undo()} disabled={busy}>
             {tt('turn.undo')} <Undo2 className="h-3 w-3" strokeWidth={2} aria-hidden />
@@ -77,6 +88,7 @@ export function TurnFilesCard({ files, edited }: { files: ChangedFile[]; edited:
           </button>
         </span>
       </div>
+      {expanded && (
       <div className="vlm-turn-card-files">
         {shown.map((f) => {
           const slash = f.path.lastIndexOf('/');
@@ -96,21 +108,13 @@ export function TurnFilesCard({ files, edited }: { files: ChangedFile[]; edited:
           <button
             type="button"
             className="vlm-turn-card-more"
-            onClick={() => setExpanded(true)}
+            onClick={() => setShowAll(true)}
           >
             {tt(pluralKey('turn.card.more', hidden), { count: hidden })}
           </button>
         )}
-        {expanded && files.length > ROWS_SHOWN && (
-          <button
-            type="button"
-            className="vlm-turn-card-more"
-            onClick={() => setExpanded(false)}
-          >
-            {tt('turn.card.less')}
-          </button>
-        )}
       </div>
+      )}
     </div>
   );
 }

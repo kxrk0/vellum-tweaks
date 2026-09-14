@@ -8,19 +8,8 @@ import { ChatRowMenu, type ChatRowMenuItem } from './ChatRowMenu';
 import { RenameInput } from '@/components/chat/ChatSessionStrip';
 import { deleteChatSession } from '@/components/chat/session-actions';
 import { confirm } from '@/components/ConfirmDialog';
+import { compactAge } from '@/lib/compact-age';
 import { t, useT } from '@/i18n';
-
-function timeAgo(ts: number): string {
-  const diff = Date.now() - ts;
-  const minutes = Math.floor(diff / 60_000);
-  if (minutes < 1) return t('time.justNow');
-  if (minutes < 60) return t('time.minutesAgo', { count: minutes });
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t('time.hoursAgo', { count: hours });
-  const days = Math.floor(hours / 24);
-  if (days < 7) return t('time.daysAgo', { count: days });
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
 
 interface MenuState {
   id: string;
@@ -181,7 +170,7 @@ export function ChatRowList({ sessions, activeChatId, onSelect, footer, emptyLab
                   ) : null}
                   <span className="vlm-hub-chat-title">{sess.title || tt('hub.untitledChat')}</span>
                   <span className="vlm-hub-chat-time transition-opacity group-hover:opacity-0">
-                    {timeAgo(sess.updated)}
+                    {compactAge(sess.updated)}
                   </span>
                 </button>
                 {/* Hover-revealed pin toggle — saves the right-click round-trip

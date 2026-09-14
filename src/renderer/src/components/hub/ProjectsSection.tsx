@@ -8,7 +8,7 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
-import { ChevronDown, Folder, Plus, Pencil, Copy, Pin, PinOff, Trash2 } from 'lucide-react';
+import { Folder, FolderOpen, FolderPlus, Github, ListFilter, Plus, Pencil, Copy, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat, type Turn, type ToolCallView } from '@/stores/chat';
@@ -22,6 +22,7 @@ import type { Project } from '@shared/types';
 import { useT, t } from '@/i18n';
 import { toast } from '@/lib/toast';
 import { host } from '@/lib/host';
+import { confirm } from '@/components/ConfirmDialog';
 
 export async function openSession(
   chatId: string,
@@ -202,6 +203,24 @@ function ProjectRow({ project, isActive, onSelect }: {
   const togglePin = usePinnedProjects((s) => s.toggle);
   const isPinned = project.pinned || localPin;
   const tt = useT();
+  // The chats go with the project and nothing brings them back, so the count
+  // is named before the click, not reported after it.
+  const chatCount = useMemo(
+    () => (project.workspaceId ? allSessions.filter((s) => s.workspaceId === project.workspaceId).length : 0),
+    [allSessions, project.workspaceId]
+  );
+  const confirmDeleteProject = useCallback(async () => {
+    const ok = await confirm({
+      title: t('hub.deleteProjectConfirmTitle', { name: project.name }),
+      body: chatCount > 0
+        ? t('hub.deleteProjectConfirmBodyChats', { count: chatCount })
+        : t('hub.deleteProjectConfirmBody'),
+      confirmLabel: t('hub.delete'),
+      danger: true,
+    });
+    if (!ok) return;
+    await deleteProject(project.id);
+  }, [chatCount, deleteProject, project.id, project.name]);
   const menuItems: Array<ChatRowMenuItem | 'separator'> = [
     isPinned
       ? { icon: PinOff, label: tt('hub.unpinProject'), onClick: () => togglePin(project.id) }
@@ -211,7 +230,7 @@ function ProjectRow({ project, isActive, onSelect }: {
       ? [{ icon: Copy, label: tt('hub.copyFolderPath'), onClick: () => void navigator.clipboard.writeText(wsRoot) }]
       : []),
     'separator',
-    { icon: Trash2, label: tt('hub.deleteProject'), onClick: () => void deleteProject(project.id), danger: true }
+    { icon: Trash2, label: tt('hub.deleteProject'), onClick: () => void confirmDeleteProject(), danger: true }
   ];
 
   return (
@@ -226,7 +245,14 @@ function ProjectRow({ project, isActive, onSelect }: {
         onContextMenu={renaming ? undefined : (e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
         aria-expanded={expanded}
       >
-        <Folder className="vlm-hub-project-icon" strokeWidth={1.8} aria-hidden />
+        {/* Open when its chats are showing — the mark says the state the row
+            is in rather than repeating the word "folder" (reference crop
+            2026-09-14). */}
+        {isActive ? (
+          <FolderOpen className="vlm-hub-project-icon" strokeWidth={1.8} aria-hidden />
+        ) : (
+          <Folder className="vlm-hub-project-icon" strokeWidth={1.8} aria-hidden />
+        )}
         {renaming ? (
           <div className="min-w-0 flex-1">
             <RenameInput
@@ -304,16 +330,28 @@ export function ProjectsSection({ onNewProject }: Props) {
   // Pinned projects float to the top, preserving the main-process ordering
   // among the rest. project.pinned (currently no IPC to flip) unions with
   // the localStorage-only pin set so the user can mark favourites client-side.
-  const ordered = useMemo(() => {
-    if (projects.length === 0) return projects;
+  /**
+   * Pinned first, always; pinned ONLY when the funnel is on.
+   *
+   * The rail's project list grows with every folder ever opened, and the
+   * three you are actually working in are already marked. The filter is that
+   * mark, used as a filter — no new state to keep, nothing to configure, and
+   * it turns itself off when there is nothing pinned to show.
+   */
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const { ordered, pinnedCount } = useMemo(() => {
+    if (projects.length === 0) return { ordered: projects, pinnedCount: 0 };
     const pinned: Project[] = [];
     const rest: Project[] = [];
     for (const p of projects) {
       if (p.pinned || localPinned.has(p.id)) pinned.push(p);
       else rest.push(p);
     }
-    return [...pinned, ...rest];
-  }, [projects, localPinned]);
+    return {
+      ordered: pinnedOnly && pinned.length > 0 ? pinned : [...pinned, ...rest],
+      pinnedCount: pinned.length,
+    };
+  }, [projects, localPinned, pinnedOnly]);
 
   return (
     <section className="vlm-hub-section">
@@ -324,22 +362,41 @@ export function ProjectsSection({ onNewProject }: Props) {
           onClick={() => setCollapsed((c) => !c)}
           aria-expanded={!collapsed}
         >
-          <ChevronDown
-            className={`vlm-hub-section-caret h-3 w-3 ${collapsed ? '-rotate-90' : ''}`}
-            strokeWidth={2}
-          />
           <span className="vlm-hub-section-label">{tt('hub.projects')}</span>
-          {ordered.length > 0 && <span className="vlm-hub-section-count">{ordered.length}</span>}
         </button>
-        <button
-          type="button"
-          className="vlm-hub-section-action"
-          title={tt('hub.newProject')}
-          aria-label={tt('hub.newProject')}
-          onClick={onNewProject}
-        >
-          <Plus className="h-3 w-3" />
-        </button>
+        <div className="vlm-hub-section-actions">
+          <button
+            type="button"
+            className={`vlm-hub-section-action${pinnedOnly ? ' is-on' : ''}`}
+            title={pinnedOnly ? tt('hub.showAllProjects') : tt('hub.showPinnedOnly')}
+            aria-label={pinnedOnly ? tt('hub.showAllProjects') : tt('hub.showPinnedOnly')}
+            aria-pressed={pinnedOnly}
+            disabled={pinnedCount === 0}
+            onClick={() => setPinnedOnly((v) => !v)}
+          >
+            <ListFilter className="h-[13px] w-[13px]" strokeWidth={1.9} />
+          </button>
+          {/* Two ways a project starts: a folder you have, and a repository
+              you do not have yet. The second used to mean leaving the app. */}
+          <button
+            type="button"
+            className="vlm-hub-section-action"
+            title={tt('git.clone.title')}
+            aria-label={tt('git.clone.title')}
+            onClick={() => window.dispatchEvent(new CustomEvent('vlm:clone-repo'))}
+          >
+            <Github className="h-[13px] w-[13px]" strokeWidth={1.9} />
+          </button>
+          <button
+            type="button"
+            className="vlm-hub-section-action"
+            title={tt('hub.newProject')}
+            aria-label={tt('hub.newProject')}
+            onClick={onNewProject}
+          >
+            <FolderPlus className="h-[14px] w-[14px]" strokeWidth={1.9} />
+          </button>
+        </div>
       </div>
       {!collapsed && (
         loading && ordered.length === 0 ? (

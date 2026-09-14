@@ -19,10 +19,16 @@ import * as yaml from 'js-yaml';
 import chokidar, { type FSWatcher } from 'chokidar';
 import { IPC } from '@shared/ipc-channels';
 import { isWorkspaceTrusted } from '../core/workspace-trust';
-import type { SkillEntry, SkillFrontmatter, SkillArgumentDef } from '@shared/types';
+import type {
+  SkillEntry,
+  SkillFrontmatter,
+  SkillArgumentDef,
+  SkillCheck,
+  SkillToolDef,
+} from '@shared/types';
 
 // Re-export so callers that imported from this module still work.
-export type { SkillEntry, SkillFrontmatter, SkillArgumentDef };
+export type { SkillEntry, SkillFrontmatter, SkillArgumentDef, SkillCheck, SkillToolDef };
 
 // ---------------------------------------------------------------------------
 // Raw frontmatter shape for parsing (all unknown before validation)
@@ -38,6 +44,9 @@ interface RawFrontmatter {
   model?: unknown;
   effort?: unknown;
   arguments?: unknown;
+  checks?: unknown;
+  tools?: unknown;
+  steps?: unknown;
 }
 
 // ---------------------------------------------------------------------------
@@ -55,9 +64,41 @@ interface RawFrontmatter {
  * when packaged, the repo when not.
  */
 export function builtInSkillsDir(): string {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'skills')
-    : path.join(process.cwd(), 'resources', 'skills');
+  // An explicit answer wins: the CLI knows where it was installed and says so,
+  // which is the only way a headless run from someone else's directory can
+  // find the skills that ship with the app.
+  const declared = process.env['VELLUM_SKILLS_DIR'];
+  if (declared && nodefs.existsSync(declared)) return declared;
+  if (app.isPackaged) return path.join(process.resourcesPath, 'skills');
+  // Unpackaged, the repo is the source — but `process.cwd()` is the folder the
+  // USER is working in, not the repo. Every eval runs the agent in a scratch
+  // copy of the fixture, so the built-in skills were invisible to the one
+  // harness that exists to measure them (found 2026-09-14 adding the skill
+  // tasks). Walk up from this module first and fall back to cwd.
+  const fromModule = resourcesFromModule();
+  if (fromModule) return fromModule;
+  return path.join(process.cwd(), 'resources', 'skills');
+}
+
+/** `<repo>/resources/skills` found by walking up from this module's own file. */
+function resourcesFromModule(): string | null {
+  // `__dirname` exists in the bundled main process (CJS) and not under the
+  // CLI's ESM type-stripping; the CLI sets VELLUM_SKILLS_DIR instead.
+  let dir: string;
+  try {
+    dir = eval('typeof __dirname === "string" ? __dirname : ""') as string;
+  } catch {
+    return null;
+  }
+  if (!dir) return null;
+  for (let i = 0; i < 6; i += 1) {
+    const candidate = path.join(dir, 'resources', 'skills');
+    if (nodefs.existsSync(candidate)) return candidate;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
 }
 
 function toStr(val: unknown, fallback: string): string {
@@ -87,6 +128,77 @@ function toArgDefs(val: unknown): SkillArgumentDef[] {
     }
   }
   return result;
+}
+
+function toChecks(val: unknown): SkillCheck[] {
+  if (!Array.isArray(val)) return [];
+  const out: SkillCheck[] = [];
+  for (const item of val) {
+    // A bare string is the common case: one command, run after the turn.
+    if (typeof item === 'string' && item.trim()) {
+      out.push({ run: item.trim() });
+      continue;
+    }
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+    const run = typeof obj['run'] === 'string' ? obj['run'].trim() : '';
+    if (!run) continue;
+    const when = obj['when'];
+    out.push({
+      run,
+      ...(typeof obj['name'] === 'string' ? { name: obj['name'] } : {}),
+      ...(when === 'load' || when === 'turn-end' || when === 'both' ? { when } : {}),
+    });
+  }
+  return out;
+}
+
+function toSkillTools(val: unknown): SkillToolDef[] {
+  if (!Array.isArray(val)) return [];
+  const out: SkillToolDef[] = [];
+  for (const item of val) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+    const name = typeof obj['name'] === 'string' ? obj['name'].trim() : '';
+    const description = typeof obj['description'] === 'string' ? obj['description'].trim() : '';
+    const command = typeof obj['command'] === 'string' ? obj['command'].trim() : '';
+    // A tool with no name, no description or nothing to run is not a tool.
+    // Names follow the provider's own rule for a function name, so a skill
+    // cannot smuggle a shape the API will reject onto every request.
+    if (!name || !/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(name)) continue;
+    if (!description || !command) continue;
+    const schema = obj['input_schema'];
+    out.push({
+      name,
+      description,
+      command,
+      ...(schema && typeof schema === 'object' && !Array.isArray(schema)
+        ? { input_schema: schema as Record<string, unknown> }
+        : {}),
+      ...(typeof obj['timeoutMs'] === 'number' && obj['timeoutMs'] > 0
+        ? { timeoutMs: obj['timeoutMs'] }
+        : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * The procedure as a list a weak model can follow.
+ *
+ * Declared `steps:` wins. Otherwise the body's own numbered section headings
+ * (`## 3. Prove it`) are the steps — they are already the author's list, and
+ * a skill whose sections are numbered has said so.
+ */
+const NUMBERED_HEADING_RE = /^#{2,3}\s+(\d+)[.)]\s+(.+?)\s*$/gm;
+
+export function extractSteps(body: string): string[] {
+  const out: string[] = [];
+  for (const m of body.matchAll(NUMBERED_HEADING_RE)) {
+    const title = (m[2] ?? '').replace(/[*`]/g, '').trim();
+    if (title) out.push(title);
+  }
+  return out;
 }
 
 function parseFrontmatter(raw: string): { meta: RawFrontmatter; body: string } {
@@ -125,7 +237,10 @@ function toFrontmatter(meta: RawFrontmatter, id: string): SkillFrontmatter {
     context: meta.context === 'fork' ? 'fork' : undefined,
     model: typeof meta.model === 'string' ? meta.model : undefined,
     effort,
-    arguments: toArgDefs(meta.arguments)
+    arguments: toArgDefs(meta.arguments),
+    checks: toChecks(meta.checks),
+    tools: toSkillTools(meta.tools),
+    steps: toStringArray(meta.steps)
   };
 }
 
@@ -399,6 +514,73 @@ export class SkillLoader {
     body = body.replace(/!`([^`]+)`/g, (_m, cmd: string) => runDynamic(cmd));
 
     return body;
+  }
+
+  /**
+   * May this skill's shell commands run?
+   *
+   * Same gate as the body's `!`-blocks: a workspace skill ships inside the
+   * opened repo, so its commands are attacker-authored until the user trusts
+   * the folder. Built-in and user skills are the user's own.
+   */
+  canExecute(skillId: string): boolean {
+    const skill = this.skills.get(skillId);
+    if (!skill) return false;
+    return skill.source !== 'workspace' || isWorkspaceTrusted(this.workspaceRoot);
+  }
+
+  /** Absolute directory holding the skill's SKILL.md. */
+  dirOf(skillId: string): string | null {
+    const skill = this.skills.get(skillId);
+    return skill ? path.dirname(skill.path) : null;
+  }
+
+  /**
+   * The skill's checks for one moment, with their paths already resolved.
+   *
+   * `$VELLUM_SKILL_DIR` becomes the skill's own directory and
+   * `$VELLUM_TOUCHED_FILES` the files the caller passes — quoted, so a path
+   * with a space is one argument. A check for an untrusted workspace skill
+   * resolves to nothing: the gate is here so no caller can forget it.
+   */
+  checksFor(
+    skillId: string,
+    when: 'load' | 'turn-end',
+    touchedFiles: readonly string[] = []
+  ): Array<{ name: string; command: string }> {
+    const skill = this.skills.get(skillId);
+    if (!skill || !this.canExecute(skillId)) return [];
+    const dir = path.dirname(skill.path);
+    const files = touchedFiles.map((f) => `"${f}"`).join(' ');
+    const out: Array<{ name: string; command: string }> = [];
+    for (const check of skill.frontmatter.checks ?? []) {
+      const fires = (check.when ?? 'turn-end') === when || check.when === 'both';
+      if (!fires) continue;
+      const command = check.run
+        .replace(/\$VELLUM_SKILL_DIR/g, () => dir)
+        .replace(/\$VELLUM_TOUCHED_FILES/g, () => files);
+      // A turn-end check written against the touched files with none to show
+      // has nothing to measure; running it on an empty list audits the whole
+      // repo or errors, and neither is what the author asked for.
+      if (check.run.includes('$VELLUM_TOUCHED_FILES') && files === '') continue;
+      out.push({ name: check.name ?? command, command });
+    }
+    return out;
+  }
+
+  /** The skill's numbered procedure — declared, else read off its headings. */
+  stepsFor(skillId: string): string[] {
+    const skill = this.skills.get(skillId);
+    if (!skill) return [];
+    const declared = skill.frontmatter.steps ?? [];
+    return declared.length > 0 ? declared : extractSteps(skill.rawBody);
+  }
+
+  /** The tool definitions this skill contributes to a session that loads it. */
+  toolDefsFor(skillId: string): SkillToolDef[] {
+    const skill = this.skills.get(skillId);
+    if (!skill || !this.canExecute(skillId)) return [];
+    return skill.frontmatter.tools ?? [];
   }
 
   /** Watch all skill directories; reload and broadcast Changed on any update. */

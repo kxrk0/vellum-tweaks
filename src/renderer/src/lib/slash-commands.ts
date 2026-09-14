@@ -19,7 +19,6 @@ import { usePreview } from '../stores/preview';
 import { useLayout } from '../stores/layout';
 import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
 import { undoOnce, redoOnce } from './undo-redo';
-import { classifyPromptForMode } from './auto-mode';
 import { estimateTokens, estimateInputCostUsd, formatUsd } from './token-estimate';
 import { sparkline } from './sparkline';
 import type { Turn } from '../stores/chat';
@@ -326,57 +325,8 @@ const modelCommand: SlashCommand = {
   }
 };
 
-// /yolo — bypass-permissions mode (auto-approve every tool call).
-// PermissionMode has no 'yolo' literal; 'bypass-permissions' is the equivalent.
-const yoloCommand: SlashCommand = {
-  id: 'yolo',
-  label: '/yolo',
-  description: 'Auto-approve every tool call — yolo mode',
-  visible: true,
-  async handler({ clearDraft }) {
-    clearDraft();
-    try {
-      await usePermissions.getState().setMode('bypass-permissions');
-      toast('success', 'Permission mode: yolo (auto-approve all)');
-    } catch (err) {
-      toast('error', unwrapIpcError(err));
-    }
-  }
-};
 
-// /ask — most restrictive mode; confirm every tool call.
-const askPermissionCommand: SlashCommand = {
-  id: 'ask',
-  label: '/ask',
-  description: 'Confirm every tool call before running',
-  visible: true,
-  async handler({ clearDraft }) {
-    clearDraft();
-    try {
-      await usePermissions.getState().setMode('ask');
-      toast('success', 'Permission mode: ask (confirm every tool call)');
-    } catch (err) {
-      toast('error', unwrapIpcError(err));
-    }
-  }
-};
 
-// /accept-edits — auto-approve file edits; ask for other tools.
-const acceptEditsCommand: SlashCommand = {
-  id: 'accept-edits',
-  label: '/accept-edits',
-  description: 'Auto-approve file edits only',
-  visible: true,
-  async handler({ clearDraft }) {
-    clearDraft();
-    try {
-      await usePermissions.getState().setMode('accept-edits');
-      toast('success', 'Permission mode: accept-edits (auto-approve file edits)');
-    } catch (err) {
-      toast('error', unwrapIpcError(err));
-    }
-  }
-};
 
 // /plan — enter read-only plan mode. The agent researches the codebase (writes
 // + shell are blocked by the permission engine), drafts a plan ending in
@@ -416,12 +366,13 @@ const hooksCommand: SlashCommand = {
 const mcpCommand: SlashCommand = {
   id: 'mcp',
   label: '/mcp',
-  description: 'Open the MCP server settings tab',
+  description: 'Connections: state, tools, reconnect, disconnect',
   visible: true,
   handler({ clearDraft }) {
     clearDraft();
-    window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'mcp' } }));
-    toast('info', 'Opening MCP settings…');
+    // The panel, not the settings tab: reconnecting a dropped server is an
+    // operation, and operations do not live in preferences.
+    window.dispatchEvent(new CustomEvent('vlm:open-mcp'));
   }
 };
 
@@ -1204,8 +1155,11 @@ const usageCommand: SlashCommand = {
 
     const providerLabel = provider || 'unknown';
     const modelLabel = meta ? meta.displayName : model || 'unknown';
+    // A model this build has no price for says nothing about price. The
+    // numbers are NaN there, and "$NaN/$NaN per 1M tokens" is worse than
+    // silence (Google's 3.x ids, 2026-09-14).
     const pricingLabel =
-      meta
+      meta && Number.isFinite(meta.inputCostPerMTok) && Number.isFinite(meta.outputCostPerMTok)
         ? ` ($${meta.inputCostPerMTok}/$${meta.outputCostPerMTok} per 1M tokens)`
         : '';
 
@@ -3038,40 +2992,6 @@ const serveCommand: SlashCommand = {
   }
 };
 
-// /auto — classify the current draft and switch permission mode to match.
-// Rule-based, zero LLM cost. Pairs with /ask, /accept-edits, /yolo as the
-// fourth permission-mode toggle.
-const autoModeCommand: SlashCommand = {
-  id: 'auto',
-  label: '/auto',
-  description: 'Auto-pick permission mode by classifying the current draft',
-  visible: true,
-  aliases: ['classify'],
-  async handler({ clearDraft }) {
-    const draft = useChat.getState().draft.replace(/^\s*\/auto\s*/i, '').trim();
-    const result = classifyPromptForMode(draft);
-
-    if (result.confidence === 'low') {
-      toast('info', `Auto-mode: ${result.reason}`);
-      // Still apply the default so the user gets predictable behavior.
-    }
-
-    try {
-      await usePermissions.getState().setMode(result.recommendedMode);
-    } catch (err) {
-      toast('error', unwrapIpcError(err));
-      return;
-    }
-    clearDraft();
-    const label = {
-      'ask': 'ask (confirm every tool)',
-      'accept-edits': 'accept-edits (auto-approve edits)',
-      'bypass-permissions': 'yolo (auto-approve everything)',
-      'plan': 'plan (read-only planning)',
-    }[result.recommendedMode];
-    toast('success', `Auto → ${label}. ${result.reason}`);
-  }
-};
 
 // /auto-commit — generate a Conventional Commit message and commit locally
 // in one shot. Never pushes. Pre-commit hooks still run; user is expected
@@ -4346,9 +4266,6 @@ export const slashCommands: SlashCommand[] = [
   grepCommand,
   titleCommand,
   modelCommand,
-  yoloCommand,
-  askPermissionCommand,
-  acceptEditsCommand,
   planCommand,
   hooksCommand,
   mcpCommand,
@@ -4408,7 +4325,6 @@ export const slashCommands: SlashCommand[] = [
   changesCommand,
   treeCommand,
   initAgentsCommand,
-  autoModeCommand,
   autoCommitCommand,
   pushCommand,
   serveCommand,

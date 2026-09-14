@@ -4,7 +4,6 @@ import { useChat } from '@/stores/chat';
 import { useDiff } from '@/stores/diff';
 import { useBackground } from '@/stores/background';
 import { useSubagents } from '@/stores/subagents';
-import type { MCPServerStatus } from '@shared/types';
 import { t, pluralKey } from '@/i18n';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
@@ -20,7 +19,9 @@ import { unwrapIpcError } from '@/lib/ipc-error';
  *   - pending diff count     → only when >0 (click = focus diff overlay)
  *   - background task count  → only when >0 (click = tasks panel)
  *   - live subagent count    → only when >0 (click = scroll to row)
- *   - MCP health             → only when servers are configured (click = settings)
+ *   (MCP health moved to the /mcp connections panel on 2026-09-14: a
+ *    permanent `0/1 MCP` pill spent a line of chrome on a number, could
+ *    only open settings, and assumed disconnected until a broadcast landed)
  */
 
 /**
@@ -134,7 +135,15 @@ function TasksBadge() {
 
 function SubagentBadge() {
   const subagents = useSubagents((s) => s.subagents);
-  const live = subagents.filter((s) => s.status === 'running' || s.status === 'pending');
+  const toolCalls = useChat((s) => s.toolCalls);
+  // Children belong to the run that dispatched them, and the list from main is
+  // every live child in the app. Without this the chip counted another chat's
+  // subagents and its click scrolled to a row that is not in this transcript.
+  const live = subagents.filter(
+    (s) =>
+      (s.status === 'running' || s.status === 'pending') &&
+      (s.parentToolId === undefined || toolCalls[s.parentToolId] !== undefined)
+  );
   if (live.length === 0) return null;
   const title = live
     .map((s) => `${s.status === 'running' ? '●' : '○'} ${s.agentType} · ${s.prompt.slice(0, 60)}`)
@@ -155,71 +164,6 @@ function SubagentBadge() {
     >
       <Layers size={11} aria-hidden />
       {live.length}
-    </button>
-  );
-}
-
-type McpMap = Record<string, MCPServerStatus>;
-
-function useMcpStatus(): McpMap {
-  const [statuses, setStatuses] = useState<McpMap>({});
-  const didInit = useRef(false);
-
-  useEffect(() => {
-    if (didInit.current) return;
-    didInit.current = true;
-    if (typeof window === 'undefined' || !window.api) return;
-    const api = window.api;
-
-    api.mcp.listServers().then((servers) => {
-      setStatuses((prev) => {
-        const next = { ...prev };
-        for (const s of servers) {
-          if (!next[s.name]) {
-            next[s.name] = { name: s.name, state: 'disconnected', toolCount: 0 };
-          }
-        }
-        return next;
-      });
-    }).catch(() => {});
-
-    const unsub = api.mcp.onStatusUpdate((status: MCPServerStatus) => {
-      setStatuses((prev) => ({ ...prev, [status.name]: status }));
-    });
-    return () => { unsub(); };
-  }, []);
-
-  return statuses;
-}
-
-function McpBadge() {
-  const statuses = useMcpStatus();
-  const all = Object.values(statuses);
-  if (all.length === 0) return null;
-
-  const connected = all.filter((s) => s.state === 'connected').length;
-  const hasError = all.some((s) => s.state === 'error');
-  const label = connected < all.length ? `${connected}/${all.length} MCP` : `${all.length} MCP`;
-  const dotColor = hasError
-    ? 'var(--danger)'
-    : connected === all.length
-      ? 'var(--success)'
-      : 'var(--text-muted)';
-  const title = all
-    .map((s) => `${s.state === 'connected' ? '●' : s.state === 'error' ? '✕' : '○'} ${s.name} — ${s.state}`)
-    .join('\n');
-
-  return (
-    <button
-      type="button"
-      className="vlm-csl-item vlm-csl-btn"
-      title={title}
-      onClick={() =>
-        document.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'mcp' } }))
-      }
-    >
-      <span aria-hidden className="vlm-csl-dot" style={{ background: dotColor }} />
-      {label}
     </button>
   );
 }
@@ -285,7 +229,6 @@ export function ComposerStatusLine() {
       <DiffBadge />
       <TasksBadge />
       <SubagentBadge />
-      <McpBadge />
     </div>
   );
 }

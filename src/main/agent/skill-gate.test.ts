@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { gatingSkill, isGatedTool, gateRefusal } from './skill-gate';
 
-const design = { id: 'design-review', paths: ['**/*.tsx', '**/*.css', '**/*.html'] };
+const design = { id: 'vellum-design', paths: ['**/*.tsx', '**/*.css', '**/*.html'] };
 const noPaths = { id: 'secure-commit', paths: undefined };
 
 describe('skill gate', () => {
@@ -13,12 +13,12 @@ describe('skill gate', () => {
   });
 
   it('names the skill that covers the file', () => {
-    expect(gatingSkill([design], 'index.html', new Set())).toBe('design-review');
-    expect(gatingSkill([design], 'src/components/Card.tsx', new Set())).toBe('design-review');
+    expect(gatingSkill([design], 'index.html', new Set())).toBe('vellum-design');
+    expect(gatingSkill([design], 'src/components/Card.tsx', new Set())).toBe('vellum-design');
   });
 
   it('matches a windows path the same way', () => {
-    expect(gatingSkill([design], 'src\\styles\\globals.css', new Set())).toBe('design-review');
+    expect(gatingSkill([design], 'src\\styles\\globals.css', new Set())).toBe('vellum-design');
   });
 
   it('says nothing about a file no skill claims', () => {
@@ -32,14 +32,14 @@ describe('skill gate', () => {
   });
 
   it('stays quiet once the skill has been asked for', () => {
-    expect(gatingSkill([design], 'index.html', new Set(['design-review']))).toBeNull();
+    expect(gatingSkill([design], 'index.html', new Set(['vellum-design']))).toBeNull();
   });
 
   it('tells the model the file was not written and what to do next', () => {
-    const text = gateRefusal('design-review', 'index.html');
+    const text = gateRefusal('vellum-design', 'index.html');
     expect(text).toContain('Not written');
     expect(text).toContain('run_skill');
-    expect(text).toContain('design-review');
+    expect(text).toContain('vellum-design');
     expect(text).toContain('index.html');
   });
 });

@@ -1,0 +1,9 @@
+id,name,mood,stroke,sizes,license,best_for,notes
+lucide,Lucide,"neutral, current, plain",1.5–2px,"16/20/24",ISC,"most products, dashboards, tools","The default for a reason; set one stroke width for the whole product and never mix sizes within a row"
+phosphor,Phosphor,"friendly, six weights, flexible","thin to fill","16/20/24/32",MIT,"consumer apps, products needing a filled state","Six weights is a system: pick two (regular for rest, fill for active) and stop"
+tabler,Tabler,"technical, dense, uniform",2px,"16/24",MIT,"admin panels, data tools","Draws a large vocabulary at one stroke — good when you need an obscure glyph and want it to match"
+heroicons,Heroicons,"tailwind-native, rounded",1.5px,"20/24",MIT,"tailwind products, marketing","Outline and solid pair cleanly; solid reads as active, not as emphasis"
+radix-icons,Radix Icons,"geometric, small, precise",1px,"15",MIT,"dense interfaces, editors","Drawn on a 15px grid, so they stay crisp at small sizes where others blur"
+material-symbols,Material Symbols,"variable, exhaustive, Google",variable,"20/24/40/48",Apache-2.0,"Android, Google-adjacent products","Variable axes for weight, fill and optical size — powerful, and heavy if you ship the whole font"
+remix-icon,Remix Icon,"neutral, wide coverage, filled+line",2px,"16/24",Apache-2.0,"products needing brand logos too","One of the few sets with a decent brand-logo section that matches its own UI icons"
+hand-drawn,Drawn for this product,"unique, matched to the subject",match the type,"as needed",yours,"brands where the icon set IS part of the identity","The only way to look like nobody else. Budget real hours: 20 icons at one stroke width and one grid, or do not start"

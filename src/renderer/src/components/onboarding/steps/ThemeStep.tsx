@@ -21,7 +21,7 @@ const THEMES: ThemeTile[] = [
     id: 'dark',
     label: 'Charcoal',
     hint: 'onb.themeHintDark',
-    bg: '#151515',
+    bg: '#101010',
     surface: '#1d1d1d',
     text: '#ffffff',
     accent: '#ffffff',

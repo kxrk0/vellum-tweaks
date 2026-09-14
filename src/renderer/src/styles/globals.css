@@ -18,7 +18,7 @@
 :root {
   /* ── Vellum dark identity — neutral, two levels ──────────────────
      User swatches 2026-09-02, Claude Code's register: the chat canvas is
-     the darkest surface (#151515, user-specified) and the sidebar sits one
+     the darkest surface (#101010, user-specified) and the sidebar sits one
      step above it, so the rail reads as a lighter shelf beside a deep
      reading field. NEUTRAL — the warm cast
      of the previous ramp is withdrawn by user call ("kahverengi dediğime
@@ -27,11 +27,13 @@
      Contrast on the canvas: primary 14.8:1, secondary 7.9:1, tertiary
      5.3:1, muted 2.9:1 (decorative only). */
 
-  /* The sidebar's own level — one step above the canvas, same as surface. */
-  --bg-sidebar: #1A1A1A;
+  /* The sidebar's own level — one step above the canvas. Measured off the
+     user's own side-by-side on 2026-09-14: #161616, a narrower step than the
+     surface stack takes, so the rail reads as a shelf rather than a panel. */
+  --bg-sidebar: #161616;
 
   /* Surface stack — neutral, ascending from the chat canvas */
-  --bg-base: #151515;
+  --bg-base: #101010;
   --bg-surface: #1A1A1A;
   --bg-elevated: #212121;
   --bg-overlay: #2A2A2A;
@@ -69,14 +71,31 @@
      11.8:1 high-contrast. */
   --code-ink: #E0A97A;
   --code-ink-rgb: 224 169 122;
+  /* Reasoning's own ink. It was a cool blue for a day, copied from the
+     reference screenshot — and in this transcript a blue label with a blue
+     chevron reads as a link you failed to click (user screenshot 2026-09-14).
+     The register here is monochrome; a thought is set in the same ink as the
+     steps it sits among, and what marks it as an aside is the panel under it,
+     not a hue. */
+  --think-ink: var(--ink-step);
 
   /* Reading measures. The conversation's message column and the composer that
      sits under it MUST be the same number — they share an axis, and the two
      were written as separate literals in a stylesheet and a Tailwind class,
      which is a drift waiting to happen. The welcome screen's column is its own
-     measure: it holds a question, not a transcript. Both were widened at
-     the user's eye on 2026-09-14. */
-  --vlm-chat-col: 739px;
+     measure: it holds a question, not a transcript.
+
+     The number is the OUTER box — the gutter below is inside it — so what
+     lands on screen is `col - 2 * gutter`. Measured off the reference on
+     2026-09-14 (the composer's own edges, 445 to 1213 in a 1659px window):
+     768px of content, which is 812 here. Setting the token to 770 made the
+     content 726 and left the composer narrower than before, not wider. */
+  --vlm-chat-col: 812px;
+  /* The transcript's side gutter, one token for the timeline AND the composer
+     so the two cannot drift off each other's axis. 16px left the words — and
+     the step rows' hover ground, which hangs 7px further out — sitting on the
+     window's own edge (user screenshot 2026-09-14). */
+  --vlm-chat-gutter: 22px;
   --vlm-welcome-col: 659px;
 
   /* Elevation — top hairline + soft shadow */
@@ -105,9 +124,18 @@
   --ease-open: cubic-bezier(0.16, 0.84, 0.24, 1);
   --ease-close: cubic-bezier(0.45, 0.05, 0.25, 1);
   --ease-glide: cubic-bezier(0.4, 0.14, 0.2, 1);
-  /* The reel — symmetric, and gentler at both ends than anything else here. */
-  --ease-reel: cubic-bezier(0.5, 0.02, 0.2, 1);
-  --dur-reel: 760ms;
+  /* The reel — symmetric, because both halves travel together, and slow
+     enough to be watched rather than noticed (user call 2026-09-14: "daha da
+     smooth akıcı yavaş... güzel bir dolgun geçiş"). */
+  --ease-reel: cubic-bezier(0.32, 0.08, 0.16, 1);
+  /* The reel is a HANDOFF, not a crossfade: the old wording leaves, and only
+     then does the new one arrive. Running both at once put two half-lines in
+     one clipped row, and because a live row's text is painted through a
+     background-clip gradient there is no opaque fill to hide either half — the
+     two interleaved into one unreadable smear (user screenshot 2026-09-14,
+     "Rustalingdecserver"). Out, then in, with the row empty between them. */
+  --dur-reel-out: 240ms;
+  --dur-reel-in: 300ms;
 
   /* How long a disclosure takes. Named because six places used to pick their
      own number between 180ms and 280ms, and a run that opens at one speed and
@@ -124,6 +152,13 @@
      One place, because when these drifted apart the steps looked like a
      caption of the answer rather than part of it. */
   --ink-body: color-mix(in srgb, var(--text-primary) 82%, var(--bg-base));
+  /* The ANSWER's own ink. Softer than --ink-body and thinner than the page's
+     400 — the reply is the longest thing on screen, and at full weight in the
+     reading ink it read as the loudest too (user call 2026-09-14: "soluk ve
+     ince ama net"). 72% still clears 6:1 on the canvas, so faint is not dim:
+     what steps back is the WEIGHT, and the full ink stays with the things
+     that have to lift out of the prose. */
+  --ink-prose: color-mix(in srgb, var(--text-primary) 72%, var(--bg-base));
   /* What the RUN is set in. THIN, not faint: the weight is what separates a
      step from the answer — 380 against the body's 400 — and the ink stays
      legible, because a row you have to lean in to read is a row you stop
@@ -142,7 +177,7 @@
      colors through these (rgb(var(--x-rgb) / <alpha-value>)) so opacity
      modifiers keep working AND the whole app re-themes when a [data-theme]
      block redefines them. The hex vars above stay for raw var() consumers. */
-  --bg-sidebar-rgb: 26 26 26;
+  --bg-sidebar-rgb: 22 22 22;
   --bg-base-rgb: 21 21 21;
   --bg-surface-rgb: 26 26 26;
   --bg-elevated-rgb: 33 33 33;
@@ -175,6 +210,7 @@
      where a light amber would vanish. 5.5:1 on the lightest ground. */
   --code-ink: #9A5524;
   --code-ink-rgb: 154 85 36;
+  --think-ink: var(--ink-step);
   --bg-base: #ECEAE3;
   --bg-surface: #F2F0EA;
   --bg-elevated: #F7F5F0;
@@ -230,6 +266,7 @@
   --shimmer-crest: #FFFFFF;
   --code-ink: #F5C08A;
   --code-ink-rgb: 245 192 138;
+  --think-ink: var(--ink-step);
   --bg-base: #000000;
   --bg-surface: #0a0a0a;
   --bg-elevated: #141414;
@@ -559,9 +596,191 @@ body {
   border-radius: 6px;
 }
 
+/* ── Reasoning, the way the user asked for it (2026-09-14) ─────────
+   A label with a chevron beside it, and under it a panel the reasoning
+   SCROLLS inside: a bounded box with its own hairline, its own ground, a thin
+   rail, and a fade at the foot while there is more below. No icon, no row
+   chrome, no card — the thinking is an aside, and the only thing that marks
+   it as one is the ink of its label and the box it sits in. */
+.vlm-think {
+  margin: 2px 0 10px;
+}
+
+.vlm-think-head {
+  display: inline-flex;
+  align-items: center;
+  /* A row's own gap between its mark and its words. */
+  gap: 9px;
+  /* The same box a step row has, so a thought lands on the run's own baseline
+     grid rather than floating at the container edge (user screenshot
+     2026-09-14). */
+  padding: 5px 7px;
+  margin: 0 -7px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--think-ink);
+  font-family: inherit;
+  /* A step's size and weight: among the rows it is one of them. */
+  font-size: 13.5px;
+  font-weight: 380;
+  line-height: 1.5;
+  letter-spacing: 0.003em;
+  cursor: pointer;
+  transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
+}
+.vlm-think-head:hover { background: var(--bg-sidebar); color: var(--ink-body); }
+
+/* The mark, in the same slot and at the same weight the step rows use — a
+   thought is one of them, and it leads with the one icon that is only ever
+   reasoning. */
+.vlm-think-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--text-tertiary);
+}
+.vlm-think-head:hover .vlm-think-icon { color: var(--text-secondary); }
+
+/* Inside a run the mark takes the rows' icon column, so nothing needs nudging;
+   the panel below tucks under the WORDS (14px mark + 9px gap). */
+.vlm-run-think-block .vlm-think-collapse { padding-left: 23px; }
+.vlm-run-think-block { margin: 0; }
+
+.vlm-think-chev {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--text-muted);
+  /* Closed points right, open points down — the chevron is drawn pointing
+     down, so the CLOSED state is the rotated one. */
+  transform: rotate(-90deg);
+  transition: transform var(--dur-close) var(--ease-close);
+}
+.vlm-think-chev.is-open {
+  transform: rotate(0deg);
+  transition: transform var(--dur-open) var(--ease-open);
+}
+
+.vlm-think-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-close) var(--ease-close),
+    opacity 160ms var(--ease-close);
+}
+.vlm-think-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--dur-open) var(--ease-open),
+    opacity 300ms var(--ease-open) 90ms;
+}
+.vlm-think-clip { overflow: hidden; min-height: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vlm-think-collapse,
+  .vlm-think-collapse.is-open,
+  .vlm-think-chev,
+  .vlm-think-chev.is-open { transition: none; }
+}
+
+.vlm-think-panel {
+  position: relative;
+  margin-top: 6px;
+  /* No box at all (user call 2026-09-14, with the reference): no fill and no
+     rule. The reasoning is an aside inside the answer's own column — the
+     indent says where it belongs, the faint ink says what it weighs, and the
+     foot fade says there is more of it. A bordered panel made it read as a
+     quotation from somewhere else. */
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+}
+/* The foot fade. A pseudo-element rather than a mask, because a mask fades the
+   scrollbar with the text and the rail has to stay legible — it is the other
+   half of the same signal. */
+.vlm-think-panel.has-more::after {
+  content: '';
+  position: absolute;
+  /* Clear of the scroll rail on the right: the fade is for the text, and a
+     bar that fades with it stops saying how far down you are. */
+  inset: auto 10px 0 0;
+  height: 52px;
+  pointer-events: none;
+  /* Fades to the ground the panel is ON, now that it has none of its own.
+     Three stops, not two: a straight linear ramp over 52px still shows a
+     visible edge where it begins. */
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--bg-base) 62%, transparent) 58%,
+    var(--bg-base) 100%
+  );
+}
+
+.vlm-think-body {
+  max-height: 208px;
+  overflow-y: auto;
+  /* The panel is a column of prose; nothing in it is allowed to make it a
+     two-dimensional scroller. Anything genuinely unbreakable (a fenced block)
+     scrolls inside its own box below. */
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  /* Less side padding now that there is no box to sit inside, and more at the
+     foot so the fade always has a line under it to fade. */
+  padding: 8px 14px 20px 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.vlm-think-body::-webkit-scrollbar { width: 6px; }
+.vlm-think-body::-webkit-scrollbar-track { background: transparent; }
+.vlm-think-body::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.vlm-think-prose {
+  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
+  /* A full step under the answer, with air between the lines: reasoning is
+     read in sweeps, not word by word, and it is not the thing on the page
+     (user call 2026-09-14: "daha da küçük olsun", "renkler soluk değil").
+     Tertiary ink — still 5.3:1 on the canvas, so it reads, but it never
+     competes with the answer it sits inside. */
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--text-tertiary);
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* Streaming: the raw text before the markdown settles, on the same rhythm so
+   nothing moves when it is parsed. */
+.vlm-think-raw {
+  white-space: pre-wrap;
+}
+
+/* A fenced block inside reasoning scrolls in its own box rather than widening
+   the panel around it. */
+.vlm-think-prose .vlm-code-block {
+  max-width: 100%;
+  overflow: hidden;
+}
+.vlm-think-prose .vlm-code-block pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* And the raw pre-wrap tail breaks the same way the settled prose does. */
+.vlm-think-raw {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 /* ── Prose typography ─────────────────────────────────────────── */
 /* Geist upright body (matches Cursor's reference register).
    Secondary gray for body text; primary for headings/strong. */
+.vlm-cot-prose,
 .vlm-cot-prose {
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
   font-size: 14px;
@@ -572,17 +791,25 @@ body {
 }
 
 /* Paragraphs — block rhythm, no tight bunching. */
-.vlm-cot-prose .cot-p {
+.vlm-cot-prose .cot-p,
+.vlm-think-prose .cot-p {
   margin: 0;
 }
+/* The seam between two paragraphs of reasoning. At 0.7em against a 1.78
+   leading the paragraphs ran together into one grey field; 14px is about
+   twice the line gap, which is what the reference shows. */
 .vlm-cot-prose .cot-p + .cot-p {
-  margin-top: 0.7em;
+  margin-top: 14px;
+}
+.vlm-think-prose .cot-p + .cot-p {
+  margin-top: 12px;
 }
 
 /* Headings — semi-bold, primary color, slightly larger. */
-.vlm-cot-prose .cot-heading {
+.vlm-cot-prose .cot-heading,
+.vlm-think-prose .cot-heading {
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: -0.01em;
@@ -590,33 +817,40 @@ body {
   margin-top: 1.1em;
   margin-bottom: 0.4em;
 }
-.vlm-cot-prose .cot-heading:first-child {
+.vlm-cot-prose .cot-heading:first-child,
+.vlm-think-prose .cot-heading:first-child {
   margin-top: 0;
 }
-.vlm-cot-prose .cot-heading-sm {
+.vlm-cot-prose .cot-heading-sm,
+.vlm-think-prose .cot-heading-sm {
   font-size: 14px;
 }
 
 /* Strong/em */
-.vlm-cot-prose strong {
+.vlm-cot-prose strong,
+.vlm-think-prose strong {
   font-weight: 600;
   color: var(--text-primary);
 }
-.vlm-cot-prose em {
+.vlm-cot-prose em,
+.vlm-think-prose em {
   font-style: italic;
 }
 
 /* Lists — indented, marker in tertiary. */
-.vlm-cot-prose .cot-list {
+.vlm-cot-prose .cot-list,
+.vlm-think-prose .cot-list {
   margin: 0.5em 0;
   padding-left: 1.35em;
 }
 .vlm-cot-prose .cot-ul { list-style-type: disc; }
 .vlm-cot-prose .cot-ol { list-style-type: decimal; }
-.vlm-cot-prose .cot-li {
+.vlm-cot-prose .cot-li,
+.vlm-think-prose .cot-li {
   margin-top: 0.2em;
 }
-.vlm-cot-prose .cot-li::marker {
+.vlm-cot-prose .cot-li::marker,
+.vlm-think-prose .cot-li::marker {
   color: var(--text-tertiary);
 }
 
@@ -713,7 +947,18 @@ body {
    no spacing — text bunches up into a wall and headings look like
    normal body text. This block gives a dialled-down editorial feel
    that mirrors the rest of Vellum's typography (Geist body, mono
-   inline code, generous leading). */
+   inline code, generous leading).
+
+   EVERY descendant rule below is wrapped in :where() — zero specificity on
+   purpose. The chat transcript renders through ANSWER_MARKDOWN, where every
+   node carries a .vlm-md-* class, and `.prose-vellum p` (0,1,1) silently
+   outranked `.vlm-md-p` (0,1,0): the answer kept `margin: 0` and full
+   --text-primary no matter what the markdown system said, which is why a
+   softer, looser body kept arriving white and packed (user screenshots
+   2026-09-14, three passes). :where() keeps these as the DEFAULTS for
+   markdown that has no component map — the changelog modal, plugin readmes —
+   and lets any .vlm-md-* rule win. The table rules had already been patched
+   one at a time with :not(.vlm-md-table); that was the same bug. */
 .prose-vellum {
   color: var(--text-primary);
   font-size: 15px;
@@ -721,23 +966,23 @@ body {
   word-wrap: break-word;
   overflow-wrap: anywhere;
 }
-.prose-vellum > * + * {
+:where(.prose-vellum > * + *) {
   margin-top: 0.7em;
 }
-.prose-vellum > *:first-child {
+:where(.prose-vellum > *:first-child) {
   margin-top: 0;
 }
-.prose-vellum > *:last-child {
+:where(.prose-vellum > *:last-child) {
   margin-bottom: 0;
 }
 
 /* Headings — Geist display, hierarchical sizing, top emphasis. */
-.prose-vellum h1,
-.prose-vellum h2,
-.prose-vellum h3,
-.prose-vellum h4,
-.prose-vellum h5,
-.prose-vellum h6 {
+:where(.prose-vellum h1),
+:where(.prose-vellum h2),
+:where(.prose-vellum h3),
+:where(.prose-vellum h4),
+:where(.prose-vellum h5),
+:where(.prose-vellum h6) {
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
   color: var(--text-primary);
   font-weight: 600;
@@ -746,12 +991,12 @@ body {
   margin-top: 1.4em;
   margin-bottom: 0.55em;
 }
-.prose-vellum h1 { font-size: 21px; }
-.prose-vellum h2 { font-size: 18px; }
-.prose-vellum h3 { font-size: 16px; }
-.prose-vellum h4 { font-size: 15px; color: var(--text-secondary); }
-.prose-vellum h5,
-.prose-vellum h6 {
+:where(.prose-vellum h1) { font-size: 21px; }
+:where(.prose-vellum h2) { font-size: 18px; }
+:where(.prose-vellum h3) { font-size: 16px; }
+:where(.prose-vellum h4) { font-size: 15px; color: var(--text-secondary); }
+:where(.prose-vellum h5),
+:where(.prose-vellum h6) {
   font-size: 12.5px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -759,64 +1004,64 @@ body {
 }
 
 /* Paragraphs — relaxed leading, subtle secondary rhythm. */
-.prose-vellum p {
+:where(.prose-vellum p) {
   margin: 0;
   color: var(--text-primary);
 }
-.prose-vellum strong {
+:where(.prose-vellum strong) {
   color: var(--text-primary);
   font-weight: 600;
 }
-.prose-vellum em {
+:where(.prose-vellum em) {
   font-style: italic;
 }
-.prose-vellum del {
+:where(.prose-vellum del) {
   color: var(--text-tertiary);
   text-decoration-color: var(--text-muted);
 }
 
 /* Lists — proper hanging indent + tight line spacing. */
-.prose-vellum ul,
-.prose-vellum ol {
+:where(.prose-vellum ul),
+:where(.prose-vellum ol) {
   margin: 0;
   padding-left: 1.4em;
   color: var(--text-primary);
 }
-.prose-vellum ul { list-style-type: disc; }
-.prose-vellum ol { list-style-type: decimal; }
-.prose-vellum ul ul { list-style-type: circle; }
-.prose-vellum ul ul ul { list-style-type: square; }
-.prose-vellum li {
+:where(.prose-vellum ul) { list-style-type: disc; }
+:where(.prose-vellum ol) { list-style-type: decimal; }
+:where(.prose-vellum ul ul) { list-style-type: circle; }
+:where(.prose-vellum ul ul ul) { list-style-type: square; }
+:where(.prose-vellum li) {
   margin-top: 0.2em;
   padding-left: 0.15em;
 }
-.prose-vellum li::marker {
+:where(.prose-vellum li)::marker {
   color: var(--text-tertiary);
 }
-.prose-vellum li > p {
+:where(.prose-vellum li > p) {
   margin: 0;
 }
-.prose-vellum li + li { margin-top: 0.3em; }
+:where(.prose-vellum li + li) { margin-top: 0.3em; }
 
 /* GFM task lists — checkbox alignment. */
-.prose-vellum li input[type="checkbox"] {
+:where(.prose-vellum li input[type="checkbox"]) {
   margin-right: 0.45em;
   vertical-align: middle;
   accent-color: var(--text-primary);
 }
 
 /* Blockquote — editorial italic, accent rule on the left. */
-.prose-vellum blockquote {
+:where(.prose-vellum blockquote) {
   margin: 0;
   padding: 0.1em 0 0.1em 1em;
   border-left: 2px solid var(--border);
   color: var(--text-secondary);
   font-style: italic;
 }
-.prose-vellum blockquote > * + * { margin-top: 0.4em; }
+:where(.prose-vellum blockquote > * + *) { margin-top: 0.4em; }
 
 /* Horizontal rule — feathered hairline, never solid. */
-.prose-vellum hr {
+:where(.prose-vellum hr) {
   border: 0;
   height: 1px;
   background: linear-gradient(
@@ -839,7 +1084,7 @@ body {
    scroll and could not wrap: the one column whose content was breakable
    collapsed to about four characters, one letter per line, and the column
    that could not break ran off the edge and was clipped. */
-.prose-vellum table:not(.vlm-md-table) {
+:where(.prose-vellum table:not(.vlm-md-table)) {
   display: block;
   width: max-content;
   max-width: 100%;
@@ -852,40 +1097,40 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--border-default) transparent;
 }
-.prose-vellum table::-webkit-scrollbar { height: 6px; }
-.prose-vellum table::-webkit-scrollbar-thumb {
+:where(.prose-vellum table)::-webkit-scrollbar { height: 6px; }
+:where(.prose-vellum table)::-webkit-scrollbar-thumb {
   background: var(--border-default);
   border-radius: 6px;
 }
-.prose-vellum table:not(.vlm-md-table) thead {
+:where(.prose-vellum table:not(.vlm-md-table) thead) {
   background: var(--bg-elevated);
 }
-.prose-vellum table:not(.vlm-md-table) th,
-.prose-vellum table:not(.vlm-md-table) td {
+:where(.prose-vellum table:not(.vlm-md-table) th),
+:where(.prose-vellum table:not(.vlm-md-table) td) {
   padding: 6px 10px;
   border-bottom: 1px solid var(--border-faint);
   text-align: left;
   vertical-align: top;
   white-space: nowrap;
 }
-.prose-vellum table:not(.vlm-md-table) th {
+:where(.prose-vellum table:not(.vlm-md-table) th) {
   font-weight: 600;
   font-size: 11.5px;
   letter-spacing: 0.02em;
   color: var(--text-secondary);
 }
-.prose-vellum table:not(.vlm-md-table) tbody tr:last-child td { border-bottom: 0; }
-.prose-vellum table:not(.vlm-md-table) tbody tr:hover { background: var(--vlm-soft-bg); }
+:where(.prose-vellum table:not(.vlm-md-table) tbody tr:last-child td) { border-bottom: 0; }
+:where(.prose-vellum table:not(.vlm-md-table) tbody tr:hover) { background: var(--vlm-soft-bg); }
 
 /* Images — fluid, clipped to a card so screenshots blend. */
-.prose-vellum img {
+:where(.prose-vellum img) {
   max-width: 100%;
   border-radius: 9px;
   border: 1px solid var(--border-faint);
 }
 
 /* Keyboard shortcuts — Mac-style key cap. */
-.prose-vellum kbd {
+:where(.prose-vellum kbd) {
   display: inline-block;
   padding: 1px 6px;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
@@ -1155,9 +1400,225 @@ select:focus-visible,
   }
 }
 
-/* === Slash dropdown ============================================== */
-.vlm-slash-row.is-active {
-  background: var(--bg-elevated);
+/* === MCP connections panel =======================================
+   Reached with /mcp. One surface in the app's dropdown register: a hairline
+   frame, rows that mark rather than box, and the three operations a
+   connection ever needs (reconnect, turn off, inspect what it brought). */
+.vlm-mcp-panel {
+  width: min(560px, calc(100vw - 48px));
+  max-height: min(66vh, 560px);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+}
+.vlm-mcp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 8px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.vlm-mcp-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background 90ms ease, color 90ms ease;
+}
+.vlm-mcp-icon-btn:hover:not(:disabled) { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-mcp-icon-btn:disabled { opacity: 0.35; cursor: default; }
+.vlm-mcp-empty {
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.vlm-mcp-section {
+  padding: 10px 8px 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.vlm-mcp-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.vlm-mcp-row {
+  padding: 6px 4px 7px 6px;
+  border-radius: 8px;
+}
+.vlm-mcp-row:hover { background: var(--vlm-soft-bg-hover); }
+.vlm-mcp-row-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vlm-mcp-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+}
+.vlm-mcp-dot.is-pulsing { animation: vlm-mcp-pulse 1.4s ease-in-out infinite; }
+@keyframes vlm-mcp-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-mcp-dot.is-pulsing { animation: none; }
+}
+.vlm-mcp-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.vlm-mcp-name.is-static { cursor: default; }
+.vlm-mcp-transport {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.vlm-mcp-count,
+.vlm-mcp-off {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+.vlm-mcp-off { color: var(--text-muted); }
+.vlm-mcp-chev {
+  flex: none;
+  color: var(--text-muted);
+  transition: transform 130ms ease;
+}
+.vlm-mcp-chev.is-open { transform: rotate(90deg); }
+.vlm-mcp-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.vlm-mcp-endpoint {
+  margin-left: 15px;
+  padding-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+/* The failure is the row's whole point when it happens, so it reads in the
+   warning ink and wraps instead of truncating to a shrug. */
+.vlm-mcp-error {
+  margin: 4px 0 0 15px;
+  padding-right: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--danger);
+}
+.vlm-mcp-tools {
+  margin: 5px 0 2px 15px;
+  padding: 0;
+  list-style: none;
+  border-left: 1px solid var(--border-faint);
+}
+.vlm-mcp-tool {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 8px 2px 10px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+.vlm-mcp-tool.is-empty { color: var(--text-muted); }
+.vlm-mcp-tool-name {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* === Slash dropdown ==============================================
+   One surface, one hairline (the popover's own), soft hover, and the row you
+   are on MARKED rather than boxed — the same register as every other menu in
+   the app. It used to carry a ruled header, an elevated row fill and a glowing
+   accent edge, which made a list of commands read as a panel (user call
+   2026-09-14). */
+.vlm-slash-menu {
+  padding: 4px;
+}
+.vlm-slash-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 7px 5px;
+}
+.vlm-slash-menu-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.vlm-slash-menu-empty {
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.vlm-slash-menu-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 90ms ease;
+}
+.vlm-slash-menu-item:hover,
+.vlm-slash-menu-item.is-current {
+  background: var(--vlm-soft-bg-hover);
+}
+.vlm-slash-menu-item:focus-visible { outline: none; }
+.vlm-slash-menu-item.is-current::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--text-primary);
+}
+.vlm-slash-menu-label {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.vlm-slash-menu-desc {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-tertiary);
 }
 
 /* === Context Inspector drawer ====================================
@@ -1246,7 +1707,9 @@ textarea.vlm-settings-input {
   /* Narrowed to the words. 186 left ~26px of dead column to the right of
      every label, which is what made the rail read as leaning left; 168 fits
      the longest one (Permission Rules) and hands the rest to the panel. */
-  grid-template-columns: 168px 1fr;
+  /* 180, not 168: the rail's names came up a size and "Spend Limits" needs
+     the room (user call 2026-09-14). */
+  grid-template-columns: 180px 1fr;
   height: 100%;
 }
 
@@ -1266,7 +1729,7 @@ textarea.vlm-settings-input {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 12.5px;
+  font-size: 13.5px;
 }
 
 /* User card — avatar + email + tier, sits above search */
@@ -1345,12 +1808,12 @@ textarea.vlm-settings-input {
 /* Group headings */
 .vlm-settings-rail-group {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 500;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-muted);
-  padding: 16px 12px 5px;
+  padding: 18px 12px 6px;
 }
 .vlm-settings-rail-group:first-of-type { padding-top: 4px; }
 
@@ -1363,10 +1826,12 @@ textarea.vlm-settings-input {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   width: 100%;
-  min-height: 26px;
-  padding: 3px 10px 3px 12px;
+  /* A size up, with the rail beside it (user call 2026-09-14): 13.5px names
+     on 30px rows, where they were 12.5 on 26. */
+  min-height: 30px;
+  padding: 4px 10px 4px 12px;
   margin: 0;
   border: 0;
   border-radius: 5px;
@@ -1375,7 +1840,7 @@ textarea.vlm-settings-input {
   margin-bottom: 3px;
   background: transparent;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13.5px;
   letter-spacing: -0.005em;
   line-height: 1.5;
   /* Secondary ink at rest, not muted: fourteen muted names read as a
@@ -1417,6 +1882,8 @@ textarea.vlm-settings-input {
   background: var(--vlm-soft-bg-hover);
   color: var(--text-primary);
 }
+/* The settings rail's active marker grows into place. */
+@keyframes vlm-line-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .vlm-settings-rail-item.is-active::before {
   transform: scaleY(1);
   opacity: 1;
@@ -1425,8 +1892,8 @@ textarea.vlm-settings-input {
   .vlm-settings-rail-item::before { transition: none; }
 }
 .vlm-settings-rail-icon {
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
   flex: none;
   /* One step under the label at rest, so the column reads as words with
      marks beside them rather than as a menu of icons. */
@@ -1453,9 +1920,19 @@ textarea.vlm-settings-input {
   margin-inline: 2px;
   padding: 0 9px;
   height: 28px;
+  /* A flex item with a fixed height still SHRINKS when its column overflows,
+     and this column is fourteen destinations tall: the field was squashed to a
+     few pixels at the foot of the rail (user screenshot 2026-09-14). It also
+     sticks, so scrolling the rail cannot carry the search off the bottom —
+     it is the one control here that is not a destination. */
+  flex: none;
+  position: sticky;
+  bottom: 0;
   border: 1px solid var(--border-default);
   border-radius: 6px;
   background: var(--bg-surface);
+  /* Opaque against the rail's ground: sticky means rows pass BEHIND it. */
+  box-shadow: 0 -8px 10px -6px var(--bg-base);
   color: var(--text-tertiary);
   cursor: text;
   transition: border-color 130ms ease, color 130ms ease;
@@ -1604,11 +2081,11 @@ textarea.vlm-settings-input {
   padding: 1px 12px;
   margin-bottom: 8px;
 }
-:root[data-density='compact'] .prose-vellum p {
+:root[data-density='compact'] :where(:root[data-density='compact'] .prose-vellum p) {
   margin-top: 0.5em;
   margin-bottom: 0.5em;
 }
-:root[data-density='compact'] .prose-vellum li {
+:root[data-density='compact'] :where(:root[data-density='compact'] .prose-vellum li) {
   margin-top: 0.15em;
   margin-bottom: 0.15em;
 }
@@ -6594,7 +7071,7 @@ textarea.vlm-settings-input {
   border-radius: 8px;
   border: 1px solid #fff;
   background: #fff;
-  color: #151515;
+  color: #101010;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -6966,15 +7443,20 @@ textarea.vlm-settings-input {
 .vlm-hub-sidebar {
   display: flex;
   flex-direction: column;
-  width: 240px;
+  /* 256, from 240 in two steps on the user's eye (2026-09-14). The column
+     reads as a place to be, and its rows got a size at the same time — the
+     width is what the larger type and the taller targets need to keep their
+     gutters and still let a chat title run before it truncates. */
+  width: 256px;
   flex-shrink: 0;
   min-height: 0;
-  padding: 10px 8px;
+  padding: 10px 9px;
   gap: 2px;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border-faint);
   overflow: hidden;
-  font-size: 12.5px;
+  /* The rail's base measure, one step up with the rest of it. */
+  font-size: 13.5px;
 }
 
 /* ── Activity rail (icons only, always visible) ───────────────────── */
@@ -7212,12 +7694,12 @@ textarea.vlm-settings-input {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 10px;
+  padding: 8px 10px;
   border: 1px solid var(--border-default);
   border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
@@ -7243,13 +7725,15 @@ textarea.vlm-settings-input {
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 6px 8px;
+  /* A row of the rail, one size up: 13.5px on a 33px target, where it was
+     12.5 on 26 (user call 2026-09-14 — "içeriklerini büyült"). */
+  padding: 8px 9px;
   border: 0;
   border-radius: 9px;
   background: transparent;
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13.5px;
   text-align: left;
   cursor: pointer;
   transition: background 160ms var(--ease-out-soft), transform 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
@@ -7267,7 +7751,7 @@ textarea.vlm-settings-input {
 }
 
 .vlm-hub-side-action-label {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 450;
   letter-spacing: 0.005em;
 }
@@ -7291,7 +7775,9 @@ textarea.vlm-settings-input {
 
 .vlm-hub-sidebar-bottom {
   margin-top: auto;
-  padding: 0;
+  /* The account sits a touch off the floor and the settings button takes the
+     space under it, so the foot of the rail is a block rather than a line. */
+  padding: 0 0 2px;
 }
 
 /* Account row — brand identity + bound-folder tail + settings gear. */
@@ -7299,15 +7785,15 @@ textarea.vlm-settings-input {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 8px;
+  padding: 8px 9px 6px;
   border-radius: 9px;
   color: var(--text-tertiary);
 }
 /* The signed-in face, at the mark's size so the row does not shift when an
    account appears. A letter stands in when the provider gave no picture. */
 .vlm-hub-account-avatar {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   flex: none;
   border-radius: 50%;
   object-fit: cover;
@@ -7331,7 +7817,7 @@ textarea.vlm-settings-input {
   line-height: 1.25;
 }
 .vlm-hub-account-name {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 400;
   color: var(--text-tertiary);
   white-space: nowrap;
@@ -7339,29 +7825,53 @@ textarea.vlm-settings-input {
   text-overflow: ellipsis;
 }
 .vlm-hub-account-sub {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.vlm-hub-account-gear {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
+/* Settings, as a place. The gear used to be a 28px glyph wedged beside the
+   account name; it is the rail's own width now, under the row, at the same
+   target size as New Agent at the top. */
+.vlm-hub-settings-btn {
+  display: flex;
+  align-items: center;
+  /* Centred, and a size down (user call 2026-09-14): the mark and the word
+     read as one label rather than a row with a glyph parked at its left. */
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 9px;
   border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--text-tertiary);
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13.5px;
+  text-align: left;
   cursor: pointer;
   transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
 }
-.vlm-hub-account-gear:hover {
+.vlm-hub-settings-btn:hover {
   background: var(--bg-overlay);
   color: var(--text-primary);
 }
+.vlm-hub-settings-btn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* The glyph is optically heavier than the word, so the pair centres a hair
+     left of true centre without this. */
+  padding-right: 2px;
+}
+.vlm-hub-sidebar[data-collapsed] .vlm-hub-settings-btn {
+  justify-content: center;
+  padding: 9px 0;
+}
+.vlm-hub-sidebar[data-collapsed] .vlm-hub-settings-btn-label { display: none; }
 
 /* Update affordance — sits left of the gear in the account row. Themed via
    --accent so it belongs in every theme; three weights by updater state.
@@ -7454,33 +7964,78 @@ textarea.vlm-settings-input {
   padding-top: 0;
 }
 
+/* Sections breathe. The reference gives a heading a clear band of its own
+   above the rows it names; ours had four px under it and the first row read
+   as part of the title. */
+/* Sections breathe, and a heading shares its rows' left edge — the one thing
+   the rail was getting wrong: the title sat at 9px and its chats at 25px, so
+   nothing in the column lined up with anything (user call 2026-09-14).
+   Reference pitch: 34px from a heading to its first row, 40px between two
+   headings. */
 .vlm-hub-section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 8px 4px;
+  gap: 6px;
+  padding: 16px 8px 8px;
+  min-height: 30px;
 }
 
+/* A section heading in the rail's own voice (user call 2026-09-14, with the
+   reference): sentence case, the sans face, sized to be read rather than
+   decoded. Mono caps at 0.14em tracking is a label on a diagram — it made
+   "Repositories" and "Chats" louder than the chat titles under them, which is
+   the wrong way round for a list you scan by name. */
 .vlm-hub-section-label {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-tertiary);
+}
+
+/* A header's actions sit on the right with room to be hit — 22px targets in
+   the rail's own ink, not glyphs crowded against the count they used to sit
+   beside (user call 2026-09-14, with the reference). */
+/* The actions live in their own group on the right, 8px apart — the reference
+   puts 12px between the two glyph CENTRES, which is what a 22px target with
+   an 8px gap comes to. */
+.vlm-hub-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
 }
 
 .vlm-hub-section-action {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  flex: none;
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft), opacity 160ms var(--ease-out-soft);
+}
+
+/* The funnel, while it is filtering: the rail's own ink, so the list being
+   short reads as a choice rather than as everything there is. */
+.vlm-hub-section-action.is-on {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.vlm-hub-section-action:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.vlm-hub-section-action:disabled:hover {
+  background: transparent;
+  color: var(--text-muted);
 }
 
 .vlm-hub-section-action:hover {
@@ -7489,11 +8044,15 @@ textarea.vlm-settings-input {
 }
 
 /* Collapsible section header (Projects / Chats) */
+/* The heading, then its caret — in that order. The caret used to lead, which
+   put a chevron where the eye looks for a name and made every section start
+   with the same glyph. It follows the word now, as the mark of a thing that
+   opens, and it is the quietest ink on the row. */
 .vlm-hub-section-toggle {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 6px;
+  gap: 4px;
   width: 100%;
   background: transparent;
   border: 0;
@@ -7507,22 +8066,40 @@ textarea.vlm-settings-input {
   min-width: 0;
   padding: 0;
 }
+/* Measured off the reference: the caret is a 4px-wide stroke sitting 8px
+   after the label — a 12px glyph, quiet, following the word rather than
+   leading it. */
 .vlm-hub-section-caret {
-  color: var(--text-muted);
-  transition: transform 150ms ease;
+  width: 12px;
+  height: 12px;
   flex-shrink: 0;
+  color: var(--text-muted);
+  opacity: 0.6;
+  transition: transform 180ms var(--ease-out-soft), opacity 150ms ease;
 }
+.vlm-hub-section-toggle:hover .vlm-hub-section-caret { opacity: 1; }
 .vlm-hub-section-toggle:hover .vlm-hub-section-label,
 .vlm-hub-section-toggle:hover .vlm-hub-section-caret {
   color: var(--text-tertiary);
 }
-.vlm-hub-section-count {
-  margin-left: auto;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
+
+/* The uncommitted count in the welcome's status line: a control that reads as
+   the sentence it sits in until you point at it. */
+.vlm-hub-status-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-underline-offset: 3px;
+  transition: color 140ms var(--ease-out-soft);
+}
+.vlm-hub-status-link:hover,
+.vlm-hub-status-link:focus-visible {
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
 }
 
 .vlm-hub-empty-hint {
@@ -7575,11 +8152,11 @@ textarea.vlm-settings-input {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 6px 8px;
+  padding: 7px 9px;
   margin: 0;
   border-radius: 9px;
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 13.5px;
   cursor: pointer;
   outline: none;
   user-select: none;
@@ -7632,11 +8209,12 @@ textarea.vlm-settings-input {
 }
 
 .vlm-hub-project-name {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 400;
 }
 
@@ -7667,12 +8245,19 @@ textarea.vlm-settings-input {
   gap: 8px;
   width: 100%;
   min-width: 0;
-  padding: 6px 8px 6px 24px;
+  /* Measured off the reference (user crop 2026-09-14): text 8px inside a fill
+     that starts at the rail's own gutter, and a 32px row. The 25px left
+     padding was a reserved column for the running dot — a slot that is empty
+     on every row that is not running, and it put every chat title 16px to the
+     right of the heading above it. The dot renders inline instead, so a row
+     with one is a row with one. */
+  min-height: 30px;
+  padding: 6px 10px 6px 8px;
   background: transparent;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   color: var(--text-tertiary);
-  font-size: 12.5px;
+  font-size: 13.5px;
   cursor: pointer;
   transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft), transform 160ms var(--ease-out-soft);
   text-align: left;
@@ -7690,26 +8275,39 @@ textarea.vlm-settings-input {
   background: var(--bg-elevated);
 }
 
+/* A title too long for the rail FADES out rather than stopping at an ellipsis
+   (user call 2026-09-14, with the reference). Three dots are a glyph the eye
+   reads as content; a soft edge says "there is more of this name" without
+   adding anything to read. The mask covers the box's last 26px, so a title
+   that fits is untouched — the fade zone is simply empty. */
 .vlm-hub-chat-title {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent 100%);
 }
 
+/* The age, in the row's own voice — sans, not a mono chip. It is the same
+   fact as the title beside it, not a measurement. */
 .vlm-hub-chat-time {
   flex-shrink: 0;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
+  padding-left: 6px;
+  font-size: 11.5px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
+/* "No chats yet" belongs to the project above it, so it starts where that
+   project's NAME starts — 8px of row padding plus the folder mark and its
+   gap (measured off the reference: glyph at 15, label at 37). Flush left it
+   read as a row of its own. */
 .vlm-hub-chat-empty {
-  padding: 4px 8px;
-  font-size: 11px;
+  padding: 5px 8px 7px 31px;
+  font-size: 11.5px;
   color: var(--text-muted);
-  font-style: italic;
+  font-style: normal;
 }
 
 .vlm-hub-show-more {
@@ -7748,12 +8346,18 @@ textarea.vlm-settings-input {
      2026-09-06). */
   display: grid;
   grid-template-columns: minmax(0, var(--vlm-welcome-col));
+  /* Off true centre, downward (user call 2026-09-14). Optically centring a
+     block that is top-heavy — a headline, a line of status, then a composer
+     with its tip trailing under it — puts the question above the middle of
+     the room and leaves the floor empty. The extra top padding is what moves
+     the whole column down; `align-content: center` still keeps it centred in
+     a short window, where there is no room to spend. */
   align-content: center;
   justify-content: center;
   justify-items: stretch;
   flex: 1;
   min-width: 0;
-  padding: 28px 24px 40px;
+  padding: 92px 24px 40px;
   gap: 0;
   overflow-y: auto;
   overflow-x: hidden;
@@ -7770,7 +8374,11 @@ textarea.vlm-settings-input {
   letter-spacing: -0.005em;
   text-align: center;
   max-width: 100%;
-  margin: 0 0 6px;
+  /* The pair sits lower than the block's own centre (user call 2026-09-14):
+     the headline and its status line ride 14px down and the status line gives
+     the same 14px back above the composer, so the question moves toward the
+     input without the input moving at all. */
+  margin: 14px 0 6px;
   color: var(--text-secondary);
   background: linear-gradient(90deg, var(--text-secondary) 0%, var(--text-secondary) 40%, #ffffff 50%, var(--text-secondary) 60%, var(--text-secondary) 100%);
   background-size: 300% 100%;
@@ -7844,9 +8452,45 @@ textarea.vlm-settings-input {
      symmetric scrollbar (published from ChatTimeline); padding by the same
      amount keeps the composer on the message column's exact axis at every
      window width. */
+  position: relative;
   margin: 0 auto;
-  padding: 0 calc(16px + var(--vlm-sb, 0px)) 16px;
+  /* Close to the floor (user call 2026-09-14, with the reference): 16px of
+     air under the composer read as a dock floating over the window. Taken
+     down twice more the same day (3px, then 5px) — it still sat above the
+     floor it was meant to rest on. 2px is a hairline of air, not a gap. */
+  padding: 0 calc(var(--vlm-chat-gutter) + var(--vlm-sb, 0px)) 2px;
   max-width: calc(var(--vlm-chat-col) + 2 * var(--vlm-sb, 0px));
+}
+
+/* The seam between the transcript and the composer: the last lines fade into
+   the canvas and a hairline says where the reading stops. Both sit ABOVE the
+   wrap, so neither takes a pixel of the composer's own box, and both are
+   inert to the pointer — a message scrolling under them is still clickable. */
+.vlm-hub-input-wrap--conversation::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--vlm-chat-gutter) + var(--vlm-sb, 0px));
+  right: calc(var(--vlm-chat-gutter) + var(--vlm-sb, 0px));
+  bottom: 100%;
+  height: 44px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--bg-base) 58%, transparent) 55%,
+    var(--bg-base) 100%
+  );
+}
+
+.vlm-hub-input-wrap--conversation::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--vlm-chat-gutter) + var(--vlm-sb, 0px));
+  right: calc(var(--vlm-chat-gutter) + var(--vlm-sb, 0px));
+  bottom: 100%;
+  height: 1px;
+  pointer-events: none;
+  background: var(--border-faint);
 }
 
 /* Conversation state */
@@ -7910,11 +8554,13 @@ textarea.vlm-settings-input {
 }
 
 .vlm-soft-card-lg {
+  /* No edge at all (user call 2026-09-14). The composer is a surface one step
+     off the canvas, and a step in ground is the whole boundary — a line round
+     it made a panel of the thing you type into. (This retires the "one
+     constant line" of 2026-09-05, which retired the mock's glow.) */
   background: var(--bg-sidebar);
-  border: 1px solid var(--border-default);
+  border: 0;
   border-radius: 16px;
-  /* No hover or focus treatment: the border is one constant line (user
-     call 2026-09-05, the second time — the mock's glow was withdrawn). */
 }
 
 .vlm-soft-icon-btn {
@@ -8046,13 +8692,20 @@ textarea.vlm-settings-input {
   .vlm-popover-card { animation: none; }
 }
 
+/* One geometry for every row in a popover list.
+   The width used to be `calc(100% - 8px)` with a 4px side margin, and the
+   model rows ALSO carried Tailwind's `w-full` — which wins, so those rows were
+   8px wider than the provider rows above them and hung over the list's right
+   edge. Two lit rows (the active one, the hovered one) then had backdrops that
+   did not line up (user screenshot 2026-09-14). The inset is the LIST's
+   padding now, so no row can disagree about its own width. */
 .vlm-popover-item {
   position: relative;
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  width: calc(100% - 8px);
-  margin: 1px 4px;
+  width: 100%;
+  margin: 1px 0;
   padding: 7px 10px 7px 11px;
   background: transparent;
   border: 0;
@@ -8077,9 +8730,24 @@ textarea.vlm-settings-input {
 .vlm-popover-item--compact {
   align-items: center;
   gap: 8px;
-  margin: 0 4px;
-  padding: 4px 10px 4px 11px;
-  border-radius: 8px;
+  /* A hairline of space, not zero: with none, an active row and the row the
+     pointer is on merge into one tall block and the menu reads as having one
+     wide selection instead of two states. */
+  margin: 1px 0;
+  /* 3px, not 4: the lit rectangle sat a touch taller than the words in it and
+     the rows read as chips (user call 2026-09-14). 1.5px was tried the same
+     day and withdrawn — the rectangle stopped reading as a row. */
+  padding: 3px 10px 3px 11px;
+  border-radius: 7px;
+}
+/* The mark shortens with the row it marks, or it touches both edges. */
+.vlm-popover-item--compact .vlm-popover-item-accent {
+  inset-block: 5px;
+}
+
+/* The container that holds those rows — it owns the side inset. */
+.vlm-popover-list {
+  padding-inline: 4px;
 }
 .vlm-popover-item--compact .vlm-popover-item-label {
   color: var(--text-primary);
@@ -8175,7 +8843,8 @@ textarea.vlm-settings-input {
 .vlm-md-p,
 .vlm-md-ul,
 .vlm-md-ol {
-  color: var(--ink-body);
+  color: var(--ink-prose);
+  font-weight: 380;
 }
 
 /* The gap BETWEEN paragraphs has to beat the gap inside one, or the reply is
@@ -8295,7 +8964,10 @@ textarea.vlm-settings-input {
   padding-left: 20px;
   font-size: 14px;
   line-height: 1.66;
-  color: var(--text-primary);
+  /* The prose ink, NOT the full one: a list is running text with markers, and
+     at --text-primary it was the loudest thing in an answer whose paragraphs
+     had stepped back. */
+  color: var(--ink-prose);
 }
 
 .vlm-md-ul { list-style-type: disc; }
@@ -8404,12 +9076,18 @@ textarea.vlm-settings-input {
 /* A quote is another voice: dimmer ink, a rule down the edge, and a ground
    faint enough to mark the block without becoming a card. */
 .vlm-md-blockquote {
-  margin: 12px 0;
-  padding: 8px 12px 8px 14px;
-  border-left: 2px solid var(--border-default);
+  /* A quote sat 12px off the paragraphs around it while they sat 16px off
+     each other, so the other voice read as a line WEDGED into the answer
+     rather than set apart from it (user screenshot 2026-09-14). It gets more
+     air than a paragraph seam, a rail you can actually see, and an ink a step
+     under the prose — dimmer, where --text-secondary was the same value the
+     body already wore. */
+  margin: 20px 0;
+  padding: 8px 14px 8px 16px;
+  border-left: 2px solid var(--border-strong);
   border-radius: 0 6px 6px 0;
   background: rgb(var(--accent-rgb) / 0.025);
-  color: var(--text-secondary);
+  color: color-mix(in srgb, var(--text-primary) 60%, var(--bg-base));
   font-style: italic;
 }
 .vlm-md-blockquote > .vlm-md-p:last-child { margin-bottom: 0; }
@@ -8509,43 +9187,6 @@ textarea.vlm-settings-input {
   color: var(--text-primary);
   font-size: 12.5px;
 }
-
-/* CommitAction — Create Branch & Commit above the conversation composer. */
-.vlm-commit-action {
-  position: relative;
-  display: inline-flex;
-  align-items: stretch;
-  margin: 0 0 8px 4px;
-}
-.vlm-commit-action-main {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px 5px 12px;
-  background: var(--vlm-soft-bg);
-  border: 1px solid var(--vlm-soft-border);
-  border-right: 0;
-  border-radius: 999px 0 0 999px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.vlm-commit-action-caret {
-  display: grid;
-  place-items: center;
-  padding: 0 8px;
-  background: var(--vlm-soft-bg);
-  border: 1px solid var(--vlm-soft-border);
-  border-left-color: var(--border-faint);
-  border-radius: 0 999px 999px 0;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.vlm-commit-action-main:hover,
-.vlm-commit-action-caret:hover { color: var(--text-primary); border-color: var(--border); }
-.vlm-commit-action-main:disabled,
-.vlm-commit-action-caret:disabled { opacity: 0.5; cursor: default; }
-.vlm-commit-action-menu { bottom: calc(100% + 6px); top: auto; }
 
 /* Right tool rail — Agents Window workbench edge. */
 .vlm-rail {
@@ -8986,6 +9627,82 @@ textarea.vlm-settings-input {
   outline: none;
 }
 .vlm-preview-url-input:focus { border-color: var(--border-strong); }
+/* === The agent's pointer on the browser tab ======================
+   The browser tool acts inside the guest, so a click used to leave no trace:
+   a menu opened and nothing said who opened it. This is that trace — a soft
+   halo that glides to the point and a ring that lands on it. It is a report,
+   never a control: the whole layer is inert to the pointer. */
+.vlm-agent-cursor-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+.vlm-agent-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  /* The glide IS the signal — it says the agent travelled somewhere rather
+     than teleporting. Transform only, so it never touches layout. */
+  transition: transform 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: transform;
+}
+.vlm-agent-cursor-halo {
+  position: absolute;
+  top: -15px;
+  left: -15px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--text-primary) 26%, transparent) 0%,
+    color-mix(in srgb, var(--text-primary) 10%, transparent) 55%,
+    transparent 72%
+  );
+}
+.vlm-agent-cursor-mark {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  width: 15px;
+  height: 15px;
+  color: var(--text-primary);
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+}
+/* The landing. One ring, out and gone — a pulse that repeats would read as a
+   cursor sitting there rather than as a click that happened. */
+.vlm-agent-cursor-ring {
+  position: absolute;
+  top: -11px;
+  left: -11px;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid color-mix(in srgb, var(--text-primary) 55%, transparent);
+  border-radius: 50%;
+  animation: vlm-agent-cursor-ring 520ms var(--ease-out-soft) both;
+}
+@keyframes vlm-agent-cursor-ring {
+  from { opacity: 0.55; transform: scale(0.45); }
+  to   { opacity: 0; transform: scale(1.9); }
+}
+/* Typing is a stay, not a strike: the halo breathes while the text goes in. */
+.vlm-agent-cursor[data-phase='type'] .vlm-agent-cursor-halo {
+  animation: vlm-agent-cursor-breathe 900ms ease-in-out 2;
+}
+@keyframes vlm-agent-cursor-breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.35); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-agent-cursor { transition: none; }
+  .vlm-agent-cursor-ring,
+  .vlm-agent-cursor[data-phase='type'] .vlm-agent-cursor-halo { animation: none; }
+}
+
 .vlm-preview-stage {
   position: relative;
   flex: 1;
@@ -9142,6 +9859,197 @@ textarea.vlm-settings-input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Commit composer — the Source Control shape in this app's language.
+   One surface with a hairline, the strongest ink as the primary action (no
+   product blue), and the write button living INSIDE the field so the row of
+   actions stays one decision wide. */
+.vlm-commit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 4px 8px;
+  border-bottom: 1px solid var(--border-faint);
+  margin-bottom: 6px;
+}
+.vlm-commit-field {
+  position: relative;
+  display: flex;
+}
+.vlm-commit-input {
+  width: 100%;
+  min-height: 46px;
+  max-height: 160px;
+  padding: 7px 28px 7px 9px;
+  border: 1px solid var(--border-faint);
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  resize: vertical;
+  outline: none;
+  transition: border-color 130ms ease;
+}
+.vlm-commit-input::placeholder { color: var(--text-muted); }
+.vlm-commit-input:focus { border-color: var(--border-strong); }
+.vlm-commit-write {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 130ms ease, background 130ms ease;
+}
+.vlm-commit-write:hover:not(:disabled) { color: var(--text-primary); background: var(--vlm-soft-bg-hover); }
+.vlm-commit-write:disabled { opacity: 0.45; cursor: default; }
+.vlm-commit-actions {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+}
+.vlm-commit-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px 2px 2px 8px;
+  background: var(--text-primary);
+  color: var(--bg-base);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  transition: opacity 130ms ease;
+}
+.vlm-commit-go:hover:not(:disabled) { opacity: 0.88; }
+.vlm-commit-go:disabled,
+.vlm-commit-more:disabled { opacity: 0.35; cursor: default; }
+.vlm-commit-more {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+  border: 0;
+  border-radius: 2px 8px 8px 2px;
+  background: var(--text-primary);
+  color: var(--bg-base);
+  cursor: pointer;
+  transition: opacity 130ms ease;
+}
+.vlm-commit-more:hover:not(:disabled) { opacity: 0.88; }
+/* The menu follows the app's one dropdown register: a single surface, one
+   hairline, primary ink on the label. */
+.vlm-commit-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 5px);
+  z-index: 30;
+  min-width: 172px;
+  padding: 4px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34);
+}
+.vlm-commit-menu button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.vlm-commit-menu button:hover { background: var(--vlm-soft-bg-hover); }
+
+/* Outgoing — the commits the upstream has not seen, as the commits they are
+   rather than as a count. */
+.vlm-outgoing { margin-top: 6px; }
+.vlm-outgoing-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 4px 4px;
+  list-style: none;
+}
+.vlm-outgoing-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.vlm-outgoing-row:hover { color: var(--text-primary); }
+/* The thread through the dots is what makes a list of subjects read as a
+   sequence of commits; it stops at the last one rather than dangling. */
+.vlm-outgoing-dot {
+  position: relative;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 50%;
+}
+.vlm-outgoing-row:not(:last-child) .vlm-outgoing-dot::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: 9px;
+  transform: translateX(-50%);
+  background: var(--border-default);
+}
+.vlm-outgoing-age {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.vlm-changes-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--border-faint);
+  border-radius: 5px;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color 130ms ease, border-color 130ms ease, background 130ms ease;
+}
+.vlm-changes-sync:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--border-default);
+  background: var(--vlm-soft-bg-hover);
+}
+.vlm-changes-sync:disabled { opacity: 0.5; cursor: default; }
+
 .vlm-changes-summary {
   display: flex;
   align-items: center;
@@ -9203,6 +10111,23 @@ textarea.vlm-settings-input {
   color: var(--text-tertiary);
 }
 .vlm-changes-group--row { display: flex; align-items: center; gap: 6px; }
+
+/* The foot of a long file list — the rest of the working tree, one click in. */
+.vlm-changes-more {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+.vlm-changes-more:hover { color: var(--text-secondary); background: var(--bg-elevated); }
 .vlm-changes-hunk { margin: 2px 0 6px; }
 .vlm-changes-hunk-bar {
   display: flex;
@@ -9630,19 +10555,37 @@ textarea.vlm-settings-input {
 }
 
 /* User-bubble long-paste fold — the expander line inside the bubble. */
-.vlm-user-fold-btn {
+/* The clipped head of a long prompt: its last line fades into the bubble so
+   the cut reads as "more below" rather than as a sentence that stopped. */
+.vlm-user-clip {
+  position: relative;
   display: block;
-  margin-top: 6px;
+  /* The clipped text IS the button — it inherits everything so it reads as
+     the paragraph it is, and clicking anywhere in it opens the rest. */
+  width: 100%;
   padding: 0;
-  background: transparent;
   border: 0;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: inherit;
   cursor: pointer;
 }
-.vlm-user-fold-btn:hover { color: var(--text-secondary); }
+.vlm-user-clip::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 34px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--bg-elevated) 62%, transparent) 58%,
+    var(--bg-elevated) 100%
+  );
+}
+
 
 /* Approved plan receipt — the plan's afterlife once review is done. */
 .vlm-plan-approved {
@@ -9819,7 +10762,13 @@ textarea.vlm-settings-input {
      the chip lifts the token without moving a single character, and the unit
      line-height still keeps identifier-dense lines on the prose leading. */
   padding: 1px 4px;
-  margin: 0 -2px;
+  /* No negative margin. It bought back the 2px the padding spent, and at the
+     start of a wrapped line that pulled the chip OUT of the column and onto
+     the window edge (user screenshot 2026-09-14) — the two places the eye
+     notices a stray pixel most. `clone` gives a span that wraps its own
+     padding and radius on both halves instead of one long open box. */
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1;
@@ -9832,6 +10781,43 @@ textarea.vlm-settings-input {
      next line; this keeps a token whole until it genuinely cannot fit. */
   word-break: normal;
   overflow-wrap: anywhere;
+}
+
+/* A file the answer names: the mark, then the path, as one target.
+   `inline-flex` rather than `inline` so the icon sits on the text's own
+   baseline row instead of dragging the line height; the chip keeps the inline
+   code ground it already had, and gains an edge only under the pointer. */
+.vlm-file-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px 1px 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background 130ms var(--ease-out-soft),
+    border-color 130ms var(--ease-out-soft),
+    color 130ms var(--ease-out-soft);
+}
+
+.vlm-file-ref:hover,
+.vlm-file-ref:focus-visible {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+  outline: none;
+}
+
+.vlm-file-ref-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  opacity: 0.75;
+}
+
+.vlm-file-ref:hover .vlm-file-ref-icon,
+.vlm-file-ref:focus-visible .vlm-file-ref-icon {
+  opacity: 1;
 }
 
 /* GFM table — soft bordered panel; the wrapper scrolls horizontally so a
@@ -10286,6 +11272,27 @@ textarea.vlm-settings-input {
   background: var(--vlm-soft-border);
 }
 
+/* The foot of a long settled diff: the rest of the file is one click away,
+   and until then it is not in the DOM. */
+.vlm-streaming-preview-more {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.vlm-streaming-preview-more:hover {
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+}
+
 .vlm-diff-line {
   display: grid;
   grid-template-columns: 32px 14px 1fr;
@@ -10310,6 +11317,60 @@ textarea.vlm-settings-input {
 }
 .vlm-run-swap {
   animation: vlm-run-swap-in 360ms var(--ease-open) both;
+}
+
+/* The slot: one row, two wordings, one after the other.
+   The window is the row itself, so nothing overflows into its neighbours; the
+   outgoing line leaves the flow (absolute) and the incoming one waits for it,
+   so the row never changes height and never shows both at once. */
+.vlm-run-slot {
+  position: relative;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  /* The reel blurs its two halves as they pass. Without containment that
+     repaint is free to invalidate whatever shares the row's paint area, and a
+     model calling four tools at once has four of these turning. The box
+     already clips and already establishes a containing block, so declaring it
+     costs nothing and keeps the work inside the row. */
+  contain: layout paint;
+}
+.vlm-run-slot-in,
+.vlm-run-slot-out {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vlm-run-slot-in.is-handoff {
+  animation: vlm-slot-roll-in var(--dur-reel-in) var(--ease-reel) var(--dur-reel-out) both;
+}
+.vlm-run-slot-out {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: vlm-slot-roll-out var(--dur-reel-out) var(--ease-reel) both;
+}
+/* The travel is the signal; the fade only softens its ends.
+   It used to blur by 2px at each end, which reads as depth and costs a full
+   re-raster of the text on every frame of every reeling row — and a model
+   working in parallel has several turning at once (user call 2026-09-14:
+   "blur mlur olmasın"). Transform, scale and opacity are all the compositor's
+   own work, so what is left animates without touching the main thread. */
+@keyframes vlm-slot-roll-in {
+  from { transform: translateY(108%) scale(0.985); opacity: 0; }
+  22%  { opacity: 1; }
+  to   { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes vlm-slot-roll-out {
+  from { transform: translateY(0) scale(1); opacity: 1; }
+  70%  { opacity: 0; }
+  to   { transform: translateY(-108%) scale(0.985); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-run-slot-in.is-handoff { animation: none; }
+  .vlm-run-slot-out { display: none; }
 }
 /* The retry chip: what it cost, said once and quietly. */
 .vlm-run-retry {
@@ -10394,17 +11455,19 @@ textarea.vlm-settings-input {
      and the model name may shrink. Without this a long branch squashed the
      round buttons into ovals and drove their icons into their neighbours. */
   flex: none;
+  /* The mark alone (user call 2026-09-14). A ring and a fill around a plus
+     said "button" three times for one affordance, and it was the only
+     bordered control in an action row of bare marks. The hit area stays 26px;
+     what is gone is the drawing of it. */
   background: transparent;
-  border: 1px solid var(--border-default);
+  border: 0;
   border-radius: 999px;
   color: var(--text-tertiary);
   cursor: pointer;
-  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+  transition: color 130ms ease;
 }
 
 .vlm-input-plus-btn:hover {
-  background: var(--vlm-soft-bg-hover);
-  border-color: var(--vlm-soft-border-hover);
   color: var(--text-primary);
 }
 
@@ -10650,7 +11713,10 @@ textarea.vlm-settings-input {
 .vlm-user-shots {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  /* Left, over the words — the bubble is right-ALIGNED but its contents read
+     left to right, and a thumbnail pinned to the far edge floated away from
+     the sentence it belongs to (user screenshot 2026-09-14). */
+  justify-content: flex-start;
   gap: 6px;
   margin-bottom: 6px;
 }
@@ -11233,9 +12299,9 @@ textarea.vlm-settings-input {
   padding: 0 12px;
   border-radius: 18px;
   border: 1px solid var(--border-default);
-  background: rgb(var(--bg-elevated-rgb) / 0.82);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  /* Opaque, not glass: this pill sits over the transcript, and a backdrop
+     filter re-composites every frame the text behind it moves. */
+  background: var(--bg-elevated);
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
   font-size: 11.5px;
   font-weight: 500;
@@ -14245,60 +15311,85 @@ textarea.vlm-settings-input {
   .vlm-turn-receipt { animation: none; }
 }
 
-/* The closing card: "Created 3 files +43 −0 · Undo · Review", one row a file. */
+/* The closing receipt: "Edited 3 files +43 −0 ›" and the two actions, on ONE
+   row. It used to be a header block — a 30px icon tile, a two-line title and
+   the file list always open under it — which made a one-sentence fact four
+   rows tall (user call 2026-09-14, with the reference). The list is still
+   there; the row is what opens it. */
 .vlm-turn-card {
   margin-top: 12px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-faint);
   border-radius: 10px;
   background: var(--bg-sidebar);
   overflow: hidden;
 }
 .vlm-turn-card-head {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 12px;
+  display: flex;
   align-items: center;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 7px 8px 7px 12px;
 }
-.vlm-turn-card-ic {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--bg-elevated);
-  display: grid;
-  place-items: center;
-  color: var(--text-secondary);
+/* The summary IS the control. */
+.vlm-turn-card-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
 }
 .vlm-turn-card-title {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--text-secondary);
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.vlm-turn-card-summary:hover .vlm-turn-card-title { color: var(--text-primary); }
 .vlm-turn-card-sum {
+  flex: none;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 11.5px;
   font-weight: 400;
 }
-.vlm-turn-card-acts { display: flex; gap: 6px; }
+.vlm-turn-card-chev {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  align-self: center;
+  color: var(--text-muted);
+  transition: transform 150ms var(--ease-out-soft);
+}
+.vlm-turn-card.is-open .vlm-turn-card-chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-turn-card-chev { transition: none; }
+}
+.vlm-turn-card-acts { display: flex; align-items: center; gap: 4px; flex: none; }
 .vlm-turn-card-acts button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   font-family: inherit;
-  font-size: 12.5px;
-  color: var(--text-secondary);
+  font-size: 12px;
+  color: var(--text-tertiary);
   background: transparent;
   border: 1px solid transparent;
   border-radius: 7px;
-  padding: 4px 10px;
+  padding: 3px 9px;
   cursor: pointer;
-  transition: background 140ms var(--ease-out-soft), color 140ms var(--ease-out-soft);
+  transition: background 140ms var(--ease-out-soft), color 140ms var(--ease-out-soft),
+    border-color 140ms var(--ease-out-soft);
 }
-.vlm-turn-card-acts button.is-primary { border-color: var(--border-strong); color: var(--text-primary); }
+.vlm-turn-card-acts button.is-primary { border-color: var(--border-default); color: var(--text-secondary); }
+.vlm-turn-card-acts button.is-primary:hover { border-color: var(--border-strong); }
 .vlm-turn-card-acts button:hover { background: var(--bg-elevated); color: var(--text-primary); }
 .vlm-turn-card-acts button:disabled { opacity: 0.5; cursor: default; }
 .vlm-turn-card-files { border-top: 1px solid var(--border-faint); }
@@ -14360,17 +15451,15 @@ textarea.vlm-settings-input {
   flex-direction: column;
   /* A step that lands while you are watching ARRIVES — it used to appear,
      fully formed, in place, and a burst of three looked like the page had
-     been repainted rather than advanced (user screenshot 2026-09-14). Same
-     travel as the reel, a third of the distance: the trail is accumulating,
-     not replacing, so it moves less. */
+     been repainted rather than advanced (user screenshot 2026-09-14). A short
+     travel, because the list is accumulating rather than replacing: nothing
+     leaves, so nothing has to move far. */
   animation: vlm-step-arrive 420ms var(--ease-open) both;
 }
 @keyframes vlm-step-arrive {
   from { opacity: 0; transform: translateY(5px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-/* Inside the slot the reel owns the motion; a second entrance would fight it. */
-.vlm-run-slot .vlm-run-step { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .vlm-run-step { animation: none; }
 }
@@ -14405,10 +15494,13 @@ textarea.vlm-settings-input {
     opacity 320ms var(--ease-open) 90ms,
     transform 380ms var(--ease-open) 60ms;
 }
+/* Reasoning reads the same wherever it is opened — the block above the answer
+   and a step's own detail — so one thought does not look like two different
+   things. Tertiary ink at 12.5px was a footnote of a footnote. */
 .vlm-run-detail-thought {
-  font-size: 12.5px;
-  line-height: 1.66;
-  color: var(--text-tertiary);
+  font-size: 13.5px;
+  line-height: 1.78;
+  color: var(--text-secondary);
   white-space: pre-wrap;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -14471,6 +15563,27 @@ textarea.vlm-settings-input {
     opacity 160ms var(--ease-glide),
     transform var(--dur-open) var(--ease-open);
 }
+/* The running mark. Matte: no glow, no gradient, no colour — a hairline ring
+   with one brighter quarter, turning slowly enough to read as steady work
+   rather than as a loader in trouble. */
+.vlm-run-spin {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  margin-left: 7px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  border-top-color: var(--text-secondary);
+  animation: vlm-run-spin 1.1s linear infinite;
+}
+@keyframes vlm-run-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Still a mark, just not a moving one. */
+  .vlm-run-spin { animation: none; border-top-color: var(--text-secondary); }
+}
+
 .vlm-run-meta {
   flex: none;
   margin-left: 6px;
@@ -14569,51 +15682,6 @@ textarea.vlm-settings-input {
 }
 .vlm-run-steps-inner .vlm-run-line { margin-inline: 0; }
 
-/* Work-in-place: one slot, and the step in it is REELED rather than swapped
-   (lib/run-flow). A crossfade tells you something changed; a reel tells you
-   one thing was replaced by the next, which is what is actually happening —
-   the outgoing step rolls up and out of the window while the incoming one
-   rolls in underneath it, both moving together at the same speed, like a
-   slot wheel coming to rest (user call 2026-09-14).
-
-   The window clips, so nothing is ever half-outside it, and the two are the
-   same height by construction: both are one step line. */
-.vlm-run-slot {
-  position: relative;
-  overflow: hidden;
-}
-/* The wheel takes its time. --ease-open front-loads the travel, which is right
-   for something ARRIVING and wrong for something coasting to a stop: the two
-   halves of a reel move together, so both use a symmetric ease and a long
-   enough window to be watched rather than noticed (user call 2026-09-14:
-   "çok daha smooth ve yavaş"). */
-.vlm-run-slot-current {
-  animation: vlm-slot-roll-in var(--dur-reel) var(--ease-reel) both;
-}
-.vlm-run-slot-leaving {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  animation: vlm-slot-roll-out var(--dur-reel) var(--ease-reel) both;
-}
-/* Opacity moves only at the very edges of the travel: a reel does not fade,
-   it arrives — but a hard edge at the clip line reads as a glitch, so the
-   first and last tenth soften it. */
-@keyframes vlm-slot-roll-in {
-  0%   { transform: translateY(115%); opacity: 0; }
-  18%  { opacity: 1; }
-  100% { transform: translateY(0); opacity: 1; }
-}
-@keyframes vlm-slot-roll-out {
-  0%   { transform: translateY(0); opacity: 1; }
-  82%  { opacity: 1; }
-  100% { transform: translateY(-115%); opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .vlm-run-slot-current { animation: none; }
-  .vlm-run-slot-leaving { display: none; }
-}
-
 /* The step the model repeated — the count IS the finding, so a failing repeat
    is the only thing in the row allowed to wear the danger colour. */
 .vlm-run-count {
@@ -14706,19 +15774,10 @@ textarea.vlm-settings-input {
   .vlm-topbar-light { display: none; }
 }
 
-.vlm-hub-chat-row.is-active::before {
-  content: '';
-  position: absolute;
-  left: 8px;
-  top: 9px;
-  bottom: 9px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--text-primary);
-  transform-origin: center;
-  animation: vlm-line-grow 260ms var(--ease-out-soft) both;
-}
-@keyframes vlm-line-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+/* The active row is its FILL and its ink, nothing else (user call
+   2026-09-14). A 2px white bar down its left edge was a third way of saying
+   the same thing, and the brightest pixel in the rail belonged to a marker
+   rather than to a name. */
 
 /* Rail: the Changes badge. */
 .vlm-rail-tab-badge {
@@ -14740,7 +15799,7 @@ textarea.vlm-settings-input {
 
 /* Welcome: the status line under the headline. */
 .vlm-hub-status {
-  margin: 0 0 22px;
+  margin: 0 0 8px;
   font-size: 13.5px;
   color: var(--text-tertiary);
   text-align: center;
@@ -14832,7 +15891,7 @@ textarea.vlm-settings-input {
 .vlm-hub-side-kbd {
   margin-left: auto;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--text-muted);
   border: 1px solid var(--border-default);
   border-radius: 4px;
@@ -14840,14 +15899,31 @@ textarea.vlm-settings-input {
   line-height: 1.5;
 }
 .vlm-hub-project-icon { width: 13px; height: 13px; flex: none; color: var(--text-muted); }
+/* The branch gives up its width first.
+   At `flex: none` a long branch name took whatever it needed and squeezed the
+   project's own name — which is `flex: 1`, so it shrank to nothing — out of
+   the row entirely: the row showed the branch until you hovered it, and the
+   name appeared only because hover hides the branch (user screenshots
+   2026-09-14). A hard cap keeps the name's majority at every length. */
 .vlm-hub-project-branch {
   margin-left: auto;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
+  padding-left: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 38%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
   color: var(--text-muted);
-  flex: none;
 }
-.vlm-hub-project-row:hover .vlm-hub-project-branch { display: none; }
+/* Hover hands the branch's place to the row's actions. It fades rather than
+   vanishing, so the row does not reflow under the pointer — and the name no
+   longer depends on this rule to be visible at all. */
+.vlm-hub-project-row:hover .vlm-hub-project-branch {
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out-soft);
+}
 .vlm-hub-chat-live {
   width: 6px;
   height: 6px;

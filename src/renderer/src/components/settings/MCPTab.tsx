@@ -39,16 +39,15 @@ function Dot({ state }: { state: StatusDot }) {
   );
 }
 
-function TransportChip({ transport }: { transport: 'stdio' | 'sse' }) {
+function TransportChip({ transport }: { transport: MCPServerConfig['transport'] }) {
+  const local = transport === 'stdio';
   return (
     <span
       className="rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.12em]"
       style={{
-        background: transport === 'stdio'
-          ? 'rgba(120,120,200,0.18)'
-          : 'rgba(80,180,220,0.18)',
-        color: transport === 'stdio' ? '#a0a0e0' : '#50c8dc',
-        border: `1px solid ${transport === 'stdio' ? 'rgba(120,120,200,0.3)' : 'rgba(80,180,220,0.3)'}`
+        background: local ? 'rgba(120,120,200,0.18)' : 'rgba(80,180,220,0.18)',
+        color: local ? '#a0a0e0' : '#50c8dc',
+        border: `1px solid ${local ? 'rgba(120,120,200,0.3)' : 'rgba(80,180,220,0.3)'}`
       }}
     >
       {transport}

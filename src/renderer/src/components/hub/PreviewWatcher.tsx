@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { usePreview } from '@/stores/preview';
 import { useChat } from '@/stores/chat';
+import { useChatSessions } from '@/stores/chat-sessions';
 import { useLayout } from '@/stores/layout';
 import { toFileUrl, basename } from '@/lib/preview-url';
 
@@ -35,6 +36,15 @@ function surfacePreview(): void {
 }
 
 export function PreviewWatcher() {
+  // The preview follows the conversation. A dev server and a sandbox file
+  // belong to the chat that produced them; the panel used to keep showing the
+  // previous chat's app after a switch — a new conversation opening onto
+  // somebody else's page (user screenshot 2026-09-14).
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  useEffect(() => {
+    usePreview.getState().bindChat(activeChatId);
+  }, [activeChatId]);
+
   // Dev-server poll.
   useEffect(() => {
     let stopped = false;
@@ -68,7 +78,16 @@ export function PreviewWatcher() {
       reloadTimer = setTimeout(() => usePreview.getState().requestReload(), 350);
     };
 
+    // The store has no selector middleware, so the subscription sees every
+    // write — a streaming turn fires it thousands of times, and each pass
+    // built an array of every tool call in the chat to look for a new write.
+    // The map is replaced wholesale when it changes, so its identity is the
+    // whole question.
+    let lastSeenCalls: unknown = null;
+
     const unsub = useChat.subscribe((state) => {
+      if (state.toolCalls === lastSeenCalls) return;
+      lastSeenCalls = state.toolCalls;
       const root = state.workspaceRoot;
       for (const tc of Object.values(state.toolCalls)) {
         if (seen.has(tc.id)) continue;

@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useRef, useState, useCallback } from 'react';
 import { ArrowUp, X, ListChecks, Download } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { looksLikeCode, guessFenceLang } from '@/lib/paste-code';
 import { detectSecret } from '@/lib/secret-detect';
 import { planFirstPrompt } from '@/lib/plan-prompt';
 import { ImageLightbox } from './message/ImageLightbox';
@@ -27,7 +28,6 @@ import { findPendingQuestion } from '@/lib/pending-question';
 
 import { host } from '@/lib/host';
 import { ModelPicker } from './ModelPicker';
-import { PermissionModePill } from './chat/PermissionModePill';
 import { SlashDropdown } from './SlashDropdown';
 import type { SlashDropdownNav } from './SlashDropdown';
 import { MentionDropdown, CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBLEMS_MENTION, DOCS_MENTION, type SpecialMention } from './MentionDropdown';
@@ -1026,37 +1026,18 @@ export function ChatInput() {
       return;
     }
 
-    // Auto-fence pasted multi-line code: when the clipboard text looks like
-    // code (≥3 lines, ≥80 chars, and matches a few language-ish signals),
-    // wrap it in ``` so the model sees structured code instead of a smeared
-    // blob. Skip when the user is already inside a fence in their current
-    // draft — overlapping fences would break the markdown.
-    if (pastedText.length < 80) return;
-    const lines = pastedText.split(/\r?\n/);
-    if (lines.length < 3) return;
-
-    const hasCodeSignals =
-      /[{}();]/.test(pastedText) ||
-      /^\s{2,}\S/m.test(pastedText) ||                      // indented blocks
-      /^(import|from|const|let|var|function|class|def|fn|use|package|public|private|return|if|for|while)\b/m.test(pastedText) ||
-      /^[ \t]*\w+\s*=\s*/m.test(pastedText) ||              // assignment lines
-      /^\s*#include|^\s*#define/m.test(pastedText);
-    if (!hasCodeSignals) return;
+    // Auto-fence a pasted BLOCK OF CODE so the model sees structure instead of
+    // a smeared blob. What counts as code lives in lib/paste-code, under test:
+    // the rule used to be "contains one of {}();" anywhere, and English prose
+    // contains parentheses, so a pasted page of instructions came back wrapped
+    // in a fence (user screenshot 2026-09-14).
+    if (!looksLikeCode(pastedText)) return;
 
     // Don't double-wrap if we're already inside an unclosed fence in the draft.
     const fenceCount = (draft.match(/```/g) ?? []).length;
     if (fenceCount % 2 !== 0) return;
 
-    // Crude language guess for the fence marker — shiki / markdown renderers
-    // ignore unknown specifiers, so an off-by-one is harmless.
-    const guess =
-      /\b(import|from|const|let|var|function|class|interface|type|enum|export|async|await)\b/.test(pastedText)
-        ? (/\bjsx|tsx|<[A-Z]\w+/.test(pastedText) ? 'tsx' : 'ts')
-        : /^\s*def |->/.test(pastedText) ? 'py'
-        : /^\s*func \w|package main/.test(pastedText) ? 'go'
-        : /^\s*fn \w|impl |let mut/.test(pastedText) ? 'rs'
-        : /^#!\/|^\s*echo \b/.test(pastedText) ? 'sh'
-        : '';
+    const guess = guessFenceLang(pastedText);
 
     e.preventDefault();
     const el = e.currentTarget;
@@ -1666,7 +1647,11 @@ export function ChatInput() {
               }}
               onKeyDown={onKey}
               onPaste={onPaste}
-              rows={2}
+              // One line at rest. The autosize below grows it as the draft
+              // does, so two rows only bought empty space under the caret —
+              // 26px of it, on a composer the reference keeps to 82px total
+              // (user call 2026-09-14, measured off their own crop).
+              rows={1}
               placeholder={
                 spectatingRunningTask
                   ? tt('chat.placeholderSpectating')
@@ -1675,7 +1660,7 @@ export function ChatInput() {
                     : tt('chat.placeholder')
               }
               disabled={spectatingRunningTask}
-              className="block w-full resize-none bg-transparent px-[16px] pt-[14px] pb-3 text-[14px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
+              className="block w-full resize-none bg-transparent px-[16px] pt-[12px] pb-2 text-[14px] leading-[1.55] text-text-primary outline-none placeholder:text-text-muted"
               style={{ maxHeight: '220px' }}
             />
 
@@ -1683,9 +1668,8 @@ export function ChatInput() {
                Right: model + mic + send. The @/#// shortcut chips were
                dropped — the user types those characters directly and the
                mention/slash dropdowns still trigger on those keystrokes. */}
-            <div className="flex min-w-0 items-center gap-2 px-3 pb-2.5">
+            <div className="flex min-w-0 items-center gap-2 px-3 pb-2">
               <AttachPlusButton onFiles={ingestFiles} />
-              <PermissionModePill />
               <ContextBar className="vlm-ctxbar--inline" />
               {planFirst && (
                 <span

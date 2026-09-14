@@ -24,6 +24,28 @@ import * as path from 'node:path';
 
 export type WriteScope = 'inside' | 'scratch' | 'outside';
 
+/**
+ * A Windows path written the way a shell writes it.
+ *
+ * The agent's shell is Git Bash, so the paths it SEES are `/c/Users/oguz/…`
+ * (MSYS) or `/mnt/c/Users/oguz/…` (WSL). Hand one of those to `path.resolve`
+ * on Windows and it becomes `C:\\c\\Users\\oguz\\…` — a directory that does not
+ * exist, outside every root, which is how a file the agent was writing INTO
+ * its own session folder came back as "outside the project folder — this
+ * write needs your explicit approval" (user screenshot 2026-09-14).
+ *
+ * Translated rather than refused: the model is not wrong about where it wants
+ * the file, only about which spelling this process uses.
+ */
+export function fromShellPath(raw: string): string {
+  if (process.platform !== 'win32') return raw;
+  const wsl = /^\/mnt\/([a-zA-Z])(\/.*)?$/.exec(raw);
+  if (wsl) return `${wsl[1]!.toUpperCase()}:${(wsl[2] ?? '/').replace(/\//g, '\\')}`;
+  const msys = /^\/([a-zA-Z])(\/.*)?$/.exec(raw);
+  if (msys) return `${msys[1]!.toUpperCase()}:${(msys[2] ?? '/').replace(/\//g, '\\')}`;
+  return raw;
+}
+
 export interface WriteTarget {
   abs: string;
   scope: WriteScope;
@@ -84,7 +106,7 @@ export function classifyWriteTarget(
   scratchRoot: string,
   home: string
 ): WriteTarget {
-  const raw = relOrAbs.trim();
+  const raw = fromShellPath(relOrAbs.trim());
   if (!raw) throw new Error('Empty path.');
 
   if (path.isAbsolute(raw)) {
@@ -96,6 +118,11 @@ export function classifyWriteTarget(
       );
     }
     if (root && isUnder(abs, root)) return { abs, scope: 'inside' };
+    // The app's own scratch tree is not "outside" just because the model
+    // spelled the path in full. It is where a project-less chat works, the
+    // session folder the harness itself chose for it, and a write there needs
+    // no more ceremony than the relative form of the same path.
+    if (isUnder(abs, scratchRoot)) return { abs, scope: 'scratch' };
     return { abs, scope: 'outside' };
   }
 

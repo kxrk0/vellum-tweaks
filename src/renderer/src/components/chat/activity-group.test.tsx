@@ -215,6 +215,145 @@ describe('a call the model repeated', () => {
   });
 });
 
+describe("a skill's own tools", () => {
+  it('wears its own mark and says what it did', () => {
+    useChat.setState({
+      toolCalls: {
+        a: { id: 'a', name: 'design_audit', status: 'done', partialJson: '', finalInput: { files: 'index.html' } },
+        b: { id: 'b', name: 'design_contrast', status: 'done', partialJson: '', finalInput: { ink: '#fff', surface: '#000' } },
+      },
+    } as never);
+    const { container } = render(
+      <ExploreGroup members={[{ kind: 'tool', id: 'a' }, { kind: 'tool', id: 'b' }]} />
+    );
+    const lines = Array.from(container.querySelectorAll('.vlm-run-line'));
+    expect(lines[0]!.textContent).toContain('Audited the design');
+    expect(lines[1]!.textContent).toContain('Measured contrast');
+    // A skill's tool is not a file read, and it must not wear that glyph.
+    expect(lines[0]!.querySelector('svg')).not.toBeNull();
+  });
+});
+
+describe('the slot, scoped to one row', () => {
+  // The work under a row keeps moving — a write streams its path in, a failed
+  // edit is retried and the same row becomes the one that worked. That change
+  // happens IN the row now: the old wording reels out while the new reels in
+  // (user call 2026-09-14). Nothing is removed from the run to make it happen.
+  const call = (over: Record<string, unknown>) => ({
+    id: 'w1',
+    name: 'write_to_file',
+    status: 'running',
+    partialJson: '',
+    ...over,
+  });
+
+  it('keeps the outgoing wording mounted while the new one arrives', () => {
+    useChat.setState({ toolCalls: { w1: call({ finalInput: { reason: 'Creating file' } }) } } as never);
+    const { container, rerender } = render(
+      <ExploreGroup members={[{ kind: 'tool', id: 'w1' }]} growing />
+    );
+    expect(container.querySelector('.vlm-run-slot-in')!.textContent).toBe('Creating file');
+    expect(container.querySelector('.vlm-run-slot-out')).toBeNull();
+
+    useChat.setState({
+      toolCalls: { w1: call({ finalInput: { reason: 'Creating index.html' } }) },
+    } as never);
+    rerender(<ExploreGroup members={[{ kind: 'tool', id: 'w1' }]} growing />);
+
+    expect(container.querySelector('.vlm-run-slot-in')!.textContent).toBe('Creating index.html');
+    // Both are mounted for the length of the handoff, but only one is ever
+    // VISIBLE: the incoming line wears `is-handoff`, whose animation starts
+    // after the outgoing one has finished leaving. Running them together is
+    // what smeared two half-lines into one unreadable row — and a live row is
+    // painted through a background-clip gradient, so neither half had an
+    // opaque fill to hide the other (user screenshot 2026-09-14).
+    expect(container.querySelector('.vlm-run-slot-out')!.textContent).toBe('Creating file');
+    expect(container.querySelector('.vlm-run-slot-in')!.className).toContain('is-handoff');
+  });
+
+  it('a row appearing for the first time does not wait for a handoff', () => {
+    useChat.setState({ toolCalls: { w1: call({ finalInput: { reason: 'Creating file' } }) } } as never);
+    const { container } = render(<ExploreGroup members={[{ kind: 'tool', id: 'w1' }]} growing />);
+    // Without this the delayed animation held an empty box for 240ms on every
+    // new step — a handoff from nothing.
+    expect(container.querySelector('.vlm-run-slot-in')!.className).not.toContain('is-handoff');
+  });
+
+  it('leaves a row alone when its wording did not change', () => {
+    useChat.setState({ toolCalls: { w1: call({ finalInput: { reason: 'Creating file' } }) } } as never);
+    const { container, rerender } = render(
+      <ExploreGroup members={[{ kind: 'tool', id: 'w1' }]} growing />
+    );
+    rerender(<ExploreGroup members={[{ kind: 'tool', id: 'w1' }]} growing />);
+    expect(container.querySelector('.vlm-run-slot-out')).toBeNull();
+  });
+});
+
+describe('a live run keeps every step', () => {
+  // For two days the live view showed ONE write, ONE command and ONE plan
+  // update — the newest of each — and removed the rest as they were replaced.
+  // Watched rather than reasoned about, that is a list deleting itself while
+  // you read it (user screenshot 2026-09-14: "slot gibi kayıyor kayboluyor…
+  // çok fazla eksik oluyor ve boş duruyor").
+  const live = () => {
+    useChat.setState({
+      toolCalls: {
+        p1: { id: 'p1', name: 'update_plan', status: 'done', partialJson: '', finalInput: { steps: [] } },
+        w1: { id: 'w1', name: 'write_to_file', status: 'done', partialJson: '', finalInput: { path: 'a.html' } },
+        r1: { id: 'r1', name: 'read_file', status: 'done', partialJson: '', finalInput: { path: 'b.ts' } },
+        w2: { id: 'w2', name: 'write_to_file', status: 'done', partialJson: '', finalInput: { path: 'c.css' } },
+        c1: { id: 'c1', name: 'execute_command', status: 'running', partialJson: '', finalInput: { command: 'npm test' } },
+      },
+    } as never);
+    return ['p1', 'w1', 'r1', 'w2', 'c1'].map((id) => ({ kind: 'tool' as const, id }));
+  };
+
+  it('draws all five while it is being written', () => {
+    const { container } = render(<ExploreGroup members={live()} growing />);
+    expect(container.querySelectorAll('.vlm-run-line')).toHaveLength(5);
+  });
+
+  it('draws the same five once it settles', () => {
+    const { container } = render(<ExploreGroup members={live()} />);
+    expect(container.querySelectorAll('.vlm-run-line')).toHaveLength(5);
+  });
+
+  it('does not fold the middle of a run that is still growing', () => {
+    useChat.setState({
+      toolCalls: Object.fromEntries(
+        Array.from({ length: 12 }, (_, i) => [
+          `t${i}`,
+          { id: `t${i}`, name: 'read_file', status: 'done', partialJson: '', finalInput: { path: `f${i}.ts` } },
+        ])
+      ),
+    } as never);
+    const members = Array.from({ length: 12 }, (_, i) => ({ kind: 'tool' as const, id: `t${i}` }));
+    const growing = render(<ExploreGroup members={members} growing />);
+    expect(growing.container.querySelector('.vlm-run-more')).toBeNull();
+    expect(growing.container.querySelectorAll('.vlm-run-line')).toHaveLength(12);
+    cleanup();
+    // Settled, the window is back: the record is complete, the view is not a wall.
+    const settled = render(<ExploreGroup members={members} />);
+    expect(settled.container.querySelector('.vlm-run-more')).not.toBeNull();
+  });
+});
+
+describe('a running step', () => {
+  it('turns a ring instead of counting seconds at you', () => {
+    useChat.setState({
+      toolCalls: {
+        a: { id: 'a', name: 'write_to_file', status: 'running', partialJson: '', finalInput: { path: 'index.html' }, createdAt: Date.now() - 7000 },
+      },
+    } as never);
+    const { container } = render(<ExploreGroup members={[tool('a'), tool('a')]} growing />);
+    const spin = container.querySelector('.vlm-run-spin');
+    expect(spin).not.toBeNull();
+    // The seconds are not lost — they are where they do not move the eye.
+    expect(spin!.getAttribute('title')).toMatch(/^\d+s$/);
+    expect(container.querySelector('.vlm-tool-elapsed')).toBeNull();
+  });
+});
+
 describe('reasoning', () => {
   const thinking = (text: string, ms: number, live = false) => ({
     kind: 'thinking' as const,
@@ -223,9 +362,26 @@ describe('reasoning', () => {
     ...(live ? {} : { endedAt: 1000 + ms }),
   });
 
-  it('a real deliberation is its duration and first words', () => {
-    render(<ExploreGroup members={[thinking('My search blocks were identical to the original.  I need to fix the tags.', 8000), tool('a')]} />);
-    expect(rows()[0]!.textContent).toMatch(/^Thought for 8s — My search blocks were identical/);
+  it('a real deliberation is a disclosure, not a run line', () => {
+    // The words used to ride on the row as a clipped excerpt. They live in the
+    // panel now — the same panel the answer's own thought gets (user call
+    // 2026-09-14, "thinking raw hala aynı").
+    const { container } = render(
+      <ExploreGroup
+        members={[
+          thinking('My search blocks were identical to the original.  I need to fix the tags.', 8000),
+          tool('a'),
+        ]}
+      />
+    );
+    const headEl = container.querySelector('.vlm-think-head')!;
+    expect(headEl.textContent).toBe('Thought for 8s');
+    expect(container.querySelector('.vlm-think-prose')!.textContent).toMatch(
+      /My search blocks were identical/
+    );
+    // And it is not one of the step rows any more.
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.textContent).toMatch(/app\.ts/);
   });
 
   it('a one-second pause is a chip on the step it led to, not a line of its own', () => {
@@ -236,10 +392,13 @@ describe('reasoning', () => {
     expect(chip.textContent).toBe('3s');
   });
 
-  it('reasoning that stands alone keeps its line and its words', () => {
-    render(<ExploreGroup members={[thinking('the only thing that happened', 900)]} />);
-    expect(rows()).toHaveLength(1);
-    expect(rows()[0]!.textContent).toMatch(/^Thought for 1s — the only thing that happened/);
+  it('reasoning that stands alone keeps its place and its words', () => {
+    const { container } = render(<ExploreGroup members={[thinking('the only thing that happened', 900)]} />);
+    expect(rows()).toHaveLength(0);
+    expect(container.querySelector('.vlm-think-head')!.textContent).toBe('Thought for 1s');
+    expect(container.querySelector('.vlm-think-prose')!.textContent).toBe(
+      'the only thing that happened'
+    );
     expect(head()).toBeNull();
   });
 });
@@ -301,7 +460,7 @@ describe('a step opens in place', () => {
     expect(container.querySelectorAll('.vlm-run-detail')).toHaveLength(1);
   });
 
-  it('a reasoning line shows its words', () => {
+  it('a thought opens and closes on its own header', () => {
     const { container } = render(
       <ExploreGroup
         members={[
@@ -310,10 +469,15 @@ describe('a step opens in place', () => {
         ]}
       />
     );
-    fireEvent.click(rows()[0]!);
-    expect(container.querySelector('.vlm-run-detail-thought')?.textContent).toBe(
+    const headEl = container.querySelector('.vlm-think-head')!;
+    expect(container.querySelector('.vlm-think-collapse')!.className).not.toContain('is-open');
+    fireEvent.click(headEl);
+    expect(container.querySelector('.vlm-think-collapse')!.className).toContain('is-open');
+    expect(container.querySelector('.vlm-think-prose')!.textContent).toBe(
       'weighing the two shapes'
     );
+    fireEvent.click(headEl);
+    expect(container.querySelector('.vlm-think-collapse')!.className).not.toContain('is-open');
   });
 });
 

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { RailBrowserRequestPayload, RailBrowserResponsePayload } from '@shared/types';
 import { usePreview } from '@/stores/preview';
+import { useAgentCursor, CURSOR_TRAVEL_MS } from '@/stores/agent-cursor';
 import { useLayout } from '@/stores/layout';
 import {
   getRailWebview,
@@ -31,12 +32,47 @@ const PICK = (selector: string): string =>
     if (!el) throw new Error('no element matches ' + ${q(selector)});
     return el; })()`;
 
+/**
+ * Show the agent's pointer travelling to what it is about to touch, then let
+ * it land — the page is the user's, and a click that leaves no trace reads as
+ * the page changing by itself (user call 2026-09-14).
+ *
+ * Measuring is the same selector resolution the action does a moment later, so
+ * a selector that matches nothing costs one extra query and then fails in the
+ * action with its own message. The dwell is the travel time and nothing more:
+ * the pointer has to be seen moving, not waited on.
+ */
+async function pointAt(
+  w: RailWebview,
+  selector: string,
+  phase: 'click' | 'type'
+): Promise<void> {
+  try {
+    const at = (await w.executeJavaScript(
+      `(() => { const el = document.querySelector(${q(selector)});
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2,
+                 vw: window.innerWidth, vh: window.innerHeight }; })()`
+    )) as { x: number; y: number; vw: number; vh: number } | null;
+    if (!at) return;
+    // Arrive first, act second: the move is what makes the landing legible.
+    useAgentCursor.getState().show({ ...at, phase: 'move' });
+    await new Promise((r) => setTimeout(r, CURSOR_TRAVEL_MS));
+    useAgentCursor.getState().show({ ...at, phase });
+  } catch {
+    // The pointer is a courtesy. A guest that refuses to be measured (a
+    // cross-origin frame, a page mid-navigation) still gets its click.
+  }
+}
+
 async function runAction(
   w: RailWebview,
   req: RailBrowserRequestPayload
 ): Promise<Omit<RailBrowserResponsePayload, 'id' | 'ok'>> {
   switch (req.action) {
     case 'click': {
+      await pointAt(w, req.selector ?? '', 'click');
       await w.executeJavaScript(
         `(() => { const el = ${PICK(req.selector ?? '')};
           el.scrollIntoView({ block: 'center' });
@@ -51,6 +87,7 @@ async function runAction(
     }
 
     case 'type': {
+      await pointAt(w, req.selector ?? '', 'type');
       await w.executeJavaScript(
         `(() => { const el = ${PICK(req.selector ?? '')};
           el.focus();
@@ -84,6 +121,9 @@ async function runAction(
     }
 
     case 'scroll': {
+      // The pointer belongs to a position on the page; scrolling moves the
+      // page under it, so the old point is no longer where anything is.
+      useAgentCursor.getState().hide();
       const y = req.y ?? 0;
       await w.executeJavaScript(
         `(() => { window.scrollTo({ top: ${Number.isFinite(y) ? y : 0}, behavior: 'instant' });
@@ -176,6 +216,8 @@ export function RailBrowserListener() {
       try {
         if (req.action === 'navigate') {
           const url = req.url ?? '';
+          // A point on the old page means nothing on the new one.
+          useAgentCursor.getState().hide();
           // Open the rail on the Browser tab first: the guest does not exist
           // until the panel is mounted, and a command that silently did
           // nothing because a tab was shut is the bug this whole bridge is

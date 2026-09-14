@@ -49,12 +49,12 @@ async function loadMonaco(): Promise<Monaco> {
         colors: {
           // Track the app palette so the editor is part of the window, not a
           // panel from another product.
-          'editor.background': read('--bg-base', '#151515'),
+          'editor.background': read('--bg-base', '#101010'),
           'editor.foreground': read('--text-primary', '#E6E8EA'),
           'editorLineNumber.foreground': read('--text-muted', '#4C5157'),
           'editorLineNumber.activeForeground': read('--text-secondary', '#A0A5AB'),
           'editor.lineHighlightBackground': read('--bg-surface', '#101113'),
-          'editorGutter.background': read('--bg-base', '#151515'),
+          'editorGutter.background': read('--bg-base', '#101010'),
           'editorWidget.background': read('--bg-elevated', '#16181A'),
           'editorIndentGuide.background1': read('--border-faint', '#191B1D'),
         },

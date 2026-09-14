@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, CornerUpLeft, FileText, GitMerge, GitPullRequest, Terminal, X } from 'lucide-react';
+import { ChevronRight, CornerUpLeft, FileText, GitMerge, GitPullRequest, Terminal, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -120,7 +120,6 @@ export function TasksSection() {
     const liveB = b.status === 'running' || b.status === 'pending' ? 0 : 1;
     return liveA - liveB || b.createdAt - a.createdAt;
   });
-  const liveCount = tasks.filter((t) => t.status === 'running' || t.status === 'pending').length;
 
   return (
     <section ref={sectionRef} className="vlm-hub-section vlm-hub-chats-section">
@@ -130,14 +129,11 @@ export function TasksSection() {
         onClick={() => setCollapsed((c) => !c)}
         aria-expanded={!collapsed}
       >
-        <ChevronDown
-          className={`vlm-hub-section-caret h-3 w-3 ${collapsed ? '-rotate-90' : ''}`}
+        <span className="vlm-hub-section-label">{tt('hub.tasks')}</span>
+        <ChevronRight
+          className={`vlm-hub-section-caret ${collapsed ? '' : 'rotate-90'}`}
           strokeWidth={2}
         />
-        <span className="vlm-hub-section-label">{tt('hub.tasks')}</span>
-        <span className="vlm-hub-section-count">
-          {liveCount > 0 ? `${liveCount}/${tasks.length}` : tasks.length}
-        </span>
       </button>
       {!collapsed && (
         <div className="flex flex-col px-1">

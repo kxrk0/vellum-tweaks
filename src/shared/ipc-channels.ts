@@ -337,7 +337,67 @@ export const IPC = {
     /** invoke({ remote?, force? }): { branch, output } — push the current
      *  branch to the named remote (default `origin`). Refuses main/master
      *  unless force is explicitly true. Never force-pushes silently. */
-    Push: 'git:push'
+    Push: 'git:push',
+    /** invoke({ remote?, rebase? }): { output } — pull the current branch.
+     *  Refuses on a dirty tree: a merge on top of uncommitted work is the
+     *  one git operation whose undo needs the reflog. */
+    Pull: 'git:pull',
+    /** invoke({ remote? }): { ahead, behind } — fetch and report the gap
+     *  without touching the working tree. */
+    Fetch: 'git:fetch',
+    /** invoke({ name, url }): void — add a remote to this repository. */
+    AddRemote: 'git:add-remote',
+    /** invoke(limit?): OutgoingCommits — commits on this branch that the
+     *  upstream does not have yet, newest first. */
+    Outgoing: 'git:outgoing'
+  },
+  /**
+   * Git + GitHub connection state — the answer to "can this machine talk to
+   * git and to GitHub, and as whom". Separate from Git.Status, which is the
+   * working tree; this one is the wiring around it.
+   */
+  GitConnection: {
+    /** invoke(force?: boolean): GitConnection — cached 15s unless forced. */
+    Status: 'git-connection:status',
+    /** invoke({ name, email }): void — writes global user.name/user.email. */
+    SetIdentity: 'git-connection:set-identity',
+    /** Main → renderer broadcast: GitConnection after any change. */
+    Changed: 'git-connection:changed',
+  },
+  /**
+   * GitHub account + repositories. Sign-in runs `gh auth login --web` in a
+   * real PTY so the device code is visible and the token stays in gh's
+   * keyring; the PAT path is the fallback for machines without gh.
+   */
+  GitHub: {
+    /** invoke(): { sessionId } — starts an interactive sign-in in a terminal
+     *  session the renderer then adopts. */
+    Login: 'github:login',
+    /** invoke(): void — `gh auth logout` for github.com, plus our PAT. */
+    Logout: 'github:logout',
+    /** invoke(token): void — store a Personal Access Token (SecretStore). */
+    SetToken: 'github:set-token',
+    /** invoke(): boolean — true when a PAT is stored (never returns it). */
+    HasToken: 'github:has-token',
+    /** invoke(limit?): GhRepoSummary[] — repos the user can clone. */
+    ListRepos: 'github:list-repos',
+    /** invoke({ nameWithOwner, parentDir }): string — clone, return the path. */
+    Clone: 'github:clone',
+    /** invoke({ name, private }): string — publish the open folder, return URL. */
+    Publish: 'github:publish',
+    /** invoke(): string — the default parent folder a clone lands in. */
+    DefaultCloneDir: 'github:default-clone-dir',
+  },
+  /**
+   * Recommended MCP servers, bundled with the app. One click writes the
+   * server into mcp.json; the secret it needs is stored separately and
+   * expanded at spawn, so the config file never carries a token.
+   */
+  McpCatalog: {
+    /** invoke(): McpCatalogEntry[] */
+    List: 'mcp-catalog:list',
+    /** invoke({ id, scope, secrets? }): void — install an entry. */
+    Install: 'mcp-catalog:install',
   },
   /**
    * Local HTTP API server — Phase B "vellum serve". Localhost-only,
@@ -479,6 +539,12 @@ export const IPC = {
     StopServer: 'mcp:stop-server',
     /** invoke(name: string): void — stop then start. */
     RestartServer: 'mcp:restart-server',
+    /** invoke(): MCPServerStatus[] — every configured server's live state.
+     *  Without it a panel can only assume "disconnected" until the next
+     *  broadcast, which is how a connected server read as 0/1. */
+    Statuses: 'mcp:statuses',
+    /** invoke(): McpToolSummary[] — the tools currently bridged, by server. */
+    ListTools: 'mcp:list-tools',
     /** Main → renderer broadcast: MCPServerStatus when state changes. */
     StatusUpdate: 'mcp:status-update'
   },

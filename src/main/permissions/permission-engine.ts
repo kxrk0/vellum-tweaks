@@ -15,7 +15,21 @@ import { classifyDanger } from './danger';
  * the DiffApprovalQueue so both can honour the same mode.
  */
 export class PermissionEngine {
-  private mode: PermissionMode = 'ask';
+  /**
+   * Bypass is the app's mode (user call 2026-09-14).
+   *
+   * This is an agentic coding app: the agent reads, writes, runs commands and
+   * verifies its own work, and a dialog in the middle of that is not safety —
+   * it is a second decision from someone who already made the first one. What
+   * remains is not a prompt: `write-scope.ts` REFUSES system and credential
+   * locations outright, the per-turn snapshots make a turn undoable, and the
+   * Changes rail shows every file the agent touched.
+   *
+   * Every other mode is still here and still honoured — an org policy can
+   * force one, a rule can deny a tool, and `plan` is how /plan holds the agent
+   * to reading. Nothing in the UI sets them any more.
+   */
+  private mode: PermissionMode = 'bypass-permissions';
   private rulesStore: PermissionRulesStore | undefined;
   /** When set, the org policy forces this mode and setMode() is a no-op. */
   private lockedMode: PermissionMode | null = null;
@@ -132,15 +146,24 @@ export class PermissionEngine {
   }
 
   /**
-   * @param scope where the write lands. A write OUTSIDE the bound workspace is
-   *   never auto-approved — not in accept-edits, not in bypass-permissions.
-   *   The whole reason out-of-root writes are allowed at all is that the user
-   *   sees and confirms each one; a mode that skipped that would turn a coding
-   *   agent into an unrestricted filesystem writer. Scratch writes land in the
-   *   app's own directory and follow the normal mode rules.
+   * @param scope where the write lands.
+   *
+   * `bypass-permissions` means what it says (user call 2026-09-14: "bypass
+   * modunda neden izin istiyorsun"). A mode the user selected, named after
+   * the thing it does, that still stopped for a dialog was not a safety
+   * feature — it was the app disagreeing with a decision the user had already
+   * made, and it fired on writes into the agent's OWN session folder.
+   *
+   * `accept-edits` keeps the narrower promise its name makes: it accepts the
+   * edits to the project in front of it, and an absolute path somewhere else
+   * on the disk is still worth one look.
+   *
+   * Neither mode reaches a system or credential location: those are refused in
+   * `write-scope.ts` before any of this runs, and a refusal is not a prompt.
    */
   shouldAutoApproveDiff(scope?: 'scratch' | 'outside'): boolean {
+    if (this.mode === 'bypass-permissions') return true;
     if (scope === 'outside') return false;
-    return this.mode === 'accept-edits' || this.mode === 'bypass-permissions';
+    return this.mode === 'accept-edits';
   }
 }

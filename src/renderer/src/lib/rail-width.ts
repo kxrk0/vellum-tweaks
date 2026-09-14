@@ -24,13 +24,13 @@
  * more would have moved the wall ten pixels and left the other hundred and
  * forty.
  *
- * 860 leaves a maximized 1920 window an 820px centre pane — the chat column
- * plus a hair, which is where the user settled it (2026-09-14). The gap
- * closes at the wall. It is a CEILING, not a default — the
- * stored width still decides, and on any smaller window CENTER_MIN binds long
- * before this does.
+ * 834 leaves a maximized 1920 window an 846px centre pane — the chat column
+ * plus a hair, which is where the user settled it (2026-09-14, walked down
+ * from 860 in three passes). The gap closes at the wall. It is a CEILING, not
+ * a default — the stored width still decides, and on any smaller window
+ * CENTER_MIN binds long before this does.
  */
-export const RAIL_MAX = 860;
+export const RAIL_MAX = 834;
 /** The width the drag handle will not go below on a roomy window. */
 export const RAIL_MIN = 280;
 /**

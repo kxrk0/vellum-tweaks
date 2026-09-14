@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { Brain, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useT } from '@/i18n';
-import { REMARK_PLUGINS, ANSWER_MARKDOWN, THINKING_MARKDOWN } from './markdown-config';
+import { REMARK_PLUGINS, ANSWER_MARKDOWN } from './markdown-config';
 import { useStreamedMarkdown, StreamedBody } from './streamed-markdown';
+import { ThoughtDisclosure } from './ThoughtDisclosure';
 
 /**
  * Assistant body pieces — split out of MessageBubble (slice 2 of the file
@@ -49,81 +49,22 @@ export function ThinkingBlock({
     ? formatDuration((endedAt ?? startedAt!) - startedAt!)
     : null;
 
-  // Auto-scroll the body to the bottom on every new chunk.
-  const bodyRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open || !streaming) return;
-    const el = bodyRef.current;
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [text, open, streaming]);
-
   return (
-    <div className="vlm-tool-event">
-      {/* ── Header row — same structure as a tool-event row so thinking,
-         tool calls and the assistant text all sit in the same column. ── */}
-      <button
-        type="button"
-        onClick={() => setOpenOverride(!open)}
-        aria-label={open ? tt('msg.collapseThinking') : tt('msg.expandThinking')}
-        aria-expanded={open}
-        className="vlm-tool-event-header"
-      >
-        <Brain className="vlm-tool-event-icon" strokeWidth={1.6} />
-        <span
-          className={cn(
-            'vlm-tool-event-label',
-            streaming && 'vlm-live-label'
-          )}
-        >
-          {streaming
-            ? <ThinkingTicker startedAt={startedAt ?? Date.now()} />
-            : (staticDurationLabel ? tt('msg.thoughtFor', { duration: staticDurationLabel }) : tt('msg.thought'))}
-        </span>
-        <ChevronRight className={cn('vlm-tool-event-chev', open && 'is-open')} />
-      </button>
-
-      {/* ── Body — always mounted, smoothly grows/shrinks ──────────
-         CSS-grid trick: animating `grid-template-rows` between 0fr
-         and 1fr produces a height transition that doesn't require
-         knowing the natural content height ahead of time. The inner
-         div clips with `overflow:hidden` so contents don't leak
-         while the row is closing. Opacity rides along for a
-         softer feel — content fades in just after the row starts
-         expanding, fades out just before it collapses. */}
-      <div
-        className={cn(
-          'vlm-cot-collapse',
-          open && 'is-open'
-        )}
-        aria-hidden={!open}
-      >
-        <div className="overflow-hidden">
-          <div
-            ref={bodyRef}
-            className="vlm-cot-body border-t border-border-faint"
-          >
-            <div className="vlm-cot-prose">
-              {/* While streaming, render raw text — re-parsing the full growing
-                 markdown on every thinking-delta is O(n²) and was the main
-                 cause of the "Thought for …" stutter. Parse to markdown once,
-                 after the stream settles. */}
-              {streaming ? (
-                <div className="vlm-cot-stream-raw">{text}</div>
-              ) : (
-                <ReactMarkdown
-                  remarkPlugins={REMARK_PLUGINS}
-                  components={THINKING_MARKDOWN}
-                >
-                  {text}
-                </ReactMarkdown>
-              )}
-              {streaming && <span className="vlm-caret" />}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <ThoughtDisclosure
+      label={
+        streaming ? (
+          <ThinkingTicker startedAt={startedAt ?? Date.now()} />
+        ) : staticDurationLabel ? (
+          tt('msg.thoughtFor', { duration: staticDurationLabel })
+        ) : (
+          tt('msg.thought')
+        )
+      }
+      text={text}
+      streaming={streaming}
+      open={open}
+      onToggle={() => setOpenOverride(!open)}
+    />
   );
 }
 
@@ -159,7 +100,17 @@ function ThinkingTicker({ startedAt }: { startedAt: number }) {
 
 
 
-export function AssistantText({
+/**
+ * A block of the model's prose.
+ *
+ * Memoised, and that is load-bearing: the turn re-renders on every delta and
+ * on every step its run takes, and each of those used to re-run this whole
+ * pipeline — the reveal, the escape cleanup, the stable/tail split and a
+ * ReactMarkdown pass — for every settled paragraph in the turn. The props are
+ * the text, whether it streams, and a callback the turn already keeps stable,
+ * so a settled block costs nothing once it is on screen.
+ */
+export const AssistantText = memo(function AssistantText({
   text,
   streaming,
   onRevealed,
@@ -260,5 +211,5 @@ export function AssistantText({
       )}
     </div>
   );
-}
+});
 

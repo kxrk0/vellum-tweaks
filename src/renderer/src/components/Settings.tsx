@@ -19,6 +19,7 @@ import { MemoryTab } from './settings/MemoryTab';
 import { RulesTab } from './settings/RulesTab';
 import { HooksTab } from './settings/HooksTab';
 import { MCPTab } from './settings/MCPTab';
+import { GitHubTab } from './settings/GitHubTab';
 import { SkillsTab } from './settings/SkillsTab';
 import { RecipesTab } from './settings/RecipesTab';
 import { SettingsLayout, type SettingsGroup } from './settings/SettingsLayout';
@@ -53,6 +54,7 @@ export type SettingsTab =
   | 'privacy'
   | 'marketplace'
   | 'plugins'
+  | 'git'
   | 'extensions'
   | 'spend-limits';
 
@@ -86,6 +88,7 @@ function buildGroups(tt: (key: TranslationKey) => string): SettingsGroup[] {
       heading: tt('settings.group.integrations'),
       sections: [
         { id: 'plugins',     label: tt('settings.section.plugins') },
+        { id: 'git',         label: tt('settings.section.git') },
         { id: 'mcp',         label: 'MCP' },
         { id: 'hooks',       label: tt('settings.section.hooks') },
       ]
@@ -98,7 +101,7 @@ function buildGroups(tt: (key: TranslationKey) => string): SettingsGroup[] {
 export const ALL_SECTION_IDS: SettingsTab[] = [
   'account', 'general', 'appearance', 'privacy', 'permission-rules', 'spend-limits',
   'providers', 'memory', 'rules', 'agents', 'skills', 'recipes',
-  'plugins', 'mcp', 'hooks',
+  'plugins', 'git', 'mcp', 'hooks',
 ];
 
 interface SettingsContentProps {
@@ -148,6 +151,7 @@ export function SettingsContent({ initialTab }: SettingsContentProps) {
         {activeId === 'memory'     && <MemoryTab />}
         {activeId === 'rules'      && <RulesTab />}
         {activeId === 'hooks'      && <HooksTab />}
+        {activeId === 'git'        && <GitHubTab />}
         {activeId === 'mcp'        && <MCPTab />}
         {activeId === 'skills'     && <SkillsTab />}
         {activeId === 'agents'     && <AgentsTab />}
@@ -181,6 +185,15 @@ export function Settings({ onClose, initialTab }: Props) {
   // Focus trap: Tab cycles within the modal so keyboard users can't
   // accidentally land on chat input chrome that's visually obscured.
   const rootRef = useRef<HTMLDivElement>(null);
+
+  // A setting whose result is somewhere else closes the modal on its way out:
+  // GitHub sign-in opens a terminal with a one-time code in it, and the code
+  // was being printed behind the panel the user pressed the button in.
+  useEffect(() => {
+    const close = (): void => onClose();
+    window.addEventListener('vlm:close-settings', close);
+    return () => window.removeEventListener('vlm:close-settings', close);
+  }, [onClose]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {

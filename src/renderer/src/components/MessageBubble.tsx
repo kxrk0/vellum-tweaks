@@ -22,7 +22,7 @@ import { ExploreGroup } from './chat/ExploreGroup';
 import { TurnBody } from './chat/TurnBody';
 import { usePendingQuestion } from '@/lib/pending-question';
 import { TurnFilesCard, type ChangedFile } from './chat/TurnFilesCard';
-import { parseDiffPreview, countDiff } from './chat/diff-preview';
+import { diffMetaOf } from './chat/diff-preview';
 import { segmentBody } from '@/lib/activity-run';
 import { pickAnswerIndex } from '@/lib/turn-answer';
 import { SubagentRow } from './chat/SubagentRow';
@@ -226,7 +226,7 @@ function AssistantMessageInner({
             // vanished in between (user report 2026-09-10).
             const growing = turn.streaming && i === segments.length - 1;
             if (seg.kind === 'activity') {
-              return <ExploreGroup key={`s${i}`} members={seg.members} growing={growing} />;
+              return <ExploreGroup key={`s${i}`} members={seg.members} growing={growing} turnStreaming={turn.streaming} />;
             }
             if (seg.kind === 'tool') {
               // A sign-off the turn outlived: the summary it wrote too early,
@@ -240,12 +240,12 @@ function AssistantMessageInner({
               }
               // A lone step is a stretch of one — the same line.
               return (
-                <ExploreGroup key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} growing={growing} />
+                <ExploreGroup key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} growing={growing} turnStreaming={turn.streaming} />
               );
             }
             if (seg.kind === 'thinking') {
               // Reasoning on its own is a line too: its duration and first words.
-              return <ExploreGroup key={`s${i}`} members={[seg]} growing={growing} />;
+              return <ExploreGroup key={`s${i}`} members={[seg]} growing={growing} turnStreaming={turn.streaming} />;
             }
             // What the model says between steps is prose like any other
             // (user call 2026-09-06: "if it is not a thinking chunk, it is
@@ -305,7 +305,7 @@ function AssistantMessageInner({
             const p = t.finalInput?.['path'];
             if (typeof p !== 'string' || !p) continue;
             if (t.name === 'replace_in_file') edited = true;
-            const d = countDiff(parseDiffPreview(t.name as 'write_to_file' | 'replace_in_file', t.finalInput, t.partialJson).lines);
+            const d = diffMetaOf(t) ?? { added: 0, removed: 0 };
             const cur = byPath.get(p) ?? { path: p, added: 0, removed: 0 };
             byPath.set(p, { path: p, added: cur.added + d.added, removed: cur.removed + d.removed });
           }

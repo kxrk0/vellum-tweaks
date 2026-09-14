@@ -3,6 +3,8 @@ import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
 import type { PluggableList } from 'unified';
 import { splitMarkdownStable } from '@/lib/markdown-stream';
+import { loosenMarkdownBlocks } from '@/lib/markdown-blocks';
+import { settleStreamTail } from '@/lib/stream-tail';
 
 /**
  * The one streaming-text pipeline.
@@ -190,15 +192,14 @@ const CATCHUP_SEC = 1.2;
 const DRAIN_SEC = 0.45;
 /** React commit throttle — the reveal advances per frame regardless. */
 const EMIT_MS = 40;
-/** Poll interval once there is nothing left to reveal. */
-const IDLE_MS = 250;
-
 function useSmoothReveal(text: string, streaming: boolean): string {
   const [revealed, setRevealed] = useState(text);
   const targetRef = useRef(text);
   const revealedLenRef = useRef(text.length);
   const streamingRef = useRef(streaming);
   streamingRef.current = streaming;
+  /** Restarts a parked loop. Set by the effect below. */
+  const wakeRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     targetRef.current = text;
@@ -207,7 +208,9 @@ function useSmoothReveal(text: string, streaming: boolean): string {
     if (text.length < revealedLenRef.current) {
       revealedLenRef.current = text.length;
       setRevealed(text);
+      return;
     }
+    if (text.length > revealedLenRef.current) wakeRef.current();
   }, [text]);
 
   useEffect(() => {
@@ -219,10 +222,22 @@ function useSmoothReveal(text: string, streaming: boolean): string {
     // Chromium serves no animation frames to a hidden or fully occluded window.
     // On rAF alone the reveal froze for a whole turn behind a fullscreen app.
     // A timer races each frame; `tick` is dt-driven, so whichever wins paces
-    // the same. Idle ticks drop the frame request entirely.
+    // the same.
+    //
+    // With nothing owed the loop PARKS rather than idling. It used to keep a
+    // 250 ms timer alive for the life of the component, so every settled block
+    // of prose in the transcript went on waking the main thread four times a
+    // second forever — forty blocks is a hundred and sixty wakeups a second
+    // for text that had finished arriving. The effect above restarts it the
+    // moment the text grows, which is the only way it can owe anything.
+    let parked = false;
     const schedule = (active: boolean): void => {
-      if (active) raf = requestAnimationFrame(tick);
-      timer = setTimeout(() => tick(performance.now()), active ? 60 : IDLE_MS);
+      if (!active) {
+        parked = true;
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+      timer = setTimeout(() => tick(performance.now()), 60);
     };
 
     const tick = (now: number): void => {
@@ -261,8 +276,16 @@ function useSmoothReveal(text: string, streaming: boolean): string {
       schedule(streamingRef.current || remaining > 0);
     };
 
+    wakeRef.current = () => {
+      if (!parked) return;
+      parked = false;
+      last = performance.now();
+      schedule(true);
+    };
+
     schedule(true);
     return () => {
+      wakeRef.current = () => {};
       if (raf) cancelAnimationFrame(raf);
       if (timer) clearTimeout(timer);
     };
@@ -324,10 +347,15 @@ export interface StreamedMarkdown {
  */
 export function useStreamedMarkdown(text: string, streaming: boolean): StreamedMarkdown {
   const revealed = useSmoothReveal(text, streaming);
-  const display = useMemo(
-    () => foldHtmlDetails(stripTemplateTokens(stripRawToolXml(unescapeOutsideCode(revealed)))),
-    [revealed]
-  );
+  const display = useMemo(() => {
+    const cleaned = loosenMarkdownBlocks(
+      foldHtmlDetails(stripTemplateTokens(stripRawToolXml(unescapeOutsideCode(revealed))))
+    );
+    // Only mid-stream: the half-typed marker is closed for the render so the
+    // span arrives in its final form instead of flashing its syntax. A settled
+    // answer is rendered exactly as the model wrote it.
+    return streaming ? settleStreamTail(cleaned) : cleaned;
+  }, [revealed, streaming]);
   const split = useMemo(
     () => (streaming ? splitMarkdownStable(display) : { stable: '', tail: display }),
     [display, streaming]

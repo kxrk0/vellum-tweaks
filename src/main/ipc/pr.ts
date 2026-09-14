@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
+import { branchSlug } from '../git/branch-name';
 import type { GhService } from '../gh/service';
 import type { GitService } from '../git/service';
 import type { WorkspaceService } from '../workspace/service';
@@ -49,13 +50,7 @@ export function registerPrHandlers(
       let branch = original;
       let base: string | undefined;
       if (original === 'main' || original === 'master') {
-        const slug =
-          message
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-')
-            .replace(/^-+|-+$/g, '')
-            .slice(0, 32) || 'change';
-        branch = `vellum/${slug}`;
+        branch = `vellum/${branchSlug(message)}`;
         await git.checkoutLocalBranch(branch);
         base = original;
       }

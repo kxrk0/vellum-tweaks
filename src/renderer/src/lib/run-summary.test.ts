@@ -28,6 +28,27 @@ beforeEach(() => {
 });
 
 describe('summarizeRun', () => {
+  it('says what a known skill tool DID, not its identifier', () => {
+    expect(summarizeRun([call('a', 'design_audit'), call('b', 'design_contrast')], t)).toBe(
+      'Audited the design, measured contrast'
+    );
+  });
+
+  it('names an unclassified tool instead of calling it "other"', () => {
+    expect(summarizeRun([call('a', 'mcp__weather__forecast')], t)).toBe(
+      'Called mcp__weather__forecast'
+    );
+  });
+
+  it('names two unclassified tools, and counts past that', () => {
+    expect(summarizeRun([call('a', 'alpha_tool'), call('b', 'beta_tool')], t)).toBe(
+      'Called alpha_tool, beta_tool'
+    );
+    expect(
+      summarizeRun([call('a', 'one_tool'), call('b', 'two_tool'), call('c', 'three_tool')], t)
+    ).toBe('3 other calls');
+  });
+
   it('says nothing happened rather than an empty sentence', () => {
     expect(summarizeRun([], t)).toBe('Thought it through');
   });

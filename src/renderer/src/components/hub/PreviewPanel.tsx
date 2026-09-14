@@ -4,6 +4,7 @@ import { usePreview, type PreviewSource } from '@/stores/preview';
 import { useT } from '@/i18n';
 import { isOwnAppUrl } from '@/lib/preview-url';
 import { setRailWebview, type RailWebview } from '@/lib/rail-webview';
+import { AgentCursor } from './AgentCursor';
 
 /**
  * PreviewPanel — the rail's Browser tab.
@@ -402,6 +403,8 @@ export function PreviewPanel() {
           partition: 'preview',
           className: 'vlm-preview-webview',
         } as unknown as React.ClassAttributes<HTMLElement> & React.HTMLAttributes<HTMLElement>)}
+        {/* Where the agent just touched this page. Inert, above the guest. */}
+        <AgentCursor />
         {failed && (
           <div className="vlm-preview-fail">
             <TriangleAlert size={18} strokeWidth={1.5} className="mb-1 opacity-50" aria-hidden />

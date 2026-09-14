@@ -41,9 +41,10 @@ import { logger } from '../core/logger';
 import type { AgentEvent, ModeId, ProviderId } from '@shared/types';
 import type { HookManager } from '../hooks/manager';
 import type { GitService } from '../git/service';
+import { gitConnectionSnapshot, connectionGap } from '../git/connection';
 import type { LspHost } from '../lsp/lsp-host';
 import { workspaceIdFromPath, type ChatPersistence } from '../persistence/chat-store';
-import { projectForWorkspaceId } from './projects';
+import { projectForWorkspaceId, setProjectChatSweeper } from './projects';
 import { existsSync } from 'node:fs';
 import type { SessionControl } from '../tools/types';
 import type { ChatSession } from '@shared/types';
@@ -834,7 +835,8 @@ export function registerChatHandlers(
       }
       title = parts.join('').trim().replace(/^["']|["']$/g, '').slice(0, 80) || null;
     } catch (err) {
-      logger.warn('autoTitleSession stream failed:', err);
+      // WHICH model failed is the whole content of a 404 here.
+      logger.warn(`autoTitleSession stream failed (${fast.fastProvider.id}/${fast.fastModel}):`, err);
       // Allow a retry on the next turn-end if this one errored out.
       autoTitledSessions.delete(chatId);
       return;
@@ -899,6 +901,19 @@ export function registerChatHandlers(
       churn: () => {
         const root = workspace.getRoot();
         return root ? git.churnSummary(root) : [];
+      },
+      gitConnection: () => {
+        const c = gitConnectionSnapshot();
+        if (!c || !c.isRepo) return undefined;
+        return {
+          branch: c.branch,
+          upstream: c.upstream,
+          ahead: c.ahead,
+          behind: c.behind,
+          remotes: c.remotes.map((r) => `${r.name} ${r.url}`),
+          login: c.github.login,
+          gap: connectionGap(c)
+        };
       },
       coreFiles: () => dependencyGraph?.coreFiles(8) ?? [],
       toolMetrics,
@@ -1774,6 +1789,7 @@ export function registerChatHandlers(
         if (tail) broadcast({ type: 'text-delta', text: tail }, chatId);
       }
       pruneParked();
+      publishContextUsage();
       return;
     }
 
@@ -1787,9 +1803,23 @@ export function registerChatHandlers(
 
     await ensureAgent();
     pruneParked();
+    publishContextUsage();
   });
 
-  ipcMain.handle(IPC.ChatSessions.Delete, (_e, chatId: string): void => {
+  /**
+   * Tell the renderer how full THIS session's context is.
+   *
+   * The gauge follows a broadcast that only fires while a turn runs, so after
+   * a switch it went on showing the previous chat's percentage — a fresh
+   * conversation reading 39% full (user screenshots 2026-09-14). A switch is
+   * exactly when that number changes, so it is said here.
+   */
+  function publishContextUsage(): void {
+    if (!compactor || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send(IPC.Context.UsageUpdate, compactor.buildBreakdown());
+  }
+
+  function removeChatSession(chatId: string): void {
     if (!chatPersistence) return;
     // Purge this chat's snapshot blobs BEFORE the chats→snapshots cascade drops
     // the rows — the cascade frees rows, not the content-addressed blobs on disk.
@@ -1810,6 +1840,23 @@ export function registerChatHandlers(
       currentChatId = null;
     }
     broadcastSessionRemoved(chatId);
+  }
+
+  ipcMain.handle(IPC.ChatSessions.Delete, (_e, chatId: string): void => {
+    removeChatSession(chatId);
+  });
+
+  // Deleting a repository takes its conversations with it. Without this the
+  // rows survived with a workspace_id nothing resolved any more, so the whole
+  // project's history reappeared under Chats — a folder the user removed,
+  // still on screen as a pile of loose sessions (user report 2026-09-14).
+  // Same path as deleting one chat, so a running turn is aborted and the
+  // sidebar hears about every removal.
+  setProjectChatSweeper((workspaceId) => {
+    if (!chatPersistence) return 0;
+    const sessions = chatPersistence.listChats(workspaceId, 100000);
+    for (const session of sessions) removeChatSession(session.id);
+    return sessions.length;
   });
 
   ipcMain.handle(IPC.ChatSessions.Rename, (_e, chatId: string, title: string): void => {

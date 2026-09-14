@@ -8,7 +8,7 @@ import { IPC } from '@shared/ipc-channels';
 import type { GitStatusPoller } from '../git/status-poller';
 import type { GitService } from '../git/service';
 import type { WorkspaceService } from '../workspace/service';
-import type { BlameLineResult } from '@shared/types';
+import type { BlameLineResult, OutgoingCommits } from '@shared/types';
 import { logger } from '../core/logger';
 import { generateCommitMessage } from '../git/commit-message-generator';
 import { groupDiffByIntent } from '../git/intent-grouper';
@@ -338,6 +338,104 @@ export function registerGitHandlers(
       if (force) args.push('--force-with-lease');
       const output = await git.raw(args);
       return { branch, output: output.trim() };
+    }
+  );
+
+  // Pull the current branch. Refuses on a dirty tree: a merge on top of
+  // uncommitted work is the one git operation whose undo needs the reflog,
+  // and the panel offering it cannot ask for that afterwards.
+  ipcMain.handle(
+    IPC.Git.Pull,
+    async (
+      _e,
+      payload: { remote?: string; rebase?: boolean } | undefined
+    ): Promise<{ output: string }> => {
+      const root = workspace.getRoot();
+      if (!root) throw new Error('No workspace open.');
+      const git = gitService.for(root);
+      const status = await git.status(['-unormal']);
+      const tracked = status.files.filter((f) => f.index !== '?' && f.working_dir !== '?');
+      if (tracked.length > 0) {
+        throw new Error(
+          `Commit or stash your ${tracked.length} changed file(s) first — pulling onto a dirty tree can leave a half-merged working copy.`
+        );
+      }
+      const remote = payload?.remote?.trim() || 'origin';
+      const args = ['pull', remote];
+      if (payload?.rebase === true) args.push('--rebase');
+      const output = await git.raw(args);
+      return { output: output.trim() };
+    }
+  );
+
+  // Fetch — the one remote operation that cannot change anything locally, so
+  // it needs no guard. Returns the gap it just learned about.
+  ipcMain.handle(
+    IPC.Git.Fetch,
+    async (_e, payload: { remote?: string } | undefined): Promise<{ ahead: number; behind: number }> => {
+      const root = workspace.getRoot();
+      if (!root) throw new Error('No workspace open.');
+      const git = gitService.for(root);
+      await git.raw(['fetch', payload?.remote?.trim() || 'origin', '--prune']);
+      const status = await git.status(['-unormal']);
+      return { ahead: status.ahead ?? 0, behind: status.behind ?? 0 };
+    }
+  );
+
+  /**
+   * The unpushed end of the branch. The panel shows these as the outgoing
+   * section, so "2 ahead" stops being a number and becomes the two commits it
+   * actually is — which is what tells you whether pushing is safe.
+   */
+  ipcMain.handle(
+    IPC.Git.Outgoing,
+    async (_e, limit?: number): Promise<OutgoingCommits> => {
+      const root = workspace.getRoot();
+      if (!root) return { upstream: null, commits: [] };
+      const git = gitService.for(root);
+      const upstream = await git
+        .raw(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'])
+        .then((s) => s.trim() || null)
+        .catch(() => null);
+      // A branch that tracks nothing has no "outgoing" set to compute — every
+      // commit on it would qualify, which on a fresh clone is the whole
+      // history. The caller renders a different state for this.
+      if (!upstream) return { upstream: null, commits: [] };
+      const raw = await git
+        .raw([
+          'log',
+          `${upstream}..HEAD`,
+          `--max-count=${Math.min(Math.max(limit ?? 20, 1), 100)}`,
+          // Unit separator between fields: a subject can contain anything a
+          // human types, including whatever we might otherwise delimit with.
+          '--format=%H%x1f%s%x1f%an%x1f%at'
+        ])
+        .catch(() => '');
+      const commits = raw
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [hash = '', subject = '', author = '', at = '0'] = line.split('\x1f');
+          return { hash: hash.slice(0, 8), subject, author, ts: Number(at) * 1000 };
+        });
+      return { upstream, commits };
+    }
+  );
+
+  ipcMain.handle(
+    IPC.Git.AddRemote,
+    async (_e, payload: { name: string; url: string }): Promise<void> => {
+      const root = workspace.getRoot();
+      if (!root) throw new Error('No workspace open.');
+      const name = (payload?.name ?? '').trim();
+      const url = (payload?.url ?? '').trim();
+      if (!/^[\w.-]+$/.test(name)) throw new Error(`"${name}" is not a remote name.`);
+      // Only the two transports a desktop app can actually authenticate.
+      if (!/^(https:\/\/|git@)/.test(url)) {
+        throw new Error('A remote URL must start with https:// or git@.');
+      }
+      await gitService.for(root).addRemote(name, url);
     }
   );
 }

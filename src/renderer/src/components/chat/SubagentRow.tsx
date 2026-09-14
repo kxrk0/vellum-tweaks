@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { ChevronRight, Layers, AlertCircle, Ban, X, FileText } from 'lucide-react';
 import { t } from '@/i18n';
@@ -73,7 +73,7 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
   }, [live]);
   const elapsed = formatElapsed((subagent.endedAt ?? Date.now()) - subagent.startedAt);
 
-  const steps = stepsOf(transcript);
+  const steps = useMemo(() => stepsOf(transcript), [transcript]);
   const result = subagent.result?.trim() || lastText(transcript);
   // While the child runs, the header is its live slot — the same rule as the
   // parent's ticker: the step in flight, in its own words, rising in as it

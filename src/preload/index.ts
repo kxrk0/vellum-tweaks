@@ -652,7 +652,61 @@ export const api = {
       ipcRenderer.invoke(IPC.Git.Commit, payload),
     /** Push the current branch. Refuses main/master without force. */
     push: (payload?: { remote?: string; force?: boolean }): Promise<{ branch: string; output: string }> =>
-      ipcRenderer.invoke(IPC.Git.Push, payload ?? {})
+      ipcRenderer.invoke(IPC.Git.Push, payload ?? {}),
+    /** Pull the current branch. Refuses on a dirty working tree. */
+    pull: (payload?: { remote?: string; rebase?: boolean }): Promise<{ output: string }> =>
+      ipcRenderer.invoke(IPC.Git.Pull, payload ?? {}),
+    /** Fetch + prune; returns the ahead/behind gap it just learned. */
+    fetch: (payload?: { remote?: string }): Promise<{ ahead: number; behind: number }> =>
+      ipcRenderer.invoke(IPC.Git.Fetch, payload ?? {}),
+    /** Add a remote (https:// or git@ only). */
+    addRemote: (payload: { name: string; url: string }): Promise<void> =>
+      ipcRenderer.invoke(IPC.Git.AddRemote, payload),
+    /** Commits this branch has and its upstream does not, newest first. */
+    outgoing: (limit?: number): Promise<import('@shared/types').OutgoingCommits> =>
+      ipcRenderer.invoke(IPC.Git.Outgoing, limit)
+  },
+
+  /**
+   * Git + GitHub connection — the wiring around the working tree: is there a
+   * git binary, an identity, a remote, and a GitHub credential.
+   */
+  gitConnection: {
+    status: (force?: boolean): Promise<import('@shared/types').GitConnection> =>
+      ipcRenderer.invoke(IPC.GitConnection.Status, force === true),
+    setIdentity: (payload: { name: string; email: string }): Promise<void> =>
+      ipcRenderer.invoke(IPC.GitConnection.SetIdentity, payload),
+    onChanged: (cb: (c: import('@shared/types').GitConnection) => void): (() => void) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        c: import('@shared/types').GitConnection
+      ): void => cb(c);
+      ipcRenderer.on(IPC.GitConnection.Changed, handler);
+      return () => ipcRenderer.off(IPC.GitConnection.Changed, handler);
+    }
+  },
+
+  /** GitHub account + repositories. */
+  github: {
+    /** Starts `gh auth login --web` in a terminal session the dock adopts. */
+    login: (): Promise<{ sessionId: string }> => ipcRenderer.invoke(IPC.GitHub.Login),
+    logout: (): Promise<void> => ipcRenderer.invoke(IPC.GitHub.Logout),
+    setToken: (token: string): Promise<void> => ipcRenderer.invoke(IPC.GitHub.SetToken, token),
+    hasToken: (): Promise<boolean> => ipcRenderer.invoke(IPC.GitHub.HasToken),
+    listRepos: (limit?: number): Promise<import('@shared/types').GhRepoSummary[]> =>
+      ipcRenderer.invoke(IPC.GitHub.ListRepos, limit),
+    clone: (payload: { nameWithOwner: string; parentDir?: string }): Promise<string> =>
+      ipcRenderer.invoke(IPC.GitHub.Clone, payload),
+    publish: (payload: { name: string; private: boolean }): Promise<string> =>
+      ipcRenderer.invoke(IPC.GitHub.Publish, payload),
+    defaultCloneDir: (): Promise<string> => ipcRenderer.invoke(IPC.GitHub.DefaultCloneDir)
+  },
+
+  /** Recommended MCP servers bundled with the app. */
+  mcpCatalog: {
+    list: (): Promise<import('@shared/types').McpCatalogEntry[]> =>
+      ipcRenderer.invoke(IPC.McpCatalog.List),
+    install: (id: string): Promise<void> => ipcRenderer.invoke(IPC.McpCatalog.Install, { id })
   },
 
   /**
@@ -819,6 +873,11 @@ export const api = {
       ipcRenderer.invoke(IPC.Mcp.StopServer, name),
     restart: (name: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Mcp.RestartServer, name),
+    /** Live state of every configured server (not an assumption). */
+    statuses: (): Promise<MCPServerStatus[]> => ipcRenderer.invoke(IPC.Mcp.Statuses),
+    /** The tools currently bridged into the agent's registry, by server. */
+    listTools: (): Promise<import('@shared/types').McpToolSummary[]> =>
+      ipcRenderer.invoke(IPC.Mcp.ListTools),
     onStatusUpdate: (cb: (status: MCPServerStatus) => void): (() => void) => {
       const handler = (
         _e: Electron.IpcRendererEvent,
@@ -1664,8 +1723,8 @@ export const api = {
     /** invoke(id, name): void */
     rename: (id: string, name: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Projects.Rename, id, name),
-    /** invoke(id): void */
-    delete: (id: string): Promise<void> =>
+    /** invoke(id): number — how many chats went with the project */
+    delete: (id: string): Promise<number> =>
       ipcRenderer.invoke(IPC.Projects.Delete, id),
     /** Subscribe to project-list change broadcasts. Returns unsubscribe fn. */
     onChanged: (cb: (projects: Project[]) => void): (() => void) => {

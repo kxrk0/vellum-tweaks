@@ -65,6 +65,9 @@ import { registerHooksHandlers } from './ipc/hooks';
 import { GitService } from './git/service';
 import { GitStatusPoller } from './git/status-poller';
 import { registerGitHandlers } from './ipc/git';
+import { registerGitConnectionHandlers } from './ipc/git-connection';
+import { GitConnectionService, GITHUB_TOKEN_KEY, setActiveGitConnection } from './git/connection';
+import { GithubService } from './gh/github';
 import { LspHost } from './lsp/lsp-host';
 import { registerLspHandlers } from './ipc/lsp';
 import { getDb, closeDb } from './persistence/db';
@@ -212,6 +215,17 @@ const permissionEngine = new PermissionEngine();
 const permissionRulesStore = new PermissionRulesStore();
 const gitService = new GitService();
 const ghService = new GhService();
+/** The credential GitHub work runs under: our stored PAT when there is one,
+ *  otherwise gh's own keyring (which needs nothing from us). */
+const githubToken = async (): Promise<string | null> => store.getKey(GITHUB_TOKEN_KEY);
+const gitConnection = new GitConnectionService({
+  root: () => workspace.getRoot(),
+  token: githubToken
+});
+const githubService = new GithubService({ env: () => gitConnection.githubEnv() });
+// The agent's prompt builder reads the cached snapshot through the module
+// accessor rather than a seventh positional dependency.
+setActiveGitConnection(gitConnection);
 const railBrowser = new RailBrowserBridge(() => getWindow());
 const dnaScanner = new DNAScanner(workspace, gitService);
 const snippetStore = new SnippetStore();
@@ -316,7 +330,7 @@ function createWindow(): void {
     show: false,
     frame: false,
     titleBarStyle: 'hidden',
-    backgroundColor: '#151515',
+    backgroundColor: '#101010',
     autoHideMenuBar: true,
     icon: is.dev
       ? path.join(__dirname, '../../build/icon.png')
@@ -902,6 +916,45 @@ if (!gotLock) {
 
     // PR sidebar handlers — Phase 26A.
     registerPrHandlers(ghService, gitService, workspace);
+
+    // Git + GitHub connection: identity, sign-in, repositories, MCP catalog.
+    registerGitConnectionHandlers({
+      mainWindow: getWindow(),
+      connection: gitConnection,
+      github: githubService,
+      terminal: terminalManager!,
+      secrets: store,
+      workspace,
+      mcp: mcpManager
+    });
+    // The connection snapshot is per-repository — branch, remotes, upstream —
+    // so a folder change makes the cached one a lie about the new one.
+    const _prevOnWorkspaceChangedForGitConnection = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedForGitConnection(root);
+      gitConnection.invalidate();
+    };
+
+    // `${secret:github:token}` in mcp.json resolves to the PAT when there is
+    // one and otherwise to gh's own token — a user signed in through the CLI
+    // gets the GitHub MCP server working without pasting anything, and we
+    // still store nothing of our own.
+    mcpManager.setSecretResolver(async (key) => {
+      const stored = await store.getKey(key);
+      if (stored) return stored;
+      if (key !== GITHUB_TOKEN_KEY) return null;
+      try {
+        const { execFile } = await import('node:child_process');
+        const { promisify } = await import('node:util');
+        const { stdout } = await promisify(execFile)('gh', ['auth', 'token'], {
+          timeout: 10_000,
+          windowsHide: true
+        });
+        return stdout.trim() || null;
+      } catch {
+        return null;
+      }
+    });
 
     // Recipe store — Phase 27A.
     recipeStore.setWorkspace(workspace.getRoot());

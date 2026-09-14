@@ -15,7 +15,18 @@ import path from 'node:path';
  */
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const read = (rel: string): string => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+/**
+ * Source, in one newline convention.
+ *
+ * Every extractor below ends its window at a blank line — and on this
+ * checkout (`core.autocrlf=true`) a blank line is CR LF CR LF, so the window
+ * never closed: the AgentEvent union ran to the end of the file and the test
+ * compared two files' worth of unrelated string literals. Whether a given
+ * file is CRLF in the working tree is an accident of which tool last wrote
+ * it, which is exactly what a test must not depend on.
+ */
+const read = (rel: string): string =>
+  fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 
 /** String-literal members of `export type <name> =` — the union's alternatives. */
 function unionMembers(source: string, typeName: string): string[] {

@@ -170,6 +170,42 @@ export interface SkillArgumentDef {
   default?: string;
 }
 
+/**
+ * A command the HARNESS runs for a skill, not the model.
+ *
+ * A skill that says "run the audit and paste the output" is a sentence the
+ * model can skip, mistype, or claim it ran. A check is the same command with
+ * the decision taken away: the harness runs it and the output arrives as a
+ * result. `when` says at which of the two moments it fires.
+ */
+export interface SkillCheck {
+  /** Shell command. `$VELLUM_SKILL_DIR` and `$VELLUM_TOUCHED_FILES` expand. */
+  run: string;
+  /** Shown with the output so a failing check names itself. */
+  name?: string;
+  /** 'load' rides on run_skill's result; 'turn-end' runs after a turn that
+   *  wrote files the skill covers; 'both' does both. Default: 'turn-end'. */
+  when?: 'load' | 'turn-end' | 'both';
+}
+
+/**
+ * A tool that exists only while its skill is loaded.
+ *
+ * The global registry is capped at 20 because tool definitions are billed on
+ * every request and selection accuracy falls past that. A skill's tools are
+ * not in the registry: they are added to the session that loaded the skill
+ * and cost nothing in any other one.
+ */
+export interface SkillToolDef {
+  name: string;
+  description: string;
+  /** Shell template; `{{var}}` tokens come from the call's input. */
+  command?: string;
+  /** JSON-schema `properties`/`required` for the call. */
+  input_schema?: Record<string, unknown>;
+  timeoutMs?: number;
+}
+
 export interface SkillFrontmatter {
   name: string;
   description: string;
@@ -180,6 +216,13 @@ export interface SkillFrontmatter {
   model?: string;
   effort?: 'low' | 'medium' | 'high';
   arguments?: SkillArgumentDef[];
+  /** Commands the harness runs for this skill. */
+  checks?: SkillCheck[];
+  /** Tools this skill adds to a session that loads it. */
+  tools?: SkillToolDef[];
+  /** The procedure as numbered steps. Extracted from the body's `## N.`
+   *  headings when the author does not write them out. */
+  steps?: string[];
 }
 
 /** Full skill entry — used on the IPC boundary for get/save. */
@@ -1066,6 +1109,97 @@ export interface GitStatusSummary {
   files: GitStatusFile[];
 }
 
+/** A configured remote: the name a push targets and where it points. */
+export interface GitRemote {
+  name: string;
+  url: string;
+}
+
+/** Who git will author commits as. Either field may be missing — git refuses
+ *  to commit without both, and that refusal is the thing this reports early. */
+export interface GitIdentity {
+  name: string | null;
+  email: string | null;
+}
+
+/** GitHub credential state. `tokenSource` says WHERE the credential came
+ *  from, because revoking it is a different action for each. */
+export interface GitHubAuth {
+  cliInstalled: boolean;
+  login: string | null;
+  tokenSource: 'gh' | 'pat' | null;
+  scopes: string[];
+}
+
+/**
+ * Everything needed to answer "can this machine talk to git and to GitHub,
+ * and as whom" — the four independent failures (no binary, no identity, no
+ * remote, no credential) kept apart so the UI can name the one that applies.
+ */
+export interface GitConnection {
+  gitAvailable: boolean;
+  gitVersion: string | null;
+  identity: GitIdentity;
+  isRepo: boolean;
+  branch: string | null;
+  /** e.g. `origin/main`, or null when the branch tracks nothing. */
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  remotes: GitRemote[];
+  github: GitHubAuth;
+}
+
+/** A commit this branch has and its upstream does not. */
+export interface OutgoingCommit {
+  hash: string;
+  subject: string;
+  author: string;
+  /** Author time, epoch ms. */
+  ts: number;
+}
+
+/**
+ * The unpushed end of the branch. `upstream: null` means the branch tracks
+ * nothing — which is a different state from "tracks something and is in
+ * sync", and the panel says so rather than showing an empty list.
+ */
+export interface OutgoingCommits {
+  upstream: string | null;
+  commits: OutgoingCommit[];
+}
+
+/** One repository from the signed-in user's GitHub account. */
+export interface GhRepoSummary {
+  nameWithOwner: string;
+  description: string | null;
+  isPrivate: boolean;
+  defaultBranch: string;
+  /** HTTPS clone URL. */
+  url: string;
+  pushedAt: string;
+}
+
+/**
+ * A recommended MCP server, shipped with the app. Installing one writes an
+ * `mcp.json` entry — the secret it needs is named, never inlined, so the
+ * config stays safe to commit.
+ */
+export interface McpCatalogEntry {
+  id: string;
+  name: string;
+  description: string;
+  /** Who publishes the server — shown so an unofficial one cannot pose. */
+  publisher: string;
+  homepage: string;
+  command: string;
+  args: string[];
+  /** Env vars the server needs, mapped to the SecretStore key that fills them.
+   *  The value written to mcp.json is the `${...}` placeholder, not the secret. */
+  secretEnv?: Record<string, string>;
+  tags: string[];
+}
+
 /** Single-line inline blame annotation returned by git:blame-line. */
 export interface BlameLineResult {
   commitHash: string;
@@ -1436,12 +1570,33 @@ export interface DependencyGraph {
 
 export interface MCPServerConfig {
   name: string;
-  transport: 'stdio' | 'sse';
+  /** 'http' is Streamable HTTP — what hosted servers (GitHub's own) speak. */
+  transport: 'stdio' | 'sse' | 'http';
   command?: string;
   args?: string[];
   env?: Record<string, string>;
   url?: string;
+  /** sse/http request headers. A value may be a `${secret:<key>}` placeholder,
+   *  resolved in main at spawn — the config file never holds the credential. */
+  headers?: Record<string, string>;
+  /**
+   * Which file this server lives in: `global` is the user's own config in
+   * userData, `workspace` is the project's `.vellum/mcp.json`. Derived on
+   * load, never written to either file. An account-level server (your GitHub)
+   * belongs to you; a project-local one belongs to the repository.
+   */
+  scope?: 'global' | 'workspace';
   enabled: boolean;
+}
+
+/** One bridged MCP tool, as the connections panel lists it. The full meta
+ *  (schemas, annotations) stays in main — a panel only needs the name, who
+ *  serves it, and what it says it does. */
+export interface McpToolSummary {
+  serverName: string;
+  toolName: string;
+  description?: string;
+  readOnlyHint?: boolean;
 }
 
 /* ============================================================

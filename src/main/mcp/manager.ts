@@ -4,22 +4,29 @@ import { app, type BrowserWindow } from 'electron';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { IPC } from '@shared/ipc-channels';
 import { logger } from '../core/logger';
 import { parseMcpConfig } from './parse-config';
 
 export interface MCPServerConfig {
   name: string;
-  /** 'stdio' or 'sse'. */
-  transport: 'stdio' | 'sse';
+  /** 'stdio', 'sse', or 'http' (Streamable HTTP — what hosted servers speak). */
+  transport: 'stdio' | 'sse' | 'http';
   /** stdio: executable command. */
   command?: string;
   /** stdio: args to pass to command. */
   args?: string[];
   /** stdio: additional env vars. */
   env?: Record<string, string>;
-  /** sse: endpoint URL. */
+  /** sse/http: endpoint URL. */
   url?: string;
+  /** sse/http: extra request headers — this is where a hosted server's
+   *  credential rides. Values may hold `${secret:<key>}` placeholders. */
+  headers?: Record<string, string>;
+  /** Which file this entry came from: the user's own config or the project's.
+   *  Derived on load, never written back. */
+  scope?: 'global' | 'workspace';
   enabled: boolean;
 }
 
@@ -57,37 +64,69 @@ interface ServerEntry {
 
 const CONFIG_FILENAME = 'mcp.json';
 
+/** process.env's values are `string | undefined`; the transport wants strings. */
+function filterUndefined(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) if (typeof v === 'string') out[k] = v;
+  return out;
+}
+
 function sanitizeName(name: string): string {
   return name.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
 export class MCPManager {
   private servers = new Map<string, ServerEntry>();
-  private configPath: string | null = null;
+  /** The open project's config path, or null when no folder is open. */
+  private workspaceConfigPath: string | null = null;
 
   constructor(private mainWindow: BrowserWindow) {}
 
   // ── Config persistence ────────────────────────────────────────────────────
 
-  private resolveConfigPath(workspaceRoot?: string | null): string {
-    if (workspaceRoot) {
-      return path.join(workspaceRoot, '.vellum', CONFIG_FILENAME);
-    }
+  /** The user's own servers — the same list in every project. */
+  private globalConfigPath(): string {
     return path.join(app.getPath('userData'), CONFIG_FILENAME);
   }
 
-  async loadConfig(workspaceRoot?: string | null): Promise<void> {
-    this.configPath = this.resolveConfigPath(workspaceRoot);
-    let configs: MCPServerConfig[] = [];
+  private async readConfigFile(
+    filePath: string,
+    scope: 'global' | 'workspace'
+  ): Promise<MCPServerConfig[]> {
     try {
       // parseMcpConfig guards the array shape — a valid-JSON-but-wrong-shape
       // config (e.g. the Claude-Desktop `{ mcpServers: {...} }` object) used to
-      // pass JSON.parse and then crash on `configs.find` below.
-      configs = parseMcpConfig(await fs.readFile(this.configPath, 'utf8'));
+      // pass JSON.parse and then crash on `.find` below.
+      const parsed = parseMcpConfig(await fs.readFile(filePath, 'utf8'));
+      return parsed.map((c) => ({ ...c, scope }));
     } catch {
-      // File missing/unreadable — start with empty list.
-      configs = [];
+      // File missing/unreadable — no servers from this side.
+      return [];
     }
+  }
+
+  /**
+   * Load global AND project config, project winning on a name clash.
+   *
+   * It used to load exactly one file — the project's when a folder was open,
+   * otherwise userData — so a server the user installed once was invisible in
+   * every other project, and installing it again wrote a second copy into
+   * whatever folder happened to be open (a per-session sandbox, in the report
+   * that found this: the GitHub server landed in a throwaway directory and the
+   * settings tab went on offering Install, 2026-09-14).
+   */
+  async loadConfig(workspaceRoot?: string | null): Promise<void> {
+    this.workspaceConfigPath = workspaceRoot
+      ? path.join(workspaceRoot, '.vellum', CONFIG_FILENAME)
+      : null;
+    const globals = await this.readConfigFile(this.globalConfigPath(), 'global');
+    const locals = this.workspaceConfigPath
+      ? await this.readConfigFile(this.workspaceConfigPath, 'workspace')
+      : [];
+    const byName = new Map<string, MCPServerConfig>();
+    for (const c of globals) byName.set(c.name, c);
+    for (const c of locals) byName.set(c.name, c);
+    const configs = [...byName.values()];
     // Remove entries no longer in config.
     for (const [name] of this.servers) {
       if (!configs.find((c) => c.name === name)) {
@@ -114,11 +153,30 @@ export class MCPManager {
     }
   }
 
+  /**
+   * Write each server back to the file it belongs to. A server with no scope
+   * goes to the project when one is open (that is where the settings tab has
+   * always put a hand-added server) and to the user's own config otherwise.
+   * `scope` itself is never written — it describes which file the entry is in,
+   * and a file that carried it would contradict itself when copied.
+   */
   async saveConfig(servers: MCPServerConfig[]): Promise<void> {
-    const p = this.configPath ?? this.resolveConfigPath(null);
-    await fs.mkdir(path.dirname(p), { recursive: true });
-    await fs.writeFile(p, JSON.stringify(servers, null, 2), 'utf8');
-    this.configPath = p;
+    const defaultScope: 'global' | 'workspace' = this.workspaceConfigPath ? 'workspace' : 'global';
+    const globals: MCPServerConfig[] = [];
+    const locals: MCPServerConfig[] = [];
+    for (const server of servers) {
+      const { scope, ...rest } = server;
+      ((scope ?? defaultScope) === 'global' ? globals : locals).push(rest as MCPServerConfig);
+    }
+    await this.writeConfigFile(this.globalConfigPath(), globals);
+    if (this.workspaceConfigPath) {
+      await this.writeConfigFile(this.workspaceConfigPath, locals);
+    }
+  }
+
+  private async writeConfigFile(filePath: string, servers: MCPServerConfig[]): Promise<void> {
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, JSON.stringify(servers, null, 2), 'utf8');
   }
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
@@ -127,7 +185,12 @@ export class MCPManager {
    *  decide whether an untrusted workspace needs a "run project servers?" prompt. */
   countEnabledServers(): number {
     let n = 0;
-    for (const [, entry] of this.servers) if (entry.config.enabled) n++;
+    // Only the PROJECT's servers are what the trust gate is about: they come
+    // from a repository that may not be the user's. Their own global config is
+    // not a thing to be warned about in every folder they open.
+    for (const [, entry] of this.servers) {
+      if (entry.config.enabled && entry.config.scope !== 'global') n++;
+    }
     return n;
   }
 
@@ -155,7 +218,7 @@ export class MCPManager {
     entry.client = client;
 
     try {
-      const transport = this.buildTransport(entry.config);
+      const transport = await this.buildTransport(entry.config);
       await client.connect(transport);
 
       // If the transport dies (server process crashes, stdio pipe
@@ -325,21 +388,83 @@ export class MCPManager {
     );
   }
 
-  private buildTransport(
+  /**
+   * Resolve `${secret:<key>}` placeholders. A config file is a workspace file
+   * — `.vellum/mcp.json` is committed — so a credential is NAMED there and
+   * fetched here. An unresolvable placeholder is an error and not an empty
+   * string: a server started with `Bearer ` fails with 401 and a confusing
+   * message about the server instead of the missing key.
+   */
+  private async expandSecrets(
+    values: Record<string, string> | undefined,
+    serverName: string
+  ): Promise<Record<string, string> | undefined> {
+    if (!values) return undefined;
+    const out: Record<string, string> = {};
+    for (const [name, raw] of Object.entries(values)) {
+      const matches = [...raw.matchAll(/\$\{secret:([^}]+)\}/g)];
+      let value = raw;
+      for (const m of matches) {
+        const key = m[1]!;
+        const secret = this.secretResolver ? await this.secretResolver(key) : null;
+        if (!secret) {
+          throw new Error(
+            `Server "${serverName}" needs the secret "${key}", which is not set. ` +
+              'Add it in Settings → MCP, or sign in to the provider it belongs to.'
+          );
+        }
+        value = value.replace(m[0], secret);
+      }
+      out[name] = value;
+    }
+    return out;
+  }
+
+  private async buildTransport(
     config: MCPServerConfig
-  ): StdioClientTransport | SSEClientTransport {
-    if (config.transport === 'sse') {
-      if (!config.url) throw new Error(`SSE server "${config.name}" requires a url.`);
-      return new SSEClientTransport(new URL(config.url));
+  ): Promise<StdioClientTransport | SSEClientTransport | StreamableHTTPClientTransport> {
+    if (config.transport === 'sse' || config.transport === 'http') {
+      if (!config.url) throw new Error(`"${config.name}" is a ${config.transport} server and requires a url.`);
+      const headers = await this.expandSecrets(config.headers, config.name);
+      const url = new URL(config.url);
+      if (config.transport === 'http') {
+        return new StreamableHTTPClientTransport(url, headers ? { requestInit: { headers } } : undefined);
+      }
+      // SSE carries headers on BOTH legs: the event stream (eventSourceInit)
+      // and the POST back (requestInit). Setting only one authenticates half
+      // the conversation.
+      return new SSEClientTransport(
+        url,
+        headers
+          ? {
+              requestInit: { headers },
+              eventSourceInit: {
+                fetch: (input, init) =>
+                  fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), ...headers } })
+              }
+            }
+          : undefined
+      );
     }
     if (!config.command) {
       throw new Error(`stdio server "${config.name}" requires a command.`);
     }
+    const env = await this.expandSecrets(config.env, config.name);
     return new StdioClientTransport({
       command: config.command,
       args: config.args ?? [],
-      env: config.env
+      // The child inherits our environment with the server's own vars layered
+      // on top. Passing `env` alone hands the process an environment with no
+      // PATH, which on Windows means `npx` cannot even be found — the classic
+      // "server exits immediately with no output" report.
+      env: { ...filterUndefined(process.env), ...(env ?? {}) }
     });
+  }
+
+  /** The secret lookup used by `${secret:<key>}` — wired in main/index. */
+  private secretResolver: ((key: string) => Promise<string | null>) | null = null;
+  setSecretResolver(fn: (key: string) => Promise<string | null>): void {
+    this.secretResolver = fn;
   }
 
   private setStatus(

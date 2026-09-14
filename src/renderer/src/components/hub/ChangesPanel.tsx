@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, FileCode, GitBranch, Undo2, Eye, Plus, Minus, Layers, MessageSquarePlus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronRight, FileCode, GitBranch, GitCommitHorizontal, Undo2, Eye, Plus, Minus, Layers, Loader2, MessageSquarePlus, Sparkles } from 'lucide-react';
+import { useGitConnection } from '@/stores/git-connection';
+import { useChat } from '@/stores/chat';
 import { useGit } from '@/stores/git';
-import { CommitAction } from '../chat/CommitAction';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { peekFile } from '@/lib/file-peek';
 import { splitHunks } from '@shared/hunk-split';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
-import type { IntentGroupResult } from '@shared/types';
+import type { IntentGroupResult, OutgoingCommits } from '@shared/types';
 
 type SectionKind = 'staged' | 'unstaged' | 'untracked';
 
@@ -48,6 +49,9 @@ function parseDiff(raw: string): FileDiff[] {
 }
 
 const UNTRACKED_MARKER = '@@ new file @@';
+/** Rows drawn before the list folds. See `showAllFiles` below. */
+const FILE_ROW_CAP = 300;
+
 const UNTRACKED_PREVIEW_CAP = 400;
 // Whole-file diffs can run to hundreds of lines — cap what lands in the
 // composer so the draft stays scannable (the agent can read the file anyway).
@@ -113,9 +117,13 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
   // Untracked files carry no hunks (git diff omits them) — on first
   // expand, load the file body and present it as all-added lines.
   const isUntracked = kind === 'untracked';
+  // git reports an untracked DIRECTORY as one entry with a trailing slash
+  // (`node_modules/`). There is no file to read and no diff to show; saying
+  // so beats a failed read that reads as an empty new file.
+  const isUntrackedDir = isUntracked && file.path.endsWith('/');
   const [untrackedLines, setUntrackedLines] = useState<string[] | null>(null);
   useEffect(() => {
-    if (!open || !isUntracked || untrackedLines !== null) return;
+    if (!open || !isUntracked || isUntrackedDir || untrackedLines !== null) return;
     let cancelled = false;
     void window.api.editor.openFile(file.path)
       .then((res) => {
@@ -129,9 +137,13 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
       })
       .catch(() => { if (!cancelled) setUntrackedLines([UNTRACKED_MARKER]); });
     return () => { cancelled = true; };
-  }, [open, isUntracked, untrackedLines, file.path]);
+  }, [open, isUntracked, isUntrackedDir, untrackedLines, file.path]);
 
-  const displayLines = isUntracked && untrackedLines ? untrackedLines : file.lines;
+  const displayLines = isUntrackedDir
+    ? ['@@ untracked folder @@']
+    : isUntracked && untrackedLines
+      ? untrackedLines
+      : file.lines;
 
   const discard = async (e: React.MouseEvent): Promise<void> => {
     e.stopPropagation();
@@ -362,6 +374,365 @@ function NoRepoEmpty() {
   );
 }
 
+/**
+ * SyncActions — the gap between this branch and its upstream, and the two
+ * ways to close it.
+ *
+ * The numbers were already polled and shown nowhere; without them Push was a
+ * button you pressed to find out whether there was anything to push. Pull is
+ * hidden when there is nothing behind, because an offered action that does
+ * nothing teaches people to ignore the row.
+ */
+function SyncActions() {
+  const tt = useT();
+  const status = useGit((s) => s.status);
+  const connection = useGitConnection((s) => s.connection);
+  const [busy, setBusy] = useState<'pull' | 'push' | null>(null);
+
+  const ahead = status?.ahead ?? 0;
+  const behind = status?.behind ?? 0;
+  const hasRemote = (connection?.remotes.length ?? 0) > 0;
+  if (!status) return null;
+  // A repository with no remote has no gap to show and one thing to offer.
+  // Saying nothing here is what made "where do I push this?" a trip through
+  // the terminal.
+  if (!hasRemote) {
+    if (!connection?.isRepo) return null;
+    return (
+      <button
+        type="button"
+        className="vlm-changes-sync"
+        onClick={() => window.dispatchEvent(new CustomEvent('vlm:publish-repo'))}
+      >
+        <ArrowUpFromLine size={11} strokeWidth={2} aria-hidden />
+        {tt('git.publish')}
+      </button>
+    );
+  }
+
+  const run = async (kind: 'pull' | 'push'): Promise<void> => {
+    setBusy(kind);
+    try {
+      if (kind === 'pull') {
+        await window.api.git.pull();
+        toast.success(tt('git.pulled'));
+      } else {
+        const res = await window.api.git.push();
+        toast.success(tt('git.pushed', { branch: res.branch }));
+      }
+      void useGitConnection.getState().refresh(true);
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-1.5">
+      {behind > 0 && (
+        <button
+          type="button"
+          className="vlm-changes-sync"
+          onClick={() => void run('pull')}
+          disabled={busy !== null}
+          title={tt('git.behind', { count: behind })}
+        >
+          {busy === 'pull' ? (
+            <Loader2 size={11} className="animate-spin" aria-hidden />
+          ) : (
+            <ArrowDownToLine size={11} strokeWidth={2} aria-hidden />
+          )}
+          {behind}
+        </button>
+      )}
+      {ahead > 0 && (
+        <button
+          type="button"
+          className="vlm-changes-sync"
+          onClick={() => void run('push')}
+          disabled={busy !== null}
+          title={tt('git.ahead', { count: ahead })}
+        >
+          {busy === 'push' ? (
+            <Loader2 size={11} className="animate-spin" aria-hidden />
+          ) : (
+            <ArrowUpFromLine size={11} strokeWidth={2} aria-hidden />
+          )}
+          {ahead}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * CommitComposer — the message and the act, in the panel that shows what is
+ * being committed.
+ *
+ * The Source Control register everyone already knows (a box, then a button),
+ * in this app's own language: one surface, hairline edges, the strongest ink
+ * as the primary rather than a product blue. The rule for what gets committed
+ * is git's own and needs no switch: something staged means commit exactly
+ * that, nothing staged means commit everything tracked.
+ */
+function CommitComposer({
+  stagedCount,
+  changeCount,
+  onCommitted
+}: {
+  stagedCount: number;
+  changeCount: number;
+  onCommitted: () => void;
+}) {
+  const tt = useT();
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState<'commit' | 'push' | 'write' | null>(null);
+  const [menu, setMenu] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent): void => {
+      if (!wrapRef.current?.contains(e.target as Node)) setMenu(false);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [menu]);
+
+  const addAll = stagedCount === 0;
+
+  const write = async (): Promise<void> => {
+    setBusy('write');
+    try {
+      // The generator reads the STAGED diff and throws on an empty one, so a
+      // tree with nothing staged is staged first — the same set the Commit
+      // button below would take.
+      if (addAll) await window.api.git.stageAll();
+      setMessage(await window.api.git.generateCommitMessage());
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const commit = async (thenPush: boolean): Promise<void> => {
+    const text = message.trim();
+    if (!text) return;
+    setMenu(false);
+    setBusy('commit');
+    try {
+      const res = await window.api.git.commit({ message: text, addAll });
+      setMessage('');
+      toast.success(tt('changes.committed', { hash: res.hash.slice(0, 8) }));
+      if (thenPush) {
+        setBusy('push');
+        const pushed = await window.api.git.push();
+        toast.success(tt('git.pushed', { branch: pushed.branch }));
+      }
+      void useGitConnection.getState().refresh(true);
+      onCommitted();
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+      // A commit that landed and a push that did not is still a commit: the
+      // panel has to catch up either way.
+      onCommitted();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (changeCount === 0) return null;
+
+  return (
+    <div className="vlm-commit" ref={wrapRef}>
+      <div className="vlm-commit-field">
+        <textarea
+          className="vlm-commit-input"
+          rows={2}
+          value={message}
+          placeholder={tt('changes.messagePlaceholder')}
+          onChange={(e) => setMessage(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+              e.preventDefault();
+              void commit(false);
+            }
+          }}
+          spellCheck={false}
+        />
+        <button
+          type="button"
+          className="vlm-commit-write"
+          onClick={() => void write()}
+          disabled={busy !== null}
+          title={tt('changes.generateMessage')}
+          aria-label={tt('changes.generateMessage')}
+        >
+          {busy === 'write' ? (
+            <Loader2 size={12} className="animate-spin" aria-hidden />
+          ) : (
+            <Sparkles size={12} strokeWidth={1.8} aria-hidden />
+          )}
+        </button>
+      </div>
+      <div className="vlm-commit-actions">
+        <button
+          type="button"
+          className="vlm-commit-go"
+          onClick={() => void commit(false)}
+          disabled={busy !== null || message.trim().length === 0}
+        >
+          {busy === 'commit' || busy === 'push' ? (
+            <Loader2 size={12} className="animate-spin" aria-hidden />
+          ) : (
+            <GitCommitHorizontal size={12} strokeWidth={1.9} aria-hidden />
+          )}
+          {addAll ? tt('changes.commitAll', { count: changeCount }) : tt('changes.commit', { count: stagedCount })}
+        </button>
+        <button
+          type="button"
+          className="vlm-commit-more"
+          onClick={() => setMenu((v) => !v)}
+          disabled={busy !== null || message.trim().length === 0}
+          aria-haspopup="menu"
+          aria-expanded={menu}
+          aria-label={tt('changes.moreCommitActions')}
+        >
+          <ChevronDown size={12} strokeWidth={2} aria-hidden />
+        </button>
+        {menu && (
+          <div className="vlm-commit-menu" role="menu">
+            <button type="button" role="menuitem" onClick={() => void commit(true)}>
+              {tt('changes.commitAndPush')}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** How long ago, in the shortest true form. A commit list is read as a
+ *  sequence, so the age only has to separate today from last week. */
+function shortAge(ts: number): string {
+  const mins = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.round(hours / 24)}d`;
+}
+
+/**
+ * OutgoingSection — the commits this branch has and its upstream does not.
+ *
+ * "2 ahead" is a number you have to trust; these are the two commits it
+ * stands for, which is what decides whether pushing is the right move. A
+ * branch that tracks nothing gets the one action that applies instead of an
+ * empty list.
+ */
+function OutgoingSection({ statusKey }: { statusKey: string }) {
+  const tt = useT();
+  const connection = useGitConnection((s) => s.connection);
+  const [data, setData] = useState<OutgoingCommits | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.api.git
+      .outgoing(20)
+      .then((d) => { if (!cancelled) setData(d); })
+      .catch(() => { if (!cancelled) setData(null); });
+    return () => { cancelled = true; };
+  }, [statusKey]);
+
+  const hasRemote = (connection?.remotes.length ?? 0) > 0;
+  if (!hasRemote || !data) return null;
+
+  const push = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      // A branch with no upstream needs one; -u is the difference between
+      // publishing a branch and pushing to one.
+      const res = await window.api.git.push();
+      toast.success(tt('git.pushed', { branch: res.branch }));
+      void useGitConnection.getState().refresh(true);
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!data.upstream) {
+    return (
+      <div className="vlm-outgoing">
+        <div className="vlm-changes-group vlm-changes-group--row">
+          <span className="min-w-0 flex-1 truncate">{tt('changes.noUpstream')}</span>
+          <button
+            type="button"
+            className="vlm-changes-hunk-btn"
+            onClick={() => void push()}
+            disabled={busy}
+            title={tt('changes.publishBranch')}
+            aria-label={tt('changes.publishBranch')}
+          >
+            {busy ? <Loader2 size={11} className="animate-spin" aria-hidden /> : <ArrowUpFromLine size={11} strokeWidth={2} aria-hidden />}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (data.commits.length === 0) return null;
+
+  return (
+    <div className="vlm-outgoing">
+      <div className="vlm-changes-group vlm-changes-group--row">
+        <button
+          type="button"
+          className="vlm-changes-foldall"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label={tt('changes.outgoing', { count: data.commits.length })}
+        >
+          <ChevronRight
+            size={12}
+            className={`transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+            aria-hidden
+          />
+        </button>
+        <span className="min-w-0 flex-1 truncate">
+          {tt('changes.outgoing', { count: data.commits.length })}
+        </span>
+        <button
+          type="button"
+          className="vlm-changes-hunk-btn"
+          onClick={() => void push()}
+          disabled={busy}
+          title={tt('git.pushed', { branch: data.upstream })}
+          aria-label={tt('changes.publishBranch')}
+        >
+          {busy ? <Loader2 size={11} className="animate-spin" aria-hidden /> : <ArrowUpFromLine size={11} strokeWidth={2} aria-hidden />}
+        </button>
+      </div>
+      {open && (
+        <ul className="vlm-outgoing-list">
+          {data.commits.map((c) => (
+            <li key={c.hash} className="vlm-outgoing-row" title={`${c.subject}\n${c.author}`}>
+              <span className="vlm-outgoing-dot" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{c.subject}</span>
+              <span className="vlm-outgoing-age">{shortAge(c.ts)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function ChangesPanel() {
   const tt = useT();
   const status = useGit((s) => s.status);
@@ -382,7 +753,12 @@ export function ChangesPanel() {
   // Re-fetch both diff sides whenever the 5s status poller reports movement
   // (or a local action bumps refreshTick).
   const [stagedRaw, setStagedRaw] = useState<string>('');
-  const statusKey = `${status?.branch ?? ''}:${status?.files.length ?? 0}:${refreshTick}`;
+  // The key every fetch in this panel hangs off. It carries the REPOSITORY,
+  // not just the working tree: switching projects keeps the branch name and
+  // the file count identical often enough (two clean clones, two `main`s) that
+  // the panel went on showing the previous repo's diff and outgoing list.
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const statusKey = `${workspaceRoot ?? ''}:${status?.branch ?? ''}:${status?.files.length ?? 0}:${refreshTick}`;
   useEffect(() => {
     let cancelled = false;
     void window.api.git.getUnstagedDiff()
@@ -418,6 +794,19 @@ export function ChangesPanel() {
     return () => { cancelled = true; };
   }, [byIntent, statusKey]);
 
+  /**
+   * The panel draws a row per file and there is no ceiling on how many files
+   * a working tree has. A sandbox with `node_modules` in it handed this list
+   * 2,967 of them and the tab locked on open (user screenshot 2026-09-14).
+   * The status side now collapses untracked directories, which is the real
+   * fix; this is the floor under it, because a genuinely large change set is
+   * a thing that happens. A fold, not a ceiling: the rest is one click away.
+   */
+  const [showAllFiles, setShowAllFiles] = useState(false);
+  useEffect(() => { setShowAllFiles(false); }, [statusKey]);
+  const shownUnstaged = showAllFiles ? unstagedFiles : unstagedFiles.slice(0, FILE_ROW_CAP);
+  const restCount = unstagedFiles.length - shownUnstaged.length;
+
   const allFiles = [...stagedFiles, ...unstagedFiles];
   const totalAdded = allFiles.reduce((n, f) => n + f.added, 0);
   const totalRemoved = allFiles.reduce((n, f) => n + f.removed, 0);
@@ -430,7 +819,20 @@ export function ChangesPanel() {
     // action that would help.
     if (!polled) return <div className="vlm-rail-empty" />;
     if (!status) return <NoRepoEmpty />;
-    return <div className="vlm-rail-empty">{tt('rail.cleanTree')}</div>;
+    // Clean is not empty: commits made and not yet pushed still live here, and
+    // the panel used to hide them behind "nothing to commit" — the exact
+    // moment pushing is the only thing left to do.
+    return (
+      <div className="vlm-changes">
+        <div className="vlm-changes-toolbar">
+          <GitBranch size={12} strokeWidth={1.75} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
+          <span className="vlm-changes-toolbar-branch">{status.branch}</span>
+          <SyncActions />
+        </div>
+        <OutgoingSection statusKey={statusKey} />
+        <div className="vlm-rail-empty">{tt('rail.cleanTree')}</div>
+      </div>
+    );
   }
 
   const discardAll = async (): Promise<void> => {
@@ -462,11 +864,13 @@ export function ChangesPanel() {
 
   return (
     <div className="vlm-changes">
-      {/* Toolbar — branch context + the in-panel Create Branch & Commit
-          (Cursor #38). CommitAction hides itself while the tree is clean. */}
+      {/* Toolbar — branch context + the view toggle. Create Branch & Commit
+          went 2026-09-14 (user call): committing belongs to the composer's
+          own action, not to the panel that only reviews the diff. */}
       <div className="vlm-changes-toolbar">
         <GitBranch size={12} strokeWidth={1.75} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
         <span className="vlm-changes-toolbar-branch">{status?.branch ?? 'HEAD'}</span>
+        <SyncActions />
         <div className="flex-1" />
         <button
           type="button"
@@ -477,8 +881,12 @@ export function ChangesPanel() {
         >
           <Layers size={11} strokeWidth={2} aria-hidden />
         </button>
-        <CommitAction />
       </div>
+      <CommitComposer
+        stagedCount={stagedFiles.length}
+        changeCount={changeCount}
+        onCommitted={() => setRefreshTick((n) => n + 1)}
+      />
       <div className="vlm-changes-summary">
         <button
           type="button"
@@ -566,7 +974,7 @@ export function ChangesPanel() {
           <div className="vlm-changes-group">{tt('changes.unstagedGroup')}</div>
         </>
       )}
-      {!byIntent && unstagedFiles.map((f) => (
+      {!byIntent && shownUnstaged.map((f) => (
         <FileSection
           key={`u:${f.path}`}
           file={f}
@@ -575,6 +983,12 @@ export function ChangesPanel() {
           onChanged={() => setRefreshTick((n) => n + 1)}
         />
       ))}
+      {!byIntent && restCount > 0 && (
+        <button type="button" className="vlm-changes-more" onClick={() => setShowAllFiles(true)}>
+          {tt('hub.showMore', { count: restCount })}
+        </button>
+      )}
+      <OutgoingSection statusKey={statusKey} />
     </div>
   );
 }

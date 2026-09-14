@@ -27,6 +27,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FROM_SOURCE = existsSync(path.join(ROOT, 'src', 'cli', 'index.ts'));
 
+// Where the skills that ship with the app live, told rather than guessed.
+// SkillLoader falls back to `<cwd>/resources/skills`, and the CLI's cwd is
+// whatever directory the user (or the eval harness) is working in — so a
+// headless run from anywhere but the repo root saw no built-in skills at all,
+// including every eval, which is the harness that exists to measure them.
+const BUILT_IN_SKILLS = path.join(ROOT, 'resources', 'skills');
+if (!process.env.VELLUM_SKILLS_DIR && existsSync(BUILT_IN_SKILLS)) {
+  process.env.VELLUM_SKILLS_DIR = BUILT_IN_SKILLS;
+}
+
 if (FROM_SOURCE && !process.execArgv.includes('--experimental-transform-types')) {
   const { spawnSync } = await import('node:child_process');
   // `--no-warnings` silences ExperimentalWarning + MODULE_TYPELESS_PACKAGE_JSON

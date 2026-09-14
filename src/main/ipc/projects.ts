@@ -33,6 +33,15 @@ export function isRegisteredProjectPath(absPath: string): boolean {
   return readProjects().some((p) => p.workspaceRoot === absPath);
 }
 
+/** Deletes every chat bound to a workspace id. Installed by the chat IPC
+ *  module, which alone owns the live agent sessions; a direct import from
+ *  here would close the cycle (chat.ts already reads projects). */
+let sweepChatsForWorkspace: ((workspaceId: string) => number) | null = null;
+
+export function setProjectChatSweeper(fn: (workspaceId: string) => number): void {
+  sweepChatsForWorkspace = fn;
+}
+
 function readProjects(): Project[] {
   try {
     const raw = fs.readFileSync(projectsFilePath(), 'utf8');
@@ -144,8 +153,16 @@ export function registerProjectHandlers(
   });
 
   ipcMain.handle(IPC.Projects.Delete, (_e, id: string) => {
-    const projects = readProjects().filter((p) => p.id !== id);
+    const all = readProjects();
+    const removed = all.find((p) => p.id === id) ?? null;
+    const projects = all.filter((p) => p.id !== id);
     writeProjects(projects);
     broadcastChanged(projects);
+    // The project's conversations go with it. Another project pointing at the
+    // same folder would share the id, so only sweep when this was the last one.
+    const workspaceId = removed?.workspaceId ?? null;
+    if (!workspaceId) return 0;
+    if (projects.some((p) => p.workspaceId === workspaceId)) return 0;
+    return sweepChatsForWorkspace?.(workspaceId) ?? 0;
   });
 }

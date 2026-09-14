@@ -2,6 +2,7 @@ import OpenAI from 'openai';
 import { nativeFetch } from './native-fetch';
 import { tryRepairJson } from './json-repair';
 import { getCatalog, enrichFromCatalog } from './model-catalog';
+import { logger } from '../core/logger';
 import type {
   Provider,
   StreamRequest,
@@ -52,6 +53,10 @@ export interface OpenAICompatibleConfig {
   /** Sort order for the live list. Defaults to "free first, tools
    *  first, then alpha by display name". */
   sortModels?: (a: ModelMetadata, b: ModelMetadata) => number;
+  /** Send `parallel_tool_calls` with a tool request. Default true — some
+   *  compatible servers require it to emit more than one call per turn.
+   *  Google's shim does not document the field. */
+  parallelToolCallsFlag?: boolean;
 }
 
 export class OpenAICompatibleProvider implements Provider {
@@ -67,6 +72,14 @@ export class OpenAICompatibleProvider implements Provider {
    *  row that did not describe the model in play. */
   private liveModels = new Map<string, ModelMetadata>();
 
+  /** A subclass that fetches its own catalogue publishes it here. Without
+   *  this, an override left `availableModels()` reporting the static table
+   *  forever — which is how the auto-titler kept choosing a Gemini id the
+   *  key does not have (log, 2026-09-14). */
+  protected rememberLiveModels(models: readonly ModelMetadata[]): void {
+    this.liveModels = new Map(models.map((m) => [m.id, m]));
+  }
+
   constructor(private readonly cfg: OpenAICompatibleConfig) {
     this.id = cfg.id;
     this.displayName = cfg.displayName;
@@ -77,6 +90,21 @@ export class OpenAICompatibleProvider implements Provider {
    *  table, else nothing. */
   metaFor(modelId: string): ModelMetadata | undefined {
     return this.liveModels.get(modelId) ?? this.models.find((m) => m.id === modelId);
+  }
+
+  /**
+   * The models this key can actually call.
+   *
+   * `this.models` is the static table — a floor, written here, and on a
+   * provider that retires ids it is a list of things that may no longer
+   * exist. Google's own account showed it: the live list held 2.5 and 3.x
+   * only, while the static table still offered 2.0, so the auto-titler picked
+   * a model the key had never heard of and every title failed with
+   * `404 (no body)` (log, 2026-09-14). Anything CHOOSING a model — rather
+   * than being told one — asks here.
+   */
+  availableModels(): ModelMetadata[] {
+    return this.liveModels.size > 0 ? [...this.liveModels.values()] : this.models;
   }
 
   async fetchAvailableModels(apiKey: string): Promise<ModelMetadata[]> {
@@ -173,8 +201,12 @@ export class OpenAICompatibleProvider implements Provider {
               // explicitly opt in so the model emits them as parallel tool
               // calls instead of one-per-turn. OpenAI defaults true on newer
               // models but some compatible servers (Groq, DeepSeek, local
-              // Ollama proxies) require the flag to be present.
-              parallel_tool_calls: true,
+              // Ollama proxies) require the flag to be present. Google's
+              // compatibility layer documents no such field, and an
+              // undocumented field is a guess about someone else's parser.
+              ...(this.cfg.parallelToolCallsFlag === false
+                ? {}
+                : { parallel_tool_calls: true }),
             }
           : {}),
         stream: true,
@@ -198,6 +230,11 @@ export class OpenAICompatibleProvider implements Provider {
     // args land in a phantom tool call and parse as concatenated-JSON garbage).
     let lastToolIndex = 0;
     let stopReason: StopReason = 'end_turn';
+    /** Did the provider ever say why it stopped? See the drain below. */
+    let sawFinishReason = false;
+    /** Did any visible text reach the caller? A cut stream is only worth
+     *  continuing if there was something to cut. */
+    let emittedText = false;
     let inputTokens = 0;
     let outputTokens = 0;
     // undefined = the provider said nothing about caching, which is a different
@@ -272,6 +309,7 @@ export class OpenAICompatibleProvider implements Provider {
         // are pass-through text, but Groq-style models emit reasoning
         // inside the tag so we re-route it to thinking-delta.
         for (const piece of thinkSplit.feed(delta.content)) {
+          if (piece.type === 'text-delta' && piece.text) emittedText = true;
           yield piece;
         }
       }
@@ -303,6 +341,7 @@ export class OpenAICompatibleProvider implements Provider {
 
       if (choice.finish_reason) {
         stopReason = mapStopReason(choice.finish_reason);
+        sawFinishReason = true;
       }
     }
 
@@ -311,6 +350,23 @@ export class OpenAICompatibleProvider implements Provider {
     // characters.
     for (const piece of thinkSplit.flush()) {
       yield piece;
+    }
+
+    // A stream that never named a reason has to be read from what it DID.
+    //
+    // Tool calls first, and this order is the whole rule: a silent stream that
+    // called a tool is a tool turn, and calling it a cut answer meant the call
+    // was never executed — the row appeared in the transcript, the turn ended,
+    // and nothing had happened (user screenshot 2026-09-14: one `list_files`
+    // row and a dead turn). Only with nothing pending does text-then-silence
+    // mean the answer was cut, which puts it on the continuation ladder.
+    if (!sawFinishReason && stopReason === 'end_turn') {
+      if (partialArgs.size > 0) {
+        stopReason = 'tool_use';
+      } else if (emittedText) {
+        logger.warn('Stream ended with no finish_reason — treating it as a cut answer.');
+        stopReason = 'max_tokens';
+      }
     }
 
     for (const [, entry] of partialArgs) {
@@ -621,16 +677,51 @@ function toOpenAiChoice(c?: ToolChoice): OpenAI.ChatCompletionToolChoiceOption |
   }
 }
 
-function mapStopReason(r: string): StopReason {
-  switch (r) {
+/**
+ * Why the stream stopped — normalised, because the wire does not agree with
+ * itself.
+ *
+ * OpenAI writes `length`; Gemini's compat layer passes its native reasons
+ * through, which are SCREAMING_SNAKE (`MAX_TOKENS`, `STOP`, `SAFETY`); others
+ * hyphenate. The switch matched three exact lowercase strings and sent
+ * everything else to `end_turn`, so a Gemini answer cut at the output limit
+ * arrived as a turn that had finished — mid-sentence, with the continuation
+ * ladder never firing (user screenshot 2026-09-14: a colour list that stops at
+ * `#15110E`).
+ *
+ * An unmapped reason is logged rather than swallowed: the next provider to
+ * invent a word for this should cost one log line, not a silent truncation.
+ */
+export function mapStopReason(r: string): StopReason {
+  const key = r.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  switch (key) {
     case 'stop':
+    case 'end_turn':
+    case 'complete':
+    case 'completed':
       return 'end_turn';
     case 'tool_calls':
+    case 'tool_use':
     case 'function_call':
       return 'tool_use';
     case 'length':
+    case 'max_tokens':
+    case 'model_length':
+    case 'max_output_tokens':
       return 'max_tokens';
+    // Gemini's own refusals. They are the END of the turn, but for a reason
+    // the user has to be able to find — a blank answer with no explanation is
+    // the worst version of this.
+    case 'safety':
+    case 'recitation':
+    case 'prohibited_content':
+    case 'blocklist':
+    case 'spii':
+    case 'content_filter':
+      logger.warn(`Provider refused to finish the answer: ${r}`);
+      return 'end_turn';
     default:
+      logger.warn(`Unmapped finish_reason "${r}" — treated as end of turn.`);
       return 'end_turn';
   }
 }

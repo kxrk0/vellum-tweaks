@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useChat } from '@/stores/chat';
+import { useChatSessions } from '@/stores/chat-sessions';
 import { t } from '@/i18n';
 
 /**
@@ -17,16 +18,22 @@ import { t } from '@/i18n';
 export function ContextGauge() {
   const tokenUsage = useChat((s) => s.tokenUsage);
 
+  // Re-seeded on every switch: the reading belongs to a conversation, and the
+  // broadcast it otherwise waits for only fires while a turn is running. The
+  // old number is cleared first — no reading at all beats one from a chat the
+  // user has left (user screenshots 2026-09-14, a new chat reading 39%).
+  const activeChatId = useChatSessions((s) => s.activeChatId);
   useEffect(() => {
     const api = window.api?.context;
     if (!api) return;
     let alive = true;
+    useChat.getState().setTokenUsage(null);
     api.getBreakdown()
       .then((b) => { if (alive) useChat.getState().setTokenUsage(b); })
       .catch(() => { /* no agent session yet */ });
     const offUsage = api.onUsageUpdate((b) => useChat.getState().setTokenUsage(b));
     return () => { alive = false; offUsage?.(); };
-  }, []);
+  }, [activeChatId]);
 
   // `NaN <= 0` is false, so a NaN slipped straight through the old guard and
   // the pill read "NaN%" — which is what a single unhandled block type in the

@@ -172,10 +172,14 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
   }, [exactSnapshot]);
 
   return (
-    // User call 2026-07-06 (reversing the earlier left-pill call): the user's
-    // message reads as YOURS — right-aligned pill, assistant text on the left.
-    <div className="vlm-user-message-wrapper flex justify-end">
-      <div className="vlm-user-message-bubble max-w-[85%] whitespace-pre-wrap px-3.5 py-2 text-[13.5px] leading-[1.55] text-text-primary">
+    // The prompt takes the column (user call 2026-09-14, with the reference):
+    // a shrink-to-fit pill pushed right made a one-word message a chip in the
+    // corner and a long one a ragged block, so two messages in the same
+    // conversation sat on different axes. Full width, text from the left —
+    // the same edge the answer below it starts on. (This reverses the
+    // right-aligned pill of 2026-07-06.)
+    <div className="vlm-user-message-wrapper flex">
+      <div className="vlm-user-message-bubble w-full whitespace-pre-wrap px-3.5 py-2 text-[13.5px] leading-[1.55] text-text-primary">
         {/* Hover action row */}
         <div className="vlm-user-message-actions" aria-hidden="true">
           <button
@@ -393,8 +397,16 @@ function UserAttachedImages({ images }: { images: NonNullable<UserTurn['images']
   );
 }
 
-const USER_FOLD_THRESHOLD = 24;
-const USER_FOLD_HEAD = 12;
+/**
+ * Where a long prompt stops showing itself.
+ *
+ * A task brief runs to twenty lines and the reader has already read it — it
+ * is theirs. Standing in full it pushed the answer off the screen (user
+ * screenshot 2026-09-14, pointing at the seventh line). Seven lines is enough
+ * to recognise which prompt this is; the rest is one click away.
+ */
+const USER_FOLD_THRESHOLD = 10;
+const USER_FOLD_HEAD = 7;
 
 /**
  * Long pastes (fenced code, logs) turned the user bubble into a wall —
@@ -407,18 +419,22 @@ function UserTextBody({ text }: { text: string }) {
   const lines = text.split('\n');
   if (expanded || lines.length <= USER_FOLD_THRESHOLD) return <>{text}</>;
   const hidden = lines.length - USER_FOLD_HEAD;
+  // The fade IS the control (user call 2026-09-14: no mono-caps label here).
+  // "12 lines hidden" set in a monospace micro-font under a paragraph was a
+  // second voice in the bubble saying what the soft edge already says. The
+  // whole clipped block opens on click; the count lives in the accessible
+  // name, where it costs the page nothing and still answers a screen reader.
+  const label = tt(pluralKey('msg.linesHidden', hidden), { count: hidden });
   return (
-    <>
+    <button
+      type="button"
+      className="vlm-user-clip"
+      title={label}
+      aria-label={label}
+      onClick={() => setExpanded(true)}
+    >
       {lines.slice(0, USER_FOLD_HEAD).join('\n')}
-      {'\n'}
-      <button
-        type="button"
-        className="vlm-user-fold-btn"
-        onClick={() => setExpanded(true)}
-      >
-        {tt(pluralKey('msg.linesHidden', hidden), { count: hidden })}
-      </button>
-    </>
+    </button>
   );
 }
 

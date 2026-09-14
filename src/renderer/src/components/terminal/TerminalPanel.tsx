@@ -41,10 +41,10 @@ import { t, useT } from '@/i18n';
 // desaturated ANSI 16 (not the default garish set) pulled toward the same
 // neutral axis as the rest of the palette.
 const INK_GILT_THEME = {
-  background: '#151515',
+  background: '#101010',
   foreground: '#E6E8EA',
   cursor: '#E6E8EA',
-  cursorAccent: '#151515',
+  cursorAccent: '#101010',
   selectionBackground: 'rgba(230,232,234,0.18)',
   black: '#33373A',
   red: '#BE6660',
@@ -140,6 +140,31 @@ export function TerminalPanel() {
   useEffect(() => {
     if (open) setStarted(true);
   }, [open]);
+
+  // A session main started on the user's behalf — `gh auth login` prints a
+  // one-time code, and a code written into a shell nobody is looking at is a
+  // hang. Adopting it opens the dock on that session rather than starting a
+  // second shell beside it.
+  useEffect(() => {
+    const adopt = (e: Event): void => {
+      const sessionId = (e as CustomEvent<{ sessionId?: string }>).detail?.sessionId;
+      if (!sessionId) return;
+      setStarted(true);
+      useTerminal.getState().setOpen(true);
+      setTabs((prev) => {
+        const already = prev.find((t) => t.sessionId === sessionId);
+        if (already) {
+          setActiveKey(already.key);
+          return prev;
+        }
+        const tab: Tab = { key: `t${nextTabKey++}`, sessionId, dead: false };
+        setActiveKey(tab.key);
+        return [...prev, tab];
+      });
+    };
+    window.addEventListener('vlm:terminal-adopt', adopt);
+    return () => window.removeEventListener('vlm:terminal-adopt', adopt);
+  }, []);
 
   // Populate tabs on first start / workspace change: reattach every surviving
   // user session (renderer reload path), else open one fresh tab.

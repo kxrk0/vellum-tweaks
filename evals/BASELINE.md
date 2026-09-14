@@ -1,5 +1,88 @@
 # Eval baselines
 
+## 2026-09-14 (evening) — design-review retired, vellum-design is the design skill
+
+`design-review` is gone. `vellum-design` replaces it: the same "constraints
+first, numbers after" idea, rebuilt as a corpus (14 styles, 16 palettes, 16
+type pairings, 12 motion presets, 32 rules, 8 icon sets) and five scoped
+tools — `design_direction`, `design_search`, `design_system`, `design_audit`,
+`design_contrast` — all Python, standard library only. The two skill tasks now
+name it, and `skill-checks-hold` is scored by ITS auditor.
+
+| Model | Passed | Wall (s) | Tool calls | Failed calls |
+|---|---|---|---|---|
+| `gpt-oss:120b-cloud` | 2 / 2 | 81 + 22 | 31 + 10 | 2 + 3 (12%) |
+| `gemma4:31b` | 1 / 2 | 48 + 3 | 25 + 0 | 2 + 0 (8%) |
+| `gpt-oss:20b-cloud` | 0 / 2 | 67 + 107 | 1 + 3 | 0 + 1 (25%) |
+
+What the runs found, which is the reason to run them:
+
+- **Every quoted path failed through the CLI shell.** `shell-runner` spawns
+  `cmd.exe /d /s /c <command line>` with Node's default argv quoting, so Node
+  re-quoted a string that was already a command line: `python "C:\…\audit.py"`
+  reached python as a filename beginning with a quote — `Errno 22`, exit 2,
+  every time. `windowsVerbatimArguments` on the two Windows spawns fixes it.
+  This was never about the skill: it broke any quoted command the CLI ran, and
+  the evals are what surfaced it. After the fix `gpt-oss:120b` went 1/2 → 2/2
+  with its failing-call rate halved (25% → 12%).
+- **The safe-value set refused a product's name.** `design_direction --seed
+  "Sırt"` was rejected because the allow-list was ASCII letters, and the model
+  spent four calls transliterating its way around a rule about shells. The set
+  is `\p{L}\p{N}` plus `. _ : / # \ -` and a space now, with an explicit
+  newline guard — no quote, `;`, `|`, `&`, `$` or backtick, so a value is still
+  exactly one argument, in any alphabet.
+- **The weak tier does not reach for the skill on its own.** `gpt-oss:20b`
+  called nothing on `skill-checks-hold` (one tool call in 67s) and gemma4 made
+  none at all on the tools task. Both tasks deliberately do NOT name the skill
+  in the prompt — reaching for it is what is being measured — so these are
+  model misses, not harness ones, and they are the number to beat.
+
+## 2026-09-14 — skills the harness enforces
+
+Two new tasks, `--only skill-checks-hold,skill-tool-reaches-the-model`, one run
+each through `vellum task` on Ollama Cloud. Both are design tasks with no skill
+named in the prompt; passing means the model reached for `design-review` on its
+own, and — for the first — that the skill's OWN auditor exits clean on the page
+it wrote. A MUST FIX finding fails the task no matter how the turn described
+itself.
+
+| Model | Passed | Wall (s) | Tool calls | Failed calls |
+|---|---|---|---|---|
+| `gpt-oss:120b-cloud` | 2 / 2 | 50 + 52 | 17 + 17 | 3 + 8 (32%) |
+| `gpt-oss:20b-cloud` | 2 / 2 | 61 + 107 | 11 + 21 | 6 + 10 (50%) |
+| `gemma4:31b` | 2 / 2 | 29 + 30 | 12 + 13 | 5 + 4 (36%) |
+
+What the runs showed that no reasoning would have:
+
+- **The first attempt failed, and usefully.** Before the fixes below,
+  `gpt-oss:120b` scored FAIL on `skill-checks-hold` with 19 calls, 13 of them
+  failing, and ended with *"The design-review skill needs scripts outside the
+  workspace and cannot run here."* Two real defects, both invisible from
+  reading the code:
+  - A skill's directory sits outside the workspace, so `read_file` and
+    `list_files` refuse it — correctly. The model read that refusal as the
+    skill being unavailable and gave up. `run_skill`'s result now says the
+    refusal is the sandbox working and names the two ways to run the scripts.
+  - The scoped tool refused `src\styles\app.css`: the safe-value set had no
+    backslash, on the one platform where every path has them. Added — the set
+    still has no quote, `;`, `|`, `&`, `$` or backtick, so a value is still
+    exactly one argument.
+  After both: 17 calls, 3 failures, PASS.
+- **Built-in skills were invisible to every eval.** `builtInSkillsDir()`
+  resolved `<cwd>/resources/skills`, and the eval runs the agent in a scratch
+  copy of the fixture — so the harness that exists to measure the skills could
+  not see them, and neither could a `vellum task` run from any other directory.
+  The CLI now declares `VELLUM_SKILLS_DIR`; the loader also walks up from its
+  own module before falling back to cwd.
+- **The three mechanisms are visible in one transcript.** `gpt-oss:120b` on
+  `skill-checks-hold`: `run_skill` → eleven `update_plan` calls (the steps the
+  tool now returns, put in the plan) → `design_audit` (the skill's scoped tool,
+  which exists in no other session) → `skill_check` as the last event of the
+  turn (the harness running the declared command itself).
+- **Not measured here:** the other fourteen tasks were not re-run for this
+  entry, so this is a baseline for the new surface, not a regression sweep of
+  the old one.
+
 `npm run eval -- --provider ollama --model <m>` over the 12 tasks in
 `tasks.json`, headless through `vellum task`, scored by deterministic checks.
 Numbers are one run each; a task that flips between runs is noted as such.

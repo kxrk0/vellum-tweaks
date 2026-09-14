@@ -171,20 +171,20 @@ describe('toolsForMode — MCP read/all bucket filtering', () => {
 
   it('read-only mode (mcp-read) sees read MCP tools but not mutating ones', () => {
     const toolNames = names(toolsForMode(MODES.ask, mcp)); // allowed: ['read','mcp-read']
-    expect(toolNames).toContain('mcp.gh.get_issue');
-    expect(toolNames).not.toContain('mcp.gh.create_issue');
+    expect(toolNames).toContain('mcp__gh__get_issue');
+    expect(toolNames).not.toContain('mcp__gh__create_issue');
   });
 
   it('full mode (mcp-all) sees BOTH read and mutating MCP tools (mcp-all ⊇ mcp-read)', () => {
     const toolNames = names(toolsForMode(MODES.agent, mcp)); // allowed includes 'mcp-all'
-    expect(toolNames).toContain('mcp.gh.get_issue');
-    expect(toolNames).toContain('mcp.gh.create_issue');
+    expect(toolNames).toContain('mcp__gh__get_issue');
+    expect(toolNames).toContain('mcp__gh__create_issue');
   });
 
   it('reviewer mode (read-only persona) still gets read MCP tools (was previously zero)', () => {
     const toolNames = names(toolsForMode(MODES.ask, mcp));
-    expect(toolNames).toContain('mcp.gh.get_issue');
-    expect(toolNames).not.toContain('mcp.gh.create_issue');
+    expect(toolNames).toContain('mcp__gh__get_issue');
+    expect(toolNames).not.toContain('mcp__gh__create_issue');
   });
 });
 

@@ -153,7 +153,7 @@ export const useProjects = create<ProjectsState>((set, get) => ({
     if (!window.api?.projects) return;
     const removed = get().projects.find((p) => p.id === id) ?? null;
     const wasActive = get().activeProjectId === id;
-    await window.api.projects.delete(id);
+    const chatsRemoved = (await window.api.projects.delete(id)) ?? 0;
     set((s) => {
       const next = s.projects.filter((p) => p.id !== id);
       // Deleting the ACTIVE project used to leave its folder bound: the agent
@@ -175,12 +175,14 @@ export const useProjects = create<ProjectsState>((set, get) => ({
       host.send({ type: 'reset-chat' });
     }
     if (removed) {
-      toast.success(t('hub.projectDeleted', { name: removed.name }), {
-        label: t('common.undo'),
-        onClick: () => {
-          void get().createProject(removed.name, removed.workspaceRoot ?? null);
-        }
-      });
+      // No undo: the project's conversations are deleted with it, and
+      // re-adding the folder cannot bring them back — an Undo that restored
+      // only the row would be a promise about the history it just destroyed.
+      toast.success(
+        chatsRemoved > 0
+          ? t('hub.projectDeletedWithChats', { name: removed.name, count: chatsRemoved })
+          : t('hub.projectDeleted', { name: removed.name })
+      );
     }
   },
 }));

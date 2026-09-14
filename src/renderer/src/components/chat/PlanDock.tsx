@@ -14,8 +14,36 @@ import { cn } from '@/lib/cn';
  * scroll away with it. Folded by default while every step is still
  * pending or all are done; open while work is under way.
  */
+/**
+ * The last answer, kept against the two inputs that produced it.
+ *
+ * This runs as a store SELECTOR, so it is called on every write to the store
+ * — and a conversation with no plan in it has no early exit: it walks every
+ * turn and every tool call before answering null. Most writes touch neither
+ * `turns` nor `toolCalls` (busy, draft, model, the sessions map), and for
+ * those the scan is pure waste. Identity is the right key: both are replaced
+ * wholesale by the reducer whenever they change.
+ */
+let planMemo: {
+  turns: unknown;
+  toolCalls: unknown;
+  result: ReturnType<typeof useChat.getState>['toolCalls'][string] | null;
+} | null = null;
+
 /** The newest successful `update_plan` call in the conversation, or null. */
 export function lastPlanCall(
+  turns: ReturnType<typeof useChat.getState>['turns'],
+  toolCalls: ReturnType<typeof useChat.getState>['toolCalls']
+): ReturnType<typeof useChat.getState>['toolCalls'][string] | null {
+  if (planMemo && planMemo.turns === turns && planMemo.toolCalls === toolCalls) {
+    return planMemo.result;
+  }
+  const result = scanForPlanCall(turns, toolCalls);
+  planMemo = { turns, toolCalls, result };
+  return result;
+}
+
+function scanForPlanCall(
   turns: ReturnType<typeof useChat.getState>['turns'],
   toolCalls: ReturnType<typeof useChat.getState>['toolCalls']
 ): ReturnType<typeof useChat.getState>['toolCalls'][string] | null {

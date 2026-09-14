@@ -1,5 +1,6 @@
 import { OpenAICompatibleProvider } from './openai-compatible';
 import type { ModelMetadata } from './types';
+import { logger } from '../core/logger';
 
 /**
  * Google Gemini provider.
@@ -33,20 +34,103 @@ interface GoogleNativeModel {
   supportedGenerationMethods?: string[];
 }
 
+/**
+ * Published Gemini API prices, USD per million tokens, and which tiers Google
+ * actually gives away.
+ *
+ * Everything used to be FREE in the picker, because the flag was a guess off
+ * the id: anything containing `flash`, `-exp` or `learnlm`. That is wrong in
+ * both directions — it calls a paid 2.5 Flash free, and with Google's 3.x
+ * naming it labelled every model in the list free (user screenshot
+ * 2026-09-14). Prices are a fact about a product, so they are stated, and
+ * where this table does not know a model it says so rather than inventing a
+ * number.
+ *
+ * Keys match by longest prefix, so `gemini-2.5-flash-preview-09-2026` reads as
+ * `gemini-2.5-flash` — Google appends dates and `-latest` freely, and the
+ * price does not change with them. A `-lite` key must therefore be listed
+ * before the family it belongs to.
+ */
+interface GooglePrice {
+  input: number;
+  output: number;
+  /** The Gemini API's own free tier — not the consumer Gemini subscription. */
+  free: boolean;
+}
+
+const GOOGLE_PRICES: Array<[string, GooglePrice]> = [
+  ['gemini-2.5-flash-lite', { input: 0.1, output: 0.4, free: true }],
+  ['gemini-2.5-flash', { input: 0.3, output: 2.5, free: true }],
+  ['gemini-2.5-pro', { input: 1.25, output: 10, free: false }],
+  ['gemini-2.0-flash-lite', { input: 0.075, output: 0.3, free: true }],
+  ['gemini-2.0-flash', { input: 0.1, output: 0.4, free: true }],
+  ['gemini-1.5-flash-8b', { input: 0.0375, output: 0.15, free: true }],
+  ['gemini-1.5-flash', { input: 0.075, output: 0.3, free: true }],
+  ['gemini-1.5-pro', { input: 1.25, output: 5, free: false }],
+];
+
+export function googlePriceFor(id: string): GooglePrice | null {
+  const lower = id.toLowerCase();
+  let best: GooglePrice | null = null;
+  let bestLen = 0;
+  for (const [prefix, price] of GOOGLE_PRICES) {
+    if (lower.startsWith(prefix) && prefix.length > bestLen) {
+      best = price;
+      bestLen = prefix.length;
+    }
+  }
+  return best;
+}
+
+/**
+ * The catalogue when the live one cannot be had.
+ *
+ * There was none, on the reasoning that Google's ids move and a stale table is
+ * worse than none. What "none" actually produces is a provider with a key, a
+ * green dot beside its name and an empty list reading "No matches" — no id, no
+ * reason, nothing to do (user screenshot 2026-09-14, a paid key). An empty
+ * list is not the honest answer; it is the absence of one.
+ *
+ * These five are the current generally-available chat models. They are a
+ * floor, not the catalogue: a successful live fetch replaces them entirely.
+ */
+const GOOGLE_FALLBACK_MODELS: ModelMetadata[] = [
+  ['gemini-2.5-pro', 'Gemini 2.5 Pro'],
+  ['gemini-2.5-flash', 'Gemini 2.5 Flash'],
+  ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash Lite'],
+  ['gemini-2.0-flash', 'Gemini 2.0 Flash'],
+  ['gemini-2.0-flash-lite', 'Gemini 2.0 Flash Lite'],
+].map(([id, displayName]) => {
+  const price = googlePriceFor(id!);
+  return {
+    id: id!,
+    displayName: displayName!,
+    contextWindow: 1_048_576,
+    inputCostPerMTok: price ? price.input : Number.NaN,
+    outputCostPerMTok: price ? price.output : Number.NaN,
+    supportsFunctionCalling: true,
+    supportsParallelToolUse: true,
+    supportsStreaming: true,
+    supportsExtendedThinking: false,
+    supportsVision: true,
+    freeTier: price ? price.free : false,
+  };
+});
+
 export class GoogleProvider extends OpenAICompatibleProvider {
   constructor() {
     super({
       id: 'google',
       displayName: 'Google',
       baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai',
-      // No static catalog: model ids change too often and Google ships
-      // experimental variants frequently. We live-fetch instead — and
-      // when the fetch fails we surface an empty list rather than
-      // recommending a hardcoded id that's likely already deprecated.
-      staticModels: [],
+      // A floor, not a catalogue — see GOOGLE_FALLBACK_MODELS. The live fetch
+      // below replaces it whenever it succeeds.
+      staticModels: GOOGLE_FALLBACK_MODELS,
       // Disable the base class fetch; we override below with the
       // native endpoint that actually accepts API key auth.
-      modelsEndpoint: null
+      modelsEndpoint: null,
+      // Not in Google's documented compatibility surface.
+      parallelToolCallsFlag: false
     });
   }
 
@@ -72,11 +156,39 @@ export class GoogleProvider extends OpenAICompatibleProvider {
   override async fetchAvailableModels(apiKey: string): Promise<ModelMetadata[]> {
     if (!apiKey) return [];
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url);
-      if (!res.ok) return [];
-      const json = (await res.json()) as { models?: GoogleNativeModel[] };
-      const models = json.models ?? [];
+      // EVERY page. The endpoint returns 50 at a time and Google's list is far
+      // longer than that — embeddings, Gemma, Imagen, Veo and the retired
+      // generations all share it — so a single page can be spent entirely on
+      // models this app cannot chat with, and the filter below then yields
+      // nothing at all.
+      const models: GoogleNativeModel[] = [];
+      let pageToken = '';
+      for (let page = 0; page < 10; page += 1) {
+        const url =
+          `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}` +
+          `&pageSize=200${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+        const res = await fetch(url);
+        if (!res.ok) {
+          // The reason, not just the absence. Google answers a bad key, a
+          // disabled API or a restricted key with a sentence that says which.
+          const detail = await res.text().catch(() => '');
+          const message = (() => {
+            try {
+              return (JSON.parse(detail) as { error?: { message?: string } }).error?.message ?? '';
+            } catch {
+              return detail.slice(0, 200);
+            }
+          })();
+          logger.warn(
+            `Google model list failed: HTTP ${res.status}${message ? ` — ${message}` : ''}`
+          );
+          return [];
+        }
+        const json = (await res.json()) as { models?: GoogleNativeModel[]; nextPageToken?: string };
+        models.push(...(json.models ?? []));
+        pageToken = json.nextPageToken ?? '';
+        if (!pageToken) break;
+      }
       const mapped = models
         // Only chat-capable models. `generateContent` is the chat path;
         // models without it are embedding-only or deprecated.
@@ -92,8 +204,12 @@ export class GoogleProvider extends OpenAICompatibleProvider {
           if (aFree !== bFree) return aFree - bFree;
           return a.displayName.localeCompare(b.displayName);
         });
+      // Publish it: everything that CHOOSES a model (the fast path, the
+      // max_tokens resolver) asks the provider what this key can call.
+      if (mapped.length > 0) this.rememberLiveModels(mapped);
       return mapped;
-    } catch {
+    } catch (err) {
+      logger.warn('Google model list failed:', err);
       return [];
     }
   }
@@ -113,24 +229,21 @@ function toMetadata(m: GoogleNativeModel): ModelMetadata {
   const lower = id.toLowerCase();
   const isThinking = lower.includes('thinking') || lower.includes('reasoning');
   const supportsTools = !isThinking;
-  // Free tier on Google: gemini-1.5-flash, flash-8b, gemini-2.0-flash
-  // and any -exp variant. Pro tiers are paid. We set the flag for
-  // anything labelled flash/exp; users can verify with their actual
-  // billing setup.
-  const isFree =
-    lower.includes('flash') ||
-    lower.includes('-exp') ||
-    lower.includes('learnlm');
+  // What it costs, or nothing at all. NaN is the honest value for a model this
+  // table has never heard of: the picker prints a price only when the number
+  // is finite, so an unpriced model shows no claim rather than "$0.00" or a
+  // free pill it has not earned.
+  const price = googlePriceFor(id);
   return {
     id,
     displayName: name,
     contextWindow: m.inputTokenLimit ?? 32_768,
-    inputCostPerMTok: 0,
-    outputCostPerMTok: 0,
+    inputCostPerMTok: price ? price.input : Number.NaN,
+    outputCostPerMTok: price ? price.output : Number.NaN,
     supportsFunctionCalling: supportsTools,
     supportsParallelToolUse: supportsTools,
     supportsStreaming: true,
     supportsExtendedThinking: isThinking,
-    freeTier: isFree
+    freeTier: price ? price.free : false
   };
 }

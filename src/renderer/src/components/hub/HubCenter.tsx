@@ -20,6 +20,7 @@ import { useBackground } from '@/stores/background';
 import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
+import { openReviewChanges } from '@/lib/open-changes';
 import { TypedHeadline } from './TypedHeadline';
 import { useGit } from '@/stores/git';
 import { PendingQuestion } from '../chat/PendingQuestion';
@@ -76,7 +77,7 @@ function TranscriptBanner() {
   if (!task) return null;
   const running = task.status === 'running' || task.status === 'pending';
   return (
-    <div className="relative mx-auto mb-2 flex w-full max-w-[720px] items-center gap-2 overflow-hidden rounded-lg border border-[var(--border-faint)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] text-text-tertiary">
+    <div className="relative mx-auto mb-2 flex w-full max-w-[var(--vlm-chat-col)] items-center gap-2 overflow-hidden rounded-lg border border-[var(--border-faint)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] text-text-tertiary">
       {running && <div className="vlm-busy-line" aria-hidden />}
       <Archive size={12} className="shrink-0" aria-hidden />
       <span className="min-w-0 flex-1 truncate">
@@ -181,7 +182,26 @@ export function HubCenter() {
             {workspaceRoot && gitStatus && (
               <div className="vlm-hub-status">
                 {gitStatus.branch}
-                {gitStatus.files.length > 0 && ` · ${t(pluralKey('hubc.uncommitted', gitStatus.files.length), { count: gitStatus.files.length })}`}
+                {/* The count is the door (user call 2026-09-14). It used to be
+                    a fact here and a chip below saying the same number, and
+                    the chip only filled the composer with a prompt — a round
+                    trip through the model to look at a diff the app can open
+                    itself. */}
+                {gitStatus.files.length > 0 && (
+                  <>
+                    {' · '}
+                    <button
+                      type="button"
+                      className="vlm-hub-status-link"
+                      onClick={openReviewChanges}
+                      title={t('review.ariaLabel')}
+                    >
+                      {t(pluralKey('hubc.uncommitted', gitStatus.files.length), {
+                        count: gitStatus.files.length,
+                      })}
+                    </button>
+                  </>
+                )}
               </div>
             )}
 

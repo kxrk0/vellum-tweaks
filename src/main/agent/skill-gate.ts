@@ -4,7 +4,7 @@ import { globMatch } from '../rules/loader';
  * A skill that declares `paths` is a procedure for a KIND OF FILE, and the
  * prompt asking the model to notice that is not enough.
  *
- * Measured: with `design-review` installed and listed under "Available
+ * Measured: with the design skill installed and listed under "Available
  * skills", deepseek-flash was asked for a portfolio page, wrote 787 lines of
  * HTML and never called `run_skill` (user screenshot 2026-09-14). The prompt
  * is read once at the top of a session and competes with everything else in

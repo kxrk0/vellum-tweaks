@@ -1,3 +1,5 @@
+import { isMcpToolName, resolveMcpTool, mcpToolLabel, mcpToolName } from '../tools/mcp-bridge';
+import { agentShellDialect } from '../terminal/manager';
 import type {
   ContentBlock,
   Message,
@@ -22,6 +24,8 @@ import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { buildRecap, buildPlanNudge, goalFromHistory, RECAP_EVERY } from './turn-recap';
+import { buildSkillTool } from '../skills/skill-tools';
+import { buildCheckReport, filesForSkill, MAX_SKILL_CHECK_ROUNDS } from './skill-checks';
 import { parsePlanSteps, openSteps, type PlanStep } from '../tools/plan-tool';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
 import { RunawayDetector } from './runaway-stream';
@@ -152,6 +156,17 @@ export interface AgentDeps {
   /** High-churn files from git history ("path (N changes)") — defect-density
    *  risk context for the system prompt. A thunk; cached upstream. */
   churn?: () => string[];
+  /** Where the repository stands with its remote, and what would block a push.
+   *  Cached in main and read synchronously — see GitConnectionService.snapshot. */
+  gitConnection?: () => {
+    branch: string | null;
+    upstream: string | null;
+    ahead: number;
+    behind: number;
+    remotes: string[];
+    login: string | null;
+    gap: string | null;
+  } | undefined;
   /** Most-imported files ("path ← N importers") from the dependency graph —
    *  the repo's structural centre for the system prompt. A thunk. */
   coreFiles?: () => string[];
@@ -247,9 +262,23 @@ export interface AgentDeps {
 /** Trail entries kept — the working set shows fewer, this bounds the memory. */
 const TRAIL_CAP = 40;
 
-/** Auto-continue rounds when a turn is cut off at the output-length limit —
- *  lets a long file finish across a couple of segments without a runaway. */
+/**
+ * Auto-continue rounds when a turn is cut off at the output-length limit.
+ *
+ * The budget is spent on continues that go NOWHERE. A continuation that
+ * produces text is the mechanism working — the answer is arriving in pieces —
+ * so it refunds the round it cost (`maxTokensContinues` resets in singleTurn
+ * when a segment carries text). Measured on Gemini 3.x through Google's
+ * OpenAI-compatible endpoint, which ends every stream with no finish_reason
+ * after 5–150 characters: a page-long answer needs a dozen segments, and a
+ * flat budget of three left it cut off with nothing said (log, 2026-09-14).
+ *
+ * `MAX_SEGMENTS` is the real ceiling: a model can be handed the thread back
+ * this many times in one turn however well it is going, so a provider that
+ * dribbles forever still terminates.
+ */
 const MAX_TRUNCATION_CONTINUES = 3;
+const MAX_SEGMENTS = 24;
 /** Consecutive auto-compact failures before the loop stops trying. */
 const MAX_AUTO_COMPACT_FAILURES = 2;
 
@@ -326,6 +355,8 @@ export class Agent {
    *  The turn refuses to continue instead. */
   private turnRoot: string | null = null;
   private maxTokensContinues = 0;
+  /** Continuations spent this run, progress or not — the hard ceiling. */
+  private segmentsThisRun = 0;
 
   /** Per-turn signals read by runLoop to detect a reasoning-model dead-end:
    *  the turn streamed a thinking block but produced no visible text and no
@@ -345,6 +376,21 @@ export class Agent {
   /** Skills whose procedure this session has already been handed or refused
    *  once — the skill gate asks for each one exactly once. */
   private readonly skillsLoaded = new Set<string>();
+  /** Skills actually LOADED through run_skill. Their tools join this session
+   *  and their checks run for it; a skill the gate merely asked about has
+   *  given the model nothing and contributes nothing. */
+  private readonly skillsRun = new Set<string>();
+  /** Built tools per skill — the definitions are static, the shell command is
+   *  rendered per call, so building them twice is waste. */
+  private readonly skillToolCache = new Map<string, Tool[]>();
+  /** Turn-end check rounds spent this run. Bounded: a check that keeps
+   *  failing is a finding for the reader, not a reason to keep paying for
+   *  turns. */
+  private skillCheckRounds = 0;
+  /** The last tool this run executed — read by the end-of-turn checks below. */
+  private lastToolName: string | null = null;
+  /** One "you loaded a procedure and stopped" nudge per run. */
+  private skillStartNudged = false;
 
   /** Consecutive auto-compact failures. Two strikes and the loop stops
    *  retrying a call that has failed the same way twice. */
@@ -361,7 +407,24 @@ export class Agent {
     return () => this.listeners.delete(fn);
   }
 
+  /**
+   * Calls the model ANNOUNCED but the harness has not settled.
+   *
+   * A `tool-use-start` with no `tool-execute-end` behind it draws a row that
+   * spins for the life of the transcript — and it happens on every recovery
+   * path there is: a stream cut at `max_tokens`, a connection drop, a steer,
+   * a provider failover. The model re-issues the call under a new id and the
+   * old row is left running forever beside the one that did the work (user
+   * screenshots 2026-09-14, twice).
+   *
+   * Tracked HERE, in the one place every event passes through, so a new emit
+   * site cannot forget to register with it.
+   */
+  private announcedCalls = new Set<string>();
+
   private emit(e: AgentEvent): void {
+    if (e.type === 'tool-use-start') this.announcedCalls.add(e.id);
+    else if (e.type === 'tool-execute-end') this.announcedCalls.delete(e.id);
     for (const l of this.listeners) {
       try {
         l(e);
@@ -369,6 +432,28 @@ export class Agent {
         /* listener errors don't break the loop */
       }
     }
+  }
+
+  /**
+   * Close the books on calls this turn announced and will never run.
+   *
+   * Called on every path OUT of an iteration that is not "now execute the
+   * tools". The transcript gets a real ending for the row; the model's
+   * history is untouched, since these blocks are exactly the ones the
+   * recovery already dropped.
+   */
+  private settleAnnouncedCalls(reason: string): void {
+    if (this.announcedCalls.size === 0) return;
+    for (const id of [...this.announcedCalls]) {
+      this.emit({
+        type: 'tool-execute-end',
+        id,
+        name: '',
+        result: `This call was never run — ${reason}.`,
+        isError: true,
+      });
+    }
+    this.announcedCalls.clear();
   }
 
   /** Replace deps mid-session — used when the user changes mode or model. */
@@ -601,7 +686,11 @@ export class Agent {
     this.turnTrail = [];
     this.turnRoot = this.deps.workspace.getRoot();
     this.maxTokensContinues = 0;
+    this.segmentsThisRun = 0;
     this.planNudged = false;
+    this.skillCheckRounds = 0;
+    this.lastToolName = null;
+    this.skillStartNudged = false;
     this.failoverDone = false;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
     // can't spin the loop forever.
@@ -647,6 +736,23 @@ export class Agent {
         return 'wallclock-exceeded';
       }
       const stopReason = await this.singleTurn();
+
+      // Anything the stream announced and this iteration will not execute is
+      // settled here, before any recovery re-issues it. `tool_use` is the one
+      // reason that goes on to run them.
+      if (stopReason !== 'tool_use') {
+        this.settleAnnouncedCalls(
+          stopReason === 'max_tokens'
+            ? 'the response was cut off before it finished'
+            : stopReason === 'mid-stream-drop'
+              ? 'the connection dropped mid-response'
+              : stopReason === 'steer-interrupt'
+                ? 'you sent a new message first'
+                : stopReason === 'failover-retry'
+                  ? 'the turn was retried against another provider'
+                  : `the turn ended (${stopReason})`
+        );
+      }
 
       // Broadcast live token usage to the Inspector after every turn.
       this.deps.compactor?.broadcastUsage();
@@ -825,9 +931,14 @@ export class Agent {
         if (
           stopReason === 'max_tokens' &&
           this.maxTokensContinues < MAX_TRUNCATION_CONTINUES &&
+          this.segmentsThisRun < MAX_SEGMENTS &&
           !this.abortRequested
         ) {
           this.maxTokensContinues++;
+          this.segmentsThisRun++;
+          // A segment that actually said something refunds its round: the
+          // answer is arriving in pieces, which is progress, not a loop.
+          if (this.lastTurnVisibleOutput) this.maxTokensContinues = 0;
           const nudge =
             'Your previous message was cut off at the output length limit. ' +
             'Continue exactly where you left off — do not repeat anything you already wrote.';
@@ -866,9 +977,145 @@ export class Agent {
           }
         }
 
+        /**
+         * The turn ended ON the skill it just loaded.
+         *
+         * `run_skill` hands back the largest block this harness ever sends —
+         * a whole procedure — and a weak model treats arriving at it as the
+         * work: Gemini 3.7 Flash announced "Loading the design skill."
+         * and stopped, with the page it was asked for unwritten (user
+         * screenshot 2026-09-14; the audit log shows two requests, 24 and 26
+         * output tokens, both `success`).
+         *
+         * This is not the ceremony nudge that was removed in 2026-09-02. That
+         * one fired on a proper close and argued about form; this one fires
+         * only when the LAST thing the run did was read a procedure — nothing
+         * was built, nothing was answered, and the model's own last sentence
+         * promised otherwise. Once per run.
+         */
+        if (
+          stopReason === 'end_turn' &&
+          !this.abortRequested &&
+          !this.skillStartNudged &&
+          this.lastToolName === 'run_skill'
+        ) {
+          this.skillStartNudged = true;
+          const nudge =
+            'You loaded the procedure and stopped without carrying it out. Loading it is not ' +
+            'the work. Start at its first step now and work through the rest — do not ' +
+            'summarise the procedure back, and do not load it again.';
+          appendSteeringInput(this.history, nudge);
+          if (this.deps.chatPersistence && this.deps.currentChatId) {
+            this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
+          }
+          continue;
+        }
+
+        // The skills this turn loaded have checks, the turn wrote files they
+        // cover, and the harness — not the model — runs them. Only a FAILING
+        // check comes back, once per run by default.
+        if (
+          stopReason === 'end_turn' &&
+          !this.abortRequested &&
+          this.skillCheckRounds < MAX_SKILL_CHECK_ROUNDS
+        ) {
+          const report = await this.runSkillChecks();
+          if (report) {
+            this.skillCheckRounds++;
+            appendSteeringInput(this.history, report);
+            if (this.deps.chatPersistence && this.deps.currentChatId) {
+              this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', report);
+            }
+            continue;
+          }
+        }
+
         return stopReason;
       }
     }
+  }
+
+  /**
+   * The tools this session has beyond the registry's — one skill's, scoped to
+   * the session that loaded it. See skills/skill-tools.ts for why they are not
+   * in the registry.
+   */
+  private activeSkillTools(): Tool[] {
+    if (this.skillsRun.size === 0) return [];
+    const loader = this.deps.skillLoader?.();
+    if (!loader) return [];
+    const out: Tool[] = [];
+    for (const id of this.skillsRun) {
+      let built = this.skillToolCache.get(id);
+      if (!built) {
+        const dir = loader.dirOf(id);
+        built = dir ? loader.toolDefsFor(id).map((def) => buildSkillTool(id, def, dir)) : [];
+        this.skillToolCache.set(id, built);
+      }
+      out.push(...built);
+    }
+    return out;
+  }
+
+  /**
+   * Run the loaded skills' turn-end checks and report what failed.
+   *
+   * This is the one end-of-turn mechanism that feeds the model. The three
+   * that were removed in 2026-08-17 all steered it on a JUDGEMENT — verify
+   * again, review yourself, you did not say you were done — and each bought a
+   * second summary. A skill check is not a judgement: the skill's author named
+   * a command, the harness ran it, and it exited non-zero. The model is handed
+   * an exit code and the output that produced it, which is the same shape as
+   * any failing tool result it already knows how to act on.
+   *
+   * Silent when everything passes, so a clean turn ends where it ended.
+   */
+  private async runSkillChecks(): Promise<string | null> {
+    const loader = this.deps.skillLoader?.();
+    if (!loader || this.skillsRun.size === 0) return null;
+    const touched = this.filesTouchedThisTurn();
+    if (touched.length === 0) return null;
+
+    const failures: Array<{ skill: string; name: string; output: string; code: number }> = [];
+    for (const id of this.skillsRun) {
+      const entry = loader.get(id);
+      if (!entry) continue;
+      const files = filesForSkill(touched, entry.frontmatter.paths ?? []);
+      if (files.length === 0) continue;
+      for (const check of loader.checksFor(id, 'turn-end', files)) {
+        if (this.abortRequested) return null;
+        const started = Date.now();
+        const callId = `skill-check-${id}-${started}`;
+        this.emit({
+          type: 'tool-execute-start',
+          id: callId,
+          name: 'skill_check',
+          input: { skill: id, command: check.command },
+        });
+        let output = '';
+        let code: number | null = 0;
+        try {
+          const run = await this.deps.terminal.run(check.command, this.turnRoot ?? undefined, {
+            signal: this.currentAbort?.signal,
+            timeoutMs: 120_000,
+          });
+          output = run.output;
+          code = run.timedOut ? -1 : run.code ?? 0;
+        } catch (err) {
+          output = err instanceof Error ? err.message : String(err);
+          code = -1;
+        }
+        this.emit({
+          type: 'tool-execute-end',
+          id: callId,
+          name: 'skill_check',
+          result: output || '(no output)',
+          isError: code !== 0,
+        });
+        if (code !== 0) failures.push({ skill: id, name: check.name, output, code: code ?? -1 });
+      }
+    }
+    return failures.length > 0 ? buildCheckReport(failures) : null;
   }
 
   /** Collapse image blocks in all but the newest image-bearing tool_result
@@ -919,7 +1166,7 @@ export class Agent {
       parallelSafe: meta.readOnlyHint === true,
       idempotent: meta.readOnlyHint === true || meta.idempotentHint === true,
       definition: {
-        name: `mcp.${meta.serverName}.${meta.toolName}`,
+        name: mcpToolName(meta.serverName, meta.toolName),
         description: meta.description ?? `MCP tool ${meta.toolName} from ${meta.serverName}`,
         input_schema: meta.inputSchema as import('../providers/types').ToolDefinition['input_schema']
       },
@@ -930,7 +1177,7 @@ export class Agent {
     // in the model's attention — there is nothing to budget away. MCP servers
     // can still push the list long; that is the user's own configuration and
     // theirs to trim.
-    const effectiveTools = [...this.deps.tools, ...mcpTools];
+    const effectiveTools = [...this.deps.tools, ...mcpTools, ...this.activeSkillTools()];
     const profile = profileForModel(this.deps.provider.id, this.deps.model);
     const toolDefs: ToolDefinition[] = effectiveTools.map((t) => t.definition);
 
@@ -980,6 +1227,7 @@ export class Agent {
     // provider's prefix cache holds across turns. Anything that moves per
     // turn belongs in the volatile block below, NOT here.
     let system = buildSystemPrompt({
+      modelName: this.deps.model,
       mode: this.deps.mode,
       family: familyForModel(this.deps.provider.id, this.deps.model),
       workspaceRoot: workspaceRoot ?? undefined,
@@ -994,6 +1242,7 @@ export class Agent {
       memoryDigest: this.memoryDigest || undefined,
       dna: dna ?? undefined,
       taste,
+      shell: agentShellDialect(),
     });
 
     // The half that changes every turn. Rides at the END of the history so
@@ -1009,6 +1258,7 @@ export class Agent {
       coreFiles: this.deps.coreFiles?.(),
       toolHints: this.deps.toolHints?.(),
       churn: this.deps.churn?.(),
+      gitConnection: this.deps.gitConnection?.(),
       fileMap,
     });
 
@@ -1694,14 +1944,12 @@ export class Agent {
     const resolvedName = TOOL_ALIASES[tu.name] ?? tu.name;
     const tool = this.deps.tools.find((t) => t.definition.name === resolvedName);
     if (tool) return isToolParallelSafe(tool);
-    if (resolvedName.startsWith('mcp.') && this.deps.mcp) {
-      const parts = resolvedName.split('.');
-      const serverName = parts[1];
-      const toolName = parts.slice(2).join('.');
-      if (!serverName || !toolName) return false;
+    if (isMcpToolName(resolvedName) && this.deps.mcp) {
+      const target = resolveMcpTool(this.deps.mcp, resolvedName);
+      if (!target) return false;
       const meta = this.deps.mcp
         .listTools()
-        .find((m) => m.serverName === serverName && m.toolName === toolName);
+        .find((m) => m.serverName === target.serverName && m.toolName === target.toolName);
       return meta?.readOnlyHint === true;
     }
     return false;
@@ -1826,8 +2074,12 @@ export class Agent {
       };
     }
 
+    this.lastToolName = resolvedName;
+
     if (resolvedName === 'run_skill' && typeof tu.input['skill'] === 'string') {
-      this.skillsLoaded.add(tu.input['skill'].trim());
+      const loadedId = tu.input['skill'].trim();
+      this.skillsLoaded.add(loadedId);
+      this.skillsRun.add(loadedId);
     }
 
     // A skill that names the files it covers is asked for BEFORE they are
@@ -1899,14 +2151,13 @@ export class Agent {
     }
 
     const tool = this.deps.tools.find((t) => t.definition.name === resolvedName) ??
-      (resolvedName.startsWith('mcp.') && this.deps.mcp
+      this.activeSkillTools().find((t) => t.definition.name === resolvedName) ??
+      (isMcpToolName(resolvedName) && this.deps.mcp
         ? (() => {
-            // mcp.<serverName>.<toolName>
-            const parts = resolvedName.split('.');
-            const serverName = parts[1];
-            const toolName = parts.slice(2).join('.');
-            if (!serverName || !toolName) return undefined;
             const mgr = this.deps.mcp!;
+            const target = resolveMcpTool(mgr, resolvedName);
+            if (!target) return undefined;
+            const { serverName, toolName } = target;
             // Classification mirrors the singleTurn MCP wrap — annotations
             // (readOnlyHint / destructiveHint / idempotentHint) when the
             // server declares them, conservative defaults otherwise.
@@ -2363,11 +2614,7 @@ function summariseToolCall(name: string, input: Record<string, unknown>): string
       return `Execute: ${cmd.slice(0, 120)}`;
     }
     default: {
-      if (name.startsWith('mcp.')) {
-        const parts = name.split('.');
-        const toolPart = parts.slice(2).join('.');
-        return `MCP: ${toolPart || name}`;
-      }
+      if (isMcpToolName(name)) return `MCP: ${mcpToolLabel(name)}`;
       return name;
     }
   }

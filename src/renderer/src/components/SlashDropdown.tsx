@@ -157,9 +157,11 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
          keystroke in the composer) — measured at ~850ms of jsxDEV over a
          fast typing burst, the dominant composer-typing freeze. */}
       {open && (
-      <div aria-label={t('shortcuts.slashSection')} className="vlm-slash-drop">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-border-faint px-3 py-1.5">
+      <div aria-label={t('shortcuts.slashSection')} className="vlm-slash-drop vlm-slash-menu">
+        {/* Header — a label, not a bar. The ruled header made the list read as
+            a dialog inside a dialog; this is the one dropdown register the
+            rest of the app uses (user call 2026-09-14). */}
+        <div className="vlm-slash-menu-head">
           <span className="vlm-mono-caps text-[9.5px]">{t('shortcuts.slashSection')}</span>
           <span className="vlm-mono-caps text-[9.5px]">{matches.length}</span>
         </div>
@@ -169,12 +171,10 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
           ref={listRef}
           role="listbox"
           aria-label={t('slash.availableAria')}
-          className="flex-1 overflow-y-auto py-1"
+          className="vlm-slash-menu-list"
         >
           {matches.length === 0 && (
-            <div className="px-3 py-4 text-center text-[12px] text-text-tertiary">
-              {t('slash.noMatch', { query })}
-            </div>
+            <div className="vlm-slash-menu-empty">{t('slash.noMatch', { query })}</div>
           )}
           {matches.map((cmd, i) => (
             <button
@@ -185,32 +185,10 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
               data-active={i === activeIndex}
               onMouseEnter={() => setActiveIndex(i)}
               onClick={() => { recordSlashInvocation(cmd.id); onSelect(cmd); }}
-              className={cn(
-                'vlm-slash-row relative flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors',
-                'hover:bg-bg-elevated focus:outline-none',
-                i === activeIndex && 'is-active bg-bg-elevated'
-              )}
+              className={cn('vlm-slash-menu-item', i === activeIndex && 'is-current')}
             >
-              {/* Active edge marker — same left-rail convention as mode-item */}
-              {i === activeIndex && (
-                <span
-                  aria-hidden
-                  className="absolute left-0 inset-y-[6px] w-[2px] rounded-r-full"
-                  style={{
-                    background: 'var(--accent)',
-                    boxShadow: '0 0 6px color-mix(in srgb, var(--accent) 25%, transparent)'
-                  }}
-                />
-              )}
               <div className="flex items-center gap-2">
-                <code
-                  className={cn(
-                    'font-mono text-[12.5px] font-medium',
-                    i === activeIndex ? 'text-text-primary' : 'text-text-secondary'
-                  )}
-                >
-                  {cmd.label}
-                </code>
+                <code className="vlm-slash-menu-label">{cmd.label}</code>
                 {historyIds.has(cmd.id) && (!query.trim() || query.trim().length <= 1) && (
                   <span className="vlm-mono-caps text-[9px] !tracking-[0.08em] !text-text-muted">{t('slash.recent')}</span>
                 )}
@@ -223,9 +201,7 @@ export function SlashDropdown({ open, query, anchorEl, onSelect, onOpenChange, n
                   <span className="vlm-slash-skill-badge">skill</span>
                 )}
               </div>
-              <span className="text-[11.5px] leading-snug text-text-tertiary">
-                {cmd.description}
-              </span>
+              <span className="vlm-slash-menu-desc">{cmd.description}</span>
             </button>
           ))}
         </div>

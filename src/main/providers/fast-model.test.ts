@@ -81,3 +81,35 @@ describe('pickCheapestDependable', () => {
     expect(picked?.id).toBe('gpt-oss:120b');
   });
 });
+
+describe('pickCheapestDependable — the catalogue is full of things that do not chat', () => {
+  const m = (id: string, inputCostPerMTok: number) => ({ id, inputCostPerMTok });
+
+  it('never picks a model that answers with audio, images or vectors', () => {
+    // Google's live list carries TTS, Imagen and Veo. The auto-titler asking
+    // one of those for a sentence is a 404 (log, 2026-09-14).
+    const picked = pickCheapestDependable([
+      m('gemini-2.5-flash-preview-tts', 0),
+      m('text-embedding-004', 0),
+      m('imagen-4.0-generate', 0),
+      m('gemini-2.5-flash-lite', 0.1),
+    ]);
+    expect(picked?.id).toBe('gemini-2.5-flash-lite');
+  });
+
+  it('ranks a model with no published price LAST, not first', () => {
+    // NaN in a comparator leaves the sort order undefined — which is how an
+    // unpriced model started winning "cheapest".
+    const picked = pickCheapestDependable([
+      m('gemini-3.7-flash', Number.NaN),
+      m('gemini-2.5-flash-lite', 0.1),
+      m('gemini-2.5-pro', 1.25),
+    ]);
+    expect(picked?.id).toBe('gemini-2.5-flash-lite');
+  });
+
+  it('takes an unpriced model when there is nothing else', () => {
+    const picked = pickCheapestDependable([m('gemini-3.7-flash', Number.NaN)]);
+    expect(picked?.id).toBe('gemini-3.7-flash');
+  });
+});

@@ -79,7 +79,24 @@ interface PreviewState {
    *  gone. Manual URLs are the user's own bookmarks and survive, which is the
    *  same rule that already decides what persists to localStorage. */
   clearForWorkspaceChange: () => void;
+  /**
+   * The conversation changed. What the agent produced belongs to the chat that
+   * produced it: a `file:///…/sessions/<id>/index.html` is one session's
+   * sandbox, and it was still on screen in the next chat — a new conversation
+   * opening onto the last one's app (user screenshot 2026-09-14).
+   *
+   * The outgoing chat's sources are kept in memory, so coming back finds the
+   * page where it was left; manual URLs are the user's own and belong to no
+   * chat at all.
+   */
+  bindChat: (chatId: string | null) => void;
 }
+
+/** Which chat the visible sources belong to, and what every other chat had
+ *  when it was last on screen. Session-only by design: a dev server and a
+ *  sandbox file do not survive a restart, so neither should a memory of them. */
+let boundChatId: string | null = null;
+const perChat = new Map<string, { sources: PreviewSource[]; activeId: string | null }>();
 
 export const usePreview = create<PreviewState>((set, get) => {
   /** Insert a source if its url is unseen, make it active, and return whether
@@ -149,6 +166,40 @@ export const usePreview = create<PreviewState>((set, get) => {
     });
   },
   markSeen: () => set({ unseen: false }),
+
+  bindChat: (chatId) => {
+    if (chatId === boundChatId) return;
+    const { sources, activeId } = get();
+    // A chat has no id until its first message lands. Anything the agent
+    // produced in that window belongs to the chat that is now getting an id,
+    // so it is adopted rather than dropped.
+    if (boundChatId === null && chatId !== null) {
+      boundChatId = chatId;
+      const own = sources.filter((src) => src.kind !== 'manual');
+      if (own.length > 0) perChat.set(chatId, { sources: own, activeId });
+      return;
+    }
+    // Park what the outgoing chat produced. Manual URLs are not parked —
+    // they are in every chat, which is what makes them manual.
+    if (boundChatId) {
+      const own = sources.filter((src) => src.kind !== 'manual');
+      if (own.length > 0) perChat.set(boundChatId, { sources: own, activeId });
+      else perChat.delete(boundChatId);
+    }
+    boundChatId = chatId;
+
+    const manual = sources.filter((src) => src.kind === 'manual');
+    const parked = chatId ? perChat.get(chatId) : undefined;
+    const next = [...(parked?.sources ?? []), ...manual];
+    const wanted = parked?.activeId ?? null;
+    set({
+      sources: next,
+      activeId: next.some((src) => src.id === wanted) ? wanted : (next[0]?.id ?? null),
+      // A restored preview is not news — the dot is for something that just
+      // appeared, and this appeared in a conversation the user already had.
+      unseen: false,
+    });
+  },
   };
 });
 

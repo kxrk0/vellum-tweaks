@@ -199,7 +199,21 @@ function runCheck(check, ctx) {
     }
     case 'command-succeeds':
       try {
-        execSync(check.command, { cwd: ctx.cwd, stdio: 'pipe', timeout: 60_000 });
+        // $VELLUM_SKILLS points at the built-in skills the app ships, so a
+        // check can run the very script the skill under test declares — a
+        // task that asks for a design is scored by that design's own auditor
+        // rather than by a re-implementation of it that can drift. Expanded
+        // HERE and not by a shell: `$VAR` is a variable in bash and four
+        // literal characters in cmd.exe, and the check must mean the same
+        // thing on both.
+        const skillsDir = path.join(process.cwd(), 'resources', 'skills');
+        const command = check.command.replaceAll('$VELLUM_SKILLS', skillsDir);
+        execSync(command, {
+          cwd: ctx.cwd,
+          stdio: 'pipe',
+          timeout: 60_000,
+          env: { ...process.env, VELLUM_SKILLS: skillsDir },
+        });
         return true;
       } catch {
         return false;
@@ -215,7 +229,10 @@ async function main() {
   if (!fs.existsSync(FIXTURE)) die(`fixture missing at ${FIXTURE}`);
 
   const { tasks } = JSON.parse(fs.readFileSync(TASKS, 'utf8'));
-  const selected = opts.only ? tasks.filter((t) => t.id === opts.only) : tasks;
+  // `--only a,b` runs a subset: a baseline for one feature is two or three
+  // tasks, and running the whole file to see them costs the other eleven.
+  const wanted = opts.only ? new Set(opts.only.split(',').map((s) => s.trim()).filter(Boolean)) : null;
+  const selected = wanted ? tasks.filter((t) => wanted.has(t.id)) : tasks;
   if (selected.length === 0) die(`no task matches --only ${opts.only}`);
 
   const results = [];

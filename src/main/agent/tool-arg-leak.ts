@@ -18,6 +18,14 @@
  *  - `result` is absent. That one belongs to attempt_completion and has its own
  *    salvage path in completion-leak.ts, which reconstructs the answer rather
  *    than deleting it.
+ *
+ * A leak does not have to be COMPLETE. gpt-oss 120b wrote
+ * `{ "path": "index.html", "content": "<!DOCTYPE html>…` and kept going for a
+ * screenful — an entire page of HTML pouring into the chat as prose, with no
+ * closing brace anywhere, so the parse above could never fire (user screenshot
+ * 2026-09-14). An unterminated object whose leading keys are all tool
+ * arguments is the same failure caught earlier, and it is the shape that hurts
+ * most: the longer it runs, the more of it the reader has to scroll past.
  */
 
 /** Argument names across the fifteen tools. */
@@ -43,26 +51,79 @@ function insideFence(text: string, index: number): boolean {
   return count % 2 === 1;
 }
 
+/** The keys an unterminated object has stated so far: `"key":` at depth 1. */
+function leadingKeys(segment: string): string[] | null {
+  // Only the part before the first value that runs away — enough to judge.
+  const keys: string[] = [];
+  const re = /"([A-Za-z_][A-Za-z0-9_]*)"\s*:/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(segment)) !== null) {
+    keys.push(m[1]!);
+    // A key deep inside a string value would keep matching forever; four is
+    // more than any tool takes and enough to decide.
+    if (keys.length >= 4) break;
+  }
+  return keys.length > 0 ? keys : null;
+}
+
+/**
+ * A `{` at a line start, outside a fence, that never closes — the truncated
+ * leak. Returns the segment from that brace to the end, or null.
+ */
+function findUnterminatedLeak(text: string): string | null {
+  const re = /^[ \t]*\{/gm;
+  let match: RegExpExecArray | null;
+  let candidate = -1;
+  while ((match = re.exec(text)) !== null) {
+    const at = match.index + match[0].indexOf('{');
+    if (!insideFence(text, at)) candidate = at;
+  }
+  if (candidate === -1) return null;
+
+  const segment = text.slice(candidate);
+  // Whole objects are the other function's job; this one is for the runaway.
+  try {
+    JSON.parse(segment);
+    return null;
+  } catch {
+    // Not parseable — which is the case being looked for.
+  }
+
+  const keys = leadingKeys(segment);
+  if (!keys) return null;
+  if (keys.includes('result')) return null;
+  if (!keys.every((k) => ARG_KEYS.has(k))) return null;
+  if (!keys.some((k) => STRUCTURAL_KEYS.has(k))) return null;
+
+  const before = text.slice(0, candidate).replace(/\s+$/, '');
+  return text.slice(before.length);
+}
+
 /**
  * The exact trailing segment to remove, or null when nothing qualifies.
  * Includes the whitespace that separated it from the prose above.
  */
 export function findToolArgLeak(text: string): string | null {
   const trimmedEnd = text.replace(/\s+$/, '');
-  if (!trimmedEnd.endsWith('}')) return null;
+  if (!trimmedEnd.endsWith('}')) return findUnterminatedLeak(text);
 
   const open = trimmedEnd.lastIndexOf('{');
-  if (open === -1) return null;
+  if (open === -1) return findUnterminatedLeak(text);
   // Must start a line: an object closing a sentence is prose, not a call.
   const lineStart = trimmedEnd.lastIndexOf('\n', open) + 1;
-  if (trimmedEnd.slice(lineStart, open).trim() !== '') return null;
-  if (insideFence(trimmedEnd, open)) return null;
+  // A trailing brace that belongs to something else — a CSS rule inside a
+  // runaway `content` value, say — falls through to the truncated scan
+  // rather than ending the search.
+  if (trimmedEnd.slice(lineStart, open).trim() !== '') return findUnterminatedLeak(text);
+  if (insideFence(trimmedEnd, open)) return findUnterminatedLeak(text);
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmedEnd.slice(open));
   } catch {
-    return null;
+    // A `}` at the end does not make it one object: the runaway shape can end
+    // with a brace that belongs to something inside it.
+    return findUnterminatedLeak(text);
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
 

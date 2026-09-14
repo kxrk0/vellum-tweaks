@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useCallback, useMemo, useState } from 'react';
-import { Plus, Search, Settings as SettingsIcon, ChevronDown } from 'lucide-react';
+import { Plus, Search, Settings as SettingsIcon, ChevronRight } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { standaloneSessions } from '@/lib/session-visibility';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -33,7 +33,10 @@ import { tierLabel } from '@/lib/tier-label';
 
 // ── Standalone chats section ──────────────────────────────────────────────────
 
-function ChatsSection() {
+/** Same door as the rail's New Agent, at the head of the list it fills — the
+ *  shell owns the act (it has to unbind the workspace and reset the chat), so
+ *  the button is handed it rather than inventing a second one. */
+function ChatsSection({ onNewChat }: { onNewChat: () => void }) {
   const tt = useT();
   // Select the raw sessions array — derived (filtered/sorted) selectors
   // allocate a new array on every store update, which Zustand sees as a
@@ -86,19 +89,31 @@ function ChatsSection() {
 
   return (
     <section className="vlm-hub-section vlm-hub-chats-section">
-      <button
-        type="button"
-        className="vlm-hub-section-header vlm-hub-section-toggle"
-        onClick={() => setCollapsed((c) => !c)}
-        aria-expanded={!collapsed}
-      >
-        <ChevronDown
-          className={`vlm-hub-section-caret h-3 w-3 ${collapsed ? '-rotate-90' : ''}`}
-          strokeWidth={2}
-        />
-        <span className="vlm-hub-section-label">{tt('hub.chats')}</span>
-        <span className="vlm-hub-section-count">{sessions.length}</span>
-      </button>
+      <div className="vlm-hub-section-header">
+        <button
+          type="button"
+          className="vlm-hub-section-toggle vlm-hub-section-toggle--inline"
+          onClick={() => setCollapsed((c) => !c)}
+          aria-expanded={!collapsed}
+        >
+          <span className="vlm-hub-section-label">{tt('hub.chats')}</span>
+          <ChevronRight
+            className={`vlm-hub-section-caret ${collapsed ? '' : 'rotate-90'}`}
+            strokeWidth={2}
+          />
+        </button>
+        <div className="vlm-hub-section-actions">
+          <button
+            type="button"
+            className="vlm-hub-section-action"
+            title={tt('hub.newChat')}
+            aria-label={tt('hub.newChat')}
+            onClick={onNewChat}
+          >
+            <Plus className="h-[14px] w-[14px]" strokeWidth={1.9} />
+          </button>
+        </div>
+      </div>
       {!collapsed && (
         <ChatRowList sessions={sessions} activeChatId={activeChatId} onSelect={handleOpen} />
       )}
@@ -145,12 +160,11 @@ function ArchivedSection() {
         onClick={() => setCollapsed((v) => !v)}
         aria-expanded={!collapsed}
       >
-        <ChevronDown
-          className={`vlm-hub-section-caret h-3 w-3 ${collapsed ? '-rotate-90' : ''}`}
+        <span className="vlm-hub-section-label">{tt('hub.archived')}</span>
+        <ChevronRight
+          className={`vlm-hub-section-caret ${collapsed ? '' : 'rotate-90'}`}
           strokeWidth={2}
         />
-        <span className="vlm-hub-section-label">{tt('hub.archived')}</span>
-        <span className="vlm-hub-section-count">{sessions.length}</span>
       </button>
       {!collapsed && (
         <ChatRowList sessions={sessions} activeChatId={activeChatId} onSelect={handleOpen} />
@@ -214,12 +228,12 @@ export function HubSidebar() {
       <div className="vlm-hub-sidebar-top">
         <div className="vlm-hub-sidebar-actions">
           <button type="button" className="vlm-hub-side-action" onClick={handleNewChat}>
-            <Plus className="h-[13px] w-[13px] shrink-0" strokeWidth={1.8} />
+            <Plus className="h-[14px] w-[14px] shrink-0" strokeWidth={1.8} />
             <span className="vlm-hub-side-action-label">{tt('hub.newChat')}</span>
             <kbd className="vlm-hub-side-kbd">^N</kbd>
           </button>
           <button type="button" className="vlm-hub-side-action" onClick={openConversationSearch}>
-            <Search className="h-[13px] w-[13px] shrink-0" strokeWidth={1.8} />
+            <Search className="h-[14px] w-[14px] shrink-0" strokeWidth={1.8} />
             <span className="vlm-hub-side-action-label">{tt('hub.search')}</span>
             <kbd className="vlm-hub-side-kbd">^⇧F</kbd>
           </button>
@@ -229,7 +243,7 @@ export function HubSidebar() {
       <div className="vlm-hub-sidebar-scroll">
         <ProjectsSection onNewProject={() => void handleAddProject()} />
         <TasksSection />
-        <ChatsSection />
+        <ChatsSection onNewChat={handleNewChat} />
         <ArchivedSection />
       </div>
 
@@ -249,7 +263,7 @@ export function HubSidebar() {
               {(profile.name || profile.email).trim().charAt(0).toUpperCase()}
             </span>
           ) : (
-            <BrandMark size={24} tone="quiet" />
+            <BrandMark size={26} tone="quiet" />
           )}
           <span className="vlm-hub-account-meta">
             <span className="vlm-hub-account-name" title={profile?.email}>
@@ -258,16 +272,20 @@ export function HubSidebar() {
             <span className="vlm-hub-account-sub">{tierLabel(licenseTier)}</span>
           </span>
           <UpdateButton />
-          <button
-            type="button"
-            className="vlm-hub-account-gear"
-            onClick={openSettings}
-            aria-label={tt('common.settings')}
-            title={tt('hub.settingsTitle')}
-          >
-            <SettingsIcon className="h-[14px] w-[14px]" strokeWidth={1.75} />
-          </button>
         </div>
+        {/* Settings is a place you go, not a glyph tucked beside your name
+            (user call 2026-09-14). It takes the rail's own width under the
+            account row — the same target size as New Agent at the top, so the
+            column opens and closes on two ends of one axis. */}
+        <button
+          type="button"
+          className="vlm-hub-settings-btn"
+          onClick={openSettings}
+          title={tt('hub.settingsTitle')}
+        >
+          <SettingsIcon className="h-[15px] w-[15px] shrink-0" strokeWidth={1.75} />
+          <span className="vlm-hub-settings-btn-label">{tt('common.settings')}</span>
+        </button>
       </div>
     </aside>
   );

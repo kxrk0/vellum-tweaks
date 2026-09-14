@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 /**
  * Lightweight i18n — no library, no build step.
  *
@@ -163,8 +164,17 @@ export function t(key: TranslationKey, vars?: Record<string, string | number>): 
  *  a lazily-loaded dictionary lands (via `rev`). */
 export function useT(): (key: TranslationKey, vars?: Record<string, string | number>) => string {
   const locale = useLocaleStore((s) => s.locale);
-  useLocaleStore((s) => s.rev);
-  return (key, vars) => interpolate(resolve(locale, key), vars);
+  const rev = useLocaleStore((s) => s.rev);
+  // Stable while the language is. It used to be a fresh closure on every
+  // render, which silently voided every `useMemo`/`useCallback` that listed it
+  // as a dependency — and in the transcript that is most of them.
+  return useCallback(
+    (key, vars) => interpolate(resolve(locale, key), vars),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `rev` is not
+    // unused: `resolve` reads a mutable dictionary map, and the bump is the
+    // only signal that a lazily-loaded locale has landed.
+    [locale, rev]
+  );
 }
 
 /** Bases that have both a `.one` and a `.many` variant in the dictionary. */

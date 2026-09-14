@@ -26,6 +26,18 @@ import type { LspLocation, LspLocationLink, LspDiagnostic } from './lsp-client';
 // Extensions owned exclusively by tsserver.
 const TS_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts']);
 
+/** FNV-1a over the content, plus its length — the cache key for a file's
+ *  diagnostics. Cheap next to a tsserver round trip, and a collision needs
+ *  two different texts of the SAME length to hash alike. */
+function contentKey(content: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < content.length; i++) {
+    hash ^= content.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${content.length}:${(hash >>> 0).toString(36)}`;
+}
+
 // ── Normalised result types (same shape the IPC layer already understands) ────
 
 export interface HostDefinition {
@@ -56,6 +68,20 @@ export class LspHost {
   private readonly ts: TsServerHost;
   private readonly registry: ServerRegistry;
   private workspaceRoot: string | null = null;
+  /**
+   * The last diagnostics tsserver gave for an exact file content.
+   *
+   * A preview is two reads — the current content, then the proposed one — and
+   * each read is three tsserver round trips. On a large project that is the
+   * dominant cost of every write the agent makes, and half of it is a
+   * question already answered: an agent that edits the same file twice asks
+   * for diagnostics of content it just had analysed, because the proposed
+   * text of one edit IS the current text of the next. One entry per file,
+   * keyed on the content, so a stale answer is impossible.
+   */
+  private readonly tsDiagCache = new Map<string, { key: string; diags: PreviewDiagnostic[] }>();
+  /** The file the cache above is about; anything else empties it. */
+  private tsDiagCacheFile: string | null = null;
 
   constructor() {
     this.ts = new TsServerHost();
@@ -338,17 +364,31 @@ export class LspHost {
     proposed: string
   ): Promise<PreviewDiagnostic[] | null> {
     if (!this.ts.isRunning()) return null;
+    // One file's diagnostics depend on the others — edit what it imports and
+    // the same text means something different. Cache only a RUN of previews
+    // on one file (the shape this exists for: a model editing the same file
+    // twice); the moment attention moves, the old answers go.
+    if (this.tsDiagCacheFile !== filePath) {
+      this.tsDiagCache.clear();
+      this.tsDiagCacheFile = filePath;
+    }
     const read = async (content: string): Promise<PreviewDiagnostic[]> => {
+      const key = contentKey(content);
+      const cached = this.tsDiagCache.get(filePath);
+      if (cached && cached.key === key) return cached.diags;
+
       this.ts.notifyOpen(filePath, content);
       const sem = await this.ts.semanticDiagnostics(filePath);
       const syn = await this.ts.syntacticDiagnostics(filePath);
       this.ts.notifyClose(filePath);
       // Syntax first: a parse error explains every type error under it.
-      return [...syn, ...sem].map((d) => ({
+      const diags = [...syn, ...sem].map((d) => ({
         line: d.line,
         text: d.text,
         ...(d.code !== undefined ? { code: d.code } : {}),
       }));
+      this.tsDiagCache.set(filePath, { key, diags });
+      return diags;
     };
     const baseline = await read(current);
     const shadow = await read(proposed);

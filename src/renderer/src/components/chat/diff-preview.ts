@@ -162,3 +162,121 @@ export function countDiff(lines: readonly DiffLine[]): { added: number; removed:
   }
   return { added, removed };
 }
+
+/** The path and the ± counts of a file-mutation call. */
+export interface DiffMeta {
+  filePath: string;
+  added: number;
+  removed: number;
+}
+
+/** The shape `diffMetaOf` needs — a tool call, structurally. */
+interface DiffSource {
+  name: string;
+  finalInput?: Record<string, unknown> | undefined;
+  partialJson?: string | undefined;
+}
+
+/** Lines in a decoded string, the way `buildAddLines` counts them. */
+function lineCount(content: string): number {
+  if (!content) return 0;
+  let n = 1;
+  for (let i = 0; i < content.length; i++) if (content.charCodeAt(i) === 10) n++;
+  return n;
+}
+
+/**
+ * Lines of a JSON string field, counted IN the encoded buffer.
+ *
+ * The escape handling mirrors `extractStringField` exactly — that is what
+ * makes the count equal to the one the parsed preview would produce — but
+ * nothing is decoded and nothing is allocated.
+ */
+function countEncodedLines(partial: string, field: string): number {
+  const key = `"${field}"`;
+  const keyIdx = partial.indexOf(key);
+  if (keyIdx < 0) return 0;
+  let i = keyIdx + key.length;
+  while (i < partial.length && partial[i] !== ':') i++;
+  if (i >= partial.length) return 0;
+  i++;
+  while (i < partial.length && /\s/.test(partial[i] ?? '')) i++;
+  if (partial[i] !== '"') return 0;
+  i++;
+
+  let chars = 0;
+  let newlines = 0;
+  while (i < partial.length) {
+    const code = partial.charCodeAt(i);
+    if (code === 34) break; // closing quote
+    if (code === 92 && i + 1 < partial.length) {
+      const esc = partial[i + 1];
+      if (esc === 'n') newlines++;
+      // `\r` decodes to nothing; every other escape is exactly one character.
+      if (esc !== 'r') chars++;
+      if (esc === 'u') {
+        const hex = partial.slice(i + 2, i + 6);
+        if (hex.length === 4 && /^[0-9a-fA-F]{4}$/.test(hex)) {
+          if (parseInt(hex, 16) === 10) newlines++;
+          i += 6;
+          continue;
+        }
+      }
+      i += 2;
+      continue;
+    }
+    chars++;
+    i++;
+  }
+  return chars === 0 ? 0 : newlines + 1;
+}
+
+/**
+ * A write's path and ± counts WITHOUT building a line per line of the file.
+ *
+ * Three surfaces want those two integers on every frame of a streaming write
+ * — the card header's counter, the run step's `+21 −3`, and the turn's files
+ * card — and all three used to get them by parsing the whole payload into one
+ * object per line. Measured on a 1200-line write (51 KB): 1.21 ms per caller
+ * per frame, 177 ms of main thread across the three over one 2 s stream, and
+ * linear in file size, so a 200 KB write spent the entire frame budget on a
+ * number. Counting alone is 7 ms for the same stream (user report
+ * 2026-09-14: "bazı toolları kullanırken kasma").
+ *
+ * A replace diff is a diff and not a file — bounded by the edit, not by the
+ * file it edits — so it keeps the parsing path and stays exact.
+ */
+export function diffMetaOf(tool: DiffSource): DiffMeta | null {
+  if (tool.name === 'write_to_file') {
+    const filePath = tool.finalInput
+      ? ((tool.finalInput['path'] as string | undefined) ?? '')
+      : (extractStringField(tool.partialJson ?? '', 'path') ?? '');
+    if (tool.finalInput) {
+      const content = tool.finalInput['content'];
+      return { filePath, added: typeof content === 'string' ? lineCount(content) : 0, removed: 0 };
+    }
+    return { filePath, added: countEncodedLines(tool.partialJson ?? '', 'content'), removed: 0 };
+  }
+
+  if (tool.name === 'replace_in_file') {
+    const { filePath, lines } = parseDiffPreview('replace_in_file', tool.finalInput, tool.partialJson);
+    const { added, removed } = countDiff(lines);
+    return { filePath, added, removed };
+  }
+
+  if (tool.name === 'multi_edit_file') {
+    const input = tool.finalInput;
+    if (!input) return null;
+    const edits = Array.isArray(input['edits']) ? (input['edits'] as Array<Record<string, unknown>>) : [];
+    if (edits.length === 0) return null;
+    let added = 0;
+    let removed = 0;
+    for (const edit of edits) {
+      removed += typeof edit['old'] === 'string' ? lineCount(edit['old']) : 0;
+      added += typeof edit['new'] === 'string' ? lineCount(edit['new']) : 0;
+    }
+    return { filePath: typeof input['path'] === 'string' ? input['path'] : '', added, removed };
+  }
+
+  return null;
+}
