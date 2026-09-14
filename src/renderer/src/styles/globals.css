@@ -7349,6 +7349,26 @@ textarea.vlm-settings-input {
   border-radius: 9px;
   color: var(--text-tertiary);
 }
+/* The signed-in face, at the mark's size so the row does not shift when an
+   account appears. A letter stands in when the provider gave no picture. */
+.vlm-hub-account-avatar {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+}
+.vlm-hub-account-avatar.is-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+}
 .vlm-hub-account-meta {
   display: flex;
   flex-direction: column;
@@ -8203,10 +8223,15 @@ textarea.vlm-settings-input {
   color: color-mix(in srgb, var(--text-primary) 88%, var(--bg-base));
 }
 
+/* The gap BETWEEN paragraphs has to beat the gap inside one, or the reply is
+   one block of text with full stops in it. At 10px against a 14px/1.6 body —
+   whose leading is about 8px — it barely did, which is what made a long answer
+   read as a wall (user call 2026-09-14: "çok birleşik duruyor"). 16px is about
+   twice the leading: the eye finds the seam without the page feeling loose. */
 .vlm-md-p {
-  margin: 0 0 10px;
+  margin: 0 0 16px;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.66;
 }
 
 .vlm-md-p:last-child {
@@ -8309,10 +8334,12 @@ textarea.vlm-settings-input {
 
 .vlm-md-ul,
 .vlm-md-ol {
-  margin: 2px 0 12px;
+  /* Tucked under the sentence that introduces it, and separated from whatever
+     follows by the same seam two paragraphs get. */
+  margin: 4px 0 16px;
   padding-left: 20px;
   font-size: 14px;
-  line-height: 1.62;
+  line-height: 1.66;
   color: var(--text-primary);
 }
 
@@ -8365,8 +8392,17 @@ textarea.vlm-settings-input {
    1.62 line-height the gap BETWEEN items was smaller than the gap inside one,
    so a six-step list read as one block of text with numbers in it. */
 .vlm-md-li {
-  margin: 7px 0;
+  margin: 8px 0;
   padding-left: 3px;
+}
+
+/* A paragraph inside a list item is still part of that item: it takes the
+   item's gap, not the seam between two separate thoughts. */
+.vlm-md-li .vlm-md-p {
+  margin-bottom: 6px;
+}
+.vlm-md-li .vlm-md-p:last-child {
+  margin-bottom: 0;
 }
 
 .vlm-md-li::marker {
@@ -14373,24 +14409,28 @@ textarea.vlm-settings-input {
 .vlm-run-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  /* A step is a line of the transcript, not a tooltip. At 13px in 4px of
+     padding the rows sat tighter than the prose around them and read as
+     chrome; this is one notch up on all three axes (user call 2026-09-14). */
+  gap: 9px;
   width: 100%;
   min-width: 0;
-  padding: 4px 6px;
-  margin: 0 -6px;
+  padding: 5px 7px;
+  margin: 0 -7px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--text-tertiary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
   text-align: left;
   cursor: pointer;
-  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+  transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
 }
 .vlm-run-line:hover { background: var(--bg-sidebar); color: var(--text-secondary); }
 .vlm-run-line.is-live { color: var(--text-secondary); }
-.vlm-run-icon { width: 13px; height: 13px; flex: none; color: var(--text-muted); }
+.vlm-run-icon { width: 14px; height: 14px; flex: none; color: var(--text-muted); }
 .vlm-run-line.is-live .vlm-run-icon { color: var(--text-secondary); }
 .vlm-run-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vlm-run-open {
@@ -14400,7 +14440,7 @@ textarea.vlm-settings-input {
   gap: 2px;
   flex: none;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-muted);
   opacity: 0;
   transition: opacity 160ms var(--ease-out-soft);
@@ -14411,7 +14451,7 @@ textarea.vlm-settings-input {
   flex: none;
   margin-left: 6px;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 11.5px;
   letter-spacing: 0.02em;
   color: var(--text-muted);
 }
@@ -14534,7 +14574,7 @@ textarea.vlm-settings-input {
   flex: none;
   margin-left: 6px;
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 11.5px;
   letter-spacing: 0.02em;
   color: var(--text-muted);
 }

@@ -20,6 +20,7 @@ import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
 import { useBackground } from '@/stores/background';
 import { useLicenseStore } from '@/stores/license';
+import { useAccount } from '@/stores/account';
 import { host } from '@/lib/host';
 import { BrandMark } from '@/components/BrandMark';
 import { ProjectsSection, openSession } from './ProjectsSection';
@@ -162,6 +163,7 @@ function ArchivedSection() {
 
 export function HubSidebar() {
   const tt = useT();
+  const profile = useAccount((a) => a.profile);
   const resetChat = useChat((s) => s.resetChat);
   const licenseTier = useLicenseStore((s) => s.status.tier);
   const setActiveChatId = useChatSessions((s) => s.setActiveChatId);
@@ -233,13 +235,26 @@ export function HubSidebar() {
 
       <div className="vlm-hub-sidebar-bottom">
         <div className="vlm-hub-account-row">
-          <BrandMark size={24} tone="quiet" />
+          {/* Whoever is signed in, when anyone is. The product's own name and
+              mark were the one thing this row could not tell you — you are
+              looking at the product. The account's facts are who you are and
+              what you are on (user call 2026-09-14); the plan keeps the second
+              line, and which folder is open is still answered by Repositories,
+              the crumbs and the context bar. Signed out, the mark and the
+              product name stand as before. */}
+          {profile?.avatar ? (
+            <img className="vlm-hub-account-avatar" src={profile.avatar} alt="" aria-hidden />
+          ) : profile ? (
+            <span className="vlm-hub-account-avatar is-letter" aria-hidden>
+              {(profile.name || profile.email).trim().charAt(0).toUpperCase()}
+            </span>
+          ) : (
+            <BrandMark size={24} tone="quiet" />
+          )}
           <span className="vlm-hub-account-meta">
-            <span className="vlm-hub-account-name">Vellum Code</span>
-            {/* The plan, not the folder. Which folder is open is answered by
-                the Repositories list above, the crumbs in the top bar and the
-                context bar; this row is the account, and the account's fact is
-                the plan (user call 2026-09-13). */}
+            <span className="vlm-hub-account-name" title={profile?.email}>
+              {profile ? profile.email : 'Vellum Code'}
+            </span>
             <span className="vlm-hub-account-sub">{tierLabel(licenseTier)}</span>
           </span>
           <UpdateButton />
