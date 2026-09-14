@@ -40,3 +40,12 @@ describe('stepFlow', () => {
     expect(stepFlow('')).toBe('slot');
   });
 });
+
+describe('reasoning', () => {
+  it('is not on the trail', () => {
+    // It is the model working in place, and the ExploreGroup classifies it as
+    // a slot step for that reason — on the trail it drew ABOVE the step it
+    // led to.
+    expect(stepFlow('update_plan')).toBe('slot');
+  });
+});

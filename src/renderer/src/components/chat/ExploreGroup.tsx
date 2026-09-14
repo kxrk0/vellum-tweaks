@@ -169,7 +169,10 @@ function ExploreGroupInner({ members, growing = false }: Props) {
   const [openOverride, setOpenOverride] = useState<boolean | null>(null);
   const [showAll, setShowAll] = useState(false);
 
-  const run = useMemo(() => presentRun(members, toolCalls), [members, toolCalls]);
+  const run = useMemo(
+    () => presentRun(members, toolCalls, { live: growing }),
+    [members, toolCalls, growing]
+  );
 
   const lineOf = (step: RunStep): Line | null => {
     if (step.kind === 'thinking') {
@@ -240,7 +243,7 @@ function ExploreGroupInner({ members, growing = false }: Props) {
         <div className="vlm-run-detail-thought">{step.text}</div>
       ) : (
         <>
-          <ToolCallCard toolId={step.id} forceOpen />
+          <ToolCallCard toolId={step.id} forceOpen headless />
           <SubagentsFor toolId={step.id} />
         </>
       );
@@ -308,8 +311,12 @@ function ExploreGroupInner({ members, growing = false }: Props) {
    * a line, in order, because a calm progression must not cost the record of
    * what happened.
    */
+  // Reasoning belongs with the work, not with the trail: it IS the model
+  // working in place. Left on the trail it was drawn ABOVE the step it led to
+  // — a thought appearing behind the last tool and then vanishing when the
+  // next one arrived (user report 2026-09-14).
   const flowOf = (step: RunStep): StepFlow =>
-    step.kind === 'thinking' ? 'line' : stepFlow(toolCalls[step.id]?.name ?? '');
+    step.kind === 'thinking' ? 'slot' : stepFlow(toolCalls[step.id]?.name ?? '');
   const liveSteps = growing
     ? run.steps.reduce<{ lines: RunStep[]; slot: RunStep | null }>(
         (acc, step) => {

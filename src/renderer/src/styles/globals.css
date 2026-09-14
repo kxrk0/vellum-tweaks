@@ -10907,6 +10907,14 @@ textarea.vlm-settings-input {
   flex-direction: column;
 }
 
+/* Disclosed under a run step: the step line IS the header, so the body sits
+   on its own and the indent that assumed a header above it goes. */
+.vlm-tool-event.is-headless .vlm-tool-event-body {
+  margin: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+
 /* Two actions in a row are one sequence, not two paragraphs. The parent's
    12px gap is sized for the boundary between narration and action — a change
    of KIND, which earns the breath. Between two single-line action rows it

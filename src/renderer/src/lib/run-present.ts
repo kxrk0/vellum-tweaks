@@ -143,9 +143,25 @@ function mergeThought(a: ThoughtChip | null, b: ThoughtChip | null): ThoughtChip
   return { secs: a.secs + b.secs, count: a.count + b.count };
 }
 
+export interface PresentOptions {
+  /**
+   * The run is still being written.
+   *
+   * Demotion is a judgement made with hindsight — a short thought becomes a
+   * chip on the step it LED TO — and hindsight arrives mid-render while the
+   * reader is watching: the thought had its own line until the next call
+   * landed, and then that line vanished into a chip, which looks like a row
+   * disappearing from under the eye (user report 2026-09-14). While the run
+   * is live every thought keeps its line; the chips appear when the turn
+   * settles, which is the same moment the run folds itself away.
+   */
+  live?: boolean;
+}
+
 export function presentRun(
   members: readonly ActivityMember[],
-  calls: Record<string, ToolCallView>
+  calls: Record<string, ToolCallView>,
+  options: PresentOptions = {}
 ): RunPresentation {
   const steps: RunStep[] = [];
   const tools: ToolCallView[] = [];
@@ -169,7 +185,7 @@ export function presentRun(
         ? 0
         : Math.max(1, Math.round((member.endedAt! - member.startedAt) / 1000));
 
-      if (streaming || secs * 1000 >= THINK_FLOOR_MS) {
+      if (streaming || options.live === true || secs * 1000 >= THINK_FLOOR_MS) {
         // A real deliberation is the state of the turn, not a pause in it.
         steps.push({
           kind: 'thinking',

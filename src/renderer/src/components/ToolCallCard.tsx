@@ -325,8 +325,17 @@ export const TOOL_ICONS: Record<string, typeof FileText> = {
 
 interface Props {
   toolId: string;
-  /** Always expanded, with no way to close — the rail's Inspect tab. */
+  /** Always expanded, with no way to close. */
   forceOpen?: boolean;
+  /**
+   * Drop the card's own header row.
+   *
+   * When a run step discloses its detail, the step LINE is already the
+   * header — same icon, same sentence, same stat — so the card drew a second
+   * one under the first and a plan opened as "Plan 5/5" above "Plan 5/5"
+   * (user screenshot 2026-09-14).
+   */
+  headless?: boolean;
 }
 
 /**
@@ -393,7 +402,7 @@ function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) 
   );
 }
 
-function ToolCallCardInner({ toolId, forceOpen = false }: Props) {
+function ToolCallCardInner({ toolId, forceOpen = false, headless = false }: Props) {
   const tt = useT();
   const tool = useChat((s) => s.toolCalls[toolId]);
   // Cards start collapsed — the header line ("Created x", "+154") is enough
@@ -543,7 +552,8 @@ function ToolCallCardInner({ toolId, forceOpen = false }: Props) {
   const inputChips = KNOWN_VERB_TOOLS.has(tool.name) ? [] : genericInputChips(tool.finalInput);
 
   return (
-    <div className="vlm-tool-event">
+    <div className={cn('vlm-tool-event', headless && 'is-headless')}>
+      {!headless && (
       <button
         type="button"
         onClick={() => { if (hasBody && !live) toggleOpen(); }}
@@ -595,6 +605,7 @@ function ToolCallCardInner({ toolId, forceOpen = false }: Props) {
           />
         )}
       </button>
+      )}
 
       {/* Live stdout while the command runs — disappears once the result
           lands (status flips, `live` false) and the collapsed body owns the
