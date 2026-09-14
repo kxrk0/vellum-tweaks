@@ -117,6 +117,13 @@
 
   /* The crest of a live-text sweep — one step brighter than the strongest
      ink, so the travelling band is a band and not a slightly lighter grey. */
+  /* Reading ink — a soft grey a step back from the strongest, which is what
+     the transcript is SET in: the model's prose and the run's steps wear the
+     same one so a turn reads as one voice, and the full ink is left for the
+     things that have to stand out of it (headings, a live row, a bold word).
+     One place, because when these drifted apart the steps looked like a
+     caption of the answer rather than part of it. */
+  --ink-body: color-mix(in srgb, var(--text-primary) 82%, var(--bg-base));
   --shimmer-crest: color-mix(in srgb, var(--text-primary) 80%, #FFFFFF);
   /* The ground the crest travels over — the same ink a settled step wears, so
      a live row and a finished one are the same row with a light on it. */
@@ -8223,13 +8230,14 @@ textarea.vlm-settings-input {
    Running prose and every emphasised thing in it were the same ink at 14px,
    so a bold word differed from its sentence by weight alone and a full page
    of answer read as one grey slab (user screenshot 2026-09-14). Body text
-   steps back a little — 88% of the strongest ink, which on the dark theme is
-   still ~12:1 — and strong, em, headings and inline code keep the full ink.
-   Nothing is tinted and nothing is boxed; the separation is the ink itself. */
+   steps back to --ink-body — the reading ink the run's steps also wear, so a
+   turn is one voice (user call 2026-09-14) — and strong, em, headings and
+   inline code keep the full ink. Nothing is tinted and nothing is boxed; the
+   separation is the ink itself. */
 .vlm-md-p,
 .vlm-md-ul,
 .vlm-md-ol {
-  color: color-mix(in srgb, var(--text-primary) 88%, var(--bg-base));
+  color: var(--ink-body);
 }
 
 /* The gap BETWEEN paragraphs has to beat the gap inside one, or the reply is
@@ -9918,7 +9926,7 @@ textarea.vlm-settings-input {
   border-collapse: collapse;
   font-size: 13.5px;
   line-height: 1.6;
-  color: color-mix(in srgb, var(--text-primary) 88%, var(--bg-base));
+  color: var(--ink-body);
   /* Digits in a column line up on their own. */
   font-variant-numeric: tabular-nums;
 }
@@ -14475,10 +14483,10 @@ textarea.vlm-settings-input {
   border-radius: 8px;
   background: transparent;
   /* A step says what the agent DID; at tertiary it read like a caption of the
-     work rather than the work (user call 2026-09-14). Two steps up from
-     there — a soft grey close to the strongest ink, one notch below the
-     answer's own so the reply still leads. */
-  color: color-mix(in srgb, var(--text-primary) 82%, var(--bg-base));
+     work rather than the work. It wears the reading ink — the same one the
+     answer is set in, so a turn is one voice rather than a bright reply over
+     a dim log (user call 2026-09-14). */
+  color: var(--ink-body);
   font-family: inherit;
   font-size: 13.5px;
   line-height: 1.5;
@@ -14542,7 +14550,7 @@ textarea.vlm-settings-input {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: color-mix(in srgb, var(--text-primary) 82%, var(--bg-base));
+  color: var(--ink-body);
   font-family: inherit;
   font-size: 13.5px;
   line-height: 1.5;
