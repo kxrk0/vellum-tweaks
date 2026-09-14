@@ -60,3 +60,30 @@ describe('the punctuation the model leaves outside the bold', () => {
     expect(cls).not.toContain('--head');
   });
 });
+
+describe('a heading that is really a sentence', () => {
+  it('is set as prose', () => {
+    // A model reaches for `###` to mark a beat, not to open a section. The
+    // full stop is the giveaway.
+    const c = md('### Anlaşıldı, ikisi de kalıyor. Planı tamamlıyorum ve kapanışı yapıyorum.');
+    expect(c.querySelector('h3')).toBeNull();
+    expect(c.querySelector('p')?.className).toContain('vlm-md-p');
+  });
+
+  it('leaves a real heading alone, even a long one', () => {
+    // The bar is higher than the bold rule's on purpose: this is a heading.
+    const c = md('## Ne değişti ve neden bu şekilde yapıldı');
+    expect(c.querySelector('h2')?.className).toContain('vlm-md-h2');
+  });
+
+  it('demotes a heading past sentence length whatever it ends with', () => {
+    const c = md(
+      '## Bu satır bir başlık olamayacak kadar uzun çünkü içinde koca bir cümle var ve devam ediyor'
+    );
+    expect(c.querySelector('h2')).toBeNull();
+  });
+
+  it('keeps a one-word heading', () => {
+    expect(md('# Kurulum').querySelector('h1')?.className).toContain('vlm-md-h1');
+  });
+});

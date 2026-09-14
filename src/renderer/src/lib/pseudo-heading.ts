@@ -71,3 +71,28 @@ export function loneBoldRun(children: ReactNode, strongType: unknown): 'head' | 
   if (!text) return null;
   return text.length <= HEADING_MAX_CHARS ? 'head' : 'flat';
 }
+
+/**
+ * Is this heading actually a sentence?
+ *
+ * A model writes `### Anlaşıldı, ikisi de kalıyor. Planı tamamlıyorum.` and
+ * means a line of prose — it reached for a heading to mark a beat, not to
+ * open a section. Set as a heading it is heavier and brighter than the answer
+ * around it, which is the same second voice the bold-sentence rule was for
+ * (user call 2026-09-14: "eğer başlık olarak geçiyorsa yine de benzerini
+ * yap").
+ *
+ * Two signals, either one enough. A heading almost never ends in sentence
+ * punctuation — that full stop is the giveaway — and one past 80 characters
+ * is prose whatever it ends with. The bar is deliberately higher than the
+ * bold rule's: `## Ne değişti ve neden bu şekilde yapıldı` is a real heading
+ * and has to survive.
+ */
+const HEADING_SENTENCE_CHARS = 80;
+
+export function headingIsSentence(children: ReactNode): boolean {
+  const text = textOf(children).trim();
+  if (!text) return false;
+  if (/[.!?…]$/.test(text)) return true;
+  return text.length > HEADING_SENTENCE_CHARS;
+}

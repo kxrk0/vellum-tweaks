@@ -124,11 +124,12 @@
      One place, because when these drifted apart the steps looked like a
      caption of the answer rather than part of it. */
   --ink-body: color-mix(in srgb, var(--text-primary) 82%, var(--bg-base));
-  /* What the RUN is set in — a step back again from the reading ink, and
-     lighter. A step is a caption of work that has already happened; the answer
-     is what the turn is for, and the two are told apart by weight and
-     temperature rather than by size (user call 2026-09-14: "ince soluk"). */
-  --ink-step: color-mix(in srgb, var(--text-primary) 64%, var(--bg-base));
+  /* What the RUN is set in. THIN, not faint: the weight is what separates a
+     step from the answer — 380 against the body's 400 — and the ink stays
+     legible, because a row you have to lean in to read is a row you stop
+     reading. 64% was that row (user call 2026-09-14: "çok soluk oldu, ip ince
+     olsun ama net olsunlar"). */
+  --ink-step: color-mix(in srgb, var(--text-primary) 78%, var(--bg-base));
   --shimmer-crest: color-mix(in srgb, var(--text-primary) 80%, #FFFFFF);
   /* The ground the crest travels over — the ink a settled STEP wears, so a
      live row is a finished row with a light on it rather than a brighter row. */

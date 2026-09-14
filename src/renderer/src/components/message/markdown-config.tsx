@@ -4,7 +4,7 @@ import type { PluggableList } from 'unified';
 import { Info, Lightbulb, AlertTriangle, OctagonAlert, Megaphone, ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
 import { withMarks } from '@/lib/emoji-marks';
-import { loneBoldRun } from '@/lib/pseudo-heading';
+import { loneBoldRun, headingIsSentence } from '@/lib/pseudo-heading';
 import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
 // Non-reactive `t()`: this map is a set of render functions, not components, so
@@ -181,16 +181,23 @@ export const ANSWER_MARKDOWN = {
   li({ children }: { children?: React.ReactNode }) {
     return <li className="vlm-md-li">{withMarks(children)}</li>;
   },
+  // A heading that is a SENTENCE is prose the model marked with a `#`. It is
+  // set as prose, for the same reason a bold sentence is: otherwise it is a
+  // second, louder voice in the middle of the answer. See lib/pseudo-heading.
   h1({ children }: { children?: React.ReactNode }) {
+    if (headingIsSentence(children)) return <p className="vlm-md-p">{withMarks(children)}</p>;
     return <h1 className="vlm-md-h vlm-md-h1">{children}</h1>;
   },
   h2({ children }: { children?: React.ReactNode }) {
+    if (headingIsSentence(children)) return <p className="vlm-md-p">{withMarks(children)}</p>;
     return <h2 className="vlm-md-h vlm-md-h2">{children}</h2>;
   },
   h3({ children }: { children?: React.ReactNode }) {
+    if (headingIsSentence(children)) return <p className="vlm-md-p">{withMarks(children)}</p>;
     return <h3 className="vlm-md-h vlm-md-h3">{children}</h3>;
   },
   h4({ children }: { children?: React.ReactNode }) {
+    if (headingIsSentence(children)) return <p className="vlm-md-p">{withMarks(children)}</p>;
     return <h4 className="vlm-md-h vlm-md-h4">{children}</h4>;
   },
   blockquote(props: { children?: React.ReactNode; 'data-callout'?: string }) {
