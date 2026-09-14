@@ -302,6 +302,16 @@ export interface StreamedMarkdown {
   stable: string;
   /** The block still being written. */
   tail: string;
+  /**
+   * Every character of the source is on screen.
+   *
+   * The reveal DRAINS after the stream ends — `streaming` goes false while the
+   * text is still typing itself out — so this is the only honest answer to
+   * "has the reader seen the whole answer yet", and the turn's receipts wait
+   * for it (user report 2026-09-14: the screenshots card arrived over an
+   * answer still being written).
+   */
+  revealDone: boolean;
 }
 
 /**
@@ -322,7 +332,12 @@ export function useStreamedMarkdown(text: string, streaming: boolean): StreamedM
     () => (streaming ? splitMarkdownStable(display) : { stable: '', tail: display }),
     [display, streaming]
   );
-  return { display, stable: split.stable, tail: split.tail };
+  return {
+    display,
+    stable: split.stable,
+    tail: split.tail,
+    revealDone: !streaming && revealed.length >= text.length,
+  };
 }
 
 /**

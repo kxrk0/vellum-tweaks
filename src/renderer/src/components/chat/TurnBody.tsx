@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { TurnHeader } from './TurnHeader';
 import type { AssistantTurn } from '@/stores/chat';
-import { turnStepsOpen, ANSWER_DWELL_MS } from '@/lib/turn-fold';
+import { turnStepsOpen, ANSWER_DWELL_MS, WORK_RESUMED_MS } from '@/lib/turn-fold';
 import { cn } from '@/lib/cn';
 
 /**
@@ -37,11 +37,22 @@ export function TurnBody({
   const [dwelt, setDwelt] = useState(false);
 
   useEffect(() => {
-    if (!answering || !turn.streaming) {
+    if (!turn.streaming) {
       setDwelt(false);
       return;
     }
-    const id = setTimeout(() => setDwelt(true), ANSWER_DWELL_MS);
+    if (answering) {
+      const id = setTimeout(() => setDwelt(true), ANSWER_DWELL_MS);
+      return () => clearTimeout(id);
+    }
+    // Work resumed. Reopening is right — that is when the steps matter — but
+    // not INSTANTLY: at the end of a turn a model alternates prose and small
+    // steps (write the summary, delete the scratch file, write the rest), and
+    // an immediate reopen made the fold flap two or three times in the last
+    // second of the run (user report 2026-09-14). A resumption has to last
+    // longer than a beat to count as one; anything shorter stays folded, and
+    // the header is still the way in.
+    const id = setTimeout(() => setDwelt(false), WORK_RESUMED_MS);
     return () => clearTimeout(id);
   }, [answering, turn.streaming, stepCount]);
 

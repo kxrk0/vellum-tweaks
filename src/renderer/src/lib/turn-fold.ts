@@ -25,6 +25,17 @@
  *  short enough that the fold lands while the answer is still arriving. */
 export const ANSWER_DWELL_MS = 700;
 
+/**
+ * How long work has to keep going before a folded run opens again.
+ *
+ * Reopening on the first step was right in principle and wrong in practice:
+ * at the end of a turn a model alternates prose and small steps — write the
+ * summary, delete the scratch file, write the rest — and each alternation
+ * flipped the fold, so it flapped two or three times in the last second of
+ * the run. A resumption has to outlast a beat to count as one.
+ */
+export const WORK_RESUMED_MS = 900;
+
 export interface TurnFoldState {
   /** The turn is still producing output. */
   streaming: boolean;

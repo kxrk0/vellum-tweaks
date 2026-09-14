@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import {
   Copy,
   Check,
@@ -101,6 +101,14 @@ function AssistantMessageInner({
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const starred = useStarred((s) => s.starred.has(`${activeChatId ?? '_'}:${turnIndex}`));
 
+  /**
+   * The answer has finished REVEALING — which is later than the stream
+   * ending: the reveal drains for a beat afterwards, and the receipts used to
+   * arrive over an answer still typing itself out.
+   */
+  const [answerRevealed, setAnswerRevealed] = useState(false);
+  const markAnswerRevealed = useCallback(() => setAnswerRevealed(true), []);
+
   return (
     <div
       className={cn('group flex flex-col gap-3 relative')}
@@ -147,7 +155,7 @@ function AssistantMessageInner({
           completionIds.map((id) => <ToolCallCard key={id} toolId={id} />);
         /** Render ONE text block. Tools and thinking go through renderBlocks,
          *  which segments them; this only ever sees prose. */
-        const renderBlock = (block: { kind: 'text'; text: string }, i: number) => {
+        const renderBlock = (block: { kind: 'text'; text: string }, i: number, isAnswer = false) => {
           // In a plan turn the plan text is rendered by the live
           // PlanReviewCard below — suppress the raw markdown. An APPROVED
           // plan turn (marker seen outside plan mode) renders as its compact
@@ -166,6 +174,7 @@ function AssistantMessageInner({
               key={`b${i}`}
               text={block.text}
               streaming={turn.streaming && i === body.length - 1}
+              {...(isAnswer ? { onRevealed: markAnswerRevealed } : {})}
             />
           );
         };
@@ -180,8 +189,13 @@ function AssistantMessageInner({
          * merges a stretch of context-gathering into one counted row, thinking
          * included, in the order it happened.
          */
-        const renderBlocks = (blocks: AssistantTurn['body']) => {
-          const segments = segmentBody(blocks);
+        const segments = segmentBody(body);
+        const answerIndex = pickAnswerIndex(segments, {
+          streaming: turn.streaming,
+          hasSignoff: completionIds.length > 0,
+          interrupted: Boolean(turn.error || turn.aborted),
+        });
+        const renderBlocks = () => {
           // The turn is one flat flow of lines and ends in prose. Only the
           // LAST text segment is the answer; every text segment before it is
           // the model talking to itself between calls ("I'll rewrite it
@@ -197,11 +211,7 @@ function AssistantMessageInner({
           // streams: only the text that ENDS the body can be the answer
           // (screenshot 2026-09-06 — a full paragraph stood between two
           // steps because it was the last text, not the last thing).
-          const answerIndex = pickAnswerIndex(segments, {
-            streaming: turn.streaming,
-            hasSignoff: completionIds.length > 0,
-            interrupted: Boolean(turn.error || turn.aborted),
-          });
+
           const nodes = segments.map((seg, i) => {
             // The run still being written is the one the reader is watching;
             // every earlier one was closed by a text block and is history. This
@@ -235,7 +245,7 @@ function AssistantMessageInner({
             // What the model says between steps is prose like any other
             // (user call 2026-09-06: "if it is not a thinking chunk, it is
             // plain chat"); the fold is what keeps it out of the way later.
-            return renderBlock({ kind: 'text', text: seg.text }, seg.blockIndex);
+            return renderBlock({ kind: 'text', text: seg.text }, seg.blockIndex, i === answerIndex);
           });
           return {
             activity: nodes.filter((_, i) => i !== answerIndex),
@@ -260,7 +270,8 @@ function AssistantMessageInner({
         // both used to be computed on every frame of it — the diff parse in
         // particular, for every write in the turn, sixty times a second,
         // thrown away each time. A streaming turn now computes neither.
-        const receipts = !turn.streaming;
+        // Nothing is drawn under the answer until the answer is on screen.
+        const receipts = !turn.streaming && (answerIndex === -1 || answerRevealed);
         const shots: Array<{ mediaType: string; base64: string; caption?: string; path?: string }> = [];
         if (receipts) {
           for (const id of turn.toolCallIds) {
@@ -297,7 +308,7 @@ function AssistantMessageInner({
                 it worked for that long, and hiding the head left the last
                 "Working for" the eye had seen standing. */}
             {(() => {
-              const { activity, answer, answering, stepCount } = renderBlocks(body);
+              const { activity, answer, answering, stepCount } = renderBlocks();
               // A turn that ended by ASKING is paused, not finished: the
               // question is still on screen and the reader has not answered.
               // Folding its work away and calling it "Worked for 19s" breaks

@@ -159,12 +159,26 @@ function ThinkingTicker({ startedAt }: { startedAt: number }) {
 
 
 
-export function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
+export function AssistantText({
+  text,
+  streaming,
+  onRevealed,
+}: {
+  text: string;
+  streaming: boolean;
+  /** Fired once the LAST character is on screen — not when the stream ended.
+   *  The turn's receipts wait for it. */
+  onRevealed?: () => void;
+}) {
   const tt = useT();
   // Reveal, cleanup and stable/tail split all live in the shared pipeline —
   // the summary card streams through the same one, so the two cannot drift.
   const streamSplit = useStreamedMarkdown(text, streaming);
   const display = streamSplit.display;
+  const revealDone = streamSplit.revealDone;
+  useEffect(() => {
+    if (revealDone) onRevealed?.();
+  }, [revealDone, onRevealed]);
 
   // Mini-TOC — settled answers with 5+ section headings get a folding
   // outline above the body. Fence-aware scan; click scrolls the matching
