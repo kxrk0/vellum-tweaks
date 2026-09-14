@@ -1,3 +1,5 @@
+import type { RunStep } from './run-present';
+
 /**
  * How a step enters the live run.
  *
@@ -49,4 +51,31 @@ const LINE_TOOLS = new Set([
  */
 export function stepFlow(toolName: string): StepFlow {
   return LINE_TOOLS.has(toolName) ? 'line' : 'slot';
+}
+
+/**
+ * The live view, in order.
+ *
+ * The trail keeps every step it holds; the slot keeps only the newest of its
+ * own. What matters is that the slot stays WHERE IT HAPPENED: rendering it
+ * after every line put a thought, or a write, below reads that came after it
+ * — the run said one thing and the order said another (user report
+ * 2026-09-14). So the lines split around it: those before the current slot
+ * step stay above, those after stay below.
+ */
+export function splitLive(
+  steps: readonly RunStep[],
+  flowOf: (step: RunStep) => StepFlow
+): { before: RunStep[]; slot: RunStep | null; after: RunStep[] } {
+  let slotIndex = -1;
+  for (let i = steps.length - 1; i >= 0; i -= 1) {
+    if (flowOf(steps[i]!) === 'slot') { slotIndex = i; break; }
+  }
+  const before: RunStep[] = [];
+  const after: RunStep[] = [];
+  steps.forEach((step, i) => {
+    if (i === slotIndex || flowOf(step) !== 'line') return;
+    (slotIndex === -1 || i < slotIndex ? before : after).push(step);
+  });
+  return { before, slot: slotIndex === -1 ? null : steps[slotIndex]!, after };
 }

@@ -14,7 +14,7 @@ import {
   type RunStep,
   type ThoughtChip,
 } from '@/lib/run-present';
-import { stepFlow, type StepFlow } from '@/lib/run-flow';
+import { stepFlow, splitLive, type StepFlow } from '@/lib/run-flow';
 import { isExploreTool } from '@/lib/explore-tools';
 import { DIFF_TOOLS } from '@/lib/tool-view-prefs';
 import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
@@ -110,33 +110,6 @@ function RunSlot({ stepKey, children }: { stepKey: string; children: React.React
       </div>
     </div>
   );
-}
-
-/**
- * The live view, in order.
- *
- * The trail keeps every step it holds; the slot keeps only the newest of its
- * own. What matters is that the slot stays WHERE IT HAPPENED: rendering it
- * after every line put a thought, or a write, below reads that came after it
- * — the run said one thing and the order said another (user report
- * 2026-09-14). So the lines split around it: those before the current slot
- * step stay above, those after stay below.
- */
-function splitLive(
-  steps: readonly RunStep[],
-  flowOf: (step: RunStep) => StepFlow
-): { before: RunStep[]; slot: RunStep | null; after: RunStep[] } {
-  let slotIndex = -1;
-  for (let i = steps.length - 1; i >= 0; i -= 1) {
-    if (flowOf(steps[i]!) === 'slot') { slotIndex = i; break; }
-  }
-  const before: RunStep[] = [];
-  const after: RunStep[] = [];
-  steps.forEach((step, i) => {
-    if (i === slotIndex || flowOf(step) !== 'line') return;
-    (slotIndex === -1 || i < slotIndex ? before : after).push(step);
-  });
-  return { before, slot: slotIndex === -1 ? null : steps[slotIndex]!, after };
 }
 
 /**
@@ -361,12 +334,19 @@ function ExploreGroupInner({ members, growing = false }: Props) {
    * a line, in order, because a calm progression must not cost the record of
    * what happened.
    */
-  // Reasoning belongs with the work, not with the trail: it IS the model
-  // working in place. Left on the trail it was drawn ABOVE the step it led to
-  // — a thought appearing behind the last tool and then vanishing when the
-  // next one arrived (user report 2026-09-14).
+  /**
+   * Reasoning stays on the TRAIL, where it happened.
+   *
+   * It spent a day in the slot, to stop it being drawn above the step it led
+   * to — but the slot holds only its newest member and moves to wherever that
+   * is, so a thought jumped to the front of the run and then to the end as
+   * writes and thoughts took turns in it (user report 2026-09-14). The split
+   * preserves order around the slot now, which is what that fix actually
+   * needed, and a thought is a step like any other: think, work, think again,
+   * each in its own row and none of them moving afterwards.
+   */
   const flowOf = (step: RunStep): StepFlow =>
-    step.kind === 'thinking' ? 'slot' : stepFlow(toolCalls[step.id]?.name ?? '');
+    step.kind === 'thinking' ? 'line' : stepFlow(toolCalls[step.id]?.name ?? '');
   const liveSteps = growing ? splitLive(run.steps, flowOf) : null;
 
   const summary = summarizeRun(run.tools, tt);
