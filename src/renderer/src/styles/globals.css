@@ -10299,57 +10299,6 @@ textarea.vlm-settings-input {
    the edge saying which side the line is on, and full ink on the text. Every
    value is a theme token, so light and high-contrast resolve their own rather
    than showing a dark-only rgba over paper. */
-/* Live preview toggle — the composer's eye. No plate, ever: the mark itself
-   carries the state (user call 2026-09-14), so hovering and switching it on
-   change the INK and the pupil, and nothing lights up behind it. */
-.vlm-live-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color 160ms var(--ease-out-soft);
-}
-.vlm-live-toggle:hover { color: var(--text-secondary); }
-.vlm-live-toggle.is-on { color: var(--text-primary); }
-.vlm-live-toggle.is-on:hover { color: var(--text-primary); }
-/* Keyboard focus still needs a visible mark; it is a ring, not a fill. */
-.vlm-live-toggle:focus-visible {
-  outline: 1px solid var(--border-strong);
-  outline-offset: 1px;
-}
-/* The eye OPENS rather than swapping frames: the lid is one path in both
-   states with the same command structure, so `d` interpolates, and the iris
-   and pupil ride the same curve so the three parts arrive together. */
-.vlm-eye-lid { transition: d 260ms var(--ease-out-soft); }
-.vlm-eye-iris { transition: opacity 200ms var(--ease-out-soft) 60ms; }
-.vlm-eye-pupil { transition: r 220ms var(--ease-out-soft) 60ms; }
-
-/* Watching: on, and a turn is running. The iris breathes — slow enough to
-   read as attention rather than as a spinner, and it stops the moment the
-   turn does, because an eye that breathes at an idle composer is decoration. */
-@keyframes vlm-eye-watch {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%      { opacity: 0.55; transform: scale(0.88); }
-}
-.vlm-live-toggle.is-watching .vlm-eye-iris {
-  transform-origin: 10px 10px;
-  animation: vlm-eye-watch 2.4s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .vlm-eye-lid,
-  .vlm-eye-iris,
-  .vlm-eye-pupil { transition: none; }
-  .vlm-live-toggle.is-watching .vlm-eye-iris { animation: none; }
-}
-
 /* A step that failed and was retried keeps its row; only its words change.
    The old wording leaves upward and the new one arrives from below, so the
    change reads as one line changing its mind rather than a dead row left
@@ -14266,7 +14215,7 @@ textarea.vlm-settings-input {
 }
 /* Nothing in the flow of steps is selectable: lines, the head, the cards,
    the dock. What the model wrote and what the reader typed still is. */
-.vlm-turn-head, .vlm-run, .vlm-turn-card, .vlm-todo, .vlm-inspect-steps { user-select: none; }
+.vlm-turn-head, .vlm-run, .vlm-turn-card, .vlm-todo { user-select: none; }
 @media (prefers-reduced-motion: reduce) { .vlm-turn-steps, .vlm-turn-steps-inner { transition: none; } }
 
 /* The receipts — the shots the agent looked at, the files it changed. Both
@@ -14394,18 +14343,53 @@ textarea.vlm-settings-input {
   flex-shrink: 0;
 }
 
-/* The rail's Inspect tab. */
-.vlm-inspect { padding: 10px 12px; }
-.vlm-inspect-empty {
-  padding: 24px 16px;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--text-muted);
-  max-width: 34ch;
-}
-
 /* ── One-line stretches (v4, 2026-09-05) ─────────────────────────────── */
 .vlm-run { display: flex; flex-direction: column; gap: 2px; }
+.vlm-run-step { display: flex; flex-direction: column; }
+
+/* A step's own detail, under the step. The rail held this until 2026-09-14;
+   one level, one step open at a time, so the old four-deep accordion cannot
+   come back through the side door. */
+.vlm-run-detail {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-close) var(--ease-close);
+}
+.vlm-run-detail.is-open {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-open) var(--ease-open);
+}
+.vlm-run-detail > div { overflow: hidden; min-height: 0; }
+.vlm-run-detail-inner {
+  margin: 2px 0 6px 22px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border-faint);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 150ms var(--ease-close),
+    transform 220ms var(--ease-close);
+}
+.vlm-run-detail.is-open .vlm-run-detail-inner {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 320ms var(--ease-open) 90ms,
+    transform 380ms var(--ease-open) 60ms;
+}
+.vlm-run-detail-thought {
+  font-size: 12.5px;
+  line-height: 1.66;
+  color: var(--text-tertiary);
+  white-space: pre-wrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-run-detail,
+  .vlm-run-detail.is-open,
+  .vlm-run-detail-inner,
+  .vlm-run-detail.is-open .vlm-run-detail-inner { transition: none; }
+  .vlm-run-detail-inner { opacity: 1; transform: none; }
+}
 .vlm-run-line {
   display: flex;
   align-items: center;
@@ -14433,20 +14417,28 @@ textarea.vlm-settings-input {
 .vlm-run-icon { width: 14px; height: 14px; flex: none; color: var(--text-muted); }
 .vlm-run-line.is-live .vlm-run-icon { color: var(--text-secondary); }
 .vlm-run-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vlm-run-open {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+/* The disclosure mark, quiet until the row is under the pointer — and always
+   visible once the step is open, because then it is the way back. */
+.vlm-run-open-chev {
+  width: 12px;
+  height: 12px;
   flex: none;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11.5px;
+  margin-left: auto;
   color: var(--text-muted);
   opacity: 0;
-  transition: opacity 160ms var(--ease-out-soft);
+  transition:
+    opacity 160ms var(--ease-glide),
+    transform var(--dur-close) var(--ease-close);
 }
-.vlm-run-line:hover .vlm-run-open, .vlm-run-line:focus-visible .vlm-run-open { opacity: 1; }
-.vlm-run-open-chev { width: 12px; height: 12px; }
+.vlm-run-line:hover .vlm-run-open-chev,
+.vlm-run-line:focus-visible .vlm-run-open-chev { opacity: 1; }
+.vlm-run-open-chev.is-open {
+  opacity: 1;
+  transform: rotate(90deg);
+  transition:
+    opacity 160ms var(--ease-glide),
+    transform var(--dur-open) var(--ease-open);
+}
 .vlm-run-meta {
   flex: none;
   margin-left: 6px;
@@ -14633,54 +14625,6 @@ textarea.vlm-settings-input {
 }
 
 /* Inspect: the stretch in full. */
-.vlm-inspect { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-.vlm-inspect-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-.vlm-inspect-live { color: var(--warning); }
-.vlm-inspect-steps { display: flex; flex-direction: column; gap: 1px; }
-.vlm-inspect-step {
-  display: grid;
-  grid-template-columns: 14px 1fr auto;
-  gap: 8px;
-  align-items: center;
-  padding: 5px 6px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-  transition: background 140ms var(--ease-out-soft);
-}
-.vlm-inspect-step:hover { background: var(--bg-elevated); }
-.vlm-inspect-step.is-selected { background: var(--bg-elevated); color: var(--text-primary); }
-.vlm-inspect-step-icon { width: 12px; height: 12px; color: var(--text-muted); }
-.vlm-inspect-step-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vlm-inspect-step-meta {
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-.vlm-inspect-step-meta.is-add { color: var(--success); }
-.vlm-inspect-step-meta.is-fail { color: var(--danger); }
-.vlm-inspect-body { border-top: 1px solid var(--border-faint); padding-top: 8px; }
-.vlm-inspect-thought {
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--text-tertiary);
-  white-space: pre-wrap;
-}
-
 .vlm-topbar-live-dot {
   width: 6px;
   height: 6px;
@@ -15246,7 +15190,7 @@ textarea.vlm-settings-input { height: auto; padding: 8px 10px; resize: vertical;
    selectable, as does anything typed into, a terminal and an editor. */
 body { user-select: none; }
 .vlm-hub-timeline-wrap, .prose-vellum, textarea, input, [contenteditable="true"],
-.xterm, .monaco-editor, .vlm-inspect-body, .vlm-inspect-thought, pre, code {
+.xterm, .monaco-editor, .vlm-run-detail, .vlm-run-detail-thought, pre, code {
   user-select: text;
 }
 

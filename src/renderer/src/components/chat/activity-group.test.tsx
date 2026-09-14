@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { ExploreGroup } from './ExploreGroup';
 import { useChat, type ToolCallView } from '@/stores/chat';
-import { useInspect } from '@/stores/inspect';
 
 /**
  * A stretch of work reads as a shape, not a list. The register is still one
@@ -35,7 +34,6 @@ const BASE: Record<string, ToolCallView> = {
 
 beforeEach(() => {
   cleanup();
-  useInspect.getState().clear();
   useChat.setState({ toolCalls: { ...BASE } });
 });
 
@@ -268,24 +266,40 @@ describe('a long run', () => {
   });
 });
 
-describe('inspect', () => {
-  it('a line opens the stretch with that step picked', () => {
-    render(<ExploreGroup members={[tool('a'), tool('f')]} />);
+describe('a step opens in place', () => {
+  it('a line discloses its own detail, and closes on a second click', () => {
+    // The rail is gone (user call 2026-09-14). A step opens under the line
+    // it belongs to, one at a time.
+    const { container } = render(<ExploreGroup members={[tool('a'), tool('f')]} />);
+    const line = rows()[1]!;
+    expect(line.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(line);
+    expect(rows()[1]!.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelectorAll('.vlm-run-detail.is-open')).toHaveLength(1);
     fireEvent.click(rows()[1]!);
-    expect(useInspect.getState().members).toHaveLength(2);
-    expect(useInspect.getState().selected).toBe('f');
+    expect(rows()[1]!.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('a reasoning line picks the thought by its index in the run', () => {
-    render(
+  it('opens one step at a time', () => {
+    const { container } = render(<ExploreGroup members={[tool('a'), tool('f')]} />);
+    fireEvent.click(rows()[0]!);
+    fireEvent.click(rows()[1]!);
+    expect(container.querySelectorAll('.vlm-run-detail.is-open')).toHaveLength(1);
+    expect(rows()[0]!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('a reasoning line shows its words', () => {
+    const { container } = render(
       <ExploreGroup
         members={[
-          { kind: 'thinking', text: 'hm', startedAt: 1000, endedAt: 9000 },
+          { kind: 'thinking', text: 'weighing the two shapes', startedAt: 1000, endedAt: 9000 },
           tool('a'),
         ]}
       />
     );
     fireEvent.click(rows()[0]!);
-    expect(useInspect.getState().selected).toBe('t0');
+    expect(container.querySelector('.vlm-run-detail-thought')?.textContent).toBe(
+      'weighing the two shapes'
+    );
   });
 });

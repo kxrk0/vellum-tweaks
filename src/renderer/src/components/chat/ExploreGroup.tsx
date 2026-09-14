@@ -1,7 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Brain, FileText, RotateCw } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
-import { useInspect } from '@/stores/inspect';
+import { ToolCallCard } from '../ToolCallCard';
+import { SubagentsFor } from './SubagentRow';
 import { cn } from '@/lib/cn';
 import type { ActivityMember } from '@/lib/activity-run';
 import { stepMetaOf, summarizeRun } from '@/lib/run-summary';
@@ -118,7 +119,9 @@ interface Line {
 function ExploreGroupInner({ members, growing = false }: Props) {
   const tt = useT();
   const toolCalls = useChat((s) => s.toolCalls);
-  const openRun = useInspect((s) => s.openRun);
+  /** The step whose detail is open, by key. One at a time: a run with three
+   *  diffs open at once is the wall this register exists to avoid. */
+  const [openStep, setOpenStep] = useState<string | null>(null);
   const [openOverride, setOpenOverride] = useState<boolean | null>(null);
   const [showAll, setShowAll] = useState(false);
 
@@ -184,13 +187,26 @@ function ExploreGroupInner({ members, growing = false }: Props) {
     // A step the model repeated is the story, not an accident: the count
     // reads danger when what it repeated was failing.
     const repeatTone = meta?.tone === 'fail' ? 'is-fail' : 'is-plain';
+    const isOpen = openStep === key;
+    // Reasoning has its words under the line; a call has its card. A step with
+    // neither (a call whose record the transcript no longer holds) is a line
+    // that does not pretend to open.
+    const body =
+      step.kind === 'thinking' ? (
+        <div className="vlm-run-detail-thought">{step.text}</div>
+      ) : (
+        <>
+          <ToolCallCard toolId={step.id} forceOpen />
+          <SubagentsFor toolId={step.id} />
+        </>
+      );
     return (
+      <div key={key} className="vlm-run-step">
       <button
-        key={key}
         type="button"
-        className={cn('vlm-run-line', live && 'is-live')}
-        onClick={() => openRun(members, key)}
-        title={tt('explore.inspect')}
+        className={cn('vlm-run-line', live && 'is-live', isOpen && 'is-open')}
+        onClick={() => setOpenStep(isOpen ? null : key)}
+        aria-expanded={isOpen}
         aria-label={sentence}
       >
         <Icon className="vlm-run-icon" strokeWidth={1.7} aria-hidden />
@@ -225,11 +241,19 @@ function ExploreGroupInner({ members, growing = false }: Props) {
           </span>
         )}
         {meta && <span className={cn('vlm-run-meta', `is-${meta.tone}`)}>{meta.text}</span>}
-        <span className="vlm-run-open" aria-hidden>
-          {tt('explore.inspectShort')}
-          <ChevronRight className="vlm-run-open-chev" strokeWidth={2} />
-        </span>
+        <ChevronRight
+          className={cn('vlm-run-open-chev', isOpen && 'is-open')}
+          strokeWidth={2}
+          aria-hidden
+        />
       </button>
+      {/* Kept mounted so it folds both ways, like every other disclosure. */}
+      <div className={cn('vlm-run-detail', isOpen && 'is-open')} aria-hidden={!isOpen}>
+        <div>
+          <div className="vlm-run-detail-inner">{isOpen && body}</div>
+        </div>
+      </div>
+      </div>
     );
   };
 

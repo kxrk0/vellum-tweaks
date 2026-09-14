@@ -21,7 +21,6 @@ import { HubSidebar } from './HubSidebar';
 import { HubCenter } from './HubCenter';
 import { HubRightRail } from './HubRightRail';
 import { PreviewWatcher } from './PreviewWatcher';
-import { LivePreviewFollower } from './LivePreviewFollower';
 import { RailBrowserListener } from '../listeners/RailBrowserListener';
 import { useLayout } from '@/stores/layout';
 
@@ -54,7 +53,6 @@ export function HubLayout({ overlays }: Props) {
       </div>
       <PreviewWatcher />
       {/* Keeps Inspect on the newest step while live preview is on. */}
-      <LivePreviewFollower />
       {/* The agent's hands on the rail's Browser tab. */}
       <RailBrowserListener />
       {overlays}
