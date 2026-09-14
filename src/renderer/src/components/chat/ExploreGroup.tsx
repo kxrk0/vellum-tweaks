@@ -57,6 +57,9 @@ interface Props {
 }
 
 const isLive = (t: ToolCallView): boolean => t.status === 'pending' || t.status === 'running';
+/** What `ask_followup_question` and `attempt_completion` return: the loop
+ *  handles them, so the tool body is a placeholder, never an answer. */
+const AGENT_CORE_STUB = '(handled by agent core)';
 const EXCERPT_CHARS = 120;
 
 function excerpt(text: string): string {
@@ -115,14 +118,28 @@ function RunSlot({ stepKey, children }: { stepKey: string; children: React.React
 /**
  * Is there anything under this step worth opening?
  *
- * An explore-class call has no body by design — its output was for the model
- * — and its card renders a copy of the step line, so a step that opened one
- * showed the same sentence twice.
+ * Three kinds of step have no body, and each of them renders a COPY of the
+ * step line when asked for one — which is what put the same sentence twice on
+ * the screen (user screenshots 2026-09-14):
+ *
+ *   - an explore-class call: its output went to the model, and its card is a
+ *     single line by design;
+ *   - the two interaction calls: the loop handles them, so their tool result
+ *     is the placeholder string `(handled by agent core)`, which counts as a
+ *     result and is not one;
+ *   - `new_task`: the child's report is the body, and it renders as its own
+ *     row beneath the step rather than inside it.
  */
+const BODYLESS_TOOLS = new Set([
+  'ask_followup_question',
+  'attempt_completion',
+  'new_task',
+]);
+
 function stepHasDetail(step: RunStep, tool: ToolCallView | undefined): boolean {
   if (step.kind === 'thinking') return step.text.trim().length > 0;
   if (!tool) return false;
-  if (isExploreTool(tool.name)) return false;
+  if (isExploreTool(tool.name) || BODYLESS_TOOLS.has(tool.name)) return false;
   return tool.result !== undefined || DIFF_TOOLS.has(tool.name);
 }
 
@@ -214,14 +231,21 @@ function ExploreGroupInner({ members, growing = false }: Props) {
     const live = isLive(tool);
     if (tool.name === 'ask_followup_question') {
       // A question is its own words, and the answer beside them once given.
+      //
+      // A question that ENDED the turn is lifted out of the run entirely
+      // (lib/turn-body); this is the other case — one the turn outlived — and
+      // an unanswered one still carries the tool's own stub as its result,
+      // which is how "(handled by agent core)" reached the screen as if the
+      // reader had said it (user screenshot 2026-09-14).
       const q =
         typeof tool.finalInput?.['question'] === 'string'
           ? (tool.finalInput['question'] as string).trim()
           : '';
+      const answer = tool.result && tool.result !== AGENT_CORE_STUB ? tool.result : '';
       return {
         key: step.key,
         Icon: TOOL_ICONS['ask_followup_question'] ?? FileText,
-        sentence: tool.result ? `${q} — ${tool.result}` : q || describeToolEvent(tool, live),
+        sentence: answer ? `${q} — ${answer}` : q || describeToolEvent(tool, live),
         live,
         meta: null,
         count: step.count,
@@ -261,10 +285,7 @@ function ExploreGroupInner({ members, growing = false }: Props) {
       step.kind === 'thinking' ? (
         <div className="vlm-run-detail-thought">{step.text}</div>
       ) : (
-        <>
-          <ToolCallCard toolId={step.id} forceOpen headless />
-          <SubagentsFor toolId={step.id} />
-        </>
+        <ToolCallCard toolId={step.id} forceOpen headless />
       );
     return (
       <div key={key} className="vlm-run-step">
@@ -323,6 +344,9 @@ function ExploreGroupInner({ members, growing = false }: Props) {
         </div>
       </div>
       )}
+      {/* A dispatched child is not the step's DETAIL — it is work of its own,
+          and it reports whether anyone opened the step or not. */}
+      {step.kind === 'tool' && <SubagentsFor toolId={step.id} />}
       </div>
     );
   };

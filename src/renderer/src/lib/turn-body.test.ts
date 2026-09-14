@@ -159,3 +159,46 @@ describe('splitAfterSentence', () => {
   });
 });
 
+
+describe('splitCompletion — a question is not work', () => {
+  const nameOf = (id: string) =>
+    id.startsWith('ask') ? 'ask_followup_question' : id.startsWith('done') ? 'attempt_completion' : 'read_file';
+
+  it('lifts a trailing question out of the activity', () => {
+    // Left inside the run it became a folded step whose label repeated the
+    // question already written in the prose above it, and it moved around the
+    // answer as the turn settled (user screenshots 2026-09-14).
+    const { activity, questionIds } = splitCompletion(
+      [text('here is what I need'), tools('ask1')],
+      nameOf
+    );
+    expect(activity).toEqual([text('here is what I need')]);
+    expect(questionIds).toEqual(['ask1']);
+  });
+
+  it('leaves a question the turn outlived where it happened', () => {
+    // The model asked, carried on anyway, and the record belongs in the run.
+    const { activity, questionIds } = splitCompletion(
+      [tools('ask1'), text('never mind, found it'), tools('read1')],
+      nameOf
+    );
+    expect(activity).toEqual([tools('ask1'), text('never mind, found it'), tools('read1')]);
+    expect(questionIds).toEqual([]);
+  });
+
+  it('separates a question from real work in the same block', () => {
+    const { activity, questionIds } = splitCompletion([tools('read1', 'ask1')], nameOf);
+    expect(activity).toEqual([tools('read1')]);
+    expect(questionIds).toEqual(['ask1']);
+  });
+
+  it('keeps the two interaction calls apart', () => {
+    const { activity, completionIds, questionIds } = splitCompletion(
+      [tools('read1'), tools('done1', 'ask1')],
+      nameOf
+    );
+    expect(activity).toEqual([tools('read1')]);
+    expect(completionIds).toEqual(['done1']);
+    expect(questionIds).toEqual(['ask1']);
+  });
+});

@@ -107,14 +107,22 @@ export function healSplitWords(body: readonly TurnBlock[]): TurnBlock[] {
 export function splitCompletion(
   body: readonly TurnBlock[],
   nameOf: (id: string) => string | undefined
-): { activity: TurnBlock[]; completionIds: string[] } {
+): { activity: TurnBlock[]; completionIds: string[]; questionIds: string[] } {
   // Only a sign-off in the turn's LAST block is the answer. A sign-off the
   // turn outlived — the plan nudge sent the model back to work after it —
   // stays where it happened, as the premature "done" it was; lifting it to
   // the end put a stale summary under work that was still going on
   // (screenshot 2026-09-06).
+  //
+  // A QUESTION at the end comes out for the same reason, and it is the
+  // stronger case: `ask_followup_question` is not work, it is the turn
+  // turning to the reader. Left inside the run it became a folded step with
+  // the question repeated as its label — under the same question already
+  // written in the prose above it — and it moved around the answer as the
+  // turn settled (user screenshots 2026-09-14).
   const last = body[body.length - 1];
   const completionIds: string[] = [];
+  const questionIds: string[] = [];
   const activity: TurnBlock[] = [];
   for (const b of body) {
     if (b.kind !== 'tools' || b !== last) {
@@ -123,10 +131,17 @@ export function splitCompletion(
     }
     const rest: string[] = [];
     for (const id of b.ids) {
-      if (nameOf(id) === 'attempt_completion') completionIds.push(id);
+      const name = nameOf(id);
+      if (name === 'attempt_completion') completionIds.push(id);
+      else if (name === 'ask_followup_question') questionIds.push(id);
       else rest.push(id);
     }
     if (rest.length > 0) activity.push({ kind: 'tools', ids: rest });
   }
-  return { activity, completionIds: completionIds.slice(-1) };
+  return {
+    activity,
+    completionIds: completionIds.slice(-1),
+    questionIds: questionIds.slice(-1),
+  };
 }
+

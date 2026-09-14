@@ -314,3 +314,45 @@ describe('a step opens in place', () => {
     );
   });
 });
+
+describe('a question the turn outlived', () => {
+  it('never shows the loop placeholder as the reader answer', () => {
+    useChat.setState({
+      toolCalls: {
+        ...BASE,
+        q: call('q', 'ask_followup_question', { question: 'Which file?' }, {
+          result: '(handled by agent core)',
+        }),
+      },
+    });
+    render(<ExploreGroup members={[tool('q'), tool('a')]} />);
+    expect(rows()[0]!.textContent).toContain('Which file?');
+    expect(rows()[0]!.textContent).not.toContain('handled by agent core');
+  });
+
+  it('shows the answer once the reader gives one', () => {
+    useChat.setState({
+      toolCalls: {
+        ...BASE,
+        q: call('q', 'ask_followup_question', { question: 'Which file?' }, {
+          result: 'src/app.ts',
+        }),
+      },
+    });
+    render(<ExploreGroup members={[tool('q'), tool('a')]} />);
+    expect(rows()[0]!.textContent).toContain('Which file? — src/app.ts');
+  });
+
+  it('does not open a step whose card would repeat the line', () => {
+    useChat.setState({
+      toolCalls: {
+        ...BASE,
+        q: call('q', 'ask_followup_question', { question: 'Which file?' }, {
+          result: '(handled by agent core)',
+        }),
+      },
+    });
+    render(<ExploreGroup members={[tool('q'), tool('a')]} />);
+    expect(rows()[0]!.getAttribute('aria-expanded')).toBeNull();
+  });
+});

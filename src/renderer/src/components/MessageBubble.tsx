@@ -146,13 +146,16 @@ function AssistantMessageInner({
         // so it comes out of the body here and the fold cannot swallow it.
         const nameOfTool = (id: string): string | undefined =>
           useChat.getState().toolCalls[id]?.name;
-        const { activity: bodyWithoutCompletion, completionIds } = splitCompletion(
+        const { activity: bodyWithoutCompletion, completionIds, questionIds } = splitCompletion(
           healSplitWords(turn.body),
           nameOfTool
         );
         const body = bodyWithoutCompletion;
         const completionEl =
           completionIds.map((id) => <ToolCallCard key={id} toolId={id} />);
+        // The question the turn ended on — its own row under the answer, not a
+        // step folded into the work. Answering it happens at the composer.
+        const questionEl = questionIds.map((id) => <ToolCallCard key={id} toolId={id} />);
         /** Render ONE text block. Tools and thinking go through renderBlocks,
          *  which segments them; this only ever sees prose. */
         const renderBlock = (block: { kind: 'text'; text: string }, i: number, isAnswer = false) => {
@@ -334,6 +337,7 @@ function AssistantMessageInner({
                 after them, the files card popped in ABOVE the words still
                 arriving at turn end (user report 2026-09-06). */}
             {completionEl}
+            {questionEl}
             {!turn.streaming && shots.length > 0 && <TurnShotsCard shots={shots} />}
             {!turn.streaming && changedFiles.length > 0 && <TurnFilesCard files={changedFiles} edited={edited} />}
           </>
