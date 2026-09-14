@@ -21,7 +21,15 @@ export function historyToTurns(history: HistoryTurn[]): {
 
   history.forEach((h, i) => {
     if (h.kind === 'user') {
-      turns.push({ kind: 'user', turn: { id: `u-${i}`, text: stripContext(h.text), ts: now } });
+      turns.push({
+        kind: 'user',
+        turn: {
+          id: `u-${i}`,
+          text: stripContext(h.text),
+          ts: now,
+          ...(h.images && h.images.length > 0 ? { images: h.images } : {}),
+        },
+      });
       return;
     }
     const toolCallIds: string[] = [];

@@ -29,10 +29,7 @@ export function steeringDisplayText(input: SteeringInput): string {
     .map((b) => b.text)
     .join(' ')
     .trim();
-  // Image blocks ride through as a structural extension of ContentBlock (the
-  // union doesn't name them; providers pass them through) — inspect via a
-  // plain string type.
-  const images = input.filter((b) => (b as { type: string }).type === 'image').length;
+  const images = input.filter((b) => b.type === 'image').length;
   if (images === 0) return text;
   const marker = images === 1 ? '[image]' : `[${images} images]`;
   return text ? `${text} ${marker}` : marker;

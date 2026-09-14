@@ -156,6 +156,11 @@ export interface UserTurn {
   text: string;
   /** Wall-clock timestamp for display. */
   ts: number;
+  /** Images the reader attached to this message. The bubble showed
+   *  "[image: image.png]" — a filename, where the composer had just shown the
+   *  picture itself (user screenshot 2026-09-14). What was sent is part of
+   *  what was said, so the turn carries it. */
+  images?: Array<{ mediaType: string; base64: string; name?: string }>;
 }
 
 export type Turn =
@@ -224,7 +229,7 @@ interface ChatState {
   clearProviderModels(provider: ProviderId): void;
   setInit(state: { version: string; mode: ModeId; provider: ProviderId; model: string; configuredProviders: ProviderId[]; workspaceRoot: string | null; busy: boolean }): void;
 
-  appendUserTurn(text: string): void;
+  appendUserTurn(text: string, images?: UserTurn['images']): void;
   /** Record the reader's answer on the pending ask_followup_question call
    *  instead of opening a user bubble: the answer belongs to the question,
    *  and the run that asked it continues (user call 2026-09-06). */
@@ -358,10 +363,21 @@ export const useChat = create<ChatState>((set) => ({
     set({ streamingTokenRate: 0 });
   },
 
-  appendUserTurn: (text) => {
+  appendUserTurn: (text, images) => {
     const id = `u-${Date.now().toString(36)}`;
     set((s) => ({
-      turns: [...s.turns, { kind: 'user', turn: { id, text, ts: Date.now() } }]
+      turns: [
+        ...s.turns,
+        {
+          kind: 'user',
+          turn: {
+            id,
+            text,
+            ts: Date.now(),
+            ...(images && images.length > 0 ? { images } : {}),
+          },
+        },
+      ],
     }));
   },
 

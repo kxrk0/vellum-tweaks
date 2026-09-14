@@ -1147,19 +1147,24 @@ export function ChatInput() {
       }
     }
 
-    // Build display text for user turn.
+    // Build display text for user turn. An image goes to the bubble as an
+    // image — it was a thumbnail in the composer a second ago, and a filename
+    // in its place reads as if the picture did not go. A FILE is still named:
+    // its content went into the text, and there is nothing to show.
     const displayParts: string[] = [];
     if (text) displayParts.push(text);
     for (const att of attachments) {
       if (att.kind === 'file') displayParts.push(`[file: ${att.name}]`);
-      else displayParts.push(`[image: ${att.name}]`);
     }
+    const shownImages = attachments
+      .filter((a): a is AttachmentImage => a.kind === 'image')
+      .map((a) => ({ mediaType: a.mediaType, base64: a.base64, name: a.name }));
     // An answer to the question the run is waiting on belongs to that
     // question, and the run continues; anything else is a new message.
     if (findPendingQuestion(useChat.getState().turns, useChat.getState().toolCalls) && attachments.length === 0) {
       useChat.getState().answerQuestion(displayParts.join('\n'));
     } else {
-      appendUserTurn(displayParts.join('\n'));
+      appendUserTurn(displayParts.join('\n'), shownImages);
     }
 
     // Per-chat scope sticky: prepend the saved scope note to the outgoing

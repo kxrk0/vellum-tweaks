@@ -1228,6 +1228,10 @@ export interface HistoryTurn {
    *  user turns and on legacy rows persisted before ordering was tracked —
    *  the renderer falls back to an approximate tools-then-text body then. */
   body?: HistoryTurnBlock[];
+  /** Images the reader attached to a user turn. Persisted with the message,
+   *  so reopening the chat shows the picture rather than a sentence that
+   *  refers to one nobody can see. */
+  images?: Array<{ mediaType: string; base64: string }>;
 }
 
 /** One welcome-screen suggested task chip (churn/git-status derived). */

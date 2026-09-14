@@ -15,6 +15,7 @@ import { useSnapshots } from '@/stores/snapshots';
 import { historyToTurns } from '@/lib/history';
 import { toast } from '@/lib/toast';
 import { t, useT, pluralKey } from '@/i18n';
+import { ImageLightbox } from './ImageLightbox';
 
 /**
  * User bubble — split out of MessageBubble (slice 5 of the file split):
@@ -336,10 +337,59 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
             </div>
           </div>
         ) : (
-          <UserTextBody text={turn.text} />
+          <>
+            {turn.images && turn.images.length > 0 && (
+              <UserAttachedImages images={turn.images} />
+            )}
+            {turn.text && <UserTextBody text={turn.text} />}
+          </>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * What the reader attached, shown as what it is.
+ *
+ * The composer renders a thumbnail the moment an image is dropped in, and
+ * the bubble replaced it with the string "[image: image.png]" — so the
+ * message that went looked like a message about a file rather than a message
+ * with a picture in it. A file attachment keeps its name: its text was folded
+ * into the prompt and there is nothing to look at.
+ */
+function UserAttachedImages({ images }: { images: NonNullable<UserTurn['images']> }) {
+  const [zoomed, setZoomed] = useState<number | null>(null);
+  const shown = zoomed !== null ? images[zoomed] : undefined;
+  return (
+    <>
+      <div className="vlm-user-shots">
+        {images.map((img, i) => (
+          <button
+            key={i}
+            type="button"
+            className="vlm-user-shot"
+            onClick={() => setZoomed(i)}
+            title={img.name}
+            aria-label={img.name ?? `attachment ${i + 1}`}
+          >
+            <img
+              src={`data:${img.mediaType};base64,${img.base64}`}
+              alt={img.name ?? ''}
+              className="vlm-user-shot-img"
+              loading="lazy"
+            />
+          </button>
+        ))}
+      </div>
+      {shown && (
+        <ImageLightbox
+          src={`data:${shown.mediaType};base64,${shown.base64}`}
+          alt={shown.name ?? 'attachment'}
+          onClose={() => setZoomed(null)}
+        />
+      )}
+    </>
   );
 }
 

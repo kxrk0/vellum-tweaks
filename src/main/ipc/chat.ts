@@ -1967,9 +1967,23 @@ export function registerChatHandlers(
             .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
             .map((b) => b.text)
             .join('\n');
+          const userImages = blocks
+            .filter(
+              (b): b is { type: 'image'; source: { type: 'base64'; media_type: string; data: string } } =>
+                b.type === 'image'
+            )
+            .map((b) => ({ mediaType: b.source.media_type, base64: b.source.data }));
           // A pure tool-result frame carries no user text — nothing to
-          // surface as its own turn once the results are back-filled.
-          if (userText.trim()) turns.push({ kind: 'user', text: userText });
+          // surface as its own turn once the results are back-filled. An
+          // attachment on its own IS a turn, though: the reader sent
+          // something.
+          if (userText.trim() || userImages.length > 0) {
+            turns.push({
+              kind: 'user',
+              text: userText,
+              ...(userImages.length > 0 ? { images: userImages } : {}),
+            });
+          }
         } else if (m.role === 'assistant') {
           const text = blocks
             .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
