@@ -30,6 +30,9 @@ export function registerModelsHandlers(store: SecretStore): void {
       outputCostPerMTok: m.outputCostPerMTok,
       supportsFunctionCalling: m.supportsFunctionCalling,
       supportsParallelToolUse: m.supportsParallelToolUse,
+      // The composer's image guard reads this. Dropped here, it had nothing to
+      // consult and guessed from the model id.
+      supportsVision: m.supportsVision,
       freeTier: m.freeTier
     }));
   });

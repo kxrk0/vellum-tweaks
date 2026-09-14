@@ -1132,11 +1132,19 @@ export function ChatInput() {
       return;
     }
 
-    // Vision guard.
+    // Vision guard — the provider's own statement about the model, not a
+    // guess from its id. Read at send time: the list arrives asynchronously
+    // and a composer opened before it landed would capture nothing.
     const hasImages = attachments.some((a) => a.kind === 'image');
-    if (hasImages && !isVisionCapable(model)) {
-      flashError('This model doesn\'t support image inputs. Switch to a vision-capable model (claude-*, gpt-4o, gemini-1.5+).');
-      return;
+    if (hasImages) {
+      const { modelsByProvider } = useChat.getState();
+      const meta = modelsByProvider[provider]?.find((m) => m.id === model);
+      if (!isVisionCapable(model, meta)) {
+        flashError(
+          `${meta?.displayName ?? model} doesn't accept image input. Pick a model that does, or send the message without the attachment.`
+        );
+        return;
+      }
     }
 
     // Build display text for user turn.

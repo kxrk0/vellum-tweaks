@@ -462,6 +462,9 @@ export interface ModelMetadataMsg {
   outputCostPerMTok: number;
   supportsFunctionCalling: boolean;
   supportsParallelToolUse: boolean;
+  /** Whether the model accepts image input, as the provider states it.
+   *  Undefined only while a provider's model list has not been fetched. */
+  supportsVision?: boolean;
   freeTier?: boolean;
 }
 
