@@ -4,7 +4,7 @@ import type { PluggableList } from 'unified';
 import { Info, Lightbulb, AlertTriangle, OctagonAlert, Megaphone, ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
 import { withMarks } from '@/lib/emoji-marks';
-import { isPseudoHeading } from '@/lib/pseudo-heading';
+import { loneBoldRun } from '@/lib/pseudo-heading';
 import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
 // Non-reactive `t()`: this map is a set of render functions, not components, so
@@ -163,12 +163,13 @@ export const ANSWER_MARKDOWN = {
     );
   },
   p({ children }: { children?: React.ReactNode }) {
-    // A model writes `**Setup**` where it means a heading, and `**a whole
-    // sentence**` where it means emphasis. Only the first gets heading
-    // rhythm; see lib/pseudo-heading.
-    const head = isPseudoHeading(children, MdStrong);
+    // A paragraph that is ONE bold run is never emphasis: short, it is the
+    // heading the model meant by `**Setup**`; long, it is a sentence it
+    // marked bold, which emphasises nothing and is set as prose. See
+    // lib/pseudo-heading.
+    const lone = loneBoldRun(children, MdStrong);
     return (
-      <p className={head ? 'vlm-md-p vlm-md-p--head' : 'vlm-md-p'}>{withMarks(children)}</p>
+      <p className={lone ? `vlm-md-p vlm-md-p--${lone}` : 'vlm-md-p'}>{withMarks(children)}</p>
     );
   },
   ul({ children }: { children?: React.ReactNode }) {

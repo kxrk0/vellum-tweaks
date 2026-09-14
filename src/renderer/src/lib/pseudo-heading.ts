@@ -37,19 +37,29 @@ function textOf(node: ReactNode): string {
 }
 
 /**
+ * What a paragraph made of ONE bold run should be set as.
+ *
+ *   'head'  a short run: the heading the model meant by `**Setup**`.
+ *   'flat'  a long one: a sentence the model marked bold, which carries no
+ *           emphasis at all — everything emphasised is nothing emphasised —
+ *           so it is set as the prose it is, in the same weight and ink as
+ *           the paragraph under it (user screenshot 2026-09-14: a bold
+ *           sentence still standing out from the answer it belonged to).
+ *   null    anything else: ordinary markup, left alone.
+ *
  * `strongType` is the component react-markdown renders `**…**` with. The
  * child's `type` is that FUNCTION, not the string 'strong' — comparing
  * against the tag name would never match, and the rule would be dead.
  */
-export function isPseudoHeading(children: ReactNode, strongType: unknown): boolean {
+export function loneBoldRun(children: ReactNode, strongType: unknown): 'head' | 'flat' | null {
   const kids = Children.toArray(children).filter(
     (c) => !(typeof c === 'string' && c.trim() === '')
   );
-  if (kids.length !== 1) return false;
+  if (kids.length !== 1) return null;
   const only = kids[0];
-  if (!isValidElement<{ children?: ReactNode }>(only)) return false;
-  if (only.type !== strongType) return false;
+  if (!isValidElement<{ children?: ReactNode }>(only)) return null;
+  if (only.type !== strongType) return null;
   const text = textOf(only.props.children).trim().replace(/:$/, '');
-  if (!text) return false;
-  return text.length <= HEADING_MAX_CHARS;
+  if (!text) return null;
+  return text.length <= HEADING_MAX_CHARS ? 'head' : 'flat';
 }

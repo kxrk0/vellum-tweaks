@@ -8324,6 +8324,15 @@ textarea.vlm-settings-input {
   margin-top: 0;
 }
 
+/* A whole sentence in bold: the model shouting, not emphasising. It is set as
+   the prose it is — the paragraph's own weight, ink and tracking — so the
+   answer reads in one voice instead of alternating between two. */
+.vlm-md-p--flat > .vlm-md-strong {
+  font-weight: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
 /* GFM task lists — the raw disabled checkbox reads as a broken control;
    restyle it as a quiet square aligned to the text. */
 .vlm-md-li > input[type='checkbox'] {
