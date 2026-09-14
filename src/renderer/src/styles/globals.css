@@ -14177,7 +14177,8 @@ textarea.vlm-settings-input {
   background: transparent;
   color: var(--text-tertiary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
   text-align: left;
 }
 .vlm-turn-head.is-live { color: var(--text-secondary); }
@@ -14455,20 +14456,24 @@ textarea.vlm-settings-input {
 .vlm-run-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  /* The head has to be at least the size of the steps it stands over — it was
+     left at 13px when they came up, so the sentence read smaller than its own
+     list (user screenshot 2026-09-14). */
+  gap: 9px;
   width: 100%;
   min-width: 0;
-  padding: 4px 6px;
-  margin: 0 -6px;
+  padding: 5px 7px;
+  margin: 0 -7px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--text-tertiary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
   text-align: left;
   cursor: pointer;
-  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+  transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
 }
 .vlm-run-head:hover { background: var(--bg-sidebar); color: var(--text-secondary); }
 /* A run that failed is the one worth reading; it carries more ink. */
@@ -14531,29 +14536,40 @@ textarea.vlm-settings-input {
 }
 .vlm-run-steps-inner .vlm-run-line { margin-inline: 0; }
 
-/* Work-in-place: one slot, and the step in it is replaced rather than stacked
-   (lib/run-flow). The outgoing step is lifted out of flow so the incoming one
-   takes its place at once — the row never collapses to nothing between them,
-   which is what would make a calm swap read as a jump. */
+/* Work-in-place: one slot, and the step in it is REELED rather than swapped
+   (lib/run-flow). A crossfade tells you something changed; a reel tells you
+   one thing was replaced by the next, which is what is actually happening —
+   the outgoing step rolls up and out of the window while the incoming one
+   rolls in underneath it, both moving together at the same speed, like a
+   slot wheel coming to rest (user call 2026-09-14).
+
+   The window clips, so nothing is ever half-outside it, and the two are the
+   same height by construction: both are one step line. */
 .vlm-run-slot {
   position: relative;
+  overflow: hidden;
 }
 .vlm-run-slot-current {
-  animation: vlm-slot-in 320ms var(--ease-open) 120ms both;
+  animation: vlm-slot-roll-in 460ms var(--ease-open) both;
 }
 .vlm-run-slot-leaving {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  animation: vlm-slot-out 260ms var(--ease-close) both;
+  animation: vlm-slot-roll-out 460ms var(--ease-open) both;
 }
-@keyframes vlm-slot-in {
-  from { opacity: 0; transform: translateY(5px); }
-  to   { opacity: 1; transform: translateY(0); }
+/* Opacity moves only at the very edges of the travel: a reel does not fade,
+   it arrives — but a hard edge at the clip line reads as a glitch, so the
+   first and last tenth soften it. */
+@keyframes vlm-slot-roll-in {
+  0%   { transform: translateY(115%); opacity: 0; }
+  18%  { opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
 }
-@keyframes vlm-slot-out {
-  from { opacity: 1; transform: translateY(0); }
-  to   { opacity: 0; transform: translateY(-5px); }
+@keyframes vlm-slot-roll-out {
+  0%   { transform: translateY(0); opacity: 1; }
+  82%  { opacity: 1; }
+  100% { transform: translateY(-115%); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .vlm-run-slot-current { animation: none; }

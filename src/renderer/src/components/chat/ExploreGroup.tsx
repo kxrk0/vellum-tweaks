@@ -62,9 +62,12 @@ function excerpt(text: string): string {
   return flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS - 1)}…` : flat;
 }
 
-/** How long the outgoing step stays on screen. Half of it overlaps the new
- *  one arriving, so the slot never looks empty. */
-const SLOT_LEAVE_MS = 260;
+/** The reel's travel — the outgoing step is mounted for exactly as long as
+ *  it takes to roll out of the window. Matches the keyframes in globals.css. */
+const SLOT_LEAVE_MS = 460;
+
+/** Matches --dur-close: how long a detail keeps its content after closing. */
+const DETAIL_CLOSE_MS = 340;
 
 /**
  * One place where work-in-place happens.
@@ -145,6 +148,24 @@ function ExploreGroupInner({ members, growing = false }: Props) {
   /** The step whose detail is open, by key. One at a time: a run with three
    *  diffs open at once is the wall this register exists to avoid. */
   const [openStep, setOpenStep] = useState<string | null>(null);
+  /**
+   * The step whose detail is still MOUNTED — which outlives the open one by
+   * the length of the close.
+   *
+   * Rendering the body only while open meant closing unmounted it on the
+   * first frame: the grid row had nothing left to give up height for, so it
+   * went to zero at once and the fold snapped shut while the opening was
+   * smooth (user report 2026-09-14: "kapatırken tak diye kapatıyor").
+   */
+  const [mountedStep, setMountedStep] = useState<string | null>(null);
+  useEffect(() => {
+    if (openStep !== null) {
+      setMountedStep(openStep);
+      return;
+    }
+    const id = setTimeout(() => setMountedStep(null), DETAIL_CLOSE_MS);
+    return () => clearTimeout(id);
+  }, [openStep]);
   const [openOverride, setOpenOverride] = useState<boolean | null>(null);
   const [showAll, setShowAll] = useState(false);
 
@@ -273,7 +294,7 @@ function ExploreGroupInner({ members, growing = false }: Props) {
       {/* Kept mounted so it folds both ways, like every other disclosure. */}
       <div className={cn('vlm-run-detail', isOpen && 'is-open')} aria-hidden={!isOpen}>
         <div>
-          <div className="vlm-run-detail-inner">{isOpen && body}</div>
+          <div className="vlm-run-detail-inner">{mountedStep === key && body}</div>
         </div>
       </div>
       </div>

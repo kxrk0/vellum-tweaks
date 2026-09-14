@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import { useChat } from '@/stores/chat';
-import { useShallow } from 'zustand/react/shallow';
 import { stepsOf, type PlanStep } from './PlanChecklist';
 import { pluralKey, useT } from '@/i18n';
 import { cn } from '@/lib/cn';
@@ -15,30 +14,45 @@ import { cn } from '@/lib/cn';
  * scroll away with it. Folded by default while every step is still
  * pending or all are done; open while work is under way.
  */
-export function currentPlanSteps(
+/** The newest successful `update_plan` call in the conversation, or null. */
+export function lastPlanCall(
   turns: ReturnType<typeof useChat.getState>['turns'],
   toolCalls: ReturnType<typeof useChat.getState>['toolCalls']
-): PlanStep[] {
+): ReturnType<typeof useChat.getState>['toolCalls'][string] | null {
   for (let i = turns.length - 1; i >= 0; i--) {
     const t = turns[i]!;
     if (t.kind !== 'assistant') continue;
     for (let j = t.turn.toolCallIds.length - 1; j >= 0; j--) {
       const call = toolCalls[t.turn.toolCallIds[j]!];
       if (!call || call.name !== 'update_plan' || call.isError || call.status === 'error') continue;
-      const steps = stepsOf(call.finalInput);
-      if (steps.length > 0) return steps;
+      if (stepsOf(call.finalInput).length > 0) return call;
     }
   }
-  return [];
+  return null;
+}
+
+export function currentPlanSteps(
+  turns: ReturnType<typeof useChat.getState>['turns'],
+  toolCalls: ReturnType<typeof useChat.getState>['toolCalls']
+): PlanStep[] {
+  const call = lastPlanCall(turns, toolCalls);
+  return call ? stepsOf(call.finalInput) : [];
 }
 
 export function PlanDock() {
   const tt = useT();
-  // The plan itself, compared by value. Both inputs get a new identity on
-  // every streamed delta, so a useMemo over them recomputed and re-rendered
-  // the dock sixty times a second to arrive at the same list — and the dock
-  // sits above the composer in every chat, plan or no plan.
-  const steps = useChat(useShallow((s) => currentPlanSteps(s.turns, s.toolCalls)));
+  /**
+   * The CALL that carries the plan, not the plan.
+   *
+   * A selector has to return something stable, and `currentPlanSteps` builds
+   * fresh objects every time it runs — returned from the selector directly it
+   * never compared equal, not even shallowly, and the dock re-rendered itself
+   * forever ("Maximum update depth exceeded", user report 2026-09-14). The
+   * tool call is a stable reference that changes exactly when the plan does,
+   * so it is what the subscription watches and what the memo is keyed on.
+   */
+  const planCall = useChat((s) => lastPlanCall(s.turns, s.toolCalls));
+  const steps = useMemo(() => (planCall ? stepsOf(planCall.finalInput) : []), [planCall]);
   const done = steps.filter((s) => s.status === 'completed').length;
   const [folded, setFolded] = useState<boolean | null>(null);
   if (steps.length === 0) return null;
