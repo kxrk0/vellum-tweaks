@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.4.2 — 2026-09-14
+
+### Features
+
+- **git+github**: the wiring around the work, and the surfaces that report it
+- **markdown**: the interface draws the marks, and the table stops being a grid
+- **transcript**: a message with a picture in it shows the picture
+- **skills**: an auditor that asks whether a system exists, and emphasis that has somewhere to lift from
+- **evals+cli**: a task that measures whether the model reaches for a skill, and a CLI path that can see one
+- **skills**: the bundled skills were shipped and never loaded, and there is now a design skill worth loading
+- **transcript**: one preview of an edit, one row for a retried step, and an eye that watches the work
+- **presence+sidebar**: the status says what the agent is doing, and the account row says the plan
+
+### Fixes
+
+- **markdown**: a bold sentence is emphasis, not a heading
+- **turn**: a paused turn keeps its receipts, the steps read as steps, and the sweep rests
+- **transcript**: a question is not a step, and a step that cannot open stops offering to
+- **run**: reasoning stays where it happened
+- **run+search_code**: order, duplicates, arrival — and code search that needs no credits
+- **turn**: the fold stops flapping, and nothing lands over an answer still arriving
+- **run**: one header per step, reasoning with the work, and no line that vanishes
+- **run**: the dock looped forever, the fold snapped shut, and the swap becomes a reel
+- **providers**: an image the user attached was not representable, so nobody sent it
+- **composer**: the provider says whether a model sees, and it was being ignored
+- **transcript**: a report the model tidied up after was filed under Worked for
+- **agent+inspect**: a tool call nobody answered killed the conversation
+- **live preview+composer**: the follower sat out the thinking, and the mode pill wore a plate
+- **transcript**: a retry with a different command is still the same step
+- **harness**: a cut-off argument is refused, a capital letter is not a secret, and a near-miss tool name is named
+
+### Performance
+
+- **renderer**: a streamed delta stops re-rendering the whole turn
+
+
 ## v0.4.1 — 2026-09-13
 
 A paste that arrived twice, a terminal that came back blank, and one look for
