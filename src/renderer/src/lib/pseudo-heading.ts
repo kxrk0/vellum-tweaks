@@ -51,10 +51,18 @@ function textOf(node: ReactNode): string {
  * child's `type` is that FUNCTION, not the string 'strong' — comparing
  * against the tag name would never match, and the rule would be dead.
  */
+/** A sibling that carries no words — trailing punctuation, a stray space.
+ *  `**…sentence**.` is the same paragraph as `**…sentence.**`, and a rule
+ *  that only saw the second left the first bold (user screenshot
+ *  2026-09-14, after the first attempt). */
+const PUNCTUATION_ONLY = /^[\s.,;:!?…·—–-]*$/;
+
 export function loneBoldRun(children: ReactNode, strongType: unknown): 'head' | 'flat' | null {
-  const kids = Children.toArray(children).filter(
-    (c) => !(typeof c === 'string' && c.trim() === '')
-  );
+  const kids = Children.toArray(children).filter((c) => {
+    if (typeof c === 'string') return !PUNCTUATION_ONLY.test(c);
+    if (typeof c === 'number') return true;
+    return true;
+  });
   if (kids.length !== 1) return null;
   const only = kids[0];
   if (!isValidElement<{ children?: ReactNode }>(only)) return null;
