@@ -304,3 +304,36 @@ describe('the window', () => {
     expect(view.hidden).toBe(0);
   });
 });
+
+describe('a burst of reasoning', () => {
+  it('is one deliberation, not six', () => {
+    // A model that reasons in bursts emits several thinking blocks with
+    // nothing between them; the stream split one thought, it did not have
+    // six (user report 2026-09-14: "6 7 defa aynı anda tekrar tekrar
+    // geliyormuş gibi").
+    const run = presentRun(
+      [think('first', 900), think('second', 900), think('third', 900)],
+      {},
+      { live: true }
+    );
+    expect(run.steps).toHaveLength(1);
+    const step = run.steps[0]!;
+    if (step.kind !== 'thinking') throw new Error('expected a thinking step');
+    expect(step.text).toBe('first\nsecond\nthird');
+  });
+
+  it('keeps its key, so the line is the same element throughout', () => {
+    const one = presentRun([think('first', 900)], {}, { live: true });
+    const two = presentRun([think('first', 900), think('second', 900)], {}, { live: true });
+    expect(two.steps[0]!.key).toBe(one.steps[0]!.key);
+  });
+
+  it('a tool between two thoughts still separates them', () => {
+    const run = presentRun(
+      [think('before', 12_000), tool('a'), think('after', 12_000)],
+      calls(call('a', 'read_file', { path: 'a.ts' })),
+      { live: true }
+    );
+    expect(run.steps.map((s) => s.kind)).toEqual(['thinking', 'tool', 'thinking']);
+  });
+});

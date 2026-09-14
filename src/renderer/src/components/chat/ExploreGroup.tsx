@@ -62,9 +62,9 @@ function excerpt(text: string): string {
   return flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS - 1)}…` : flat;
 }
 
-/** The reel's travel — the outgoing step is mounted for exactly as long as
- *  it takes to roll out of the window. Matches the keyframes in globals.css. */
-const SLOT_LEAVE_MS = 460;
+/** The reel's travel — matches --dur-reel. The outgoing step is mounted for
+ *  exactly as long as it takes to roll out of the window. */
+const SLOT_LEAVE_MS = 760;
 
 /** Matches --dur-close: how long a detail keeps its content after closing. */
 const DETAIL_CLOSE_MS = 340;

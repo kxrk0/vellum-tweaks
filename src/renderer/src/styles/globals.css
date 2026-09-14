@@ -105,6 +105,9 @@
   --ease-open: cubic-bezier(0.16, 0.84, 0.24, 1);
   --ease-close: cubic-bezier(0.45, 0.05, 0.25, 1);
   --ease-glide: cubic-bezier(0.4, 0.14, 0.2, 1);
+  /* The reel — symmetric, and gentler at both ends than anything else here. */
+  --ease-reel: cubic-bezier(0.5, 0.02, 0.2, 1);
+  --dur-reel: 760ms;
 
   /* How long a disclosure takes. Named because six places used to pick their
      own number between 180ms and 280ms, and a run that opens at one speed and
@@ -115,6 +118,9 @@
   /* The crest of a live-text sweep — one step brighter than the strongest
      ink, so the travelling band is a band and not a slightly lighter grey. */
   --shimmer-crest: color-mix(in srgb, var(--text-primary) 80%, #FFFFFF);
+  /* The ground the crest travels over — the same ink a settled step wears, so
+     a live row and a finished one are the same row with a light on it. */
+  --shimmer-base: color-mix(in srgb, var(--text-primary) 70%, var(--bg-base));
 
   /* Shell typeface — overridden live by Settings → Appearance → Font Family */
   --app-font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
@@ -618,17 +624,20 @@ body {
      is doing and has to be readable for the 88% of the sweep it is not lit. */
   background: linear-gradient(
     100deg,
-    var(--text-secondary) 0%,
-    var(--text-secondary) 44%,
+    var(--shimmer-base) 0%,
+    var(--shimmer-base) 41%,
     var(--shimmer-crest) 50%,
-    var(--text-secondary) 56%,
-    var(--text-secondary) 100%
+    var(--shimmer-base) 59%,
+    var(--shimmer-base) 100%
   );
   background-size: 280% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: vlm-thinking-shimmer 2.1s var(--ease-glide) infinite;
+  /* Half the old speed. A sweep that crosses a six-word label in two seconds
+     is a flicker; at four it is a light moving over the words, which is what
+     it is supposed to look like (user call 2026-09-14). */
+  animation: vlm-thinking-shimmer 4.2s var(--ease-glide) infinite;
 }
 @keyframes vlm-thinking-shimmer {
   0%   { background-position: 140% 0; }
@@ -14413,7 +14422,11 @@ textarea.vlm-settings-input {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-tertiary);
+  /* A step says what the agent DID; at tertiary it read like a caption of the
+     work rather than the work (user call 2026-09-14). Two steps up from
+     there — a soft grey close to the strongest ink, one notch below the
+     answer's own so the reply still leads. */
+  color: color-mix(in srgb, var(--text-primary) 82%, var(--bg-base));
   font-family: inherit;
   font-size: 13.5px;
   line-height: 1.5;
@@ -14421,9 +14434,9 @@ textarea.vlm-settings-input {
   cursor: pointer;
   transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
 }
-.vlm-run-line:hover { background: var(--bg-sidebar); color: var(--text-secondary); }
-.vlm-run-line.is-live { color: var(--text-secondary); }
-.vlm-run-icon { width: 14px; height: 14px; flex: none; color: var(--text-muted); }
+.vlm-run-line:hover { background: var(--bg-sidebar); color: var(--text-primary); }
+.vlm-run-line.is-live { color: var(--text-primary); }
+.vlm-run-icon { width: 14px; height: 14px; flex: none; color: var(--text-tertiary); }
 .vlm-run-line.is-live .vlm-run-icon { color: var(--text-secondary); }
 .vlm-run-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The disclosure mark, quiet until the row is under the pointer — and always
@@ -14475,7 +14488,7 @@ textarea.vlm-settings-input {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-tertiary);
+  color: color-mix(in srgb, var(--text-primary) 82%, var(--bg-base));
   font-family: inherit;
   font-size: 13.5px;
   line-height: 1.5;
@@ -14483,7 +14496,7 @@ textarea.vlm-settings-input {
   cursor: pointer;
   transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
 }
-.vlm-run-head:hover { background: var(--bg-sidebar); color: var(--text-secondary); }
+.vlm-run-head:hover { background: var(--bg-sidebar); color: var(--text-primary); }
 /* A run that failed is the one worth reading; it carries more ink. */
 .vlm-run-head.is-trouble { color: var(--text-secondary); }
 .vlm-run-head-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -14557,14 +14570,19 @@ textarea.vlm-settings-input {
   position: relative;
   overflow: hidden;
 }
+/* The wheel takes its time. --ease-open front-loads the travel, which is right
+   for something ARRIVING and wrong for something coasting to a stop: the two
+   halves of a reel move together, so both use a symmetric ease and a long
+   enough window to be watched rather than noticed (user call 2026-09-14:
+   "çok daha smooth ve yavaş"). */
 .vlm-run-slot-current {
-  animation: vlm-slot-roll-in 460ms var(--ease-open) both;
+  animation: vlm-slot-roll-in var(--dur-reel) var(--ease-reel) both;
 }
 .vlm-run-slot-leaving {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  animation: vlm-slot-roll-out 460ms var(--ease-open) both;
+  animation: vlm-slot-roll-out var(--dur-reel) var(--ease-reel) both;
 }
 /* Opacity moves only at the very edges of the travel: a reel does not fade,
    it arrives — but a hard edge at the clip line reads as a glitch, so the

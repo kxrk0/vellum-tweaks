@@ -186,6 +186,29 @@ export function presentRun(
         : Math.max(1, Math.round((member.endedAt! - member.startedAt) / 1000));
 
       if (streaming || options.live === true || secs * 1000 >= THINK_FLOOR_MS) {
+        // Two thinking blocks with nothing between them are ONE deliberation
+        // that the stream split — a model that reasons in bursts emitted six
+        // of them in a row and the run drew six lines, which reads as the
+        // same thought arriving over and over (user report 2026-09-14). They
+        // fold into the step already standing: its words continue, its clock
+        // runs to the end of the last one.
+        const open = steps[steps.length - 1];
+        if (open && open.kind === 'thinking') {
+          // The words CONTINUE rather than replace: the line shows the
+          // opening of the thought and must not change under the eye, and the
+          // disclosure below it shows the whole deliberation.
+          open.text = `${open.text}
+${member.text}`;
+          if (member.endedAt !== undefined) open.endedAt = member.endedAt;
+          else delete open.endedAt;
+          open.secs = Math.max(
+            1,
+            Math.round(((member.endedAt ?? Date.now()) - open.startedAt) / 1000)
+          );
+          pending = null;
+          trailing = null;
+          continue;
+        }
         // A real deliberation is the state of the turn, not a pause in it.
         steps.push({
           kind: 'thinking',
