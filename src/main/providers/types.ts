@@ -20,6 +20,13 @@ export type ContentBlock =
   // provider emits one.
   | { type: 'thinking'; text: string; signature?: string }
   | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+  // An image the USER attached. It lived only inside a tool_result until
+  // 2026-09-14, so a screenshot dragged into the composer was not
+  // representable in the canonical shape at all: it crossed the IPC boundary
+  // as a RichContentBlock, was cast to this union, and every translator then
+  // ignored a member the type system had never told them about. Declaring it
+  // here is what makes the compiler ask each provider what it does with one.
+  | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
   | {
       type: 'tool_result';
       tool_use_id: string;

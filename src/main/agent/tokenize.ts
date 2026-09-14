@@ -112,6 +112,13 @@ export function estimateContentBlockTokens(block: ContentBlock, tokenize: Tokeni
     case 'thinking':
       return tokenize(block.text);
 
+    // The same fixed estimate a tool_result's image gets. A real count
+    // depends on the model's tiler and the image's dimensions, neither of
+    // which is here; what matters is that an attachment is not counted as
+    // nothing while it is the largest thing in the message.
+    case 'image':
+      return 85;
+
     case 'tool_use':
       // Name + JSON-encoded input. Add 4 tokens for the structural overhead
       // (type tag, id, name field names).

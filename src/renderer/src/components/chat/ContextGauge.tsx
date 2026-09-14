@@ -28,7 +28,13 @@ export function ContextGauge() {
     return () => { alive = false; offUsage?.(); };
   }, []);
 
-  if (!tokenUsage || tokenUsage.max <= 0) return null;
+  // `NaN <= 0` is false, so a NaN slipped straight through the old guard and
+  // the pill read "NaN%" — which is what a single unhandled block type in the
+  // token estimator produced (an image the user attached returned undefined,
+  // and one undefined poisons the whole sum). The estimator is exhaustive now;
+  // this stays because a number that is not a number is not a reading.
+  if (!tokenUsage || !Number.isFinite(tokenUsage.max) || !Number.isFinite(tokenUsage.current)) return null;
+  if (tokenUsage.max <= 0) return null;
 
   const ratio = Math.min(1, tokenUsage.current / tokenUsage.max);
   const pct = Math.round(ratio * 100);

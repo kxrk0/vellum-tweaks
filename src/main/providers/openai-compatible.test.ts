@@ -510,3 +510,58 @@ describe('buildOpenAiMessages — screenshots in a tool result', () => {
     expect((out[0] as { content: string }).content).toBe('ok');
   });
 });
+
+describe('buildOpenAiMessages — an image the user attached', () => {
+  const png = { type: 'base64' as const, media_type: 'image/png', data: 'AAAA' };
+  const withImage = {
+    model: 'x',
+    messages: [
+      {
+        role: 'user' as const,
+        content: [
+          { type: 'text' as const, text: 'localhost kapalı, ssi görebiliyor musun' },
+          { type: 'image' as const, source: png },
+        ],
+      },
+    ],
+  };
+
+  it('reaches a vision model in its own message', () => {
+    // It used to be filtered out of the user's own message: only tool_result
+    // images were read here, so the model answered a prompt about a picture
+    // nobody had sent it — on every provider that speaks this dialect.
+    const out = buildOpenAiMessages(withImage, { vision: true });
+    expect(out).toHaveLength(1);
+    const parts = out[0]!.content as Array<{ type: string; image_url?: { url: string } }>;
+    expect(parts.map((p) => p.type)).toEqual(['text', 'image_url']);
+    expect(parts[1]!.image_url!.url).toBe('data:image/png;base64,AAAA');
+  });
+
+  it('is carried with no text block of its own', () => {
+    const out = buildOpenAiMessages(
+      { model: 'x', messages: [{ role: 'user', content: [{ type: 'image', source: png }] }] },
+      { vision: true }
+    );
+    const parts = out[0]!.content as Array<{ type: string }>;
+    expect(parts.map((p) => p.type)).toEqual(['image_url']);
+  });
+
+  it('tells a text-only model that it did NOT receive the image', () => {
+    // Silence here is worse than the refusal: a model not told the attachment
+    // was dropped describes it from the prompt around it.
+    const out = buildOpenAiMessages(withImage, { vision: false });
+    expect(out).toHaveLength(1);
+    const content = out[0]!.content as string;
+    expect(content).toContain('localhost kapalı');
+    expect(content).toContain('did NOT receive');
+    expect(content).toContain('1 image');
+  });
+
+  it('leaves a plain text message alone', () => {
+    const out = buildOpenAiMessages(
+      { model: 'x', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] },
+      { vision: true }
+    );
+    expect(out[0]!.content).toBe('hi');
+  });
+});

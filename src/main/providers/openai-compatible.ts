@@ -565,11 +565,42 @@ export function buildOpenAiMessages(
           ],
         } as OpenAI.ChatCompletionMessageParam);
       }
-      if (textBlocks.length > 0) {
+      // An image the USER attached. Only tool_result images were ever read
+      // here, so a screenshot dragged into the composer was filtered out of
+      // its own message and the model answered a prompt that referred to a
+      // picture nobody had sent it — on five of the seven providers, which is
+      // every one that speaks this dialect (user report 2026-09-14: "sen sana
+      // gönderdiğim ssi göremedin dimi" — and it had not).
+      const imageBlocks = blocks.filter((b) => b.type === 'image') as Array<{
+        type: 'image';
+        source: { type: 'base64'; media_type: string; data: string };
+      }>;
+      const userText = textBlocks.map((t) => t.text).join('\n');
+      if (imageBlocks.length > 0 && opts.vision) {
         out.push({
           role: 'user',
-          content: textBlocks.map((t) => t.text).join('\n')
+          content: [
+            ...(userText ? [{ type: 'text' as const, text: userText }] : []),
+            ...imageBlocks.map((img) => ({
+              type: 'image_url' as const,
+              image_url: { url: `data:${img.source.media_type};base64,${img.source.data}` },
+            })),
+          ],
+        } as OpenAI.ChatCompletionMessageParam);
+      } else if (imageBlocks.length > 0) {
+        // Said plainly, in the message itself: a model that is not told the
+        // attachment was dropped will describe it from the prompt around it.
+        const n = imageBlocks.length;
+        out.push({
+          role: 'user',
+          content:
+            `${userText}${userText ? '\n\n' : ''}[${n} image${n > 1 ? 's' : ''} the user attached ` +
+            `could not be sent: this model takes text only. You did NOT receive ${n > 1 ? 'them' : 'it'} — ` +
+            `do not describe or judge ${n > 1 ? 'them' : 'it'}. Say so, and ask for a description or ` +
+            `a vision-capable model.]`,
         });
+      } else if (textBlocks.length > 0) {
+        out.push({ role: 'user', content: userText });
       }
     }
   }

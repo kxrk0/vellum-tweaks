@@ -414,6 +414,10 @@ function toAnthropicBlock(b: ContentBlock): Anthropic.ContentBlockParam {
       return { type: 'thinking', thinking: b.text, signature: b.signature ?? '' };
     case 'tool_use':
       return { type: 'tool_use', id: b.id, name: b.name, input: b.input };
+    case 'image':
+      // Widened the same way the tool_result path widens its images: the
+      // canonical media_type is any string, the SDK's is a narrow union.
+      return { type: 'image', source: b.source } as unknown as Anthropic.ImageBlockParam;
     case 'tool_result':
       return {
         type: 'tool_result',
