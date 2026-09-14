@@ -3,6 +3,7 @@ import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
 import { Info, Lightbulb, AlertTriangle, OctagonAlert, Megaphone, ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
+import { withMarks } from '@/lib/emoji-marks';
 import { host } from '@/lib/host';
 import { peekFile } from '@/lib/file-peek';
 // Non-reactive `t()`: this map is a set of render functions, not components, so
@@ -155,7 +156,7 @@ export const ANSWER_MARKDOWN = {
     );
   },
   p({ children }: { children?: React.ReactNode }) {
-    return <p className="vlm-md-p">{children}</p>;
+    return <p className="vlm-md-p">{withMarks(children)}</p>;
   },
   ul({ children }: { children?: React.ReactNode }) {
     return <ul className="vlm-md-ul">{children}</ul>;
@@ -164,7 +165,7 @@ export const ANSWER_MARKDOWN = {
     return <ol className="vlm-md-ol">{children}</ol>;
   },
   li({ children }: { children?: React.ReactNode }) {
-    return <li className="vlm-md-li">{children}</li>;
+    return <li className="vlm-md-li">{withMarks(children)}</li>;
   },
   h1({ children }: { children?: React.ReactNode }) {
     return <h1 className="vlm-md-h vlm-md-h1">{children}</h1>;
@@ -216,10 +217,10 @@ export const ANSWER_MARKDOWN = {
     );
   },
   th({ children, style }: { children?: React.ReactNode; style?: React.CSSProperties }) {
-    return <th className="vlm-md-th" style={style}>{children}</th>;
+    return <th className="vlm-md-th" style={style}>{withMarks(children)}</th>;
   },
   td({ children, style }: { children?: React.ReactNode; style?: React.CSSProperties }) {
-    return <td className="vlm-md-td" style={style}>{children}</td>;
+    return <td className="vlm-md-td" style={style}>{withMarks(children)}</td>;
   },
 } as const;
 

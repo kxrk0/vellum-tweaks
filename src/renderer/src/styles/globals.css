@@ -9878,12 +9878,35 @@ textarea.vlm-settings-input {
 
 /* GFM table — soft bordered panel; the wrapper scrolls horizontally so a
    wide table never blows out the message column. */
+/* The interface's own status marks — what an emoji in a model's answer is
+   replaced by (lib/emoji-marks). Matte: one stroke weight, one grid, a disc
+   in the semantic ink at low alpha with the glyph at full. No gradient, no
+   shadow, no vendor's idea of green. Sits on the baseline like a letter. */
+.vlm-md-mark {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+.vlm-md-mark + .vlm-md-mark { margin-left: 2px; }
+.vlm-md-mark-disc { fill: currentColor; opacity: 0.14; }
+.vlm-md-mark.is-ok { color: var(--success); }
+.vlm-md-mark.is-fail { color: var(--danger); }
+.vlm-md-mark.is-warn { color: var(--warning); }
+.vlm-md-mark.is-wait { color: var(--text-tertiary); }
+
+/* A table is a WELL, like a fenced block: it sits in the page rather than
+   floating over it. The shadow went with that — a transcript has one plane —
+   and what reads as structure instead is the seam under the header, the ink
+   on the column that names the row, and figures that line up. */
 .vlm-md-table-wrap {
-  margin: 10px 0;
+  margin: 16px 0;
   overflow-x: auto;
-  border: 1px solid var(--vlm-soft-border);
+  border: 1px solid var(--border-default);
   border-radius: 12px;
-  box-shadow: var(--shadow-panel);
+  background: var(--bg-surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) transparent;
 }
 .vlm-md-table {
   /* Natural width, never narrower than the wrap. `width: 100%` forced every
@@ -9893,25 +9916,30 @@ textarea.vlm-settings-input {
   width: max-content;
   min-width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--text-primary);
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--text-primary) 88%, var(--bg-base));
+  /* Digits in a column line up on their own. */
+  font-variant-numeric: tabular-nums;
 }
-/* Header row speaks the eyebrow register — mono caps, tracked, muted. */
+/* Header row speaks the eyebrow register — mono caps, tracked, muted — and
+   closes with a seam a shade stronger than the rules between rows, so the
+   head reads as the head and not as the first row. */
 .vlm-md-th {
-  padding: 7px 12px;
+  padding: 9px 14px;
   text-align: left;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--text-tertiary);
-  background: rgb(var(--accent-rgb) / 0.03);
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border-default);
   white-space: nowrap;
 }
 .vlm-md-td {
-  padding: 7px 12px;
+  padding: 9px 14px;
   border-top: 1px solid var(--border-faint);
   vertical-align: top;
   /* Prose wraps; the cap is what stops one long sentence from making the
@@ -9919,6 +9947,11 @@ textarea.vlm-settings-input {
   max-width: 46ch;
   white-space: normal;
   overflow-wrap: break-word;
+}
+.vlm-md-table tbody tr:first-child .vlm-md-td { border-top: 0; }
+/* The first column names the row — full ink, so the eye can run down it. */
+.vlm-md-table tbody .vlm-md-td:first-child {
+  color: var(--text-primary);
 }
 /* A path or an identifier is one token to a reader. Breaking it mid-word to
    save width is how `admin/export/route.ts` became six stacked fragments —
@@ -9928,12 +9961,13 @@ textarea.vlm-settings-input {
   white-space: nowrap;
   word-break: normal;
 }
-/* Zebra + row hover — long comparison tables stay scannable. */
-.vlm-md-table tbody tr:nth-child(even) .vlm-md-td {
-  background: rgb(var(--accent-rgb) / 0.015);
-}
+/* Row hover only. Zebra at 1.5% was a stripe nobody could see paying for
+   itself in noise; the rule between rows already separates them. */
 .vlm-md-table tbody tr:hover .vlm-md-td {
-  background: rgb(var(--accent-rgb) / 0.045);
+  background: var(--bg-elevated);
+}
+.vlm-md-table tbody tr .vlm-md-td {
+  transition: background 160ms var(--ease-glide);
 }
 
 /* Fenced code block — language pill + copy button + Shiki body. */
