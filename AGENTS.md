@@ -62,6 +62,19 @@ and on any `git_*` / `gh_*` / `npm_*` / `format_*` name. The registry once held
 not a side effect — and the first question is always "why can't the shell do
 this?".
 
+**A tool name is `^[a-zA-Z0-9_-]{1,64}$`, everywhere.** Providers enforce it over
+the WHOLE tools array, so one illegal name fails the turn, not the call — a
+dotted MCP name answered every DeepSeek request with HTTP 400. MCP, plugin and
+skill names all go through `sanitizeToolName` (`tools/tool-name.ts`); MCP names
+are `mcp__<server>__<tool>` and resolve back through the live list, never by
+splitting the string.
+
+**MCP config is TWO files, merged.** `userData/mcp.json` is the user's own and
+`<root>/.vellum/mcp.json` is the project's, project winning a name clash; each
+entry is written back to the file it came from. A credential is named there
+(`${secret:<key>}`) and resolved at spawn — never inlined, because the project
+file is committed.
+
 **Every registered tool needs a mark.** `TOOL_ICONS` in `ToolCallCard.tsx` is
 hand-mirrored from the registry; a name missing from it silently wears the
 `read_file` glyph. `registry.test.ts` now guards it.
@@ -80,6 +93,13 @@ session. That refusal is the invariant working, not a bug.
 an agent is born, and it loads the transcript there. Anything that drops the
 agent — a model switch, a key change — depends on that.
 
+**State is scoped to a folder or to a conversation, and something has to clear
+it.** Folder-scoped stores are cleared together in `useChat.setWorkspaceRoot`;
+conversation-scoped ones are re-seeded on `activeChatId` (preview sources, the
+context gauge, compaction state). A store keyed BY chat id needs neither. When
+you add state that describes one of the two, add it to that list — every bug of
+this shape has been the same bug: a panel still showing the place you left.
+
 **Fail loudly or fail soft, never silently wrong.** A tool that cannot do its
 job says which of "nothing found" and "I was refused" happened; they mean
 opposite things to the model. Same rule for the transcript: a count, a duration
@@ -97,7 +117,12 @@ or a status the harness is not sure of does not get invented.
   not exist in the other.
 - The shell on Windows is Git Bash. `/tmp/...` paths resolve differently for the
   Windows `node` binary; prefer project-relative temp paths when piping between
-  the two.
+  the two. It is also what the AGENT gets, and the system prompt now says so:
+  cmd.exe syntax there does not fail cleanly — `2>nul` writes a file called
+  `nul` into the repository.
+- A heredoc in this shell eats backslashes. Write patch scripts with the Write
+  tool; `
+` inside one becomes a real newline and breaks the file you patch.
 
 ## Don'ts
 
