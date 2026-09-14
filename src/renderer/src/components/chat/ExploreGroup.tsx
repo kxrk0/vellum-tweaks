@@ -17,7 +17,7 @@ import {
 import { stepFlow, splitLive, type StepFlow } from '@/lib/run-flow';
 import { isExploreTool } from '@/lib/explore-tools';
 import { DIFF_TOOLS } from '@/lib/tool-view-prefs';
-import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
+import { describeToolEvent, ToolElapsed, TOOL_ICONS } from '../ToolCallCard';
 import { useT, pluralKey } from '@/i18n';
 
 /**
@@ -304,10 +304,16 @@ function ExploreGroupInner({ members, growing = false }: Props) {
             of a dead row sitting above a live one. */}
         <span
           key={`${sentence}|${meta?.text ?? ''}`}
-          className={cn('vlm-run-text', 'vlm-run-swap', live && 'vlm-thinking-shimmer')}
+          className={cn('vlm-run-text', 'vlm-run-swap', live && 'vlm-live-label')}
         >
           {sentence}
         </span>
+        {/* How long this step has been going. The clock is half of why a
+            running row reads as progress rather than as a row that happens to
+            be lit: the words say what, the seconds say still. */}
+        {live && step.kind === 'tool' && (
+          <ToolElapsed startedAt={toolCalls[step.id]?.createdAt} />
+        )}
         {count > 1 && <span className={cn('vlm-run-count', repeatTone)}>×{count}</span>}
         {retries > 0 && (
           <span

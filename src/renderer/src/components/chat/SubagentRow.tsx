@@ -110,7 +110,7 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
           <span className="vlm-sub-kind">{subagent.agentType}</span>
           <span
             key={headline.key}
-            className={cn('vlm-tool-event-label vlm-sub-task', live && 'vlm-status-word')}
+            className={cn('vlm-tool-event-label vlm-sub-task', live && 'vlm-live-label')}
           >
             {headline.label}{live ? '…' : ''}
           </span>
@@ -156,7 +156,7 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
                 <div key={call.id} className="vlm-explore-row-wrap">
                   <div className="vlm-explore-row" title={failed && call.result ? call.result.split('\n')[0] : undefined}>
                     <Icon className="vlm-explore-row-icon" strokeWidth={1.7} aria-hidden />
-                    <span className={cn('vlm-explore-row-label', running && 'vlm-thinking-shimmer')}>
+                    <span className={cn('vlm-explore-row-label', running && 'vlm-live-label')}>
                       {describeToolEvent(call, running)}
                     </span>
                     {failed && <AlertCircle className="vlm-explore-row-fail" strokeWidth={2} aria-hidden />}

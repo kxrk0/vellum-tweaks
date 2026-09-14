@@ -196,7 +196,7 @@ interface ToolElapsedProps {
   startedAt: number | undefined;
 }
 
-function ToolElapsed({ startedAt }: ToolElapsedProps) {
+export function ToolElapsed({ startedAt }: ToolElapsedProps) {
   const mountRef = useRef(Date.now());
   const origin = startedAt ?? mountRef.current;
   const [elapsed, setElapsed] = useState(() => Date.now() - origin);
@@ -388,7 +388,7 @@ function ExploreLineCard({ tool, live }: { tool: ToolCallView; live: boolean }) 
           : {})}
       >
         <Icon className="vlm-tool-event-icon" strokeWidth={1.6} />
-        <span className={cn('vlm-tool-event-label', live && 'vlm-thinking-shimmer')}>{label}</span>
+        <span key={label} className={cn('vlm-tool-event-label', live && 'vlm-run-swap vlm-live-label')}>{label}</span>
         {meta && <span className="vlm-explore-row-meta">{meta}</span>}
         {live && (
           <>

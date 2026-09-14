@@ -73,7 +73,7 @@ export function ThinkingBlock({
         <span
           className={cn(
             'vlm-tool-event-label',
-            streaming && 'vlm-thinking-shimmer'
+            streaming && 'vlm-live-label'
           )}
         >
           {streaming

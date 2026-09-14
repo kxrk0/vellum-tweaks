@@ -147,13 +147,15 @@ describe('the lines', () => {
     expect(metas[1]!.className).toMatch(/is-fail/);
   });
 
-  it('a call in flight shimmers and shows no stat yet', () => {
+  it('a call in flight wears the live label and shows no stat yet', () => {
     useChat.setState({
       toolCalls: { ...BASE, live: call('live', 'write_to_file', { path: 'index.html', content: '<html>' }, { status: 'running' }) },
     });
     const { container } = render(<ExploreGroup members={[tool('a'), tool('live')]} />);
     expect(rows()[1]!.className).toMatch(/is-live/);
-    expect(container.querySelectorAll('.vlm-run-text')[1]!.className).toMatch(/shimmer/);
+    // One class for every working row — the same one the subagent header and
+    // a streaming thought wear.
+    expect(container.querySelectorAll('.vlm-run-text')[1]!.className).toMatch(/vlm-live-label/);
     expect(container.querySelector('.vlm-run-meta')).toBeNull();
   });
 
