@@ -192,6 +192,8 @@ function AssistantMessageInner({
          * merges a stretch of context-gathering into one counted row, thinking
          * included, in the order it happened.
          */
+        const awaitingAnswer =
+          pendingQuestion !== null && turn.toolCallIds.includes(pendingQuestion.id);
         const segments = segmentBody(body);
         const answerIndex = pickAnswerIndex(segments, {
           streaming: turn.streaming,
@@ -274,7 +276,13 @@ function AssistantMessageInner({
         // particular, for every write in the turn, sixty times a second,
         // thrown away each time. A streaming turn now computes neither.
         // Nothing is drawn under the answer until the answer is on screen.
-        const receipts = !turn.streaming && (answerIndex === -1 || answerRevealed);
+        // A turn holding a question is PAUSED, not finished. Its receipts —
+        // the shots it took, the files it changed — are a closing summary,
+        // and arriving under an unanswered question they read as "that was
+        // the last of it" while the model is standing there waiting (user
+        // screenshot 2026-09-14). They come when the turn actually ends.
+        const receipts =
+          !turn.streaming && !awaitingAnswer && (answerIndex === -1 || answerRevealed);
         const shots: Array<{ mediaType: string; base64: string; caption?: string; path?: string }> = [];
         if (receipts) {
           for (const id of turn.toolCallIds) {
@@ -317,8 +325,7 @@ function AssistantMessageInner({
               // Folding its work away and calling it "Worked for 19s" breaks
               // one run in half — which is what findPendingQuestion's own
               // comment says this is here to prevent, and it was never wired.
-              const awaiting =
-                pendingQuestion !== null && turn.toolCallIds.includes(pendingQuestion.id);
+              const awaiting = awaitingAnswer;
               return (
                 <TurnBody
                   turn={turn}

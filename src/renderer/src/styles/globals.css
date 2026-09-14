@@ -124,10 +124,15 @@
      One place, because when these drifted apart the steps looked like a
      caption of the answer rather than part of it. */
   --ink-body: color-mix(in srgb, var(--text-primary) 82%, var(--bg-base));
+  /* What the RUN is set in — a step back again from the reading ink, and
+     lighter. A step is a caption of work that has already happened; the answer
+     is what the turn is for, and the two are told apart by weight and
+     temperature rather than by size (user call 2026-09-14: "ince soluk"). */
+  --ink-step: color-mix(in srgb, var(--text-primary) 64%, var(--bg-base));
   --shimmer-crest: color-mix(in srgb, var(--text-primary) 80%, #FFFFFF);
-  /* The ground the crest travels over — the same ink a settled step wears, so
-     a live row and a finished one are the same row with a light on it. */
-  --shimmer-base: color-mix(in srgb, var(--text-primary) 70%, var(--bg-base));
+  /* The ground the crest travels over — the ink a settled STEP wears, so a
+     live row is a finished row with a light on it rather than a brighter row. */
+  --shimmer-base: var(--ink-step);
 
   /* Shell typeface — overridden live by Settings → Appearance → Font Family */
   --app-font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
@@ -646,17 +651,24 @@ body {
     var(--shimmer-base) 59%,
     var(--shimmer-base) 100%
   );
-  background-size: 280% 100%;
+  background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  /* Half the old speed. A sweep that crosses a six-word label in two seconds
-     is a flicker; at four it is a light moving over the words. */
-  animation: vlm-thinking-shimmer 4.2s var(--ease-glide) infinite;
+  /* LINEAR, and it rests.
+     An eased infinite loop is the wrong shape twice over: the easing makes a
+     constant-speed travel stutter, and the loop point snaps the band from one
+     end back to the other in a single frame — which is what read as broken
+     (user call 2026-09-14). The pass is linear, it takes 1.6s of a 4.2s
+     cycle, and it spends the rest parked off the far end, so the jump back
+     happens where there is nothing to see. What is left is a light that
+     crosses the words and then waits, which is what a pulse looks like. */
+  animation: vlm-thinking-shimmer 4.2s linear infinite;
 }
 @keyframes vlm-thinking-shimmer {
-  0%   { background-position: 140% 0; }
-  100% { background-position: -40% 0; }
+  0%   { background-position: 160% 0; }
+  38%  { background-position: -60% 0; }
+  100% { background-position: -60% 0; }
 }
 
 /* The status line has honoured this since it was written; these two never did.
@@ -14407,22 +14419,20 @@ textarea.vlm-settings-input {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  /* A step says what the agent DID; at tertiary it read like a caption of the
-     work rather than the work. It wears the reading ink — the same one the
-     answer is set in, so a turn is one voice rather than a bright reply over
-     a dim log (user call 2026-09-14). */
-  color: var(--ink-body);
+  color: var(--ink-step);
   font-family: inherit;
   font-size: 13.5px;
+  font-weight: 380;
   line-height: 1.5;
+  letter-spacing: 0.003em;
   text-align: left;
   cursor: pointer;
   transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
 }
-.vlm-run-line:hover { background: var(--bg-sidebar); color: var(--text-primary); }
+.vlm-run-line:hover { background: var(--bg-sidebar); color: var(--ink-body); }
 .vlm-run-line.is-flat { cursor: default; }
 .vlm-run-line.is-flat:hover { background: transparent; }
-.vlm-run-line.is-live { color: var(--text-primary); }
+.vlm-run-line.is-live { color: var(--ink-body); }
 .vlm-run-icon { width: 14px; height: 14px; flex: none; color: var(--text-tertiary); }
 .vlm-run-line.is-live .vlm-run-icon { color: var(--text-secondary); }
 .vlm-run-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -14475,15 +14485,17 @@ textarea.vlm-settings-input {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--ink-body);
+  color: var(--ink-step);
   font-family: inherit;
   font-size: 13.5px;
+  font-weight: 380;
   line-height: 1.5;
+  letter-spacing: 0.003em;
   text-align: left;
   cursor: pointer;
   transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
 }
-.vlm-run-head:hover { background: var(--bg-sidebar); color: var(--text-primary); }
+.vlm-run-head:hover { background: var(--bg-sidebar); color: var(--ink-body); }
 /* A run that failed is the one worth reading; it carries more ink. */
 .vlm-run-head.is-trouble { color: var(--text-secondary); }
 .vlm-run-head-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
