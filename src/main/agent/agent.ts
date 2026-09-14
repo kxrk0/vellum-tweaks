@@ -2104,22 +2104,18 @@ export class Agent {
         lsp: this.deps.lsp,
         indexEmbedder: this.deps.indexEmbedder,
         vectorStore: this.deps.vectorStore,
-        // search_code, assembled from the two above. Left undefined when
-        // either is missing, which the tool reports as "use search_files"
-        // rather than failing opaquely.
-        semanticSearch:
-          this.deps.vectorStore && this.deps.indexEmbedder
-            ? async (query, limit) => {
-                const embedder = this.deps.indexEmbedder!;
-                const [embedding] = await embedder.embed([query]);
-                if (!embedding || embedding.length === 0) return [];
-                return (
-                  await this.deps.vectorStore!.search(
-                    Array.from(embedding),
-                    limit,
-                    embedder.modelId
-                  )
-                ).map((e) => ({
+        // search_code. Needs the index; the EMBEDDER is optional, because
+        // searching this project's own code is this app's own capability and
+        // used to die with a third party — a 402 from the embedding provider
+        // and the tool was gone on a machine whose index was already built
+        // and sitting on disk (user call 2026-09-14). The embedder buys
+        // meaning; without it the store's own text search answers, and the
+        // tool says which of the two it did.
+        semanticSearch: this.deps.vectorStore
+          ? async (query, limit) => {
+              const store = this.deps.vectorStore!;
+              const toHits = (entries: ReturnType<typeof store.searchLexical>) =>
+                entries.map((e) => ({
                   path: e.path,
                   startLine: e.startLine,
                   endLine: e.endLine,
@@ -2127,8 +2123,25 @@ export class Agent {
                   name: e.name,
                   content: e.content,
                 }));
+              const embedder = this.deps.indexEmbedder;
+              if (embedder) {
+                try {
+                  const [embedding] = await embedder.embed([query]);
+                  if (embedding && embedding.length > 0) {
+                    const hits = await store.search(
+                      Array.from(embedding),
+                      limit,
+                      embedder.modelId
+                    );
+                    if (hits.length > 0) return { mode: 'meaning', hits: toHits(hits) };
+                  }
+                } catch (err) {
+                  logger.warn('[search_code] embedder failed, falling back to text:', err);
+                }
               }
-            : undefined,
+              return { mode: 'text', hits: toHits(store.searchLexical(query, limit)) };
+            }
+          : undefined,
         secrets: this.deps.secrets,
         subagentManager: this.deps.subagentManager,
         mcpManager: this.deps.mcp,

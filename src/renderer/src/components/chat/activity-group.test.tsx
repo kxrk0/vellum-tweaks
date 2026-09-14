@@ -281,11 +281,22 @@ describe('a step opens in place', () => {
   });
 
   it('opens one step at a time', () => {
-    const { container } = render(<ExploreGroup members={[tool('a'), tool('f')]} />);
+    const { container } = render(<ExploreGroup members={[tool('x'), tool('f')]} />);
     fireEvent.click(rows()[0]!);
     fireEvent.click(rows()[1]!);
     expect(container.querySelectorAll('.vlm-run-detail.is-open')).toHaveLength(1);
     expect(rows()[0]!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('does not pretend to open a step with nothing under it', () => {
+    // An explore-class call is bodyless by design — its card renders a copy
+    // of the step line, which is what showed the same sentence twice.
+    const { container } = render(<ExploreGroup members={[tool('a'), tool('f')]} />);
+    const flat = rows()[0]!;
+    expect(flat.getAttribute('aria-expanded')).toBeNull();
+    expect(flat.className).toContain('is-flat');
+    fireEvent.click(flat);
+    expect(container.querySelectorAll('.vlm-run-detail')).toHaveLength(1);
   });
 
   it('a reasoning line shows its words', () => {

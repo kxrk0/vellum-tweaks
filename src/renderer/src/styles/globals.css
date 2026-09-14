@@ -14397,7 +14397,25 @@ textarea.vlm-settings-input {
 
 /* ── One-line stretches (v4, 2026-09-05) ─────────────────────────────── */
 .vlm-run { display: flex; flex-direction: column; gap: 2px; }
-.vlm-run-step { display: flex; flex-direction: column; }
+.vlm-run-step {
+  display: flex;
+  flex-direction: column;
+  /* A step that lands while you are watching ARRIVES — it used to appear,
+     fully formed, in place, and a burst of three looked like the page had
+     been repainted rather than advanced (user screenshot 2026-09-14). Same
+     travel as the reel, a third of the distance: the trail is accumulating,
+     not replacing, so it moves less. */
+  animation: vlm-step-arrive 420ms var(--ease-open) both;
+}
+@keyframes vlm-step-arrive {
+  from { opacity: 0; transform: translateY(5px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+/* Inside the slot the reel owns the motion; a second entrance would fight it. */
+.vlm-run-slot .vlm-run-step { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-run-step { animation: none; }
+}
 
 /* A step's own detail, under the step. The rail held this until 2026-09-14;
    one level, one step open at a time, so the old four-deep accordion cannot
@@ -14469,6 +14487,8 @@ textarea.vlm-settings-input {
   transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
 }
 .vlm-run-line:hover { background: var(--bg-sidebar); color: var(--text-primary); }
+.vlm-run-line.is-flat { cursor: default; }
+.vlm-run-line.is-flat:hover { background: transparent; }
 .vlm-run-line.is-live { color: var(--text-primary); }
 .vlm-run-icon { width: 14px; height: 14px; flex: none; color: var(--text-tertiary); }
 .vlm-run-line.is-live .vlm-run-icon { color: var(--text-secondary); }

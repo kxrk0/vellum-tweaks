@@ -20,7 +20,7 @@ describe('search_code', () => {
   it('returns blocks with their file and line range', async () => {
     const res = await searchCodeTool.execute(
       { query: 'where is login handled' },
-      ctx({ semanticSearch: async () => [hit()] })
+      ctx({ semanticSearch: async () => ({ mode: 'meaning' as const, hits: [hit()] }) })
     );
     expect(res.isError).toBeFalsy();
     expect(res.content).toContain('src/auth.ts:10-24');
@@ -32,11 +32,11 @@ describe('search_code', () => {
     const res = await searchCodeTool.execute(
       { query: 'auth' },
       ctx({
-        semanticSearch: async () => [
+        semanticSearch: async () => ({ mode: 'meaning' as const, hits: [
           hit({ startLine: 10 }),
           hit({ startLine: 40, name: 'refresh' }),
           hit({ path: 'src/api.ts', startLine: 5, name: 'post' }),
-        ],
+        ] }),
       })
     );
     const display = res.display as { kind: string; groups: unknown[]; total: number };
@@ -55,7 +55,7 @@ describe('search_code', () => {
   it('points at search_files when the index is empty', async () => {
     const res = await searchCodeTool.execute(
       { query: 'auth' },
-      ctx({ semanticSearch: async () => [] })
+      ctx({ semanticSearch: async () => ({ mode: 'meaning' as const, hits: [] }) })
     );
     expect(res.isError).toBe(true);
     expect(res.content).toContain('search_files');
@@ -79,7 +79,7 @@ describe('search_code', () => {
   it('rejects an empty query instead of embedding whitespace', async () => {
     const res = await searchCodeTool.execute(
       { query: '   ' },
-      ctx({ semanticSearch: async () => [hit()] })
+      ctx({ semanticSearch: async () => ({ mode: 'meaning' as const, hits: [hit()] }) })
     );
     expect(res.isError).toBe(true);
   });
@@ -89,7 +89,7 @@ describe('search_code', () => {
     const c = ctx({
       semanticSearch: async (_q, limit) => {
         seen.push(limit);
-        return [hit()];
+        return { mode: 'meaning' as const, hits: [hit()] };
       },
     });
     await searchCodeTool.execute({ query: 'a' }, c);
@@ -104,5 +104,29 @@ describe('search_code', () => {
     // search tools; a model handed both reaches for the newer one otherwise.
     expect(searchCodeTool.definition.description).toContain('search_files');
     expect(searchCodeTool.definition.description).toMatch(/MEANING/);
+  });
+});
+
+describe('when no embedding model answers', () => {
+  it('says the match was on terms, not meaning', async () => {
+    // Searching this project's own code is this app's capability; it used to
+    // die with the embedding provider (a 402 and the tool was gone). The
+    // store's term search answers instead — and the model is told, because
+    // "nothing came back, so there is none" is safe after a meaning search
+    // and wrong after a keyword one.
+    const res = await searchCodeTool.execute(
+      { query: 'auth' },
+      ctx({ semanticSearch: async () => ({ mode: 'text' as const, hits: [hit()] }) })
+    );
+    expect(res.isError).toBeFalsy();
+    expect(res.content).toContain('TERMS, not meaning');
+  });
+
+  it('says nothing about how it matched when meaning answered', async () => {
+    const res = await searchCodeTool.execute(
+      { query: 'auth' },
+      ctx({ semanticSearch: async () => ({ mode: 'meaning' as const, hits: [hit()] }) })
+    );
+    expect(res.content).not.toContain('TERMS');
   });
 });

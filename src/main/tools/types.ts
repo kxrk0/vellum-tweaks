@@ -183,7 +183,17 @@ export interface ToolContext {
    * Absent when no embedder is configured, which the tool reports as a
    * "use search_files instead" rather than a bare failure.
    */
-  semanticSearch?: (query: string, limit: number) => Promise<SemanticHit[]>;
+  /**
+   * Find code by description. `mode` says HOW it answered: 'meaning' when an
+   * embedding model ranked the chunks, 'text' when the store's own term
+   * search did — which is what happens with no embedder configured or one
+   * that refused. The tool reports the difference rather than presenting a
+   * keyword match as a semantic one.
+   */
+  semanticSearch?: (
+    query: string,
+    limit: number
+  ) => Promise<{ mode: 'meaning' | 'text'; hits: SemanticHit[] }>;
   /**
    * Skill catalogue — packaged procedures from ~/.vellum/skills,
    * .vellum/skills, and plugin skill dirs. `run_skill` resolves through it.

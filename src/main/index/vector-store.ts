@@ -271,6 +271,60 @@ export class VectorStore {
   }
 
   /**
+   * Text search over the chunks the index already holds — no embedder, no
+   * network, no key.
+   *
+   * `search_code` used to die with the embedding provider: a 402 from the
+   * embedder and the one tool for finding code by description was gone, on a
+   * machine whose index was already built and sitting right here (user call
+   * 2026-09-14: "kodlarda kod aramak bizim toolumuzun bir yeteneği değil mi").
+   * It is. This is the floor under it.
+   *
+   * Scoring is deliberately simple and explainable: every term of the query
+   * that appears in a chunk scores, a hit in the chunk's NAME scores triple
+   * (a function called `verifySession` is what someone asking about sessions
+   * wants), and a chunk matching more distinct terms outranks one repeating
+   * a single term. Chunks matching nothing are dropped rather than ranked
+   * last — a result with no term in it is not a result.
+   */
+  searchLexical(query: string, k: number): VectorEntry[] {
+    const terms = query
+      .toLowerCase()
+      .split(/[^a-z0-9_]+/i)
+      .filter((t) => t.length > 2);
+    if (terms.length === 0) return [];
+    const wsId = this.workspaceId ?? '';
+    const rows = this.db
+      .prepare(`SELECT * FROM vec_index WHERE workspace_id = ?`)
+      .all(wsId) as VecRow[];
+
+    const scored: Array<{ score: number; row: VecRow }> = [];
+    for (const row of rows) {
+      const haystack = String(row.content ?? '').toLowerCase();
+      const name = String(row.name ?? '').toLowerCase();
+      let score = 0;
+      let distinct = 0;
+      for (const term of terms) {
+        let hits = 0;
+        let at = haystack.indexOf(term);
+        while (at !== -1 && hits < 8) {
+          hits += 1;
+          at = haystack.indexOf(term, at + term.length);
+        }
+        if (name.includes(term)) score += 3;
+        if (hits > 0) {
+          distinct += 1;
+          score += 1 + Math.log2(hits);
+        }
+      }
+      if (score <= 0) continue;
+      scored.push({ score: score * (1 + distinct / terms.length), row });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, k).map(({ row }) => rowToEntry(row));
+  }
+
+  /**
    * All indexed chunks for one file path, ordered by start line. A direct
    * metadata lookup (uses the `vec_workspace_path` index) — NOT a similarity
    * search, so callers can reliably resolve a chunk by location regardless of

@@ -15,6 +15,8 @@ import {
   type ThoughtChip,
 } from '@/lib/run-present';
 import { stepFlow, type StepFlow } from '@/lib/run-flow';
+import { isExploreTool } from '@/lib/explore-tools';
+import { DIFF_TOOLS } from '@/lib/tool-view-prefs';
 import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
 import { useT, pluralKey } from '@/i18n';
 
@@ -108,6 +110,47 @@ function RunSlot({ stepKey, children }: { stepKey: string; children: React.React
       </div>
     </div>
   );
+}
+
+/**
+ * The live view, in order.
+ *
+ * The trail keeps every step it holds; the slot keeps only the newest of its
+ * own. What matters is that the slot stays WHERE IT HAPPENED: rendering it
+ * after every line put a thought, or a write, below reads that came after it
+ * — the run said one thing and the order said another (user report
+ * 2026-09-14). So the lines split around it: those before the current slot
+ * step stay above, those after stay below.
+ */
+function splitLive(
+  steps: readonly RunStep[],
+  flowOf: (step: RunStep) => StepFlow
+): { before: RunStep[]; slot: RunStep | null; after: RunStep[] } {
+  let slotIndex = -1;
+  for (let i = steps.length - 1; i >= 0; i -= 1) {
+    if (flowOf(steps[i]!) === 'slot') { slotIndex = i; break; }
+  }
+  const before: RunStep[] = [];
+  const after: RunStep[] = [];
+  steps.forEach((step, i) => {
+    if (i === slotIndex || flowOf(step) !== 'line') return;
+    (slotIndex === -1 || i < slotIndex ? before : after).push(step);
+  });
+  return { before, slot: slotIndex === -1 ? null : steps[slotIndex]!, after };
+}
+
+/**
+ * Is there anything under this step worth opening?
+ *
+ * An explore-class call has no body by design — its output was for the model
+ * — and its card renders a copy of the step line, so a step that opened one
+ * showed the same sentence twice.
+ */
+function stepHasDetail(step: RunStep, tool: ToolCallView | undefined): boolean {
+  if (step.kind === 'thinking') return step.text.trim().length > 0;
+  if (!tool) return false;
+  if (isExploreTool(tool.name)) return false;
+  return tool.result !== undefined || DIFF_TOOLS.has(tool.name);
 }
 
 interface Line {
@@ -234,10 +277,13 @@ function ExploreGroupInner({ members, growing = false }: Props) {
     // A step the model repeated is the story, not an accident: the count
     // reads danger when what it repeated was failing.
     const repeatTone = meta?.tone === 'fail' ? 'is-fail' : 'is-plain';
-    const isOpen = openStep === key;
-    // Reasoning has its words under the line; a call has its card. A step with
-    // neither (a call whose record the transcript no longer holds) is a line
-    // that does not pretend to open.
+    // A step opens only when there is something under it. An explore-class
+    // call has no body BY DESIGN — its output was for the model, and the card
+    // for one renders a second copy of this very line, which is what put
+    // "Searched the web for …" under "Searched the web for …" (user
+    // screenshots 2026-09-14).
+    const openable = stepHasDetail(step, toolCalls[step.kind === 'tool' ? step.id : '']);
+    const isOpen = openable && openStep === key;
     const body =
       step.kind === 'thinking' ? (
         <div className="vlm-run-detail-thought">{step.text}</div>
@@ -251,9 +297,9 @@ function ExploreGroupInner({ members, growing = false }: Props) {
       <div key={key} className="vlm-run-step">
       <button
         type="button"
-        className={cn('vlm-run-line', live && 'is-live', isOpen && 'is-open')}
-        onClick={() => setOpenStep(isOpen ? null : key)}
-        aria-expanded={isOpen}
+        className={cn('vlm-run-line', live && 'is-live', isOpen && 'is-open', !openable && 'is-flat')}
+        onClick={openable ? () => setOpenStep(isOpen ? null : key) : undefined}
+        {...(openable ? { 'aria-expanded': isOpen } : {})}
         aria-label={sentence}
       >
         <Icon className="vlm-run-icon" strokeWidth={1.7} aria-hidden />
@@ -288,18 +334,22 @@ function ExploreGroupInner({ members, growing = false }: Props) {
           </span>
         )}
         {meta && <span className={cn('vlm-run-meta', `is-${meta.tone}`)}>{meta.text}</span>}
-        <ChevronRight
-          className={cn('vlm-run-open-chev', isOpen && 'is-open')}
-          strokeWidth={2}
-          aria-hidden
-        />
+        {openable && (
+          <ChevronRight
+            className={cn('vlm-run-open-chev', isOpen && 'is-open')}
+            strokeWidth={2}
+            aria-hidden
+          />
+        )}
       </button>
       {/* Kept mounted so it folds both ways, like every other disclosure. */}
+      {openable && (
       <div className={cn('vlm-run-detail', isOpen && 'is-open')} aria-hidden={!isOpen}>
         <div>
           <div className="vlm-run-detail-inner">{mountedStep === key && body}</div>
         </div>
       </div>
+      )}
       </div>
     );
   };
@@ -317,16 +367,7 @@ function ExploreGroupInner({ members, growing = false }: Props) {
   // next one arrived (user report 2026-09-14).
   const flowOf = (step: RunStep): StepFlow =>
     step.kind === 'thinking' ? 'slot' : stepFlow(toolCalls[step.id]?.name ?? '');
-  const liveSteps = growing
-    ? run.steps.reduce<{ lines: RunStep[]; slot: RunStep | null }>(
-        (acc, step) => {
-          if (flowOf(step) === 'line') acc.lines.push(step);
-          else acc.slot = step;
-          return acc;
-        },
-        { lines: [], slot: null }
-      )
-    : null;
+  const liveSteps = growing ? splitLive(run.steps, flowOf) : null;
 
   const summary = summarizeRun(run.tools, tt);
 
@@ -343,8 +384,9 @@ function ExploreGroupInner({ members, growing = false }: Props) {
 
   const stepsBody = liveSteps ? (
     <>
-      {liveSteps.lines.map(renderLine)}
+      {liveSteps.before.map(renderLine)}
       {liveSteps.slot && <RunSlot stepKey={liveSteps.slot.key}>{renderLine(liveSteps.slot)}</RunSlot>}
+      {liveSteps.after.map(renderLine)}
     </>
   ) : (
     <>

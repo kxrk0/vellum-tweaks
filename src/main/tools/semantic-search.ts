@@ -83,7 +83,7 @@ export const searchCodeTool: Tool = {
     const limit = Number.isFinite(raw) ? Math.min(Math.max(Math.trunc(raw), 1), 20) : 8;
 
     try {
-      const hits = await ctx.semanticSearch(query, limit);
+      const { mode, hits } = await ctx.semanticSearch(query, limit);
       if (hits.length === 0) return { content: unavailable('not-built'), isError: true };
 
       const blocks = hits.map((h) => {
@@ -92,8 +92,16 @@ export const searchCodeTool: Tool = {
         return `--- ${where} (${label})\n${h.content}`;
       });
 
+      // Say which search answered. Presenting a term match as a semantic one
+      // would have the model draw conclusions the ranking cannot support:
+      // "nothing came back, so there is no auth code here" is safe after a
+      // meaning search and wrong after a keyword one.
+      const how =
+        mode === 'text'
+          ? ' (matched on TERMS, not meaning — no embedding model answered, so treat this like a smarter grep and try other words if it missed)'
+          : '';
       return {
-        content: `${hits.length} block(s) matching "${query}":\n\n${blocks.join('\n\n')}`,
+        content: `${hits.length} block(s) matching "${query}"${how}:\n\n${blocks.join('\n\n')}`,
         display: {
           kind: 'search-results',
           // One group per file — several chunks of the same file are common.
