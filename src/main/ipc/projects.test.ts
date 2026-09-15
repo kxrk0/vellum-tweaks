@@ -32,8 +32,15 @@ const { ipcMain } = (await import('electron')) as unknown as {
 };
 
 const SCRATCH = path.join(os.homedir(), 'VellumCode');
+const SESSIONS = path.join(SCRATCH, 'sessions');
+/**
+ * Mirrors WorkspaceService.isScratchPath. It used to claim everything under
+ * `~/VellumCode`, and this local copy claimed it too — which is why nothing
+ * here noticed that `~/VellumCode/repos/<name>`, where every GitHub clone
+ * lands, was being refused as a sandbox.
+ */
 const isScratchPath = (p: string): boolean =>
-  p === SCRATCH || p.startsWith(SCRATCH + path.sep);
+  p === SCRATCH || p === SESSIONS || p.startsWith(SESSIONS + path.sep);
 
 /** The handler main registered for a channel. */
 function handlerFor(channel: string): (...a: unknown[]) => unknown {
@@ -57,6 +64,16 @@ beforeEach(() => {
 });
 
 describe('Projects.Create — the sandbox guard', () => {
+  it('registers a repository cloned into the default clone directory', () => {
+    // `defaultCloneDir()` is `~/VellumCode/repos`. A clone that lands there is
+    // a repository the user chose, not a place a project-less chat scribbled
+    // in, and refusing it left the sidebar empty after a successful clone.
+    const cloned = path.join(SCRATCH, 'repos', 'some-repo');
+    const project = handlerFor('projects:create')({}, 'some-repo', cloned) as { workspaceRoot: string } | null;
+    expect(project).not.toBeNull();
+    expect(project!.workspaceRoot).toBe(cloned);
+  });
+
   it('refuses a session sandbox', () => {
     const create = handlerFor('projects:create');
     const sandbox = path.join(SCRATCH, 'sessions', 'd1f4a050ceb');

@@ -366,6 +366,19 @@ export class WorkspaceService {
       const fullPath = path.join(dir, name);
       const relPath = path.relative(root, fullPath).replace(/\\/g, '/');
 
+      // The project brain is not a document in the workspace; it is the
+      // agent's own memory, and it reaches the model through the prompt.
+      // Leaving it in this walk put it in `search_files` — so a search for
+      // `resolvePath` returned a CLAIM ABOUT resolvePath sitting in
+      // `.vellum/brain/seams.md`, next to the code that defines it. Measured
+      // 2026-09-15: the same task cost 2, 7 and 6 tool calls across three runs
+      // with a brain present and 3, 2, 1 without, and the median input went up
+      // 49%. A memory that competes with the code it describes is worse than
+      // no memory. `list_files` never saw it (collectEntries skips dotfiles);
+      // this walk is the one that did, and it feeds search, the file map and
+      // the fuzzy name match.
+      if (relPath === BRAIN_DIR_REL) continue;
+
       if (isGitignored(relPath, name, rules)) continue;
 
       let stat;
@@ -445,11 +458,27 @@ export class WorkspaceService {
     return path.join(this.scratchRoot(), 'sessions', chatId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12));
   }
 
-  /** True for the default folder and everything under it — never a project the user chose. */
+  /**
+   * True for the default folder itself and for a session sandbox under it —
+   * never for a repository that happens to live in the same place.
+   *
+   * This used to claim EVERYTHING under `~/VellumCode`, and `defaultCloneDir`
+   * is `~/VellumCode/repos`: cloning a repository from GitHub therefore
+   * produced a folder the project store refused to register (Projects.Create
+   * returns null for a sandbox), so the clone succeeded, the workspace opened,
+   * and the repo never appeared in the sidebar — and `pruneScratchProjects`
+   * would have deleted it on the next boot if it ever had (user report
+   * 2026-09-15, with a screenshot of the Clone from GitHub button).
+   *
+   * What must never be a project is a SESSION SANDBOX. `repos/` is the
+   * opposite: it is where repositories the user chose are put.
+   */
   isScratchPath(absPath: string | null): boolean {
     if (!absPath) return false;
     const base = this.scratchRoot();
-    return absPath === base || absPath.startsWith(base + path.sep);
+    if (absPath === base) return true;
+    const sessions = path.join(base, 'sessions');
+    return absPath === sessions || absPath.startsWith(sessions + path.sep);
   }
 
   /**
@@ -740,6 +769,10 @@ const DEFAULT_MAX_MATCHES = 200;
  * bounds the worst case: a pattern that matches nothing in a large repo.
  */
 const MAX_FILES_SCANNED = 5000;
+
+/** The generated brain, relative to the workspace root, POSIX-separated.
+ *  Hidden from `getAllFiles` — see the note in walkForAllFiles. */
+const BRAIN_DIR_REL = '.vellum/brain';
 
 // ── Ignore helpers (.gitignore + .vellumignore) ──────────────────────────────
 

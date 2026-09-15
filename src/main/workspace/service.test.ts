@@ -301,3 +301,39 @@ describe('gitignore patterns', () => {
     expect(ignored('dist/keep.txt', 'dist/', '!dist/keep.txt')).toBe(false);
   });
 });
+
+describe('isScratchPath — what may never become a project', () => {
+  // `scratchRoot()` asks Electron for the home directory; the suite runs in
+  // plain node, so the one call this describe needs is stubbed.
+  const service = new WorkspaceService();
+  const base = path.join(os.homedir(), 'VellumCode');
+  beforeAll(() => {
+    vi.spyOn(service, 'scratchRoot').mockReturnValue(base);
+  });
+  afterAll(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('claims the default folder itself', () => {
+    expect(service.isScratchPath(base)).toBe(true);
+  });
+
+  it('claims a session sandbox', () => {
+    expect(service.isScratchPath(path.join(base, 'sessions', 'abc123'))).toBe(true);
+  });
+
+  it('does NOT claim a repository cloned under the same home folder', () => {
+    // `defaultCloneDir()` is `<base>/repos`. Claiming it made Projects.Create
+    // return null for every GitHub clone: the clone worked, the workspace
+    // opened, and the repo never reached the sidebar.
+    expect(service.isScratchPath(path.join(base, 'repos', 'vellum-tweaks'))).toBe(false);
+  });
+
+  it('does not claim a folder that merely starts with the same name', () => {
+    expect(service.isScratchPath(`${base}-backup`)).toBe(false);
+  });
+
+  it('is false for no path at all', () => {
+    expect(service.isScratchPath(null)).toBe(false);
+  });
+});
