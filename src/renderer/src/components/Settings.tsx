@@ -124,7 +124,6 @@ export function SettingsContent({ initialTab }: SettingsContentProps) {
     if (initialTab) return initialTab;
     return 'general';
   });
-  const [searchQuery, setSearchQuery] = useState('');
   const groups = buildGroups(tt);
 
   // Keep URL hash in sync so deep-linking works
@@ -141,8 +140,6 @@ export function SettingsContent({ initialTab }: SettingsContentProps) {
         groups={groups}
         activeId={activeId}
         onActiveIdChange={(id) => setActiveId(id as SettingsTab)}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
       >
         {activeId === 'account'    && <AccountSection />}
         {activeId === 'general'    && <GeneralSection />}

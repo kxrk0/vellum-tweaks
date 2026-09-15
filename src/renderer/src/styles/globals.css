@@ -1905,55 +1905,6 @@ textarea.vlm-settings-input {
   color: var(--text-primary);
 }
 
-/* ── Find ─────────────────────────────────────────────────────────────
-   A mini box at the FOOT of the rail, the width of the rail. It was a field
-   at the top of the rail — a fifteenth destination above fourteen names —
-   and then an icon over the content, which pushed each tab's own title down
-   a row before anything was read. Down here it is out of the reading path
-   and still one keystroke away (^F). */
-.vlm-settings-find {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  /* Pushes itself to the bottom of the rail's column. */
-  margin-top: auto;
-  margin-inline: 2px;
-  padding: 0 9px;
-  height: 28px;
-  /* A flex item with a fixed height still SHRINKS when its column overflows,
-     and this column is fourteen destinations tall: the field was squashed to a
-     few pixels at the foot of the rail (user screenshot 2026-09-14). It also
-     sticks, so scrolling the rail cannot carry the search off the bottom —
-     it is the one control here that is not a destination. */
-  flex: none;
-  position: sticky;
-  bottom: 0;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: var(--bg-surface);
-  /* Opaque against the rail's ground: sticky means rows pass BEHIND it. */
-  box-shadow: 0 -8px 10px -6px var(--bg-base);
-  color: var(--text-tertiary);
-  cursor: text;
-  transition: border-color 130ms ease, color 130ms ease;
-}
-.vlm-settings-find:focus-within {
-  border-color: var(--border-strong);
-  color: var(--text-tertiary);
-}
-.vlm-settings-find input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 12px;
-  outline: none;
-}
-.vlm-settings-find input::placeholder { color: var(--text-muted); }
-.vlm-settings-find input::-webkit-search-cancel-button { display: none; }
-
 /* ── Content pane ─────────────────────────────────────────────── */
 .vlm-settings-content {
   grid-column: 2;
