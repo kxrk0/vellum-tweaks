@@ -1612,6 +1612,12 @@ export const api = {
       ipcRenderer.send(IPC.Preview.ReportState, state),
   },
 
+  /** The running install. */
+  app: {
+    /** invoke(): string — the app version reported by the main process. */
+    version: (): Promise<string> => ipcRenderer.invoke(IPC.App.Version),
+  },
+
   appSettings: {
     get: (): Promise<AppSettings> => ipcRenderer.invoke(IPC.AppSettings.Get),
     set: (patch: Partial<AppSettings>): Promise<AppSettings> =>

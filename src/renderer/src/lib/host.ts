@@ -706,6 +706,10 @@ export interface VellumCodeApi {
     getSnapshot(): Promise<PulseSnapshot>;
     onChanged(cb: (snapshot: PulseSnapshot) => void): () => void;
   };
+  /** The running install. */
+  app: {
+    version(): Promise<string>;
+  };
   /** Process-wide app settings (hardware acceleration, etc.). */
   appSettings: {
     get(): Promise<AppSettings>;
@@ -912,10 +916,15 @@ class Host {
     // Read persisted provider/model from AppSettings so the user's last
     // choice survives an app restart. Falls back to the historical default
     // (anthropic + sonnet-4-6) when nothing is persisted yet.
-    const [configuredProviders, workspaceRoot, settings] = await Promise.all([
+    const [configuredProviders, workspaceRoot, settings, version] = await Promise.all([
       api.secrets.listConfigured(),
       api.workspace.getCurrent(),
-      api.appSettings.get().catch(() => null)
+      api.appSettings.get().catch(() => null),
+      // This was the string '0.1.0', written here when that was true and never
+      // touched again: About went on reporting it through 0.2, 0.3 and 0.4
+      // (user screenshot 2026-09-15). A version is a fact about the running
+      // package, so it comes from the process that can read the package.
+      api.app.version().catch(() => '')
     ]);
     this.dispatch({
       type: 'init',
@@ -926,7 +935,7 @@ class Host {
         configuredProviders,
         workspaceRoot,
         busy: false,
-        version: '0.1.0'
+        version
       }
     });
   }

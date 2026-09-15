@@ -1123,6 +1123,16 @@ export const IPC = {
    * state, so they live separate from Settings UI fields backed by the
    * renderer-side settings store.
    */
+  /**
+   * The running install. Only main can answer this: `app.getVersion()` is a
+   * main-process call, and the renderer had been carrying a hardcoded literal
+   * instead — which is why About said v0.1.0 four minor versions later.
+   */
+  App: {
+    /** invoke(): string — the app version, from the package the user is running. */
+    Version: 'app:version',
+  },
+
   AppSettings: {
     /** invoke(): AppSettings */
     Get: 'app-settings:get',
