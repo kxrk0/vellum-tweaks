@@ -13,7 +13,7 @@ import {
 } from './brain-doc';
 import { refreshClaim } from './anchors';
 import { selectDocNotes, selectNotes } from './notes';
-import { buildCommands, buildDanger, buildMap, buildPitfalls, emptyDistilled, renderMapForPrompt, type SurveyInput } from './survey';
+import { buildCommands, buildDanger, buildMap, buildPitfalls, emptyDistilled, entryRank, renderMapForPrompt, type SurveyInput } from './survey';
 import { distill, windowOf, type DistillTarget } from './distiller';
 import { factsFrom } from './commands';
 import { scanFile, toClaims } from './symbols';
@@ -39,6 +39,23 @@ const BRAIN_DIR = path.join('.vellum', 'brain');
 /** Files the distiller is handed in one build. The ceiling is attention, not
  *  cost: a model asked about forty files answers about four. */
 const MAX_DISTILL_TARGETS = 10;
+/**
+ * How far the last-resort scan looks. It only runs for a project with no git
+ * history AND no parsable imports, which is a small folder far more often than
+ * not — but "far more often than not" is not a bound, so here is one.
+ */
+const MAX_FALLBACK_SCAN = 60;
+/**
+ * Extensions that can carry a rule worth anchoring. A `.json` fixture has no
+ * seam in it and distilling one produces a sentence about sample data; the
+ * point of the fallback is to find the files a maintainer wrote FOR a reader.
+ */
+const DISTILLABLE = new Set([
+  '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs',
+  '.py', '.go', '.rs', '.rb', '.java', '.kt', '.swift', '.cs', '.php',
+  '.c', '.h', '.cc', '.cpp', '.hpp',
+  '.sh', '.sql', '.md',
+]);
 /** Below this, a section is a bad sample rather than an empty repository. */
 const MIN_CLAIMS_PER_SECTION = 4;
 /**
@@ -131,13 +148,15 @@ export class BrainStore {
   async estimate(): Promise<BrainBuildEstimate> {
     const root = this.deps.root();
     const active = this.deps.activeModel();
-    if (!root) return { targets: [], approxInputTokens: 0, model: null, deterministicOnly: true };
+    if (!root) return { targets: [], approxInputTokens: 0, files: 0, model: null, deterministicOnly: true };
+    const files = ((await this.deps.sourceFiles?.()) ?? []).length;
     const targets = await this.pickTargets(root);
     // Four characters to the token, the same estimator the context gauge uses.
     const approxInputTokens = targets.reduce((sum, t) => sum + Math.ceil(t.chars / 4), 0);
     return {
       targets: targets.map((t) => t.path),
       approxInputTokens,
+      files,
       model: active?.model ?? null,
       deterministicOnly: !active,
     };
@@ -185,6 +204,19 @@ export class BrainStore {
     }
     // A repo with no history still has a shape: fall back to pure fan-in.
     if (candidates.size === 0) for (const [file, d] of deg) candidates.set(file, d);
+    // And a project with neither — no git, and no source the import parser can
+    // read — still has files. Without this the whole tier-1 half distilled
+    // nothing at all and the estimate offered a build that read zero files
+    // (user screenshot 2026-09-15). Ranked by the name a reader opens first,
+    // because with no history and no graph the name is the only signal left.
+    if (candidates.size === 0) {
+      const files = (await this.deps.sourceFiles?.()) ?? [];
+      const readable = files
+        .filter((f) => DISTILLABLE.has(path.extname(f).toLowerCase()))
+        .sort((a, b) => entryRank(a) - entryRank(b) || a.localeCompare(b))
+        .slice(0, MAX_FALLBACK_SCAN);
+      for (const [i, file] of readable.entries()) candidates.set(file, readable.length - i);
+    }
 
     const ranked = [...candidates.entries()].sort((a, b) => b[1] - a[1]);
     for (const [file] of ranked) {
@@ -223,6 +255,7 @@ export class BrainStore {
     }
     const input: SurveyInput = {
       graph: this.deps.graph(),
+      files: (await this.deps.sourceFiles?.()) ?? [],
       churn: await this.deps.churn(),
       scripts,
       commandFacts,

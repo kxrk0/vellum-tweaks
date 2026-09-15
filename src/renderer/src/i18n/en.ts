@@ -203,6 +203,8 @@ export const en = {
   'brain.build': 'Build the brain',
   'brain.confirm': 'Reads {files} files · ~{tokens} tokens with {model} · Confirm',
   'brain.confirmNoModel': 'Reads {files} files · map only, no model selected · Confirm',
+  'brain.nothingToRead': 'Nothing to read here yet — this folder has no files',
+  'brain.confirmMapOnly': 'Maps {files} files · nothing here needs the model · Confirm',
   'brain.building': 'Building the brain…',
   'brain.summary': 'Brain · {claims} claims',
   'brain.stale': '{count} stale',
@@ -1242,8 +1244,6 @@ export const en = {
   'settings.planMax': 'Max Plan',
   'settings.planFree': 'Free Plan',
   'settings.sectionsAria': 'Settings sections',
-  'settings.searchPlaceholder': 'Search settings  Ctrl+F',
-  'settings.noMatch': 'No settings match "{query}".',
   'settings.tryTerms': 'Try terms like api, theme, permission, or cost.',
 
   'account.guest': 'Not signed in',

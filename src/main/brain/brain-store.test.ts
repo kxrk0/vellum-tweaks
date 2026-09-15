@@ -177,3 +177,52 @@ describe('BrainStore.promptMap', () => {
     expect(await new BrainStore(deps()).promptMap()).toBe('');
   });
 });
+
+describe('a project with no git and no dependency graph', () => {
+  /**
+   * The state a new user meets first: a per-session sandbox, or any repo the
+   * TS/JS import parser cannot read. Every section used to key off the graph
+   * or the churn, so the build wrote zero claims and the estimate offered to
+   * read zero files — a button that looked broken (user screenshot
+   * 2026-09-15).
+   */
+  const bare = () =>
+    deps({
+      graph: () => null,
+      churn: async () => new Map(),
+      manifest: async () => ({ scripts: {}, packageManager: 'npm' }),
+      sourceFiles: async () => [
+        'test-data/sample1.json',
+        'test-data/sample2.json',
+        'test-data/README.md',
+      ],
+    });
+
+  beforeEach(async () => {
+    await fs.mkdir(path.join(root, 'test-data'), { recursive: true });
+    await fs.writeFile(path.join(root, 'test-data', 'README.md'), '# Samples\n\nEvery sample carries an id, a name and a description.\n', 'utf-8');
+    await fs.writeFile(path.join(root, 'test-data', 'sample1.json'), '{"id":1}\n', 'utf-8');
+    await fs.writeFile(path.join(root, 'test-data', 'sample2.json'), '{"id":2}\n', 'utf-8');
+  });
+
+  it('still maps the project', async () => {
+    await new BrainStore(bare()).build();
+    const map = await fs.readFile(path.join(root, '.vellum', 'brain', 'map.md'), 'utf-8');
+    expect(map).toContain('test-data');
+    expect(map).toContain('3 files');
+  });
+
+  it('offers the model the files that can carry a rule, and not the fixtures', async () => {
+    const estimate = await new BrainStore(bare()).estimate();
+    expect(estimate.targets).toContain('test-data/README.md');
+    expect(estimate.targets).not.toContain('test-data/sample1.json');
+    expect(estimate.approxInputTokens).toBeGreaterThan(0);
+  });
+
+  it('reports how many files the deterministic half will survey', async () => {
+    // `files: 0` is what lets the button say "nothing to read here" instead of
+    // offering a build that cannot do anything.
+    expect((await new BrainStore(bare()).estimate()).files).toBe(3);
+    expect((await new BrainStore(deps({ sourceFiles: async () => [] })).estimate()).files).toBe(0);
+  });
+});

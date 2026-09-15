@@ -196,6 +196,8 @@ export const ru: Record<TranslationKey, string> = {
   'brain.build': 'Создать мозг',
   'brain.confirm': 'Прочтёт {files} файлов · ~{tokens} токенов на {model} · Подтвердить',
   'brain.confirmNoModel': 'Прочтёт {files} файлов · только карта, модель не выбрана · Подтвердить',
+  'brain.nothingToRead': 'Нечего читать — в этой папке нет файлов',
+  'brain.confirmMapOnly': 'Карта по {files} файлам · модель не нужна · Подтвердить',
   'brain.building': 'Создание мозга…',
   'brain.summary': 'Мозг · {claims} утверждений',
   'brain.stale': '{count} устарело',
@@ -1235,8 +1237,6 @@ export const ru: Record<TranslationKey, string> = {
   'settings.planMax': 'План Max',
   'settings.planFree': 'Бесплатный план',
   'settings.sectionsAria': 'Разделы настроек',
-  'settings.searchPlaceholder': 'Поиск по настройкам  Ctrl+F',
-  'settings.noMatch': 'Нет настроек по запросу «{query}».',
   'settings.tryTerms': 'Попробуйте термины api, theme, permission или cost.',
 
   'account.guest': 'Вы не вошли',

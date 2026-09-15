@@ -196,6 +196,8 @@ export const fr: Record<TranslationKey, string> = {
   'brain.build': 'Créer le cerveau',
   'brain.confirm': 'Lit {files} fichiers · ~{tokens} jetons avec {model} · Confirmer',
   'brain.confirmNoModel': 'Lit {files} fichiers · carte seule, aucun modèle · Confirmer',
+  'brain.nothingToRead': 'Rien à lire — ce dossier ne contient aucun fichier',
+  'brain.confirmMapOnly': 'Cartographie {files} fichiers · aucun modèle requis · Confirmer',
   'brain.building': 'Création du cerveau…',
   'brain.summary': 'Cerveau · {claims} affirmations',
   'brain.stale': '{count} périmées',
@@ -1235,8 +1237,6 @@ export const fr: Record<TranslationKey, string> = {
   'settings.planMax': 'Forfait Max',
   'settings.planFree': 'Forfait Gratuit',
   'settings.sectionsAria': 'Sections des paramètres',
-  'settings.searchPlaceholder': 'Rechercher dans les paramètres  Ctrl+F',
-  'settings.noMatch': 'Aucun paramètre ne correspond à « {query} ».',
   'settings.tryTerms': 'Essayez des termes comme api, theme, permission ou cost.',
 
   'account.guest': 'Non connecté',

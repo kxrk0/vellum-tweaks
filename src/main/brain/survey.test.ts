@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildMap, buildDanger, buildCommands, renderMapForPrompt, MAP_TOKEN_BUDGET, type SurveyInput } from './survey';
+import { buildMap, buildDanger, buildCommands, entryRank, renderMapForPrompt, MAP_TOKEN_BUDGET, type SurveyInput } from './survey';
 import type { DependencyGraph } from '../dependency-graph/parser';
 
 function graphOf(files: Array<{ id: string; exports?: string[]; size?: number }>, edges: Array<[string, string]>): DependencyGraph {
@@ -65,10 +65,49 @@ describe('buildMap', () => {
     expect(map.claims.length).toBeGreaterThan(0);
   });
 
-  it('says so when there is no graph instead of returning an empty map', () => {
+  it('maps a project the import parser cannot read, from the file list alone', () => {
+    // No git, no parsable imports: a Python repo, a folder of documents, a
+    // fresh sandbox. The map used to come back empty and the whole brain with
+    // it, so the button did nothing at all (user screenshot 2026-09-15).
+    const map = buildMap({
+      ...base,
+      files: ['api/server.py', 'api/models.py', 'docs/guide.md', 'docs/setup.md'],
+    });
+    const text = map.claims.map((c) => c.text).join(' | ');
+    expect(text).toContain('api — 2 files · entry server.py');
+    expect(text).toContain('docs — 2 files');
+  });
+
+  it('prefers the graph when there is one — the file list only stands in', () => {
+    const map = buildMap({
+      ...base,
+      graph: graphOf([{ id: 'src/real.ts' }, { id: 'src/other.ts' }], []),
+      files: ['nowhere/ignored.py', 'nowhere/also.py'],
+    });
+    expect(map.claims.map((c) => c.text).join(' | ')).toContain('src — 2 files');
+  });
+
+  it('says so only when there is genuinely nothing', () => {
     const map = buildMap(base);
     expect(map.claims).toHaveLength(0);
-    expect(map.note).toContain('no dependency graph');
+    expect(map.note).toContain('no files to map');
+  });
+});
+
+describe('entryRank', () => {
+  it('puts the file a reader opens first at the front', () => {
+    expect(entryRank('api/index.ts')).toBeLessThan(entryRank('api/helpers.ts'));
+    expect(entryRank('pkg/__init__.py')).toBeLessThan(entryRank('pkg/thing.py'));
+  });
+
+  it('is the LAST tie-break, so it never outranks a real signal', () => {
+    // Two files, one of them an entry name, but the other is bigger: size wins.
+    const map = buildMap({
+      ...base,
+      files: [],
+      graph: graphOf([{ id: 'a/index.ts', size: 10 }, { id: 'a/big.ts', size: 900 }], []),
+    });
+    expect(map.claims[0]!.text).toContain('entry big.ts');
   });
 });
 

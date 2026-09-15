@@ -30,6 +30,20 @@ export interface SurveyInput {
    *  back to labelling `scripts` when the caller did not supply any. */
   commandFacts?: CommandFact[];
   graph: DependencyGraph | null;
+  /**
+   * Every workspace-relative file path, gitignore-filtered.
+   *
+   * The map used to be derived from the dependency graph alone, so a project
+   * the TS/JS import parser cannot read — a Python repo, a folder of data and
+   * documents, a fresh sandbox — produced NO map, and with no git history
+   * behind it either, no danger section and no targets: the button built a
+   * brain of zero claims and looked broken (user screenshot 2026-09-15).
+   *
+   * A directory listing is the one signal every project has. The graph and the
+   * churn still RANK it when they exist; they are no longer what makes it
+   * exist.
+   */
+  files?: string[];
   /** Commits per workspace-relative path over the churn window. */
   churn: Map<string, number>;
   /** `name → command`, as declared by the project manifest. */
@@ -53,6 +67,28 @@ function approxTokens(text: string): number {
  * translations). 334 files is not a subsystem and that line tells a model
  * nothing. The parent directory is the unit the repository itself chose.
  */
+/** A map entry needs an id, a size to break ties, and exports when it has any.
+ *  A graph node satisfies it; so does a bare path from the file list. */
+interface MapNode {
+  id: string;
+  size: number;
+  exports: string[];
+}
+
+/**
+ * Which file a reader opens first in a directory, when nothing else separates
+ * them. Only used as the LAST tie-break — with a dependency graph the in-degree
+ * has already decided, and with file sizes the bigger file has. It matters for
+ * a project the parser cannot read, where every node is size 0.
+ */
+const ENTRY_NAMES = ['index', 'main', 'app', 'cli', 'server', 'mod', 'init', 'readme', '__init__'];
+export function entryRank(relPath: string): number {
+  const base = relPath.split('/').pop() ?? relPath;
+  const stem = base.replace(/\.[^.]+$/, '').toLowerCase();
+  const at = ENTRY_NAMES.indexOf(stem);
+  return at < 0 ? ENTRY_NAMES.length : at;
+}
+
 function groupOf(relPath: string): string {
   const parts = relPath.split('/').filter(Boolean);
   if (parts.length <= 1) return '.';
@@ -72,19 +108,27 @@ function inDegrees(graph: DependencyGraph): Map<string, number> {
  */
 export function buildMap(input: SurveyInput): BrainDoc {
   const { graph, now } = input;
-  if (!graph || graph.nodes.length === 0) {
+  // The graph when there is one, the plain file list when there is not. A node
+  // from the list carries no exports and no in-degree, which costs the entry
+  // line its export tail and nothing else — the directory, the count and the
+  // entry file are all still true.
+  const nodes: MapNode[] =
+    graph && graph.nodes.length > 0
+      ? graph.nodes
+      : (input.files ?? []).map((id) => ({ id, size: 0, exports: [] }));
+  if (nodes.length === 0) {
     return {
       section: 'map',
       generatedAt: now,
       model: null,
       claims: [],
-      note: 'no dependency graph — the workspace has no parsable source files',
+      note: 'the workspace has no files to map',
     };
   }
 
-  const deg = inDegrees(graph);
-  const groups = new Map<string, typeof graph.nodes>();
-  for (const node of graph.nodes) {
+  const deg = graph ? inDegrees(graph) : new Map<string, number>();
+  const groups = new Map<string, MapNode[]>();
+  for (const node of nodes) {
     const key = groupOf(node.id);
     const bucket = groups.get(key);
     if (bucket) bucket.push(node);
@@ -97,7 +141,11 @@ export function buildMap(input: SurveyInput): BrainDoc {
       // The entry is the file the rest of the group points at; ties go to the
       // larger file, because a big hub beats a small one nobody imports twice.
       const entry = [...nodes].sort(
-        (a, b) => (deg.get(b.id) ?? 0) - (deg.get(a.id) ?? 0) || b.size - a.size
+        (a, b) =>
+          (deg.get(b.id) ?? 0) - (deg.get(a.id) ?? 0) ||
+          b.size - a.size ||
+          entryRank(a.id) - entryRank(b.id) ||
+          a.id.localeCompare(b.id)
       )[0]!;
       const pull = nodes.reduce((sum, n) => sum + (deg.get(n.id) ?? 0), 0);
       return { dir, count: nodes.length, entry, pull };

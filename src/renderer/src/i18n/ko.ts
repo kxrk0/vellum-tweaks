@@ -195,6 +195,8 @@ export const ko: Record<TranslationKey, string> = {
   'brain.build': '브레인 만들기',
   'brain.confirm': '{files}개 파일 읽기 · {model}로 약 {tokens} 토큰 · 확인',
   'brain.confirmNoModel': '{files}개 파일 읽기 · 맵만, 모델 미선택 · 확인',
+  'brain.nothingToRead': '읽을 것이 없습니다 — 이 폴더가 비어 있습니다',
+  'brain.confirmMapOnly': '{files}개 파일 매핑 · 모델 불필요 · 확인',
   'brain.building': '브레인 생성 중…',
   'brain.summary': '브레인 · {claims}개 항목',
   'brain.stale': '{count}개 오래됨',
@@ -1233,8 +1235,6 @@ export const ko: Record<TranslationKey, string> = {
   'settings.planMax': 'Max 플랜',
   'settings.planFree': '무료 플랜',
   'settings.sectionsAria': '설정 섹션',
-  'settings.searchPlaceholder': '설정 검색  Ctrl+F',
-  'settings.noMatch': '"{query}"와 일치하는 설정이 없습니다.',
   'settings.tryTerms': 'api, theme, permission, cost 같은 용어를 시도해 보세요.',
 
   'account.guest': '로그인 안 됨',

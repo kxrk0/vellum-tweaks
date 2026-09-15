@@ -196,6 +196,8 @@ export const pt: Record<TranslationKey, string> = {
   'brain.build': 'Criar o cérebro',
   'brain.confirm': 'Lê {files} ficheiros · ~{tokens} tokens com {model} · Confirmar',
   'brain.confirmNoModel': 'Lê {files} ficheiros · só o mapa, sem modelo · Confirmar',
+  'brain.nothingToRead': 'Nada para ler — esta pasta não tem arquivos',
+  'brain.confirmMapOnly': 'Mapeia {files} arquivos · sem necessidade do modelo · Confirmar',
   'brain.building': 'A criar o cérebro…',
   'brain.summary': 'Cérebro · {claims} afirmações',
   'brain.stale': '{count} desatualizadas',
@@ -1235,8 +1237,6 @@ export const pt: Record<TranslationKey, string> = {
   'settings.planMax': 'Plano Max',
   'settings.planFree': 'Plano Grátis',
   'settings.sectionsAria': 'Seções de configurações',
-  'settings.searchPlaceholder': 'Buscar configurações  Ctrl+F',
-  'settings.noMatch': 'Nenhuma configuração corresponde a "{query}".',
   'settings.tryTerms': 'Tente termos como api, theme, permission ou cost.',
 
   'account.guest': 'Sem sessão',

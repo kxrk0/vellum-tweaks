@@ -196,6 +196,8 @@ export const de: Record<TranslationKey, string> = {
   'brain.build': 'Gehirn erstellen',
   'brain.confirm': 'Liest {files} Dateien · ~{tokens} Token mit {model} · Bestätigen',
   'brain.confirmNoModel': 'Liest {files} Dateien · nur Karte, kein Modell gewählt · Bestätigen',
+  'brain.nothingToRead': 'Nichts zu lesen — dieser Ordner hat keine Dateien',
+  'brain.confirmMapOnly': 'Erfasst {files} Dateien · kein Modell nötig · Bestätigen',
   'brain.building': 'Gehirn wird erstellt…',
   'brain.summary': 'Gehirn · {claims} Aussagen',
   'brain.stale': '{count} veraltet',
@@ -1235,8 +1237,6 @@ export const de: Record<TranslationKey, string> = {
   'settings.planMax': 'Max-Plan',
   'settings.planFree': 'Gratis-Plan',
   'settings.sectionsAria': 'Einstellungsbereiche',
-  'settings.searchPlaceholder': 'Einstellungen durchsuchen  Strg+F',
-  'settings.noMatch': 'Keine Einstellungen passen zu „{query}".',
   'settings.tryTerms': 'Versuche Begriffe wie api, theme, permission oder cost.',
 
   'account.guest': 'Nicht angemeldet',

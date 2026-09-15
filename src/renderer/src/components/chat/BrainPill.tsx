@@ -137,16 +137,26 @@ export function BrainPill(): ReactElement | null {
     }
     if (phase.kind === 'confirming') {
       const { estimate } = phase;
+      // Nothing to survey is a state, not an offer. `Reads 0 files · ~0 tokens
+      // · Confirm` invited a click that could not do anything, which is what
+      // made the button look broken (user screenshot 2026-09-15).
+      if (estimate.files === 0) {
+        return <div className="vlm-ctxbar-menu-empty">{t('brain.nothingToRead')}</div>;
+      }
       return (
         <button type="button" role="menuitem" className="vlm-ctxbar-menu-item" onClick={build}>
           <span className="min-w-0 flex-1">
             {estimate.deterministicOnly
-              ? t('brain.confirmNoModel', { files: estimate.targets.length })
-              : t('brain.confirm', {
-                  files: estimate.targets.length,
-                  tokens: estimate.approxInputTokens,
-                  model: estimate.model ?? '',
-                })}
+              ? t('brain.confirmNoModel', { files: estimate.files })
+              : estimate.targets.length === 0
+                ? // The deterministic half still maps the project and indexes
+                  // its symbols; it is the MODEL that has nothing to read.
+                  t('brain.confirmMapOnly', { files: estimate.files })
+                : t('brain.confirm', {
+                    files: estimate.targets.length,
+                    tokens: estimate.approxInputTokens,
+                    model: estimate.model ?? '',
+                  })}
           </span>
         </button>
       );

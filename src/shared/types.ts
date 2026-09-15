@@ -142,8 +142,13 @@ export interface BrainStatus {
 
 /** What a build would read, shown before the user pays for it. */
 export interface BrainBuildEstimate {
+  /** Files the MODEL will read. Can be empty while the build still does work:
+   *  the map, the symbol index and the commands are all deterministic. */
   targets: string[];
   approxInputTokens: number;
+  /** Files the deterministic half will survey. Zero means there is genuinely
+   *  nothing here, and the button says so instead of offering a build. */
+  files: number;
   model: string | null;
   /** True when no provider is configured — tier 0 still runs. */
   deterministicOnly: boolean;

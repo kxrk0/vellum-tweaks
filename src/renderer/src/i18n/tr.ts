@@ -196,6 +196,8 @@ export const tr: Record<TranslationKey, string> = {
   'brain.build': 'Beyni çıkar',
   'brain.confirm': '{files} dosya okunur · {model} ile ~{tokens} token · Onayla',
   'brain.confirmNoModel': '{files} dosya okunur · model seçili değil, yalnız harita · Onayla',
+  'brain.nothingToRead': 'Okunacak bir şey yok — bu klasörde dosya bulunmuyor',
+  'brain.confirmMapOnly': '{files} dosya haritalanır · modele gerek yok · Onayla',
   'brain.building': 'Beyin çıkarılıyor…',
   'brain.summary': 'Beyin · {claims} madde',
   'brain.stale': '{count} bayat',
@@ -1235,8 +1237,6 @@ export const tr: Record<TranslationKey, string> = {
   'settings.planMax': 'Max Planı',
   'settings.planFree': 'Ücretsiz Plan',
   'settings.sectionsAria': 'Ayar bölümleri',
-  'settings.searchPlaceholder': 'Ayarlarda ara  Ctrl+F',
-  'settings.noMatch': '"{query}" ile eşleşen ayar yok.',
   'settings.tryTerms': 'api, tema, izin veya maliyet gibi terimleri dene.',
 
   'account.guest': 'Giriş yapılmadı',

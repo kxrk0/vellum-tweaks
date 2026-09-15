@@ -195,6 +195,8 @@ export const zh: Record<TranslationKey, string> = {
   'brain.build': '构建大脑',
   'brain.confirm': '读取 {files} 个文件 · 使用 {model} 约 {tokens} 个 token · 确认',
   'brain.confirmNoModel': '读取 {files} 个文件 · 仅地图，未选择模型 · 确认',
+  'brain.nothingToRead': '没有可读的内容 — 此文件夹为空',
+  'brain.confirmMapOnly': '映射 {files} 个文件 · 无需模型 · 确认',
   'brain.building': '正在构建大脑…',
   'brain.summary': '大脑 · {claims} 条',
   'brain.stale': '{count} 条已过期',
@@ -1228,8 +1230,6 @@ export const zh: Record<TranslationKey, string> = {
   'settings.planMax': 'Max 方案',
   'settings.planFree': '免费方案',
   'settings.sectionsAria': '设置分区',
-  'settings.searchPlaceholder': '搜索设置  Ctrl+F',
-  'settings.noMatch': '没有匹配"{query}"的设置。',
   'settings.tryTerms': '试试 api、theme、permission 或 cost 等词。',
 
   'account.guest': '未登录',

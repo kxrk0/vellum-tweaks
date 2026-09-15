@@ -195,6 +195,8 @@ export const ja: Record<TranslationKey, string> = {
   'brain.build': '脳を作る',
   'brain.confirm': '{files} ファイルを読み込み · {model} で約 {tokens} トークン · 確認',
   'brain.confirmNoModel': '{files} ファイルを読み込み · マップのみ、モデル未選択 · 確認',
+  'brain.nothingToRead': '読むものがありません — このフォルダは空です',
+  'brain.confirmMapOnly': '{files} ファイルをマップ · モデル不要 · 確認',
   'brain.building': '脳を作成中…',
   'brain.summary': '脳 · {claims} 件',
   'brain.stale': '{count} 件が古い',
@@ -1233,8 +1235,6 @@ export const ja: Record<TranslationKey, string> = {
   'settings.planMax': 'Max プラン',
   'settings.planFree': '無料プラン',
   'settings.sectionsAria': '設定セクション',
-  'settings.searchPlaceholder': '設定を検索  Ctrl+F',
-  'settings.noMatch': '「{query}」に一致する設定はありません。',
   'settings.tryTerms': 'api・theme・permission・cost などを試してください。',
 
   'account.guest': '未サインイン',
