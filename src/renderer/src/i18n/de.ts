@@ -1318,6 +1318,7 @@ export const de: Record<TranslationKey, string> = {
   'changes.foldAll': 'Alle Dateien auf-/zuklappen',
   'changes.peek': 'Datei ansehen',
   'changes.stageFile': 'Datei stagen',
+  'changes.newFile': 'neu',
   'changes.discardHunkBody': 'Diesen Hunk in {path} auf der Festplatte rückgängig machen? Nicht widerrufbar.',
   'changes.hunkPrompt': 'Zu dieser Änderung in {path}:',
   'changes.unstageAll': 'Alle unstagen',

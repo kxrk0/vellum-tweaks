@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { FilePath } from '@/components/FilePath';
 import { Copy, Check, Import, Loader2 } from 'lucide-react';
 import { getHighlighter, resolveLang } from '@/lib/shiki-highlighter';
 import { peekFile } from '@/lib/file-peek';
@@ -135,7 +136,7 @@ export function MarkdownCodeBlock({ code, lang, filePath }: Props) {
             onClick={() => peekFile(filePath)}
             title={`Peek ${filePath}`}
           >
-            {filePath}
+            <FilePath path={filePath} />
           </button>
         )}
         {showMetrics && (

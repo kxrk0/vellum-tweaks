@@ -1325,6 +1325,7 @@ export const en = {
   'changes.foldAll': 'Expand / collapse all files',
   'changes.peek': 'Peek file',
   'changes.stageFile': 'Stage file',
+  'changes.newFile': 'new',
   'changes.discardHunkBody': 'Undo this hunk in {path} on disk? This cannot be undone.',
   'changes.hunkPrompt': 'About this change in {path}:',
   'changes.unstageAll': 'Unstage all',

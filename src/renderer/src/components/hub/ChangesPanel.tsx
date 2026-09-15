@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronRight, FileCode, GitBranch, GitCommitHorizontal, Undo2, Eye, Plus, Minus, Layers, Loader2, MessageSquarePlus, Sparkles } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronRight, FileCode, GitBranch, GitCommitHorizontal, Github, Undo2, Eye, Plus, Minus, Layers, Loader2, MessageSquarePlus, Sparkles } from 'lucide-react';
 import { useGitConnection } from '@/stores/git-connection';
 import { useChat } from '@/stores/chat';
 import { useGit } from '@/stores/git';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { peekFile } from '@/lib/file-peek';
+import { FilePath } from '@/components/FilePath';
 import { splitHunks } from '@shared/hunk-split';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
@@ -169,9 +170,19 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
       <button type="button" className="vlm-changes-file-head" onClick={() => setOpen((o) => !o)}>
         {<ChevronRight size={12} className={`transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} aria-hidden />}
         <FileCode size={12} className="shrink-0 text-[var(--text-muted)]" aria-hidden />
-        <span className="vlm-truncate-left min-w-0 flex-1 truncate">{file.path}</span>
-        <span className="vlm-changes-plus">+{file.added}</span>
-        <span className="vlm-changes-minus">−{file.removed}</span>
+        <FilePath path={file.path} className="min-w-0 flex-1" />
+        {isUntracked ? (
+          // An untracked file has no diff yet — `git diff` omits it, so the
+          // 0/0 this row used to print was not a count of nothing, it was the
+          // absence of a count wearing a count's clothes. It said +0 −0 for a
+          // 400-line file (user screenshot 2026-09-15).
+          <span className="vlm-changes-new">{tt('changes.newFile')}</span>
+        ) : (
+          <>
+            <span className="vlm-changes-plus">+{file.added}</span>
+            <span className="vlm-changes-minus">−{file.removed}</span>
+          </>
+        )}
         {!isUntracked && (
           <span
             role="button"
@@ -401,11 +412,12 @@ function SyncActions() {
     return (
       <button
         type="button"
-        className="vlm-changes-sync"
+        className="vlm-changes-act"
         onClick={() => window.dispatchEvent(new CustomEvent('vlm:publish-repo'))}
+        title={tt('git.publish')}
+        aria-label={tt('git.publish')}
       >
-        <ArrowUpFromLine size={11} strokeWidth={2} aria-hidden />
-        {tt('git.publish')}
+        <Github size={13} strokeWidth={1.75} aria-hidden />
       </button>
     );
   }
@@ -429,40 +441,42 @@ function SyncActions() {
   };
 
   return (
-    <div className="flex items-center gap-1.5">
+    <>
       {behind > 0 && (
         <button
           type="button"
-          className="vlm-changes-sync"
+          className="vlm-changes-act"
           onClick={() => void run('pull')}
           disabled={busy !== null}
           title={tt('git.behind', { count: behind })}
+          aria-label={tt('git.behind', { count: behind })}
         >
           {busy === 'pull' ? (
-            <Loader2 size={11} className="animate-spin" aria-hidden />
+            <Loader2 size={12} className="animate-spin" aria-hidden />
           ) : (
-            <ArrowDownToLine size={11} strokeWidth={2} aria-hidden />
+            <ArrowDownToLine size={12} strokeWidth={1.75} aria-hidden />
           )}
-          {behind}
+          <span className="vlm-changes-act-count">{behind}</span>
         </button>
       )}
       {ahead > 0 && (
         <button
           type="button"
-          className="vlm-changes-sync"
+          className="vlm-changes-act"
           onClick={() => void run('push')}
           disabled={busy !== null}
           title={tt('git.ahead', { count: ahead })}
+          aria-label={tt('git.ahead', { count: ahead })}
         >
           {busy === 'push' ? (
-            <Loader2 size={11} className="animate-spin" aria-hidden />
+            <Loader2 size={12} className="animate-spin" aria-hidden />
           ) : (
-            <ArrowUpFromLine size={11} strokeWidth={2} aria-hidden />
+            <ArrowUpFromLine size={12} strokeWidth={1.75} aria-hidden />
           )}
-          {ahead}
+          <span className="vlm-changes-act-count">{ahead}</span>
         </button>
       )}
-    </div>
+    </>
   );
 }
 
@@ -737,7 +751,18 @@ export function ChangesPanel() {
   const tt = useT();
   const status = useGit((s) => s.status);
   const polled = useGit((s) => s.polled);
-  const [raw, setRaw] = useState<string>('');
+  // The diff and the folder it was read FROM, together. They used to be two
+  // plain strings in component state, and the store that clears on a project
+  // change (`useChat.setWorkspaceRoot` nulls the git status) could not reach
+  // them — so switching into an older session showed the PREVIOUS project's
+  // files under this project's name, with this project's count above them
+  // (user screenshot 2026-09-15). A diff is only ever read under the root it
+  // was fetched for; under any other root it is simply not there.
+  const [diff, setDiff] = useState<{ root: string; unstaged: string; staged: string }>({
+    root: '',
+    unstaged: '',
+    staged: '',
+  });
   // Bumped after a discard so the diff refreshes ahead of the 5s poller.
   const [refreshTick, setRefreshTick] = useState(0);
   // Bulk fold override: null = files keep their own state; true/false = all.
@@ -752,22 +777,32 @@ export function ChangesPanel() {
 
   // Re-fetch both diff sides whenever the 5s status poller reports movement
   // (or a local action bumps refreshTick).
-  const [stagedRaw, setStagedRaw] = useState<string>('');
-  // The key every fetch in this panel hangs off. It carries the REPOSITORY,
-  // not just the working tree: switching projects keeps the branch name and
-  // the file count identical often enough (two clean clones, two `main`s) that
-  // the panel went on showing the previous repo's diff and outgoing list.
+  //
+  // The key every fetch in this panel hangs off carries the REPOSITORY, not
+  // just the working tree: switching projects keeps the branch name and the
+  // file count identical often enough (two clean clones, two `main`s) that the
+  // panel went on showing the previous repo's diff and outgoing list.
   const workspaceRoot = useChat((s) => s.workspaceRoot);
-  const statusKey = `${workspaceRoot ?? ''}:${status?.branch ?? ''}:${status?.files.length ?? 0}:${refreshTick}`;
+  const root = workspaceRoot ?? '';
+  const statusKey = `${root}:${status?.branch ?? ''}:${status?.files.length ?? 0}:${refreshTick}`;
+  const raw = diff.root === root ? diff.unstaged : '';
+  const stagedRaw = diff.root === root ? diff.staged : '';
   useEffect(() => {
     let cancelled = false;
-    void window.api.git.getUnstagedDiff()
-      .then((d) => { if (!cancelled) setRaw(d); })
-      .catch(() => { if (!cancelled) setRaw(''); });
-    void window.api.git.getStagedDiff()
-      .then((d) => { if (!cancelled) setStagedRaw(d); })
-      .catch(() => { if (!cancelled) setStagedRaw(''); });
+    // Both sides land together, tagged with the root they describe. Two
+    // separate setStates meant a render where one half was this repository
+    // and the other half was the last one.
+    const forRoot = root;
+    void Promise.all([window.api.git.getUnstagedDiff(), window.api.git.getStagedDiff()])
+      .then(([unstaged, staged]) => {
+        if (!cancelled) setDiff({ root: forRoot, unstaged, staged });
+      })
+      .catch(() => {
+        if (!cancelled) setDiff({ root: forRoot, unstaged: '', staged: '' });
+      });
     return () => { cancelled = true; };
+    // `root` is inside statusKey; naming it again would refetch on the same value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusKey]);
 
   // Bare `git diff` omits untracked files entirely, but the status poller
@@ -810,7 +845,7 @@ export function ChangesPanel() {
   const allFiles = [...stagedFiles, ...unstagedFiles];
   const totalAdded = allFiles.reduce((n, f) => n + f.added, 0);
   const totalRemoved = allFiles.reduce((n, f) => n + f.removed, 0);
-  const changeCount = status?.files.length ?? allFiles.length;
+  const changeCount = status?.files.length ?? 0;
 
   if (changeCount === 0) {
     // Three states, not one. A folder with no git in it was being told its
@@ -826,8 +861,10 @@ export function ChangesPanel() {
       <div className="vlm-changes">
         <div className="vlm-changes-toolbar">
           <GitBranch size={12} strokeWidth={1.75} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
-          <span className="vlm-changes-toolbar-branch">{status.branch}</span>
-          <SyncActions />
+          <span className="vlm-changes-toolbar-branch" title={status.branch}>{status.branch}</span>
+          <div className="vlm-changes-toolbar-acts">
+            <SyncActions />
+          </div>
         </div>
         <OutgoingSection statusKey={statusKey} />
         <div className="vlm-rail-empty">{tt('rail.cleanTree')}</div>
@@ -869,18 +906,22 @@ export function ChangesPanel() {
           own action, not to the panel that only reviews the diff. */}
       <div className="vlm-changes-toolbar">
         <GitBranch size={12} strokeWidth={1.75} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
-        <span className="vlm-changes-toolbar-branch">{status?.branch ?? 'HEAD'}</span>
-        <SyncActions />
-        <div className="flex-1" />
-        <button
-          type="button"
-          className={`vlm-changes-hunk-btn ${byIntent ? 'is-active' : ''}`}
-          onClick={() => setByIntent((v) => !v)}
-          title={tt('review.viewIntent')}
-          aria-pressed={byIntent}
-        >
-          <Layers size={11} strokeWidth={2} aria-hidden />
-        </button>
+        <span className="vlm-changes-toolbar-branch" title={status?.branch ?? 'HEAD'}>
+          {status?.branch ?? 'HEAD'}
+        </span>
+        <div className="vlm-changes-toolbar-acts">
+          <SyncActions />
+          <button
+            type="button"
+            className={`vlm-changes-hunk-btn ${byIntent ? 'is-active' : ''}`}
+            onClick={() => setByIntent((v) => !v)}
+            title={tt('review.viewIntent')}
+            aria-label={tt('review.viewIntent')}
+            aria-pressed={byIntent}
+          >
+            <Layers size={12} strokeWidth={1.75} aria-hidden />
+          </button>
+        </div>
       </div>
       <CommitComposer
         stagedCount={stagedFiles.length}
@@ -900,8 +941,12 @@ export function ChangesPanel() {
         <span className="min-w-0 flex-1 truncate">
           {tt('rail.uncommitted', { count: changeCount })}
         </span>
-        <span className="vlm-changes-plus">+{totalAdded}</span>
-        <span className="vlm-changes-minus">−{totalRemoved}</span>
+        {(totalAdded > 0 || totalRemoved > 0) && (
+          <>
+            <span className="vlm-changes-plus">+{totalAdded}</span>
+            <span className="vlm-changes-minus">−{totalRemoved}</span>
+          </>
+        )}
         <span
           role="button"
           tabIndex={0}

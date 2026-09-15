@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, type ReactElement } from 'react';
+import { FilePath } from '@/components/FilePath';
 import {
   X, GitCommit, FileCode2, MessageSquare,
   Bot, Send, CheckCheck, AlertTriangle, Info,
@@ -53,7 +54,7 @@ function FileRow({ file, onSelect, selected }: FileRowProps): ReactElement {
       onClick={() => onSelect(file.path)}
     >
       <FileCode2 className="h-3.5 w-3.5 shrink-0 text-text-muted" />
-      <span className="vlm-truncate-left min-w-0 flex-1 truncate text-[12.5px]">{file.path}</span>
+      <FilePath path={file.path} className="min-w-0 flex-1 text-[12.5px]" />
       {/* Mini stat bar */}
       <div className="flex shrink-0 items-center gap-1.5">
         <span className="text-[11px] text-[var(--success)]">+{file.additions}</span>
@@ -79,7 +80,7 @@ function ReviewThread({ comment }: { comment: GhPRReviewComment }): ReactElement
         {comment.path && (
           <>
             <span className="text-text-muted">·</span>
-            <span className="vlm-truncate-left truncate text-[11px] text-text-muted">{comment.path}</span>
+            <FilePath path={comment.path} className="text-[11px] text-text-muted" />
             {comment.line !== undefined && (
               <span className="shrink-0 text-[11px] text-text-muted">:{comment.line}</span>
             )}
@@ -116,7 +117,7 @@ function AiCommentRow({ comment }: { comment: AiReviewComment }): ReactElement {
       <Icon className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', SEVERITY_CLASS[comment.severity])} />
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex items-center gap-1.5 text-[11px] text-text-muted">
-          <span className="vlm-truncate-left truncate">{comment.path}</span>
+          <FilePath path={comment.path} />
           <span>:{comment.line}</span>
         </div>
         <p className="text-[12.5px] leading-relaxed text-text-secondary">{comment.comment}</p>

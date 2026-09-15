@@ -9233,7 +9233,7 @@ textarea.vlm-settings-input {
   width: 340px; /* overridden inline by the persisted drag width */
   min-width: 0;
   border-left: 1px solid var(--border-faint);
-  background: var(--bg-surface);
+  background: var(--bg-sidebar);
 }
 .vlm-rail-resizer {
   position: absolute;
@@ -9260,8 +9260,12 @@ textarea.vlm-settings-input {
   cursor: pointer;
   transition: background 130ms ease, color 130ms ease;
 }
-.vlm-rail-icon:hover,
-.vlm-rail-icon:focus-visible { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-rail-icon:hover { color: var(--text-primary); }
+.vlm-rail-icon:focus-visible {
+  color: var(--text-primary);
+  outline: 1px solid var(--text-primary);
+  outline-offset: -2px;
+}
 /* Grouping rule between the tool icons and the « expand — two families,
    one column. */
 .vlm-rail-strip-rule {
@@ -9421,13 +9425,29 @@ textarea.vlm-settings-input {
   cursor: pointer;
   transition: background 130ms ease, color 130ms ease;
 }
-.vlm-rail-tab:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
-/* Active tab carries its label (Cursor register: ">_ powershell"). */
+.vlm-rail-tab:hover { color: var(--text-primary); }
+.vlm-rail-tab:focus-visible {
+  color: var(--text-primary);
+  outline: 1px solid var(--text-primary);
+  outline-offset: -2px;
+}
+/* Active tab carries its label (Cursor register: ">_ powershell") and a 2px
+   mark under it. Marked, not boxed — the label is already the difference, so
+   a filled plate behind it said the same thing a second time and louder. */
 .vlm-rail-tab.is-active {
   width: auto;
   padding: 0 9px 0 7px;
-  background: var(--vlm-soft-bg-hover);
+  background: transparent;
   color: var(--text-primary);
+}
+.vlm-rail-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 2px;
+  height: 1px;
+  background: var(--text-primary);
 }
 .vlm-rail-tab-label {
   max-width: 140px;
@@ -9842,22 +9862,42 @@ textarea.vlm-settings-input {
 .vlm-changes-toolbar {
   display: flex;
   align-items: center;
-  /* Narrow rail (280px floor): the commit button wraps under the branch
-     row instead of overflowing the panel edge. */
-  flex-wrap: wrap;
+  /* One row, at 280px and at 720px both. It used to wrap, which is what a
+     long branch name did to it: `vellum/add-dna-config-file-and-test-plan-d…`
+     pushed the actions onto a second line and the toolbar became two rows of
+     rubble (user screenshot 2026-09-15). Nothing here needs to wrap now — the
+     branch is the one flexible element and it dissolves instead of pushing. */
   gap: 6px;
-  row-gap: 6px;
   padding: 4px 4px 8px;
   border-bottom: 1px solid var(--border-faint);
   margin-bottom: 6px;
 }
 .vlm-changes-toolbar-branch {
+  flex: 1 1 auto;
+  /* min-width:0 is what lets a flex item shrink below its own text. */
+  min-width: 0;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  /* Fade, not an ellipsis. `…` is a character that says the name ENDED; a
+     branch name that runs out of room has not ended, it has run out of room,
+     and three dots in a 12px row read as a fourth control. The mask lets the
+     name run to the edge of whatever space the rail gives it and dissolve
+     there, so widening the rail reveals more of the same name instead of
+     redrawing a different truncation. The full name is on the title. */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+}
+/* The actions ride at the end of the branch row, in the order a person needs
+   them: what the remote has (pull), what this checkout has (push) or the one
+   offer a repository with no remote can make (publish), then the view toggle. */
+.vlm-changes-toolbar-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
 }
 /* Commit composer — the Source Control shape in this app's language.
    One surface with a hairline, the strongest ink as the primary action (no
@@ -9904,11 +9944,13 @@ textarea.vlm-settings-input {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-tertiary);
   cursor: pointer;
-  transition: color 130ms ease, background 130ms ease;
+  transition: color 130ms ease;
 }
-.vlm-commit-write:hover:not(:disabled) { color: var(--text-primary); background: var(--vlm-soft-bg-hover); }
+/* Same rule as the panel's other marks: the glyph carries the state, not a
+   plate behind it. */
+.vlm-commit-write:hover:not(:disabled) { color: var(--text-primary); }
 .vlm-commit-write:disabled { opacity: 0.45; cursor: default; }
 .vlm-commit-actions {
   position: relative;
@@ -10028,27 +10070,41 @@ textarea.vlm-settings-input {
   color: var(--text-muted);
 }
 
-.vlm-changes-sync {
+/* The panel's icon actions: the glyph and nothing else.
+   No plate, no border, no hover fill (user call 2026-09-15: "backdrop ve
+   background istemiyorum hicbir svg ikonunda"). The rail is already a
+   surface; a button that draws its own box on top of it turned a row of four
+   marks into a row of four small cards, and `Publish to GitHub` spent a third
+   of a 280px toolbar saying in words what its own mark says. Feedback is ink:
+   tertiary at rest, the strongest ink under the pointer. Every one of them
+   carries an aria-label and a title, because a mark with no plate and no word
+   has to name itself somewhere. */
+.vlm-changes-act {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 18px;
-  padding: 0 6px;
-  border: 1px solid var(--border-faint);
-  border-radius: 5px;
+  gap: 3px;
+  height: 20px;
+  padding: 0 3px;
   background: transparent;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  border: 0;
+  border-radius: 4px;
   color: var(--text-tertiary);
   cursor: pointer;
-  transition: color 130ms ease, border-color 130ms ease, background 130ms ease;
+  transition: color 130ms ease, opacity 130ms ease;
 }
-.vlm-changes-sync:hover:not(:disabled) {
-  color: var(--text-primary);
-  border-color: var(--border-default);
-  background: var(--vlm-soft-bg-hover);
+.vlm-changes-act:hover:not(:disabled) { color: var(--text-primary); }
+.vlm-changes-act:disabled { opacity: 0.45; cursor: default; }
+.vlm-changes-act:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
 }
-.vlm-changes-sync:disabled { opacity: 0.5; cursor: default; }
+/* The gap is a number, so it takes the mono face — same as every other count
+   in this panel. */
+.vlm-changes-act-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1;
+}
 
 .vlm-changes-summary {
   display: flex;
@@ -10060,6 +10116,14 @@ textarea.vlm-settings-input {
   color: var(--text-secondary);
 }
 .vlm-changes-plus { font-family: var(--font-mono); font-size: 11px; color: var(--success); }
+/* An untracked file states WHAT it is instead of reporting a diff that does
+   not exist yet. Same mono face and size as the counts it stands in for, so
+   the column still lines up. */
+.vlm-changes-new {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
 .vlm-changes-minus { font-family: var(--font-mono); font-size: 11px; color: var(--danger); }
 .vlm-changes-file { margin-bottom: 2px; }
 .vlm-changes-file-head {
@@ -10099,7 +10163,7 @@ textarea.vlm-settings-input {
   color: var(--text-muted);
   cursor: pointer;
 }
-.vlm-changes-foldall:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-changes-foldall:hover { color: var(--text-primary); }
 .vlm-changes-group {
   margin: 8px 0 4px;
   padding: 0 4px;
@@ -10136,18 +10200,39 @@ textarea.vlm-settings-input {
   padding: 2px 4px;
 }
 .vlm-changes-hunk-btn {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   background: transparent;
-  border: 1px solid var(--border-faint);
-  border-radius: 5px;
-  color: var(--text-muted);
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-tertiary);
   cursor: pointer;
+  transition: color 130ms ease, opacity 130ms ease;
 }
-.vlm-changes-hunk-btn:hover { color: var(--text-primary); border-color: var(--border); background: var(--vlm-soft-bg-hover); }
-.vlm-changes-discard:hover { color: var(--warning); background: var(--vlm-soft-bg-hover); }
+.vlm-changes-hunk-btn:hover:not(:disabled) { color: var(--text-primary); }
+.vlm-changes-hunk-btn:disabled { opacity: 0.45; cursor: default; }
+.vlm-changes-hunk-btn:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
+}
+/* The group-by-intent toggle set aria-pressed and nothing was ever drawn for
+   it — on and off were the same 18 pixels. Marked, not boxed: the same 2px
+   rule the context menus and the terminal's session column use, which is also
+   the only way to show a pressed state on a button that has no plate. */
+.vlm-changes-hunk-btn.is-active { color: var(--text-primary); }
+.vlm-changes-hunk-btn.is-active::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 1px;
+  height: 1px;
+  background: var(--text-primary);
+}
+.vlm-changes-discard:hover { color: var(--warning); }
 .vlm-changes-diff {
   margin: 2px 0 6px;
   padding: 8px 10px;
@@ -10167,11 +10252,35 @@ textarea.vlm-settings-input {
 .vlm-changes-line-hunk { color: var(--text-muted); }
 
 /* Browser snapshot panel */
-/* Left-truncation utility (rtl trick) - for path labels where the tail
-   (the filename) matters more than the src/ prefix. */
-.vlm-truncate-left {
-  direction: rtl;
-  text-align: left;
+/* A path: the directory gives way, the filename does not.
+   This replaces a `direction: rtl` left-truncation trick that printed dotted
+   and trailing-slash paths under names they do not have — `.vellum/brain/`
+   came out as `/vellum/brain.`, because in an RTL paragraph the neutral
+   characters at the two ends take the paragraph's direction and swap places
+   (UAX #9). See components/FilePath.tsx. */
+.vlm-path {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+}
+/* The shrink factors are the whole mechanism: both halves may shrink, but the
+   directory gives up 999 pixels for every one the filename does, so it is
+   empty long before the name starts to go. */
+.vlm-path-dir {
+  flex: 0 999 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.vlm-path-base {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Snapshot section scrolls inside the panel column — a full-page capture
@@ -10957,10 +11066,6 @@ textarea.vlm-settings-input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  /* Truncate from the LEFT (rtl trick) - in a long path the filename is
-     the segment worth keeping visible, not the src/ prefix. */
-  direction: rtl;
-  text-align: left;
   margin-right: 8px;
   padding: 0;
   background: transparent;

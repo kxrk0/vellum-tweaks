@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { FilePath } from '@/components/FilePath';
 import { X, FileDiff, Pencil, Check, GitFork, ShieldCheck, Loader2, AlertTriangle, AlertCircle, Info, FileCode, RefreshCw, Layers } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useDiff } from '@/stores/diff';
@@ -140,7 +141,7 @@ function ChangeImpactPanel({ changedPath }: ChangeImpactPanelProps) {
               title={dep}
               className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left"
             >
-              <span className="vlm-truncate-left min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--text-secondary)]">{dep}</span>
+              <FilePath path={dep} className="min-w-0 flex-1 font-mono text-[11px] text-[var(--text-secondary)]" />
             </div>
           );
         })}

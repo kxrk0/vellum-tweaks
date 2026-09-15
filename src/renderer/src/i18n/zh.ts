@@ -1311,6 +1311,7 @@ export const zh: Record<TranslationKey, string> = {
   'changes.foldAll': '展开/折叠所有文件',
   'changes.peek': '查看文件',
   'changes.stageFile': '暂存文件',
+  'changes.newFile': '新建',
   'changes.discardHunkBody': '要在磁盘上撤销 {path} 中的此代码块吗？此操作无法撤销。',
   'changes.hunkPrompt': '关于 {path} 中的此更改:',
   'changes.unstageAll': '取消暂存全部',

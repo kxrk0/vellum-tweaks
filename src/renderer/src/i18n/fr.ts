@@ -1318,6 +1318,7 @@ export const fr: Record<TranslationKey, string> = {
   'changes.foldAll': 'Déplier/replier tous les fichiers',
   'changes.peek': 'Aperçu du fichier',
   'changes.stageFile': 'Indexer le fichier',
+  'changes.newFile': 'nouveau',
   'changes.discardHunkBody': 'Annuler ce hunk dans {path} sur le disque ? Irréversible.',
   'changes.hunkPrompt': 'À propos de ce changement dans {path} :',
   'changes.unstageAll': 'Tout désindexer',

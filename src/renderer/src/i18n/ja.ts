@@ -1316,6 +1316,7 @@ export const ja: Record<TranslationKey, string> = {
   'changes.foldAll': '全ファイルを開閉',
   'changes.peek': 'ファイルを見る',
   'changes.stageFile': 'ファイルをステージ',
+  'changes.newFile': '新規',
   'changes.discardHunkBody': '{path} のこのハンクをディスク上で元に戻しますか？取り消せません。',
   'changes.hunkPrompt': '{path} のこの変更について:',
   'changes.unstageAll': 'すべてアンステージ',

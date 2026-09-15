@@ -1316,6 +1316,7 @@ export const ko: Record<TranslationKey, string> = {
   'changes.foldAll': '모든 파일 펼치기/접기',
   'changes.peek': '파일 미리 보기',
   'changes.stageFile': '파일 스테이지',
+  'changes.newFile': '새 파일',
   'changes.discardHunkBody': '{path}의 이 헝크를 디스크에서 되돌리시겠습니까? 취소할 수 없습니다.',
   'changes.hunkPrompt': '{path}의 이 변경 사항에 대해:',
   'changes.unstageAll': '모두 언스테이지',
