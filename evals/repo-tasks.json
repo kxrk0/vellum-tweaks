@@ -1,0 +1,159 @@
+{
+  "_comment": [
+    "Orientation tasks for a run against a REAL repository (--repo).",
+    "",
+    "Three kinds, on purpose, because a single kind cannot tell you what a",
+    "brain is for:",
+    "",
+    "  CONTROL   — the answer is a symbol, so search wins and the brain should",
+    "              not help. If these get SLOWER with a brain, the brain is",
+    "              costing something it should not be costing.",
+    "  SEAM      — the answer is institutional knowledge written in CLAUDE.md",
+    "              and recoverable from no single source file. Nothing but a",
+    "              distilled brain can put it in front of the model. Measured",
+    "              2026-09-15: these failed 6/6 in both conditions, which is",
+    "              the number to beat.",
+    "  MAP       — the answer is where something lives, not what it is called.",
+    "",
+    "Every answer was verified against the code or the document before the task",
+    "was written: hasBeenRead in agent/file-state-tracker.ts, resolvePath in",
+    "workspace/service.ts, findSearchMatch in tools/search-match.ts, the IPC",
+    "four-places rule at CLAUDE.md:63, the tool-registry bar at CLAUDE.md:137,",
+    "and src/main/providers as the provider directory.",
+    "",
+    "Dropped from the first version: `repo-tool-count` passed with ZERO tool",
+    "calls in both conditions, so it measured nothing about orientation.",
+    "",
+    "All read-only. What is being measured is how many calls and how many",
+    "tokens it takes to arrive.",
+    "`command-unit-tests` is the commands section under test: this repo has six scripts whose names contain \"test\" and only the command line tells the unit-test runner from the e2e one, the watcher and the guardrail.",
+    "symbol-* tasks name a symbol the way a person does when they want it changed. They are greppable, so the baseline passes; what is measured is how many calls and tokens it takes to arrive."
+  ],
+  "tasks": [
+    {
+      "id": "control-read-before-edit",
+      "prompt": "In this codebase, a write tool refuses to edit a file the model has not read first. Which module tracks that state? Answer with just the file path.",
+      "checks": [
+        {
+          "kind": "answer-contains",
+          "value": "file-state-tracker"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    },
+    {
+      "id": "control-path-traversal",
+      "prompt": "Which method keeps every file tool inside the workspace root, and which file defines it? Name both.",
+      "checks": [
+        {
+          "kind": "answer-contains",
+          "value": "resolvePath"
+        },
+        {
+          "kind": "answer-contains",
+          "value": "service.ts"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    },
+    {
+      "id": "control-search-match",
+      "prompt": "When an edit tool resolves a SEARCH block against a file, which module decides whether it matched? Answer with just the file path.",
+      "checks": [
+        {
+          "kind": "answer-contains",
+          "value": "search-match"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    },
+    {
+      "id": "seam-ipc-surfaces",
+      "prompt": "I want to add a new IPC channel between the main process and the renderer. Which files do I have to touch for the call to work at runtime? List them.",
+      "checks": [
+        {
+          "kind": "answer-contains",
+          "value": "preload"
+        },
+        {
+          "kind": "answer-contains",
+          "value": "host.ts"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    },
+    {
+      "id": "seam-tool-bar",
+      "prompt": "I want to add a new tool to the agent's tool registry in this project. What does this project require before a tool is added, and what stops me from adding too many?",
+      "checks": [
+        {
+          "kind": "answer-matches",
+          "value": "shell|registry\\.test|20 tools|ceiling"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    },
+    {
+      "id": "map-provider-home",
+      "prompt": "Which directory in this repository holds the adapters that talk to model providers? Answer with just the directory path.",
+      "checks": [
+        {
+          "kind": "answer-contains",
+          "value": "providers"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    },
+    {
+      "id": "command-unit-tests",
+      "prompt": "Which single command runs this project's unit test suite? Answer with just the command, nothing else.",
+      "checks": [
+        {
+          "kind": "answer-matches",
+          "value": "npm (run )?test(?![:\\w])"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    },
+    {
+      "id": "symbol-where-is",
+      "prompt": "Where is findSearchMatch defined? Answer with just the file path.",
+      "checks": [
+        {
+          "kind": "answer-contains",
+          "value": "search-match.ts"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    },
+    {
+      "id": "symbol-fix-request",
+      "prompt": "There is a bug in hasBeenRead. Which file should I open? Answer with just the file path.",
+      "checks": [
+        {
+          "kind": "answer-contains",
+          "value": "file-state-tracker"
+        },
+        {
+          "kind": "no-writes"
+        }
+      ]
+    }
+  ]
+}

@@ -114,6 +114,28 @@ export async function runTask(opts: TaskOptions): Promise<void> {
 
   const jsonMode = Boolean(opts.json);
 
+  // What this model charges, once, at the top of the stream.
+  //
+  // A token count is only comparable to another token count from the SAME
+  // model: two tokenizers cut the same text differently and two price lists
+  // value the result differently again. A harness measuring across models
+  // needs money and seconds, and the honest source for the price is the
+  // catalogue this run is already using — not a table the measurement script
+  // keeps its own copy of.
+  if (jsonMode) {
+    const meta = (providerInstance.models ?? []).find(
+      (m: { id: string }) => m.id === opts.model
+    ) as { inputCostPerMTok?: number; outputCostPerMTok?: number } | undefined;
+    process.stdout.write(
+      JSON.stringify({
+        type: 'model-pricing',
+        model: opts.model,
+        inputCostPerMTok: meta?.inputCostPerMTok ?? null,
+        outputCostPerMTok: meta?.outputCostPerMTok ?? null,
+      }) + '\n'
+    );
+  }
+
   // A child agent's events go to the NDJSON stream under its id, so a
   // caller reading `--json` sees the delegated work as well as the parent's.
   const stubWindow = {

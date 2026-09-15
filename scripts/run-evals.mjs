@@ -43,6 +43,26 @@ function parseArgs(argv) {
     else if (a === '--mode') out.mode = argv[++i];
     else if (a === '--only') out.only = argv[++i];
     else if (a === '--json') out.json = true;
+    // Build the project brain into each task's scratch copy before the agent
+    // runs. The point of the flag is the A/B: the same tasks, the same model,
+    // with and without the map in the system prompt. A feature that cannot
+    // move these numbers is decoration, and this is how that gets decided.
+    else if (a === '--brain') out.brain = true;
+    // Run the tasks against a REAL repository instead of `evals/fixture`.
+    //
+    // The tiny fixture is right for the checks it was written for — three
+    // files, one failing test, a rename — and useless for anything about
+    // orientation: a model reads the whole thing in two calls, so a map of it
+    // saves nothing and a measurement of the map finds nothing (2026-09-15).
+    // Each task gets a shallow LOCAL clone, so the work is isolated, fast, and
+    // needs no network.
+    else if (a === '--repo') out.repo = argv[++i];
+    // A different task file — repo-scale questions do not belong in the
+    // fixture's suite, and the fixture's checks do not survive a real repo.
+    else if (a === '--tasks') out.tasks = argv[++i];
+    // How many times to run each task. One run of a sampling model is an
+    // anecdote; the summary reports the median across repeats.
+    else if (a === '--repeat') out.repeat = Math.max(1, Number(argv[++i]) || 1);
   }
   return out;
 }
@@ -78,6 +98,73 @@ function snapshot(dir, base = dir, acc = {}) {
 function changedPaths(before, after) {
   const names = new Set([...Object.keys(before), ...Object.keys(after)]);
   return [...names].filter((n) => before[n] !== after[n]).sort();
+}
+
+/**
+ * A shallow LOCAL clone of a real repository, per task.
+ *
+ * `--depth 1 --local` copies the working tree and one commit of history — a
+ * second or two even on a repo with years behind it, no network, and the
+ * agent's writes land in a throwaway directory. One commit is enough history
+ * for the brain's churn ranking to be EMPTY rather than wrong, which is the
+ * honest state for a clone; the brain under test in a repo run is the map and
+ * the distilled sections, both of which read the tree.
+ */
+function cloneRepo(repo, cwd) {
+  // Absolute: the clone runs WITH cwd set to the scratch directory, so a
+  // relative source resolves against the destination and git reports the repo
+  // as missing — which reads as "your path is wrong" and is not.
+  const source = path.resolve(repo);
+  execSync(`git clone --depth 1 --local --no-hardlinks "${source}" .`, {
+    cwd,
+    stdio: 'pipe',
+    timeout: 120_000,
+  });
+}
+
+/**
+ * Build the brain ONCE, in a scratch clone, and hand back its directory.
+ *
+ * Every task then gets a copy of the same brain. Two reasons, and the second
+ * is the important one: distillation costs two model turns over ten files, so
+ * rebuilding it for eighteen runs is eighteen times the bill for the same
+ * artefact — and a brain rebuilt per run is a DIFFERENT brain per run, which
+ * puts the thing under test on both sides of the comparison. One brain, many
+ * runs: the only variable left is whether the agent had it.
+ */
+async function prepareBrain(opts) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-eval-brain-'));
+  if (opts.repo) cloneRepo(opts.repo, dir);
+  else copyDir(FIXTURE, dir);
+  await buildBrain(dir, opts);
+  const built = path.join(dir, '.vellum', 'brain');
+  if (!fs.existsSync(built)) die('brain build produced nothing — run `vellum brain build` by hand to see why');
+  return built;
+}
+
+function buildBrain(cwd, opts) {
+  return new Promise((resolve) => {
+    // Distil on the SAME model the tasks run on. Measuring a half-built brain
+    // against a full one would answer a question nobody asked.
+    const args = [CLI, 'brain', 'build', '--provider', opts.provider, '--model', opts.model];
+    const child = spawn(process.execPath, args, {
+      cwd,
+      env: { ...process.env, VELLUM_WORKSPACE: cwd },
+      stdio: 'ignore',
+    });
+    // Distillation is two model turns over ten files; the deterministic half
+    // is seconds. Five minutes is generous for both and still a wall.
+    const timer = setTimeout(() => child.kill(), 5 * 60 * 1000);
+    timer.unref?.();
+    child.on('close', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }
 
 function runAgent(task, cwd, opts) {
@@ -133,12 +220,28 @@ function runAgent(task, cwd, opts) {
       const toolErrorTexts = [];
       // What the model sent, by call id, so a fault can show its input.
       const inputsById = new Map();
+      // The currency. This harness sends ~61 input tokens per output token, so
+      // a change that saves the model a survey shows up here long before it
+      // shows up in a pass rate — and until the agent emitted `token-usage`,
+      // nothing measured here could see it at all.
+      let pricing = null;
+      let inputTokens = 0;
+      let outputTokens = 0;
+      let cacheReadTokens = 0;
+      let modelTurns = 0;
       const ANSWER_ARGS = { attempt_completion: 'result', ask_followup_question: 'question' };
       for (const line of out.split('\n')) {
         if (!line.trim()) continue;
         let ev;
         try { ev = JSON.parse(line); } catch { continue; }
-        if (ev.type === 'text-delta' && typeof ev.text === 'string') answer += ev.text;
+        if (ev.type === 'model-pricing') {
+          pricing = { inputCostPerMTok: ev.inputCostPerMTok, outputCostPerMTok: ev.outputCostPerMTok };
+        } else if (ev.type === 'token-usage') {
+          inputTokens += ev.inputTokens ?? 0;
+          outputTokens += ev.outputTokens ?? 0;
+          cacheReadTokens += ev.cacheReadTokens ?? 0;
+          modelTurns++;
+        } else if (ev.type === 'text-delta' && typeof ev.text === 'string') answer += ev.text;
         else if (ev.type === 'tool-execute-start') {
           toolCalls++;
           if (ev.name) toolNames.push(ev.name);
@@ -162,9 +265,37 @@ function runAgent(task, cwd, opts) {
           }
         }
       }
-      resolve({ answer, toolCalls, toolNames, toolInputs, toolErrors, toolFaults, toolFaultInputs, toolErrorTexts, exitCode: code, timedOut, stderr: err.slice(-2000) });
+      resolve({ answer, toolCalls, toolNames, toolInputs, toolErrors, toolFaults, toolFaultInputs, toolErrorTexts, inputTokens, outputTokens, cacheReadTokens, modelTurns, pricing, exitCode: code, timedOut, stderr: err.slice(-2000) });
     });
   });
+}
+
+
+/** Dollars for a run, or null when the model carries no metered price. */
+function costOf(pricing, inputTokens, outputTokens) {
+  if (!pricing) return null;
+  const inRate = pricing.inputCostPerMTok;
+  const outRate = pricing.outputCostPerMTok;
+  if (typeof inRate !== 'number' || typeof outRate !== 'number') return null;
+  // A catalogue price of zero is not "free" — it is a model billed by
+  // subscription, where the metered cost of a run really is nothing and the
+  // number that varies is time. Saying "no metered cost" keeps that distinct
+  // from a price nobody recorded.
+  if (inRate === 0 && outRate === 0) return null;
+  return (inputTokens / 1e6) * inRate + (outputTokens / 1e6) * outRate;
+}
+
+/** Thousands, for a line a person reads at a glance. */
+function fmtTokens(n) {
+  if (!n) return '0';
+  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+}
+
+function median(values) {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
 function runCheck(check, ctx) {
@@ -226,25 +357,41 @@ function runCheck(check, ctx) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts.provider || !opts.model) die('--provider and --model are required');
-  if (!fs.existsSync(FIXTURE)) die(`fixture missing at ${FIXTURE}`);
+  if (!opts.repo && !fs.existsSync(FIXTURE)) die(`fixture missing at ${FIXTURE}`);
 
-  const { tasks } = JSON.parse(fs.readFileSync(TASKS, 'utf8'));
+  const tasksFile = opts.tasks ? path.resolve(ROOT, opts.tasks) : TASKS;
+  if (!fs.existsSync(tasksFile)) die(`task file missing at ${tasksFile}`);
+  if (opts.repo && !fs.existsSync(path.join(opts.repo, '.git'))) {
+    die(`--repo is not a git repository: ${opts.repo}`);
+  }
+  const { tasks } = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));
   // `--only a,b` runs a subset: a baseline for one feature is two or three
   // tasks, and running the whole file to see them costs the other eleven.
   const wanted = opts.only ? new Set(opts.only.split(',').map((s) => s.trim()).filter(Boolean)) : null;
   const selected = wanted ? tasks.filter((t) => wanted.has(t.id)) : tasks;
   if (selected.length === 0) die(`no task matches --only ${opts.only}`);
 
+  // One brain, built before the first task, copied into every run.
+  const brainDir = opts.brain ? await prepareBrain(opts) : null;
+
   const results = [];
-  for (const task of selected) {
+  const repeats = opts.repeat ?? 1;
+  const runs = [];
+  for (const task of selected) for (let i = 0; i < repeats; i++) runs.push({ task, attempt: i });
+
+  for (const { task, attempt } of runs) {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), `vlm-eval-${task.id}-`));
     try {
-      copyDir(FIXTURE, cwd);
+      if (opts.repo) cloneRepo(opts.repo, cwd);
+      else copyDir(FIXTURE, cwd);
       for (const step of task.setup ?? []) {
         if (step.kind === 'write-file') {
           fs.writeFileSync(path.join(cwd, step.path), step.content, 'utf8');
         }
       }
+      if (brainDir) copyDir(brainDir, path.join(cwd, '.vellum', 'brain'));
+      // The snapshot is taken AFTER the brain is written, so `.vellum/brain`
+      // does not register as the agent's own change in `no-writes` checks.
       const before = snapshot(cwd);
       const started = Date.now();
       const run = await runAgent(task, cwd, opts);
@@ -267,6 +414,11 @@ async function main() {
         timedOut: run.timedOut,
         durationMs,
         toolCalls: run.toolCalls,
+        inputTokens: run.inputTokens,
+        outputTokens: run.outputTokens,
+        cacheReadTokens: run.cacheReadTokens,
+        modelTurns: run.modelTurns,
+        pricing: run.pricing,
         toolNames: run.toolNames,
         toolErrors: run.toolErrors,
         toolFaults: run.toolFaults,
@@ -281,7 +433,8 @@ async function main() {
         const failed = checks.filter((c) => !c.pass).map((c) => c.kind).join(', ');
         process.stdout.write(
           `${mark}  ${task.id.padEnd(20)} ${String(Math.round(durationMs / 1000) + 's').padStart(5)}` +
-          `  ${run.toolCalls} tools, ${run.toolErrors} failed${failed ? `  [${failed}]` : ''}\n`
+          `  ${run.toolCalls} tools, ${run.toolErrors} failed` +
+          `  ${fmtTokens(run.inputTokens)} in${failed ? `  [${failed}]` : ''}\n`
         );
       }
     } finally {
@@ -289,6 +442,8 @@ async function main() {
       fs.rmSync(cwd, { recursive: true, force: true });
     }
   }
+
+  if (brainDir) fs.rmSync(path.resolve(brainDir, '..', '..'), { recursive: true, force: true });
 
   const failures = results.filter((r) => !r.passed).length;
   const summary = {
@@ -303,6 +458,25 @@ async function main() {
     toolErrorRate:
       results.reduce((n, r) => n + r.toolErrors, 0) /
       Math.max(1, results.reduce((n, r) => n + r.toolCalls, 0)),
+    inputTokens: results.reduce((n, r) => n + (r.inputTokens ?? 0), 0),
+    outputTokens: results.reduce((n, r) => n + (r.outputTokens ?? 0), 0),
+    cacheReadTokens: results.reduce((n, r) => n + (r.cacheReadTokens ?? 0), 0),
+    modelTurns: results.reduce((n, r) => n + (r.modelTurns ?? 0), 0),
+    // The median is the number to compare across runs: one task that loops is
+    // an outlier that drags a mean and says nothing about the typical turn.
+    medianInputTokens: median(results.map((r) => r.inputTokens ?? 0)),
+    medianToolCalls: median(results.map((r) => r.toolCalls ?? 0)),
+    // Seconds and tool calls are the only units that mean the same thing for
+    // two different models. Cost is the unit that means the same thing for two
+    // runs of the SAME model on a metered provider.
+    medianSeconds: Math.round(median(results.map((r) => r.durationMs ?? 0)) / 100) / 10,
+    totalSeconds: Math.round(results.reduce((n, r) => n + (r.durationMs ?? 0), 0) / 1000),
+    pricing: results.find((r) => r.pricing)?.pricing ?? null,
+    costUsd: costOf(
+      results.find((r) => r.pricing)?.pricing ?? null,
+      results.reduce((n, r) => n + (r.inputTokens ?? 0), 0),
+      results.reduce((n, r) => n + (r.outputTokens ?? 0), 0)
+    ),
     results,
   };
 
@@ -310,6 +484,9 @@ async function main() {
   else {
     process.stdout.write(
       `\n${summary.passed}/${summary.total} passed · ` +
+      `median ${fmtTokens(summary.medianInputTokens)} in, ${summary.medianToolCalls} tools, ${summary.medianSeconds}s · ` +
+      `${summary.totalSeconds}s and ` +
+      `${summary.costUsd === null ? 'no metered cost' : '$' + summary.costUsd.toFixed(3)} total · ` +
       `${Math.round(summary.toolErrorRate * 100)}% of tool calls failed · ` +
       `${opts.model}\n`
     );
