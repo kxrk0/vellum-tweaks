@@ -1,9 +1,9 @@
 /**
- * brain — `vellum brain [build|refresh|status]`.
+ * marginalia — `vellum marginalia [build|refresh|status]` (alias: `brain`).
  *
  * The same BrainStore the desktop app drives, on the same files. It exists
  * here for two reasons: the CLI is a first-class target of this product, and
- * an A/B of whether the brain actually helps has to be runnable from a script
+ * an A/B of whether Marginalia actually helps has to be runnable from a script
  * (`npm run eval -- --brain`) rather than from a button.
  *
  * `build` writes the deterministic sections always. It distils the other two
@@ -98,7 +98,7 @@ export async function runBrain(opts: BrainOptions): Promise<void> {
   if (opts.action === 'status') {
     const status = await store.status();
     if (!status.exists) {
-      console.log('No brain built for this workspace.');
+      console.log('No Marginalia written for this workspace.');
       return;
     }
     for (const section of status.sections as BrainSectionStatus[]) {
@@ -117,7 +117,7 @@ export async function runBrain(opts: BrainOptions): Promise<void> {
 
   const report = await store.build({ verifyCommands: opts.verifyCommands === true });
   const total = report.sections.reduce((sum: number, s: BrainSectionStatus) => sum + s.claims, 0);
-  console.log(`Brain built in ${path.join(opts.workspace, '.vellum', 'brain')} — ${total} claims.`);
+  console.log(`Marginalia written in ${path.join(opts.workspace, '.vellum', 'brain')} — ${total} notes.`);
   if (report.deterministicOnly) {
     console.log('Deterministic sections only. Pass --provider and --model to distil seams and decisions.');
   } else {

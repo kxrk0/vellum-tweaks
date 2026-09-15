@@ -170,8 +170,12 @@ export async function main(): Promise<void> {
       await runInit({ workspace: (options['workspace'] as string) ?? process.cwd() });
     });
 
+  // `brain` stays registered as an alias: it is what the internals are called
+  // and what anyone who used the feature before it was named would type
+  // (user call 2026-09-15).
   cli
-    .command('brain [action]', 'Project brain in .vellum/brain (build / refresh / status)')
+    .command('marginalia [action]', "Marginalia — this repository's notes (build / refresh / status)")
+    .alias('brain')
     .option('--provider <id>', 'Distil seams and decisions on this provider')
     .option('--model <id>', 'Distil seams and decisions on this model')
     .option('--verify-commands', "Run the project's checks once and record the result")

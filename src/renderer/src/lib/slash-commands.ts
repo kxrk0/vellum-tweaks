@@ -4195,47 +4195,52 @@ const previewCommand: SlashCommand = {
  * the button"). A slash is the surface this app already has eighty-five of,
  * and it costs no chrome.
  */
-const brainCommand: SlashCommand = {
-  id: 'brain',
-  label: '/brain',
-  description: 'Project brain — status, build, or refresh the repo map and notes',
+/**
+ * Marginalia is the product name; `brain` stays as an alias because it is what
+ * the internals are called and what anyone who used the feature before the
+ * naming typed (user call 2026-09-15).
+ */
+const marginaliaCommand: SlashCommand = {
+  id: 'marginalia',
+  label: '/marginalia',
+  description: 'Marginalia — status, build, or refresh the notes on this repository',
   args: [{ name: 'action', description: 'status (default) · build · refresh' }],
   visible: true,
-  aliases: ['map'],
+  aliases: ['brain', 'map'],
   async handler({ rawArgs, clearDraft }) {
     clearDraft();
     if (!useChat.getState().workspaceRoot) {
-      toast('error', 'Open a repository first — the brain is built from one.');
+      toast('error', 'Open a repository first — Marginalia is written from one.');
       return;
     }
     const action = rawArgs.trim().toLowerCase() || 'status';
     try {
       if (action === 'build') {
         const estimate = await window.api.brain.estimate();
-        toast('info', `Building the brain — reading ${estimate.targets.length} files${estimate.model ? ` with ${estimate.model}` : ''}…`);
+        toast('info', `Writing Marginalia — reading ${estimate.targets.length} files${estimate.model ? ` with ${estimate.model}` : ''}…`);
         const report = await window.api.brain.build();
         const claims = report.sections.reduce((sum, sec) => sum + sec.claims, 0);
         toast('success', report.deterministicOnly
-          ? `Brain built — ${claims} entries, map only (no model selected).`
-          : `Brain built — ${claims} entries, ${report.kept} of ${report.offered} claims anchored.`);
+          ? `Marginalia written — ${claims} entries, map only (no model selected).`
+          : `Marginalia written — ${claims} entries, ${report.kept} of ${report.offered} claims anchored.`);
         return;
       }
       if (action === 'refresh') {
         const result = await window.api.brain.refresh();
-        toast('info', `Brain refreshed — ${result.reanchored} re-anchored, ${result.stale} stale, ${result.cleared} cleared.`);
+        toast('info', `Marginalia refreshed — ${result.reanchored} re-anchored, ${result.stale} stale, ${result.cleared} cleared.`);
         return;
       }
       const status = await window.api.brain.status();
       if (!status.exists) {
-        toast('info', 'No brain for this repository yet. Run /brain build.');
+        toast('info', 'No Marginalia for this repository yet. Run /marginalia build.');
         return;
       }
       const parts = status.sections
         .filter((sec) => sec.claims > 0)
         .map((sec) => `${sec.section} ${sec.claims}`);
-      toast('info', `Brain · ${parts.join(' · ')}${status.staleTotal ? ` · ${status.staleTotal} stale` : ''}`);
+      toast('info', `Marginalia · ${parts.join(' · ')}${status.staleTotal ? ` · ${status.staleTotal} stale` : ''}`);
     } catch (err) {
-      toast('error', `Brain: ${err instanceof Error ? err.message : String(err)}`);
+      toast('error', `Marginalia: ${err instanceof Error ? err.message : String(err)}`);
     }
   },
 };
@@ -4306,7 +4311,7 @@ const redoCommand: SlashCommand = {
 export const slashCommands: SlashCommand[] = [
   compactCommand,
   previewCommand,
-  brainCommand,
+  marginaliaCommand,
   initCommand,
   undoCommand,
   redoCommand,
