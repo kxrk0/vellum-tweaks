@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { Brain, ChevronDown } from 'lucide-react';
 import type { BrainBuildEstimate, BrainStatus } from '@shared/types';
 import { useChat } from '@/stores/chat';
+import { useGitConnection } from '@/stores/git-connection';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
@@ -29,6 +30,13 @@ import { anchoredMenuStyle } from '@/lib/open-direction';
  * repository and spends a turn of the user's own model, so the cost is stated
  * before it is incurred — but it is one sentence of cost, and a dialog for one
  * sentence is a dialog for its own sake.
+ *
+ * It appears only inside a git repository (user call 2026-09-15). The brain
+ * itself no longer needs git — five of the six sections a turn reads are built
+ * from the file list — but the product is git-shaped, and a repository is what
+ * makes a folder a project worth remembering rather than somewhere a file was
+ * put down. Deeper git integration is where this feature is going, so the gate
+ * is where it will already be.
  */
 
 const MENU_WIDTH = 248;
@@ -41,6 +49,10 @@ type Phase =
 export function BrainPill(): ReactElement | null {
   const t = useT();
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+  // `loaded` is half the gate: before the probe answers, `isRepo` is false for
+  // a repository and for a plain folder alike, and a pill that appears a beat
+  // after the composer is worse than one that waits.
+  const isRepo = useGitConnection((s) => s.loaded && (s.connection?.isRepo ?? false));
   const [status, setStatus] = useState<BrainStatus | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [place, setPlace] = useState<CSSProperties | null>(null);
@@ -48,7 +60,7 @@ export function BrainPill(): ReactElement | null {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!workspaceRoot) {
+    if (!workspaceRoot || !isRepo) {
       setStatus(null);
       return;
     }
@@ -64,7 +76,7 @@ export function BrainPill(): ReactElement | null {
       live = false;
       off();
     };
-  }, [workspaceRoot]);
+  }, [workspaceRoot, isRepo]);
 
   // Any click outside closes the card, and switching folders closes it too —
   // the status behind it belongs to the folder that was open when it opened.
@@ -119,7 +131,7 @@ export function BrainPill(): ReactElement | null {
     }
   }, [t]);
 
-  if (!workspaceRoot || !status) return null;
+  if (!workspaceRoot || !isRepo || !status) return null;
 
   const claims = status.sections.reduce((sum, s) => sum + s.claims, 0);
   const toggle = (): void => {
