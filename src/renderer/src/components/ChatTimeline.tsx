@@ -8,6 +8,7 @@ import { useChatSessions } from '@/stores/chat-sessions';
 import { X as XIcon, ArrowDown } from 'lucide-react';
 import { ErrorBoundary } from './error/ErrorBoundary';
 import { computeStickyOnScroll } from './chat/auto-scroll';
+import { estimateTurnHeight } from './chat/turn-height';
 import { t } from '@/i18n';
 
 /**
@@ -17,17 +18,49 @@ import { t } from '@/i18n';
  * each turn rendering its dot inside its own virtual item. Auto-scroll pins
  * to bottom unless the user scrolls up — then we suspend until they return.
  *
- * Height strategy: measureElement (dynamic). Every item mounts with an
- * estimate of 120px so the initial scroll-height is reasonable; the
- * virtualizer then re-measures each item via a ResizeObserver callback so
- * actual heights are always tracked. This handles short user messages and
- * multi-kilobyte streaming assistant turns equally.
+ * Height strategy: measureElement (dynamic), over three sources in order of
+ * how much they know — the height this turn was last measured at
+ * (measuredHeights, below), else an estimate read off what the turn CONTAINS
+ * (chat/turn-height.ts), and the ResizeObserver correcting both to the truth
+ * once the row exists. The gap between guess and truth is not free: it is
+ * applied to the list under whatever scroll the reader is in the middle of,
+ * and a flat per-kind constant made that gap thousands of pixels wide.
  *
  * Sticky-bottom: stickyRef stays true when the user is within 100px of the
  * bottom. On turns change we queue a rAF (same throttle as before) that
  * calls virtualizer.scrollToIndex(last) — the virtualizer's own API so it
  * accounts for the virtual offset correctly.
  */
+/**
+ * Real measured heights, by turn id, for the life of the window.
+ *
+ * The virtualizer's own cache dies with the component, so every session
+ * switch went back to guessing 200px for an assistant turn — and a measured
+ * 900px turn then corrected the list by 700px on mount, under a scroll the
+ * user was in the middle of. Measured on the 80-turn fixture: one upward
+ * wheel gesture produced 37 height corrections totalling 8,763px.
+ *
+ * Bounded because a long-lived window can accumulate ids from every chat it
+ * has opened; the oldest entries are the ones least likely to be scrolled
+ * back into, and losing one costs a single estimate, never correctness.
+ */
+const measuredHeights = new Map<string, number>();
+const MAX_MEASURED_HEIGHTS = 4000;
+
+/** Space above the first turn and below the last, in the virtualizer's own
+ *  coordinates so a measured offset and a painted row agree. */
+const TRACK_PAD_TOP = 16;
+const TRACK_PAD_BOTTOM = 40;
+
+function rememberHeight(id: string, height: number): void {
+  if (height <= 0) return;
+  if (measuredHeights.size >= MAX_MEASURED_HEIGHTS) {
+    const oldest = measuredHeights.keys().next();
+    if (!oldest.done) measuredHeights.delete(oldest.value);
+  }
+  measuredHeights.set(id, height);
+}
+
 export function ChatTimeline() {
   const turns = useChat((s) => s.turns);
   const currentMode = useChat((s) => s.mode);
@@ -82,6 +115,24 @@ export function ChatTimeline() {
   // (the user just sent something) and force-scroll regardless of where
   // they had been reading.
   const prevTurnCountRef = useRef(turns.length);
+
+  /**
+   * Let go of the bottom before a jump takes the reader somewhere else.
+   *
+   * A jump fired from the live edge used to do nothing at all: the smooth
+   * scroll started, rows mounted and measured on the way, the content-resize
+   * observer saw the pin still set and wrote scrollTop back to the bottom —
+   * so `j`, `k` and a hit from conversation search were all swallowed while
+   * pinned, which is where a reader usually is (measured: the first jump left
+   * scrollTop at 52,524 of 53,250; every later one worked, because the first
+   * one had released the pin by failing). Asking to be at turn 12 is asking
+   * not to be at the bottom.
+   */
+  const releasePinForJump = useCallback(() => {
+    if (!stickyRef.current) return;
+    stickyRef.current = false;
+    setUserPinned(true);
+  }, []);
 
   // Jump to latest — smooth-scrolls to bottom and re-engages auto-scroll.
   const jumpToLatest = useCallback(() => {
@@ -161,23 +212,50 @@ export function ChatTimeline() {
   const virtualizer = useVirtualizer({
     count: turns.length,
     getScrollElement: () => scrollRef.current,
-    // Per-turn estimate is tighter than a single fixed number:
-    //   user turn  → 60px (one or two lines, no tool cards / thinking)
-    //   assistant  → 200px (text + likely 1-2 tool cards / thinking block)
-    // measureElement still corrects to actual height immediately, but a
-    // closer first estimate reduces the post-mount layout jump and shrinks
-    // the false-positive surface for the stickyRef gesture detector.
+    // The track's breathing room is the VIRTUALIZER's, not CSS padding on the
+    // translated wrapper. Both used to be written as `pt-4 pb-10` on two
+    // nested divs: the outer one is inert (its only child is absolutely
+    // positioned, which offsets from the padding box) and the inner one
+    // pushed every row 16px below the offset the virtualizer had computed for
+    // it — so scrollToIndex, which /jump-to-turn and j/k both go through,
+    // landed a row's top 16px above where that row was drawn. Declared here,
+    // the offset is inside the measurements and the two cannot disagree.
+    paddingStart: TRACK_PAD_TOP,
+    paddingEnd: TRACK_PAD_BOTTOM,
+    // Measurements are cached against the TURN, not its position. Keyed by
+    // index (the default) they belong to a slot: fork, rewind or edit-and-
+    // resubmit shifts every turn after the cut into a neighbour's height and
+    // the list re-corrects its way back, which is the jitter this whole
+    // section is about.
+    getItemKey: (index) => turns[index]?.turn.id ?? index,
+    // A turn's real height, once measured, is remembered for the life of the
+    // window (see measuredHeights) — so returning to a conversation, or to a
+    // stretch of it scrolled past, starts from the truth instead of a guess.
+    // A turn nobody has seen yet is estimated from what it CONTAINS
+    // (turn-height.ts); the flat per-kind constants this replaced were wrong
+    // by multiples on exactly the turns that are tall enough for the
+    // correction to be felt.
     estimateSize: (index) => {
       const turn = turns[index];
       if (!turn) return 120;
-      return turn.kind === 'user' ? 60 : 200;
+      return measuredHeights.get(turn.turn.id) ?? estimateTurnHeight(turn);
     },
     // measureElement is the dynamic-height idiomatic pattern: each item's
     // wrapper div carries ref={virtualizer.measureElement}; a ResizeObserver
     // in the virtualizer fires whenever content changes (streaming growth).
+    // Read the observer's own box when it hands us one: asking the element
+    // instead forces a synchronous layout to learn what the callback already
+    // knows.
     measureElement:
       typeof window !== 'undefined'
-        ? (el) => el.getBoundingClientRect().height
+        ? (el, entry) => {
+            const box = entry?.borderBoxSize?.[0];
+            const height = box ? box.blockSize : el.getBoundingClientRect().height;
+            const index = Number(el.getAttribute('data-index'));
+            const id = turns[index]?.turn.id;
+            if (id) rememberHeight(id, height);
+            return height;
+          }
         : undefined,
     // 8 overscan — covers a typical scroll-wheel gesture (~2 turns) plus a
     // safety margin so newly-streamed assistant turns don't pop in below the
@@ -221,13 +299,14 @@ export function ChatTimeline() {
 
   // Handle vlm:jump-to-turn events dispatched by ConversationSearchOverlay.
   // Scrolls the virtualizer to the requested turn index and briefly highlights
-  // the row. userPinned is intentionally left as-is — the jump is a user
-  // action, so we don't forcibly re-engage auto-scroll.
+  // the row. The pin is never re-engaged here — the jump is a user action, and
+  // the reader asked to be somewhere that is not the live edge.
   useEffect(() => {
     let clearTimer: ReturnType<typeof setTimeout> | null = null;
     function onJumpToTurn(e: Event): void {
       const { turnIndex } = (e as CustomEvent<{ turnIndex: number }>).detail;
       if (typeof turnIndex !== 'number') return;
+      releasePinForJump();
       virtualizer.scrollToIndex(turnIndex, { align: 'center', behavior: 'smooth' });
       if (clearTimer !== null) clearTimeout(clearTimer);
       setHighlightedTurnIndex(turnIndex);
@@ -238,7 +317,7 @@ export function ChatTimeline() {
       window.removeEventListener('vlm:jump-to-turn', onJumpToTurn);
       if (clearTimer !== null) clearTimeout(clearTimer);
     };
-  }, [virtualizer]);
+  }, [virtualizer, releasePinForJump]);
 
   // j/k vim-style keyboard nav between turns. Active only when the user
   // isn't typing in an input — would interfere with the chat textarea,
@@ -259,13 +338,14 @@ export function ChatTimeline() {
         const start = prev ?? turns.length - 1;
         const delta = e.key === 'j' ? 1 : -1;
         const next = Math.max(0, Math.min(turns.length - 1, start + delta));
+        releasePinForJump();
         virtualizer.scrollToIndex(next, { align: 'center', behavior: 'smooth' });
         return next;
       });
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [turns.length, virtualizer]);
+  }, [turns.length, virtualizer, releasePinForJump]);
 
   // Force-stick + jump to bottom on every fresh user turn. Even if the
   // user had scrolled up earlier, sending a new message brings them back
@@ -354,12 +434,16 @@ export function ChatTimeline() {
         */}
         <div
           ref={innerRef}
-          className="relative mx-auto w-full max-w-[var(--vlm-chat-col)] px-[var(--vlm-chat-gutter)] pt-4 pb-10"
+          className="relative mx-auto w-full max-w-[var(--vlm-chat-col)]"
           style={{ height: `${totalHeight}px` }}
         >
-          {/* Virtualised items: translated to the offset of the first visible item */}
+          {/* Virtualised items: translated to the offset of the first visible
+              item, which already carries paddingStart. The gutter lives here
+              and only here — on the track it was inert, since a percentage
+              width on an absolutely positioned child resolves against the
+              padding box and spans straight back across it. */}
           <div
-            className="absolute top-0 left-0 w-full px-[var(--vlm-chat-gutter)] pt-4 pb-10"
+            className="absolute top-0 left-0 w-full px-[var(--vlm-chat-gutter)]"
             style={{
               transform: `translateY(${virtualItems[0]?.start ?? 0}px)`
             }}
@@ -373,6 +457,14 @@ export function ChatTimeline() {
                     // measureElement ref — ResizeObserver drives height tracking
                     ref={virtualizer.measureElement}
                     data-index={vItem.index}
+                    // `contain: layout style` scopes a row's layout to itself:
+                    // mounting a turn with a code block no longer costs a
+                    // recalc across every other mounted turn. NOT `paint` —
+                    // that clips, and NOT `size` — the virtualizer measures
+                    // this element. Popovers portal out, so the new containing
+                    // block reaches nothing that is positioned against the
+                    // window.
+                    style={{ contain: 'layout style' }}
                     className={
                       'relative pb-2' +
                       (highlightedTurnIndex === vItem.index ? ' vlm-turn-row--highlight' : '')
