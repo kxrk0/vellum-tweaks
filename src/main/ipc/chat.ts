@@ -417,6 +417,27 @@ export function getChatDispatcher(): ((text: string) => Promise<void>) | null {
 }
 
 /**
+ * The provider and model the user is working with RIGHT NOW.
+ *
+ * Bound by registerChatHandlers, read by callers that need to spend a turn on
+ * the user's own model rather than on one of their own choosing — the project
+ * brain's distillation, for one (user call: "LLM gereken yerde aktif model").
+ * The same module-handle idiom as getChatDispatcher, and for the same reason:
+ * this state is per-session and lives inside the chat closure, so a consumer
+ * registered earlier in boot cannot be handed it as an argument.
+ *
+ * Deliberately NOT the API key. The key is cached only once a turn has run,
+ * and a user who opens a project and presses Build before saying anything has
+ * a perfectly good model selected — the caller resolves the key itself, the
+ * same way ensureAgent does.
+ */
+let _activeSelection: (() => { provider: ProviderId; model: string }) | null = null;
+
+export function getActiveSelection(): { provider: ProviderId; model: string } | null {
+  return _activeSelection?.() ?? null;
+}
+
+/**
  * The skill catalogue, set once it exists.
  *
  * Skills load after the plugin host, which is long after the chat handlers
@@ -1182,6 +1203,7 @@ export function registerChatHandlers(
   // bound to the latest registerChatHandlers invocation (single-instance
   // app, so practically just the one).
   _chatDispatcher = dispatchUserText;
+  _activeSelection = () => ({ provider: currentProvider, model: currentModel });
 
   ipcMain.handle(IPC.Chat.SendMessage, (_e, text: string) => dispatchUserText(text));
 

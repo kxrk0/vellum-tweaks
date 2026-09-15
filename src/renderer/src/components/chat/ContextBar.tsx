@@ -8,6 +8,7 @@ import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 import { anchoredMenuStyle } from '@/lib/open-direction';
+import { BrainPill } from './BrainPill';
 
 /**
  * ContextBar — the quiet row under the composer: `⎇ main · Local ⌄`.
@@ -202,6 +203,7 @@ export function ContextBar({ className }: { className?: string }) {
           )}
         </div>
       )}
+      <BrainPill />
       {hasRunners && (
       <div className="relative" ref={runnerRef}>
         <Pill icon={Monitor} label={tt('ctxbar.local')} onClick={() => void openRunners()} />

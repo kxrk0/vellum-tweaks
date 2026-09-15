@@ -48,6 +48,7 @@ export type AgentEvent =
     }
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
+  | { type: 'token-usage'; inputTokens: number; outputTokens: number; cacheReadTokens?: number }
   | { type: 'error'; message: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }

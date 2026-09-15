@@ -103,14 +103,61 @@ export const ALTERNATIVES: Record<string, string> = {
   search_files: 'search_code',
 };
 
+/**
+ * Recurring fault SHAPES, per workspace.
+ *
+ * The counters above answer "how often does this tool fail here"; `hints()`
+ * already puts that in the prompt. What nothing recorded is WHAT it failed
+ * with — and a rate without a shape cannot be acted on. A model told
+ * `execute_command` fails 30% of the time here learns to hesitate; a model
+ * told `&&` is not a chain in this shell learns to stop writing it.
+ *
+ * Keyed by a normalised first line of the failure, so the same error at ten
+ * call sites is one shape with a count of ten. Bounded per workspace, because
+ * this is evidence of a pattern and not a log.
+ */
+interface FaultShape {
+  tool: string;
+  /** Normalised first line — numbers and quoted paths generalised away. */
+  shape: string;
+  /** One real example, for a reader who needs the specifics. */
+  sample: string;
+  count: number;
+  lastSeen: number;
+}
+
+type FaultFile = Record<string, FaultShape[]>;
+
+/** Enough to see a pattern; few enough that the file stays a statistic. */
+const MAX_FAULT_SHAPES = 20;
+/** Below this, a failure is an accident rather than a property of the repo. */
+const MIN_FAULT_OCCURRENCES = 2;
+
+/**
+ * Generalise a failure line so two instances of the same problem collide.
+ * Digits, quoted strings and absolute paths are the parts that differ between
+ * occurrences of one recurring fault.
+ */
+export function faultShapeOf(text: string): string {
+  const firstLine = text.split(/\r?\n/)[0] ?? '';
+  return firstLine
+    .trim()
+    .replace(/[A-Za-z]:[\\/][^\s'"]+|(?:[\w.-]+[\\/]){2,}[\w.-]+/g, '<path>')
+    .replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '<value>')
+    .replace(/\b\d+\b/g, '<n>')
+    .slice(0, 160);
+}
+
 interface PersistedShape {
   byWorkspace?: MetricsFile;
   byModel?: ByModelFile;
+  faults?: FaultFile;
 }
 
 export class ToolMetricsStore {
   private data: MetricsFile = {};
   private byModel: ByModelFile = {};
+  private faults: FaultFile = {};
   private flushTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly filePath: string) {
@@ -122,13 +169,55 @@ export class ToolMetricsStore {
         const shaped = raw as PersistedShape;
         this.data = shaped.byWorkspace ?? {};
         this.byModel = shaped.byModel ?? {};
+        this.faults = shaped.faults ?? {};
       } else {
         this.data = (raw as MetricsFile) ?? {};
       }
     } catch {
       this.data = {};
       this.byModel = {};
+      this.faults = {};
     }
+  }
+
+  /**
+   * Record what a tool failed WITH, not just that it did.
+   *
+   * Called only for faults the harness owns — an `exit` is the world answering
+   * and a `refusal` is the harness working, and neither is a lesson about this
+   * repository.
+   */
+  recordFault(workspaceRoot: string | null, tool: string, text: string): void {
+    const first = (text ?? '').trim();
+    if (!first) return;
+    const ws = workspaceRoot ?? '<no-workspace>';
+    const shape = faultShapeOf(first);
+    if (!shape) return;
+    const bucket = (this.faults[ws] ??= []);
+    const found = bucket.find((f) => f.tool === tool && f.shape === shape);
+    if (found) {
+      found.count++;
+      found.lastSeen = Date.now();
+    } else {
+      bucket.push({ tool, shape, sample: first.slice(0, 200), count: 1, lastSeen: Date.now() });
+      // Oldest-and-rarest first: a shape seen once months ago has earned its
+      // place least.
+      if (bucket.length > MAX_FAULT_SHAPES) {
+        bucket.sort((a, b) => b.count - a.count || b.lastSeen - a.lastSeen);
+        bucket.length = MAX_FAULT_SHAPES;
+      }
+    }
+    this.scheduleFlush();
+  }
+
+  /** Fault shapes worth telling a model about — recurring ones, commonest first. */
+  faultShapes(workspaceRoot: string | null, limit = 6): Array<{ tool: string; shape: string; count: number }> {
+    const bucket = this.faults[workspaceRoot ?? '<no-workspace>'] ?? [];
+    return bucket
+      .filter((f) => f.count >= MIN_FAULT_OCCURRENCES)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, limit)
+      .map((f) => ({ tool: f.tool, shape: f.shape, count: f.count }));
   }
 
   record(
@@ -264,7 +353,7 @@ export class ToolMetricsStore {
       this.flushTimer = null;
       try {
         fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-        const shaped: PersistedShape = { byWorkspace: this.data, byModel: this.byModel };
+        const shaped: PersistedShape = { byWorkspace: this.data, byModel: this.byModel, faults: this.faults };
         fs.writeFileSync(this.filePath, JSON.stringify(shaped));
       } catch {
         /* statistics — losing them is fine */

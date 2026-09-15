@@ -4185,6 +4185,61 @@ const previewCommand: SlashCommand = {
   },
 };
 
+/**
+ * /brain — the project brain, from anywhere.
+ *
+ * The welcome screen carries a line for it, and the welcome screen is only on
+ * screen before the first message: a reader already deep in a conversation —
+ * which is where the brain is worth the most — had no way to reach it (user
+ * report 2026-09-15, with a screenshot of a chat and the question "where is
+ * the button"). A slash is the surface this app already has eighty-five of,
+ * and it costs no chrome.
+ */
+const brainCommand: SlashCommand = {
+  id: 'brain',
+  label: '/brain',
+  description: 'Project brain — status, build, or refresh the repo map and notes',
+  args: [{ name: 'action', description: 'status (default) · build · refresh' }],
+  visible: true,
+  aliases: ['map'],
+  async handler({ rawArgs, clearDraft }) {
+    clearDraft();
+    if (!useChat.getState().workspaceRoot) {
+      toast('error', 'Open a repository first — the brain is built from one.');
+      return;
+    }
+    const action = rawArgs.trim().toLowerCase() || 'status';
+    try {
+      if (action === 'build') {
+        const estimate = await window.api.brain.estimate();
+        toast('info', `Building the brain — reading ${estimate.targets.length} files${estimate.model ? ` with ${estimate.model}` : ''}…`);
+        const report = await window.api.brain.build();
+        const claims = report.sections.reduce((sum, sec) => sum + sec.claims, 0);
+        toast('success', report.deterministicOnly
+          ? `Brain built — ${claims} entries, map only (no model selected).`
+          : `Brain built — ${claims} entries, ${report.kept} of ${report.offered} claims anchored.`);
+        return;
+      }
+      if (action === 'refresh') {
+        const result = await window.api.brain.refresh();
+        toast('info', `Brain refreshed — ${result.reanchored} re-anchored, ${result.stale} stale, ${result.cleared} cleared.`);
+        return;
+      }
+      const status = await window.api.brain.status();
+      if (!status.exists) {
+        toast('info', 'No brain for this repository yet. Run /brain build.');
+        return;
+      }
+      const parts = status.sections
+        .filter((sec) => sec.claims > 0)
+        .map((sec) => `${sec.section} ${sec.claims}`);
+      toast('info', `Brain · ${parts.join(' · ')}${status.staleTotal ? ` · ${status.staleTotal} stale` : ''}`);
+    } catch (err) {
+      toast('error', `Brain: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  },
+};
+
 const initCommand: SlashCommand = {
   id: 'init',
   label: '/init',
@@ -4251,6 +4306,7 @@ const redoCommand: SlashCommand = {
 export const slashCommands: SlashCommand[] = [
   compactCommand,
   previewCommand,
+  brainCommand,
   initCommand,
   undoCommand,
   redoCommand,

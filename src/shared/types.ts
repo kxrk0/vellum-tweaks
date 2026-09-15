@@ -117,6 +117,47 @@ export type ModeId = 'ask' | 'agent' | 'design';
    ============================================================ */
 
 /** Structural fingerprint of a workspace — mirrors DNAScanner's ProjectDNA. */
+// ── Project brain ────────────────────────────────────────────────────────────
+
+/** The five sections of `.vellum/brain/`. */
+export type BrainSectionId = 'map' | 'seams' | 'decisions' | 'danger' | 'commands' | 'pitfalls' | 'symbols';
+
+export interface BrainSectionStatus {
+  section: BrainSectionId;
+  claims: number;
+  /** Claims whose anchored line changed under them. */
+  stale: number;
+  generatedAt: number;
+  /** Which model wrote the section; null for the deterministic ones. */
+  model: string | null;
+  /** Why a section is empty, when it is. */
+  note: string | null;
+}
+
+export interface BrainStatus {
+  exists: boolean;
+  sections: BrainSectionStatus[];
+  staleTotal: number;
+}
+
+/** What a build would read, shown before the user pays for it. */
+export interface BrainBuildEstimate {
+  targets: string[];
+  approxInputTokens: number;
+  model: string | null;
+  /** True when no provider is configured — tier 0 still runs. */
+  deterministicOnly: boolean;
+}
+
+export interface BrainBuildReport {
+  deterministicOnly: boolean;
+  model: string | null;
+  /** Claims the model made, and the ones that survived the anchor gate. */
+  offered: number;
+  kept: number;
+  sections: BrainSectionStatus[];
+}
+
 export interface ProjectDNA {
   scannedAt: number;
   workspaceRoot: string;
@@ -492,6 +533,7 @@ export type AgentEvent =
     }
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
+  | { type: 'token-usage'; inputTokens: number; outputTokens: number; cacheReadTokens?: number }
   | { type: 'error'; message: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }

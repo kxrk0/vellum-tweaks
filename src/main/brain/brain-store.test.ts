@@ -1,0 +1,179 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { BrainStore, type BrainDeps } from './brain-store';
+import type { DependencyGraph } from '../dependency-graph/parser';
+
+let root: string;
+
+const SOURCE = [
+  'import { safe } from "./safe";',
+  'export function resolvePath(p: string) {',
+  '  return safe(p);',
+  '}',
+].join('\n');
+
+function graph(): DependencyGraph {
+  return {
+    nodes: [
+      { id: 'src/a.ts', size: 100, language: 'ts', exports: ['resolvePath'] },
+      { id: 'src/b.ts', size: 80, language: 'ts', exports: [] },
+    ],
+    edges: [{ from: 'src/b.ts', to: 'src/a.ts', kind: 'static' }],
+    workspaceRoot: root,
+    builtAt: 0,
+  };
+}
+
+function deps(over: Partial<BrainDeps> = {}): BrainDeps {
+  return {
+    root: () => root,
+    graph: () => graph(),
+    churn: async () => new Map([['src/a.ts', 12], ['src/b.ts', 3]]),
+    manifest: async () => ({ scripts: { typecheck: 'tsc --noEmit' }, packageManager: 'npm' }),
+    activeModel: () => ({ model: 'gpt-oss:120b', family: 'generic' }),
+    callModel: async () =>
+      'CLAIM: Paths go through resolvePath.\nFILE: src/a.ts\nLINE: 2\nQUOTE: export function resolvePath(p: string) {',
+    sourceFiles: async () => ['src/a.ts', 'src/b.ts'],
+    now: () => 1000,
+    ...over,
+  };
+}
+
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-brain-'));
+  await fs.mkdir(path.join(root, 'src'), { recursive: true });
+  await fs.writeFile(path.join(root, 'src', 'a.ts'), SOURCE, 'utf-8');
+  await fs.writeFile(path.join(root, 'src', 'b.ts'), 'import "./a";\n', 'utf-8');
+});
+
+afterEach(async () => {
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+describe('BrainStore.build', () => {
+  it('writes every section into .vellum/brain', async () => {
+    await new BrainStore(deps()).build();
+    const files = await fs.readdir(path.join(root, '.vellum', 'brain'));
+    expect(files.sort()).toEqual(['commands.md', 'danger.md', 'decisions.md', 'map.md', 'pitfalls.md', 'seams.md', 'symbols.md']);
+  });
+
+  it('keeps the model claim that survived the gate, and records which model made it', async () => {
+    const report = await new BrainStore(deps()).build();
+    expect(report.kept).toBe(2); // one per distilled section, same target file
+    const seams = await fs.readFile(path.join(root, '.vellum', 'brain', 'seams.md'), 'utf-8');
+    expect(seams).toContain('Paths go through resolvePath.');
+    expect(seams).toContain('`src/a.ts:2`');
+    expect(seams).toContain('model: gpt-oss:120b');
+  });
+
+  it('drops an invented claim rather than writing it', async () => {
+    const report = await new BrainStore(
+      deps({
+        callModel: async () =>
+          'CLAIM: Everything runs through a middleware.\nFILE: src/a.ts\nLINE: 2\nQUOTE: export function middleware() {',
+      })
+    ).build();
+    expect(report.offered).toBeGreaterThan(0);
+    expect(report.kept).toBe(0);
+    const seams = await fs.readFile(path.join(root, '.vellum', 'brain', 'seams.md'), 'utf-8');
+    expect(seams).not.toContain('middleware');
+  });
+
+  it('still produces the deterministic half with no model configured', async () => {
+    const callModel = vi.fn();
+    const report = await new BrainStore(deps({ activeModel: () => null, callModel })).build();
+    expect(callModel).not.toHaveBeenCalled();
+    expect(report.deterministicOnly).toBe(true);
+    const map = await fs.readFile(path.join(root, '.vellum', 'brain', 'map.md'), 'utf-8');
+    expect(map).toContain('src — 2 files');
+    const seams = await fs.readFile(path.join(root, '.vellum', 'brain', 'seams.md'), 'utf-8');
+    expect(seams).toContain('no model configured');
+  });
+
+  it('refuses to build without a workspace, instead of writing somewhere', async () => {
+    await expect(new BrainStore(deps({ root: () => null })).build()).rejects.toThrow('No workspace');
+  });
+});
+
+describe('BrainStore.refresh', () => {
+  it('re-anchors a claim whose line only moved', async () => {
+    const store = new BrainStore(deps());
+    await store.build();
+    await fs.writeFile(path.join(root, 'src', 'a.ts'), `// a new first line\n${SOURCE}`, 'utf-8');
+    const result = await store.refresh();
+    expect(result.reanchored).toBeGreaterThan(0);
+    expect(result.stale).toBe(0);
+    const seams = await fs.readFile(path.join(root, '.vellum', 'brain', 'seams.md'), 'utf-8');
+    expect(seams).toContain('`src/a.ts:3`');
+    expect(seams).not.toContain('STALE');
+  });
+
+  it('marks a claim stale when its line changed, and keeps the text', async () => {
+    const store = new BrainStore(deps());
+    await store.build();
+    await fs.writeFile(path.join(root, 'src', 'a.ts'), 'export function somethingElse() {}\n', 'utf-8');
+    const result = await store.refresh();
+    expect(result.stale).toBeGreaterThan(0);
+    const seams = await fs.readFile(path.join(root, '.vellum', 'brain', 'seams.md'), 'utf-8');
+    expect(seams).toContain('STALE');
+    expect(seams).toContain('Paths go through resolvePath.');
+  });
+
+  it('clears the mark when the code comes back', async () => {
+    const store = new BrainStore(deps());
+    await store.build();
+    await fs.writeFile(path.join(root, 'src', 'a.ts'), 'gone\n', 'utf-8');
+    await store.refresh();
+    await fs.writeFile(path.join(root, 'src', 'a.ts'), SOURCE, 'utf-8');
+    const result = await store.refresh();
+    expect(result.cleared).toBeGreaterThan(0);
+  });
+});
+
+describe('BrainStore.status and estimate', () => {
+  it('reports nothing before a build', async () => {
+    expect(await new BrainStore(deps()).status()).toEqual({ exists: false, sections: [], staleTotal: 0 });
+  });
+
+  it('counts stale claims across sections', async () => {
+    const store = new BrainStore(deps());
+    await store.build();
+    await fs.writeFile(path.join(root, 'src', 'a.ts'), 'gone\n', 'utf-8');
+    await store.refresh();
+    const status = await store.status();
+    expect(status.exists).toBe(true);
+    // Seams, decisions AND the symbol index all anchor into that file, so the
+    // count rises with the sections rather than being pinned to two.
+    expect(status.staleTotal).toBeGreaterThanOrEqual(2);
+  });
+
+  it('names what a build would read, and what it would cost', async () => {
+    const estimate = await new BrainStore(deps()).estimate();
+    expect(estimate.targets).toContain('src/a.ts');
+    expect(estimate.approxInputTokens).toBeGreaterThan(0);
+    expect(estimate.model).toBe('gpt-oss:120b');
+    expect(estimate.deterministicOnly).toBe(false);
+  });
+
+  it('says the build would be deterministic when no model is configured', async () => {
+    const estimate = await new BrainStore(deps({ activeModel: () => null })).estimate();
+    expect(estimate.deterministicOnly).toBe(true);
+    expect(estimate.model).toBeNull();
+  });
+});
+
+describe('BrainStore.promptMap', () => {
+  it('renders the map as plain lines for the system prompt', async () => {
+    const store = new BrainStore(deps());
+    await store.build();
+    const rendered = await store.promptMap();
+    expect(rendered).toContain('src — 2 files · entry a.ts · resolvePath');
+    expect(rendered).not.toContain('---');
+  });
+
+  it('is empty before a build, so the prompt gains nothing to explain', async () => {
+    expect(await new BrainStore(deps()).promptMap()).toBe('');
+  });
+});

@@ -67,6 +67,9 @@ import type {
   MCPServerConfig,
   MCPServerStatus,
   ProjectDNA,
+  BrainStatus,
+  BrainBuildEstimate,
+  BrainBuildReport,
   SkillSummary,
   SkillEntry,
   SkillFrontmatter,
@@ -455,6 +458,14 @@ export interface VellumCodeApi {
     onStatusUpdate(cb: (status: MCPServerStatus) => void): () => void;
   };
   /** Project DNA — workspace structural fingerprint (Phase 15C). */
+  /** Project brain — `.vellum/brain/*.md`, built on request. */
+  brain: {
+    status(): Promise<BrainStatus>;
+    estimate(): Promise<BrainBuildEstimate>;
+    build(): Promise<BrainBuildReport>;
+    refresh(): Promise<{ reanchored: number; stale: number; cleared: number }>;
+    onChanged(cb: (status: BrainStatus) => void): () => void;
+  };
   dna: {
     get(): Promise<ProjectDNA | null>;
     run(): Promise<void>;

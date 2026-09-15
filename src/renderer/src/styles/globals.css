@@ -10530,6 +10530,19 @@ textarea.vlm-settings-input {
   white-space: nowrap;
 }
 
+/* The brain pill's decay mark. A claim whose line moved is the one thing in
+   that card a person has to act on, so it shows on the closed pill — as a
+   dot, because the count is already inside and a second number beside the
+   first only competes with it. Warning ink, never danger: a stale claim is
+   out of date, not wrong. */
+.vlm-brain-dot {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
 /* ── The context dropdowns ─────────────────────────────────────────────────
    Same card as the permission menu, because they are the same kind of thing:
    a short list of states you can move between, opened from a pill in the

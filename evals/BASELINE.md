@@ -1,5 +1,398 @@
 # Eval baselines
 
+## 2026-09-15 (seventh run) — the brain becomes a guide: median zero tool calls
+
+Nine tasks x 3 repeats. Two additions this wave turned the brain from a set of
+facts into something that answers where things are.
+
+| Model | Condition | Passed | Median input | Median tools | Median time |
+|---|---|---|---|---|---|
+| `gpt-oss:20b-cloud` | no brain | 21 / 27 | 54.3k | 3 | 12.4s |
+| `gpt-oss:20b-cloud` | `--brain` | **25 / 27** | **28.3k** | 2 | 9.8s |
+| `gpt-oss:120b-cloud` | no brain | 24 / 27 | 27.6k | 2 | 5.2s |
+| `gpt-oss:120b-cloud` | `--brain` | **27 / 27** | **8.6k** | **0** | **4.1s** |
+
+On the 120B the MEDIAN task now costs **zero tool calls**: more than half the
+suite is answered without opening a file.
+
+### The symbol index
+
+The map said which directory a subsystem lives in. That is orientation, and it
+is not what a request needs — asked to fix `resolvePath`, a model wants the
+line. The dependency graph's exports could not supply it either: `resolvePath`
+and `hasBeenRead` are METHODS, so neither appears in it, and those are exactly
+the names the suite asks about.
+
+`brain/symbols.ts` scans top-level declarations AND the members of exported
+classes: 2,308 entries here, 162 KB, each anchored to its declaration line so
+the existing refresh re-finds one that moved and marks one that changed. The
+table never enters a prompt. A request is matched against it and only the
+names it mentioned are delivered — a handful of lines, about 200 tokens.
+
+Measured on the two tasks that name a symbol the way a person does:
+
+| | no brain | `--brain` |
+|---|---|---|
+| `symbol-where-is` (120B) | 1 tool, 16.0k, 4s | **0 tools, 8.5k, 2s** |
+| `symbol-fix-request` (20B) | 4 tools, 45.2k, 78s | **0 tools, 8.5k, 4s** |
+
+### The map speaks
+
+Each subsystem now carries one distilled sentence instead of three exported
+type names:
+
+    src/main/providers — 31 files · entry types.ts — Wraps various LLM provider APIs and model utilities.
+    src/main/ipc — 63 files · entry projects.ts — Registers Electron IPC handlers to expose backend services to renderer.
+
+Two bugs were found and fixed getting there, both worth recording:
+
+1. **The purpose described the entry file, not the directory.** Shown only
+   `modes.ts`, the model said `src/main/agent` "loads and dispatches sub-agent
+   definitions" — one file's job. The prompt now lists the directory's file
+   names, which is the cheapest possible picture of its shape.
+2. **The input wore the output's labels.** Blocks were rendered as
+   `DIR <dir>` and the model was asked to answer `DIR: <dir>`; it copied the
+   nearest example, and the parser discarded every purpose. Input labels are
+   `## <dir>` now, and the parser reads either. `purposes.test.ts` locks both.
+
+### Unchanged from the previous entry
+
+Token counts are comparable within a model and not across models. A model
+billed by subscription reports "no metered cost" rather than $0.00. DeepSeek
+was not re-run this wave (balance), and OpenRouter's free routes remain
+unreachable from the CLI because the key lives in the desktop app's encrypted
+store.
+
+## 2026-09-15 (sixth run) — three model tiers, and a clean gradient
+
+Seven tasks x 3 repeats, this repository. The harness now reports wall time
+and money as well as tokens, because a token is only comparable to another
+token from the SAME model: two tokenizers cut text differently and two price
+lists value the result differently. Within one model, tokens are honest.
+Across models, seconds and pass rate are.
+
+| Model | Condition | Passed | Median input | Median tools | Median time | Total time |
+|---|---|---|---|---|---|---|
+| `gpt-oss:20b-cloud` | no brain | 12 / 21 | 69.4k | 4 | 17.4s | 444s |
+| `gpt-oss:20b-cloud` | `--brain` | **20 / 21** | **19.0k** | **1** | **12.1s** | **350s** |
+| `gpt-oss:120b-cloud` | no brain | 16 / 21 | 37.4k | 3 | — | — |
+| `gpt-oss:120b-cloud` | `--brain` | **21 / 21** | **18.3-28.5k** | **2** | — | — |
+| `deepseek-flash` | no brain | 21 / 21 | 48.9k | 4 | — | — |
+| `deepseek-flash` | `--brain` | 21 / 21 | 38.1k | 3 | — | — |
+
+**The weaker the model, the more the brain is worth.**
+
+| Model | Pass rate change | Median input change |
+|---|---|---|
+| `gpt-oss:20b` | 12/21 -> 20/21 | **-73%** |
+| `gpt-oss:120b` | 16/21 -> 21/21 | -40% to -51% |
+| `deepseek-flash` | 21/21 -> 21/21 (no room) | -22% median, but total UP |
+
+On the 20B the tool-fault rate also halved (13% -> 6%) and wall time fell 21%
+across the suite: a model that cannot find things spends its turns failing,
+and being told the answer removes the failures as well as the searches.
+
+`seam-tool-bar` on the 20B is the clearest single case: **9, 7 and 4 tool
+calls, two of three runs FAILING**, against **zero tool calls and 8.6k tokens,
+three of three passing** with the brain.
+
+### Method note, from a correction
+
+An earlier version of this file put token counts from different models in one
+column. That comparison is meaningless and has been dropped. `vellum task
+--json` now emits the model's catalogue price as its first line, the harness
+turns that into dollars, and a model billed by subscription reports "no
+metered cost" rather than $0.00 — "nobody charged for this" and "nobody
+recorded a price" are different facts.
+
+### What is measured and what is not
+
+- Measured, three tiers: pass rate, tokens within a model, tool calls, time.
+- Not measured: OpenRouter's free routes, which fail instantly from the CLI —
+  the key lives in the desktop app's encrypted store and the CLI cannot read
+  it. Not a model problem.
+- Not measured: `pitfalls`. Every eval task runs in a fresh clone with no
+  failure history, so the section is built and delivered but unproven.
+- Did not earn its place: command role labelling (3/3 in both conditions).
+
+## 2026-09-15 (fifth run) — two models, and the brain is not for both of them
+
+Same seven tasks x 3 repeats, this repository. The cross-model gap flagged in
+every previous entry, closed.
+
+| Model | Condition | Passed | Median input | Total input |
+|---|---|---|---|---|
+| `gpt-oss:120b-cloud` | no brain | 16 / 21 | 37.4k | 1,276k |
+| `gpt-oss:120b-cloud` | `--brain` | **21 / 21** | **18.3-28.5k** | **580-866k** |
+| `deepseek-flash` | no brain | 21 / 21 | 48.9k | 1,452k |
+| `deepseek-flash` | `--brain` | 21 / 21 | 38.1k | **1,758k** |
+
+**The brain transforms the weaker model and does not pay for itself on the
+stronger one.**
+
+- `gpt-oss` cannot find these facts on its own: five tasks it failed outright
+  now pass, and it spends between a half and a third of the tokens.
+- `deepseek-flash` already answered everything without help. Given the claims,
+  its median improved (48.9k -> 38.1k) but its TOTAL went up, because on the
+  two seam tasks it treats a claim naming four files as four files to go and
+  read: 16-20 tool calls became 18-26, and 150k tokens became 350-560k.
+
+A framing fix — "Already checked against the lines they cite. Act on them; do
+not re-open those files to confirm them." — more than halved that blowup
+(1,911k -> 868k on those two tasks). It did not make the brain a win for
+deepseek; it made it roughly neutral.
+
+### The gate I wrote and then removed
+
+The obvious conclusion is "deliver claims to weak models only", and the
+obvious lever is `familyForModel`, which every other behaviour contract here
+keys on. It does not work: both models resolve to **`generic`**. The gate
+would have separated nothing, and had it fallen the other way it would have
+switched off the one case that works. Reverted rather than shipped.
+
+There is no capability signal in this codebase that separates these two
+models, and inventing one from two data points is overfitting. Left open and
+stated, not papered over.
+
+### Measurement caveat that applies to every row above
+
+`--brain` rebuilds the brain for each run, so the artefact differs between
+runs of the same code. Three brain-condition runs on gpt-oss totalled 580k,
+818k and 866k. The effect is larger than that spread, but the precise figure
+is not repeatable to better than about +/-30%.
+
+### From this wave, what did not earn its place
+
+- **Command role labelling** (`[test]` on the script that really runs vitest):
+  3/3 in both conditions, 1.9k tokens more with the brain. The model opens
+  package.json and gets it right in one call.
+- **Pitfalls** (recurring tool faults per workspace): built and delivered,
+  unmeasurable here — every eval task runs in a fresh clone with no history.
+
+## 2026-09-15 (fourth run) — the brain, second wave: 21/21 and half the tokens
+
+Seven tasks x 3 repeats per condition, this repository, `gpt-oss:120b-cloud`.
+
+| Condition | Passed | Median input | Median tools | Total input | Tool faults |
+|---|---|---|---|---|---|
+| no brain | 16 / 21 | 37.4k | 3 | 1,275.9k | 3% |
+| `--brain` | **21 / 21** | **18.3k** | **1** | **579.9k** | **0%** |
+
+Median input **-51%**. Total **-55%**. Nine of the 21 runs answer with **zero
+tool calls** — the knowledge was already in front of the model.
+
+Against the previous wave (18/18, median 29.3k) the difference is consistency,
+and it came from two changes:
+
+- **Documents and code are distilled in separate calls.** One budget of twelve
+  claims across ten targets let the project's own rules lose to source files,
+  at random. Two budgets, and the rules are always asked for.
+- **A thin section is asked once more.** Yield on a sampling model ranged 23-31
+  claims of ~46 offered across builds; a section that comes back under four
+  claims is a bad sample, not an empty repository.
+
+Plus, from this wave: the file list a rule names is now appended
+deterministically (`brain/enrich.ts`), so `seam-ipc-surfaces` went from "passes
+when the model happened to write host.ts" to 3/3 in three consecutive builds.
+
+### What did NOT earn its place
+
+- **Command labelling.** `commands.md` now reads the script's command line and
+  tags the role — `[test]` on the one that runs vitest, out of six scripts here
+  whose names contain "test". Measured on a task that asks exactly that:
+  **3/3 in both conditions**, and the brain condition cost 1.9k tokens more.
+  The model opens package.json and gets it right in one call. The hypothesis
+  was wrong. What is still untested is the VERDICT half (does `npm test`
+  actually pass in this checkout), which needs `--verify-commands` and a
+  checkout where something is broken.
+- **Pitfalls** (recurring tool faults, recorded per workspace) cannot be
+  measured by this harness: every eval task runs in a fresh clone with no
+  failure history. The section is built, delivered and bounded; its value is
+  unmeasured and should be described that way.
+
+### Deliberately not built
+
+Routing accepted user corrections into the brain. They already reach the model:
+`ipc/chat.ts` extracts them, `MemoryStore` keeps them, and `memoryDigest` puts
+them in the cacheable prompt. A second path to the same place is the thing this
+codebase's own rules forbid. The improvement that WOULD be real — delivering a
+memory entry path-scoped instead of always — belongs to the memory subsystem,
+not here.
+
+### Still open
+
+- One model, one repository. Unchanged from the last run.
+- `control-path-traversal` produced a 106-second outlier in the brain condition
+  and a 329k-token one in the previous wave. The controls are symbol questions
+  where search should win; their spread is still wider than any effect.
+
+## 2026-09-15 (third run) — the brain works, and here is what had to change
+
+The second run measured it honestly and it lost: same pass rate, 49% more
+input tokens. Five defects were behind that, four of them mine. Fixed, and
+re-measured on the same repository (this one, 1,072 source files),
+`gpt-oss:120b-cloud`, six tasks x 3 repeats per condition:
+
+| Condition | Passed | Median input | Median tools | Total input |
+|---|---|---|---|---|
+| no brain | 15 / 18 | 48.9k | 4 | 1,432.6k |
+| `--brain` | **18 / 18** | **29.3k** | **2** | **983.6k** |
+
+Pass rate 15/18 -> 18/18. Median input **-40%**. Median tool calls **halved**.
+Total input across the suite **-31%**.
+
+The task that names the difference is `seam-ipc-surfaces` — "which files do I
+touch to add an IPC channel" — which failed 6/6 in BOTH conditions of the
+second run, at 113k-230k tokens a go. It now passes 3/3 at 20-39k. Two control
+tasks also answer with ZERO tool calls, straight out of the notes.
+
+### The five defects
+
+1. **The brain polluted the model's search surface.** `.vellum/` was ignored by
+   nothing, so `search_files` for `resolvePath` returned a CLAIM ABOUT
+   resolvePath sitting in `seams.md`, next to the code. That alone explains the
+   second run's variance — 2, 7 and 6 tool calls on one task. `getAllFiles`
+   now skips `.vellum/brain`; `list_files` never saw it (dotfiles).
+2. **The brain was published, not delivered.** It sat in the workspace hoping
+   to be found, and was never opened once in a traced run. Claims are now
+   selected per turn — the ones anchored in the project's own documents ride
+   every turn (8 max, ~160 tokens), the rest are chosen by the working set —
+   and rendered in the VOLATILE half, next to the path-scoped rules they are a
+   sibling of.
+3. **The distiller never read the documents.** It ranked source files by churn
+   x fan-in, so the knowledge that exists precisely BECAUSE the code cannot say
+   it — the IPC rule, the tool-registry ceiling — was structurally out of
+   reach. `CLAUDE.md` and `AGENTS.md` are now read first, under a 20k-character
+   ceiling (320 lines of this repo's CLAUDE.md is 52,923 characters).
+4. **The anchor gate was calibrated for code and strangled prose.** Exact-line
+   equality kept 2 claims out of 12 on documents: a model summarising a
+   paragraph quotes it loosely. Now three levels, strictest first — exact, then
+   the cited line CONTAINING a >=24-character verbatim phrase, then either
+   within 3 lines — the same ladder `tools/search-match.ts` already uses. A
+   24-character exact substring still cannot be produced without having read
+   the line. Yield went 2/12 -> ~23/46.
+5. **Claims arrived half-stated, and unpredictably.** "A new IPC channel must be
+   defined in ipc-channels.ts" is true and useless; the point is the three other
+   files. Three fixes, in order of how much each did:
+   - Documents and code are distilled in SEPARATE calls, so the project's rules
+     do not compete with ten source files for one budget of twelve claims.
+   - The prompt says a rule runs across several consecutive lines and must be
+     folded whole.
+   - **The file list is appended deterministically** (`brain/enrich.ts`): paths
+     written in the lines the rule occupies are read out and added if the claim
+     dropped them. Nothing invented — a path appears because it is written
+     there. Before: the `host.ts` half of the IPC rule survived in 2 builds out
+     of 3, and the eval task flipped 6/6 -> 0/3 on that alone. After: 3 builds
+     out of 3.
+
+### What is still not settled
+
+- **Controls got noisier, not cheaper.** `control-path-traversal` and
+  `control-search-match` are symbol questions where search should win outright,
+  and their spread is wide in both conditions (43k-329k). The brain does not
+  help there and on this evidence does not reliably hurt either, but the
+  variance is larger than the effect and n=3 cannot separate them.
+- **One model, one repository.** Everything here is `gpt-oss:120b-cloud` on
+  this codebase. The family split exists because model tiers fail differently;
+  a map that orients an open-weights model may be noise to a stronger one.
+- **The brain is still built by a sampling model.** Yield ranges 23-31 claims
+  out of ~46 offered across builds. The gate makes a bad build small, never
+  wrong — but "small" is a real outcome and nothing yet retries a thin section.
+
+## 2026-09-15 (second run) — the brain, measured properly, does not help. It costs.
+
+The first attempt could not answer the question: three-file fixture, empty map.
+This one can. `--repo <path>` clones a real repository per task (`--depth 1
+--local`), `--tasks evals/repo-tasks.json` asks six orientation questions whose
+answers were verified against the code first, `--repeat 3` runs each one three
+times, and the agent now emits `token-usage` so the harness can finally see the
+currency it spends. `--brain` builds ONE brain up front — distilled on the same
+model the tasks run on — and copies it into every run, so the artefact is not a
+variable.
+
+Repository under test: this one (1,072 source files). Model: `gpt-oss:120b-cloud`.
+18 runs per condition.
+
+| Condition | Passed | Median input | Median tools | Total input |
+|---|---|---|---|---|
+| no brain | 14 / 18 | **36.1k** | 3 | 1,014.7k |
+| `--brain` | 14 / 18 | **53.7k** | 4 | 1,124.4k |
+
+**The brain made it worse.** Same pass rate, 49% more input tokens at the
+median, one more tool call. This is the number the feature was supposed to
+move, and it moved the wrong way.
+
+What the per-task lines show, which the summary hides — the brain condition is
+not uniformly worse, it is more VARIABLE:
+
+    repo-read-before-edit   no brain:  3 / 2 / 1 tools   46.7k / 33.8k / 21.7k
+    repo-read-before-edit   brain:     2 / 7 / 6 tools   39.8k / 105.0k / 136.6k
+
+The cheapest run of the two conditions is comparable. The expensive ones are
+far more expensive. Traced one brain run in full (`--json`): two `search_files`
+calls, 39.8k, and it never opened a brain file. So the cost is not the model
+reading the brain — the map rides in the prompt at ~500 tokens and the rest is
+never touched. The working hypothesis is that the map is a TEMPTATION: it hands
+a weak model a list of plausible places, and a model that would otherwise grep
+for a symbol goes browsing instead. Not established — stated as the next thing
+to test.
+
+Named next experiments, in order of how much they would tell us:
+
+1. Drop the sentence in the system prompt that points at `.vellum/brain/` and
+   re-run the brain condition. If the median falls to the no-brain number, the
+   invitation is the cost and the map alone is free.
+2. Run the same A/B on a model from the other tier (`claude-*` / `gpt-*`). The
+   family split exists because these models fail differently; a map that
+   distracts an open-weights model may orient a stronger one.
+3. Give the map to a task that CANNOT be grepped — "which subsystem owns X"
+   rather than "which file contains symbol Y". Every question in the current
+   file has a symbol in it, and a symbol is exactly what search is for.
+
+Two of the six tasks are also bad instruments and should be replaced before the
+next round:
+
+- `repo-tool-count` passes with **zero tool calls** in both conditions: the
+  answer is reachable from the project instructions the agent already loads, so
+  the task measures documentation, not orientation.
+- `repo-ipc-surfaces` fails 6/6 in both conditions. A constant, so it does not
+  bias the comparison, but it scores nothing.
+
+Standing conclusion: **the project brain is not validated.** It is built,
+tested, anchored and honest about its own decay, and on this evidence it does
+not earn the tokens it costs. Do not ship it as a win.
+
+## 2026-09-15 — the project brain, and why this suite cannot judge it yet
+
+`npm run eval -- --brain` builds `.vellum/brain/` into each task's scratch copy
+before the agent runs, so the same tasks can be scored with and without the map
+in the system prompt. Ran it on the four orientation tasks — the ones a map
+should help most.
+
+| Condition | Passed | Tool calls |
+|---|---|---|
+| without brain | 4 / 4 | 8 |
+| with `--brain` | 4 / 4 | 14 |
+
+**Do not read that as a regression. Read it as a null measurement.** The
+fixture is three source files. `vellum brain build` on it produces a map with
+ZERO entries — a directory needs two files to count as a subsystem and the
+fixture has no subsystem worth naming — so the "with brain" runs carried the
+same prompt as the others, and the 8 → 14 difference is one run of variance on
+a model that is free to call a tool twice.
+
+What this establishes:
+
+- The flag works, the build runs inside the harness, and the A/B is repeatable.
+- The instrument does not fit the question. A brain is for a repository a model
+  cannot hold in its head; the fixture is one a model reads whole in two calls.
+- Judging this feature needs a fixture with real structure — a vendored
+  medium-sized repo, or the tasks pointed at this repository. Until then the
+  brain's value is **unmeasured**, and it should be described that way.
+
+For reference, the deterministic build on THIS repository (1,072 source files)
+takes 1.5s and produces 48 claims: 24 map entries, 12 danger rows, 12 commands.
+
 ## 2026-09-14 (evening) — design-review retired, vellum-design is the design skill
 
 `design-review` is gone. `vellum-design` replaces it: the same "constraints

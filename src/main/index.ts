@@ -89,6 +89,12 @@ import { registerSuggestionsHandlers } from './ipc/suggestions';
 import { loadEnvManifest } from './env-manifest/loader';
 import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
+import { registerBrainHandlers } from './ipc/brain';
+import { BrainStore } from './brain/brain-store';
+import { brainChurn, readManifest } from './brain/workspace-facts';
+import { getActiveSelection } from './ipc/chat';
+import { familyForModel } from './providers/model-profile';
+import { makeActiveModelCall } from './brain/model-call';
 import { SkillLoader } from './skills/loader';
 import { SkillExecutor } from './skills/executor';
 import { registerSkillHandlers } from './ipc/skills';
@@ -856,6 +862,34 @@ if (!gotLock) {
     if (depGraphRoot) {
       void depGraphStore.build(depGraphRoot).then(() => depGraphStore.watch());
     }
+
+    // Project brain — `.vellum/brain/*.md`. Everything it needs already
+    // exists: the import graph above, git's churn, the manifest, and the
+    // model the user is working with. Distillation runs on THAT model (user
+    // call), so the key is resolved the same way ensureAgent resolves it
+    // rather than falling back to a cheaper handle the user did not pick.
+    const brainStore = new BrainStore({
+      root: () => workspace.getRoot(),
+      graph: () => depGraphStore.current(),
+      churn: () => brainChurn(gitService, workspace.getRoot()),
+      manifest: () => readManifest(workspace.getRoot()),
+      activeModel: () => {
+        const selection = getActiveSelection();
+        if (!selection) return null;
+        return {
+          model: selection.model,
+          family: familyForModel(selection.provider, selection.model),
+        };
+      },
+      sourceFiles: async () => (await workspace.getAllFiles()).map((f) => f.path),
+      faultShapes: () => toolMetrics.faultShapes(workspace.getRoot()),
+      callModel: makeActiveModelCall({
+        selection: getActiveSelection,
+        apiKey: (provider) => store.getApiKey(provider, workspace.getRoot() ?? undefined),
+      }),
+      now: () => Date.now(),
+    });
+    registerBrainHandlers(brainStore, getWindow());
 
     // Hook dependency graph into workspace changes.
     const _prevOnWorkspaceChangedForGraph = onWorkspaceChanged;

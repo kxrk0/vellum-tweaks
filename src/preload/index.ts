@@ -63,6 +63,9 @@ import type {
   MCPServerStatus,
   SubagentSummary,
   ProjectDNA,
+  BrainStatus,
+  BrainBuildEstimate,
+  BrainBuildReport,
   SkillSummary,
   SkillEntry,
   SkillFrontmatter,
@@ -923,6 +926,19 @@ export const api = {
    * get returns cached DNA or null; run kicks off a fresh scan;
    * save persists user edits; onChanged subscribes to scan/save broadcasts.
    */
+  brain: {
+    status: (): Promise<BrainStatus> => ipcRenderer.invoke(IPC.Brain.Status),
+    estimate: (): Promise<BrainBuildEstimate> => ipcRenderer.invoke(IPC.Brain.Estimate),
+    build: (): Promise<BrainBuildReport> => ipcRenderer.invoke(IPC.Brain.Build),
+    refresh: (): Promise<{ reanchored: number; stale: number; cleared: number }> =>
+      ipcRenderer.invoke(IPC.Brain.Refresh),
+    onChanged: (cb: (status: BrainStatus) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, status: BrainStatus): void => cb(status);
+      ipcRenderer.on(IPC.Brain.Changed, handler);
+      return () => ipcRenderer.off(IPC.Brain.Changed, handler);
+    }
+  },
+
   dna: {
     get: (): Promise<ProjectDNA | null> =>
       ipcRenderer.invoke(IPC.DNA.Get),

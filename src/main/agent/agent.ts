@@ -23,6 +23,7 @@ import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
+import { readBrainForTurn } from '../brain/read-for-turn';
 import { buildRecap, buildPlanNudge, goalFromHistory, RECAP_EVERY } from './turn-recap';
 import { buildSkillTool } from '../skills/skill-tools';
 import { buildCheckReport, filesForSkill, MAX_SKILL_CHECK_ROUNDS } from './skill-checks';
@@ -125,6 +126,7 @@ export type AgentEvent =
     }
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
+  | { type: 'token-usage'; inputTokens: number; outputTokens: number; cacheReadTokens?: number }
   | { type: 'error'; message: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
@@ -233,6 +235,8 @@ export interface AgentDeps {
       model?: string,
       isFault?: boolean
     ): void;
+    /** What it failed WITH. Optional: the CLI builds a thinner store. */
+    recordFault?(workspaceRoot: string | null, tool: string, text: string): void;
   };
   /** Adaptive per-workspace tool hints, injected into the system prompt. */
   toolHints?: () => string[];
@@ -1214,6 +1218,41 @@ export class Agent {
       } catch { /* no taste file — section omitted */ }
     }
 
+    // The project brain. The map is session-stable and rides in the cacheable
+    // half; the claims are selected per turn from the working set and ride in
+    // the volatile half. Both come from one reader so the two halves cannot
+    // disagree about what the brain says.
+    const workingSet = buildWorkingSet(this.turnTrail, {
+      dependents: (p) => this.deps.dependencyGraph?.dependents(p) ?? [],
+    });
+    // The request itself is what the symbol index answers, so it is read out
+    // of the history rather than guessed at from the trail.
+    const lastUserMessage = [...this.history].reverse().find((m) => m.role === 'user');
+    const requestText =
+      typeof lastUserMessage?.content === 'string'
+        ? lastUserMessage.content
+        : (lastUserMessage?.content ?? [])
+            .map((b) => (b.type === 'text' ? b.text : ''))
+            .join(' ');
+    const brain = workspaceRoot
+      ? await readBrainForTurn(workspaceRoot, workingSet, requestText)
+      : { map: undefined, notes: undefined, symbols: undefined };
+    const brainMap = brain.map;
+
+    // What the guide actually handed this turn. One line, and only when it
+    // handed something — this is the signal to watch while the app runs
+    // (`[brain]` in userData/logs/main.log), because everything else about
+    // the feature is invisible from outside the prompt.
+    if (brain.map || brain.notes || brain.symbols) {
+      const parts: string[] = [];
+      if (brain.symbols?.length) parts.push(`${brain.symbols.length} symbols`);
+      if (brain.notes?.docs.length) parts.push(`${brain.notes.docs.length} project rules`);
+      if (brain.notes?.scoped.length) parts.push(`${brain.notes.scoped.length} file notes`);
+      if (brain.notes?.pitfalls.length) parts.push(`${brain.notes.pitfalls.length} pitfalls`);
+      if (brain.map) parts.push('map');
+      logger.info(`[brain] turn — ${parts.join(', ') || 'nothing matched'}`);
+    }
+
     // Workspace map — getAllFiles is cached (24h + watcher invalidation), so
     // this is a pure-CPU summarise on all but the first turn.
     const fileMap = workspaceRoot
@@ -1242,15 +1281,16 @@ export class Agent {
       memoryDigest: this.memoryDigest || undefined,
       dna: dna ?? undefined,
       taste,
+      brainMap,
       shell: agentShellDialect(),
     });
 
     // The half that changes every turn. Rides at the END of the history so
     // it never invalidates the prefix above it.
     const volatileContext = buildVolatileContext({
-      workingSet: buildWorkingSet(this.turnTrail, {
-        dependents: (p) => this.deps.dependencyGraph?.dependents(p) ?? [],
-      }),
+      workingSet,
+      ...(brain.notes ? { brainNotes: brain.notes } : {}),
+      ...(brain.symbols ? { brainSymbols: brain.symbols } : {}),
       tightContext: profile.tier === 'compact',
       rules: this.deps.rules?.active(),
       devServers: this.deps.devServers?.(),
@@ -1613,6 +1653,24 @@ export class Agent {
       // A run is one user message. sendMessage owns the closing turn-end, after
       // runLoop has actually returned.
       this.emit({ type: 'turn-end', stopReason: lastStopReason, final: false });
+
+      // What this model turn cost, as an event.
+      //
+      // The audit log below has carried these numbers all along, but it is a
+      // main-process file: a headless run (`vellum task --json`, which is what
+      // the eval harness drives) had no way to see them, so every measurement
+      // of this harness was scored on pass/fail and tool counts — blind to the
+      // one currency that matters. This harness sends 61 input tokens for
+      // every output token; a change that moves tokens and not pass rate is
+      // invisible without this line.
+      if (auditInputTokens !== undefined || auditOutputTokens !== undefined) {
+        this.emit({
+          type: 'token-usage',
+          inputTokens: auditInputTokens ?? 0,
+          outputTokens: auditOutputTokens ?? 0,
+          ...(auditCacheReadTokens !== undefined ? { cacheReadTokens: auditCacheReadTokens } : {}),
+        });
+      }
 
       // Fire-and-forget audit record — never blocks the agent loop.
       if (this.deps.auditLog) {
@@ -2487,6 +2545,18 @@ export class Agent {
         // answer; only a fault says something about the tool.
         !!r.isError && r.errorKind !== 'refusal' && r.errorKind !== 'exit'
       );
+
+      // And WHAT it failed with, for the faults the harness owns. The rate
+      // already reaches the prompt through `hints()`; the shape is the part a
+      // model can act on — "execute_command fails 30% here" teaches
+      // hesitation, "`&&` is not a chain in this shell" teaches the fix.
+      if (r.isError && r.errorKind !== 'refusal' && r.errorKind !== 'exit') {
+        this.deps.toolMetrics?.recordFault?.(
+          this.deps.workspace.getRoot(),
+          tu.name,
+          finalContent
+        );
+      }
       // Track result for the Tier-1/Tier-2 self-correction guard.
       this.recentResults.push({ fp: fingerprint, isError: !!r.isError });
       if (this.recentResults.length > 5) this.recentResults.shift();

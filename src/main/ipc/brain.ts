@@ -1,0 +1,75 @@
+import { ipcMain, type BrowserWindow } from 'electron';
+import { IPC } from '@shared/ipc-channels';
+import type { BrainBuildEstimate, BrainBuildReport, BrainStatus } from '@shared/types';
+import type { BrainStore } from '../brain/brain-store';
+import { logger } from '../core/logger';
+
+/**
+ * The project brain's four verbs.
+ *
+ * Build is the only one that costs anything, and it is the only one the user
+ * presses a button for — nothing here runs on a timer. Refresh is cheap
+ * (reads the anchored lines back) and is safe to call whenever the workspace
+ * settles.
+ *
+ * Every verb narrates itself to the main log (`userData/logs/main.log`).
+ * A build reads the repository and spends a turn of the user's model, and
+ * until it finishes the only thing on screen is one line saying it is
+ * working; when it goes wrong, or goes slowly, the log is the only place that
+ * can say which of the five sections it was on. `[brain]` is the tag to
+ * follow.
+ */
+export function registerBrainHandlers(store: BrainStore, mainWindow: BrowserWindow): void {
+  const broadcast = async (): Promise<void> => {
+    if (mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send(IPC.Brain.Changed, await store.status());
+  };
+
+  ipcMain.handle(IPC.Brain.Status, async (): Promise<BrainStatus> => {
+    const status = await store.status();
+    logger.info(
+      `[brain] status — ${status.exists ? status.sections.map((s) => `${s.section}:${s.claims}`).join(' ') : 'not built'}` +
+        (status.staleTotal ? ` · ${status.staleTotal} stale` : '')
+    );
+    return status;
+  });
+
+  ipcMain.handle(IPC.Brain.Estimate, async (): Promise<BrainBuildEstimate> => {
+    const estimate = await store.estimate();
+    logger.info(
+      `[brain] estimate — ${estimate.targets.length} files, ~${estimate.approxInputTokens} tokens, ` +
+        `${estimate.model ?? 'no model (deterministic only)'}`
+    );
+    return estimate;
+  });
+
+  ipcMain.handle(IPC.Brain.Build, async (): Promise<BrainBuildReport> => {
+    const started = Date.now();
+    logger.info('[brain] build — starting');
+    try {
+      const report = await store.build();
+      const claims = report.sections.reduce((sum, s) => sum + s.claims, 0);
+      logger.info(
+        `[brain] build — done in ${Math.round((Date.now() - started) / 1000)}s · ${claims} entries · ` +
+          report.sections.map((s) => `${s.section}:${s.claims}`).join(' ') +
+          (report.deterministicOnly
+            ? ' · deterministic only'
+            : ` · distilled on ${report.model}, ${report.kept}/${report.offered} claims anchored`)
+      );
+      await broadcast();
+      return report;
+    } catch (err) {
+      logger.error('[brain] build — FAILED:', err instanceof Error ? err.message : err);
+      throw err;
+    }
+  });
+
+  ipcMain.handle(IPC.Brain.Refresh, async () => {
+    const result = await store.refresh();
+    logger.info(
+      `[brain] refresh — ${result.reanchored} re-anchored, ${result.stale} newly stale, ${result.cleared} cleared`
+    );
+    await broadcast();
+    return result;
+  });
+}

@@ -57,6 +57,15 @@ export interface BuildPromptArgs {
   dna?: ProjectDNA;
   /** User-authored design taste profile — .vellum/taste.md verbatim. */
   taste?: string;
+  /**
+   * The project brain's MAP section, rendered as plain lines
+   * (`.vellum/brain/map.md`). Belongs in the cacheable half because it is a
+   * property of the repository, not of the turn: it is rebuilt on request and
+   * never per-message. Capped at 500 tokens by the survey that writes it —
+   * the rest of the brain is workspace text the model reaches the ordinary
+   * way, and putting it here would trade a real prefix for a dubious one.
+   */
+  brainMap?: string;
   /** Which dialect execute_command runs in. Null when the shell has not been
    *  resolved yet; the line is omitted rather than guessed. */
   shell?: 'bash' | 'powershell' | null;
@@ -67,6 +76,18 @@ export interface BuildPromptArgs {
  * message history so the cacheable prefix above it never moves.
  */
 export interface VolatileContextArgs {
+  /**
+   * The project brain's claims for THIS turn: what a maintainer wrote down
+   * about the files the model has touched. Volatile by construction — it is
+   * selected from the working set — and bounded by the store that supplies it.
+   */
+  brainNotes?: { docs: string[]; scoped: string[]; pitfalls: string[] };
+  /**
+   * Where the names in THIS request are declared. The one signal that turns
+   * "go and find it" into "it is here" — and the reason the brain exists at
+   * all, rather than a directory listing that orients and then stops.
+   */
+  brainSymbols?: string[];
   /** Path-scoped rules currently active — changes with the files touched. */
   rules?: RuleEntry[];
   /**
@@ -113,7 +134,7 @@ export interface VolatileContextArgs {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, family, modelName, workspaceRoot, claudemd, memoryDigest, skills, dna, taste, shell } =
+  const { mode, family, modelName, workspaceRoot, claudemd, memoryDigest, skills, dna, taste, brainMap, shell } =
     args;
   const platform = `${os.platform()} ${os.release()}`;
 
@@ -216,6 +237,21 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push('Stay consistent with these. Match before introducing variation.');
   }
 
+  // The project brain's map: where the subsystems are and which file each one
+  // is entered through. It answers "where do I look" without a survey — the
+  // question a model otherwise spends a list_files and two reads on.
+  if (brainMap) {
+    parts.push('');
+    parts.push('## Project map (.vellum/brain/map.md)');
+    parts.push('');
+    parts.push(brainMap);
+    parts.push('');
+    parts.push(
+      'Derived from the import graph, not hand-written — it says where things live, not what they do. ' +
+      'Use it to narrow a search; it is not a substitute for one, and browsing it is slower than searching for the symbol you want.'
+    );
+  }
+
   // Design taste profile — the user's own aesthetic standards, verbatim.
   // For UI work this outranks generic taste: when iterating on visuals
   // (especially with take_screenshot feedback), converge on THIS.
@@ -242,13 +278,50 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
  * pay for an empty heading.
  */
 export function buildVolatileContext(args: VolatileContextArgs): string {
-  const { rules, workingSet, tightContext, devServers, activePreview, churn, coreFiles, toolHints, fileMap, gitConnection } = args;
+  const { rules, workingSet, tightContext, devServers, activePreview, churn, coreFiles, toolHints, fileMap, gitConnection, brainNotes, brainSymbols } = args;
   // Repo-wide orientation (churn, core files, the map) earns its tokens while
   // a task is still finding its footing. Once there IS a working set, or when
   // the model's context is better spent on the task itself, it stops paying.
   const suppressRepoSignals = tightContext === true && (workingSet?.length ?? 0) > 0;
 
   const parts: string[] = [];
+
+  // What this repository's maintainers already worked out, for the ground the
+  // model is standing on. Leads the block: a rule that would have stopped the
+  // next edit is worth more than any survey below it, and it is short.
+  if (brainSymbols && brainSymbols.length > 0) {
+    parts.push('## Where these are declared');
+    parts.push('');
+    for (const line of brainSymbols) parts.push(`- ${line}`);
+    parts.push('');
+    parts.push(
+      'From this repository\'s own index, checked against the file. Open the line; do not search for it.'
+    );
+    parts.push('');
+  }
+
+  const hasNotes =
+    brainNotes &&
+    (brainNotes.docs.length > 0 || brainNotes.scoped.length > 0 || brainNotes.pitfalls.length > 0);
+  if (brainNotes && hasNotes) {
+    parts.push('## What this project already knows');
+    parts.push('');
+    for (const note of brainNotes.docs) parts.push(`- ${note}`);
+    for (const note of brainNotes.scoped) parts.push(`- ${note}`);
+    for (const note of brainNotes.pitfalls) parts.push(`- ${note}`);
+    parts.push('');
+    parts.push(
+      // A thorough model treats a cited path as a reading list. Measured
+      // 2026-09-15 on deepseek-flash: the same tasks cost 150k tokens without
+      // these notes and 350-560k with them, because it opened every file each
+      // claim named in order to confirm what the claim already said — 22 to 26
+      // reads a task. The claims were ALREADY checked against those lines when
+      // they were written, so that work is done, and saying so is the
+      // difference between a memory and a to-do list.
+      'Already checked against the lines they cite. Act on them; do not re-open those files to confirm them.'
+    );
+    parts.push('');
+  }
 
   // Path-scoped rules — active because the files touched match their glob,
   // so the set changes as the task moves through the repo.

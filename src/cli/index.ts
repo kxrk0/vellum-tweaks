@@ -27,6 +27,7 @@ import { runChat } from './sub-commands/chat';
 import { runServe } from './sub-commands/serve';
 import { runDoctor } from './sub-commands/doctor';
 import { runRebuild } from './sub-commands/rebuild';
+import { runBrain } from './sub-commands/brain';
 import { runInit } from './sub-commands/init';
 import { runMcp } from './sub-commands/mcp';
 import { runKeys } from './sub-commands/keys';
@@ -167,6 +168,27 @@ export async function main(): Promise<void> {
     .command('init', 'Scaffold .vellum/ + .vellumignore in the workspace')
     .action(async (options: Record<string, unknown>) => {
       await runInit({ workspace: (options['workspace'] as string) ?? process.cwd() });
+    });
+
+  cli
+    .command('brain [action]', 'Project brain in .vellum/brain (build / refresh / status)')
+    .option('--provider <id>', 'Distil seams and decisions on this provider')
+    .option('--model <id>', 'Distil seams and decisions on this model')
+    .option('--verify-commands', "Run the project's checks once and record the result")
+    .action(async (action: string | undefined, options: Record<string, unknown>) => {
+      const verb = (action ?? 'status') as 'build' | 'refresh' | 'status';
+      if (!['build', 'refresh', 'status'].includes(verb)) {
+        console.error(`Unknown action: ${verb}. Use build, refresh or status.`);
+        process.exitCode = 1;
+        return;
+      }
+      await runBrain({
+        workspace: (options['workspace'] as string) ?? process.cwd(),
+        action: verb,
+        ...(options['provider'] ? { provider: options['provider'] as string } : {}),
+        ...(options['model'] ? { model: options['model'] as string } : {}),
+        ...(options['verifyCommands'] ? { verifyCommands: true } : {}),
+      });
     });
 
   cli

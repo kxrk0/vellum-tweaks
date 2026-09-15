@@ -567,6 +567,26 @@ export const IPC = {
   },
 
   /**
+   * Project brain — `.vellum/brain/*.md`. What the agent knows about THIS
+   * repository that grep cannot tell it: the subsystem map, the rules that
+   * bite, the decisions behind them, and where an edit is felt. Built on
+   * request, never in the background: it reads the repo and, for the two
+   * distilled sections, spends a turn of the user's own model.
+   */
+  Brain: {
+    /** invoke(): BrainStatus — per-section claim and stale counts. */
+    Status: 'brain:status',
+    /** invoke(): BrainBuildEstimate — what a build would read, before it does. */
+    Estimate: 'brain:estimate',
+    /** invoke(): BrainBuildReport — run the build. */
+    Build: 'brain:build',
+    /** invoke(): { reanchored, stale, cleared } — re-check every anchor. */
+    Refresh: 'brain:refresh',
+    /** Main → renderer broadcast: BrainStatus after a build or refresh. */
+    Changed: 'brain:changed'
+  },
+
+  /**
    * Skill engine — user + workspace + built-in SKILL.md files.
    * CRUD operations are invoke; Changed is a broadcast from the file watcher.
    */
