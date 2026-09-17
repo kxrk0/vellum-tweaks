@@ -106,12 +106,57 @@ def fnv1a(text: str) -> int:
     return h
 
 
+def mix32(h: int) -> int:
+    """
+    Avalanche the hash so every output bit depends on every input bit.
+
+    `pick` reduces with `% len(options)`, and six of the nine axes have four
+    options — so those six were decided by the LOW TWO BITS of the hash alone.
+    In FNV-1a the low k bits are a self-contained state machine: `h = (h ^ c) * P`
+    taken mod 4 depends only on the previous value mod 4 and the character, so
+    hashing two related strings walks those bits through a fixed permutation. For
+    the seed suffix the old code used on a retry, that permutation was the
+    IDENTITY — measured, appending "#1" left the value mod 4 unchanged in 2000 of
+    2000 samples. Prefixing instead does not help either, for the same reason.
+
+    So it is not the string that has to change, it is the reduction. This is
+    murmur3's finalizer, which mixes the high bits down before anything is taken
+    modulo. NOTE: it moves every direction, including canonical ones — a project
+    seeded today derives differently than it did before this commit. That is a
+    one-time change, taken deliberately rather than carrying a reduction that
+    could only see two bits.
+    """
+    h = (h ^ (h >> 16)) & 0xFFFFFFFF
+    h = (h * 0x85EBCA6B) & 0xFFFFFFFF
+    h = (h ^ (h >> 13)) & 0xFFFFFFFF
+    h = (h * 0xC2B2AE35) & 0xFFFFFFFF
+    return (h ^ (h >> 16)) & 0xFFFFFFFF
+
+
 def pick(options: List[str], seed: str, salt: str) -> str:
-    return options[fnv1a("%s:%s" % (salt, seed)) % len(options)]
+    return options[mix32(fnv1a("%s:%s" % (salt, seed))) % len(options)]
 
 
-def derive(seed: str) -> Dict[str, str]:
-    return {axis: pick(options, seed, axis) for axis, options in AXES.items()}
+def derive(seed: str, attempt: int = 0) -> Dict[str, str]:
+    """
+    The direction for `seed`. `attempt` walks past directions already seen.
+
+    The attempt rides in the SALT rather than on the end of the seed. That is
+    not what fixes a retry — `mix32` is — but it keeps the varying part out of
+    the project name, so a seed is only ever a seed.
+
+    Retries used to barely retry: measured across eight project names,
+    `--avoid <id>` moved a mean of 2.5 axes out of 9, always the same three.
+    See `mix32` for why, and `scripts/skill-direction.test.mjs` for the floor
+    that now holds it: a retry moves more than half the structure, and no axis
+    is frozen across six different projects.
+    """
+    if attempt == 0:
+        return {axis: pick(options, seed, axis) for axis, options in AXES.items()}
+    return {
+        axis: pick(options, seed, "%d/%s" % (attempt, axis))
+        for axis, options in AXES.items()
+    }
 
 
 def direction_id(direction: Dict[str, str]) -> str:
@@ -159,7 +204,7 @@ def main() -> int:
     attempt = 0
     while direction_id(direction) in avoid and attempt < 64:
         attempt += 1
-        direction = derive("%s#%d" % (seed, attempt))
+        direction = derive(seed, attempt)
     ident = direction_id(direction)
     exhausted = ident in avoid
 
