@@ -1,9 +1,13 @@
 // Conventional-commits → CHANGELOG.md section generator.
 //
 // Collects commits since the latest tag (or the whole history when no tag
-// exists), groups them by type, and PREPENDS a dated section to CHANGELOG.md.
-// The release workflow runs this before packaging so the in-app "What's new"
-// modal (which reads the bundled CHANGELOG.md) ships real content.
+// exists) and PREPENDS a dated section to CHANGELOG.md. The release workflow
+// runs this before packaging, and the site's changelog page reads the same
+// file at build time.
+//
+// The SHAPE lives in `changelog-narrative.mjs`: a lede, a paragraph per busy
+// area, a counted closing line, and the exhaustive list under one heading.
+// This file is the plumbing — the git range, the file, the insert.
 //
 // Usage: node scripts/generate-changelog.mjs [version]
 //   version defaults to package.json's version.
@@ -35,44 +39,13 @@ if (!raw) {
   process.exit(0);
 }
 
-const GROUPS = [
-  { key: 'feat', title: 'Features' },
-  { key: 'fix', title: 'Fixes' },
-  { key: 'perf', title: 'Performance' },
-  { key: 'security', title: 'Security' },
-];
+const { buildRelease, buildFullList } = await import('./changelog-narrative.mjs');
 
-const grouped = new Map(GROUPS.map((g) => [g.key, []]));
-const other = [];
-for (const line of raw.split('\n')) {
-  const m = line.match(/^(\w+)(\([^)]*\))?!?:\s*(.+)$/);
-  if (!m) {
-    other.push(line);
-    continue;
-  }
-  const [, type, scope, subject] = m;
-  const entry = scope ? `**${scope.slice(1, -1)}**: ${subject}` : subject;
-  if (grouped.has(type)) grouped.get(type).push(entry);
-  else if (type !== 'chore' && type !== 'ci' && type !== 'docs' && type !== 'test' && type !== 'style' && type !== 'refactor') {
-    other.push(entry);
-  }
-}
-
+const commits = raw.split('\n').filter(Boolean);
 const date = new Date().toISOString().slice(0, 10);
-const parts = [`## v${version} — ${date}`, ''];
-for (const g of GROUPS) {
-  const items = grouped.get(g.key);
-  if (items.length === 0) continue;
-  parts.push(`### ${g.title}`, '');
-  for (const item of items) parts.push(`- ${item}`);
-  parts.push('');
-}
-if (other.length > 0) {
-  parts.push('### Other', '');
-  for (const item of other) parts.push(`- ${item}`);
-  parts.push('');
-}
-const section = parts.join('\n');
+
+const { markdown, themes, product } = buildRelease({ version, date, commits });
+const section = markdown + buildFullList(commits);
 
 const existing = fs.existsSync(changelogPath)
   ? fs.readFileSync(changelogPath, 'utf8')
@@ -83,4 +56,7 @@ const next = headerMatch
   ? existing.replace(headerMatch[0], `${headerMatch[0]}\n${section}\n`)
   : `${section}\n${existing}`;
 fs.writeFileSync(changelogPath, next, 'utf8');
-console.log(`[changelog] added v${version} section (${raw.split('\n').length} commits scanned).`);
+console.log(
+  `[changelog] v${version}: ${product.length} product changes in ${themes.length} ` +
+    `theme${themes.length === 1 ? '' : 's'}, ${commits.length} commits scanned.`
+);

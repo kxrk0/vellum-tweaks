@@ -168,6 +168,69 @@
   line-height: 1.35;
 }
 
+// ── The full record, folded ────────────────────────────────────────────────
+// The prose above IS the release note. This is what it was drawn from, kept
+// because a changelog that cannot be checked is marketing — but closed,
+// because opening with seventy bullets is the thing the prose replaced.
+
+.everything {
+  margin-top: $space-xl;
+  border-top: 1px solid var(--border-faint);
+  padding-top: $space-md;
+}
+
+.everythingSummary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--ink-muted);
+  font-size: 14px;
+  transition: color 140ms ease;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  // The disclosure arrow, drawn rather than inherited, so it turns with the
+  // fold in every browser.
+  &::before {
+    content: '';
+    width: 0;
+    height: 0;
+    border-left: 4px solid currentColor;
+    border-top: 3.5px solid transparent;
+    border-bottom: 3.5px solid transparent;
+    transition: transform 160ms ease;
+  }
+}
+
+.everything[open] > .everythingSummary::before {
+  transform: rotate(90deg);
+}
+
+.everythingCount {
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.everything > .prose {
+  margin-top: $space-md;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .everythingSummary,
+  .everythingSummary::before {
+    transition: none;
+  }
+}
+
 // ── Rendered markdown ──────────────────────────────────────────────────────
 // Element selectors, because this subtree comes from CHANGELOG.md and carries
 // no class names of ours.

@@ -36,12 +36,24 @@ export function ReleaseEntry({ release }: { release: Release }) {
           <div className={cx(s.prose, s.summary)} dangerouslySetInnerHTML={{ __html: release.summaryHtml }} />
         )}
 
-        {release.sections.map((section) => (
-          <section key={section.title} className={s.group}>
-            <h3 className={s.groupTitle}>{section.title}</h3>
-            <div className={s.prose} dangerouslySetInnerHTML={{ __html: section.html }} />
-          </section>
-        ))}
+        {release.sections.map((section) =>
+          section.exhaustive ? (
+            /* The full record, folded. The prose above is the release note;
+               this is what it was drawn from, for anyone who wants to check. */
+            <details key={section.title} className={s.everything}>
+              <summary className={s.everythingSummary}>
+                {section.title}
+                <span className={s.everythingCount}>{section.bullets}</span>
+              </summary>
+              <div className={s.prose} dangerouslySetInnerHTML={{ __html: section.html }} />
+            </details>
+          ) : (
+            <section key={section.title} className={s.group}>
+              <h3 className={s.groupTitle}>{section.title}</h3>
+              <div className={s.prose} dangerouslySetInnerHTML={{ __html: section.html }} />
+            </section>
+          )
+        )}
       </div>
     </article>
   );

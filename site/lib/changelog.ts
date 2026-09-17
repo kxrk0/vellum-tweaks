@@ -28,6 +28,12 @@ export interface ReleaseSection {
   html: string;
   /** Top-level bullets, counted before rendering. */
   bullets: number;
+  /**
+   * The exhaustive list, which the release note deliberately does not lead
+   * with. The prose above says what the release was about; this is the record
+   * underneath it, and it opens only if someone wants it.
+   */
+  exhaustive: boolean;
 }
 
 export interface Release {
@@ -136,6 +142,10 @@ export function getReleases(): Release[] {
         title: open.title,
         html: render(open.lines.join('\n')),
         bullets: open.lines.filter((l) => l.startsWith('- ')).length,
+        // The generator writes exactly one of these, and it is the record
+        // the prose above already summarised. Matched on the title rather
+        // than on position, so an older release without one is unaffected.
+        exhaustive: /^everything\b/i.test(open.title),
       });
     };
 
