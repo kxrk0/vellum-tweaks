@@ -26,7 +26,6 @@ import { BrandMark } from '@/components/BrandMark';
 import { ProjectsSection, openSession } from './ProjectsSection';
 import { TasksSection } from './TasksSection';
 import { ChatRowList } from './ChatRowList';
-import { UpdateButton } from '@/components/updater/UpdateButton';
 import { useT } from '@/i18n';
 import { addProjectFromFolder } from '@/lib/add-project';
 import { tierLabel } from '@/lib/tier-label';
@@ -271,7 +270,6 @@ export function HubSidebar() {
             </span>
             <span className="vlm-hub-account-sub">{tierLabel(licenseTier)}</span>
           </span>
-          <UpdateButton />
         </div>
         {/* Settings is a place you go, not a glyph tucked beside your name
             (user call 2026-09-14). It takes the rail's own width under the
