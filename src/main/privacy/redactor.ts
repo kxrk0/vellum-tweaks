@@ -8,8 +8,28 @@ interface PatternDef {
 
 const PATTERNS: PatternDef[] = [
   {
+    /**
+     * The `sk-` family, and the one it used to miss.
+     *
+     * `sk-[a-zA-Z0-9]{32,}` allows no hyphen after the prefix, so
+     * `sk-or-v1-<hex>` — OPENROUTER — failed it at the first `-`, two
+     * characters in, and matched neither `sk-ant-` nor `sk-proj-` either.
+     * Measured across 500 requests, this machine is 100% Ollama Cloud and
+     * OpenRouter: the single credential most likely to appear in an outbound
+     * transcript here was the only one in the family not redacted.
+     *
+     * The general form allows `_` and `-` after the first character, so a new
+     * vendor prefix in this family is covered without another alternative.
+     * `\b` is what keeps it off ordinary prose: `task-oriented` and
+     * `risk-assessment` have no word boundary before their `sk`, because the
+     * character in front of it is a letter.
+     *
+     * `sk-ant-` keeps its own, shorter alternative — Anthropic keys are long,
+     * but the general form asks for 30 characters and there is no reason to
+     * make a credential prove its length.
+     */
     kind: 'api-key',
-    re: /\b(sk-[a-zA-Z0-9]{32,}|sk-ant-[a-zA-Z0-9-]{20,}|sk-proj-[A-Za-z0-9_-]{20,})\b/g,
+    re: /\b(sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9][A-Za-z0-9_-]{30,}|gsk_[A-Za-z0-9]{40,})\b/g,
     replacement: () => '[REDACTED:api-key]'
   },
   {

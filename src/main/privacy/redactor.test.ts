@@ -214,3 +214,62 @@ describe('Redactor — recursive redactInputObject', () => {
     expect(matches.length).toBeGreaterThan(0);
   });
 });
+
+/**
+ * The providers this app actually ships, held to the same bar.
+ *
+ * `sk-[a-zA-Z0-9]{32,}` allowed no hyphen after the prefix, so
+ * `sk-or-v1-<hex>` — OpenRouter — failed two characters in and matched neither
+ * `sk-ant-` nor `sk-proj-`. Measured across 500 requests, this machine is 100%
+ * Ollama Cloud and OpenRouter: the credential most likely to reach a provider
+ * inside a transcript was the only one in the family not redacted.
+ */
+describe('Redactor — every provider in the registry', () => {
+  const key = (s: string): string => `Here is the key ${s} for the call.`;
+
+  it('redacts an OpenRouter key', () => {
+    const out = redact(key(`sk-or-v1-${'0123456789abcdef'.repeat(4)}`));
+    expect(out.text).toContain('[REDACTED:api-key]');
+    expect(out.text).not.toContain('sk-or-v1');
+  });
+
+  it('redacts a Groq key', () => {
+    const out = redact(key(`gsk_${'A'.repeat(52)}`));
+    expect(out.text).toContain('[REDACTED:api-key]');
+    expect(out.text).not.toContain('gsk_A');
+  });
+
+  it('still redacts the three it always did', () => {
+    for (const k of [
+      `sk-${'a'.repeat(48)}`,
+      `sk-proj-${'AbCd_-'.repeat(6)}`,
+      `sk-ant-api03-${'x'.repeat(40)}`,
+    ]) {
+      const out = redact(key(k));
+      expect(out.text, k).toContain('[REDACTED:api-key]');
+      expect(out.text, k).not.toContain(k);
+    }
+  });
+
+  it('leaves ordinary hyphenated prose alone', () => {
+    // `\b` is what makes the wider pattern safe: the `sk` inside these words
+    // has a letter in front of it, so there is no word boundary to start on.
+    const prose =
+      'A task-oriented-and-quite-long-identifier next to risk-assessment-framework-v2-final.';
+    const out = redact(prose);
+    expect(out.text).toBe(prose);
+  });
+
+  it('does not invent a key out of a short sk- word', () => {
+    const text = 'sk-short and sk-also-short are not credentials.';
+    expect(redact(text).text).toBe(text);
+  });
+
+  it('says nothing about an Ollama Cloud key, which has no prefix to match', () => {
+    // Recorded rather than pretended: an opaque hex token cannot be told from
+    // a commit hash by shape, and a pattern that caught it would redact every
+    // sha in every transcript.
+    const opaque = 'a1b2c3d4e5f6'.repeat(4);
+    expect(redact(`token ${opaque}`).text).toContain(opaque);
+  });
+});
