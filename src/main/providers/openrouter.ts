@@ -1,4 +1,5 @@
 import { OpenAICompatibleProvider } from './openai-compatible';
+import { probeSignal } from './probe';
 import type { ModelMetadata } from './types';
 import { SITE_URL, APP_TITLE } from '@shared/brand';
 
@@ -110,6 +111,7 @@ export class OpenRouterProvider extends OpenAICompatibleProvider {
     if (!apiKey.trim()) return { valid: false, error: 'Empty API key' };
     try {
       const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
+        signal: probeSignal(),
         headers: {
           Authorization: `Bearer ${apiKey}`,
           'HTTP-Referer': SITE_URL,

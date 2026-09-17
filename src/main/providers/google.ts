@@ -1,4 +1,5 @@
 import { OpenAICompatibleProvider } from './openai-compatible';
+import { probeSignal } from './probe';
 import type { ModelMetadata } from './types';
 import { logger } from '../core/logger';
 
@@ -142,7 +143,7 @@ export class GoogleProvider extends OpenAICompatibleProvider {
     if (!apiKey.trim()) return { valid: false, error: 'Empty API key' };
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: probeSignal() });
       if (res.ok) return { valid: true };
       if (res.status === 400 || res.status === 401 || res.status === 403) {
         return { valid: false, error: 'Invalid API key' };
@@ -167,7 +168,9 @@ export class GoogleProvider extends OpenAICompatibleProvider {
         const url =
           `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}` +
           `&pageSize=200${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
-        const res = await fetch(url);
+        // Each page gets its own deadline: ten pages behind one would be
+        // ten times the wait the number promises.
+        const res = await fetch(url, { signal: probeSignal() });
         if (!res.ok) {
           // The reason, not just the absence. Google answers a bad key, a
           // disabled API or a restricted key with a sentence that says which.

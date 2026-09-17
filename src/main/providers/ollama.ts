@@ -1,4 +1,5 @@
 import { OpenAICompatibleProvider } from './openai-compatible';
+import { probeSignal } from './probe';
 import type { ModelMetadata } from './types';
 
 /**
@@ -249,6 +250,7 @@ export class OllamaProvider extends OpenAICompatibleProvider {
     if (!apiKey.trim()) return { valid: false, error: 'Empty API key' };
     try {
       const res = await fetch('https://ollama.com/v1/chat/completions', {
+        signal: probeSignal(),
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({

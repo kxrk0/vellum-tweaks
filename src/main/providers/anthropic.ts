@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { probeSignal } from './probe';
 import { nativeFetch } from './native-fetch';
 import type {
   Provider,
@@ -310,6 +311,7 @@ export class AnthropicProvider implements Provider {
   async validateKey(apiKey: string): Promise<{ valid: boolean; error?: string }> {
     try {
       const res = await fetch('https://api.anthropic.com/v1/models', {
+        signal: probeSignal(),
         headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
       });
       if (res.ok) return { valid: true };

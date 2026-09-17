@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { probeSignal } from './probe';
 import { nativeFetch } from './native-fetch';
 import { tryRepairJson } from './json-repair';
 import { getCatalog, enrichFromCatalog } from './model-catalog';
@@ -112,6 +113,7 @@ export class OpenAICompatibleProvider implements Provider {
     const url = this.cfg.modelsEndpoint ?? `${this.cfg.baseURL.replace(/\/$/, '')}/models`;
     try {
       const res = await fetch(url, {
+        signal: probeSignal(),
         headers: {
           ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
           ...(this.cfg.defaultHeaders ?? {})
@@ -150,6 +152,7 @@ export class OpenAICompatibleProvider implements Provider {
     const url = this.cfg.modelsEndpoint ?? `${this.cfg.baseURL.replace(/\/$/, '')}/models`;
     try {
       const res = await fetch(url, {
+        signal: probeSignal(),
         headers: {
           ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
           ...(this.cfg.defaultHeaders ?? {}),
