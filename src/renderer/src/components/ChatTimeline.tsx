@@ -209,6 +209,33 @@ export function ChatTimeline() {
     return { userTurnIndexAt: userIndex, lastUserTextAt: lastText };
   }, [turns]);
 
+  /**
+   * `turns` behind a ref, so `getItemKey` below can be one function for the
+   * life of the component.
+   *
+   * It is read synchronously inside the same render that writes it — the
+   * virtualizer calls getItemKey from `getMeasurements()`, which runs during
+   * render — so the key a turn gets is always the turn that is on screen.
+   */
+  const turnsRef = useRef(turns);
+  turnsRef.current = turns;
+
+  /**
+   * Stable by necessity, not by taste.
+   *
+   * getItemKey is a dependency of the virtualizer's `getMeasurementOptions`
+   * memo (virtual-core 3.14, index.js:409), which is in turn what
+   * `getMeasurements` is memoised on (:441). Written inline in the options
+   * object it was a new function on every render, so both memos missed every
+   * time — and a miss with nothing pending rebuilds from index 0 (:478),
+   * calling estimateSize for every turn the virtualizer has no measured height
+   * for. The reducer replaces `turns` on every streamed delta, so a 200-turn
+   * conversation paid 201 content scans per chunk (timeline-estimate.bench).
+   * Stable, the memo holds until the list actually changes or a measurement
+   * lands, and a measurement only rebuilds from its own index down.
+   */
+  const getItemKey = useCallback((index: number) => turnsRef.current[index]?.turn.id ?? index, []);
+
   const virtualizer = useVirtualizer({
     count: turns.length,
     getScrollElement: () => scrollRef.current,
@@ -226,8 +253,9 @@ export function ChatTimeline() {
     // index (the default) they belong to a slot: fork, rewind or edit-and-
     // resubmit shifts every turn after the cut into a neighbour's height and
     // the list re-corrects its way back, which is the jitter this whole
-    // section is about.
-    getItemKey: (index) => turns[index]?.turn.id ?? index,
+    // section is about. Declared above the hook — it has to keep its identity
+    // across renders or the measurement memo it keys never holds.
+    getItemKey,
     // A turn's real height, once measured, is remembered for the life of the
     // window (see measuredHeights) — so returning to a conversation, or to a
     // stretch of it scrolled past, starts from the truth instead of a guess.
