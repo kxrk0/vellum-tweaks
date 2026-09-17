@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { undoOnce, redoOnce, resetUndoState } from './undo-redo';
 import type { SnapshotSummary } from '@shared/types';
 
@@ -98,5 +100,50 @@ describe('undo/redo walk', () => {
     // (one redo IS available from this new walk's own undo)
     await redoOnce('c1');
     expect(b.getTree()).toBe('v4');
+  });
+});
+
+/**
+ * Every "one turn back" goes through the same door.
+ *
+ * `TurnFilesCard`'s Undo and `/undo` already shared `undoOnce` — CLAUDE.md
+ * says of them "so the two cannot disagree about what one turn back means".
+ * Double-Esc did not. It called `snapshots.restore(getLatestSnapshot(chatId))`
+ * directly, and that was wrong twice:
+ *
+ *   - the NEWEST snapshot is the tree as it stood AFTER the last turn, so the
+ *     gesture undid nothing; it discarded whatever had changed since, which on
+ *     a machine where the user edits their own files is the user's own work
+ *   - a raw restore captures no redo target, so there was nothing to go back to
+ *
+ * Two presses of Escape is not a gesture anyone means twice — Escape closes an
+ * overlay, and a second one lands on this. The behaviour of `undoOnce` is
+ * covered above; what this pins is that the shortcut uses it.
+ */
+describe('the double-Esc shortcut', () => {
+  // Comments stripped: the fix's own explanation quotes the call it replaced,
+  // and a source-shape test that reads prose is testing prose.
+  const app = readFileSync(path.join(__dirname, '..', 'App.tsx'), 'utf8')
+    .replace(/\r\n/g, '\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+
+  it('undoes through undoOnce', () => {
+    expect(app).toContain("import { undoOnce } from '@/lib/undo-redo'");
+    expect(app).toMatch(/undoOnce\(activeChatId\)/);
+  });
+
+  it('never restores a snapshot on its own', () => {
+    // The raw path is what skipped the redo capture. There is no call site in
+    // the shell that should own that decision.
+    expect(app).not.toMatch(/snapshots\??\.?\s*\.restore\(/);
+  });
+
+  it('reports what the undo did, not which turn it thinks it is on', () => {
+    // The old toast said "Restored to turn N" about the turn it had not moved
+    // off — wrong, and the opposite of reassuring after an accidental gesture.
+    expect(app).not.toContain('Restored to turn');
+    expect(app).toContain("t('turn.undone'");
+    expect(app).toContain("t('turn.nothingToUndo')");
   });
 });

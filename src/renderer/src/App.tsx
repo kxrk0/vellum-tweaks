@@ -27,6 +27,8 @@ import { WatcherToast } from './components/watcher/WatcherToast';
 import { handleDeepLink } from '@/lib/deep-link-handler';
 import { registerBuiltInCommands } from '@/lib/command-bootstrap';
 import { useSnapshots } from '@/stores/snapshots';
+import { undoOnce } from '@/lib/undo-redo';
+import { t } from '@/i18n';
 import { RecipePalette } from './components/recipes/RecipePalette';
 import { ChangelogModal } from './components/updater/ChangelogModal';
 import { HubLayout } from './components/hub/HubLayout';
@@ -123,7 +125,6 @@ export function App() {
 
   // Snapshot store — used for double-Esc rollback.
   const activeChatId = useChatSessions((s) => s.activeChatId);
-  const getLatestSnapshot = useSnapshots((s) => s.getLatestSnapshot);
   const bootstrapSnapshots = useSnapshots((s) => s.bootstrap);
 
   // Hub mode has no editor surface, so Settings always opens as a top-level
@@ -256,11 +257,14 @@ export function App() {
     document.title = parts.join(' · ');
   }, [workspaceRoot, activeChatTitle]);
 
-  // Rewind toast listener — fired by the double-Esc handler above.
-  const [rewindToast, setRewindToast] = useState<{ turnIndex: number } | null>(null);
+  // Rewind toast listener — fired by the double-Esc handler above. It reports
+  // what the undo DID (files restored, or nothing to undo) rather than naming
+  // a turn: the old text said "Restored to turn N" about the turn it was
+  // already on, which is both wrong and the opposite of reassuring.
+  const [rewindToast, setRewindToast] = useState<{ restored: number | null } | null>(null);
   useEffect(() => {
     function onRewindToast(e: Event) {
-      const detail = (e as CustomEvent<{ turnIndex: number }>).detail;
+      const detail = (e as CustomEvent<{ restored: number | null }>).detail;
       setRewindToast(detail);
       setTimeout(() => setRewindToast(null), 2800);
     }
@@ -274,7 +278,7 @@ export function App() {
   //   Cmd/Ctrl+Shift+D — debate overlay
   //   Cmd/Ctrl+Shift+R — recipe palette
   //   Cmd/Ctrl+,       — settings modal
-  //   Double-Esc       — instant rollback to latest snapshot
+  //   Double-Esc       — undo the last turn (same path as /undo)
   useEffect(() => {
     let lastEscAt = 0;
 
@@ -304,14 +308,30 @@ export function App() {
         if (!isInputFocused && now - lastEscAt < 400) {
           lastEscAt = 0;
           if (activeChatId) {
-            const snap = getLatestSnapshot(activeChatId);
-            if (snap) {
-              void window.api.snapshots?.restore(snap.id).then(() => {
+            /**
+             * The same `undoOnce` the card's Undo and `/undo` go through.
+             *
+             * This used to call `snapshots.restore(getLatestSnapshot(...))`
+             * directly, and that was wrong twice over. The NEWEST snapshot is
+             * the tree as it stood after the last turn — so the gesture did
+             * not undo that turn at all; it threw away whatever had changed
+             * SINCE, which on a machine where the user edits their own files
+             * is the user's own work. And a raw restore captures no redo
+             * target, so there was nothing to go back to.
+             *
+             * Two presses of Escape is not a gesture anyone means twice, and
+             * the toast said "Restored to turn N" about a turn it had not
+             * moved off. `undoOnce` walks one turn back, captures the current
+             * tree first, and repeats walk backwards — which is what the
+             * shortcut was always described as doing.
+             */
+            void undoOnce(activeChatId)
+              .then((r) => {
                 window.dispatchEvent(new CustomEvent('vlm:rewind-toast', {
-                  detail: { turnIndex: snap.turnIndex }
+                  detail: r.ok ? { restored: r.restored, depth: r.depth } : { restored: null },
                 }));
-              });
-            }
+              })
+              .catch(() => undefined);
           }
           return;
         }
@@ -375,7 +395,6 @@ export function App() {
     toggleConversationGraph,
     toggleRecipePalette,
     activeChatId,
-    getLatestSnapshot,
     openSettings,
   ]);
 
@@ -591,7 +610,9 @@ export function App() {
       {rewindToast !== null && (
         <div className="vlm-rewind-toast" role="status" aria-live="polite">
           <RotateCcw className="h-3 w-3 shrink-0" />
-          Restored to turn {rewindToast.turnIndex + 1}
+          {rewindToast.restored === null
+            ? t('turn.nothingToUndo')
+            : t('turn.undone', { count: rewindToast.restored })}
         </div>
       )}
       {!onboardingDone && (
