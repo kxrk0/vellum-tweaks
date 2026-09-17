@@ -194,6 +194,74 @@ export function buildEslintInvocation(
  * parseable", not "is this file good". Silent when the file is fine, and
  * silent when the check itself cannot run.
  */
+/**
+ * Braces in CSS, counted where braces mean something.
+ *
+ * Counting every `{` in the file claims a correct stylesheet is broken the
+ * moment one appears in a string or a comment. Measured on the naive version:
+ * `a::after { content: "{"; }` was reported as unbalanced, and
+ * `url("http://x/a/*b")` as an unclosed comment — both perfectly valid, and
+ * both told the model to go and fix a file that was fine. That is the same
+ * failure the `require is not defined` note above this describes, which cost
+ * four turns in one measured run.
+ *
+ * A comment is also the ordinary way to switch a rule off mid-edit, which
+ * leaves an orphan brace inside it — the common case, not an exotic one.
+ */
+export function scanCss(content: string): { open: number; close: number; unclosedComment: boolean } {
+  let open = 0;
+  let close = 0;
+  let i = 0;
+  let unclosedComment = false;
+
+  while (i < content.length) {
+    const c = content[i]!;
+    if (c === '/' && content[i + 1] === '*') {
+      const end = content.indexOf('*/', i + 2);
+      if (end === -1) { unclosedComment = true; break; }
+      i = end + 2;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      i++;
+      while (i < content.length && content[i] !== c) {
+        // A CSS string cannot span a raw newline; treat one as the end so an
+        // unterminated quote does not swallow the rest of the file.
+        if (content[i] === '\n') break;
+        i += content[i] === '\\' ? 2 : 1;
+      }
+      i++;
+      continue;
+    }
+    if (c === '{') open++;
+    else if (c === '}') close++;
+    i++;
+  }
+  return { open, close, unclosedComment };
+}
+
+/**
+ * Markup only: HTML comments and the raw-text elements removed.
+ *
+ * `<div>` inside `<!-- -->` is a note, and inside a `<script>` string it is a
+ * string. Counting them made a page that renders correctly look like one that
+ * forgot to close a tag.
+ */
+export function stripHtmlComments(content: string): string {
+  return content.replace(/<!--[\s\S]*?-->/g, ' ');
+}
+
+export function stripHtmlNoise(content: string): string {
+  // Comments first, then the raw-text elements. Only matched PAIRS are removed,
+  // so an unclosed `<script>` survives — which is why script and style are
+  // counted against the comment-stripped text instead of this one.
+  return stripHtmlComments(content)
+    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, ' ')
+    .replace(/<style\b[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<textarea\b[\s\S]*?<\/textarea\s*>/gi, ' ')
+    .replace(/<pre\b[\s\S]*?<\/pre\s*>/gi, ' ');
+}
+
 function syntaxCheckAfterWrite(relPath: string, content: string): string {
   const ext = /\.([a-z0-9]+)$/i.exec(relPath)?.[1]?.toLowerCase();
   if (!ext) return '';
@@ -225,19 +293,35 @@ function syntaxCheckAfterWrite(relPath: string, content: string): string {
       }
     }
   } else if (ext === 'css' || ext === 'scss' || ext === 'less') {
-    const open = (content.match(/\{/g) ?? []).length;
-    const close = (content.match(/\}/g) ?? []).length;
-    if (open !== close) {
-      problem = `unbalanced braces — ${open} "{" against ${close} "}"`;
-    } else if ((content.match(/\/\*/g) ?? []).length !== (content.match(/\*\//g) ?? []).length) {
+    const scan = scanCss(content);
+    if (scan.unclosedComment) {
       problem = 'unclosed /* comment';
+    } else if (scan.open !== scan.close) {
+      problem = `unbalanced braces — ${scan.open} "{" against ${scan.close} "}"`;
     }
   } else if (ext === 'html' || ext === 'htm') {
     // Only elements that MUST close, and only counted when unbalanced — a
-    // heuristic that stays quiet unless something is plainly wrong.
-    for (const tag of ['html', 'head', 'body', 'div', 'script', 'style', 'ul', 'table']) {
-      const opens = (content.match(new RegExp(`<${tag}([\\s/>])`, 'gi')) ?? []).length;
-      const closes = (content.match(new RegExp(`</${tag}>`, 'gi')) ?? []).length;
+    // heuristic that stays quiet unless something is plainly wrong. Counted on
+    // the markup ONLY: comments and the raw-text elements are removed first,
+    // because `<div>` inside a comment or inside a script's string is text.
+    const markup = stripHtmlNoise(content);
+    const withComments = stripHtmlComments(content);
+    // script and style hold raw text, so they are counted BEFORE that text is
+    // removed — an unclosed `<script>` is the one HTML mistake that really does
+    // eat the rest of the page.
+    for (const tag of ['script', 'style']) {
+      const opens = (withComments.match(new RegExp(`<${tag}(?![a-z0-9-])(?:[^>]*[^/>])?>`, 'gi')) ?? []).length;
+      const closes = (withComments.match(new RegExp(`</${tag}\\s*>`, 'gi')) ?? []).length;
+      if (opens !== closes) {
+        problem = `<${tag}> opened ${opens} time(s) but closed ${closes}`;
+        break;
+      }
+    }
+    for (const tag of problem ? [] : ['html', 'head', 'body', 'div', 'ul', 'table']) {
+      // `<div/>` opens and closes itself; counting it as an opening tag is how
+      // a self-closing element became a missing one.
+      const opens = (markup.match(new RegExp(`<${tag}(?![a-z0-9-])(?:[^>]*[^/>])?>`, 'gi')) ?? []).length;
+      const closes = (markup.match(new RegExp(`</${tag}\\s*>`, 'gi')) ?? []).length;
       if (opens !== closes) {
         problem = `<${tag}> opened ${opens} time(s) but closed ${closes}`;
         break;
@@ -246,12 +330,20 @@ function syntaxCheckAfterWrite(relPath: string, content: string): string {
   }
 
   if (!problem) return '';
+  // "will not parse" is true of JSON, JS and CSS and FALSE of HTML — a browser
+  // parses unbalanced markup happily, it just builds a tree nobody meant. The
+  // consequence has to match the language or the sentence is the next thing
+  // that needs fixing.
+  const consequence =
+    ext === 'html' || ext === 'htm'
+      ? 'The file is written, but it will not nest the way it reads — a browser will close those elements somewhere else.'
+      : 'The file is written but will not parse.';
   return (
     `
 
 SYNTAX PROBLEM in ${relPath}: ${problem}
 ` +
-    'The file is written but will not parse. Read it back and fix this before anything else.'
+    `${consequence} Read it back and fix this before anything else.`
   );
 }
 
