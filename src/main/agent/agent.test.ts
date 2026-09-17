@@ -868,6 +868,116 @@ describe('Agent.runLoop', () => {
     expect(err?.message).toMatch(/same tool failed three times/i);
   });
 
+  it('names the APPROACH when the same failure keeps arriving under different arguments', async () => {
+    // The shape observed on 2026-09-17, traced from a real run: asked which
+    // file defines `resolvePath`, the model sent six regex variants in ten
+    // seconds — `resolvePath(p:`, `resolvePath(p: string)`, `resolvePath(p`,
+    // `resolvePath(` — five of them failing the same way. Every INPUT
+    // differed, so the identical-input tiers never fired and the loop paid
+    // for the same mistake until the turn died.
+    const attempts: string[] = [];
+    const badRegex: Tool = {
+      capability: 'read',
+      destructive: false,
+      definition: {
+        name: 'search_files',
+        description: 'stub search_files',
+        input_schema: { type: 'object', properties: {} },
+      },
+      async execute(input: Record<string, unknown>) {
+        attempts.push(String(input['pattern']));
+        // One shape, different offending character each time — exactly what a
+        // regex engine returns for a near-miss pattern.
+        return {
+          content: `Invalid regular expression: /${String(input['pattern'])}/: Unterminated group`,
+          isError: true,
+        };
+      },
+    };
+
+    // Three of the four patterns the run actually sent. The fourth it sent,
+    // `resolvePath(p:`, normalises differently — `p:/` trips the Windows
+    // drive-letter rule in faultShapeOf and comes out as <path>. That is a
+    // real edge of the normaliser, pinned in fault-shape.test.ts rather than
+    // papered over here; three consecutive failures of one shape is what the
+    // guard promises and what the rest of that run supplied.
+    const patterns = ['resolvePath(p: string)', 'resolvePath(p', 'resolvePath(', 'resolvePath'];
+    const scripts: StreamChunk[][] = patterns.map((pattern, i) => [
+      { type: 'message-start' },
+      { type: 'tool-use-start', id: `s${i}`, name: 'search_files' },
+      { type: 'tool-use-stop', id: `s${i}`, finalInput: { pattern } },
+      { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+    ]);
+    scripts.push([
+      { type: 'message-start' },
+      { type: 'text-delta', text: 'giving up on the regex' },
+      { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+    ]);
+
+    const { agent, events } = makeAgent(scripts, { tools: [badRegex] });
+    await agent.sendMessage('which file defines resolvePath');
+
+    // Every call ran: this is advice, not a block. A third failure of a shape
+    // can still be the right call with a genuinely different argument, and
+    // refusing it would take away a working escape route.
+    expect(attempts).toEqual(patterns);
+
+    const ends = events.filter(
+      (e): e is Extract<AgentEvent, { type: 'tool-execute-end' }> => e.type === 'tool-execute-end'
+    );
+    // Silent for the first two — two can be a typo and a correction.
+    expect(ends[0]!.result).not.toMatch(/the approach is/i);
+    expect(ends[1]!.result).not.toMatch(/the approach is/i);
+    // The third says what is actually wrong, and says the opposite of the
+    // older guidance: not "change arguments", which is what the model was
+    // already doing, but "do something structurally different".
+    expect(ends[2]!.result).toMatch(/the arguments are not the problem/i);
+    expect(ends[2]!.result).toMatch(/structurally different/i);
+  });
+
+  it('what the model was told is what the transcript shows', async () => {
+    // The harness note is appended to the tool result BEFORE the event is
+    // emitted. Appending it afterwards would leave the model acting on text
+    // the Inspect panel cannot show, and that panel is meant to be the whole
+    // truth about a run.
+    const dud: Tool = {
+      capability: 'read',
+      destructive: false,
+      definition: {
+        name: 'search_files',
+        description: 'stub',
+        input_schema: { type: 'object', properties: {} },
+      },
+      async execute() {
+        return { content: 'Invalid regular expression: Unterminated group', isError: true };
+      },
+    };
+    const scripts: StreamChunk[][] = [0, 1, 2].map((i) => [
+      { type: 'message-start' },
+      { type: 'tool-use-start', id: `d${i}`, name: 'search_files' },
+      { type: 'tool-use-stop', id: `d${i}`, finalInput: { pattern: `p${i}` } },
+      { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+    ]);
+    scripts.push([
+      { type: 'message-start' },
+      { type: 'text-delta', text: 'done' },
+      { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+    ]);
+
+    const { agent, provider, events } = makeAgent(scripts, { tools: [dud] });
+    await agent.sendMessage('search');
+
+    const emitted = events
+      .filter((e): e is Extract<AgentEvent, { type: 'tool-execute-end' }> => e.type === 'tool-execute-end')
+      .map((e) => e.result);
+    const noted = emitted.find((t) => /the arguments are not the problem/i.test(t ?? ''));
+    expect(noted).toBeTruthy();
+
+    // The same text reached the model, in a tool_result block.
+    const sent = JSON.stringify(provider.calls.at(-1)?.messages ?? []);
+    expect(sent).toContain('The arguments are not the problem');
+  });
+
   it('persists every user / assistant frame when chatPersistence is wired', async () => {
     const appendMessage = vi.fn();
     const fakePersistence = {

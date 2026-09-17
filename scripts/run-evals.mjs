@@ -49,6 +49,8 @@ function faultShapeOf(text) {
     .trim()
     .replace(/[A-Za-z]:[\\/][^\s'"]+|(?:[\w.-]+[\\/]){2,}[\w.-]+/g, '<path>')
     .replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '<value>')
+    // A regex literal is a caller-supplied value too; errors embed it unquoted.
+    .replace(/\/(?:[^/\s\\]|\\.)*\//g, '<value>')
     .replace(/\b\d+\b/g, '<n>')
     .slice(0, 160);
 }

@@ -144,6 +144,15 @@ export function faultShapeOf(text: string): string {
     .trim()
     .replace(/[A-Za-z]:[\\/][^\s'"]+|(?:[\w.-]+[\\/]){2,}[\w.-]+/g, '<path>')
     .replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '<value>')
+    // A regex literal is a caller-supplied value too, and errors embed it
+    // unquoted: `Invalid regular expression: /resolvePath(p: string)/:
+    // Unterminated group`. Without this, four near-miss patterns produced four
+    // shapes and the repeated-approach guard could not see the wall it was
+    // built for (traced 2026-09-17). Runs last of the three, so a path and a
+    // quoted string are already placeholders and cannot be swallowed here; the
+    // length bound keeps it from eating a sentence that happens to hold two
+    // slashes.
+    .replace(/\/[^/\n]{1,80}\//g, '<value>')
     .replace(/\b\d+\b/g, '<n>')
     .slice(0, 160);
 }

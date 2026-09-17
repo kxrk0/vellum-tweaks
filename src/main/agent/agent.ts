@@ -32,6 +32,7 @@ import { parsePlanSteps, openSteps, type PlanStep } from '../tools/plan-tool';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
 import { RunawayDetector } from './runaway-stream';
 import { logger } from '../core/logger';
+import { faultShapeOf } from '../telemetry/tool-metrics';
 import { buildSystemPrompt, buildVolatileContext } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
 import { partitionToolBatches } from './tool-batching';
@@ -302,6 +303,15 @@ const MAX_AUTO_COMPACT_FAILURES = 2;
 // TOOL_ALIASES + canonicalToolName live in ./tool-aliases so the
 // permission rule matcher can canonicalise tool names the same way.
 
+/**
+ * Failures of one shape before the harness says the approach is wrong.
+ *
+ * Three, matching the hard stuck-detector: two can be a typo and a correction,
+ * three is a pattern. Advice at three rather than a stop, because unlike the
+ * identical-input case the call might still be going somewhere.
+ */
+const REPEATED_APPROACH = 3;
+
 export class Agent {
   private history: Message[] = [];
   private listeners = new Set<(e: AgentEvent) => void>();
@@ -322,6 +332,22 @@ export class Agent {
    *   - All same fp (no error req) → Tier 1 SOFT block (returns hint, loop continues)
    */
   private recentResults: Array<{ fp: string; isError: boolean }> = [];
+
+  /**
+   * Rolling window of recent FAILURES, by approach rather than by input.
+   *
+   * `recentResults` fingerprints the exact arguments, which is right for "you
+   * just ran this twice" and blind to the shape that actually costs turns.
+   * Observed 2026-09-17 on a one-line question: six variations of the same
+   * regex in ten seconds — `resolvePath(p:`, `resolvePath(p: string)`,
+   * `resolvePath(p`, `resolvePath(`, and two runs of the identical pattern —
+   * five of them failing the same way. Every input differed, so neither tier
+   * fired, and the loop kept paying for the same mistake.
+   *
+   * Keyed on (tool, normalised failure), so the same wall hit from slightly
+   * different angles counts as the same wall.
+   */
+  private recentFaults: Array<{ tool: string; shape: string }> = [];
 
   /** Set by executeTool when persistent failure detected. runLoop reads
    *  this after each turn and exits with stopReason 'tool-stuck'. */
@@ -546,6 +572,7 @@ export class Agent {
     this.deps.fileStateTracker?.clear();
     this.recentResults = [];
     this.stuck = false;
+    this.recentFaults = [];
     this.pendingUserInputs = [];
     this.steerAborted = false;
     this.streamPhase = false;
@@ -711,6 +738,7 @@ export class Agent {
     const MAX_WALLCLOCK_MS = 60 * 60 * 1000;
     const loopStart = Date.now();
     this.stuck = false;
+    this.recentFaults = [];
     this.abortRequested = false;
     this.emptyTurnRetries = 0;
     this.autoCompactFailures = 0;
@@ -799,6 +827,7 @@ export class Agent {
         // identical-input premise, so the stuck flag resets.
         if (this.pendingUserInputs.length > 0) {
           this.stuck = false;
+    this.recentFaults = [];
           continue;
         }
         this.emit({
@@ -2532,6 +2561,36 @@ export class Agent {
         finalContent = store
           ? (await store.bound(r.content, tu.id)).content
           : truncateToolOutput(r.content);
+      }
+
+      // Tier 1.5 — the approach, not the arguments.
+      //
+      // The two tiers above compare inputs byte for byte, so a model that
+      // edits its pattern slightly on each retry walks past both. This
+      // compares the FAILURE: three in a row of the same shape from the same
+      // tool means the approach is wrong, and the advice has to say so — the
+      // existing message says "change arguments", which is precisely what the
+      // model was already doing when it lost the turn.
+      //
+      // Advice, not a block. A third failure of the same shape can still be
+      // the right call with a genuinely different argument, and refusing to
+      // run it would take a working escape route away.
+      if (r.isError && r.errorKind !== 'refusal' && r.errorKind !== 'exit') {
+        const shape = faultShapeOf(finalContent);
+        this.recentFaults.push({ tool: resolvedName, shape });
+        if (this.recentFaults.length > 5) this.recentFaults.shift();
+        const tail = this.recentFaults.slice(-REPEATED_APPROACH);
+        if (
+          tail.length === REPEATED_APPROACH &&
+          tail.every((f) => f.tool === resolvedName && f.shape === shape)
+        ) {
+          finalContent +=
+            `\n\n[harness] ${resolvedName} has now failed ${REPEATED_APPROACH} times here in the ` +
+            `same way. The arguments are not the problem — the approach is. Do something ` +
+            `structurally different: another tool, a different entry point, or ask the user. ` +
+            `Do not retry this shape again.`;
+          logger.info(`[agent] repeated approach — ${resolvedName} failed ${REPEATED_APPROACH}x: ${shape.slice(0, 80)}`);
+        }
       }
 
       this.emit({

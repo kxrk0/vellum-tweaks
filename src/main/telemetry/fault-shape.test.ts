@@ -31,6 +31,30 @@ describe('faultShapeOf', () => {
     expect(faultShapeOf('x'.repeat(500)).length).toBeLessThanOrEqual(160);
   });
 
+  it('collapses a regex literal, which errors embed unquoted', () => {
+    // `search_files` returns the engine's own message, and the engine prints
+    // the offending pattern between slashes. Four near-miss patterns produced
+    // four different shapes until this, so the repeated-approach guard in
+    // agent.ts could not see the wall it was built for (traced 2026-09-17).
+    const shape = (p: string) =>
+      faultShapeOf(`Invalid regular expression: /${p}/: Unterminated group`);
+    expect(shape('resolvePath(p')).toBe(shape('resolvePath('));
+    expect(shape('resolvePath(p: string)')).toBe(shape('resolvePath('));
+    expect(shape('resolvePath(')).toContain('<value>');
+  });
+
+  it('a pattern that looks like a drive path still normalises as one', () => {
+    // A KNOWN edge, recorded rather than hidden: `p:/` inside a pattern is
+    // indistinguishable from a Windows drive root, and the path rule runs
+    // first, so `/resolvePath(p:/` comes out as <path> and does not group with
+    // its siblings. Reordering the rules would break real drive paths
+    // (`C:/Users/o/x.ts` would lose `/Users/` to the regex rule), which is the
+    // worse trade — this costs one missed grouping, that would corrupt every
+    // path on Windows.
+    const drivey = faultShapeOf('Invalid regular expression: /resolvePath(p:/: Unterminated group');
+    expect(drivey).toContain('<path>');
+  });
+
   it('the harness copy still matches this one', () => {
     // Read the harness's function out of the script and run it here. A test
     // that only asserts the harness HAS a copy would pass while the copy was
