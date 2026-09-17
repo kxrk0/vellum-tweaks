@@ -1480,8 +1480,16 @@ export function registerChatHandlers(
          * A capture that fails does not block the rewind. It is a safety net,
          * and refusing an action the user confirmed because the net could not
          * be hung is the wrong trade.
+         *
+         * `Date.now()` as the turn index, which is what `Snapshots.Capture`
+         * already does for a capture that is not a turn. It matters twice:
+         * `enforceLimit` evicts by `turn_index ASC`, so stamping this with the
+         * index being rewound TO would make the safety net the FIRST thing
+         * dropped at the 50-cap — and `getByTurn` keys on (chat, index, kind),
+         * so it would sit on top of the undo/redo snapshot for that turn. The
+         * tree it holds is the one at the tip, not at the target.
          */
-        await snapshotStore!.capture(currentChatId, userTurnIndex, 'turn').catch(() => undefined);
+        await snapshotStore!.capture(currentChatId, Date.now(), 'turn').catch(() => undefined);
         const restored = await snapshotStore!.restore(snapshot.id);
         const truncated = chatPersistence.truncateFromUserTurn(currentChatId, userTurnIndex);
         if (agent) {
