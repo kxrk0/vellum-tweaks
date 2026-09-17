@@ -71,6 +71,9 @@ function distinctTargets(tools: ToolCallView[], cls: RunClass): { paths: string[
 const TOOL_PHRASES: Record<string, string> = {
   design_audit: 'audited the design',
   design_contrast: 'measured contrast',
+  design_direction: 'derived a direction',
+  design_search: 'searched the design corpus',
+  design_system: 'compiled the design system',
 };
 
 const NAMED_CLASSES: Partial<Record<RunClass, 'explore.created' | 'explore.edited'>> = {

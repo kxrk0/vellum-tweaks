@@ -1804,6 +1804,25 @@ export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverrid
       return verb('tool.designAudit');
     case 'design_contrast':
       return verb('tool.designContrast');
+    case 'design_direction': {
+      const seed = typeof input['seed'] === 'string' ? input['seed'] : '';
+      return verb('tool.designDirection', { target: seed || t('tool.target.file') });
+    }
+    case 'design_search': {
+      // Four of these in a row are four different questions. Without the
+      // domain and the query they render as four identical rows that say
+      // only that a tool ran (user screenshot 2026-09-17).
+      const domain = typeof input['domain'] === 'string' ? input['domain'] : '';
+      return verb('tool.designSearch', {
+        domain: domain || 'design',
+        q: truncate(query || (typeof input['query'] === 'string' ? input['query'] : ''), 36),
+      });
+    }
+    case 'design_system': {
+      const palette = typeof input['palette'] === 'string' ? input['palette'] : '';
+      const type = typeof input['type'] === 'string' ? input['type'] : '';
+      return verb('tool.designSystem', { palette: palette || '?', type: type || '?' });
+    }
     case 'run_skill': {
       // Which procedure the agent decided to follow is the whole content of
       // this step — "Loading skill" says only that one exists.
