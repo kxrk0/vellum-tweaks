@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import { IPC } from '@shared/ipc-channels';
 import { AutoFixBudget } from './auto-fix-budget';
 import { applicableStages, readApplicabilityFacts } from '../verify/applicability';
+import { findTargetedTests } from '../verify/targeted';
 import { extractCatchUpTail } from './catch-up';
 import { Agent } from '../agent/agent';
 import { getMode } from '../agent/modes';
@@ -48,6 +49,7 @@ import type { LspHost } from '../lsp/lsp-host';
 import { workspaceIdFromPath, type ChatPersistence } from '../persistence/chat-store';
 import { projectForWorkspaceId, setProjectChatSweeper } from './projects';
 import { existsSync } from 'node:fs';
+import * as path from 'node:path';
 import type { SessionControl } from '../tools/types';
 import type { ChatSession } from '@shared/types';
 import type { VectorStore } from '../index/vector-store';
@@ -1140,11 +1142,46 @@ export function registerChatHandlers(
        * spent a whole turn explaining that TypeScript is not involved — which
        * is the exact sentence that module's own comment predicted.
        */
-      const facts = await readApplicabilityFacts(workspace.getRoot(), touched);
+      const root = workspace.getRoot();
+      const facts = await readApplicabilityFacts(root, touched);
       const stages = applicableStages(runner.getAutoStages(), facts);
       if (stages.length === 0) return;
-      const results = await runner.run(undefined, { stages });
-      const failed = results.find((r) => r.status === 'fail');
+
+      // Everything but tests runs as it always did.
+      const others = stages.filter((s) => s !== 'tests');
+      let failed = others.length
+        ? (await runner.run(undefined, { stages: others })).find((r) => r.status === 'fail')
+        : undefined;
+
+      /**
+       * The tests stage, when the user has put it in `autoStages`, runs the
+       * tests for what this turn TOUCHED rather than the whole suite.
+       *
+       * `verify/targeted.ts` was written for this and called by nothing, so
+       * `tests` in autoStages meant `npm test` — minutes, on every writing
+       * turn, which is why nobody turns it on. Its own note gives the reason it
+       * exists: typecheck was the only practical auto stage, so a behavioural
+       * regression sailed through with a green chip. A turn edits a module, the
+       * types still line up, and its own test is broken.
+       *
+       * Three sources, capped at twelve files: a touched file that IS a test,
+       * its sibling by naming convention, and importers of it that are tests.
+       * `runTargetedTests` answers null unless the workspace actually has
+       * vitest or jest, so nothing new runs where nothing can.
+       *
+       * Only when nothing has failed yet: a broken typecheck is the news, and
+       * running tests against code that does not compile spends the turn to
+       * repeat it.
+       */
+      if (!failed && stages.includes('tests') && dependencyGraph && root) {
+        const testFiles = findTargetedTests(touched, {
+          dependents: (p) => dependencyGraph.dependents(p),
+          fileExists: (p) => existsSync(path.join(root, p)),
+        });
+        const targeted = await runner.runTargetedTests(testFiles);
+        if (targeted?.status === 'fail') failed = targeted;
+      }
+
       if (!failed || win.isDestroyed()) return;
       win.webContents.send(IPC.Verify.TurnCheck, {
         stage: failed.stage,
