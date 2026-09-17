@@ -25,7 +25,44 @@ export interface BrainOptions {
   /** Distil seams and decisions on this model. Omitted → deterministic only. */
   provider?: string;
   model?: string;
-  /** Run the project's checks once and record whether they pass here. */
+  /**
+   * A JSON file of `[{tool, shape, count}]` — what has already gone wrong in
+   * this workspace, for the pitfalls section.
+   *
+   * The desktop app takes these from its own ToolMetricsStore. The CLI has no
+   * metrics store, so the section was ALWAYS empty on the path the eval
+   * harness drives, which is why pitfalls was the one part of Marginalia that
+   * had never been measured. The harness collects real faults from a baseline
+   * run and hands them back here, so what the section claims comes from the
+   * model's own failures rather than from a fixture somebody wrote.
+   */
+  faults?: string;
+}
+
+interface FaultShape {
+  tool: string;
+  shape: string;
+  count: number;
+}
+
+/** Read the fault history, or none. A missing or malformed file is an empty
+ *  history and not an error: a build with no pitfalls is the normal case. */
+function readFaults(file: string | undefined): FaultShape[] {
+  if (!file) return [];
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (f): f is FaultShape =>
+        typeof f === 'object' &&
+        f !== null &&
+        typeof (f as FaultShape).tool === 'string' &&
+        typeof (f as FaultShape).shape === 'string' &&
+        typeof (f as FaultShape).count === 'number'
+    );
+  } catch {
+    return [];
+  }
 }
 
 function srcUrl(rel: string): string {
@@ -83,8 +120,11 @@ export async function runBrain(opts: BrainOptions): Promise<void> {
     });
   }
 
+  const faultShapes = readFaults(opts.faults);
+
   const store = new storeMod.BrainStore({
     root: () => opts.workspace,
+    faultShapes: () => faultShapes,
     graph: () => graph,
     churn: () => factsMod.brainChurn(gitService, opts.workspace),
     sourceFiles: async () => (await workspace.getAllFiles()).map((f: { path: string }) => f.path),

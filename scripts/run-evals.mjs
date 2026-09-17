@@ -34,6 +34,42 @@ const CLI = path.join(ROOT, 'bin', 'vellum-cli.mjs');
 /** A task that has not finished by here is not slow, it is stuck. */
 const TASK_TIMEOUT_MS = Number(process.env.VLM_EVAL_TIMEOUT_MS ?? 5 * 60 * 1000);
 
+/**
+ * Mirror of ToolMetricsStore.faultShapeOf. One first line, with the parts that
+ * make two of the same failure look different — a path, a quoted value, a
+ * number — replaced by a placeholder, so repeats collapse into a shape.
+ *
+ * A copy rather than an import: this script is plain ESM run by node, and the
+ * original is TypeScript inside the Electron main process. `fault-shape.test.ts`
+ * pins the two together.
+ */
+function faultShapeOf(text) {
+  const firstLine = String(text).split(/\r?\n/)[0] ?? '';
+  return firstLine
+    .trim()
+    .replace(/[A-Za-z]:[\\/][^\s'"]+|(?:[\w.-]+[\\/]){2,}[\w.-]+/g, '<path>')
+    .replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '<value>')
+    .replace(/\b\d+\b/g, '<n>')
+    .slice(0, 160);
+}
+
+/** Collapse every fault seen across the run into `[{tool, shape, count}]`,
+ *  commonest first — the shape the brain's pitfalls section takes. */
+function collapseFaults(results, limit = 6) {
+  const seen = new Map();
+  for (const r of results) {
+    for (const f of r.toolFaultInputs ?? []) {
+      const shape = faultShapeOf(f.error);
+      if (!shape) continue;
+      const key = `${f.name}\u0000${shape}`;
+      const row = seen.get(key);
+      if (row) row.count++;
+      else seen.set(key, { tool: f.name, shape, count: 1 });
+    }
+  }
+  return [...seen.values()].sort((a, b) => b.count - a.count).slice(0, limit);
+}
+
 function parseArgs(argv) {
   const out = { only: null, json: false, mode: 'agent' };
   for (let i = 0; i < argv.length; i++) {
@@ -48,6 +84,14 @@ function parseArgs(argv) {
     // with and without the map in the system prompt. A feature that cannot
     // move these numbers is decoration, and this is how that gets decided.
     else if (a === '--brain') out.brain = true;
+    // Write the fault shapes this run produced to a file, and read a file of
+    // them into the brain build. Together they are the only honest way to
+    // measure the pitfalls section: run the suite WITHOUT the brain, collect
+    // what actually went wrong, build the brain with that history, run again.
+    // The pitfalls then come from the model's own failures in this repository
+    // rather than from a fixture somebody wrote to be found.
+    else if (a === '--collect-faults') out.collectFaults = argv[++i];
+    else if (a === '--faults') out.faults = argv[++i];
     // Run the tasks against a REAL repository instead of `evals/fixture`.
     //
     // The tiny fixture is right for the checks it was written for — three
@@ -147,6 +191,7 @@ function buildBrain(cwd, opts) {
     // Distil on the SAME model the tasks run on. Measuring a half-built brain
     // against a full one would answer a question nobody asked.
     const args = [CLI, 'brain', 'build', '--provider', opts.provider, '--model', opts.model];
+    if (opts.faults) args.push('--faults', path.resolve(ROOT, opts.faults));
     const child = spawn(process.execPath, args, {
       cwd,
       env: { ...process.env, VELLUM_WORKSPACE: cwd },
@@ -479,6 +524,16 @@ async function main() {
     ),
     results,
   };
+
+  // The fault history this run produced, for a later build to be told about.
+  if (opts.collectFaults) {
+    const shapes = collapseFaults(results);
+    const out = path.resolve(ROOT, opts.collectFaults);
+    fs.writeFileSync(out, JSON.stringify(shapes, null, 2) + '\n', 'utf8');
+    if (!opts.json) {
+      process.stdout.write(`\n${shapes.length} fault shape(s) written to ${out}\n`);
+    }
+  }
 
   if (opts.json) process.stdout.write(JSON.stringify(summary, null, 2) + '\n');
   else {

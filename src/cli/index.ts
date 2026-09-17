@@ -178,6 +178,7 @@ export async function main(): Promise<void> {
     .alias('brain')
     .option('--provider <id>', 'Distil seams and decisions on this provider')
     .option('--model <id>', 'Distil seams and decisions on this model')
+    .option('--faults <file>', 'JSON fault history for the pitfalls section')
     .action(async (action: string | undefined, options: Record<string, unknown>) => {
       const verb = (action ?? 'status') as 'build' | 'refresh' | 'status';
       if (!['build', 'refresh', 'status'].includes(verb)) {
@@ -190,6 +191,7 @@ export async function main(): Promise<void> {
         action: verb,
         ...(options['provider'] ? { provider: options['provider'] as string } : {}),
         ...(options['model'] ? { model: options['model'] as string } : {}),
+        ...(options['faults'] ? { faults: options['faults'] as string } : {}),
       });
     });
 
