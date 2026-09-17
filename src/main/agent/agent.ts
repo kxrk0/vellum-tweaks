@@ -1380,7 +1380,7 @@ export class Agent {
             .join(' ');
     const brain = workspaceRoot
       ? await readBrainForTurn(workspaceRoot, workingSet, requestText)
-      : { map: undefined, notes: undefined, symbols: undefined };
+      : { map: undefined, mapGeneratedOn: undefined, notes: undefined, symbols: undefined };
     const brainMap = brain.map;
 
     // What the guide actually handed this turn. One line, and only when it
@@ -1426,6 +1426,7 @@ export class Agent {
       dna: dna ?? undefined,
       taste,
       brainMap,
+      brainMapGeneratedOn: brain.mapGeneratedOn,
       shell: agentShellDialect(),
     });
 

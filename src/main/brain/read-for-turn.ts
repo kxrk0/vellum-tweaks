@@ -26,6 +26,21 @@ const PROJECT_DOCS = ['CLAUDE.md', 'AGENTS.md'];
 export interface BrainForTurn {
   /** Rendered map lines for the cacheable half, or undefined when unbuilt. */
   map: string | undefined;
+  /**
+   * The day the map was derived, `YYYY-MM-DD`, or undefined with no map.
+   *
+   * The map goes into the prompt as present-tense fact — "where things
+   * live" — and the model is told to use it to narrow a search. Nothing said
+   * when it was derived. `refresh-touched` re-anchors the CLAIMS of files a
+   * turn wrote; it does not add a subsystem that appeared afterwards, so a
+   * map built before a directory existed stays silent about it forever and
+   * reads as though that directory does not exist.
+   *
+   * A DATE rather than an age in days: the age would change every midnight
+   * and take the whole cacheable prefix with it, and the model can subtract
+   * a date from today perfectly well.
+   */
+  mapGeneratedOn: string | undefined;
   /** Claims for the volatile half, or undefined when there are none. */
   notes: { docs: string[]; scoped: string[]; pitfalls: string[] } | undefined;
   /** `symbol (kind) — path:line` for the names this request mentioned. */
@@ -51,9 +66,14 @@ export async function readBrainForTurn(
   request = ''
 ): Promise<BrainForTurn> {
   let map: string | undefined;
+  let mapGeneratedOn: string | undefined;
   try {
     const raw = await fs.readFile(path.join(root, BRAIN_DIR, 'map.md'), 'utf-8');
-    map = renderMapForPrompt(parseBrainDoc(raw, 'map')) || undefined;
+    const doc = parseBrainDoc(raw, 'map');
+    map = renderMapForPrompt(doc) || undefined;
+    if (map && Number.isFinite(doc.generatedAt) && doc.generatedAt > 0) {
+      mapGeneratedOn = new Date(doc.generatedAt).toISOString().slice(0, 10);
+    }
   } catch {
     // No brain has been built here. Every half stays silent rather than
     // announcing an absence the model can do nothing about.
@@ -78,10 +98,11 @@ export async function readBrainForTurn(
     .slice(0, MAX_PITFALLS)
     .map((c) => c.text);
 
-  if (claims.length === 0 && pitfalls.length === 0) return { map, notes: undefined, symbols };
+  if (claims.length === 0 && pitfalls.length === 0)
+    return { map, mapGeneratedOn, notes: undefined, symbols };
 
   const docs = selectDocNotes(claims, PROJECT_DOCS);
   const scoped = selectNotes(claims, workingSet);
   const any = docs.length || scoped.length || pitfalls.length;
-  return { map, notes: any ? { docs, scoped, pitfalls } : undefined, symbols };
+  return { map, mapGeneratedOn, notes: any ? { docs, scoped, pitfalls } : undefined, symbols };
 }

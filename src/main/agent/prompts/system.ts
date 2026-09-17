@@ -66,6 +66,9 @@ export interface BuildPromptArgs {
    * way, and putting it here would trade a real prefix for a dubious one.
    */
   brainMap?: string;
+  /** The day `brainMap` was derived, `YYYY-MM-DD`. A DATE and not an age,
+   *  so it does not move the cacheable prefix every midnight. */
+  brainMapGeneratedOn?: string;
   /** Which dialect execute_command runs in. Null when the shell has not been
    *  resolved yet; the line is omitted rather than guessed. */
   shell?: 'bash' | 'powershell' | null;
@@ -153,7 +156,7 @@ export interface VolatileContextArgs {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, family, modelName, workspaceRoot, claudemd, memoryDigest, skills, dna, taste, brainMap, shell } =
+  const { mode, family, modelName, workspaceRoot, claudemd, memoryDigest, skills, dna, taste, brainMap, brainMapGeneratedOn, shell } =
     args;
   const platform = `${os.platform()} ${os.release()}`;
 
@@ -267,7 +270,15 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
     parts.push('');
     parts.push(
       'Derived from the import graph, not hand-written — it says where things live, not what they do. ' +
-      'Use it to narrow a search; it is not a substitute for one, and browsing it is slower than searching for the symbol you want.'
+      'Use it to narrow a search; it is not a substitute for one, and browsing it is slower than searching for the symbol you want.' +
+      // Without the date this reads as present tense. It is a snapshot, and a
+      // directory that appeared after it was taken is simply absent — which
+      // looks identical to a directory that does not exist. The refresh that
+      // runs each turn re-anchors claims about files the turn WROTE; it does
+      // not notice a subsystem nobody touched.
+      (brainMapGeneratedOn
+        ? ` Derived on ${brainMapGeneratedOn}: anything added since is missing from it, so absence here is not evidence.`
+        : '')
     );
   }
 
