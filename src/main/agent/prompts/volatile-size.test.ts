@@ -112,6 +112,29 @@ describe('volatile context footprint', () => {
     expect(buildVolatileContext({})).toBe('');
   });
 
+  it('does not send a second, worse map when the brain already supplied one', () => {
+    // `map.md` rides in the CACHEABLE half and says strictly more:
+    //   src/main/tools — 49 files · entry types.ts — Implements built-in tool…
+    //   src/main/tools/ (50)
+    // Sending both put the poorer copy in the half that is never cached.
+    const fileMap = buildFileMap(walkRepo());
+    const args = realisticArgs(fileMap);
+
+    const withoutBrain = buildVolatileContext(args);
+    const withBrain = buildVolatileContext({ ...args, hasProjectMap: true });
+
+    expect(withoutBrain).toContain('## Workspace map');
+    expect(withBrain).not.toContain('## Workspace map');
+
+    const saved = withoutBrain.length - withBrain.length;
+    console.info(
+      `[volatile] project map present: ${withBrain.length} chars (~${tokens(withBrain.length)} tokens/turn), ` +
+        `saves ${saved} chars (~${tokens(saved)} tokens/turn)`
+    );
+    // Everything else the turn is about survives.
+    expect(withBrain).toContain('file-ops.ts');
+  });
+
   it('tightContext drops the repo-wide survey once there is a working set', () => {
     const fileMap = buildFileMap(walkRepo());
     const args = realisticArgs(fileMap);

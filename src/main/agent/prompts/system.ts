@@ -113,8 +113,27 @@ export interface VolatileContextArgs {
   coreFiles?: string[];
   /** Workspace-adaptive tool reliability hints (tool-metrics store). */
   toolHints?: string[];
-  /** Compact one-line-per-directory workspace map (prompts/file-map.ts). */
+  /** Compact workspace map, largest directories first (prompts/file-map.ts). */
   fileMap?: string;
+  /**
+   * The system prompt already carries the project brain's `map.md`, so the
+   * directory map is suppressed.
+   *
+   * They are two maps of the same thing and one is strictly better:
+   *
+   *   src/main/tools — 49 files · entry types.ts — Implements built-in tool…
+   *   src/main/tools/ (50)
+   *
+   * The brain's line names the same directory and the same count, and adds the
+   * entry file and what the subsystem is for. It also rides in the CACHEABLE
+   * half — one request per session — while this block is billed fresh on every
+   * turn and never served from a provider's prompt cache. Sending both put the
+   * poorer copy in the more expensive place.
+   *
+   * Root files go with it: `commands.md` carries what package.json declares,
+   * and CLAUDE.md reaches the prompt through its own loader.
+   */
+  hasProjectMap?: boolean;
   /**
    * Where this repository stands with its remote, and what is missing if a
    * push would fail. The model guessed at all of it before — it ran
@@ -278,7 +297,7 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
  * pay for an empty heading.
  */
 export function buildVolatileContext(args: VolatileContextArgs): string {
-  const { rules, workingSet, tightContext, devServers, activePreview, churn, coreFiles, toolHints, fileMap, gitConnection, brainNotes, brainSymbols } = args;
+  const { rules, workingSet, tightContext, devServers, activePreview, churn, coreFiles, toolHints, fileMap, hasProjectMap, gitConnection, brainNotes, brainSymbols } = args;
   // Repo-wide orientation (churn, core files, the map) earns its tokens while
   // a task is still finding its footing. Once there IS a working set, or when
   // the model's context is better spent on the task itself, it stops paying.
@@ -464,7 +483,7 @@ export function buildVolatileContext(args: VolatileContextArgs): string {
 
   // Compact workspace map — grounds file paths so the model doesn't guess or
   // burn a discovery call on every fresh task.
-  if (fileMap && !suppressRepoSignals) {
+  if (fileMap && !suppressRepoSignals && !hasProjectMap) {
     parts.push('## Workspace map');
     parts.push('');
     parts.push(fileMap);

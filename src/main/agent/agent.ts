@@ -1444,6 +1444,9 @@ export class Agent {
       churn: this.deps.churn?.(),
       gitConnection: this.deps.gitConnection?.(),
       fileMap,
+      // The brain's map.md went into the cacheable half above; the directory
+      // map is then the poorer of two copies in the more expensive place.
+      hasProjectMap: !!brainMap,
     });
 
     // Plan mode — append hard directive so the model does not attempt to call
