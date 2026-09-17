@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
 import { SettingsPanel } from './SettingsPanel';
+import { CodebaseIndexRow } from './CodebaseIndexRow';
 import { useUpdater } from '@/stores/updater';
 import { useChat } from '@/stores/chat';
 import { toast } from '@/lib/toast';
@@ -417,6 +418,7 @@ export function GeneralSection() {
         title={tt('settings.panelSources')}
         note={tt('settings.panelSourcesNote')}
       >
+        <CodebaseIndexRow />
         <SettingsRow
           variant="custom"
           label={tt('settings.docsSources')}

@@ -36,10 +36,14 @@ export function registerIndexHandlers(
   pipeline: IndexingPipeline,
   store: VectorStore
 ): void {
-  ipcMain.handle(IPC.Index.Status, (): IndexStatus => ({
-    count: store.count(),
-    progress: pipeline.getProgress()
-  }));
+  ipcMain.handle(IPC.Index.Status, (): IndexStatus => {
+    const embedder = pipeline.getEmbedder();
+    return {
+      count: store.count(),
+      progress: pipeline.getProgress(),
+      embedder: embedder ? { name: embedder.displayName, model: embedder.modelId } : null,
+    };
+  });
 
   // Semantic file search for the composer's @-mention dropdown. Embeds the
   // query with the configured embedder and returns the most relevant file

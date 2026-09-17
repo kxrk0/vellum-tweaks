@@ -426,6 +426,18 @@ export interface IndexProgress {
 export interface IndexStatus {
   count: number;
   progress: IndexProgress;
+  /**
+   * The embedder the pipeline is ACTUALLY running with, or null when it has
+   * none.
+   *
+   * Not the stored setting: with nothing saved the embedder is derived from
+   * the provider keys that already exist, and a stored config that can no
+   * longer be built (a key was removed) leaves none at all. Those are
+   * different facts, and only this one explains why `search_code` reports
+   * itself unavailable — which it once did forever, on a machine that had
+   * never touched OpenAI, with the reason in a log line nobody reads.
+   */
+  embedder: { name: string; model: string } | null;
 }
 
 export type EmbedderProvider = 'openai' | 'openrouter' | 'voyage' | 'ollama' | 'local';
