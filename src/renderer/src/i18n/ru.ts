@@ -263,6 +263,8 @@ export const ru: Record<TranslationKey, string> = {
   'status.turnCheckErrors.many': "{stage}: {count} ошибок",
   'status.turnCheckTitle': "Проверка {stage} выполнилась после этого хода и не прошла — нажмите, чтобы попросить исправление",
   'status.turnCheckFixPrompt': "Проверка {stage} не проходит после вашего последнего хода. Запустите её, прочитайте ошибки и исправьте их.",
+  'status.noLsp': "нет сервера {language}",
+  'status.noLspTitle': "Нет языкового сервера для {language} — правки в этих файлах никто не проверяет. Нажмите, чтобы вписать `{command}` в строку терминала",
   'status.noKeyTitle': 'Добавьте API-ключ {provider} в настройках перед отправкой',
   'status.idle': 'Ожидание',
   'status.thinking': 'Думает',

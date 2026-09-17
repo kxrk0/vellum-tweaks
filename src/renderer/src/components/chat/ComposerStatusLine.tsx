@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitPullRequest, Workflow, Layers, TriangleAlert, Bookmark, KeyRound } from 'lucide-react';
+import { GitPullRequest, Workflow, Layers, TriangleAlert, Bookmark, KeyRound, ShieldOff } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useDiff } from '@/stores/diff';
 import { useBackground } from '@/stores/background';
@@ -149,6 +149,71 @@ function TurnCheckChip() {
     >
       <TriangleAlert size={11} aria-hidden />
       {label}
+    </button>
+  );
+}
+
+/**
+ * MissingServerChip — the languages the agent is editing blind.
+ *
+ * `previewDiagnostics` is the agent's edit-time feedback loop, and it returns
+ * `null` when there is no language server for the file's language: nobody
+ * looked. `ServerRegistry` has always known this and always said so —
+ * `onMissingServer` fires once per language per workspace with the exact
+ * install command — and the broadcast reached nobody, so a Python or Go or
+ * Rust project got a harness that checked nothing and never mentioned it.
+ *
+ * Clicking types the install command onto the terminal's prompt line, the same
+ * way the terminal's own ask bar does: the command arrives where a typed one
+ * would, editable, and Enter is the user's. A suggestion that installs
+ * software by itself is not a suggestion.
+ */
+function MissingServerChip() {
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const [missing, setMissing] = useState<
+    Record<string, { languageName: string; installHint: string }>
+  >({});
+
+  useEffect(() => {
+    const unsub = window.api?.lsp?.onMissingServer?.((hint) => {
+      setMissing((prev) => ({
+        ...prev,
+        [hint.languageName]: { languageName: hint.languageName, installHint: hint.installHint },
+      }));
+    });
+    return () => { unsub?.(); };
+  }, []);
+
+  // The hint is per workspace — a registry tombstone suppresses repeats within
+  // one, and a different folder is a different question.
+  useEffect(() => { setMissing({}); }, [workspaceRoot]);
+
+  const langs = Object.values(missing);
+  if (langs.length === 0) return null;
+  const first = langs[0]!;
+
+  const names = langs.map((l) => l.languageName).join(', ');
+  const install = (): void => {
+    window.dispatchEvent(
+      new CustomEvent('vlm-terminal-type', { detail: { text: first.installHint } })
+    );
+    // Only the one being installed leaves — the rest are still unanswered.
+    setMissing((prev) => {
+      const next = { ...prev };
+      delete next[first.languageName];
+      return next;
+    });
+  };
+
+  return (
+    <button
+      type="button"
+      className="vlm-csl-item vlm-csl-btn"
+      title={t('status.noLspTitle', { language: names, command: first.installHint })}
+      onClick={install}
+    >
+      <ShieldOff size={11} aria-hidden />
+      {t('status.noLsp', { language: names })}
     </button>
   );
 }
@@ -340,6 +405,9 @@ export function ComposerStatusLine() {
           project, after it. */}
       <DiagChip />
       <TurnCheckChip />
+      {/* After the two that are about THIS turn: a missing language server is
+          a standing condition, not news, and it should not lead. */}
+      <MissingServerChip />
       <MemoryChip />
       <DiffBadge />
       <TasksBadge />

@@ -262,6 +262,8 @@ export const ko: Record<TranslationKey, string> = {
   'status.turnCheckErrors.many': "{stage}: 오류 {count}개",
   'status.turnCheckTitle': "이 턴 뒤에 프로젝트의 {stage} 검사가 실행되었고 통과하지 못했습니다 — 수정을 요청하려면 클릭",
   'status.turnCheckFixPrompt': "마지막 턴 이후 프로젝트의 {stage} 검사가 통과하지 않습니다. 실행해서 실패를 읽고 고쳐 주세요.",
+  'status.noLsp': "{language} 서버 없음",
+  'status.noLspTitle': "{language} 언어 서버가 없어 해당 파일의 수정은 아무도 검사하지 않습니다 — 클릭하면 터미널 프롬프트에 `{command}` 를 입력합니다",
   'status.noKeyTitle': '보내기 전에 설정에서 {provider} API 키를 추가하세요',
   'status.idle': '대기',
   'status.thinking': '생각 중',

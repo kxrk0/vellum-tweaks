@@ -263,6 +263,8 @@ export const fr: Record<TranslationKey, string> = {
   'status.turnCheckErrors.many': "{stage} : {count} erreurs",
   'status.turnCheckTitle': "La vérification {stage} du projet s’est exécutée après ce tour et a échoué — cliquez pour demander un correctif",
   'status.turnCheckFixPrompt': "La vérification {stage} du projet ne passe plus après votre dernier tour. Exécutez-la, lisez les échecs et corrigez-les.",
+  'status.noLsp': "pas de serveur {language}",
+  'status.noLspTitle': "Aucun serveur de langage pour {language} : personne ne vérifie les modifications de ces fichiers — cliquez pour écrire `{command}` sur la ligne de commande du terminal",
   'status.noKeyTitle': "Ajoutez une clé API {provider} dans les paramètres avant d'envoyer",
   'status.idle': 'Inactif',
   'status.thinking': 'Réfléchit',

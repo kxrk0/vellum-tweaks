@@ -263,6 +263,8 @@ export const it: Record<TranslationKey, string> = {
   'status.turnCheckErrors.many': "{stage}: {count} errori",
   'status.turnCheckTitle': "Il controllo {stage} del progetto è stato eseguito dopo questo turno e non è passato — fai clic per chiedere una correzione",
   'status.turnCheckFixPrompt': "Il controllo {stage} del progetto non passa dopo il tuo ultimo turno. Eseguilo, leggi gli errori e correggili.",
+  'status.noLsp': "nessun server {language}",
+  'status.noLspTitle': "Nessun language server per {language}, quindi le modifiche a quei file non le controlla nessuno — fai clic per scrivere `{command}` sulla riga di comando",
   'status.noKeyTitle': 'Aggiungi una chiave API {provider} nelle Impostazioni prima di inviare',
   'status.idle': 'Inattivo',
   'status.thinking': 'Sta pensando',

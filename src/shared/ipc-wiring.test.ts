@@ -269,18 +269,17 @@ function rendererIdentifiers(): Set<string> {
  * Broadcasts main pays to produce that nothing on screen receives — named, so
  * the list can be worked down and so a FOURTEENTH does not slip in beside them.
  *
- *   lsp.onMissingServer   `ServerRegistry` says a language server binary is
- *                         absent. That is actionable — "Python here, no
- *                         Pyright, so the agent is editing without
- *                         diagnostics" — and nobody is told.
  *   llmAudit.onRecorded   every outbound request, live. `/pulse` reads the
  *                         audit log for totals; nothing follows the feed.
  *
- * Both were found when this check was written, alongside `verify.onTurnCheck`,
- * which had the project's own typecheck running after every file-writing turn
- * and broadcasting the broken build into a room with no listener.
+ * Three were found when this check was written. `verify.onTurnCheck` had the
+ * project's own typecheck running after every file-writing turn and
+ * broadcasting the broken build into a room with no listener;
+ * `lsp.onMissingServer` said which language the agent was editing with no
+ * diagnostics at all. Both have surfaces now, and this list shrank to prove
+ * it — which is what the exact-equality assertion below is for.
  */
-const KNOWN_DARK_BROADCASTS = ['llmAudit.onRecorded', 'lsp.onMissingServer'];
+const KNOWN_DARK_BROADCASTS = ['llmAudit.onRecorded'];
 
 describe('renderer subscriptions', () => {
   it('listens to every broadcast the bridge forwards', () => {

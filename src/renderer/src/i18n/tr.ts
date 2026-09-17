@@ -263,6 +263,8 @@ export const tr: Record<TranslationKey, string> = {
   'status.turnCheckErrors.many': "{stage}: {count} hata",
   'status.turnCheckTitle': "Projenin {stage} kontrolü bu turdan sonra koştu ve geçmedi — düzeltme istemek için tıkla",
   'status.turnCheckFixPrompt': "Son turundan sonra projenin {stage} kontrolü geçmiyor. Koştur, hataları oku ve düzelt.",
+  'status.noLsp': "{language} sunucusu yok",
+  'status.noLspTitle': "{language} için dil sunucusu yok; o dosyalardaki düzenlemeleri kimse denetlemiyor — `{command}` komutunu terminalin komut satırına yazmak için tıkla",
   'status.noKeyTitle': 'Göndermeden önce Ayarlar\'dan {provider} API anahtarı ekleyin',
   'status.idle': 'Boşta',
   'status.thinking': 'Düşünüyor',

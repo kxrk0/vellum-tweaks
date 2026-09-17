@@ -85,6 +85,12 @@ const SETTLE_REFITS_MS = [260, 700] as const;
  *  so the honest state is "covering the composer" rather than "1cm of chat". */
 const FULL_THRESHOLD = 0.94;
 
+/** How many frames `vlm-terminal-type` waits for a freshly opened panel to
+ *  create its pty before giving up. The view mounts, creates the session and
+ *  back-fills its id; ~10 frames is a sixth of a second and covers a cold
+ *  open without leaving a stuck callback behind. */
+const TYPE_SESSION_FRAMES = 10;
+
 interface Tab {
   /** Stable React key — survives the placeholder → real-session transition. */
   key: string;
@@ -135,6 +141,10 @@ export function TerminalPanel() {
   const draggingRef = useRef(false);
   /** The active view registers its focus/refit/tail hooks here. */
   const activeViewRef = useRef<ViewControls | null>(null);
+  /** The active tab, for callbacks that run a frame or more after render —
+   *  `vlm-terminal-type` opens the panel first and the session does not exist
+   *  until the view has mounted. */
+  const activeTabRef = useRef<Tab | null>(null);
   const setDraft = useChat((s) => s.setDraft);
   const tt = useT();
 
@@ -205,6 +215,7 @@ export function TerminalPanel() {
   }, [workspaceRoot]);
 
   const activeTab = tabs.find((t) => t.key === activeKey) ?? null;
+  activeTabRef.current = activeTab;
 
   // What each shell IS, by session id. Main names them (`TerminalSessionMeta
   // .title`); the panel never asked, which is why the tabs could only count.
@@ -320,15 +331,44 @@ export function TerminalPanel() {
       setOpen(true);
       setAskOpen(true);
     };
+    /**
+     * Type a command onto the prompt line from somewhere else in the app.
+     *
+     * The same primitive the ask bar uses: written with no carriage return, so
+     * it lands where a typed one would, editable, and Enter stays the user's.
+     * An install command another surface suggests is exactly the shape that
+     * must not run itself.
+     *
+     * Deferred a frame because a panel that was closed has no session yet —
+     * `setOpen` mounts the view, the view creates the pty, and only then is
+     * there something to write to.
+     */
+    const onType = (e: Event): void => {
+      const text = (e as CustomEvent<{ text?: string }>).detail?.text;
+      if (!text) return;
+      setOpen(true);
+      const write = (attemptsLeft: number): void => {
+        const id = activeTabRef.current?.sessionId;
+        if (id) {
+          void window.api.terminal.write(id, text);
+          activeViewRef.current?.focus();
+          return;
+        }
+        if (attemptsLeft > 0) requestAnimationFrame(() => write(attemptsLeft - 1));
+      };
+      requestAnimationFrame(() => write(TYPE_SESSION_FRAMES));
+    };
     window.addEventListener('vlm-terminal-new', onNew);
     window.addEventListener('vlm-terminal-send-to-chat', onSend);
     window.addEventListener('vlm-terminal-clear-active', onClear);
     window.addEventListener('vlm-terminal-ask', onAsk);
+    window.addEventListener('vlm-terminal-type', onType);
     return () => {
       window.removeEventListener('vlm-terminal-new', onNew);
       window.removeEventListener('vlm-terminal-send-to-chat', onSend);
       window.removeEventListener('vlm-terminal-clear-active', onClear);
       window.removeEventListener('vlm-terminal-ask', onAsk);
+      window.removeEventListener('vlm-terminal-type', onType);
     };
   }, [addTab, setOpen, sendToChat, clearActive]);
 

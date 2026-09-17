@@ -270,6 +270,8 @@ export const en = {
   'status.turnCheckErrors.many': "{stage}: {count} errors",
   'status.turnCheckTitle': "The project’s {stage} ran after this turn and did not pass — click to ask for a fix",
   'status.turnCheckFixPrompt': "The project’s {stage} does not pass after your last turn. Run it, read the failures, and fix them.",
+  'status.noLsp': "no {language} server",
+  'status.noLspTitle': "No language server for {language}, so edits to those files are checked by nobody — click to type `{command}` on the terminal’s prompt line",
   'status.noKeyTitle': 'Add a {provider} API key in Settings before sending',
   'status.idle': 'Idle',
   'status.thinking': 'Thinking',

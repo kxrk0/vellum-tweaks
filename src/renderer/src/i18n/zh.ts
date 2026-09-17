@@ -262,6 +262,8 @@ export const zh: Record<TranslationKey, string> = {
   'status.turnCheckErrors.many': "{stage}：{count} 个错误",
   'status.turnCheckTitle': "本轮结束后运行了项目的 {stage} 检查，未通过 — 点击请求修复",
   'status.turnCheckFixPrompt': "你上一轮之后，项目的 {stage} 检查没有通过。请运行它，读取失败并修复。",
+  'status.noLsp': "没有 {language} 服务器",
+  'status.noLspTitle': "没有 {language} 的语言服务器，这些文件的修改无人检查 — 点击将 `{command}` 写入终端命令行",
   'status.noKeyTitle': '发送前请在设置中添加 {provider} API 密钥',
   'status.idle': '空闲',
   'status.thinking': '思考中',

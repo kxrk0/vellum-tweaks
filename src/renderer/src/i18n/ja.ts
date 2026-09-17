@@ -262,6 +262,8 @@ export const ja: Record<TranslationKey, string> = {
   'status.turnCheckErrors.many': "{stage}: エラー {count} 件",
   'status.turnCheckTitle': "このターンのあとにプロジェクトの {stage} が実行され、通りませんでした — クリックで修正を依頼",
   'status.turnCheckFixPrompt': "直前のターンのあと、プロジェクトの {stage} が通りません。実行して失敗を読み、修正してください。",
+  'status.noLsp': "{language} サーバーなし",
+  'status.noLspTitle': "{language} の言語サーバーがないため、それらのファイルの編集は誰も検査していません — クリックでターミナルの入力行に `{command}` を書き込みます",
   'status.noKeyTitle': '送信前に設定で {provider} の API キーを追加してください',
   'status.idle': '待機',
   'status.thinking': '思考中',
