@@ -1874,11 +1874,47 @@ export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverrid
       return verb('tool.findRefs');
     case 'get_outline':
       return path ? verb('tool.outline', { target: shortenPath(path) }) : verb('tool.outlineNo');
+    case 'search_code':
     case 'semantic_search':
     case 'find_similar_code':
       return query
         ? verb('tool.codeSearchFor', { q: truncate(query, 36) })
         : verb('tool.codeSearch');
+    case 'take_screenshot':
+      return url
+        ? verb('tool.shot', { target: truncate(prettyHost(url), 40) })
+        : verb('tool.shotAny');
+    case 'browser': {
+      // One tool, thirteen actions — and the action is the whole step. A row
+      // that said only "browser" described a navigation, a click and a read
+      // identically.
+      const action = typeof input['action'] === 'string' ? input['action'] : 'state';
+      const selector = typeof input['selector'] === 'string' ? input['selector'] : '';
+      switch (action) {
+        case 'navigate':
+          return url
+            ? verb('tool.browseTo', { target: truncate(prettyHost(url), 40) })
+            : verb('tool.browserAct', { action });
+        case 'click':
+          return verb('tool.browserClick', {
+            target: truncate(selector, 36) || t('tool.target.page'),
+          });
+        case 'type':
+          return verb('tool.browserType', {
+            target: truncate(selector, 36) || t('tool.target.page'),
+          });
+        case 'read':
+          return verb('tool.browserRead');
+        case 'screenshot':
+          return verb('tool.shotAny');
+        default:
+          return verb('tool.browserAct', { action });
+      }
+    }
+    case 'ask_followup_question':
+      return verb('tool.askUser');
+    case 'attempt_completion':
+      return verb('tool.answer');
     case 'run_tsc':
       return verb('tool.tsc');
     case 'run_eslint':
