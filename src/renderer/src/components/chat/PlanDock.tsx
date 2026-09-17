@@ -21,25 +21,60 @@ import { cn } from '@/lib/cn';
  * — and a conversation with no plan in it has no early exit: it walks every
  * turn and every tool call before answering null. Most writes touch neither
  * `turns` nor `toolCalls` (busy, draft, model, the sessions map), and for
- * those the scan is pure waste. Identity is the right key: both are replaced
- * wholesale by the reducer whenever they change.
+ * those the scan is pure waste.
+ *
+ * Keying on the `turns` IDENTITY looked right and defeated the memo on the one
+ * path that matters. Every `text-delta` rebuilds the turns array
+ * (`mutateLastAssistant` does `state.turns.slice()`), so a streaming answer
+ * missed the memo on every chunk and rescanned the whole conversation — and in
+ * a conversation where the model never called `update_plan`, which is the
+ * common case, that full walk returns null every time.
+ *
+ * What the answer actually depends on is narrower: the `toolCalls` map, and
+ * which turns hold which call ids. A text-delta changes neither — it replaces
+ * the array and the assistant object, and carries `toolCallIds` and
+ * `state.toolCalls` across by reference. So the key is:
+ *
+ *   toolCalls identity — a new call, or any change to one, replaces this map
+ *   turns.length       — a turn appended or the list truncated
+ *   last turn's id     — `editTurnAt` truncates to an index and appends a
+ *                        fresh user turn, which can leave the length unchanged
+ *                        while the content differs; the new id catches that
+ *
+ * Every write that can change the answer moves at least one of the three.
  */
 let planMemo: {
-  turns: unknown;
   toolCalls: unknown;
+  length: number;
+  lastTurnId: string | null;
   result: ReturnType<typeof useChat.getState>['toolCalls'][string] | null;
 } | null = null;
+
+/** Scans performed, for the test that proves a streamed chunk does not rescan.
+ *  Not read by the app. */
+export let planScanCount = 0;
+export function resetPlanScanCount(): void {
+  planScanCount = 0;
+  planMemo = null;
+}
 
 /** The newest successful `update_plan` call in the conversation, or null. */
 export function lastPlanCall(
   turns: ReturnType<typeof useChat.getState>['turns'],
   toolCalls: ReturnType<typeof useChat.getState>['toolCalls']
 ): ReturnType<typeof useChat.getState>['toolCalls'][string] | null {
-  if (planMemo && planMemo.turns === turns && planMemo.toolCalls === toolCalls) {
+  const lastTurnId = turns.length > 0 ? turns[turns.length - 1]!.turn.id : null;
+  if (
+    planMemo &&
+    planMemo.toolCalls === toolCalls &&
+    planMemo.length === turns.length &&
+    planMemo.lastTurnId === lastTurnId
+  ) {
     return planMemo.result;
   }
+  planScanCount++;
   const result = scanForPlanCall(turns, toolCalls);
-  planMemo = { turns, toolCalls, result };
+  planMemo = { toolCalls, length: turns.length, lastTurnId, result };
   return result;
 }
 
