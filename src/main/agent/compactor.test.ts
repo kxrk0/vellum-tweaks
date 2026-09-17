@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Compactor, splitPriorSummary, type CompactDeps } from './compactor';
+import { Compactor, splitPriorSummary, autoCompactRatioFor, type CompactDeps } from './compactor';
 import { COMPACTION_MARKER, buildCompactionPrompt } from './prompts/tasks';
 import { MODES } from './modes';
 import { FileStateTracker } from './file-state-tracker';
@@ -837,5 +837,44 @@ describe('auto-compact ceiling', () => {
     const { current } = c.buildBreakdown();
     expect(current).toBeLessThan(150_000);
     expect(c.shouldAutoCompact()).toBe(false);
+  });
+});
+
+/**
+ * The gate and the gauge, one expression.
+ *
+ * `buildBreakdown` reported the flat 0.75 and `ContextGauge` drew it, so on a
+ * 1,000,000-token declaration the app said "16% used" in calm ink at the exact
+ * moment the harness compacted. Worse, the meter's "approaching" tier was a
+ * fixed 0.7 — PAST a 0.15 compaction point — so the two warning tiers came out
+ * in the wrong order on precisely the windows that needed them.
+ */
+describe('autoCompactRatioFor', () => {
+  it('is the plain ratio on an ordinary window', () => {
+    expect(autoCompactRatioFor(128_000)).toBe(0.75);
+    expect(autoCompactRatioFor(131_000)).toBe(0.75);
+  });
+
+  it('meets the ratio exactly on the largest ordinary window', () => {
+    // 200k x 0.75 = 150k = the ceiling. The two agree by construction, which
+    // is why the ceiling can never make an ordinary model compact sooner.
+    expect(autoCompactRatioFor(200_000)).toBe(0.75);
+  });
+
+  it('collapses to the ceiling on a window the ratio could never reach', () => {
+    expect(autoCompactRatioFor(1_000_000)).toBeCloseTo(0.15, 5);
+  });
+
+  it('is what the breakdown reports, so the meter cannot draw a different number', () => {
+    const deps = makeDeps({ current: [{ role: 'user', content: 'hi' }] });
+    (deps.agent.getContextWindow as unknown as ReturnType<typeof vi.fn>).mockReturnValue(1_000_000);
+    expect(new Compactor(deps).buildBreakdown().autoCompactAt).toBeCloseTo(0.15, 5);
+  });
+
+  it('answers the flat threshold for a window it cannot believe', () => {
+    // A provider that reports 0, or NaN from a catalogue gap: a ratio of
+    // Infinity would compact every turn.
+    expect(autoCompactRatioFor(0)).toBe(0.75);
+    expect(autoCompactRatioFor(Number.NaN)).toBe(0.75);
   });
 });

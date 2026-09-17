@@ -868,7 +868,15 @@ export interface ContextBreakdown {
   provider: ProviderId;
   model: string;
   sections: ContextSection[];
-  /** Threshold (0..1) at which auto-compact will fire. */
+  /**
+   * Fill ratio (0..1) at which auto-compact will fire FOR THIS WINDOW.
+   *
+   * Not a constant. Auto-compact has an absolute ceiling as well as a ratio,
+   * so on a model declaring a very large window it fires far below 0.75 — a
+   * 1,000,000-token declaration compacts at 0.15. This is the effective point
+   * (`autoCompactRatioFor`), because a meter drawing the flat threshold told
+   * the reader "16% used, calm" at the moment the harness compacted.
+   */
   autoCompactAt: number;
   /** True while a compact pass is mid-flight. */
   compacting: boolean;

@@ -45,9 +45,18 @@ export function ContextGauge() {
 
   const ratio = Math.min(1, tokenUsage.current / tokenUsage.max);
   const pct = Math.round(ratio * 100);
-  const auto = Math.round((tokenUsage.autoCompactAt ?? 0.85) * 100);
-  const danger = ratio >= (tokenUsage.autoCompactAt ?? 0.85);
-  const loud = ratio >= 0.7;
+  // The point auto-compact ACTUALLY fires for this window, which is not a
+  // constant: a model declaring 1,000,000 tokens compacts at 0.15, because the
+  // ratio has an absolute ceiling beside it. The fallback matches the
+  // compactor's own default — the old 0.85 here contradicted the 0.75 in
+  // compactor.ts, so the two disagreed about the thing they both drew.
+  const autoAt = tokenUsage.autoCompactAt ?? 0.75;
+  const auto = Math.round(autoAt * 100);
+  const danger = ratio >= autoAt;
+  // "Approaching" is a fraction of the way to the event, not a fixed 0.7 —
+  // against a 0.15 compaction point a flat 0.7 sits PAST danger, so the tiers
+  // came out in the wrong order on exactly the windows that needed them.
+  const loud = ratio >= autoAt * 0.85;
 
   const fmt = (n: number): string =>
     n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);

@@ -61,6 +61,24 @@ const AUTO_COMPACT_THRESHOLD = 0.75;
  * to have switched the gate off.
  */
 const AUTO_COMPACT_CEILING_TOKENS = 150_000;
+
+/**
+ * The fill ratio at which auto-compact actually fires for a given window.
+ *
+ * ONE expression, because the gate and the gauge reading it must not be able
+ * to disagree. `buildBreakdown` reported the flat 0.75 and the meter drew it,
+ * so on a 1,000,000-token declaration the app said "16% used, calm" at the
+ * exact moment the harness compacted.
+ *
+ * Equivalent to "the ratio OR the ceiling, whichever comes first": on a 1M
+ * window `min(0.75, 0.15)` is 0.15, so it fires at 150k; on 128k
+ * `min(0.75, 1.17)` is 0.75, so the ratio still decides; on 200k the two are
+ * the same number by construction.
+ */
+export function autoCompactRatioFor(maxTokens: number): number {
+  if (!Number.isFinite(maxTokens) || maxTokens <= 0) return AUTO_COMPACT_THRESHOLD;
+  return Math.min(AUTO_COMPACT_THRESHOLD, AUTO_COMPACT_CEILING_TOKENS / maxTokens);
+}
 /** Tier-1 (LLM-free prune) fires here — well before the summarising tier. */
 const PRUNE_THRESHOLD = 0.6;
 
@@ -580,7 +598,7 @@ export class Compactor {
       provider,
       model,
       sections,
-      autoCompactAt: AUTO_COMPACT_THRESHOLD,
+      autoCompactAt: autoCompactRatioFor(contextWindow),
       compacting: this.compacting
     };
   }
@@ -594,8 +612,7 @@ export class Compactor {
   shouldAutoCompact(): boolean {
     if (this.compacting) return false;
     const breakdown = this.buildBreakdown();
-    if (breakdown.current >= AUTO_COMPACT_CEILING_TOKENS) return true;
-    return breakdown.current / breakdown.max >= AUTO_COMPACT_THRESHOLD;
+    return breakdown.current / breakdown.max >= autoCompactRatioFor(breakdown.max);
   }
 
   /** Broadcast a fresh breakdown to the renderer. Called after every turn. */
