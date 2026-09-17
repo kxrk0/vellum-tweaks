@@ -323,8 +323,36 @@ export const webSearchTool: Tool = {
 // ---------------------------------------------------------------------------
 
 /** Minimal HTML-to-Markdown pass that handles headings, paragraphs, links, lists, code. */
+/**
+ * Elements whose CONTENT is not page text.
+ *
+ * The tag stripper below removes TAGS, so `<script>var a=1</script>` used to
+ * lose its two tags and keep the JavaScript — which is how a page Readability
+ * could not parse came back as "clean Markdown" made of minified script and
+ * CSS. That is the fallback path, which is taken exactly when the page is hard:
+ * a JS-rendered app, a login wall, anything Readability does not recognise.
+ * The agent then read 32 KB of someone's bundle believing it was the article,
+ * and the docs ingestion in `index/pipeline.ts` EMBEDDED it, so it came back
+ * as semantic search hits afterwards.
+ *
+ * Regex on HTML, like the rest of this function: a `<script>` may not contain
+ * an unescaped `</script>`, so stopping at the first one is correct.
+ */
+const NON_TEXT_ELEMENTS = ['script', 'style', 'noscript', 'template', 'svg', 'iframe'];
+
+export function stripNonTextElements(html: string): string {
+  let out = html.replace(/<!--[\s\S]*?-->/g, '');
+  for (const tag of NON_TEXT_ELEMENTS) {
+    out = out.replace(
+      new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}\\s*>`, 'gi'),
+      ''
+    );
+  }
+  return out;
+}
+
 export function htmlToMarkdown(html: string): string {
-  return html
+  return stripNonTextElements(html)
     // Headings
     .replace(/<h1[^>]*>(.*?)<\/h1>/gis, '\n# $1\n')
     .replace(/<h2[^>]*>(.*?)<\/h2>/gis, '\n## $1\n')
@@ -366,6 +394,18 @@ export function htmlToMarkdown(html: string): string {
  *
  * Returns a string on success. Throws on network error or non-2xx response.
  */
+/** Content types this cannot read as an article, whatever it does to them. */
+const UNREADABLE_TYPE = /^(image|audio|video|font)\/|^application\/(pdf|zip|x-|octet-stream)/i;
+
+/** Below this much text, the page did not yield an article. A cookie banner
+ *  and a nav bar clear 40 characters; an empty `<div id="root">` does not. */
+const MIN_ARTICLE_CHARS = 40;
+
+/** The page was reached and read, and there was no article in it. Separate
+ *  from a network error because the recovery is different — one is retryable,
+ *  the other needs a different tool. */
+export class EmptyPageError extends Error {}
+
 export async function fetchUrlAsMarkdown(url: string): Promise<string> {
   const res = await fetchWithTimeout(url, {
     method: 'GET',
@@ -377,6 +417,15 @@ export async function fetchUrlAsMarkdown(url: string): Promise<string> {
     throw new Error(`HTTP ${res.status} ${res.statusText}`);
   }
 
+  // Parsing a PDF or an image as HTML produces confident nonsense. Say what it
+  // actually was instead.
+  const type = res.headers.get('content-type') ?? '';
+  if (UNREADABLE_TYPE.test(type)) {
+    throw new EmptyPageError(
+      `${url} is ${type.split(';')[0]}, not a web page — there is no article to extract.`
+    );
+  }
+
   const html = await drainBody(res);
 
   const dom = new JSDOM(html, { url });
@@ -385,7 +434,19 @@ export async function fetchUrlAsMarkdown(url: string): Promise<string> {
 
   const source = article?.content ?? html;
   const title = article?.title ? `# ${article.title}\n\n` : '';
-  return title + htmlToMarkdown(source);
+  const body = htmlToMarkdown(source);
+
+  // An empty answer read as "this page says nothing", and the model acted on
+  // that — the same mistake the search engines' 202 challenge produced until
+  // a refusal was told apart from an empty web.
+  if (body.replace(/\s+/g, '').length < MIN_ARTICLE_CHARS) {
+    throw new EmptyPageError(
+      `${url} returned no readable text. It is most likely rendered by JavaScript, ` +
+        `or behind a login or consent wall.`
+    );
+  }
+
+  return title + body;
 }
 
 export const webFetchMarkdownTool: Tool = {
@@ -410,6 +471,17 @@ export const webFetchMarkdownTool: Tool = {
     try {
       markdown = await fetchUrlAsMarkdown(url);
     } catch (err) {
+      // A page with nothing in it is not a network failure, and the way out is
+      // a different tool rather than a retry: this app drives a real browser,
+      // which runs the JavaScript this fetch cannot.
+      if (err instanceof EmptyPageError) {
+        return {
+          content:
+            `${err.message}\n\n` +
+            `Try browser_navigate to load it and browser_screenshot to read what renders.`,
+          isError: true,
+        };
+      }
       return { content: `Network error: ${err instanceof Error ? err.message : String(err)}`, isError: true };
     }
 
