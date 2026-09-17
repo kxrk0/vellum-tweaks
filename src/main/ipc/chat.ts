@@ -1467,6 +1467,21 @@ export function registerChatHandlers(
       const snapshot = snapshotStore?.getByTurn(currentChatId, userTurnIndex, 'checkpoint');
       if (!snapshot) return { ...base, reason: 'no-snapshot' };
       try {
+        /**
+         * Capture the tree before overwriting it.
+         *
+         * This is the most destructive of the four restore paths — it rolls
+         * the files back AND truncates the transcript — and it was the only
+         * one with nothing to return to. The transcript half is the point of
+         * the action and is not meant to come back; the FILE half is what a
+         * person regrets, and a plain snapshot makes it reachable again
+         * through `/restore` and the timeline.
+         *
+         * A capture that fails does not block the rewind. It is a safety net,
+         * and refusing an action the user confirmed because the net could not
+         * be hung is the wrong trade.
+         */
+        await snapshotStore!.capture(currentChatId, userTurnIndex, 'turn').catch(() => undefined);
         const restored = await snapshotStore!.restore(snapshot.id);
         const truncated = chatPersistence.truncateFromUserTurn(currentChatId, userTurnIndex);
         if (agent) {

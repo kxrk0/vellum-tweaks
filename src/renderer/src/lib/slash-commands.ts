@@ -865,6 +865,28 @@ const restoreCommand: SlashCommand = {
       return;
     }
 
+    /**
+     * Capture the tree BEFORE overwriting it.
+     *
+     * `/restore` typed with an explicit id is a considered act, so it does not
+     * need a confirm the way the message bubble's rewind does. What it did
+     * need is a way back: a bare restore wrote over the working tree and left
+     * nothing to return to, while `/undo` and the turn card have captured a
+     * redo target before touching anything since they were written.
+     *
+     * The capture is an ordinary snapshot, so the way back is this same
+     * command — which is why the toast names its prefix. A capture that fails
+     * does not block the restore; it is a safety net, and refusing to act
+     * because the net could not be hung is the wrong trade for a command the
+     * user typed on purpose.
+     */
+    let back: string | null = null;
+    try {
+      back = (await window.api.snapshots.capture(chatId)).id.slice(0, 8);
+    } catch {
+      /* no net — say so below rather than refuse */
+    }
+
     let result: { restored: number; deleted: number };
     try {
       result = await window.api.snapshots.restore(match.id);
@@ -874,7 +896,12 @@ const restoreCommand: SlashCommand = {
     }
 
     clearDraft();
-    toast('success', `Restored ${result.restored} files (${result.deleted} deleted)`);
+    toast(
+      'success',
+      back
+        ? `Restored ${result.restored} files (${result.deleted} deleted) · /restore ${back} goes back`
+        : `Restored ${result.restored} files (${result.deleted} deleted) — no return point was captured`
+    );
   }
 };
 
