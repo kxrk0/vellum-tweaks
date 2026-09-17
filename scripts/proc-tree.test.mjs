@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { selectSurvivors, couldBeOurs, executableName } from './proc-tree.mjs';
+import { selectSurvivors, descendantsOf, couldBeOurs, executableName } from './proc-tree.mjs';
 
 /**
  * The sweep that decides what to kill, tested against written-down scenarios.
@@ -178,5 +178,73 @@ describe('selectSurvivors — reparented to init (Linux)', () => {
     expect(
       survivors({ table: [reparented(900, 'node -e ...', `${ROOT}-other`)], baseline: [1], ownRoot: ROOT })
     ).toEqual([]);
+  });
+});
+
+/**
+ * The Windows recycled-ppid trap.
+ *
+ * ParentProcessId is never cleared when a parent dies, and Windows reissues
+ * pids freely. So a vitest worker that receives the pid a long-dead process
+ * once had inherits that process's orphans in the table — and net 1 treats a
+ * sampled descendant as knowledge, not as a guess, so it kills them unfiltered.
+ * Measured on this machine: `npm run test:web` reported and killed
+ * `Lightshot.exe`, the user's screenshot tool (2026-09-17). The same sweep had
+ * already killed a chat client's helper twice through the other two nets.
+ *
+ * A creation time settles it: a child is started BY its parent and cannot
+ * predate it.
+ */
+describe('descendantsOf — a parent cannot be younger than its child', () => {
+  const at = (pid, ppid, command, startedAt) => ({ pid, ppid, command, startedAt });
+
+  it('does not adopt an orphan whose parent pid was reissued to a worker', () => {
+    const table = [
+      at(500, 10, 'node vitest.mjs', 1_000_000),
+      // The worker got pid 15484 well after Lightshot started under the
+      // ORIGINAL 15484, which died long ago.
+      at(15484, 500, 'node worker.js', 1_000_500),
+      at(16020, 15484, 'C:\...\Lightshot.exe', 900_000),
+    ];
+    expect(descendantsOf(500, table).map((p) => p.pid)).toEqual([500, 15484]);
+  });
+
+  it('still adopts a real child, which starts after its parent', () => {
+    const table = [
+      at(500, 10, 'node vitest.mjs', 1_000_000),
+      at(15484, 500, 'node worker.js', 1_000_500),
+      at(16020, 15484, 'node leaked-server.js', 1_001_000),
+    ];
+    expect(descendantsOf(500, table).map((p) => p.pid)).toEqual([500, 15484, 16020]);
+  });
+
+  it('adopts a child born in the same millisecond as its parent', () => {
+    const table = [at(500, 10, 'node a.js', 42), at(501, 500, 'node b.js', 42)];
+    expect(descendantsOf(500, table).map((p) => p.pid)).toEqual([500, 501]);
+  });
+
+  it('keeps the old behaviour when no creation time is known (POSIX)', () => {
+    // POSIX reparents an orphan to init, so a reissued pid never inherits a
+    // dead process's children and no discriminator is needed there.
+    const table = [proc(500, 10, 'node a.js'), proc(501, 500, 'node b.js')];
+    expect(descendantsOf(500, table).map((p) => p.pid)).toEqual([500, 501]);
+  });
+});
+
+describe('selectSurvivors — net 3 inherits the same rule', () => {
+  it('does not adopt an older bystander through a recycled parent pid', () => {
+    const table = [
+      { pid: 500, ppid: 10, command: 'node worker.js', startedAt: 1_000_000 },
+      { pid: 700, ppid: 500, command: 'node someone-elses-daemon.js', startedAt: 900_000 },
+    ];
+    expect(survivors({ table, seen: [[500, 'node worker.js']] })).toEqual([500]);
+  });
+
+  it('still adopts a genuine grandchild', () => {
+    const table = [
+      { pid: 500, ppid: 10, command: 'node worker.js', startedAt: 1_000_000 },
+      { pid: 700, ppid: 500, command: 'node leaked.js', startedAt: 1_000_100 },
+    ];
+    expect(survivors({ table, seen: [[500, 'node worker.js']] }).sort()).toEqual([500, 700]);
   });
 });

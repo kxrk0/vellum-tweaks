@@ -13,7 +13,7 @@ import { readlinkSync } from 'node:fs';
 
 const isWindows = process.platform === 'win32';
 
-/** @typedef {{ pid: number, ppid: number, command: string }} ProcInfo */
+/** @typedef {{ pid: number, ppid: number, command: string, startedAt?: number }} ProcInfo */
 
 /** @returns {ProcInfo[]} every process visible to this user. */
 export function snapshotProcesses() {
@@ -27,7 +27,7 @@ function snapshotWindows() {
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,Name | ConvertTo-Json -Compress',
+      'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,Name,CreationDate | ConvertTo-Json -Compress',
     ],
     { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024, windowsHide: true }
   );
@@ -43,7 +43,21 @@ function snapshotWindows() {
     pid: Number(r.ProcessId),
     ppid: Number(r.ParentProcessId),
     command: String(r.CommandLine ?? r.Name ?? ''),
+    startedAt: parseCimDate(r.CreationDate),
   }));
+}
+
+/**
+ * `ConvertTo-Json` renders a CIM DateTime as `/Date(1789511062964)/` — epoch
+ * milliseconds. Anything else (a missing field, a locale surprise, a future
+ * PowerShell that emits ISO) returns undefined, and every caller treats an
+ * unknown creation time as "no evidence" rather than as a verdict.
+ */
+function parseCimDate(value) {
+  const m = /^\/Date\((-?\d+)\)\/$/.exec(String(value ?? ''));
+  if (m) return Number(m[1]);
+  const iso = Date.parse(String(value ?? ''));
+  return Number.isNaN(iso) ? undefined : iso;
 }
 
 function snapshotPosix() {
@@ -90,6 +104,31 @@ function procCwd(pid) {
 }
 
 /**
+ * Whether `child` can really be the child of `parent`.
+ *
+ * A parent cannot be younger than its child. Windows never clears a process's
+ * ParentProcessId when the parent dies and it reissues pids freely, so when a
+ * vitest worker happens to receive the pid some long-dead process once had,
+ * every orphan still naming that pid appears in the table as OUR descendant.
+ * Net 1 of the sweep treats a sampled descendant as knowledge rather than a
+ * guess and kills it unfiltered — which is how this sweep killed a screenshot
+ * tool the user had open (`Lightshot.exe`, 2026-09-17) and, before it, a chat
+ * client's helper twice. `couldBeOurs` cannot help: it only narrows the nets
+ * that already know they are guessing.
+ *
+ * Creation time settles it with no heuristic at all, because a child is
+ * started BY its parent and cannot predate it.
+ *
+ * Rows with no creation time keep the old behaviour. The POSIX snapshot has
+ * none and needs none: there the kernel reparents an orphan to init, so a
+ * reissued pid never inherits a dead process's children.
+ */
+function isRealChild(parent, child) {
+  if (!parent || parent.startedAt === undefined || child.startedAt === undefined) return true;
+  return child.startedAt >= parent.startedAt;
+}
+
+/**
  * Every transitive descendant of `rootPid` in `procs`, deepest last.
  * `rootPid` itself is included when it is still in the table.
  */
@@ -109,7 +148,9 @@ export function descendantsOf(rootPid, procs) {
     seen.add(pid);
     const self = procs.find((p) => p.pid === pid);
     if (self && pid !== rootPid) out.push(self);
-    for (const child of byParent.get(pid) ?? []) queue.push(child.pid);
+    for (const child of byParent.get(pid) ?? []) {
+      if (isRealChild(self, child)) queue.push(child.pid);
+    }
   }
   const root = procs.find((p) => p.pid === rootPid);
   return root ? [root, ...out] : out;
@@ -248,10 +289,20 @@ export function selectSurvivors({ table, baseline, seen, selfPid, ownRoot }) {
     if (seen.get(p.pid) === p.command) claimed.add(p.pid);
   }
 
+  // Net 3 adopts by parent link, so it inherits the same recycled-ppid trap
+  // isRealChild exists for — and a bystander with a plausible name (someone
+  // else's node daemon) passes couldBeOurs.
+  const byPid = new Map(rows.map((p) => [p.pid, p]));
+
   for (;;) {
     const before = ours.size;
     for (const p of rows) {
-      if (!ours.has(p.pid) && claimed.has(p.ppid) && couldBeOurs(p.command)) {
+      if (
+        !ours.has(p.pid) &&
+        claimed.has(p.ppid) &&
+        isRealChild(byPid.get(p.ppid), p) &&
+        couldBeOurs(p.command)
+      ) {
         ours.set(p.pid, p);
         claimed.add(p.pid);
       }
