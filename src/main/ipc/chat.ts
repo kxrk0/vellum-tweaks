@@ -2,6 +2,7 @@ import { ipcMain, BrowserWindow, dialog, Notification } from 'electron';
 import fs from 'node:fs/promises';
 import { IPC } from '@shared/ipc-channels';
 import { AutoFixBudget } from './auto-fix-budget';
+import { applicableStages, readApplicabilityFacts } from '../verify/applicability';
 import { extractCatchUpTail } from './catch-up';
 import { Agent } from '../agent/agent';
 import { getMode } from '../agent/modes';
@@ -1124,9 +1125,23 @@ export function registerChatHandlers(
     chatId: string | null
   ): Promise<void> {
     if (!runner || !win || win.isDestroyed()) return;
-    if (agentRef.filesTouchedThisTurn().length === 0) return;
+    const touched = agentRef.filesTouchedThisTurn();
+    if (touched.length === 0) return;
     try {
-      const stages = runner.getAutoStages();
+      /**
+       * A stage that cannot run here is NOT a stage that failed.
+       *
+       * `verify/applicability.ts` was written for exactly this, tested, and
+       * never called by anything — so the auto-check ran its configured stages
+       * unconditionally. In a folder with one index.html and no package.json,
+       * `npx tsc --noEmit` exits non-zero because there is no project, the
+       * result is read as `fail`, and the harness attributes a broken build to
+       * the model's last edit. Reported from use on 2026-09-17, where it then
+       * spent a whole turn explaining that TypeScript is not involved — which
+       * is the exact sentence that module's own comment predicted.
+       */
+      const facts = await readApplicabilityFacts(workspace.getRoot(), touched);
+      const stages = applicableStages(runner.getAutoStages(), facts);
       if (stages.length === 0) return;
       const results = await runner.run(undefined, { stages });
       const failed = results.find((r) => r.status === 'fail');
