@@ -1,5 +1,47 @@
 import { describe, it, expect } from 'vitest';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { isFreeTierModel, pickCheapestDependable, pickIncludedTier } from './fast-model';
+
+/**
+ * `resolveFastModel(store, currentProvider)` has three steps: Haiku, then
+ * gpt-4o-mini, then the cheapest dependable model on `currentProvider`. Only
+ * the third one fires on a machine with neither Anthropic nor OpenAI
+ * configured — which, measured across 500 requests, is this user (100% Ollama
+ * Cloud + OpenRouter).
+ *
+ * `reanchor.ts` passed the LITERAL `'anthropic'` there, so all three steps
+ * asked for the same absent key and fast-model re-anchoring returned null
+ * before doing anything, silently, on every call. A literal in that position
+ * is never right: the argument's whole job is to name the provider the SESSION
+ * is on.
+ */
+describe('every caller names the session provider, not a literal', () => {
+  const SRC = path.resolve(__dirname, '../..');
+
+  function sourceFiles(dir: string, out: string[] = []): string[] {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name === 'node_modules') continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) sourceFiles(p, out);
+      else if (/\.ts$/.test(e.name) && !/\.test\.ts$/.test(e.name)) out.push(p);
+    }
+    return out;
+  }
+
+  it('no resolveFastModel call hardcodes a provider id', () => {
+    const offenders: string[] = [];
+    for (const file of sourceFiles(SRC)) {
+      if (file.endsWith(`providers${path.sep}fast-model.ts`)) continue;
+      const src = fs.readFileSync(file, 'utf8');
+      // Second argument written as a string literal.
+      for (const m of src.matchAll(/resolveFastModel\s*\([^),]*,\s*(['"])([^'"]+)\1/g)) {
+        offenders.push(`${path.relative(SRC, file).replace(/\\/g, '/')}: '${m[2]}'`);
+      }
+    }
+    expect(offenders, 'pass the session provider (e.g. ctx.providerId, deps.provider.id)').toEqual([]);
+  });
+});
 
 describe('isFreeTierModel', () => {
   it.each([

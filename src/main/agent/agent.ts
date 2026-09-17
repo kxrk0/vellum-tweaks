@@ -2631,6 +2631,7 @@ export class Agent {
             }
           : undefined,
         secrets: this.deps.secrets,
+        providerId: this.deps.provider.id,
         subagentManager: this.deps.subagentManager,
         mcpManager: this.deps.mcp,
         backgroundManager: this.deps.backgroundManager,

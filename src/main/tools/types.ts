@@ -1,4 +1,5 @@
 import type { ToolDefinition } from '../providers/types';
+import type { ProviderId } from '@shared/types';
 import type { ToolCapability } from '../agent/modes';
 import type { WorkspaceService } from '../workspace/service';
 import type { BrowserWindow } from 'electron';
@@ -225,6 +226,16 @@ export interface ToolContext {
    * Present when the main process has wired it in via the chat handler.
    */
   secrets?: SecretStore;
+  /**
+   * Which provider this session is running on.
+   *
+   * Needed by anything that reaches for a FAST model: `resolveFastModel`
+   * tries Haiku, then gpt-4o-mini, then the cheapest dependable model on the
+   * provider the user ACTUALLY has — and that third step is the only one that
+   * fires on a setup with neither Anthropic nor OpenAI configured, which is
+   * this machine (measured: 100% Ollama Cloud + OpenRouter).
+   */
+  providerId?: ProviderId;
   /**
    * Subagent manager — available in multitask mode when subagent dispatch
    * is enabled. Tools that don't spawn child agents can safely ignore this.

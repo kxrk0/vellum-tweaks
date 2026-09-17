@@ -856,6 +856,7 @@ export const replaceInFileTool: Tool = {
         if (ctx.secrets && reanchored < MAX_REANCHOR_BLOCKS_PER_CALL) {
           const repaired = await reanchorSearch(proposed, b.search, b.replace, {
             secrets: ctx.secrets,
+            ...(ctx.providerId ? { providerId: ctx.providerId } : {}),
             signal: ctx.signal,
           });
           const again = repaired !== null ? findSearchMatch(proposed, repaired) : null;
