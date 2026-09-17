@@ -967,11 +967,26 @@ export function ChangesPanel() {
         ) : groups && groups.groups.length > 0 ? (
           groups.groups.map((g, i) => {
             const inGroup = unstagedFiles.filter((f) => g.files.includes(f.path));
+            // The size of a group is the size of its change, not the number of
+            // files in it: one file of +400 and four of +1 are different piles
+            // of work and read as "1" and "4". Every other row in this panel
+            // states +added/−removed, so the group header was the one place
+            // that counted the wrong thing. Summed from the files already
+            // parsed, so it costs nothing.
+            const gAdded = inGroup.reduce((n, f) => n + f.added, 0);
+            const gRemoved = inGroup.reduce((n, f) => n + f.removed, 0);
             return (
               <div key={`${g.thesis}-${i}`}>
                 <div className="vlm-changes-group vlm-changes-group--row">
                   <span className="min-w-0 flex-1 truncate" title={g.thesis}>{g.thesis}</span>
-                  <span className="vlm-changes-plus">{g.files.length}</span>
+                  {gAdded > 0 || gRemoved > 0 ? (
+                    <>
+                      <span className="vlm-changes-plus">+{gAdded}</span>
+                      <span className="vlm-changes-minus">−{gRemoved}</span>
+                    </>
+                  ) : (
+                    <span className="vlm-changes-plus">{g.files.length}</span>
+                  )}
                 </div>
                 {inGroup.map((f) => (
                   <FileSection
