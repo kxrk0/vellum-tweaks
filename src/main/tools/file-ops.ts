@@ -971,8 +971,36 @@ export interface MatchFailure {
   ambiguous?: number[];
 }
 
+/**
+ * Why the SEARCH blocks missed, in one word, for the head line.
+ *
+ * Three different failures live under "did not match" and each has its own
+ * fix: a block that matches in several places wants more context, one that
+ * missed near a region the file DOES hold wants the text copied from there,
+ * and one nothing resembles wants the file read again. The body has always
+ * said which; the head line said only how many.
+ *
+ * That head line is what the model reads first, and it is also the whole of
+ * what the telemetry keeps: `faultShapeOf` takes the first line and blanks
+ * every number, so every SEARCH miss in the workspace collapsed to the single
+ * shape `Failed to match <n>/<n> block(s).` Measured on this machine,
+ * `replace_in_file` is the highest-fault tool in the app — 9 faults in 81
+ * calls — and the one lesson it could teach was a count. The store's own
+ * comment says what shapes are for: a rate "teaches hesitation", a shape
+ * "teaches the fix".
+ */
+function missKind(failures: ReadonlyArray<MatchFailure>): string {
+  if (failures.some((f) => f.ambiguous && f.ambiguous.length > 0)) {
+    return 'SEARCH matched more than one place';
+  }
+  if (failures.some((f) => f.nearest)) return 'SEARCH not found, nearest region shown';
+  return 'SEARCH not found, nothing in the file resembles it';
+}
+
 export function describeMatchFailures(failures: ReadonlyArray<MatchFailure>, total: number): string {
-  const out: string[] = [`Failed to match ${failures.length}/${total} block(s).`];
+  const out: string[] = [
+    `Failed to match ${failures.length}/${total} block(s) — ${missKind(failures)}.`,
+  ];
   for (const f of failures) {
     const head = f.search.split('\n').find((l) => l.trim()) ?? '';
     const label = `SEARCH starting "${head.trim().slice(0, 60)}${head.trim().length > 60 ? '…' : ''}"`;
