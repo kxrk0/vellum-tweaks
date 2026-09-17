@@ -241,7 +241,8 @@ export interface AgentDeps {
     recordFault?(workspaceRoot: string | null, tool: string, text: string): void;
   };
   /** Adaptive per-workspace tool hints, injected into the system prompt. */
-  toolHints?: () => string[];
+  /** @param model the model about to read them — its own record outranks the pooled one. */
+  toolHints?: (model?: string) => string[];
   /** Architecture validator — evaluates files against .vellum/architecture.yaml rules. */
   architectureValidator?: ArchitectureValidator;
   /** GitHub CLI service — PR operations via the `gh` CLI (Phase 26A). */
@@ -1439,7 +1440,7 @@ export class Agent {
       devServers: this.deps.devServers?.(),
       activePreview: this.deps.activePreview?.(),
       coreFiles: this.deps.coreFiles?.(),
-      toolHints: this.deps.toolHints?.(),
+      toolHints: this.deps.toolHints?.(this.deps.model),
       churn: this.deps.churn?.(),
       gitConnection: this.deps.gitConnection?.(),
       fileMap,

@@ -36,6 +36,55 @@ describe('ALTERNATIVES', () => {
   });
 });
 
+/**
+ * The pooled bucket is every model that has ever run in the workspace, and
+ * this machine keeps around ten in rotation. Averaging them put the hint in
+ * front of the wrong model in both directions.
+ */
+describe('ToolMetricsStore.hints — whose record answers', () => {
+  /** n calls of `tool` by `model`, the first `faults` of them the tool's own fault. */
+  function log(tool: string, model: string, n: number, faults: number): void {
+    for (let i = 0; i < n; i++) store.record(WS, tool, 10, i < faults, 0, model, i < faults);
+  }
+
+  it('hints the model that is failing, though the pooled average never reaches the gate', () => {
+    log('replace_in_file', 'flaky', 10, 6);   // 60%
+    log('replace_in_file', 'steady', 40, 0);  // 0% — pools the pair down to 12%
+    expect(store.hints(WS)).toEqual([]);      // pooled: silent, as it was
+
+    const hints = store.hints(WS, 'flaky');
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain('60%');
+    expect(hints[0]).toContain('here on this model');
+  });
+
+  it('does not hand a model a warning another model earned', () => {
+    log('replace_in_file', 'flaky', 40, 36);  // 90%
+    log('replace_in_file', 'steady', 10, 0);  // 0% — pools to 72%, over the gate
+    expect(store.hints(WS)).toHaveLength(1);  // pooled would warn everyone
+
+    expect(store.hints(WS, 'steady')).toEqual([]);
+  });
+
+  it('falls back to the workspace when this model has no record of the tool yet', () => {
+    log('replace_in_file', 'veteran', 20, 12);
+    // A newcomer under the floor has no evidence of its own; the workspace's
+    // experience is the best prior it has.
+    log('replace_in_file', 'newcomer', 2, 0);
+
+    const hints = store.hints(WS, 'newcomer');
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain('in this workspace');
+    expect(hints[0]).not.toContain('this model');
+  });
+
+  it('is unchanged when no model is named', () => {
+    log('execute_command', 'a', 10, 5);
+    expect(store.hints(WS)[0]).toContain('in this workspace');
+    expect(store.hints(WS, 'never-ran-here')[0]).toContain('in this workspace');
+  });
+});
+
 describe('ToolMetricsStore.hints', () => {
   it('stays silent below the sample-size floor', () => {
     for (let i = 0; i < MIN_CALLS_FOR_HINT - 1; i++) store.record(WS, 'replace_in_file', 10, true);

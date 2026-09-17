@@ -938,7 +938,7 @@ export function registerChatHandlers(
       },
       coreFiles: () => dependencyGraph?.coreFiles(8) ?? [],
       toolMetrics,
-      toolHints: () => toolMetrics?.hints(workspace.getRoot()) ?? [],
+      toolHints: (model) => toolMetrics?.hints(workspace.getRoot(), model) ?? [],
       claudemd,
       rules,
       memory,

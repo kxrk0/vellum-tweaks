@@ -288,12 +288,43 @@ export class ToolMetricsStore {
     return rows.sort((a, b) => b.errorRate - a.errorRate || b.calls - a.calls);
   }
 
-  /** Adaptive prompt lines for this workspace — empty when nothing has earned one. */
-  hints(workspaceRoot: string | null): string[] {
-    const bucket = this.data[workspaceRoot ?? '<no-workspace>'];
+  /**
+   * Adaptive prompt lines — empty when nothing has earned one.
+   *
+   * `model` is the model about to read them, and it decides WHOSE record
+   * answers. The pooled workspace bucket is every model that has ever run
+   * here, and this machine keeps around ten in rotation, so averaging them was
+   * wrong in both directions: a model failing `replace_in_file` 45% of the time
+   * was pooled with models at 2% and never reached the 30% gate, so the one
+   * that needed the hint was the one that never got it; and a model at 5%
+   * inherited a line another model's failures had earned and was told to avoid
+   * a tool that works for it.
+   *
+   * `byModelSnapshot` already states the principle — the model that is failing
+   * is the one worth seeing. It was applied to the dashboard and not to the
+   * prompt, which is the only place it changes what happens next.
+   *
+   * Per tool, not per model: a model with its own history of a tool is judged
+   * on it, and one without falls back to the workspace's pooled experience,
+   * which is the best prior available for a tool it has not tried here yet.
+   */
+  hints(workspaceRoot: string | null, model?: string): string[] {
+    const ws = workspaceRoot ?? '<no-workspace>';
+    const bucket = this.data[ws];
     if (!bucket) return [];
+    const mine = model ? this.byModel[`${ws}${MODEL_SEP}${model}`] : undefined;
+
+    /** This model's own record of the tool when it has one, else the pooled one. */
+    const statFor = (tool: string): { stat: ToolStat; ownRecord: boolean } => {
+      const own = mine?.[tool];
+      if (own && own.calls >= MIN_CALLS_FOR_HINT) return { stat: own, ownRecord: true };
+      return { stat: bucket[tool]!, ownRecord: false };
+    };
+
     const out: Array<{ rate: number; line: string }> = [];
-    for (const [tool, s] of Object.entries(bucket)) {
+    for (const tool of Object.keys(bucket)) {
+      const { stat: s, ownRecord } = statFor(tool);
+      const where = ownRecord ? 'here on this model' : 'in this workspace';
       if (s.calls < MIN_CALLS_FOR_HINT) continue;
       // Faults, not errors. A command that exited non-zero and a write the
       // harness refused are both `errors` in the raw count, and neither says
@@ -308,8 +339,8 @@ export class ToolMetricsStore {
       out.push({
         rate,
         line: alt
-          ? `\`${tool}\` has failed ${pct}% of its ${s.calls} calls in this workspace — prefer \`${alt}\` here.`
-          : `\`${tool}\` has failed ${pct}% of its ${s.calls} calls in this workspace — double-check inputs before calling it.`,
+          ? `\`${tool}\` has failed ${pct}% of its ${s.calls} calls ${where} — prefer \`${alt}\` here.`
+          : `\`${tool}\` has failed ${pct}% of its ${s.calls} calls ${where} — double-check inputs before calling it.`,
       });
     }
     const lines = out
@@ -320,17 +351,23 @@ export class ToolMetricsStore {
     // One line for the heaviest tool, when it is heavy. The reliability hints
     // keep their slots; this rides after them so a broken tool is still named
     // first.
-    let heaviest: { tool: string; tokens: number } | null = null;
-    for (const [tool, s] of Object.entries(bucket)) {
-      if (s.calls < MIN_CALLS_FOR_HINT || !NARROWER[tool]) continue;
+    let heaviest: { tool: string; tokens: number; where: string } | null = null;
+    for (const tool of Object.keys(bucket)) {
+      if (!NARROWER[tool]) continue;
+      const { stat: s, ownRecord } = statFor(tool);
+      if (s.calls < MIN_CALLS_FOR_HINT) continue;
       const tokens = Math.round((s.totalOutChars ?? 0) / s.calls / CHARS_PER_TOKEN);
       if (tokens < TOKENS_PER_CALL_FOR_HINT) continue;
-      if (!heaviest || tokens > heaviest.tokens) heaviest = { tool, tokens };
+      // Weight per call is mostly the tool's, but not only: a model that asks
+      // for explicit ranges reads more per call than one that takes the window.
+      if (!heaviest || tokens > heaviest.tokens) {
+        heaviest = { tool, tokens, where: ownRecord ? 'here on this model' : 'in this workspace' };
+      }
     }
     if (heaviest) {
       const k = (heaviest.tokens / 1000).toFixed(1).replace(/\.0$/, '');
       lines.push(
-        `\`${heaviest.tool}\` averages ${k}k tokens per call in this workspace — ${NARROWER[heaviest.tool]}.`
+        `\`${heaviest.tool}\` averages ${k}k tokens per call ${heaviest.where} — ${NARROWER[heaviest.tool]}.`
       );
     }
     return lines;
