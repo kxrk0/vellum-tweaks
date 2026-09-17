@@ -1,7 +1,6 @@
 import * as path from 'node:path';
 import type { DependencyGraph } from '../dependency-graph/parser';
 import type { BrainDoc } from './brain-doc';
-import { factsFrom, renderCommand, type CommandFact } from './commands';
 
 /**
  * Tier 0 — everything the brain can know without asking a model.
@@ -18,17 +17,12 @@ import { factsFrom, renderCommand, type CommandFact } from './commands';
  *  brain section with a hard ceiling, enforced by a test. */
 export const MAP_TOKEN_BUDGET = 500;
 const MAX_MAP_ENTRIES = 24;
-const MAX_DANGER_ENTRIES = 12;
-const MAX_COMMANDS = 12;
 /** Directories below this many files are noise in a map of a repository. */
 const MIN_GROUP_FILES = 2;
 
 export interface SurveyInput {
   /** One sentence per subsystem directory, when a model has written them. */
   purposes?: Record<string, string>;
-  /** Commands with their roles, and verdicts when a build ran them. Falls
-   *  back to labelling `scripts` when the caller did not supply any. */
-  commandFacts?: CommandFact[];
   graph: DependencyGraph | null;
   /**
    * Every workspace-relative file path, gitignore-filtered.
@@ -36,8 +30,8 @@ export interface SurveyInput {
    * The map used to be derived from the dependency graph alone, so a project
    * the TS/JS import parser cannot read — a Python repo, a folder of data and
    * documents, a fresh sandbox — produced NO map, and with no git history
-   * behind it either, no danger section and no targets: the button built a
-   * brain of zero claims and looked broken (user screenshot 2026-09-15).
+   * behind it either, no distill targets at all: the button built a brain of
+   * zero claims and looked broken (user screenshot 2026-09-15).
    *
    * A directory listing is the one signal every project has. The graph and the
    * churn still RANK it when they exist; they are no longer what makes it
@@ -46,10 +40,6 @@ export interface SurveyInput {
   files?: string[];
   /** Commits per workspace-relative path over the churn window. */
   churn: Map<string, number>;
-  /** `name → command`, as declared by the project manifest. */
-  scripts: Record<string, string>;
-  /** How the manifest's scripts are run: npm, pnpm, yarn, bun. */
-  packageManager: string;
   now: number;
 }
 
@@ -57,16 +47,6 @@ function approxTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
-/**
- * A subsystem is the directory a file lives in, at its own depth.
- *
- * Truncating to a fixed depth looked tidier and was wrong: in a tree like
- * `src/renderer/src/components/hub/…` a three-segment cut collapses the whole
- * renderer into one entry of 334 files whose "entry file" is whatever the most
- * imported leaf happens to be (measured on this repo: `en.ts`, the
- * translations). 334 files is not a subsystem and that line tells a model
- * nothing. The parent directory is the unit the repository itself chose.
- */
 /** A map entry needs an id, a size to break ties, and exports when it has any.
  *  A graph node satisfies it; so does a bare path from the file list. */
 interface MapNode {
@@ -89,6 +69,16 @@ export function entryRank(relPath: string): number {
   return at < 0 ? ENTRY_NAMES.length : at;
 }
 
+/**
+ * A subsystem is the directory a file lives in, at its own depth.
+ *
+ * Truncating to a fixed depth looked tidier and was wrong: in a tree like
+ * `src/renderer/src/components/hub/…` a three-segment cut collapses the whole
+ * renderer into one entry of 334 files whose "entry file" is whatever the most
+ * imported leaf happens to be (measured on this repo: `en.ts`, the
+ * translations). 334 files is not a subsystem and that line tells a model
+ * nothing. The parent directory is the unit the repository itself chose.
+ */
 function groupOf(relPath: string): string {
   const parts = relPath.split('/').filter(Boolean);
   if (parts.length <= 1) return '.';
@@ -179,82 +169,9 @@ export function buildMap(input: SurveyInput): BrainDoc {
   return { section: 'map', generatedAt: now, model: null, claims };
 }
 
-/**
- * Danger: churn × fan-in. The defect-density proxy crossed with blast
- * radius — a file that changes constantly and that half the repo imports is
- * where a careless edit is felt. Both numbers are already computed elsewhere
- * in this app for the prompt's own sections; nothing here is new machinery.
- */
-export function buildDanger(input: SurveyInput): BrainDoc {
-  const { graph, churn, now } = input;
-  if (churn.size === 0) {
-    return {
-      section: 'danger',
-      generatedAt: now,
-      model: null,
-      claims: [],
-      note: 'no git history in the churn window',
-    };
-  }
-  const deg = graph ? inDegrees(graph) : new Map<string, number>();
-  const scored = [...churn.entries()]
-    .map(([file, commits]) => ({ file, commits, importers: deg.get(file) ?? 0 }))
-    .map((row) => ({ ...row, score: row.commits * (1 + row.importers) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_DANGER_ENTRIES);
-
-  return {
-    section: 'danger',
-    generatedAt: now,
-    model: null,
-    claims: scored.map((row) => ({
-      text: `${row.file} — ${row.commits} commits, ${row.importers} importers`,
-      anchor: null,
-      stale: false,
-    })),
-  };
-}
-
-/**
- * Commands, as DECLARED. The manifest says a script exists; it does not say
- * the script works, and this tier has no shell to find out. The section says
- * which it is, because "declared" and "verified" are different facts and only
- * the second is worth acting on without checking.
- */
-export function buildCommands(input: SurveyInput): BrainDoc {
-  const facts = input.commandFacts ?? factsFrom(input.scripts);
-  if (facts.length === 0) {
-    return {
-      section: 'commands',
-      generatedAt: input.now,
-      model: null,
-      claims: [],
-      note: 'no package manifest scripts found',
-    };
-  }
-  const run = input.packageManager === 'npm' ? 'npm run' : `${input.packageManager} run`;
-  // A labelled command leads. "[test]" on the line that really runs the tests
-  // is the whole answer to a question this repo otherwise makes a model guess
-  // at four times over — it has `test`, `test:web`, `test:e2e` and
-  // `test:guardrail`, and only the command line tells them apart.
-  const ordered = [...facts].sort((a, b) => Number(Boolean(b.role)) - Number(Boolean(a.role)));
-  const verified = facts.filter((f) => f.verdict).length;
-  return {
-    section: 'commands',
-    generatedAt: input.now,
-    model: null,
-    note: verified > 0
-      ? `${verified} of ${facts.length} were run and their result recorded`
-      : 'declared by the manifest, not verified by running them',
-    claims: ordered.slice(0, MAX_COMMANDS).map((fact) => ({
-      text: renderCommand(fact, run),
-      anchor: null,
-      stale: false,
-    })),
-  };
-}
-
-/** The sections a model has to write, declared empty rather than guessed. */
+/** The distilled pair, empty and saying why. A build with no model still
+ *  writes both files rather than leaving the section absent, so the status can
+ *  tell "never built" apart from "built, and the model had nothing to say". */
 export function emptyDistilled(now: number, reason: string): { seams: BrainDoc; decisions: BrainDoc } {
   const base = (): Omit<BrainDoc, 'section'> => ({
     generatedAt: now,
@@ -269,11 +186,11 @@ export function emptyDistilled(now: number, reason: string): { seams: BrainDoc; 
 }
 
 /**
- * Pitfalls: what has actually gone wrong in THIS workspace, often enough to
- * be a property of the place rather than an accident.
+ * Pitfalls: what has actually gone wrong in THIS workspace, often enough to be
+ * a property of the place rather than an accident.
  *
- * The one brain section written from the agent's own history instead of from
- * the repository. Nothing here is derived from reading code, and nothing here
+ * The one section written from the agent's own history instead of from the
+ * repository. Nothing here is derived from reading code, and nothing here
  * could be: "the shell in this checkout does not chain with &&" is a fact
  * about the machine, and the only way to know it is to have tried.
  */

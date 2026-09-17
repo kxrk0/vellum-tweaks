@@ -26,7 +26,6 @@ export interface BrainOptions {
   provider?: string;
   model?: string;
   /** Run the project's checks once and record whether they pass here. */
-  verifyCommands?: boolean;
 }
 
 function srcUrl(rel: string): string {
@@ -88,7 +87,6 @@ export async function runBrain(opts: BrainOptions): Promise<void> {
     root: () => opts.workspace,
     graph: () => graph,
     churn: () => factsMod.brainChurn(gitService, opts.workspace),
-    manifest: () => factsMod.readManifest(opts.workspace),
     sourceFiles: async () => (await workspace.getAllFiles()).map((f: { path: string }) => f.path),
     activeModel: () => activeModel,
     callModel: (system: string, user: string) => callModel(system, user),
@@ -115,7 +113,7 @@ export async function runBrain(opts: BrainOptions): Promise<void> {
     return;
   }
 
-  const report = await store.build({ verifyCommands: opts.verifyCommands === true });
+  const report = await store.build();
   const total = report.sections.reduce((sum: number, s: BrainSectionStatus) => sum + s.claims, 0);
   console.log(`Marginalia written in ${path.join(opts.workspace, '.vellum', 'brain')} — ${total} notes.`);
   if (report.deterministicOnly) {

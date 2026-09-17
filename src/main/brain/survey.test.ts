@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildMap, buildDanger, buildCommands, entryRank, renderMapForPrompt, MAP_TOKEN_BUDGET, type SurveyInput } from './survey';
+import { buildMap, entryRank, renderMapForPrompt, MAP_TOKEN_BUDGET, type SurveyInput } from './survey';
 import type { DependencyGraph } from '../dependency-graph/parser';
 
 function graphOf(files: Array<{ id: string; exports?: string[]; size?: number }>, edges: Array<[string, string]>): DependencyGraph {
@@ -11,7 +11,7 @@ function graphOf(files: Array<{ id: string; exports?: string[]; size?: number }>
   };
 }
 
-const base: SurveyInput = { graph: null, churn: new Map(), scripts: {}, packageManager: 'npm', now: 42 };
+const base: SurveyInput = { graph: null, churn: new Map(), now: 42 };
 
 describe('buildMap', () => {
   it('names each subsystem by the file the rest of it points at', () => {
@@ -108,43 +108,5 @@ describe('entryRank', () => {
       graph: graphOf([{ id: 'a/index.ts', size: 10 }, { id: 'a/big.ts', size: 900 }], []),
     });
     expect(map.claims[0]!.text).toContain('entry big.ts');
-  });
-});
-
-describe('buildDanger', () => {
-  it('ranks by churn crossed with blast radius, not by churn alone', () => {
-    const graph = graphOf(
-      [{ id: 'hub.ts' }, { id: 'leaf.ts' }, { id: 'a.ts' }, { id: 'b.ts' }, { id: 'c.ts' }],
-      [['a.ts', 'hub.ts'], ['b.ts', 'hub.ts'], ['c.ts', 'hub.ts']]
-    );
-    const churn = new Map([['leaf.ts', 30], ['hub.ts', 12]]);
-    const danger = buildDanger({ ...base, graph, churn });
-    // leaf changes more often, but hub carries three importers: 12×4 > 30×1.
-    expect(danger.claims[0]!.text).toContain('hub.ts');
-    expect(danger.claims[0]!.text).toBe('hub.ts — 12 commits, 3 importers');
-  });
-
-  it('records the absence of history rather than an empty list', () => {
-    expect(buildDanger(base).note).toContain('no git history');
-  });
-});
-
-describe('buildCommands', () => {
-  it('writes the command the way the project is actually run, and says what it is for', () => {
-    const doc = buildCommands({ ...base, scripts: { typecheck: 'tsc --noEmit' }, packageManager: 'pnpm' });
-    expect(doc.claims[0]!.text).toBe('pnpm run typecheck [typecheck] — tsc --noEmit');
-  });
-
-  it('puts the labelled commands first — an unlabelled one is a script, not an answer', () => {
-    const doc = buildCommands({
-      ...base,
-      scripts: { release: 'node scripts/publish.mjs', test: 'vitest run' },
-    });
-    expect(doc.claims[0]!.text).toContain('[test]');
-  });
-
-  it('marks the section declared, because this tier never ran anything', () => {
-    const doc = buildCommands({ ...base, scripts: { test: 'vitest' } });
-    expect(doc.note).toContain('not verified');
   });
 });

@@ -56,7 +56,7 @@ describe('BrainStore.build', () => {
   it('writes every section into .vellum/brain', async () => {
     await new BrainStore(deps()).build();
     const files = await fs.readdir(path.join(root, '.vellum', 'brain'));
-    expect(files.sort()).toEqual(['commands.md', 'danger.md', 'decisions.md', 'map.md', 'pitfalls.md', 'seams.md', 'symbols.md']);
+    expect(files.sort()).toEqual(['decisions.md', 'map.md', 'pitfalls.md', 'seams.md', 'symbols.md']);
   });
 
   it('keeps the model claim that survived the gate, and records which model made it', async () => {

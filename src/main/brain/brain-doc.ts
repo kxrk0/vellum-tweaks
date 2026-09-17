@@ -24,9 +24,21 @@ import { createHash } from 'node:crypto';
  * universe of documents, only the lines of one repository.
  */
 
-export type BrainSection = 'map' | 'seams' | 'decisions' | 'danger' | 'commands' | 'pitfalls' | 'symbols';
+/**
+ * Every section is one a turn actually reads.
+ *
+ * `danger` and `commands` were written, counted and shown, and never reached
+ * the model once: read-for-turn reads map, seams, decisions, pitfalls and
+ * symbols, and nothing else ever opened the other two files. They were also
+ * redundant on their own terms — `danger` crossed churn with fan-in, which is
+ * exactly the pair buildVolatileContext already sends as "High-churn files"
+ * and "core files"; and command labelling was measured with no gain, because
+ * a model answers "how do I run the tests" by reading package.json once.
+ * Removed 2026-09-17, with the count they were inflating.
+ */
+export type BrainSection = 'map' | 'seams' | 'decisions' | 'pitfalls' | 'symbols';
 
-export const BRAIN_SECTIONS: BrainSection[] = ['map', 'seams', 'decisions', 'danger', 'commands', 'pitfalls', 'symbols'];
+export const BRAIN_SECTIONS: BrainSection[] = ['map', 'seams', 'decisions', 'pitfalls', 'symbols'];
 
 export interface BrainAnchor {
   /** Workspace-relative POSIX path. */

@@ -1,10 +1,8 @@
-import * as fs from 'node:fs/promises';
-import * as path from 'node:path';
 import type { GitService } from '../git/service';
 
 /**
- * The two repository facts the brain needs that nothing else already hands
- * out in the shape it wants.
+ * The one repository fact the brain needs that nothing else already hands out
+ * in the shape it wants.
  *
  * GitService.churnSummary exists and feeds the prompt, but it returns eight
  * pre-formatted lines from a 90-day window behind a 30-minute cache — right
@@ -37,48 +35,4 @@ export async function brainChurn(git: GitService, root: string | null): Promise<
     // rather than inventing a ranking.
   }
   return counts;
-}
-
-/** Which lock file is present decides how the project is actually run. */
-const LOCKFILES: Array<[string, string]> = [
-  ['pnpm-lock.yaml', 'pnpm'],
-  ['yarn.lock', 'yarn'],
-  ['bun.lockb', 'bun'],
-  ['package-lock.json', 'npm'],
-];
-
-export async function readManifest(
-  root: string | null
-): Promise<{ scripts: Record<string, string>; packageManager: string }> {
-  if (!root) return { scripts: {}, packageManager: 'npm' };
-
-  let packageManager = 'npm';
-  for (const [lockfile, manager] of LOCKFILES) {
-    try {
-      await fs.access(path.join(root, lockfile));
-      packageManager = manager;
-      break;
-    } catch {
-      // Not this one.
-    }
-  }
-
-  try {
-    const raw = await fs.readFile(path.join(root, 'package.json'), 'utf-8');
-    const parsed: unknown = JSON.parse(raw);
-    const scripts =
-      parsed && typeof parsed === 'object' && 'scripts' in parsed
-        ? (parsed as { scripts?: unknown }).scripts
-        : undefined;
-    if (!scripts || typeof scripts !== 'object') return { scripts: {}, packageManager };
-    const out: Record<string, string> = {};
-    for (const [name, command] of Object.entries(scripts as Record<string, unknown>)) {
-      if (typeof command === 'string') out[name] = command;
-    }
-    return { scripts: out, packageManager };
-  } catch {
-    // Not a JS project, or an unreadable manifest. The commands section says
-    // it found none, which is true and is not an error.
-    return { scripts: {}, packageManager };
-  }
 }

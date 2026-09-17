@@ -13,9 +13,8 @@ import {
 } from './brain-doc';
 import { refreshClaim } from './anchors';
 import { selectDocNotes, selectNotes } from './notes';
-import { buildCommands, buildDanger, buildMap, buildPitfalls, emptyDistilled, entryRank, renderMapForPrompt, type SurveyInput } from './survey';
+import { buildMap, buildPitfalls, emptyDistilled, entryRank, renderMapForPrompt, type SurveyInput } from './survey';
 import { distill, windowOf, type DistillTarget } from './distiller';
-import { factsFrom } from './commands';
 import { scanFile, toClaims } from './symbols';
 import {
   buildPurposePrompt,
@@ -24,7 +23,6 @@ import {
   PURPOSE_HEAD_LINES,
   type PurposeTarget,
 } from './purposes';
-import { verifyCommands } from './verify-commands';
 
 /**
  * Where the brain lives and how it is kept honest.
@@ -73,7 +71,6 @@ export interface BrainDeps {
   /** Commits per workspace-relative path, over the churn window. */
   churn(): Promise<Map<string, number>>;
   /** Manifest scripts and how they are run. */
-  manifest(): Promise<{ scripts: Record<string, string>; packageManager: string }>;
   /** The model the user is working with right now — `null` when none is configured. */
   activeModel(): { model: string; family: PromptFamilyId } | null;
   /** One non-streaming turn on that model. */
@@ -235,37 +232,20 @@ export class BrainStore {
    * standing rather than rolling the whole thing back — half a brain that
    * says which half it is beats none.
    */
-  async build(opts: { signal?: AbortSignal; verifyCommands?: boolean } = {}): Promise<BrainBuildReport> {
+  async build(opts: { signal?: AbortSignal } = {}): Promise<BrainBuildReport> {
     const signal = opts.signal;
     const root = this.deps.root();
     if (!root) throw new Error('No workspace folder open — open a project first.');
 
     const now = this.deps.now();
-    const { scripts, packageManager } = await this.deps.manifest();
-    const runner = packageManager === 'npm' ? 'npm run' : `${packageManager} run`;
-    let commandFacts = factsFrom(scripts);
-    // Running the project's own checks is the one part of a build with side
-    // effects, so it never happens unless asked for.
-    if (opts.verifyCommands) {
-      commandFacts = await verifyCommands(commandFacts, {
-        cwd: root,
-        runner,
-        ...(signal ? { signal } : {}),
-      });
-    }
     const input: SurveyInput = {
       graph: this.deps.graph(),
       files: (await this.deps.sourceFiles?.()) ?? [],
       churn: await this.deps.churn(),
-      scripts,
-      commandFacts,
-      packageManager,
       now,
     };
 
     await this.writeDoc(root, buildMap(input));
-    await this.writeDoc(root, buildDanger(input));
-    await this.writeDoc(root, buildCommands(input));
     await this.writeDoc(root, buildPitfalls(this.deps.faultShapes?.() ?? [], now));
     await this.writeDoc(root, await this.buildSymbols(root, now));
 

@@ -91,7 +91,7 @@ import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
 import { registerBrainHandlers } from './ipc/brain';
 import { BrainStore } from './brain/brain-store';
-import { brainChurn, readManifest } from './brain/workspace-facts';
+import { brainChurn } from './brain/workspace-facts';
 import { getActiveSelection } from './ipc/chat';
 import { familyForModel } from './providers/model-profile';
 import { makeActiveModelCall } from './brain/model-call';
@@ -872,7 +872,6 @@ if (!gotLock) {
       root: () => workspace.getRoot(),
       graph: () => depGraphStore.current(),
       churn: () => brainChurn(gitService, workspace.getRoot()),
-      manifest: () => readManifest(workspace.getRoot()),
       activeModel: () => {
         const selection = getActiveSelection();
         if (!selection) return null;
