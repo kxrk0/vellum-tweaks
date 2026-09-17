@@ -1,6 +1,7 @@
 import { ipcMain, BrowserWindow, dialog, Notification } from 'electron';
 import fs from 'node:fs/promises';
 import { IPC } from '@shared/ipc-channels';
+import { AutoFixBudget } from './auto-fix-budget';
 import { extractCatchUpTail } from './catch-up';
 import { Agent } from '../agent/agent';
 import { getMode } from '../agent/modes';
@@ -1099,6 +1100,23 @@ export function registerChatHandlers(
    * is worth a line, a passing one is noise, and a runner that cannot start
    * is not the user's problem mid-conversation.
    */
+  /**
+   * One automatic fix attempt per user turn, and no more.
+   *
+   * The post-turn check used to broadcast to the renderer only, on purpose:
+   * the three end-of-turn mechanisms removed on 2026-08-17 each sent the model
+   * back to work and bought a second summary. The user reversed that call on
+   * 2026-09-17 — a chip that waits to be clicked is a broken build the agent
+   * walked away from — so the result now goes to the model.
+   *
+   * What made the old mechanisms bad is still true, so the shape is narrow.
+   * ONE attempt: if the fix turn fails the check as well, it stops and the
+   * chip is there for the user to decide. Without this, a failure the model
+   * cannot fix is a loop that spends until someone notices. Reset by the next
+   * real user message, because that is a new piece of work.
+   */
+  const autoFix = new AutoFixBudget();
+
   async function runPostTurnCheck(
     agentRef: Agent,
     runner: VerificationRunner | undefined,
@@ -1118,6 +1136,21 @@ export function registerChatHandlers(
         errorCount: failed.errorCount ?? null,
         chatId,
       });
+
+      // Hand it to the model. The chip above stays — it is what the user reads
+      // when this attempt is spent, and what they click for a second one.
+      if (!autoFix.claim()) return;
+      const count =
+        failed.errorCount === null || failed.errorCount === undefined
+          ? ''
+          : ` (${failed.errorCount} error${failed.errorCount === 1 ? '' : 's'})`;
+      void dispatchUserText(
+        `[harness] The project's ${failed.stage} does not pass after your last turn${count}. ` +
+          `Run it, read the failures, and fix them. ` +
+          `Begin with one short sentence saying you are continuing because ${failed.stage} failed, ` +
+          `so the person reading the transcript knows why the session woke up.`,
+        { auto: true }
+      );
     } catch {
       // Verification breaking must never surface as a conversation error.
     }
@@ -1127,8 +1160,15 @@ export function registerChatHandlers(
   // module-level dispatcher (used by the HTTP API server) route through
   // this single function so the agent loop, hooks, codebase retrieval,
   // and broadcast surface stay in lockstep.
-  async function dispatchUserText(text: string): Promise<void> {
+  async function dispatchUserText(
+    text: string,
+    opts?: { auto?: boolean }
+  ): Promise<void> {
     ensureChatSession();
+    // A real user message is a new piece of work, so the automatic fix attempt
+    // is available again. An auto-sent one must NOT reset it, or the attempt
+    // it just spent would be refunded and the loop would have no floor.
+    autoFix.noteDispatch(opts?.auto ? 'auto' : 'user');
     // Context mentions in sequence, each stripping its token before the
     // next runs — @terminal, then @git, then @codebase retrieval on the
     // cleaned text. The hook always receives the fully stripped text.

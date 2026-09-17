@@ -8533,34 +8533,28 @@ textarea.vlm-settings-input {
 }
 
 /* The seam between the transcript and the composer: the last lines fade into
-   the canvas and a hairline says where the reading stops. Both sit ABOVE the
-   wrap, so neither takes a pixel of the composer's own box, and both are
-   inert to the pointer — a message scrolling under them is still clickable. */
+   the canvas, and nothing else. There WAS a hairline here saying where the
+   reading stops; it read as a bright rule across a dark room (user call
+   2026-09-17) and the fade already says the same thing more quietly. The
+   gradient is the whole seam now, so it runs a little longer — a line can
+   stop abruptly, a fade cannot. It sits ABOVE the wrap, taking no pixel of
+   the composer's own box, and is inert to the pointer, so a message scrolling
+   under it is still clickable. */
 .vlm-hub-input-wrap--conversation::before {
   content: '';
   position: absolute;
   left: calc(var(--vlm-chat-gutter) + var(--vlm-sb, 0px));
   right: calc(var(--vlm-chat-gutter) + var(--vlm-sb, 0px));
   bottom: 100%;
-  height: 44px;
+  height: 64px;
   pointer-events: none;
   background: linear-gradient(
     to bottom,
     transparent 0%,
-    color-mix(in srgb, var(--bg-base) 58%, transparent) 55%,
+    color-mix(in srgb, var(--bg-base) 30%, transparent) 38%,
+    color-mix(in srgb, var(--bg-base) 72%, transparent) 68%,
     var(--bg-base) 100%
   );
-}
-
-.vlm-hub-input-wrap--conversation::after {
-  content: '';
-  position: absolute;
-  left: calc(var(--vlm-chat-gutter) + var(--vlm-sb, 0px));
-  right: calc(var(--vlm-chat-gutter) + var(--vlm-sb, 0px));
-  bottom: 100%;
-  height: 1px;
-  pointer-events: none;
-  background: var(--border-faint);
 }
 
 /* Conversation state */
@@ -16562,9 +16556,14 @@ body { user-select: none; }
 
 /* ── The plan docks over the composer (2026-09-06) ──────────────────── */
 .vlm-todo {
-  margin: 0 0 -1px;
-  border: 1px solid var(--border-default);
-  border-bottom: 0;
+  /* No edge, for the same reason the composer under it has none (2026-09-14):
+     the surface is one step off the canvas and the step IS the boundary. The
+     dock kept its outline after the composer lost one, so the two read as two
+     stacked boxes with a bright rule between them instead of one surface with
+     a lid (user call 2026-09-17). Same ground, same radius family, no line —
+     and no -1px pull, which only existed to hide the seam the border made. */
+  margin: 0;
+  border: 0;
   border-radius: 16px 16px 0 0;
   background: var(--bg-sidebar);
   overflow: hidden;
