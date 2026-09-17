@@ -2684,8 +2684,14 @@ export interface PulseSession {
 }
 
 export interface PulseSpend {
-  /** Today's USD spend across all chats. */
-  todayUsd: number;
+  /**
+   * Today's USD spend across all chats, or undefined when the price table
+   * cannot say. Optional on purpose: 0 means "a free model, and it cost
+   * nothing", undefined means "nobody priced this" — and a card that prints
+   * $0.00 for the second is inventing a fact. Measured setups here run 100%
+   * Ollama Cloud and OpenRouter, which is exactly the unpriced case.
+   */
+  todayUsd?: number;
   /** Daily USD limit; null = no limit. */
   dailyLimitUsd: number | null;
   /** USD by day for the last 7 days, oldest first. Length always 7. */

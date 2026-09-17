@@ -1,9 +1,11 @@
 import { DollarSign } from 'lucide-react';
 import { usePulse } from '@/stores/pulse';
 import { Sparkline } from '../Sparkline';
+import { formatSpendCost } from '@/lib/format-cost';
 
 export function SpendCard() {
   const spend = usePulse((s) => s.snapshot?.spend);
+  const today = formatSpendCost(spend?.todayUsd);
 
   return (
     <div className="vlm-surface-card p-[14px]">
@@ -23,10 +25,22 @@ export function SpendCard() {
       {/* Body */}
       <div className="flex items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <span className="tabular-nums text-[28px] font-medium text-text-primary leading-none">
-            ${spend?.todayUsd.toFixed(2) ?? '0.00'}
-          </span>
-          {spend?.dailyLimitUsd != null ? (
+          {/* `formatSpendCost` returns null when no price table can say, which
+              is not the same as zero. This printed "$0.00" at 28px for a setup
+              running entirely on unpriced models — the largest, most confident
+              number on the dashboard, and made up. */}
+          {today === null ? (
+            <span className="text-[20px] font-medium text-text-tertiary leading-none">
+              not priced
+            </span>
+          ) : (
+            <span className="tabular-nums text-[28px] font-medium text-text-primary leading-none">
+              {today}
+            </span>
+          )}
+          {today === null ? (
+            <span className="text-[12px] text-text-tertiary">no cost table for these models</span>
+          ) : spend?.dailyLimitUsd != null ? (
             <span className="text-[12px] text-text-tertiary">
               of ${spend.dailyLimitUsd.toFixed(2)} daily
             </span>

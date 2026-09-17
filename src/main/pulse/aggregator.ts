@@ -272,7 +272,10 @@ export class PulseAggregator {
     try {
       const status = await this.spendManager.status();
       return {
-        todayUsd: status.usage.todayUsd ?? 0,
+        // Passed through, not defaulted: `?? 0` here is where "nobody priced
+        // this" became "you spent nothing", two layers before the card that
+        // prints it at 28px.
+        ...(status.usage.todayUsd === undefined ? {} : { todayUsd: status.usage.todayUsd }),
         dailyLimitUsd: null, // SpendLimits uses token-based daily limit, not USD
         // 7-day USD bucket is a no-op until AuditLLMRequest carries `usd`.
         // Reading the audit log to fill it with zeros wasted ~one I/O per
@@ -284,7 +287,9 @@ export class PulseAggregator {
       };
     } catch (err) {
       logger.error('[Pulse] buildSpend failed:', err);
-      return { todayUsd: 0, dailyLimitUsd: null, last7DaysUsd: ZERO_7, blocked: false };
+      // The read failed, so nothing is known about spend — including that it
+      // was zero.
+      return { dailyLimitUsd: null, last7DaysUsd: ZERO_7, blocked: false };
     }
   }
 

@@ -8,6 +8,7 @@
  */
 
 import { host } from './host';
+import { formatSpendCost } from './format-cost';
 import { useChat } from '../stores/chat';
 import { useChatSessions } from '../stores/chat-sessions';
 import { useProjects } from '../stores/projects';
@@ -1636,9 +1637,14 @@ const pulseCommand: SlashCommand = {
     const sessionLine = session.modelId
       ? `${session.provider} · ${session.modelLabel ?? session.modelId}`
       : '(no active chat)';
-    const spendLine = snap.spend.dailyLimitUsd != null
-      ? `$${snap.spend.todayUsd.toFixed(2)} / $${snap.spend.dailyLimitUsd.toFixed(2)} daily${snap.spend.blocked ? ' — **blocked**' : ''}`
-      : `$${snap.spend.todayUsd.toFixed(2)} today (no limit)`;
+    // `formatSpendCost` returns null when no price table can say — which is
+      // not the same as zero, and printing $0.00 for it invents a fact.
+    const today = formatSpendCost(snap.spend.todayUsd);
+    const spendLine = today === null
+      ? 'not priced (no cost table for these models)'
+      : snap.spend.dailyLimitUsd != null
+        ? `${today} / $${snap.spend.dailyLimitUsd.toFixed(2)} daily${snap.spend.blocked ? ' — **blocked**' : ''}`
+        : `${today} today (no limit)`;
     const gitLine = snap.git.isRepo
       ? `**${snap.git.branch || 'detached'}** · ${snap.git.ahead}↑ / ${snap.git.behind}↓`
       : '(not a git repo)';
