@@ -8,6 +8,7 @@
  * free at import time — no store reads, no window calls at module level.
  */
 
+import { openChangelog } from './changelog-link';
 import { commandRegistry, type Command } from './commands';
 import { host } from './host';
 import { useLayout } from '@/stores/layout';
@@ -178,7 +179,7 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
     group: 'Help',
     visible: true,
     run() {
-      window.dispatchEvent(new CustomEvent('vellum:show-changelog'));
+      openChangelog();
     },
   });
 

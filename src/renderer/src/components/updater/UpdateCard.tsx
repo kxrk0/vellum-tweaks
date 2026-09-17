@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { openChangelog } from '@/lib/changelog-link';
 import { Box, ChevronRight, Clock, Check, X, ArrowUpRight } from 'lucide-react';
 import { useUpdater } from '@/stores/updater';
 import { useT } from '@/i18n';
@@ -98,8 +99,19 @@ export function UpdateCard({ highlights = [] }: { highlights?: ReleaseHighlight[
     toast.error(tt('update.checkFailed', { message: first }));
   }, [state, tt]);
 
-  const version =
-    state.status === 'available' || state.status === 'downloaded' ? state.info.version : '';
+  /**
+   * The version, held across the download.
+   *
+   * `downloading` carries progress and no `info`, so reading the version only
+   * off the state made the card forget what it was fetching at exactly the
+   * moment it was fetching it — the title fell back to a bare "Vellum Code"
+   * and the panel lost its version chip. Caught by photographing the state.
+   */
+  const knownVersion = useRef('');
+  if (state.status === 'available' || state.status === 'downloaded') {
+    knownVersion.current = state.info.version;
+  }
+  const version = knownVersion.current;
 
   // Dismissal is per version: hiding 0.4.3 must not hide 0.4.4 six weeks later.
   useEffect(() => {
@@ -201,7 +213,7 @@ export function UpdateCard({ highlights = [] }: { highlights?: ReleaseHighlight[
         <button
           type="button"
           className="vlm-update-notes"
-          onClick={() => window.dispatchEvent(new CustomEvent('vellum:show-changelog'))}
+          onClick={() => openChangelog(version || undefined)}
         >
           {tt('update.card.notes')}
           <ArrowUpRight className="h-[11px] w-[11px]" strokeWidth={2} />

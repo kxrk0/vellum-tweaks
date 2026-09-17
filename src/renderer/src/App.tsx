@@ -30,7 +30,6 @@ import { useSnapshots } from '@/stores/snapshots';
 import { undoOnce } from '@/lib/undo-redo';
 import { t } from '@/i18n';
 import { RecipePalette } from './components/recipes/RecipePalette';
-import { ChangelogModal } from './components/updater/ChangelogModal';
 import { UpdateCard } from './components/updater/UpdateCard';
 import { HubLayout } from './components/hub/HubLayout';
 import { ShortcutOverlay } from './components/overlays/ShortcutOverlay';
@@ -608,7 +607,6 @@ export function App() {
       <ToolApprovalOverlay />
       <ComposerOverlay />
       <WatcherToast />
-      <ChangelogModal />
       <UpdateCard />
       {conversationGraphOpen && (
         <Suspense fallback={null}>

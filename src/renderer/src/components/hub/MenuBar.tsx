@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { openChangelog } from '@/lib/changelog-link';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useTerminal } from '@/stores/terminal';
@@ -174,7 +175,7 @@ const MENUS: Menu[] = [
     id: 'help',
     label: 'Help',
     items: [
-      { label: "What's New", run: () => emit('vellum:show-changelog') },
+      { label: "What's New", run: () => openChangelog() },
       { label: 'Keyboard Shortcuts', shortcut: 'Ctrl+/', run: () => dispatchKey('/', { ctrl: true }) },
       'separator',
       { label: 'Check for Updates', run: checkForUpdates },

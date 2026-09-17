@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { t, type TranslationKey } from '@/i18n';
 import { ArrowRight, X } from 'lucide-react';
-import { isChangelogOpen, CHANGELOG_VISIBILITY_EVENT } from '../updater/ChangelogModal';
 
 /**
  * FeatureTour — short post-onboarding walkthrough that points at the IDE's
@@ -112,25 +111,10 @@ export function FeatureTour({ open, onClose }: Props) {
   // The tour spotlights live DOM targets, so it can't run while the changelog
   // modal covers them. Hold until the changelog is closed — applies to every
   // trigger (post-onboarding auto-start and the Settings "replay" button).
-  const [blocked, setBlocked] = useState(false);
-  useEffect(() => {
-    if (!open) {
-      setBlocked(false);
-      return;
-    }
-    if (!isChangelogOpen()) {
-      setBlocked(false);
-      return;
-    }
-    setBlocked(true);
-    const onVisibility = (e: Event): void => {
-      if ((e as CustomEvent<boolean>).detail === false) setBlocked(false);
-    };
-    window.addEventListener(CHANGELOG_VISIBILITY_EVENT, onVisibility);
-    return () => window.removeEventListener(CHANGELOG_VISIBILITY_EVENT, onVisibility);
-  }, [open]);
-
-  const active = open && !blocked;
+  // The tour used to wait for the changelog panel to close before spotlighting
+  // anything. The panel is gone — release notes open on the site now — so there
+  // is nothing left to queue behind.
+  const active = open;
 
   useEffect(() => {
     if (!active) return;

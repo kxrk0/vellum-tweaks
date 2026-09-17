@@ -16626,7 +16626,7 @@ body { user-select: none; }
    ========================================================================== */
 .vlm-update-card {
   position: fixed;
-  right: 24px;
+  left: 24px;
   bottom: 24px;
   z-index: 60;
   width: 352px;
@@ -16773,22 +16773,39 @@ body { user-select: none; }
   background: var(--text-muted);
 }
 .vlm-update-status.is-done .vlm-update-dot { background: var(--success); }
+/* The sweep reads as light moving over the words, so it has to be soft at both
+   edges and never appear to restart. A three-stop gradient put the crest in the
+   middle with hard shoulders and a 220% size made the loop point visible; five
+   stops with the crest held across the centre, a wider field to travel, and an
+   eased curve give it a pass that begins and ends off the text. */
 .vlm-update-status.is-busy .vlm-update-status-text {
   background: linear-gradient(
-    90deg,
+    100deg,
     var(--text-tertiary) 0%,
-    var(--shimmer-crest) 50%,
+    var(--text-tertiary) 28%,
+    var(--shimmer-crest) 46%,
+    var(--shimmer-crest) 54%,
+    var(--text-tertiary) 72%,
     var(--text-tertiary) 100%
   );
-  background-size: 220% 100%;
+  background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: vlm-update-sweep 2.4s linear infinite;
+  animation: vlm-update-sweep 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 @keyframes vlm-update-sweep {
-  from { background-position: 130% 0; }
-  to { background-position: -130% 0; }
+  from { background-position: 165% 0; }
+  to { background-position: -165% 0; }
+}
+
+/* A changed line should not snap into place under a moving highlight. */
+.vlm-update-status-text {
+  animation: vlm-update-line-in 0.32s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes vlm-update-line-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
 }
 
 /* ---- footer ---- */
@@ -16883,6 +16900,7 @@ body { user-select: none; }
   .vlm-update-card { animation: none; }
   .vlm-update-fill { transition: none; }
   .vlm-update-check { transition: none; }
+  .vlm-update-status-text,
   .vlm-update-status.is-busy .vlm-update-status-text {
     animation: none;
     color: var(--text-tertiary);
