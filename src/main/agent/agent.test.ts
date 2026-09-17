@@ -978,6 +978,43 @@ describe('Agent.runLoop', () => {
     expect(sent).toContain('The arguments are not the problem');
   });
 
+  it('a mode refusal names a move the MODEL can make, not one only the user can', async () => {
+    // Traced 2026-09-17: `vellum task` defaults to ask mode, which filters the
+    // write tools. Asked to add a line to README, the model called
+    // replace_in_file, was told "switch to a mode that allows writes" — which
+    // it has no way to do — and called it twice more before the turn died.
+    // A remedy the reader cannot perform is not a remedy.
+    const scripts: StreamChunk[][] = [
+      [
+        { type: 'message-start' },
+        { type: 'tool-use-start', id: 'w1', name: 'write_to_file' },
+        { type: 'tool-use-stop', id: 'w1', finalInput: { path: 'README.md', content: 'x' } },
+        { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+      ],
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'here is the change instead' },
+        { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+      ],
+    ];
+    // No write tool in the list — exactly what ask mode leaves the model with.
+    const { agent, events } = makeAgent(scripts, {
+      tools: [makeStubTool('read_file', 'body')],
+      mode: 'ask',
+    });
+    await agent.sendMessage('add a comment to README.md');
+
+    const refusal = events.find(
+      (e): e is Extract<AgentEvent, { type: 'tool-execute-end' }> =>
+        e.type === 'tool-execute-end' && /not available/i.test(String(e.result))
+    );
+    expect(refusal).toBeTruthy();
+    expect(refusal!.result).toMatch(/you cannot change that from here/i);
+    expect(refusal!.result).toMatch(/answer with the change instead/i);
+    // The old advice is gone: it sent the model after something out of reach.
+    expect(refusal!.result).not.toMatch(/switch to a mode/i);
+  });
+
   it('persists every user / assistant frame when chatPersistence is wired', async () => {
     const appendMessage = vi.fn();
     const fakePersistence = {

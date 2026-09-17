@@ -2403,7 +2403,20 @@ export class Agent {
       const knownButFiltered = registryGetTool(resolvedName, this.deps.mcp) !== undefined;
       let result: string;
       if (knownButFiltered) {
-        result = `Tool "${resolvedName}" is not available in the current mode (${this.deps.mode.id}). Switch to a mode that allows ${tool === undefined ? 'writes/execution' : 'this capability'}.`;
+        // Say what the model CAN do, not what the user can.
+        //
+        // This used to end with "Switch to a mode that allows writes" — a
+        // remedy the model has no way to perform. Traced 2026-09-17 on
+        // `vellum task`, which defaults to ask: asked to add a line to
+        // README, the model called replace_in_file, was told to switch modes,
+        // could not, and called it twice more before the turn died. The
+        // instruction is for the person; the model reading it has one useful
+        // move, which is to answer with the change instead of making it.
+        result =
+          `Tool "${resolvedName}" is not available in ${this.deps.mode.id} mode, and you cannot ` +
+          `change that from here. Do not call it again this turn. Answer with the change ` +
+          `instead — the exact file, the exact lines, and the text to put there — so the ` +
+          `user can apply it or re-run in a mode that writes.`;
       } else {
         // Name the tool it probably meant. "Unknown tool" alone is a dead end,
         // and the turn it costs buys nothing.
