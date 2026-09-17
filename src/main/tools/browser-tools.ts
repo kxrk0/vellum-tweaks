@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { assertAgentViewable } from '../core/agent-view-guard';
+import { isUniformBitmap, blankCaptureNote } from './blank-capture';
 import type { RailBrowserAction } from '@shared/types';
 import type { NativeImage } from 'electron';
 
@@ -19,6 +20,13 @@ const MODEL_IMAGE_WIDTH = 1200;
  * digits had been smeared by a resample that gained nothing.
  */
 const RESIZE_ABOVE = Math.round(MODEL_IMAGE_WIDTH * 1.25);
+
+/**
+ * How long to keep re-capturing while the frame is still one flat colour.
+ * Paid only when nothing has rendered — the first capture of a page that
+ * painted breaks the loop before any of these elapse.
+ */
+const SETTLE_PAUSES_MS = [250, 500, 1000];
 
 /** The copy the model receives: full size unless it is genuinely oversized. */
 function forModel(image: NativeImage): { base64: string; width: number; height: number } {
@@ -107,6 +115,14 @@ export const takeScreenshotTool: Tool = {
     });
 
     try {
+      // The HTTP status, which `did-fail-load` does not carry: that event is
+      // for network-level failures, so a 404 or a 500 finishes loading like
+      // any other page and used to be captured and described as the site.
+      let httpStatus = 0;
+      win.webContents.once('did-navigate', (_e, _u, code) => {
+        httpStatus = code;
+      });
+
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => {
           reject(new Error(`Page load timed out after 30 s: ${url}`));
@@ -125,7 +141,26 @@ export const takeScreenshotTool: Tool = {
         win.loadURL(url).catch(reject);
       });
 
-      const image = await win.webContents.capturePage();
+      /**
+       * `did-finish-load` means the bundle ARRIVED, not that it ran. Every dev
+       * server the design loop points at mounts its UI in JavaScript after
+       * that, so the frame at this instant is the empty shell.
+       *
+       * Retry only while the frame is flat: a page that rendered pays nothing,
+       * and a page that never renders costs a bounded wait and then says so.
+       */
+      let image = await win.webContents.capturePage();
+      let waited = 0;
+      for (const pause of SETTLE_PAUSES_MS) {
+        const { width: w, height: h } = image.getSize();
+        if (!isUniformBitmap(image.toBitmap(), w, h)) break;
+        await new Promise((r) => setTimeout(r, pause));
+        waited += pause;
+        image = await win.webContents.capturePage();
+      }
+      const size = image.getSize();
+      const stillBlank = isUniformBitmap(image.toBitmap(), size.width, size.height);
+
       const png = image.toPNG();
       await fs.writeFile(outPath, png);
 
@@ -134,12 +169,19 @@ export const takeScreenshotTool: Tool = {
       // screenshot costs a bounded number of image tokens without smearing
       // the text on a capture that was already close to the budget.
       const { base64: jpegBase64, width, height } = forModel(image);
+      // A status the page itself may not show plainly. Said once, next to the
+      // picture, so an error page cannot be mistaken for the site.
+      const statusLine =
+        httpStatus >= 400 ? `\nThe server answered HTTP ${httpStatus} for this URL.` : '';
+
       return {
         content:
           `Captured screenshot of ${url} (${width}x${height}px).
 Saved to: ${outPath}
 File size: ${png.length} bytes.
-The screenshot is attached — inspect it before claiming the page looks right.`,
+The screenshot is attached — inspect it before claiming the page looks right.` +
+          statusLine +
+          (stillBlank ? blankCaptureNote(url, waited) : ''),
         images: [{ mediaType: 'image/jpeg', base64: jpegBase64 }],
         display: {
           kind: 'image',
