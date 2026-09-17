@@ -1,6 +1,7 @@
 import type { OrgPolicy, PermissionMode, ToolCapabilityClass, ToolPermissionDecision } from '../../shared/types';
 import type { PermissionRulesStore } from './rules-store';
 import { classifyDanger } from './danger';
+import { isShellTool, shellRuleArgs } from './tool-arg-extractor';
 
 /**
  * PermissionEngine — central authority for tool-execution permission decisions.
@@ -108,10 +109,7 @@ export class PermissionEngine {
     // DROP TABLE…) require a one-time confirmation even in bypass mode, and
     // an Allow-rule must not silence it: the user opted out of routine
     // prompts, not out of a seatbelt.
-    if (
-      (toolName === 'execute_command' || toolName === 'Bash' || toolName === 'PowerShell') &&
-      rawInput && typeof rawInput === 'object'
-    ) {
+    if (isShellTool(toolName) && rawInput && typeof rawInput === 'object') {
       const cmd = (rawInput as Record<string, unknown>).command;
       const hazard = typeof cmd === 'string' ? classifyDanger(cmd) : null;
       if (hazard) {
@@ -131,18 +129,44 @@ export class PermissionEngine {
       return modeDecision;
     }
 
-    const ruleResult = this.rulesStore?.resolve(toolName, firstArg);
-    if (ruleResult?.effect === 'deny') {
+    // A shell call is judged on every command in the line, not on the first
+    // two tokens of it. Deny if ANY command is denied; allow only when EVERY
+    // command is allowed — one allowed program does not vouch for the one
+    // chained after it.
+    const args = this.ruleArgsFor(toolName, firstArg, rawInput);
+    const results = args.map((a) => this.rulesStore?.resolve(toolName, a));
+
+    const denied = results.find((r) => r?.effect === 'deny');
+    if (denied) {
       return {
         outcome: 'deny',
-        reason: `Blocked by rule: ${ruleResult.matched?.pattern ?? 'unknown'}`,
+        reason: `Blocked by rule: ${denied.matched?.pattern ?? 'unknown'}`,
         source: 'rule'
       };
     }
-    if (ruleResult?.effect === 'allow') {
+    if (results.length > 0 && results.every((r) => r?.effect === 'allow')) {
       return { outcome: 'allow', source: 'rule' };
     }
     return modeDecision;
+  }
+
+  /**
+   * The keys a call is matched against. One for every tool but the shell,
+   * where a command line runs as many programs as it names.
+   */
+  private ruleArgsFor(
+    toolName: string,
+    firstArg: string | null,
+    rawInput: unknown
+  ): Array<string | null> {
+    if (isShellTool(toolName) && rawInput && typeof rawInput === 'object') {
+      const cmd = (rawInput as Record<string, unknown>).command;
+      if (typeof cmd === 'string') {
+        const keys = shellRuleArgs(cmd);
+        if (keys.length > 0) return keys;
+      }
+    }
+    return [firstArg];
   }
 
   /**

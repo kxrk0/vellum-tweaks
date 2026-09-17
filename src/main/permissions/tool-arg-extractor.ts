@@ -5,6 +5,98 @@
  * allowing rules like Bash(git:*) to match.
  * For file tools it's the file path; for WebFetch it's the URL.
  */
+
+/** Shell tool names, in every spelling the harness answers to. */
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell', 'execute_command']);
+
+export function isShellTool(toolName: string): boolean {
+  return SHELL_TOOLS.has(toolName);
+}
+
+/**
+ * Split a command line into the commands it will actually run.
+ *
+ * `first:second` over the WHOLE string describes one command, and the model
+ * almost never sends one: `cd app && npm test` is the shape it reaches for on
+ * every other turn. Read as a single command that is `cd:app`, which means a
+ * rule the user wrote to deny `npm:*` — or to allow it without a prompt — was
+ * deciding about the wrong program. Prefixing anything at all defeated it, and
+ * `cd . && <denied>` is not an exotic bypass, it is how the model types.
+ *
+ * Quote-aware, because the naive split is the classic mistake here: the `&&`
+ * inside `echo "a && b"` is text, and splitting on it invents a command called
+ * `b"` that was never going to run.
+ *
+ * Substitution boundaries (`$(`, backtick, subshell parens) count as
+ * separators too — what is inside them runs.
+ */
+export function splitShellSegments(command: string): string[] {
+  const out: string[] = [];
+  let buf = '';
+  let quote: '"' | "'" | null = null;
+
+  const flush = (): void => {
+    const s = buf.trim();
+    if (s) out.push(s);
+    buf = '';
+  };
+
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i]!;
+
+    if (quote) {
+      // Inside single quotes a backslash is literal; inside double quotes it escapes.
+      if (c === '\\' && quote === '"' && i + 1 < command.length) {
+        buf += c + command[i + 1]!;
+        i++;
+        continue;
+      }
+      if (c === quote) quote = null;
+      buf += c;
+      continue;
+    }
+
+    if (c === '"' || c === "'") {
+      quote = c;
+      buf += c;
+      continue;
+    }
+    if (c === '\\' && i + 1 < command.length) {
+      buf += c + command[i + 1]!;
+      i++;
+      continue;
+    }
+    if (c === '$' && command[i + 1] === '(') {
+      flush();
+      i++;
+      continue;
+    }
+    if (c === '&' || c === '|' || c === ';' || c === '\n' || c === '`' || c === '(' || c === ')') {
+      flush();
+      // `&&` and `||` are two characters; the second would only flush an empty buffer.
+      continue;
+    }
+    buf += c;
+  }
+  flush();
+  return out;
+}
+
+/**
+ * Every rule-matching key a command line produces — one per command it runs.
+ * `cd app && npm test` yields `['cd:app', 'npm:test']`.
+ */
+export function shellRuleArgs(command: string): string[] {
+  const keys: string[] = [];
+  for (const seg of splitShellSegments(command)) {
+    const tokens = seg.split(/\s+/);
+    const first = tokens[0] ?? '';
+    if (!first) continue;
+    const sub = tokens[1] ?? '';
+    keys.push(sub ? `${first}:${sub}` : first);
+  }
+  return keys;
+}
 export function extractFirstArg(toolName: string, input: unknown): string | null {
   if (!input || typeof input !== 'object') return null;
   const i = input as Record<string, unknown>;
@@ -15,11 +107,9 @@ export function extractFirstArg(toolName: string, input: unknown): string | null
     case 'PowerShell':
     case 'execute_command': {
       const cmd = typeof i.command === 'string' ? i.command : '';
-      const tokens = cmd.trim().split(/\s+/);
-      const first = tokens[0] ?? '';
-      const sub = tokens[1] ?? '';
-      // Produce 'git:status' style for subcommand-bearing CLIs.
-      return sub ? `${first}:${sub}` : first || null;
+      // The leading command, for display and for callers that want one key.
+      // Rule matching uses `shellRuleArgs` — every command in the line.
+      return shellRuleArgs(cmd)[0] ?? null;
     }
 
     // File tools — Claude-Code names + canonical snake_case names.

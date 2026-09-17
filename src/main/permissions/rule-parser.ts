@@ -17,8 +17,13 @@ export function parsePattern(pattern: string): ParsedRule | null {
  *
  * `looseStar` makes a single `*` match across `/` too. Path-shaped args
  * (Read/Edit/WebFetch) want the segment-scoped `*`; shell COMMANDS don't —
- * a rule like `Bash(node *)` must match `node scripts/build.mjs`, and
- * requiring users to remember `**` for commands is a foot-gun. */
+ * a rule like `Bash(node:*)` must match `node scripts/build.mjs`, whose key is
+ * `node:scripts/build.mjs`, and requiring users to remember `**` for commands
+ * is a foot-gun.
+ *
+ * The example is written with a colon on purpose: a shell key is `first:second`
+ * (see tool-arg-extractor), so the space form `Bash(node *)` matches nothing at
+ * all. This comment used to be written that way and read as an endorsement. */
 export function patternToRegex(pattern: string, opts?: { looseStar?: boolean }): RegExp {
   const escaped = pattern
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')

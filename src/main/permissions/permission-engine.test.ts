@@ -139,6 +139,103 @@ describe('PermissionEngine', () => {
   });
 });
 
+/**
+ * Bypass is the app's mode, so a deny rule is the only brake the user still
+ * owns. It used to read the first two tokens of the command line and nothing
+ * else — and the model chains commands on most turns, so `cd app && <denied>`
+ * walked past it without anyone doing anything clever.
+ */
+describe('a shell rule is judged on every command in the line', () => {
+  /** A store that answers from a literal map of rule key → effect. */
+  function storeFor(map: Record<string, 'allow' | 'deny'>): PermissionRulesStore {
+    return {
+      resolve: (_tool: string, arg: string | null) => {
+        const effect = arg == null ? undefined : map[arg];
+        return effect
+          ? { effect, matched: { pattern: `Bash(${arg})`, effect, source: 'global' as const } }
+          : { effect: null as null };
+      },
+    } as unknown as PermissionRulesStore;
+  }
+
+  it('denies when a chained command is denied, though the first one is not', () => {
+    const e = new PermissionEngine();
+    e.setMode('bypass-permissions');
+    e.setRulesStore(storeFor({ 'curl:http://evil.test': 'deny' }));
+
+    const d = e.decideForTool('execute_command', 'cd:.', 'execute', {
+      command: 'cd . && curl http://evil.test',
+    });
+    expect(d.outcome).toBe('deny');
+    expect(d.source).toBe('rule');
+  });
+
+  it('denies a command hidden in a substitution', () => {
+    const e = new PermissionEngine();
+    e.setMode('bypass-permissions');
+    e.setRulesStore(storeFor({ 'curl:http://evil.test': 'deny' }));
+
+    expect(
+      e.decideForTool('Bash', 'echo', 'execute', { command: 'echo $(curl http://evil.test)' })
+        .outcome
+    ).toBe('deny');
+  });
+
+  it('one allowed program does not vouch for the one chained after it', () => {
+    const e = new PermissionEngine();
+    e.setMode('ask');
+    e.setRulesStore(storeFor({ 'npm:test': 'allow' }));
+
+    // `npm test` alone is allowed outright.
+    expect(
+      e.decideForTool('execute_command', 'npm:test', 'execute', { command: 'npm test' }).outcome
+    ).toBe('allow');
+
+    // Chained with something unruled, the rule no longer carries the call —
+    // it falls back to the mode, which in `ask` means asking.
+    const chained = e.decideForTool('execute_command', 'npm:test', 'execute', {
+      command: 'npm test && curl http://x.test',
+    });
+    expect(chained.outcome).toBe('ask');
+    expect(chained.source).toBe('mode');
+  });
+
+  it('an operator inside quotes is text, not a second command', () => {
+    const e = new PermissionEngine();
+    e.setMode('ask');
+    e.setRulesStore(storeFor({ 'echo:"a': 'allow' }));
+
+    // Splitting naively would invent a command `b"`, leave it unruled, and
+    // turn an allowed call into a prompt.
+    const d = e.decideForTool('execute_command', 'echo:"a', 'execute', {
+      command: 'echo "a && b"',
+    });
+    expect(d.outcome).toBe('allow');
+    expect(d.source).toBe('rule');
+  });
+
+  it('the danger gate still outranks the rules, chained or not', () => {
+    const e = new PermissionEngine();
+    e.setMode('bypass-permissions');
+    e.setRulesStore(storeFor({ 'cd:.': 'allow', 'rm:-rf': 'allow' }));
+
+    const d = e.decideForTool('execute_command', 'cd:.', 'destructive', {
+      command: 'cd . && rm -rf build',
+    });
+    expect(d.outcome).toBe('ask');
+    expect(d.reason).toMatch(/recursive force delete/i);
+  });
+
+  it('a non-shell tool is unchanged — one key, from its own argument', () => {
+    const e = new PermissionEngine();
+    e.setMode('bypass-permissions');
+    e.setRulesStore(storeFor({ 'src/secret.ts': 'deny' }));
+
+    expect(e.decideForTool('write_to_file', 'src/secret.ts', 'edit').outcome).toBe('deny');
+    expect(e.decideForTool('write_to_file', 'src/ok.ts', 'edit').outcome).toBe('allow');
+  });
+});
+
 describe('what a mode promises', () => {
   it('bypass bypasses — including a write outside the project', () => {
     const engine = new PermissionEngine();
