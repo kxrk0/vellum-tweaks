@@ -85,8 +85,6 @@ import type {
   AIAuthorshipEntry,
   VerifyConfig,
   VerifyResult,
-  PreCommitChecklistPayload,
-  PreCommitChecklistResponse,
   WatcherErrorEvent,
   ArchitectureConfig,
   ArchRuleViolation,
@@ -164,7 +162,6 @@ export interface VellumCodeApi {
     openFile(relPath: string): Promise<EditorOpenedFile>;
     saveFile(relPath: string, content: string): Promise<void>;
     /** Subscribe to agent-driven focus-file broadcasts. */
-    onFocus(cb: (req: { path: string; line?: number }) => void): () => void;
     /** Report the active editor to main (extension host + Discord presence). */
     reportActive(
       payload: { path: string; languageId: string; line?: number; lineCount?: number; column?: number; errorCount?: number } | null
@@ -550,9 +547,7 @@ export interface VellumCodeApi {
     setConfig(config: VerifyConfig): Promise<void>;
     onStageUpdate(cb: (result: VerifyResult) => void): () => void;
     /** Phase 24B — pre-commit checklist broadcast. */
-    onPreCommitChecklist(cb: (p: PreCommitChecklistPayload) => void): () => void;
     /** Phase 24B — resolve the pending pre-commit checklist tool call. */
-    respondPreCommit(response: PreCommitChecklistResponse): Promise<void>;
   };
   /** Build watcher — Phase 24B. */
   watcher: {

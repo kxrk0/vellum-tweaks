@@ -99,7 +99,6 @@ export const IPC = {
     /** Main → renderer broadcast: { path, line? } — agent-driven request
      *  to bring a file into the editor pane and (optionally) scroll to a
      *  line. Surfaced via window.api.editor.onFocus(). */
-    Focus: 'editor:focus',
     /** Renderer → main (fire-and-forget): { path, languageId } | null — the
      *  active editor changed. Feeds the extension host (activeTextEditor) and
      *  Discord Rich Presence. Null when no editor is focused. */
@@ -785,10 +784,6 @@ export const IPC = {
     SetConfig: 'verify:set-config',
     /** Main → renderer broadcast: VerifyResult for the stage that just completed/started. */
     StageUpdate: 'verify:stage-update',
-    /** Main → renderer broadcast: PreCommitChecklistPayload — shown before git_commit executes. */
-    PreCommitChecklist: 'verify:pre-commit-checklist',
-    /** invoke from renderer: PreCommitChecklistResponse resolves the pending commit tool call. */
-    PreCommitResponse: 'verify:pre-commit-response',
     /** Main → renderer broadcast: {stage, errorCount, chatId} after a turn that
      *  wrote files failed its typecheck. Advisory only — the model is never
      *  told, so it cannot answer the same turn twice. */
@@ -844,9 +839,7 @@ export const IPC = {
     /** invoke(recipe: Omit<Recipe,'createdAt'|'updatedAt'>): Recipe */
     Save: 'recipes:save',
     /** invoke(id: string): void */
-    Delete: 'recipes:delete',
-    /** Main → renderer broadcast: Recipe[] after any change. */
-    Changed: 'recipes:changed'
+    Delete: 'recipes:delete'
   },
 
   /**
@@ -950,8 +943,6 @@ export const IPC = {
     Clear: 'crash:clear',
     /** invoke({ report, endpoint }): { ok, error? } — stubbed remote send. */
     Send: 'crash:send',
-    /** Main → renderer broadcast: CrashReport after every record() call. */
-    Reported: 'crash:reported',
   },
 
   /**
@@ -1020,7 +1011,6 @@ export const IPC = {
      *  contributed by every enabled plugin, flattened. */
     GetCommands: 'plugins:get-commands',
     /** invoke(): PluginToolContribution[] — declarative agent tools (v1.5). */
-    GetTools: 'plugins:get-tools',
     /** invoke(): boolean — open the plugins directory in the OS file manager. */
     OpenFolder: 'plugins:open-folder',
   },

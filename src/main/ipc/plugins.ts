@@ -79,10 +79,6 @@ export function registerPluginHandlers(
     return pluginHost.commandContributions();
   });
 
-  ipcMain.handle(IPC.Plugins.GetTools, async () => {
-    return pluginHost.toolContributions();
-  });
-
   ipcMain.handle(IPC.Plugins.OpenFolder, async (): Promise<boolean> => {
     await fs.mkdir(pluginHost.pluginsDir, { recursive: true }).catch(() => {});
     const err = await shell.openPath(pluginHost.pluginsDir);

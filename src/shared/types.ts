@@ -1735,40 +1735,6 @@ export interface MCPServerStatus {
 }
 
 /* ============================================================
-   Pre-Commit Ritual (Phase 24B-A)
-   Five-gate checklist surfaced before git_commit executes.
-   Auto-gates run live checks; manual gates require user input.
-   ============================================================ */
-
-export type PreCommitGateId = 'tests' | 'lint' | 'types' | 'docs' | 'reviewed';
-export type PreCommitGateStatus = 'pending' | 'running' | 'pass' | 'fail' | 'skipped';
-
-export interface PreCommitGate {
-  id: PreCommitGateId;
-  label: string;
-  /** true = result driven by running a command; false = user must check manually */
-  auto: boolean;
-  status: PreCommitGateStatus;
-  detail?: string;
-}
-
-export interface PreCommitChecklistPayload {
-  /** Correlation id — matches PreCommitChecklistResponse.id */
-  id: string;
-  message: string;
-  gates: PreCommitGate[];
-}
-
-export type PreCommitDecision = 'commit' | 'override' | 'cancel';
-
-export interface PreCommitChecklistResponse {
-  id: string;
-  decision: PreCommitDecision;
-  /** Final gate states — used to compose the verified footer in commit message. */
-  gates: PreCommitGate[];
-}
-
-/* ============================================================
    Build Watcher (Phase 24B-C)
    Error events broadcast when the build-watcher parses output
    from a monitored dev-server or test-runner session.

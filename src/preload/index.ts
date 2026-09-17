@@ -79,9 +79,7 @@ import type {
   DependencyGraph,
   VerifyConfig,
   VerifyResult,
-  PreCommitChecklistPayload,
   Project,
-  PreCommitChecklistResponse,
   WatcherErrorEvent,
   ArchitectureConfig,
   ArchRuleViolation,
@@ -275,13 +273,6 @@ export const api = {
       ipcRenderer.invoke(IPC.Editor.OpenFile, relPath),
     saveFile: (relPath: string, content: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Editor.SaveFile, relPath, content),
-    /** Subscribe to agent-driven focus-file broadcasts. Returns unsubscribe fn. */
-    onFocus: (cb: (req: { path: string; line?: number }) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, req: { path: string; line?: number }): void =>
-        cb(req);
-      ipcRenderer.on(IPC.Editor.Focus, handler);
-      return () => ipcRenderer.off(IPC.Editor.Focus, handler);
-    },
     /** Report the active editor to main (extension host + Discord presence).
      *  Pass null when no editor is focused. Fire-and-forget. */
     reportActive: (
@@ -1167,18 +1158,6 @@ export const api = {
       ipcRenderer.on(IPC.Verify.StageUpdate, handler);
       return () => ipcRenderer.off(IPC.Verify.StageUpdate, handler);
     },
-    /** Subscribe to pre-commit checklist broadcasts (Phase 24B). Returns unsubscribe fn. */
-    onPreCommitChecklist: (cb: (payload: PreCommitChecklistPayload) => void): (() => void) => {
-      const handler = (
-        _e: Electron.IpcRendererEvent,
-        payload: PreCommitChecklistPayload
-      ): void => cb(payload);
-      ipcRenderer.on(IPC.Verify.PreCommitChecklist, handler);
-      return () => ipcRenderer.off(IPC.Verify.PreCommitChecklist, handler);
-    },
-    /** Invoke the pre-commit checklist response channel. */
-    respondPreCommit: (response: PreCommitChecklistResponse): Promise<void> =>
-      ipcRenderer.invoke(IPC.Verify.PreCommitResponse, response)
   },
 
   /**

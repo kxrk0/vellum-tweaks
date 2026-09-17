@@ -23,7 +23,6 @@ import { ToolApprovalOverlay } from './components/permissions/ToolApprovalOverla
 import { ContextInspectorOverlay } from './components/context/ContextInspectorOverlay';
 import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
 import { PRDetailOverlay } from './components/pr/PRDetailOverlay';
-import { PreCommitChecklist } from './components/precommit/PreCommitChecklist';
 import { WatcherToast } from './components/watcher/WatcherToast';
 import { handleDeepLink } from '@/lib/deep-link-handler';
 import { registerBuiltInCommands } from '@/lib/command-bootstrap';
@@ -579,7 +578,6 @@ export function App() {
       <DiffPreviewOverlay />
       <ToolApprovalOverlay />
       <ComposerOverlay />
-      <PreCommitChecklist />
       <WatcherToast />
       <ChangelogModal />
       {conversationGraphOpen && (
