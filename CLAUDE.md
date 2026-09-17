@@ -118,7 +118,7 @@ know where to look.
 - `providers/retry.ts` — `withRetry()` + `streamWithRetry()` for 429/502/503/504 + network-layer errors. 3 retries, 1s → 2s → 4s backoff. Pre-stream only — mid-stream errors wrap in `MidStreamError` to prevent duplicate output.
 
 ### Persistence
-- `persistence/db.ts` — `getDb()` returns the singleton `better-sqlite3` handle. `vellum.db` in `userData`. Migration is idempotent. Creates `chats`, `messages`, `messages_fts` (FTS5), `snapshots`, `vector_chunks`, etc.
+- `persistence/db.ts` — `getDb()` returns the singleton `better-sqlite3` handle. `vellum.db` in `userData`. Migration is idempotent. Creates `chats`, `messages`, `messages_fts` (FTS5), `snapshots`, `vec_index`, etc.
 - `persistence/chat-store.ts` — `ChatPersistence`. `createChat`, `appendMessage`, `loadHistory`, `listAllChats`, `listChats(workspaceId)`, `searchChats(query, limit)` (FTS5), `forkChat(srcId, throughIdx)`. **Read-from-FTS only; never trust `--user-controlled` text for queries unsanitised** (the store strips operators).
 - `secrets.ts` — `SecretStore`. DPAPI (Windows safeStorage) at rest. Per-provider + per-workspace key tiers. Generic key/value too (legacy Tavily, etc.).
 
@@ -279,7 +279,7 @@ replay through those sets, so a chat from before this change still renders.
 
 ### Indexing + semantic search
 - `index/chunker.ts` — `Chunker`. Tree-sitter backed chunker (web-tree-sitter). Splits source files into semantically-cohesive chunks for embedding.
-- `index/vector-store.ts` — `VectorStore`. SQLite-backed `vector_chunks` table; cosine similarity search.
+- `index/vector-store.ts` — `VectorStore`. SQLite-backed `vec_index` table; cosine similarity search.
 - `index/pipeline.ts` — `IndexingPipeline`. Walks workspace files, chunks them, batch-embeds via configured embedder, writes to vector store. Cancellation via shared `AbortController`.
 - `index/embedders/auto.ts` — `resolveDefaultEmbedder(secrets)`. `DEFAULT_EMBEDDER` was `{provider:'openai'}` and `createEmbedder` throws without a key, so a machine that had never touched OpenAI booted with NO embedder and `search_code` answered "unavailable" on every call, forever — while costing ~197 tokens of definition on every request, being named as the way out of a failed `search_files`, being the `ALTERNATIVES` target for a flaky one, and riding in the `explore` subagent. Measured, this user's setup is exactly that case: 100% Ollama + OpenRouter, zero OpenAI. Now the default follows the keys that exist: OpenAI → OpenRouter → the keyless lexical hash. `loadSettings` returns null for "never chosen" instead of the OpenAI default, because those were the same value and there was nothing to fall back FROM.
 - `index/embedders/openai.ts` — `text-embedding-3-small/large`.
@@ -337,7 +337,7 @@ replay through those sets, so a chat from before this change still renders.
 
 ### License + crash + updater
 - `license/license-manager.ts` — `LicenseManager`. Token activation flow; persistent storage; status (free / pro / team).
-- `crash/crash-reporter.ts` — `CrashReporter`. Main-process and renderer crash capture; persists to `userData/crashes/`.
+- `crash/crash-reporter.ts` — `CrashReporter`. Main-process and renderer crash capture; appends to `userData/crashes.jsonl` (one file, one JSON object per line — not a directory).
 - `updater/auto-updater.ts` — `AutoUpdaterService`. `electron-updater` bridge; near-real-time: 5-min poll + powerMonitor resume/unlock + focus (2-min throttle) + OS notification on update-downloaded. Takes a getWindow GETTER (a captured instance dies on recreate — "Object has been destroyed").
 
 ### Protocol + setup + org + extensions
@@ -474,10 +474,19 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 - **SQLite**: `userData/vellum.db` (single file).
   - `chats(id, workspace_id, title, created, updated, provider, model, mode, archived)`
   - `messages(id, chat_id, role, content_blocks JSON, ts)`
-  - `messages_fts(chat_id, role, body)` — FTS5 contentless mirror, kept in sync via triggers + manual `INSERT` after `appendMessage`
-  - `snapshots(id, chat_id, turn_index, ts, files JSON)`
-  - `vector_chunks(workspace_id, file_path, hash, embedding BLOB, content)` — indexing pipeline
-- **JSON files** in `userData/`: `app-settings.json`, `spend-limits.json`, `plugins-state.json`, `hooks.json`, `permissions-rules.json` (global), `marketplace-cache.json`, `crashes/*.json`, `llm-audit.jsonl`, `projects.json`, `bootstrap-error.log`
+  - `messages_fts(chat_id, role, body)` — FTS5 (`unicode61 remove_diacritics 2`), `chat_id`
+    and `role` UNINDEXED. NOT contentless: it carries its own copy. There is
+    exactly ONE trigger, `messages_fts_delete`; every INSERT is the manual one in
+    `appendMessage`, which SKIPS an empty body — so a message with no prose (a
+    tool_result, an image) has no row, and the two tables are legitimately not
+    the same length
+  - `snapshots(id, chat_id, turn_index, ts, manifest, size, kind)` — `manifest`, not
+    `files`; `size` and `kind` are real columns
+  - `vec_index(chunk_id, workspace_id, path, start_line, end_line, kind, name,
+    content, language, embedding, model_id, updated, content_hash)` — the indexing
+    pipeline. There has never been a `vector_chunks` table; the name cost a
+    session a turn on 2026-09-18, which is why `docs-accuracy.test.ts` exists
+- **JSON files** in `userData/`: `app-settings.json`, `spend-limits.json`, `plugins-state.json`, `hooks.json`, `permissions.json` (global), `marketplace-cache.json`, `crashes.jsonl`, `llm-audit.jsonl`, `projects.json`, `bootstrap-error.log`
 - **JSON in workspace**: `.vellum/settings.json` (workspace-scoped overrides), `.vellum/mcp.json`, `.vellum/architecture.yaml`, `.vellum/dna.json`, `.vellum/permissions.json`, `.vellum/rules/*.md`, `.vellum/skills/*.md`, `.vellum/recipes/*.md`, `.vellum/memory/`
 - **Logs**: `userData/logs/main.log` (rolling 5 MB × 5 archives) via electron-log
 - **Plugins**: `userData/plugins/<id>/vellum-plugin.json` + `skills/`, `tools.json`, `commands.json`, `themes/`, `scripts/*.mjs`
@@ -592,7 +601,7 @@ loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
   typed signature in `renderer/src/lib/host.ts`. All four — type-check
   won't catch missing ones.
 - Adding **persistent state**? Decide table (`chats` / `messages` /
-  `snapshots` / `vector_chunks`) vs JSON file (`userData/*.json`) vs
+  `snapshots` / `vec_index`) vs JSON file (`userData/*.json`) vs
   workspace file (`.vellum/*.json`). Migration is idempotent in
   `persistence/db.ts`.
 - Adding a **provider**? Implement `Provider` from `providers/types.ts`,
