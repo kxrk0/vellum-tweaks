@@ -64,6 +64,13 @@ export type StopReason =
   | 'end_turn'
   | 'tool_use'
   | 'max_tokens'
+  /**
+   * The model emitted a tool call and the PROVIDER dropped it for being
+   * malformed. Nothing ran, and there is no call to hand back — so this is
+   * neither a finished turn nor a tool turn, and calling it either one loses
+   * the work. Gemini says `MALFORMED_FUNCTION_CALL`.
+   */
+  | 'malformed_tool_call'
   | 'stop_sequence'
   | 'aborted';
 

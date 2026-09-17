@@ -1062,6 +1062,9 @@ export class Agent {
           this.pendingUserInputs.length > 0 &&
           (stopReason === 'end_turn' ||
             stopReason === 'max_tokens' ||
+            // A dropped tool call is moot once the user has said something:
+            // their message is what the next turn is about.
+            stopReason === 'malformed_tool_call' ||
             stopReason === 'stop_sequence')
         ) {
           continue;
@@ -1072,7 +1075,7 @@ export class Agent {
         // leaving a half-written file. Bounded so a model that keeps maxing
         // out can't loop forever.
         if (
-          stopReason === 'max_tokens' &&
+          (stopReason === 'max_tokens' || stopReason === 'malformed_tool_call') &&
           this.maxTokensContinues < MAX_TRUNCATION_CONTINUES &&
           this.segmentsThisRun < MAX_SEGMENTS &&
           !this.abortRequested
@@ -1082,9 +1085,30 @@ export class Agent {
           // A segment that actually said something refunds its round: the
           // answer is arriving in pieces, which is progress, not a loop.
           if (this.lastTurnVisibleOutput) this.maxTokensContinues = 0;
+          /**
+           * Two ways a provider can end a turn without the model meaning to,
+           * and they need different sentences.
+           *
+           * The second one used to be invisible: `MALFORMED_FUNCTION_CALL` fell
+           * to `mapStopReason`'s default and came back as `end_turn`, so the
+           * model emitted a tool call, the provider threw it away, and the
+           * harness reported a finished turn — no tool ran, no error surfaced,
+           * and the user got whatever text happened to precede the call, often
+           * nothing. Found in this machine's own `main.log`, and it is the same
+           * class as the `length` mapping that this ladder was built for.
+           *
+           * Telling it the output was "cut off at the length limit" would be
+           * the wrong lesson — nothing was cut off — so the reason picks the
+           * sentence, and the budget is shared because both are "the provider
+           * ended this for us".
+           */
           const nudge =
-            'Your previous message was cut off at the output length limit. ' +
-            'Continue exactly where you left off — do not repeat anything you already wrote.';
+            stopReason === 'malformed_tool_call'
+              ? 'Your last tool call was rejected by the provider as malformed and never ran. ' +
+                'Nothing changed. Issue it again, as ONE call with valid JSON arguments, ' +
+                'and make it smaller if it carried a large value.'
+              : 'Your previous message was cut off at the output length limit. ' +
+                'Continue exactly where you left off — do not repeat anything you already wrote.';
           appendSteeringInput(this.history, nudge);
           if (this.deps.chatPersistence && this.deps.currentChatId) {
             this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);

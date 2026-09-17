@@ -697,6 +697,14 @@ function toOpenAiChoice(c?: ToolChoice): OpenAI.ChatCompletionToolChoiceOption |
  */
 export function mapStopReason(r: string): StopReason {
   const key = r.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  // Matched on containment, not equality: the reason arrives bare from one
+  // surface and compounded from another — this machine's log has
+  // `function_call_filter: MALFORMED_FUNCTION_CALL`, which no exact case
+  // would have caught, and it fell to the default and ended the turn.
+  if (key.includes('malformed_function_call') || key.includes('malformed_tool_call')) {
+    logger.warn(`Provider dropped a malformed tool call: ${r}`);
+    return 'malformed_tool_call';
+  }
   switch (key) {
     case 'stop':
     case 'end_turn':
