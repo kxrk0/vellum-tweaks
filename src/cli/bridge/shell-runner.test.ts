@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { createShellRunner, type ShellRunner } from './shell-runner';
+import { createShellRunner, agentShell, type ShellRunner } from './shell-runner';
 
 const isWin = process.platform === 'win32';
 
@@ -21,11 +21,34 @@ describe('shell-runner', () => {
 
   it('honours an explicit cwd argument', async () => {
     const runner = createShellRunner('/');
-    const cmd = isWin ? 'cd' : 'pwd';
+    // `cd` with no argument prints the directory in cmd.exe and prints nothing
+    // in bash, so the command has to follow the shell that actually runs. This
+    // asked for `cd` on every Windows machine, which quietly encoded the old
+    // behaviour: the CLI ran cmd.exe while the prompt promised bash.
+    const cmd = agentShell().dialect === 'cmd' ? 'cd' : 'pwd';
     const result = await runner.run(cmd, process.cwd());
-    expect(result.output.replace(/\\/g, '/').toLowerCase()).toContain(
-      process.cwd().replace(/\\/g, '/').toLowerCase()
-    );
+    // Git Bash answers in POSIX form (`/c/Users/…`), so compare on the tail
+    // both spellings share.
+    const tail = process.cwd().replace(/\\/g, '/').toLowerCase().split(':').pop()!;
+    expect(result.output.replace(/\\/g, '/').toLowerCase()).toContain(tail);
+  });
+
+  it('runs the shell the system prompt promises', async () => {
+    // The prompt tells the model `execute_command` is bash and to write POSIX.
+    // On a machine with Git Bash — which the desktop installs on first launch —
+    // the CLI must agree, or the model writes `for f in *.md; do …`, cmd.exe
+    // rejects it, and four calls go before the model works out what it is
+    // talking to (traced 2026-09-17).
+    const shell = agentShell();
+    if (shell.dialect === 'bash') {
+      const runner = createShellRunner(process.cwd());
+      const result = await runner.run('for i in 1 2; do printf "%s" "$i"; done');
+      expect(result.output).toContain('12');
+    } else {
+      // No bash here: cmd.exe is the honest answer, and the dialect says so
+      // rather than the prompt promising POSIX that cannot run.
+      expect(shell.cmd.toLowerCase()).toContain('cmd');
+    }
   });
 
   it('aborts when the supplied signal fires', async () => {

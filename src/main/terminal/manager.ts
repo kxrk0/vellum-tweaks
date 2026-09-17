@@ -13,6 +13,7 @@
 import { randomUUID } from 'node:crypto';
 import * as cp from 'node:child_process';
 import * as fs from 'node:fs/promises';
+import * as fsSync from 'node:fs';
 import * as path from 'node:path';
 import { app } from 'electron';
 import type { BrowserWindow } from 'electron';
@@ -190,22 +191,70 @@ export function resetAgentShellCache(): void {
 
 /**
  * Which dialect `execute_command` will be interpreted in, for the system
- * prompt. Resolution is async and the prompt builder is not, so this reports
- * the CACHED pick and kicks a resolve when there is none — the first turn of a
- * session may go without the line and every later one has it.
+ * prompt.
  *
  * It exists because a model told only "Platform: win32" writes cmd.exe: a real
  * run typed `dir /b /s "%USERPROFILE%\\.vellum" 2>nul`, and in Git Bash that
  * created a FILE named `nul` in the user's repository, which then showed up as
  * an uncommitted change nobody had written (user screenshot 2026-09-14).
+ *
+ * It used to answer `null` until an async resolve had finished, on the
+ * reasoning that "the first turn of a session may go without the line and
+ * every later one has it". For the desktop that is a fair trade. For
+ * `vellum task` there IS no later turn — one run, one process — so the CLI
+ * never once told a model which shell it had. Traced 2026-09-17: asked to fix
+ * seven files, the model wrote `for f in *.md; do …`, and four calls went
+ * before it worked out what it was talking to.
+ *
+ * Resolving synchronously costs a handful of `existsSync` calls on the first
+ * prompt build and is cached from then on. A shell the user has installed is
+ * not worth an async round trip to discover.
  */
 export function agentShellDialect(): 'bash' | 'powershell' | null {
   if (!agentShellCache) {
-    void resolveAgentShell().catch(() => undefined);
-    return null;
+    const sync = resolveAgentShellSync();
+    if (sync) agentShellCache = sync;
+    // Still nothing (a platform with no candidate at all) — kick the async
+    // path so a later turn can answer, and say nothing rather than guess.
+    if (!agentShellCache) {
+      void resolveAgentShell().catch(() => undefined);
+      return null;
+    }
   }
   const base = path.basename(agentShellCache.shell).toLowerCase();
   return base.startsWith('powershell') || base.startsWith('pwsh') ? 'powershell' : 'bash';
+}
+
+/** The same pick as resolveAgentShell, without awaiting. Returns null only
+ *  when nothing on the list is present. */
+function resolveAgentShellSync(): { shell: string; args: string[] } | null {
+  if (process.platform !== 'win32') {
+    return { shell: process.env['SHELL'] || '/bin/bash', args: ['-c'] };
+  }
+  for (const candidate of gitBashCandidates()) {
+    try {
+      if (fsSync.existsSync(candidate)) return { shell: candidate, args: ['-c'] };
+    } catch {
+      // An unreadable candidate is simply not the shell.
+    }
+  }
+  for (const ps of ['pwsh.exe', 'powershell.exe']) {
+    const found = whichSync(ps);
+    if (found) return { shell: found, args: ['-NoLogo', '-NoProfile', '-Command'] };
+  }
+  return null;
+}
+
+/** `where.exe`, synchronously — used only while building the first prompt. */
+function whichSync(exe: string): string | null {
+  try {
+    const out = cp
+      .execFileSync('where.exe', [exe], { encoding: 'utf8', timeout: 2000, windowsHide: true })
+      .split(/\r?\n/)[0];
+    return out && out.trim() ? out.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 
@@ -255,9 +304,11 @@ async function resolveAgentShell(): Promise<{ shell: string; args: string[] }> {
 
 /** Locate Git Bash on Windows. Checks system + per-user installs.
  *  Returns null when Git for Windows is not installed. */
-async function findGitBash(): Promise<string | null> {
-  if (process.platform !== 'win32') return null;
-  const candidates = [
+/** Where Git Bash lives, in preference order. Shared by the async resolver and
+ *  the synchronous one so the two can never disagree about which shell the
+ *  prompt is describing. */
+function gitBashCandidates(): string[] {
+  return [
     // System Git for Windows installs — preferred when present because
     // they get updated alongside the user's git client.
     'C:\\Program Files\\Git\\bin\\bash.exe',
@@ -270,9 +321,27 @@ async function findGitBash(): Promise<string | null> {
     // Vellum-managed PortableGit fallback — only present after the first-
     // launch auto-installer has run. Last in the chain so a fresh user Git
     // install always wins over our cached portable copy.
-    portableGitBashPath(),
-  ].filter(Boolean);
-  for (const c of candidates) {
+    // Last resort, and the only candidate that needs Electron: it lives under
+    // `app.getPath('userData')`. Asked for outside the desktop — a vitest
+    // worker, the CLI — `app` is undefined and this throws. It used to be
+    // reached only from the async resolver, which nothing but the desktop
+    // called; the synchronous one above runs wherever a prompt is built, so
+    // the absence has to be a missing candidate rather than a crash.
+    safePortableGitBash(),
+  ].filter(Boolean) as string[];
+}
+
+function safePortableGitBash(): string | null {
+  try {
+    return portableGitBashPath();
+  } catch {
+    return null;
+  }
+}
+
+async function findGitBash(): Promise<string | null> {
+  if (process.platform !== 'win32') return null;
+  for (const c of gitBashCandidates()) {
     if (await exists(c)) return c;
   }
   return null;

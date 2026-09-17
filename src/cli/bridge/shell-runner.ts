@@ -19,7 +19,64 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { parseDevServerUrls } from '../../main/terminal/dev-server-parse';
+
+/**
+ * The shell `execute_command` actually gets, on Windows.
+ *
+ * It was cmd.exe, unconditionally, while the system prompt told the model to
+ * write POSIX — "`execute_command` runs in **bash** (Git Bash on Windows)".
+ * Traced 2026-09-17, asked to add a trailing newline to every root .md file:
+ * four consecutive failures, a `for f in *.md; do …` loop and a `cd` among
+ * them, before the model worked out for itself that it was talking to cmd and
+ * rewrote its approach one file at a time. Eleven calls for a job that is one
+ * loop.
+ *
+ * The desktop resolves this properly (terminal/manager.ts `resolveAgentShell`)
+ * and the CLI never did. Same candidate list, same order — a user's own Git
+ * install before the copy the app may have installed for them — so both halves
+ * of the product run the shell the prompt names.
+ *
+ * Duplicated rather than imported: the manager owns PTY sessions, node-pty and
+ * an Electron dependency chain the CLI deliberately does not load.
+ */
+const WINDOWS_BASH_CANDIDATES = (): string[] =>
+  [
+    'C:\\Program Files\\Git\\bin\\bash.exe',
+    'C:\\Program Files (x86)\\Git\\bin\\bash.exe',
+    path.join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe'),
+    path.join(process.env['LOCALAPPDATA'] ?? '', 'Programs', 'Git', 'bin', 'bash.exe'),
+    path.join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'usr', 'bin', 'bash.exe'),
+    path.join(process.env['LOCALAPPDATA'] ?? '', 'vellum-code', 'PortableGit', 'bin', 'bash.exe'),
+  ].filter(Boolean);
+
+let cachedShell: { cmd: string; args: (command: string) => string[]; dialect: 'bash' | 'cmd' } | null =
+  null;
+
+/** Which shell a command will run in, resolved once. */
+export function agentShell(): { cmd: string; args: (command: string) => string[]; dialect: 'bash' | 'cmd' } {
+  if (cachedShell) return cachedShell;
+  if (process.platform !== 'win32') {
+    cachedShell = { cmd: '/bin/sh', args: (c) => ['-c', c], dialect: 'bash' };
+    return cachedShell;
+  }
+  for (const candidate of WINDOWS_BASH_CANDIDATES()) {
+    try {
+      if (fs.existsSync(candidate)) {
+        cachedShell = { cmd: candidate, args: (c) => ['-c', c], dialect: 'bash' };
+        return cachedShell;
+      }
+    } catch {
+      // An unreadable candidate is simply not the shell.
+    }
+  }
+  // No bash on this machine. cmd.exe is what is left, and the prompt is told
+  // so rather than being left to promise POSIX that will not run.
+  cachedShell = { cmd: 'cmd.exe', args: (c) => ['/d', '/s', '/c', c], dialect: 'cmd' };
+  return cachedShell;
+}
 
 export interface ShellRunResult {
   id: string;
@@ -162,9 +219,11 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
 
       return new Promise<ShellRunResult>((resolve) => {
         const isWin = process.platform === 'win32';
-        const shell = isWin
-          ? { cmd: 'cmd.exe', args: ['/d', '/s', '/c', command] }
-          : { cmd: '/bin/sh', args: ['-c', command] };
+        const resolved = agentShell();
+        const shell = { cmd: resolved.cmd, args: resolved.args(command) };
+        // Verbatim is a cmd.exe workaround (see below) and wrong for bash,
+        // which takes its script as one ordinary argv entry.
+        const verbatim = isWin && resolved.dialect === 'cmd';
 
         const child = spawn(shell.cmd, shell.args, {
           cwd: runCwd,
@@ -177,7 +236,7 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
           // this agent ran through the CLI failed with `Errno 22` (found by
           // the vellum-design evals, 2026-09-14). Verbatim hands cmd.exe the
           // line as written, which is what a shell is for.
-          ...(isWin ? { windowsVerbatimArguments: true } : {}),
+          ...(verbatim ? { windowsVerbatimArguments: true } : {}),
           // POSIX: own process group so a tree-kill can signal the whole group
           // (`process.kill(-pid)`). Without this, killing /bin/sh can orphan the
           // real grandchild (`sleep`, a dev server), which keeps the stdout pipe
