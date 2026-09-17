@@ -733,7 +733,7 @@ if (!gotLock) {
     const vecStore = new VectorStore(getDb());
     const indexPipeline = new IndexingPipeline(chunker, vecStore, workspace, getWindow());
     vecStore.setWorkspace(workspace.getRoot());
-    registerIndexHandlers(indexPipeline, vecStore);
+    registerIndexHandlers(indexPipeline, vecStore, store);
     await initIndexEmbedder(indexPipeline, store);
 
     // Wire up the workspace-change callback now that the pipeline exists.

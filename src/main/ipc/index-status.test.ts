@@ -77,3 +77,50 @@ describe('Index.Status', () => {
     expect(s.progress.state).toBe('idle');
   });
 });
+
+/**
+ * SetSettings persists the CHOICE, never the credential.
+ *
+ * `EmbedderConfig` carries an `apiKey` because `createEmbedder` takes one
+ * inline, and the handler wrote the object it was handed straight to
+ * `userData/index-settings.json` — plain text, in an app that keeps every
+ * other provider key behind DPAPI.
+ */
+describe('Index.SetSettings', () => {
+  it('writes the provider and drops the key', async () => {
+    handlers.clear();
+    vi.resetModules();
+
+    const written: Array<{ file: string; body: string }> = [];
+    vi.doMock('node:fs/promises', () => ({
+      writeFile: async (file: string, body: string) => { written.push({ file, body }); },
+      readFile: async () => { throw new Error('ENOENT'); },
+    }));
+    vi.doMock('electron', () => ({
+      ipcMain: {
+        handle: vi.fn((channel: string, fn: (..._a: unknown[]) => unknown) => {
+          handlers.set(channel, fn);
+        }),
+        on: vi.fn(),
+      },
+      app: { getPath: () => '/tmp/vellum-index-test' },
+    }));
+
+    const { registerIndexHandlers } = await import('./index');
+    const pipeline = pipelineWith({ displayName: 'OpenRouter', modelId: 'm' });
+    registerIndexHandlers(
+      pipeline as unknown as Parameters<typeof registerIndexHandlers>[0],
+      store as unknown as Parameters<typeof registerIndexHandlers>[1],
+      { getApiKey: async () => 'sk-or-secret', getKey: async () => null } as never
+    );
+
+    await handlers.get(IPC.Index.SetSettings)!(_event, {
+      provider: 'openrouter',
+      apiKey: 'sk-or-secret',
+    });
+
+    expect(written).toHaveLength(1);
+    expect(written[0]!.body).not.toContain('sk-or-secret');
+    expect(JSON.parse(written[0]!.body)).toEqual({ provider: 'openrouter' });
+  });
+});

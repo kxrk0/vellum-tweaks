@@ -6,7 +6,7 @@ import type { EmbedderConfig, IndexStatus } from '@shared/types';
 import type { IndexingPipeline } from '../index/pipeline';
 import type { VectorStore } from '../index/vector-store';
 import { createEmbedder, DEFAULT_EMBEDDER } from '../index/embedders/registry';
-import { resolveDefaultEmbedder } from '../index/embedders/auto';
+import { resolveDefaultEmbedder, withResolvedKey } from '../index/embedders/auto';
 import type { SecretStore } from '../secrets';
 import { logger } from '../core/logger';
 
@@ -28,13 +28,26 @@ async function loadSettings(): Promise<EmbedderConfig | null> {
   }
 }
 
+/**
+ * Persist the CHOICE, never the credential.
+ *
+ * `createEmbedder` takes the key inline, so `EmbedderConfig` carries one — and
+ * this used to write the object it was handed straight to
+ * `userData/index-settings.json`. An app that keeps every other provider key
+ * behind DPAPI in `SecretStore` would have left this one in plain text beside
+ * it. Nothing in the renderer had ever called SetSettings, which is the only
+ * reason no key was ever written; the key is resolved at construction now
+ * (`withResolvedKey`), so adding a door cannot reintroduce it.
+ */
 async function saveSettings(config: EmbedderConfig): Promise<void> {
-  await fs.writeFile(settingsPath(), JSON.stringify(config, null, 2), 'utf-8');
+  const { apiKey: _dropped, ...choice } = config;
+  await fs.writeFile(settingsPath(), JSON.stringify(choice, null, 2), 'utf-8');
 }
 
 export function registerIndexHandlers(
   pipeline: IndexingPipeline,
-  store: VectorStore
+  store: VectorStore,
+  secrets?: SecretStore
 ): void {
   ipcMain.handle(IPC.Index.Status, (): IndexStatus => {
     const embedder = pipeline.getEmbedder();
@@ -112,11 +125,14 @@ export function registerIndexHandlers(
     // Re-create embedder with new config; null it out on failure so the user
     // is not left with a stale embedder from a previous config.
     try {
-      const embedder = createEmbedder(config);
-      pipeline.setEmbedder(embedder);
-    } catch {
+      const resolved = secrets ? await withResolvedKey(config, secrets) : config;
+      pipeline.setEmbedder(createEmbedder(resolved));
+    } catch (err) {
       pipeline.setEmbedder(null);
-      throw new Error(`Invalid embedder config: ${JSON.stringify(config)}`);
+      // Name the provider and the reason, not the config object — it is what
+      // the user has to act on, and the object may hold a key.
+      const why = err instanceof Error ? err.message : String(err);
+      throw new Error(`Cannot use the ${config.provider} embedder: ${why}`);
     }
 
     // Kick off a full re-index with the new embedder.
@@ -145,7 +161,9 @@ export async function initIndexEmbedder(
     return;
   }
   try {
-    pipeline.setEmbedder(createEmbedder(config));
+    // A saved choice carries no key — it is looked up here, from the store.
+    const resolved = secrets ? await withResolvedKey(config, secrets) : config;
+    pipeline.setEmbedder(createEmbedder(resolved));
   } catch (err) {
     // A stored config that cannot be built (a key was removed, say) is not the
     // same as none at all, and silence here is what made this invisible.
