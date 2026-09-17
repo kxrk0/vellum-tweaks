@@ -852,20 +852,151 @@ describe('Agent.runLoop', () => {
     const scripts: StreamChunk[][] = [];
     for (let i = 0; i < 6; i++) scripts.push(failingTurn);
 
-    const { agent, provider, events } = makeAgent(scripts, { tools: [dudTool] });
+    const executes: number[] = [];
+    const counted: Tool = {
+      ...dudTool,
+      async execute() {
+        executes.push(1);
+        throw new Error('tsc spawn failed');
+      },
+    };
+
+    const { agent, provider } = makeAgent(scripts, { tools: [counted] });
     await agent.sendMessage('try and fail');
 
-    // 1st + 2nd turns ran the real tool (both errored). 3rd turn hit the
-    // Tier-2 guard and short-circuited. After that turn, runLoop saw the
-    // stuck flag and exited — so provider.calls is well under 25.
-    expect(provider.calls.length).toBeLessThanOrEqual(4);
+    // Two calls reach the tool. The third is Tier 1 (identical input, twice
+    // already), the fourth is Tier 2, and the closing pass is refused at
+    // EXECUTION although the script still names run_tsc — a tool taken away
+    // has to be taken away where it runs, not only in the list the model is
+    // offered, or the pass that asks for an account hands back a fourth
+    // attempt at the call that had just failed three times.
+    expect(executes).toHaveLength(2);
+    // Three attempts, the short-circuited one, one closing pass, and out —
+    // nowhere near a wall-clock's worth of iterations.
+    expect(provider.calls.length).toBe(5);
+  });
 
-    // Error event must surface the stuck message so the renderer can
-    // render a meaningful card instead of "max iter".
-    const err = events.find((e) => e.type === 'error') as
-      | Extract<AgentEvent, { type: 'error' }>
-      | undefined;
-    expect(err?.message).toMatch(/same tool failed three times/i);
+  it('spends a last pass on the account, with nothing left to fail with', async () => {
+    // The loop used to end on a bare error line, and everything the turn had
+    // learned went with it — which file it was after, which input never
+    // worked, what it needed from the user. The reader got "same tool failed
+    // three times" and a transcript to reconstruct it from.
+    //
+    // This is not the end-of-turn steering removed on 2026-08-17: that fired
+    // on a turn that had FINISHED and bought a second summary. A stuck turn
+    // has written none, and the closing pass holds no tool it could fail with.
+    const dudTool: Tool = {
+      capability: 'execute',
+      destructive: false,
+      definition: {
+        name: 'run_tsc',
+        description: 'stub run_tsc',
+        input_schema: { type: 'object', properties: {} },
+      },
+      async execute() {
+        throw new Error('tsc spawn failed');
+      },
+    };
+    const closer = makeStubTool('attempt_completion', 'done');
+    const failingTurn: StreamChunk[] = [
+      { type: 'message-start' },
+      { type: 'tool-use-start', id: 'rt', name: 'run_tsc' },
+      { type: 'tool-use-stop', id: 'rt', finalInput: {} },
+      { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+    ] as unknown as StreamChunk[];
+
+    const scripts: StreamChunk[][] = [];
+    for (let i = 0; i < 8; i++) scripts.push(failingTurn);
+
+    const { agent, provider } = makeAgent(scripts, { tools: [dudTool, closer] });
+    await agent.sendMessage('try and fail');
+
+    const closing = provider.calls[provider.calls.length - 1]!;
+    // Nothing but the calls that END a turn: "try once more" is not a move.
+    expect(closing.tools.map((t) => t.name)).toEqual(['attempt_completion']);
+    // And the model is told what happened and what to say about it.
+    const handoff = JSON.stringify(closing.messages);
+    expect(handoff).toMatch(/failed three times with identical input/);
+    expect(handoff).toMatch(/Do not claim the task is done/);
+  });
+
+  it('ends after the closing pass even when the model ignores it', async () => {
+    // The narrowed list can come back EMPTY — a mode or an agent def that
+    // carries neither interaction tool — and a model that then writes prose,
+    // or names a tool it no longer holds, must not drop back into the loop it
+    // was just disarmed for. The end is the harness's, not the model's.
+    const dudTool: Tool = {
+      capability: 'execute',
+      destructive: false,
+      definition: {
+        name: 'run_tsc',
+        description: 'stub run_tsc',
+        input_schema: { type: 'object', properties: {} },
+      },
+      async execute() {
+        throw new Error('tsc spawn failed');
+      },
+    };
+    const failingTurn: StreamChunk[] = [
+      { type: 'message-start' },
+      { type: 'tool-use-start', id: 'rt', name: 'run_tsc' },
+      { type: 'tool-use-stop', id: 'rt', finalInput: {} },
+      { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+    ] as unknown as StreamChunk[];
+
+    const scripts: StreamChunk[][] = [];
+    for (let i = 0; i < 12; i++) scripts.push(failingTurn);
+
+    const { agent, provider } = makeAgent(scripts, { tools: [dudTool] });
+    await agent.sendMessage('try and fail');
+
+    // Three attempts, the short-circuited fourth, one closing pass. No more.
+    expect(provider.calls.length).toBe(5);
+    expect(provider.calls[4]!.tools).toEqual([]);
+  });
+
+  it('refuses a tool the closing pass no longer holds, instead of running it', async () => {
+    // Narrowing the advertised list is a promise; deps.tools is where it gets
+    // kept. Without the execution-side refusal the model could name the tool
+    // anyway and get a FOURTH go at the call that had just failed three times
+    // — inside the pass whose whole point is that there is nothing left to try.
+    let executes = 0;
+    const dudTool: Tool = {
+      capability: 'execute',
+      destructive: false,
+      definition: {
+        name: 'run_tsc',
+        description: 'stub run_tsc',
+        input_schema: { type: 'object', properties: {} },
+      },
+      async execute() {
+        executes++;
+        throw new Error('tsc spawn failed');
+      },
+    };
+    const failingTurn: StreamChunk[] = [
+      { type: 'message-start' },
+      { type: 'tool-use-start', id: 'rt', name: 'run_tsc' },
+      { type: 'tool-use-stop', id: 'rt', finalInput: {} },
+      { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+    ] as unknown as StreamChunk[];
+
+    const scripts: StreamChunk[][] = [];
+    for (let i = 0; i < 12; i++) scripts.push(failingTurn);
+
+    // attempt_completion is present, so the narrowed list is NOT empty — the
+    // model simply ignores it and asks for run_tsc again.
+    const { agent, events } = makeAgent(scripts, {
+      tools: [dudTool, makeStubTool('attempt_completion', 'done')],
+    });
+    await agent.sendMessage('try and fail');
+
+    expect(executes).toBe(2);
+    const refusal = events
+      .filter((e) => e.type === 'tool-execute-end')
+      .map((e) => (e as Extract<AgentEvent, { type: 'tool-execute-end' }>).result)
+      .join('\n');
+    expect(refusal).toMatch(/is not available\. This turn is over/);
   });
 
   it('names the APPROACH when the same failure keeps arriving under different arguments', async () => {

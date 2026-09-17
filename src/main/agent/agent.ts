@@ -312,6 +312,32 @@ const MAX_AUTO_COMPACT_FAILURES = 2;
  */
 const REPEATED_APPROACH = 3;
 
+/**
+ * The two calls that can only END a turn.
+ *
+ * The closing pass is handed these and nothing else, so "try once more" is not
+ * a move the model has. It is the same exemption `toolsForMode` and
+ * `narrowToolsForAgent` already make for the opposite reason: a filter that
+ * removes them leaves a turn with no way to finish.
+ */
+const CLOSING_TOOLS = new Set(['attempt_completion', 'ask_followup_question']);
+
+/**
+ * What the harness says to a model it has just disarmed.
+ *
+ * Written as the user's turn because that is the only role the loop can add to
+ * history, and it is never emitted to the transcript: `user-injected` renders
+ * as a user BUBBLE, and a harness fact in the user's voice is a lie about who
+ * said it. The three identical failures are already on screen as one folded
+ * danger row; this is what turns them into an account.
+ */
+const STUCK_HANDOFF =
+  `[harness] The same tool has now failed three times with identical input, so the loop is ` +
+  `ending here and your tools have been taken away — there is no "try once more" left. ` +
+  `Do not claim the task is done. Say, in a few sentences: what you were trying to do, what ` +
+  `you tried, the exact way it kept failing, and the one thing you need (a decision, a file, ` +
+  `a correction) to get past it. If that thing is mine to give, ask for it.`;
+
 export class Agent {
   private history: Message[] = [];
   private listeners = new Set<(e: AgentEvent) => void>();
@@ -357,6 +383,9 @@ export class Agent {
   /** Set by executeTool when persistent failure detected. runLoop reads
    *  this after each turn and exits with stopReason 'tool-stuck'. */
   private stuck = false;
+  /** True for the single pass that follows a stuck turn, in which the model
+   *  holds only the two tools that end a turn. See STUCK_HANDOFF. */
+  private closingOut = false;
 
   /** Mid-run steering — user messages typed while the loop is running. runLoop
    *  drains this between iterations (and before exiting on end_turn, which
@@ -577,6 +606,7 @@ export class Agent {
     this.deps.fileStateTracker?.clear();
     this.recentResults = [];
     this.stuck = false;
+    this.closingOut = false;
     this.recentFaults = [];
     this.pendingUserInputs = [];
     this.steerAborted = false;
@@ -743,6 +773,7 @@ export class Agent {
     const MAX_WALLCLOCK_MS = 60 * 60 * 1000;
     const loopStart = Date.now();
     this.stuck = false;
+    this.closingOut = false;
     this.recentFaults = [];
     this.abortRequested = false;
     this.emptyTurnRetries = 0;
@@ -826,6 +857,19 @@ export class Agent {
       // Broadcast live token usage to the Inspector after every turn.
       this.deps.compactor?.broadcastUsage();
 
+      /**
+       * The closing pass is the LAST pass.
+       *
+       * Its tools have already run and its text is already in history, so
+       * ending here loses nothing. It has to be unconditional rather than
+       * left to the model calling `attempt_completion`: the narrowed list can
+       * come back empty (a mode or an agent def that carries neither
+       * interaction tool), and a model that then writes prose, or names a
+       * tool it no longer holds, would drop straight back into the loop it
+       * was just disarmed for.
+       */
+      if (this.closingOut) return 'tool-stuck';
+
       // Tier-2 self-correction: executeTool flips `stuck` when a tool
       // failed three times in a row with identical input. Exit cleanly
       // instead of waiting for the 25-iter cap.
@@ -839,6 +883,34 @@ export class Agent {
           this.recentFaults = [];
           continue;
         }
+
+        /**
+         * One closing pass, with nothing left to fail with.
+         *
+         * The loop used to end right here on a bare error line, and everything
+         * the turn had learned went with it: which file it was after, which
+         * SEARCH block never matched, what it needed from the user. The person
+         * reading got "same tool failed three times" and a transcript to
+         * reconstruct it from.
+         *
+         * This is NOT the end-of-turn steering removed on 2026-08-17. That
+         * fired on a turn that had FINISHED — the model had written its
+         * summary, the harness sent it back to work, and it wrote a second
+         * one. A stuck turn has written no summary at all; this is the first,
+         * not a repeat. And the tools are gone for the pass, so the one thing
+         * the model cannot do with it is have another go.
+         */
+        if (!this.closingOut) {
+          this.closingOut = true;
+          this.stuck = false;
+          this.recentResults = [];
+          this.recentFaults = [];
+          appendSteeringInput(this.history, STUCK_HANDOFF);
+          continue;
+        }
+
+        // The closing pass came back stuck too, which it has no tools to do.
+        // Reachable only if something re-armed the flag; say it plainly.
         this.emit({
           type: 'error',
           message:
@@ -1247,7 +1319,12 @@ export class Agent {
     // in the model's attention — there is nothing to budget away. MCP servers
     // can still push the list long; that is the user's own configuration and
     // theirs to trim.
-    const effectiveTools = [...this.deps.tools, ...mcpTools, ...this.activeSkillTools()];
+    const allTools = [...this.deps.tools, ...mcpTools, ...this.activeSkillTools()];
+    // The closing pass after a stuck turn keeps only the calls that END one,
+    // so the account it is asked for cannot turn into a fourth attempt.
+    const effectiveTools = this.closingOut
+      ? allTools.filter((t) => CLOSING_TOOLS.has(t.definition.name))
+      : allTools;
     const profile = profileForModel(this.deps.provider.id, this.deps.model);
     const toolDefs: ToolDefinition[] = effectiveTools.map((t) => t.definition);
 
@@ -2227,6 +2304,24 @@ export class Agent {
           return { content: gateRefusal(id, target), isError: true };
         }
       }
+    }
+
+    /**
+     * The closing pass has no tools, and that has to bite HERE too.
+     *
+     * Narrowing `effectiveTools` only changes what the model is offered, and a
+     * model that names a tool anyway still reached `deps.tools` and ran it —
+     * so the pass asked for an account and handed back a fourth attempt at the
+     * exact call that had just failed three times. The list is the promise;
+     * this is the promise being kept.
+     */
+    if (this.closingOut && !CLOSING_TOOLS.has(resolvedName)) {
+      const msg =
+        `"${resolvedName}" is not available. This turn is over — say what you tried ` +
+        `and what you need, and stop.`;
+      this.emit({ type: 'tool-execute-start', id: tu.id, name: tu.name, input: tu.input });
+      this.emit({ type: 'tool-execute-end', id: tu.id, name: tu.name, result: msg, isError: true });
+      return { content: msg, isError: true };
     }
 
     // Two-tier self-correction guard.
