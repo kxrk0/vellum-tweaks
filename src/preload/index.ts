@@ -407,7 +407,10 @@ export const api = {
     minimize: (): Promise<void> => ipcRenderer.invoke(IPC.Window.Minimize),
     maximizeToggle: (): Promise<boolean> => ipcRenderer.invoke(IPC.Window.MaximizeToggle),
     close: (): Promise<void> => ipcRenderer.invoke(IPC.Window.Close),
-    isMaximized: (): Promise<boolean> => ipcRenderer.invoke(IPC.Window.IsMaximized)
+    isMaximized: (): Promise<boolean> => ipcRenderer.invoke(IPC.Window.IsMaximized),
+    /** invoke(active): shrink the frame to the first-run wizard, or restore it. */
+    firstRun: (active: boolean): Promise<void> =>
+      ipcRenderer.invoke(IPC.Window.FirstRun, active)
   },
 
   /**

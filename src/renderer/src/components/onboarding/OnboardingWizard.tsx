@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { cn } from '@/lib/cn';
 import { WelcomeStep } from './steps/WelcomeStep';
 import { AccountStep } from './steps/AccountStep';
@@ -18,6 +18,19 @@ type StepIndex = 1 | 2 | 3 | 4 | 5 | 6;
 
 export function OnboardingWizard({ onComplete }: Props) {
   const [step, setStep] = useState<StepIndex>(1);
+
+  // The frame belongs to the flow that is on screen. A 1320×860 window is
+  // built for a sidebar, a chat column and a rail; none of them are here, and
+  // showing a six-decision wizard in it made the first thing anyone saw a
+  // small card marooned in a large black field (user screenshot 2026-09-15).
+  // The restore is in the cleanup as well as in the finish, so an unmount from
+  // anywhere — a crash boundary, a hot reload — cannot leave the window small.
+  useEffect(() => {
+    void window.api?.window?.firstRun(true);
+    return () => {
+      void window.api?.window?.firstRun(false);
+    };
+  }, []);
 
   const advance = useCallback(() => {
     setStep((s) => Math.min(s + 1, TOTAL_STEPS) as StepIndex);
@@ -39,11 +52,12 @@ export function OnboardingWizard({ onComplete }: Props) {
   return (
     <div className="vlm-onboarding-overlay">
       <div className="vlm-onboarding-shell">
-        <div className="flex items-center justify-between mb-4 shrink-0">
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-text-muted">
-            Step {step} / {TOTAL_STEPS}
-          </span>
-          <div className="vlm-onboarding-progress flex-1 ml-4">
+        {/* The rule spans the column, and the count sits under its left end —
+            aligned with every title and card edge below it. Inline, the label
+            pushed the line 95px in and it was the one horizontal element on
+            screen that agreed with nothing (user call 2026-09-15). */}
+        <div className="vlm-onboarding-head">
+          <div className="vlm-onboarding-progress">
             {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
               <div
                 key={i}
@@ -55,9 +69,12 @@ export function OnboardingWizard({ onComplete }: Props) {
               />
             ))}
           </div>
+          <span className="vlm-onboarding-count">
+            Step {step} / {TOTAL_STEPS}
+          </span>
         </div>
 
-        <div className="flex flex-col flex-1 min-h-0 overflow-y-auto">
+        <div className="flex flex-col flex-1 min-h-0">
           {step === 1 && <WelcomeStep onNext={advance} />}
           {/* Identity before preferences, and skippable: the app is the same
               signed out, so this asks once and never blocks. */}

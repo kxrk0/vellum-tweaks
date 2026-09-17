@@ -414,8 +414,7 @@ export const tr: Record<TranslationKey, string> = {
   'ask.kbdEditSuffix': '+ sayı ile düzenle',
 
   'onb.welcomeTitle': "Vellum Code'a hoş geldin",
-  'onb.welcomeSubtitle':
-    'Bir yapay zekâ mühendislik IDE\'si. Hadi kuralım — tema, yazı tipi, terminal ve modelin. Yaklaşık bir dakika sürer.',
+  'onb.welcomeSubtitle': 'Projeni okuyan, değişikliği yapan ve yaptığı işi gösteren bir ajan. Kurulumu bir dakika sürüyor.',
   'onb.getStarted': 'Başla',
   'onb.h1Title': 'Ajanlı düzenleme',
   'onb.h1Body': 'Bir değişiklik tarif et; ajan okur, planlar ve dosyalar arasında düzenler.',

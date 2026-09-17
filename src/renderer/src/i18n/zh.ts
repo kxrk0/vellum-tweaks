@@ -413,7 +413,7 @@ export const zh: Record<TranslationKey, string> = {
   'ask.kbdEditSuffix': '+ 数字编辑',
 
   'onb.welcomeTitle': '欢迎使用 Vellum Code',
-  'onb.welcomeSubtitle': '一款 AI 工程 IDE。来配置一下 — 主题、字体、终端和你的模型。大约一分钟。',
+  'onb.welcomeSubtitle': '一个会读你的项目、做出改动并展示其过程的智能体。设置大约需要一分钟。',
   'onb.getStarted': '开始使用',
   'onb.h1Title': '智能体编辑',
   'onb.h1Body': '描述一个更改；智能体会阅读、规划并跨文件编辑。',

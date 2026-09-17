@@ -57,8 +57,8 @@ export function TerminalStep({ onNext, onBack }: Props) {
         </p>
       </div>
 
-      <div className="mt-8 animate-rise" style={{ animationDelay: '60ms' }}>
-        <div className="vlm-onboarding-card flex items-start gap-4">
+      <div className="animate-rise mt-6" style={{ animationDelay: '60ms' }}>
+        <div className="vlm-onboarding-card flex items-start gap-3">
           <span className="vlm-onboarding-tool-glyph">
             <TerminalSquare className="h-5 w-5" strokeWidth={1.6} />
           </span>
@@ -120,7 +120,7 @@ export function TerminalStep({ onNext, onBack }: Props) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between mt-auto pt-8 animate-rise" style={{ animationDelay: '120ms' }}>
+      <div className="animate-rise mt-auto flex items-center justify-between pt-7" style={{ animationDelay: '120ms' }}>
         <button
           type="button"
           onClick={onBack}

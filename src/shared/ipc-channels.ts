@@ -162,7 +162,10 @@ export const IPC = {
     Minimize: 'window:minimize',
     MaximizeToggle: 'window:maximize-toggle',
     Close: 'window:close',
-    IsMaximized: 'window:is-maximized'
+    IsMaximized: 'window:is-maximized',
+    /** invoke(active: boolean): void — shrink the frame to the first-run
+     *  wizard while it is up, and put it back when it closes. */
+    FirstRun: 'window:first-run'
   },
   /**
    * Context engineering — token accounting, auto-compact pipeline,

@@ -65,7 +65,7 @@ export function AccountStep({ onNext, onBack }: Props) {
             <button
               type="button"
               onClick={() => void start()}
-              className="vlm-cta h-[44px] w-full gap-2.5 px-7 text-[14px] font-medium"
+              className="vlm-cta h-[38px] w-full gap-2 px-6 text-[13px] font-medium"
             >
               <LogIn size={15} strokeWidth={1.75} aria-hidden />
               {t('account.signInAction')}
@@ -77,7 +77,7 @@ export function AccountStep({ onNext, onBack }: Props) {
         )}
       </div>
 
-      <div className="animate-rise mt-10 flex items-center gap-3" style={{ animationDelay: '140ms' }}>
+      <div className="animate-rise mt-auto flex items-center justify-between pt-7" style={{ animationDelay: '140ms' }}>
         <button
           type="button"
           onClick={onBack}
@@ -88,10 +88,10 @@ export function AccountStep({ onNext, onBack }: Props) {
         <button
           type="button"
           onClick={onNext}
-          className="vlm-cta h-[40px] gap-2.5 px-6 text-[13.5px] font-medium"
+          className="vlm-cta h-[36px] gap-2 px-5 text-[13px] font-medium"
         >
           {signedIn ? t('onb.continue') : t('onb.accountSkip')}
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="h-[15px] w-[15px]" />
         </button>
       </div>
     </div>

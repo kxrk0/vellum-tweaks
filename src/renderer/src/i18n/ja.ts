@@ -413,8 +413,7 @@ export const ja: Record<TranslationKey, string> = {
   'ask.kbdEditSuffix': '+ 数字で編集',
 
   'onb.welcomeTitle': 'Vellum Code へようこそ',
-  'onb.welcomeSubtitle':
-    'AI エンジニアリング IDE。セットアップしましょう — テーマ・フォント・ターミナル・モデル。約 1 分です。',
+  'onb.welcomeSubtitle': 'プロジェクトを読み、変更を加え、その作業を見せるエージェント。セットアップは1分ほどです。',
   'onb.getStarted': 'はじめる',
   'onb.h1Title': 'エージェント編集',
   'onb.h1Body': '変更を説明すると、エージェントが読み、計画し、ファイル横断で編集します。',

@@ -413,8 +413,7 @@ export const ko: Record<TranslationKey, string> = {
   'ask.kbdEditSuffix': '+ 숫자로 편집',
 
   'onb.welcomeTitle': 'Vellum Code에 오신 것을 환영합니다',
-  'onb.welcomeSubtitle':
-    'AI 엔지니어링 IDE입니다. 설정해 봅시다 — 테마, 폰트, 터미널, 모델. 1분 정도 걸립니다.',
+  'onb.welcomeSubtitle': '프로젝트를 읽고, 변경을 적용하고, 그 작업을 보여주는 에이전트입니다. 설정에는 1분 정도 걸립니다.',
   'onb.getStarted': '시작하기',
   'onb.h1Title': '에이전트 편집',
   'onb.h1Body': '변경을 설명하면 에이전트가 읽고, 계획하고, 파일 전반을 편집합니다.',

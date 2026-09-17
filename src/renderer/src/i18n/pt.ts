@@ -414,8 +414,7 @@ export const pt: Record<TranslationKey, string> = {
   'ask.kbdEditSuffix': '+ número para editar',
 
   'onb.welcomeTitle': 'Bem-vindo ao Vellum Code',
-  'onb.welcomeSubtitle':
-    'Um IDE de engenharia com IA. Vamos configurar — temas, fontes, terminal e seu modelo. Leva cerca de um minuto.',
+  'onb.welcomeSubtitle': 'Um agente que lê o seu projeto, faz a alteração e mostra o trabalho. A configuração leva cerca de um minuto.',
   'onb.getStarted': 'Começar',
   'onb.h1Title': 'Edição agêntica',
   'onb.h1Body': 'Descreva uma mudança; o agente lê, planeja e edita entre arquivos.',

@@ -243,6 +243,7 @@ export interface VellumCodeApi {
     maximizeToggle(): Promise<boolean>;
     close(): Promise<void>;
     isMaximized(): Promise<boolean>;
+    firstRun(active: boolean): Promise<void>;
   };
   context: {
     getBreakdown(): Promise<ContextBreakdown>;

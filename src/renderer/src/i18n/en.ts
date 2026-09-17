@@ -421,8 +421,7 @@ export const en = {
   'ask.kbdEditSuffix': '+ number to edit',
 
   'onb.welcomeTitle': 'Welcome to Vellum Code',
-  'onb.welcomeSubtitle':
-    "An AI engineering IDE. Let's set it up — themes, fonts, terminal, and your model. Takes about a minute.",
+  'onb.welcomeSubtitle': 'An agent that reads your project, makes the change, and shows its work. Setting it up takes about a minute.',
   'onb.getStarted': 'Get Started',
   'onb.h1Title': 'Agentic editing',
   'onb.h1Body': 'Describe a change; the agent reads, plans, and edits across files.',

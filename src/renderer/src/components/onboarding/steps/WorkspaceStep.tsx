@@ -30,42 +30,42 @@ export function WorkspaceStep({ onFinish, onBack }: Props) {
         </p>
       </div>
 
-      <div className="flex flex-col gap-3 mt-8 animate-rise" style={{ animationDelay: '60ms' }}>
-        {/* Open folder */}
+      <div className="animate-rise mt-6" style={{ animationDelay: '60ms' }}>
         <button
           type="button"
           onClick={() => void handleOpenFolder()}
-          className={cn('vlm-onboarding-card flex items-center gap-4 text-left group')}
+          className={cn('vlm-onboarding-card group flex w-full items-center gap-3 text-left')}
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-faint bg-bg-base group-hover:border-border-strong transition-colors">
-            <FolderOpen className="h-4 w-4 text-text-secondary" />
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[13px] font-medium text-text-primary">{t('onb.openFolder')}</span>
+          <span className="vlm-onboarding-tool-glyph">
+            <FolderOpen className="h-[15px] w-[15px]" strokeWidth={1.7} />
+          </span>
+          <span className="flex flex-col gap-0.5">
+            <span className="text-[12.5px] font-medium text-text-primary">{t('onb.openFolder')}</span>
             <span className="text-[11.5px] text-text-tertiary">{t('onb.openFolderDesc')}</span>
-          </div>
-          <ArrowRight className="ml-auto h-4 w-4 text-text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-        </button>
-
-        {/* Skip */}
-        <button
-          type="button"
-          onClick={onFinish}
-          className="text-center text-[12px] text-text-muted hover:text-text-tertiary transition-colors py-2"
-        >
-          {t('onb.skip')}
+          </span>
+          <ArrowRight className="ml-auto h-[15px] w-[15px] text-text-muted opacity-0 transition-opacity group-hover:opacity-100" />
         </button>
       </div>
 
-      <div className="flex items-center justify-between mt-auto pt-4 animate-rise" style={{ animationDelay: '120ms' }}>
+      {/* Skip is the advance action on the last step, so it sits where every
+          other step's advance action sits. It used to be centred under the
+          card with Back stranded a row below it — three controls, three
+          alignments, one screen. */}
+      <div className="animate-rise mt-auto flex items-center justify-between pt-7" style={{ animationDelay: '120ms' }}>
         <button
           type="button"
           onClick={onBack}
-          className="text-[12px] text-text-tertiary hover:text-text-primary transition-colors px-2 py-1 rounded"
+          className="rounded px-2 py-1 text-[12px] text-text-tertiary transition-colors hover:text-text-primary"
         >
           {t('onb.back')}
         </button>
-        <div />
+        <button
+          type="button"
+          onClick={onFinish}
+          className="vlm-cta h-[36px] px-5 text-[13px] font-medium"
+        >
+          {t('onb.skip')}
+        </button>
       </div>
     </div>
   );

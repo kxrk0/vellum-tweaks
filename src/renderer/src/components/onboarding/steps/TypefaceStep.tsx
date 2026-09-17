@@ -59,7 +59,7 @@ export function TypefaceStep({ onNext, onBack }: Props) {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 mt-8 animate-rise" style={{ animationDelay: '60ms' }}>
+      <div className="grid grid-cols-2 gap-2.5 mt-6 animate-rise" style={{ animationDelay: '60ms' }}>
         {FACES.map((f) => (
           <button
             key={f.id}
@@ -93,7 +93,7 @@ export function TypefaceStep({ onNext, onBack }: Props) {
         ))}
       </div>
 
-      <div className="flex items-center justify-between mt-auto pt-8 animate-rise" style={{ animationDelay: '120ms' }}>
+      <div className="animate-rise mt-auto flex items-center justify-between pt-7" style={{ animationDelay: '120ms' }}>
         <button
           type="button"
           onClick={onBack}

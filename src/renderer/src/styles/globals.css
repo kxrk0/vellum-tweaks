@@ -5618,9 +5618,14 @@ textarea.vlm-settings-input {
   z-index: 1700;
   background: var(--bg-base, #0a0a0b);
   display: flex;
-  align-items: center;
+  /* Stretch, not centre. Centring a 396px column in a 668px window put 130px
+     of nothing above the progress rule and the same below the footer; the
+     flow read as floating in its own window (user call 2026-09-15, "üstteki
+     çizgiyi pencereye yakın al"). Stretched, the rule is near the top edge
+     and the footer is on the floor, with the content between them. */
+  align-items: stretch;
   justify-content: center;
-  padding: 24px;
+  padding: 18px 22px 20px;
 }
 
 /* Flat register: the wizard is a centred CONTENT COLUMN on the plain
@@ -5628,29 +5633,47 @@ textarea.vlm-settings-input {
    a giant panel floating behind the step content ("panel inside a panel"). */
 .vlm-onboarding-shell {
   width: 100%;
-  /* The column carries the whole first run, and at 560px inside a 1480px window
-     it read as a stamp on an empty field (user screenshot 2026-09-12). 860 is
-     wide enough for three highlight cards with real copy in them and still far
-     enough inside the frame that the flow reads as a panel rather than a page.
-     An earlier pass narrowed it to 560 for the opposite reason — a bordered
-     shell that looked like a panel inside a panel. The border is what was
-     wrong then; the width is what is wrong now. */
-  max-width: 860px;
-  height: auto;
-  /* Low floor keeps short steps from ballooning while stopping the frame
-     from jumping between steps of different length. */
-  min-height: 460px;
-  max-height: 85vh;
+  /* The column tracks the frame it now has of its own. 860 was a panel inside
+     a 1320px window built for three panes; 772 inside a 1080px first-run
+     window is the same composition at a smaller scale, and leaves ~154px of
+     gutter either side. What was wrong before was never the column on its own
+     — it was a wizard-sized column in an app-sized frame. */
+  max-width: 772px;
+  /* The column is as tall as the window gives it; the head pins to the top and
+     every step's footer pins to the bottom, so no step is mostly air and none
+     of them disagree about where the controls are. */
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 32px 40px;
-  /* Scroll instead of clip — the providers step can outgrow a short frame. */
+  padding: 14px 24px 18px;
+  /* Scroll instead of clip — a step can outgrow a short frame. */
   overflow-y: auto;
+}
+
+/* The rule at the top IS the column's width. It used to start after the
+   `STEP 3 / 6` label, so the one horizontal line on screen disagreed with
+   every edge under it by 95px (user call 2026-09-15). The count moves below
+   it, where it lines up with the title instead. */
+.vlm-onboarding-head {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: none;
+  margin-bottom: 26px;
+}
+
+.vlm-onboarding-count {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 .vlm-onboarding-progress {
   display: flex;
-  gap: 6px;
+  gap: 4px;
 }
 
 .vlm-onboarding-progress-step {
@@ -5677,48 +5700,81 @@ textarea.vlm-settings-input {
 
 .vlm-onboarding-step-title {
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
-  font-size: 30px;
-  line-height: 1.1;
-  letter-spacing: -0.018em;
+  font-size: 26px;
+  line-height: 1.14;
+  letter-spacing: -0.016em;
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .vlm-onboarding-step-subtitle {
   color: var(--text-tertiary);
-  margin-top: 8px;
-  font-size: 14px;
-  line-height: 1.55;
+  margin-top: 7px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  max-width: 52ch;
 }
 
+/* Soft solid: one opaque surface, one hairline, one radius. `--bg-elevated`
+   sat two steps off the base and read as a floating chip; the surface tier is
+   the one the rest of the app puts content on. Selection is the border going
+   to the strongest ink — nothing moves, nothing fills, nothing glows. */
 .vlm-onboarding-card {
-  padding: 16px 18px;
+  padding: 15px 16px;
   border: 1px solid var(--border-faint);
-  border-radius: 12px;
-  background: var(--bg-elevated);
+  border-radius: 10px;
+  background: var(--bg-surface);
   cursor: pointer;
-  transition: border-color 160ms ease, transform 160ms ease, background 160ms ease;
+  transition: border-color 160ms ease, background 160ms ease;
 }
 
 .vlm-onboarding-card:hover {
-  border-color: var(--text-tertiary);
+  border-color: var(--border-default);
+  background: var(--bg-elevated);
 }
 
 .vlm-onboarding-card.is-active {
-  border-color: var(--text-primary);
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
 }
 
-/* Tool / feature glyph badge (welcome highlights, terminal step) */
+/* The three things the product does, as an editorial column each rather than
+   three boxes in a row.
+   Boxed, they were the generic feature grid every tool ships — a plate, a
+   small glyph, a bold label and three lines of grey (user call 2026-09-15:
+   "bok gibi gözüküyor"). A rule over a name over a sentence is the register
+   this app already writes in everywhere else: marked, not boxed. The rule is
+   the only ornament, and it is one pixel. */
+.vlm-onboarding-feature {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 13px;
+  border-top: 1px solid var(--border-default);
+  text-align: left;
+}
+
+.vlm-onboarding-feature-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.004em;
+  color: var(--text-primary);
+}
+
+.vlm-onboarding-feature-body {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+/* Tool / feature glyph (terminal step, workspace step). No plate: the card is
+   already a surface, and a second box inside it for a 16px mark was the
+   loudest thing in the row (user call 2026-09-15 — no backdrop on any icon). */
 .vlm-onboarding-tool-glyph {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--vlm-soft-bg-hover);
-  border: 1px solid var(--border-faint);
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   flex-shrink: 0;
 }
 
