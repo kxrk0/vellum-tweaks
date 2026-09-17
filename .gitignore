@@ -33,3 +33,6 @@ site/.env.provision
 # Project brain — generated, and it can carry local detail (paths, machine-
 # specific failures) that has no business in a shared repository.
 .vellum/brain/
+
+# Fault histories collected by a run, fed to the next one.
+evals/.faults-*.json

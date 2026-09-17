@@ -92,7 +92,12 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const workspace = new WorkspaceService();
   workspace.setRoot(opts.workspace);
 
-  const allTools = toolsForMode(mode);
+  // Same exclusion as the REPL: no vector store here, so `search_code` can
+  // only fail, and a tool that can only fail is worse than a missing one —
+  // the model spends a call finding out.
+  const allTools = toolsForMode(mode).filter(
+    (t: { definition: { name: string } }) => t.definition.name !== 'search_code'
+  );
   const tools =
     modeId === 'ask'
       ? allTools.filter((t: { definition: { name: string } }) => !WRITE_TOOLS.has(t.definition.name))

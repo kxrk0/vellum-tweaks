@@ -601,6 +601,53 @@ out to be the model recovering from the harness:
 A pass rate without the error texts and tool names behind it is not a
 measurement; it is the model's ability to route around the harness.
 
+## 2026-09-17 — pitfalls measured, and what the measurement actually found
+
+The one section of Marginalia never tested, because the CLI (what this harness
+drives) has no metrics store and so always built it empty. `--collect-faults`
+and `--faults` make the experiment possible: **both conditions carry the
+brain**, the only variable is whether pitfalls has anything in it, and what it
+holds is the model’s own failures from the first pass.
+
+`--repo . --tasks evals/repo-tasks.json --brain --repeat 3`, gpt-oss:120b-cloud,
+nine tasks × three per pass.
+
+| | passed | median in | median tools | tool faults |
+|---|---|---|---|---|
+| A1 — no pitfalls | 23 / 27 | 18.2k | 1 | 8% |
+| A2 — no pitfalls | 27 / 27 | 18.4k | 1 | 6% |
+| B1 — with pitfalls | 24 / 27 | 9.1k | 0 | 0% |
+| B2 — with pitfalls | 26 / 27 | 9.2k | 0 | 4% |
+| **C — no pitfalls, root cause fixed** | 25 / 27 | **8.9k** | **0** | **0%** |
+
+A against B reads like a win for the section: the median input halves and the
+median tool call goes to zero, tightly, across both repeats. The whole
+difference is one line — *"search_code failed 3× here: no embedding model is
+configured"*.
+
+**Then C.** `ToolContext.semanticSearch` is wired from `AgentDeps.vectorStore`,
+which the CLI has never had, so `search_code` was offered on every run, cost
+~197 tokens of definition to describe, and could only answer "unavailable" —
+while both prompt families name it as the way out of a failed `search_files`,
+so the model took that exit and lost a turn to it. Removing it from the CLI’s
+tool list reproduces B’s numbers **without the pitfall line**.
+
+So the honest reading is not the one the A/B suggested:
+
+- What was measured is the cost of offering a tool that cannot work: one call,
+  ~9k tokens of context, on most tasks.
+- The pitfall was a note describing that defect to the model. It worked, and it
+  was a workaround. The root cause is a three-line filter.
+- **Pitfalls remains unproven.** Its one trial turned out to be a test of
+  something else. A real test needs a fault that is not itself a bug we should
+  fix — and if every fault worth recording is a bug worth fixing, the section
+  has no case and should go.
+
+**Read the pass rate with suspicion throughout.** 23 and 27 in the same
+condition; the spread inside a condition is larger than the gap between
+conditions. The reproducible numbers here are the token median and the tool
+median.
+
 ## Reading a run
 
 `--json` gives per task: `toolNames`, `toolFaults`, `toolErrorTexts`

@@ -34,6 +34,15 @@ const NON_CLI_TOOL_NAMES = new Set([
   'take_screenshot',
   'open_in_browser',
   'show_file_to_user',
+  // Semantic search needs a vector store, and nothing builds one here:
+  // ToolContext.semanticSearch is wired from AgentDeps.vectorStore, which the
+  // CLI has never had. So `search_code` was offered on every run, cost ~197
+  // tokens of definition to describe, and could only ever answer "unavailable"
+  // — while both prompt families name it as the way out of a failed
+  // `search_files`, so the model took that exit and lost a turn to it.
+  // Measured 2026-09-17: three such failures across 27 runs, 8% of all tool
+  // calls. A tool that cannot work is not offered.
+  'search_code',
   // The rail's Browser tab lives in the desktop renderer; there is no
   // webview in a terminal. The retired per-action names stay so an archived
   // CLI transcript still filters the same way it did when it was written.
