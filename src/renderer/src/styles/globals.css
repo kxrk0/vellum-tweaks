@@ -13170,6 +13170,41 @@ textarea.vlm-settings-input {
   color: var(--text-secondary);
   margin: 0;
 }
+/* The files a rewind would put back. Mono, because these are paths, and the
+   mark carries the kind so the row needs no colour of its own — a list of
+   additions in green beside deletions in red is a diff, and this is a
+   confirm. */
+.vlm-snapshot-confirm-files {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 132px;
+  overflow-y: auto;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.vlm-snapshot-confirm-files li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vlm-snapshot-confirm-mark {
+  flex: none;
+  width: 7px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.vlm-snapshot-confirm-files li[data-change='deleted'] { color: var(--text-muted); }
+.vlm-snapshot-confirm-more { color: var(--text-muted); padding-left: 13px; }
+
 .vlm-snapshot-confirm-actions {
   display: flex;
   gap: 6px;

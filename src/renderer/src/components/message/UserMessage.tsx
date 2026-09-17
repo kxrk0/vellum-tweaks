@@ -7,6 +7,7 @@ import {
   RotateCcw,
   History
 } from 'lucide-react';
+import type { FileChangeSummary } from '@shared/types';
 import type { UserTurn } from '@/stores/chat';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -16,6 +17,11 @@ import { historyToTurns } from '@/lib/history';
 import { toast } from '@/lib/toast';
 import { t, useT, pluralKey } from '@/i18n';
 import { ImageLightbox } from './ImageLightbox';
+
+/** How many changed paths the rewind confirm lists before it counts the rest.
+ *  Enough to recognise the work being undone, short enough to stay a confirm.
+ */
+const REWIND_FILES_SHOWN = 6;
 
 /**
  * User bubble — split out of MessageBubble (slice 5 of the file split):
@@ -36,6 +42,16 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
   const [forking, setForking] = useState(false);
   const [snapshotConfirm, setSnapshotConfirm] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  /**
+   * What restoring would actually change — null while it is being read.
+   *
+   * The confirm used to state the SNAPSHOT'S OWN SIZE ("restore 412 files"),
+   * which is not the question. Rewinding a 412-file snapshot might touch two
+   * files or two hundred; the number the reader needs is how much of their
+   * tree is about to move. `Snapshots.Compare` has answered exactly that since
+   * it was written and had no caller anywhere in the renderer.
+   */
+  const [changes, setChanges] = useState<FileChangeSummary[] | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editTurnAt = useChat((s) => s.editTurnAt);
   const loadTurns = useChat((s) => s.loadTurns);
@@ -50,6 +66,38 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
         (snap) => snap.kind === 'checkpoint' && snap.turnIndex === turnIndex
       ) ?? null
     : null;
+  /**
+   * The baseline the comparison runs against: the newest snapshot, which is
+   * the tree as it stood after the last turn.
+   *
+   * Not a fresh capture. Capturing to render a preview for a decision the
+   * reader may cancel writes a snapshot per glance, and on a large repository
+   * that is real work for a question that two existing rows already answer.
+   * What it costs is precision if the reader has edited their own files since
+   * the last turn — and what the confirm claims is what the AGENT did since
+   * this message, which is the thing being thrown away.
+   */
+  const newestSnapshot = activeChatId
+    ? (snapshotByChat[activeChatId] ?? []).reduce<typeof exactSnapshot>(
+        (best, snap) => (best === null || snap.turnIndex > best.turnIndex ? snap : best),
+        null
+      )
+    : null;
+
+  // Read the diff when the confirm opens, not on every render of every bubble.
+  useEffect(() => {
+    if (!snapshotConfirm || !exactSnapshot || !newestSnapshot) return;
+    if (newestSnapshot.id === exactSnapshot.id) { setChanges([]); return; }
+    let alive = true;
+    setChanges(null);
+    void window.api.snapshots
+      ?.compare(exactSnapshot.id, newestSnapshot.id)
+      .then((c) => { if (alive) setChanges(c); })
+      // A comparison that cannot be read is not a reason to block the rewind;
+      // the confirm falls back to naming the snapshot.
+      .catch(() => { if (alive) setChanges([]); });
+    return () => { alive = false; };
+  }, [snapshotConfirm, exactSnapshot, newestSnapshot]);
 
   // Auto-size textarea on mount + content change.
   useEffect(() => {
@@ -293,9 +341,33 @@ function UserMessageInner({ turn, turnIndex }: { turn: UserTurn; turnIndex: numb
         {/* Inline snapshot restore confirm overlay */}
         {snapshotConfirm && exactSnapshot && (
           <div className="vlm-snapshot-confirm" role="alertdialog" aria-label={tt('msg.snapshotConfirmAria')}>
+            {/* What the rewind will DO, when it is known. The snapshot's own
+                size is the fallback — it was the whole message before, and it
+                answers a different question. */}
             <p className="vlm-snapshot-confirm-text">
-              {tt(pluralKey('msg.snapshotConfirm', exactSnapshot.fileCount), { count: exactSnapshot.fileCount })}
+              {changes === null
+                ? tt('msg.rewindReading')
+                : changes.length === 0
+                  ? tt('msg.rewindNoChanges')
+                  : tt(pluralKey('msg.rewindWillChange', changes.length), { count: changes.length })}
             </p>
+            {changes !== null && changes.length > 0 && (
+              <ul className="vlm-snapshot-confirm-files">
+                {changes.slice(0, REWIND_FILES_SHOWN).map((c) => (
+                  <li key={c.path} data-change={c.change}>
+                    <span className="vlm-snapshot-confirm-mark" aria-hidden>
+                      {c.change === 'added' ? '+' : c.change === 'deleted' ? '−' : '~'}
+                    </span>
+                    {c.path}
+                  </li>
+                ))}
+                {changes.length > REWIND_FILES_SHOWN && (
+                  <li className="vlm-snapshot-confirm-more">
+                    {t('msg.rewindMoreFiles', { count: changes.length - REWIND_FILES_SHOWN })}
+                  </li>
+                )}
+              </ul>
+            )}
             <div className="vlm-snapshot-confirm-actions">
               <button
                 type="button"
