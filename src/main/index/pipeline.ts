@@ -48,6 +48,17 @@ export class IndexingPipeline {
   private total = 0;
   private rateHz: number | undefined;
   private cancelled = false;
+  /**
+   * The flag ends the LOOP; this ends the request the loop is waiting on.
+   *
+   * `runFullReindex` below already describes the gap — the flag is read at
+   * an iteration boundary, and when the current file is being embedded that
+   * boundary is on the far side of a network round trip. With no deadline on
+   * that call, a provider that stopped answering meant the flag was never
+   * read again: the index sat 'running' for good and the next full walk
+   * queued behind it forever.
+   */
+  private abort = new AbortController();
   /** The run in front of the next one. Serialises full walks — see
    *  runFullReindex. Never rejects: a failed pass must not wedge the chain. */
   private tail: Promise<void> = Promise.resolve();
@@ -80,6 +91,7 @@ export class IndexingPipeline {
 
   cancel(): void {
     this.cancelled = true;
+    this.abort.abort();
   }
 
   /**
@@ -114,6 +126,7 @@ export class IndexingPipeline {
      * for.
      */
     this.cancelled = true;
+    this.abort.abort();
     const mine = this.tail.then(() => this.fullPass());
     this.tail = mine.catch(() => undefined);
     return mine;
@@ -122,6 +135,8 @@ export class IndexingPipeline {
   /** Runs after whatever was in front of it has exited. */
   private async fullPass(): Promise<void> {
     this.cancelled = false;
+    // A controller that has fired cannot be reused; this run gets its own.
+    this.abort = new AbortController();
     if (!this.embedder) {
       this.setState('error');
       this.broadcast(IPC.Index.Error, 'No embedder configured.');
@@ -298,8 +313,12 @@ export class IndexingPipeline {
 
       let embeddings: Float32Array[];
       try {
-        embeddings = await embedder.embed(texts);
+        embeddings = await embedder.embed(texts, this.abort.signal);
       } catch (err) {
+        // A cancelled run is not a failed one. Aborting is how `cancel`
+        // reaches a request in flight, so surfacing it as an embedding
+        // error would make every workspace switch look like a broken index.
+        if (this.cancelled) return;
         const msg = err instanceof Error ? err.message : String(err);
         throw new Error(`Embedding error in ${relPath}: ${msg}`);
       }

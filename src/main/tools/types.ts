@@ -193,7 +193,10 @@ export interface ToolContext {
    */
   semanticSearch?: (
     query: string,
-    limit: number
+    limit: number,
+    /** The turn's abort. Embedding the query is an HTTP call, and without
+     *  this the user pressing stop left it running to its own deadline. */
+    signal?: AbortSignal
   ) => Promise<{ mode: 'meaning' | 'text'; hits: SemanticHit[] }>;
   /**
    * Skill catalogue — packaged procedures from ~/.vellum/skills,

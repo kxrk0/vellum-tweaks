@@ -1,3 +1,4 @@
+import { embedSignal } from './deadline';
 import type { EmbeddingProvider } from './types';
 
 const DEFAULT_OLLAMA_URL = 'http://localhost:11434';
@@ -44,8 +45,10 @@ export class OllamaEmbedder implements EmbeddingProvider {
     this.batchSize = apiKey ? 32 : 1;
   }
 
-  async embed(texts: string[]): Promise<Float32Array[]> {
-    return this.apiKey ? this.embedOpenAICompatible(texts) : this.embedNative(texts);
+  async embed(texts: string[], signal?: AbortSignal): Promise<Float32Array[]> {
+    return this.apiKey
+      ? this.embedOpenAICompatible(texts, signal)
+      : this.embedNative(texts, signal);
   }
 
   /** ollama.com — the native batch endpoint, bearer-authenticated.
@@ -53,9 +56,13 @@ export class OllamaEmbedder implements EmbeddingProvider {
    *  reported it from inside a chat); `/api/embed` takes an array and answers
    *  `{embeddings}`. The base URL the settings carry is the `/v1` one the
    *  chat provider uses, so the origin is taken from it. */
-  private async embedOpenAICompatible(texts: string[]): Promise<Float32Array[]> {
+  private async embedOpenAICompatible(
+    texts: string[],
+    signal?: AbortSignal
+  ): Promise<Float32Array[]> {
     const origin = this.baseUrl.replace(/\/v1$/, '');
     const response = await fetch(`${origin}/api/embed`, {
+      signal: embedSignal(signal),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -78,10 +85,16 @@ export class OllamaEmbedder implements EmbeddingProvider {
   }
 
   /** A local daemon — native endpoint, one text per call. */
-  private async embedNative(texts: string[]): Promise<Float32Array[]> {
+  private async embedNative(
+    texts: string[],
+    signal?: AbortSignal
+  ): Promise<Float32Array[]> {
     const results: Float32Array[] = [];
     for (const text of texts) {
+      // Each text is its own request here, so each gets its own deadline —
+      // a batch of 32 against a local daemon is 32 calls, not one.
       const response = await fetch(`${this.baseUrl}/api/embeddings`, {
+        signal: embedSignal(signal),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: this.modelId, prompt: text })

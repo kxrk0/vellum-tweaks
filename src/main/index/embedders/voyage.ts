@@ -1,3 +1,4 @@
+import { embedSignal } from './deadline';
 import type { EmbeddingProvider } from './types';
 
 const VOYAGE_API_URL = 'https://api.voyageai.com/v1/embeddings';
@@ -19,8 +20,9 @@ export class VoyageEmbedder implements EmbeddingProvider {
 
   constructor(private readonly apiKey: string) {}
 
-  async embed(texts: string[]): Promise<Float32Array[]> {
+  async embed(texts: string[], signal?: AbortSignal): Promise<Float32Array[]> {
     const response = await fetch(VOYAGE_API_URL, {
+      signal: embedSignal(signal),
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,

@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { nativeFetch } from '../../providers/native-fetch';
+import { embedSignal } from './deadline';
 import type { EmbeddingProvider } from './types';
 
 export const OPENROUTER_EMBED_URL = 'https://openrouter.ai/api/v1';
@@ -37,17 +38,20 @@ export class OpenRouterEmbedder implements EmbeddingProvider {
     this.displayName = `OpenRouter ${modelId}`;
   }
 
-  async embed(texts: string[]): Promise<Float32Array[]> {
+  async embed(texts: string[], signal?: AbortSignal): Promise<Float32Array[]> {
     const client = new OpenAI({
       apiKey: this.apiKey,
       baseURL: OPENROUTER_EMBED_URL,
       fetch: nativeFetch,
     });
-    const res = await client.embeddings.create({
-      model: this.modelId,
-      input: texts,
-      encoding_format: 'float',
-    });
+    const res = await client.embeddings.create(
+      {
+        model: this.modelId,
+        input: texts,
+        encoding_format: 'float',
+      },
+      { signal: embedSignal(signal) }
+    );
     if (res.data.length !== texts.length) {
       throw new Error(`OpenRouter returned ${res.data.length} embeddings for ${texts.length} inputs`);
     }

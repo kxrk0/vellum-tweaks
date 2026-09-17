@@ -83,7 +83,7 @@ export const searchCodeTool: Tool = {
     const limit = Number.isFinite(raw) ? Math.min(Math.max(Math.trunc(raw), 1), 20) : 8;
 
     try {
-      const { mode, hits } = await ctx.semanticSearch(query, limit);
+      const { mode, hits } = await ctx.semanticSearch(query, limit, ctx.signal);
       if (hits.length === 0) return { content: unavailable('not-built'), isError: true };
 
       const blocks = hits.map((h) => {

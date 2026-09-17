@@ -2600,7 +2600,7 @@ export class Agent {
         // meaning; without it the store's own text search answers, and the
         // tool says which of the two it did.
         semanticSearch: this.deps.vectorStore
-          ? async (query, limit) => {
+          ? async (query, limit, signal) => {
               const store = this.deps.vectorStore!;
               const toHits = (entries: ReturnType<typeof store.searchLexical>) =>
                 entries.map((e) => ({
@@ -2614,7 +2614,7 @@ export class Agent {
               const embedder = this.deps.indexEmbedder;
               if (embedder) {
                 try {
-                  const [embedding] = await embedder.embed([query]);
+                  const [embedding] = await embedder.embed([query], signal);
                   if (embedding && embedding.length > 0) {
                     const hits = await store.search(
                       Array.from(embedding),
