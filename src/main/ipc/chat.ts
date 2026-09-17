@@ -1051,6 +1051,11 @@ export function registerChatHandlers(
       });
       pruneParked();
     }
+    // The chat now has a provider, a model and a mode that it is actually
+    // running with. Written here rather than only on an explicit change,
+    // because most chats never change one — which is why every row on this
+    // machine held three nulls.
+    persistSessionMeta();
     return agent;
   }
 
@@ -1447,6 +1452,38 @@ export function registerChatHandlers(
     // SessionStart will fire when the next ensureAgent() runs on SendMessage.
   });
 
+  /**
+   * Record what this chat is actually running with.
+   *
+   * `chats` has carried `provider`, `model` and `mode` since the schema was
+   * written, and the cold-switch path below reads all three back — "restore
+   * provider/model/mode from the session row", guarded by `if (session.mode)`.
+   * Every one of them was NULL, because `ChatPersistence.updateChat` was built,
+   * its statement prepared, and never called by anything. Measured on this
+   * machine's own database: ten chats, ten nulls.
+   *
+   * So the restore was dead code that silently did nothing, and coming back to
+   * a chat you had run in plan mode on one model put you in whatever mode and
+   * model you had used last somewhere else — with that chat's transcript in
+   * front of you and nothing on screen saying so. It only shows on a COLD
+   * switch, which is why it survived: within the six-session LRU the parked
+   * instance carries its own settings and everything looks right.
+   *
+   * `updateChat` COALESCEs, so a null field leaves the stored one alone.
+   */
+  function persistSessionMeta(): void {
+    if (!chatPersistence || !currentChatId) return;
+    try {
+      chatPersistence.updateChat(currentChatId, {
+        provider: currentProvider,
+        model: currentModel,
+        mode: currentMode,
+      });
+    } catch {
+      /* the chat may have just been deleted; losing this is not worth a throw */
+    }
+  }
+
   ipcMain.handle(IPC.Chat.ChangeMode, (_e, mode: ModeId) => {
     currentMode = mode;
     // Manual override — disable workspace override so a subsequent workspace
@@ -1458,6 +1495,7 @@ export function registerChatHandlers(
         tools: toolsForMode(getMode(mode))
       });
     }
+    persistSessionMeta();
     fireSessionChanged();
   });
 
@@ -1471,8 +1509,11 @@ export function registerChatHandlers(
     agent = null;
     compactor = null;
     // Persist so the choice survives an app restart. Best-effort — failures
-    // are silent inside saveAppSettings.
+    // are silent inside saveAppSettings. appSettings is the GLOBAL last-used;
+    // the chat row is what this conversation itself ran with, and the cold
+    // switch reads that one.
     saveAppSettings({ lastProvider: provider, lastModel: model });
+    persistSessionMeta();
     fireSessionChanged();
   });
 
