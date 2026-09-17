@@ -124,3 +124,52 @@ describe('Index.SetSettings', () => {
     expect(JSON.parse(written[0]!.body)).toEqual({ provider: 'openrouter' });
   });
 });
+
+/**
+ * `null` is the way back to automatic.
+ *
+ * `loadSettings` answers null for "never chosen" and `initIndexEmbedder` then
+ * derives the embedder from the provider keys that exist. Without a way to
+ * clear the file the first pick would be a one-way door: a user who tried
+ * OpenAI once could never return to "follow my keys" short of editing
+ * userData by hand.
+ */
+describe('Index.SetSettings — clearing', () => {
+  it('deletes the saved choice and writes nothing in its place', async () => {
+    handlers.clear();
+    vi.resetModules();
+
+    const writes: string[] = [];
+    const removed: string[] = [];
+    vi.doMock('node:fs/promises', () => ({
+      writeFile: async (file: string) => { writes.push(file); },
+      readFile: async () => { throw new Error('ENOENT'); },
+      rm: async (file: string) => { removed.push(file); },
+    }));
+    vi.doMock('electron', () => ({
+      ipcMain: {
+        handle: vi.fn((channel: string, fn: (..._a: unknown[]) => unknown) => {
+          handlers.set(channel, fn);
+        }),
+        on: vi.fn(),
+      },
+      app: { getPath: () => '/tmp/vellum-index-test' },
+    }));
+
+    const { registerIndexHandlers } = await import('./index');
+    const pipeline = pipelineWith(null);
+    registerIndexHandlers(
+      pipeline as unknown as Parameters<typeof registerIndexHandlers>[0],
+      store as unknown as Parameters<typeof registerIndexHandlers>[1],
+      { getApiKey: async () => null, getKey: async () => null } as never
+    );
+
+    await handlers.get(IPC.Index.SetSettings)!(_event, null);
+
+    expect(removed).toHaveLength(1);
+    expect(removed[0]).toMatch(/index-settings\.json$/);
+    expect(writes).toEqual([]);
+    // And the index is rebuilt against whatever the keys now resolve to.
+    expect(pipeline.runFullReindex).toHaveBeenCalled();
+  });
+});

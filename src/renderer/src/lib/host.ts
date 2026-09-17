@@ -435,7 +435,8 @@ export interface VellumCodeApi {
     reindex(): Promise<void>;
     cancel(): Promise<void>;
     getSettings(): Promise<EmbedderConfig>;
-    setSettings(config: EmbedderConfig): Promise<void>;
+    /** `null` clears the choice — the embedder follows the keys again. */
+    setSettings(config: EmbedderConfig | null): Promise<void>;
     addDocs(url: string): Promise<{ chunks: number }>;
     listDocs(): Promise<Array<{ url: string; chunks: number }>>;
     removeDocs(url: string): Promise<void>;

@@ -831,7 +831,7 @@ export const api = {
       ipcRenderer.invoke(IPC.Index.Cancel),
     getSettings: (): Promise<EmbedderConfig> =>
       ipcRenderer.invoke(IPC.Index.GetSettings),
-    setSettings: (config: EmbedderConfig): Promise<void> =>
+    setSettings: (config: EmbedderConfig | null): Promise<void> =>
       ipcRenderer.invoke(IPC.Index.SetSettings, config),
     addDocs: (url: string): Promise<{ chunks: number }> =>
       ipcRenderer.invoke(IPC.Index.AddDocs, url),

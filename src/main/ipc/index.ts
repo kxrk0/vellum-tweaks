@@ -119,7 +119,22 @@ export function registerIndexHandlers(
 
   ipcMain.handle(IPC.Index.GetSettings, async () => (await loadSettings()) ?? { ...DEFAULT_EMBEDDER });
 
-  ipcMain.handle(IPC.Index.SetSettings, async (_e, config: EmbedderConfig) => {
+  /**
+   * Choose the embedder, or hand the choice back.
+   *
+   * `null` DELETES the saved file, which is the only way back to automatic:
+   * `loadSettings` answers null for "never chosen" and `initIndexEmbedder`
+   * then derives the embedder from the provider keys that exist. Without this
+   * the first pick would be a one-way door — a user who tried OpenAI once
+   * could never return to "follow my keys" short of editing userData by hand.
+   */
+  ipcMain.handle(IPC.Index.SetSettings, async (_e, config: EmbedderConfig | null) => {
+    if (config === null) {
+      await fs.rm(settingsPath(), { force: true }).catch(() => undefined);
+      await initIndexEmbedder(pipeline, secrets);
+      void pipeline.runFullReindex();
+      return;
+    }
     await saveSettings(config);
 
     // Re-create embedder with new config; null it out on failure so the user

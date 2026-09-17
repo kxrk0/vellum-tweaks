@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { IndexStatus } from '@shared/types';
+import type { EmbedderConfig, EmbedderProvider, IndexStatus } from '@shared/types';
 import { SettingsRow } from './SettingsRow';
+import { Select } from '@/components/Select';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { t, useT } from '@/i18n';
@@ -21,16 +22,40 @@ import { t, useT } from '@/i18n';
  * added in Providers) leaves an index that was never built, and nothing in the
  * app could ask for it.
  */
+/**
+ * The embedders a person can actually pick, in the order `resolveDefaultEmbedder`
+ * would consider them. `AUTOMATIC` is not a provider — it is the absence of a
+ * saved choice, which is what lets the embedder follow whatever keys exist.
+ */
+const AUTOMATIC = 'auto';
+const EMBEDDER_CHOICES: readonly EmbedderProvider[] = [
+  'openai',
+  'openrouter',
+  'voyage',
+  'ollama',
+  'local',
+];
+
 export function CodebaseIndexRow() {
   const tt = useT();
   const [status, setStatus] = useState<IndexStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [choice, setChoice] = useState<string | null>(null);
 
   const refresh = useCallback((): void => {
     void window.api.index
       .getStatus()
       .then(setStatus)
       .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    // The SAVED choice, which is a different fact from the embedder that is
+    // running: with nothing saved the running one is derived from the keys.
+    void window.api.index
+      .getSettings()
+      .then((c) => setChoice(c?.provider ?? AUTOMATIC))
+      .catch(() => setChoice(AUTOMATIC));
   }, []);
 
   useEffect(() => {
@@ -96,6 +121,28 @@ export function CodebaseIndexRow() {
               warn: false,
             };
 
+  const pick = useCallback(
+    async (next: string): Promise<void> => {
+      const previous = choice;
+      setChoice(next);
+      setError(null);
+      try {
+        // Only the provider travels. The key is resolved at construction from
+        // SecretStore — it is deliberately not part of what gets saved.
+        await window.api.index.setSettings(
+          next === AUTOMATIC ? null : ({ provider: next as EmbedderProvider } as EmbedderConfig)
+        );
+        refresh();
+      } catch (err) {
+        // A provider with no key throws by name. Put the picker back where it
+        // was: the index is still running on the old embedder.
+        setChoice(previous);
+        toast.error(unwrapIpcError(err));
+      }
+    },
+    [choice, refresh]
+  );
+
   return (
     <SettingsRow
       variant="custom"
@@ -103,6 +150,16 @@ export function CodebaseIndexRow() {
       description={tt('settings.indexNote')}
       control={
         <div className="flex items-center gap-2">
+          <Select
+            value={choice ?? AUTOMATIC}
+            onChange={(v) => void pick(v)}
+            disabled={choice === null || running}
+            aria-label={tt('settings.indexEmbedder')}
+            options={[
+              { value: AUTOMATIC, label: tt('settings.indexAuto'), hint: tt('settings.indexAutoHint') },
+              ...EMBEDDER_CHOICES.map((p) => ({ value: p, label: p })),
+            ]}
+          />
           {detail && (
             <span
               className={
