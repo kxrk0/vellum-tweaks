@@ -136,7 +136,32 @@ function openAssistantTurn(state: ChatTimelineState): Partial<ChatTimelineState>
     streaming: true,
     startedAt: Date.now(),
   };
-  return { turns: [...state.turns, { kind: 'assistant', turn: assistant }] };
+  // Close whatever was still open first. Two assistant turns can never be
+  // writing at once, but this appended one and left the other marked
+  // `streaming`, so both rendered as working: the old turn kept its "Working
+  // for…" clock and its shimmer while the new one wrote underneath it.
+  //
+  // It needs the events to arrive out of step to show, which is why it sat
+  // here unseen — `turn-end` normally lands well before the next
+  // `turn-started`. The harness answering its own turn puts them in the same
+  // rAF batch, and the app coalesces agent events per frame (user screenshot,
+  // 2026-09-17).
+  const now = Date.now();
+  const turns = state.turns.map((t) =>
+    t.kind === 'assistant' && t.turn.streaming
+      ? {
+          ...t,
+          turn: {
+            ...t.turn,
+            streaming: false,
+            endedAt: t.turn.endedAt ?? now,
+            thinkingEndedAt:
+              t.turn.thinkingStartedAt && !t.turn.thinkingEndedAt ? now : t.turn.thinkingEndedAt,
+          },
+        }
+      : t
+  );
+  return { turns: [...turns, { kind: 'assistant', turn: assistant }] };
 }
 
 function mutateLastAssistant(

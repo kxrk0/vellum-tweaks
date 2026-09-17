@@ -21,13 +21,20 @@ export function historyToTurns(history: HistoryTurn[]): {
 
   history.forEach((h, i) => {
     if (h.kind === 'user') {
+      const text = stripContext(h.text);
+      const images = h.images && h.images.length > 0 ? h.images : undefined;
+      // A message that is ENTIRELY harness context has no user words in it, so
+      // it is not a user turn. The harness sends one when it asks the agent to
+      // fix a build it just broke; replayed as a bubble it was a paragraph of
+      // instructions the person never typed, appearing only after a restart.
+      if (!text && !images) return;
       turns.push({
         kind: 'user',
         turn: {
           id: `u-${i}`,
-          text: stripContext(h.text),
+          text,
           ts: now,
-          ...(h.images && h.images.length > 0 ? { images: h.images } : {}),
+          ...(images ? { images } : {}),
         },
       });
       return;

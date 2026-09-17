@@ -1159,11 +1159,20 @@ export function registerChatHandlers(
         failed.errorCount === null || failed.errorCount === undefined
           ? ''
           : ` (${failed.errorCount} error${failed.errorCount === 1 ? '' : 's'})`;
+      // Inside the context envelope: the model reads it, and the transcript
+      // does not show it. It went in as plain text, so a reopened chat replayed
+      // it as a user bubble full of harness prose the person never typed — the
+      // exact complaint the envelope was built for in the first place
+      // (user screenshot 2026-09-17). Live it was invisible, because the
+      // renderer draws the user's bubble when the user sends; only a reload
+      // brought it back. Invisible-then-appearing is worse than either.
       void dispatchUserText(
-        `[harness] The project's ${failed.stage} does not pass after your last turn${count}. ` +
-          `Run it, read the failures, and fix them. ` +
-          `Begin with one short sentence saying you are continuing because ${failed.stage} failed, ` +
-          `so the person reading the transcript knows why the session woke up.`,
+        wrapContext([
+          `The project's ${failed.stage} does not pass after your last turn${count}. ` +
+            `Run it, read the failures, and fix them. ` +
+            `Open with one short sentence saying you are continuing because ${failed.stage} failed, ` +
+            `so the person reading the transcript knows why the session picked back up.`,
+        ]),
         { auto: true }
       );
     } catch {

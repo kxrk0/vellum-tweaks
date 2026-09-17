@@ -19,8 +19,21 @@
 export class AutoFixBudget {
   private used = false;
 
-  /** True once, after a real user turn; false until the next one. */
-  claim(): boolean {
+  /**
+   * True once, after a real user turn; false until the next one.
+   *
+   * `where` is the other half of the question. The check runs AFTER the turn
+   * settles and a typecheck takes seconds, which is long enough for the person
+   * to open another chat — and the message goes wherever the app is pointing
+   * when it is sent, not where the build broke. So a conversation that moved on
+   * gets nothing: the chip still carries its own chatId and the renderer can
+   * show it against the right transcript when the user comes back.
+   *
+   * The attempt is NOT spent in that case. Nothing was sent, so there is
+   * nothing to have used up.
+   */
+  claim(where?: { checkedChatId: string | null; currentChatId: string | null }): boolean {
+    if (where && where.checkedChatId !== where.currentChatId) return false;
     if (this.used) return false;
     this.used = true;
     return true;
