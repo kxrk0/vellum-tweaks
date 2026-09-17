@@ -42,6 +42,25 @@ const PRESERVE_RECENT_TURNS = 8;
 const RECENT_READ_PROTECTION_MS = 2 * 60 * 60 * 1000;
 /** At what context-fill ratio (0..1) auto-compact fires. */
 const AUTO_COMPACT_THRESHOLD = 0.75;
+/**
+ * The absolute ceiling, alongside the ratio.
+ *
+ * The ratio alone is structurally dead on a model that declares a very large
+ * window — the same failure `PRUNE_FLOOR_TOKENS` was added to fix one tier
+ * down, and it was only ever fixed there. `deepseek-flash` declares 1,000,000,
+ * so 75% is 750,000 and nothing ever reached it: measured on this machine's
+ * own audit log, one conversation of 377 requests climbed 8k → 231k with ZERO
+ * drops over 30k. Compaction never fired once. The same log shows every Ollama
+ * model sitting at a p50 of 13k, which is what the transcript costs when a
+ * gate is actually reachable.
+ *
+ * 150,000 is not a taste: it is what 0.75 already means on the LARGEST
+ * ordinary window in this app's catalogue (200k). Every other declared window
+ * — 128k, 131k, the 131k Ollama default — reaches its own ratio first, so this
+ * changes nothing for any of them and bites only the declarations big enough
+ * to have switched the gate off.
+ */
+const AUTO_COMPACT_CEILING_TOKENS = 150_000;
 /** Tier-1 (LLM-free prune) fires here — well before the summarising tier. */
 const PRUNE_THRESHOLD = 0.6;
 
@@ -575,6 +594,7 @@ export class Compactor {
   shouldAutoCompact(): boolean {
     if (this.compacting) return false;
     const breakdown = this.buildBreakdown();
+    if (breakdown.current >= AUTO_COMPACT_CEILING_TOKENS) return true;
     return breakdown.current / breakdown.max >= AUTO_COMPACT_THRESHOLD;
   }
 

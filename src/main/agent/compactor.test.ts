@@ -767,3 +767,75 @@ describe('Compactor prune floor', () => {
     expect(compactor.maybePrunePass()).toBe(true);
   });
 });
+
+/**
+ * The ratio gate is dead on a model that declares a very large window.
+ *
+ * `PRUNE_FLOOR_TOKENS` was added one tier down for exactly this, and only
+ * there. `deepseek-flash` declares 1,000,000 tokens, so 0.75 is 750,000 and
+ * nothing ever reached it. Measured on this machine's own `llm-audit.jsonl`:
+ * one conversation of 377 requests climbed 8k → 231k with ZERO drops over 30k
+ * between consecutive requests. Compaction never fired once, while every
+ * Ollama model in the same log sat at a p50 of 13k — which is what a
+ * transcript costs when its gate is reachable.
+ */
+describe('auto-compact ceiling', () => {
+  /** A history big enough to matter. Sized by message count rather than by
+   *  token arithmetic — the tokenizer compresses repeated characters, so what
+   *  a test can honestly do is build something large and then ASSERT what the
+   *  breakdown says about it. */
+  function bigHistory(messages: number): HistoryRef {
+    const body = 'x'.repeat(16_000);
+    return {
+      current: Array.from({ length: messages }, (_, i) => ({
+        role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
+        content: body,
+      })),
+    };
+  }
+
+  function compactorOver(windowTokens: number, historyRef: HistoryRef): Compactor {
+    const deps = makeDeps(historyRef);
+    (deps.agent.getContextWindow as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
+      windowTokens
+    );
+    return new Compactor(deps);
+  }
+
+  it('fires on a window whose ratio it could never reach', () => {
+    const c = compactorOver(1_000_000, bigHistory(120));
+    const { current, max } = c.buildBreakdown();
+
+    // The preconditions, stated rather than assumed: past the ceiling, and
+    // nowhere near the ratio. This is the shape of every request in the log.
+    expect(current).toBeGreaterThan(150_000);
+    expect(current / max).toBeLessThan(0.75);
+
+    expect(c.shouldAutoCompact()).toBe(true);
+  });
+
+  it('leaves the same model alone while it is still small', () => {
+    const c = compactorOver(1_000_000, bigHistory(8));
+    expect(c.buildBreakdown().current).toBeLessThan(150_000);
+    expect(c.shouldAutoCompact()).toBe(false);
+  });
+
+  it('changes nothing for an ordinary window, which reaches its ratio first', () => {
+    // 128k x 0.75 = 96k, under the 150k ceiling, so the ratio still decides —
+    // this fires for a history the ceiling would have let through.
+    const c = compactorOver(128_000, bigHistory(60));
+    const { current } = c.buildBreakdown();
+    expect(current).toBeGreaterThan(96_000);
+    expect(current).toBeLessThan(150_000);
+    expect(c.shouldAutoCompact()).toBe(true);
+  });
+
+  it('never compacts an ordinary window sooner than its ratio said', () => {
+    // The ceiling is 0.75 of 200k, the largest ordinary window in the
+    // catalogue. Below both, nothing fires.
+    const c = compactorOver(200_000, bigHistory(20));
+    const { current } = c.buildBreakdown();
+    expect(current).toBeLessThan(150_000);
+    expect(c.shouldAutoCompact()).toBe(false);
+  });
+});
