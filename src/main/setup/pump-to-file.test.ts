@@ -52,8 +52,11 @@ describe('pumpToFile', () => {
     // First write returns false → pumpToFile awaits 'drain' before the 2nd read.
     const out = new FakeOut((n) => n !== 1);
     const p = pumpToFile(fakeReader([chunk(1), chunk(1)]), asWritable(out), () => {});
-    // Give the loop a tick to hit the drain wait, then release it.
-    await Promise.resolve();
+    // Wait until the loop is actually listening, rather than guessing a number
+    // of microtasks: `read` goes through a stall race now, so a fixed
+    // `await Promise.resolve()` emitted 'drain' into an empty room and the
+    // pump waited for a release that had already happened.
+    while (out.listenerCount('drain') === 0) await Promise.resolve();
     out.emit('drain');
     const total = await p;
     expect(total).toBe(2);
@@ -77,5 +80,55 @@ describe('pumpToFile', () => {
     const p = pumpToFile(fakeReader([chunk(3)]), asWritable(out), () => {});
     await expect(p).rejects.toThrow(/flush failed/);
     expect(out.destroyed).toBe(true);
+  });
+  /**
+   * The last way this loop could wait forever. A server that keeps the
+   * connection open and stops sending never errors and never finishes, so the
+   * loop sat on `reader.read()` with nothing to end it — and the portable-git
+   * install is fire-and-forget at boot, so its status stayed 'downloading' for
+   * the life of the session and the user never got Git Bash.
+   */
+  it('rejects when the connection goes silent, naming how far it got', async () => {
+    const out = new FakeOut();
+    // One chunk, then silence — the shape of a server that stops sending.
+    let served = false;
+    const reader: ReaderLike = {
+      read: () => {
+        if (served) return new Promise(() => {});
+        served = true;
+        return Promise.resolve({ done: false, value: chunk(7) });
+      },
+    };
+    const p = pumpToFile(reader, asWritable(out), () => {}, 20);
+    await expect(p).rejects.toThrow(/stalled: no data for 20ms after 7 bytes/);
+    expect(out.destroyed).toBe(true);
+  });
+
+  it('measures SILENCE, not total time — a slow download that keeps arriving finishes', async () => {
+    const out = new FakeOut();
+    // Four chunks, each landing just inside the window. Total elapsed runs
+    // well past it, which a total deadline would kill and this must not.
+    let served = 0;
+    const reader: ReaderLike = {
+      read: () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            if (served >= 4) return resolve({ done: true });
+            served++;
+            resolve({ done: false, value: chunk(1) });
+          }, 25);
+        }),
+    };
+    expect(await pumpToFile(reader, asWritable(out), () => {}, 60)).toBe(4);
+    expect(out.ended).toBe(true);
+  });
+
+  it('leaves no timer armed after a normal finish', async () => {
+    // A timer per chunk would leave thousands of them across a 50 MB download.
+    const out = new FakeOut();
+    const before = process.getActiveResourcesInfo?.().length ?? 0;
+    await pumpToFile(fakeReader([chunk(1), chunk(1), chunk(1)]), asWritable(out), () => {}, 5000);
+    const after = process.getActiveResourcesInfo?.().length ?? 0;
+    expect(after).toBeLessThanOrEqual(before);
   });
 });
