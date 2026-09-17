@@ -641,14 +641,6 @@ export const ko: Record<TranslationKey, string> = {
   'convSearch.results.many': '결과 {count}건',
   'convSearch.open': '열기',
 
-  'empty.tagline': '에이전트형 코딩 동반자.',
-  'empty.getKey': 'Anthropic API 키 받기',
-  'empty.suggestExplore': '코드베이스 탐색 — 진입점과 모듈 나열',
-  'empty.suggestTest': '실패하는 테스트를 추적하고 근본 원인 설명',
-  'empty.suggestRefactor': '가독성을 위해 파일 리팩터링',
-  'empty.suggestCallSites': '함수의 모든 호출 지점 찾기',
-  'empty.hintPrefix': '또는',
-  'empty.hintSuffix': '을 입력해 의미 기반 검색',
 
   'approve.title': '도구 승인',
   'approve.destructive': '파괴적',

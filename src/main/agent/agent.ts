@@ -836,7 +836,7 @@ export class Agent {
         // identical-input premise, so the stuck flag resets.
         if (this.pendingUserInputs.length > 0) {
           this.stuck = false;
-    this.recentFaults = [];
+          this.recentFaults = [];
           continue;
         }
         this.emit({

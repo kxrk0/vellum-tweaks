@@ -650,14 +650,6 @@ export const en = {
   'convSearch.results.many': '{count} results',
   'convSearch.open': 'open',
 
-  'empty.tagline': 'Agentic coding companion.',
-  'empty.getKey': 'Get an Anthropic API key',
-  'empty.suggestExplore': 'Explore the codebase — list entry points and modules',
-  'empty.suggestTest': 'Hunt a failing test and explain the root cause',
-  'empty.suggestRefactor': 'Refactor a file for clarity',
-  'empty.suggestCallSites': 'Find every call site for a function',
-  'empty.hintPrefix': 'or type',
-  'empty.hintSuffix': 'to search semantically',
 
   'approve.title': 'Tool approval',
   'approve.destructive': 'destructive',

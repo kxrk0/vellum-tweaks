@@ -643,14 +643,6 @@ export const tr: Record<TranslationKey, string> = {
   'convSearch.results.many': '{count} sonuç',
   'convSearch.open': 'aç',
 
-  'empty.tagline': 'Ajanlı kodlama yoldaşı.',
-  'empty.getKey': 'Anthropic API anahtarı al',
-  'empty.suggestExplore': 'Kod tabanını keşfet — giriş noktalarını ve modülleri listele',
-  'empty.suggestTest': 'Başarısız bir testi bul ve kök nedenini açıkla',
-  'empty.suggestRefactor': 'Bir dosyayı okunabilirlik için yeniden düzenle',
-  'empty.suggestCallSites': 'Bir fonksiyonun tüm çağrı noktalarını bul',
-  'empty.hintPrefix': 'ya da',
-  'empty.hintSuffix': 'yazarak anlamsal ara',
 
   'approve.title': 'Araç onayı',
   'approve.destructive': 'yıkıcı',

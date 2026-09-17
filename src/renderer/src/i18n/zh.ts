@@ -638,14 +638,6 @@ export const zh: Record<TranslationKey, string> = {
   'convSearch.results.many': '{count} 个结果',
   'convSearch.open': '打开',
 
-  'empty.tagline': '智能体编程伙伴。',
-  'empty.getKey': '获取 Anthropic API 密钥',
-  'empty.suggestExplore': '探索代码库 — 列出入口点和模块',
-  'empty.suggestTest': '追查一个失败的测试并解释根本原因',
-  'empty.suggestRefactor': '重构一个文件以提高清晰度',
-  'empty.suggestCallSites': '找到某个函数的所有调用点',
-  'empty.hintPrefix': '或输入',
-  'empty.hintSuffix': '进行语义搜索',
 
   'approve.title': '工具批准',
   'approve.destructive': '破坏性',

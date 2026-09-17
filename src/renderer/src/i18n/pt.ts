@@ -643,14 +643,6 @@ export const pt: Record<TranslationKey, string> = {
   'convSearch.results.many': '{count} resultados',
   'convSearch.open': 'abrir',
 
-  'empty.tagline': 'Companheiro de programação agêntico.',
-  'empty.getKey': 'Obter uma chave de API da Anthropic',
-  'empty.suggestExplore': 'Explore a base de código — liste pontos de entrada e módulos',
-  'empty.suggestTest': 'Cace um teste que falha e explique a causa raiz',
-  'empty.suggestRefactor': 'Refatore um arquivo para maior clareza',
-  'empty.suggestCallSites': 'Encontre todos os pontos de chamada de uma função',
-  'empty.hintPrefix': 'ou digite',
-  'empty.hintSuffix': 'para busca semântica',
 
   'approve.title': 'Aprovação de ferramenta',
   'approve.destructive': 'destrutivo',
