@@ -6,6 +6,7 @@ import { WorkspaceService, type SearchOpts } from '../workspace/service';
 import { WorkspaceSettingsLoader } from '../settings/workspace-settings';
 import { saveAppSettings } from '../settings/app-settings';
 import { logger } from '../core/logger';
+import { logFsFailure } from './fs-failure';
 import { listDependencies } from '../context/package-docs';
 
 const workspaceSettingsLoader = new WorkspaceSettingsLoader();
@@ -110,7 +111,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
       }
       return chosen;
     } catch (err) {
-      logger.error('OpenFolder failed:', err);
+      logFsFailure('OpenFolder', err);
       return null;
     }
   });
@@ -129,7 +130,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
         logger.info(`Workspace opened at path: ${absPath}`);
         return absPath;
       } catch (err) {
-        logger.error('OpenAtPath failed:', err);
+        logFsFailure('OpenAtPath', err);
         return null;
       }
     }
@@ -152,7 +153,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     try {
       return await workspace.listFiles(relPath, recursive);
     } catch (err) {
-      logger.error('ListFiles failed:', err);
+      logFsFailure('ListFiles', err);
       return [];
     }
   });
@@ -161,7 +162,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     try {
       return await workspace.getAllFiles();
     } catch (err) {
-      logger.error('GetAllFiles failed:', err);
+      logFsFailure('GetAllFiles', err);
       return [];
     }
   });
@@ -175,7 +176,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     try {
       return await workspace.searchFiles(opts);
     } catch (err) {
-      logger.error('Search failed:', err);
+      logFsFailure('Search', err);
       return [];
     }
   });
@@ -206,7 +207,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
       workspaceSettingsLoader.invalidate(root);
       return await workspaceSettingsLoader.load(root);
     } catch (err) {
-      logger.error('GetSettings failed:', err);
+      logFsFailure('GetSettings', err);
       return {};
     }
   });
@@ -232,7 +233,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
         workspaceSettingsLoader.invalidate(root);
         return merged;
       } catch (err) {
-        logger.error('SaveSettings failed:', err);
+        logFsFailure('SaveSettings', err);
         throw err;
       }
     }
@@ -244,7 +245,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     try {
       await workspace.createFile(relPath);
     } catch (err) {
-      logger.error('CreateFile failed:', err);
+      logFsFailure('CreateFile', err);
       throw err;
     }
   });
@@ -253,7 +254,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     try {
       await workspace.createDirectory(relPath);
     } catch (err) {
-      logger.error('CreateDirectory failed:', err);
+      logFsFailure('CreateDirectory', err);
       throw err;
     }
   });
@@ -262,7 +263,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     try {
       await workspace.rename(srcRel, dstRel);
     } catch (err) {
-      logger.error('Rename failed:', err);
+      logFsFailure('Rename', err);
       throw err;
     }
   });
@@ -271,7 +272,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     try {
       await workspace.delete(relPath);
     } catch (err) {
-      logger.error('Delete failed:', err);
+      logFsFailure('Delete', err);
       throw err;
     }
   });
@@ -280,7 +281,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
     try {
       await workspace.copy(srcRel, dstRel);
     } catch (err) {
-      logger.error('Copy failed:', err);
+      logFsFailure('Copy', err);
       throw err;
     }
   });
@@ -290,7 +291,7 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
       const absPath = workspace.resolvePath(relPath);
       await shell.showItemInFolder(absPath);
     } catch (err) {
-      logger.error('RevealInOS failed:', err);
+      logFsFailure('RevealInOS', err);
     }
   });
 }
