@@ -264,7 +264,7 @@ replay through those sets, so a chat from before this change still renders.
 
 ### Permissions + privacy
 - `permissions/permission-engine.ts` — `PermissionEngine`. `mode: ask|accept-edits|bypass-permissions|plan`. Decides whether a tool call needs approval. Org policy + workspace permission rules layer on top.
-- `permissions/rules-store.ts` — `PermissionRulesStore` — per-tool allow/deny rules persisted to `.vellum/permissions.yaml`.
+- `permissions/rules-store.ts` — `PermissionRulesStore` — per-tool allow/deny rules in TWO tiers: `userData/permissions.json` (global) and `.vellum/permissions.json` (workspace). Shape is `{rules: [{pattern, effect}]}`; a deny in EITHER tier outranks an allow in either. (Three lines of this file used to say `.vellum/permissions.yaml` — a filename nothing in the codebase has ever read or written but one stray CLI command, now corrected.)
 - `permissions/tool-approval-queue.ts` — `ToolApprovalQueue` — non-edit tool approval surface (edits go through diff queue).
 - `privacy/privacy-manager.ts` — `PrivacyManager`. `localOnly` flag, redaction toggles, allowed-host list. Applies org policy.
 - `privacy/redactor.ts` — `Redactor`. Strips API keys (`sk-…`, `sk-ant-…`), AWS keys (`AKIA…`), GitHub tokens (`ghp_…`, `glpat-…`), private keys, env-var values, emails, phone numbers.
@@ -478,7 +478,7 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
   - `snapshots(id, chat_id, turn_index, ts, files JSON)`
   - `vector_chunks(workspace_id, file_path, hash, embedding BLOB, content)` — indexing pipeline
 - **JSON files** in `userData/`: `app-settings.json`, `spend-limits.json`, `plugins-state.json`, `hooks.json`, `permissions-rules.json` (global), `marketplace-cache.json`, `crashes/*.json`, `llm-audit.jsonl`, `projects.json`, `bootstrap-error.log`
-- **JSON in workspace**: `.vellum/settings.json` (workspace-scoped overrides), `.vellum/mcp.json`, `.vellum/architecture.yaml`, `.vellum/dna.json`, `.vellum/permissions.yaml`, `.vellum/rules/*.md`, `.vellum/skills/*.md`, `.vellum/recipes/*.md`, `.vellum/memory/`
+- **JSON in workspace**: `.vellum/settings.json` (workspace-scoped overrides), `.vellum/mcp.json`, `.vellum/architecture.yaml`, `.vellum/dna.json`, `.vellum/permissions.json`, `.vellum/rules/*.md`, `.vellum/skills/*.md`, `.vellum/recipes/*.md`, `.vellum/memory/`
 - **Logs**: `userData/logs/main.log` (rolling 5 MB × 5 archives) via electron-log
 - **Plugins**: `userData/plugins/<id>/vellum-plugin.json` + `skills/`, `tools.json`, `commands.json`, `themes/`, `scripts/*.mjs`
 
@@ -498,7 +498,7 @@ Both write tools (`write_to_file`, `replace_in_file`) call `ctx.fileStateTracker
 
 ### Permission engine layers
 1. Mode-level default (`ask` / `accept-edits` / `bypass-permissions` / `plan`)
-2. Workspace permission rules (`.vellum/permissions.yaml`)
+2. Workspace permission rules (`.vellum/permissions.json`)
 3. Per-tool global rules
 4. Org policy (forces certain fields)
 

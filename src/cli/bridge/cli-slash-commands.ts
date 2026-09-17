@@ -2566,33 +2566,68 @@ export const cliSlashCommands: CliSlash[] = [
   // ────────────────────────── Permissions ────────────────────
   {
     id: 'perms',
-    description: 'Inspect or edit workspace permission rules (.vellum/permissions.yaml)',
+    description: 'Inspect or edit workspace permission rules (.vellum/permissions.json)',
     usage: '[allow <tool> | deny <tool>]',
     tags: ['system'],
+    /**
+     * This wrote `.vellum/permissions.yaml`, in a shape of its own
+     * (`- tool: x` / `decision: auto-allow`). That filename appears nowhere
+     * else in the codebase and neither does that shape: nothing read either.
+     * `/perms deny <tool>` said "denied" and the tool stayed allowed, for good,
+     * in the CLI and in the app — a permission command whose only effect was
+     * the sentence claiming it had one.
+     *
+     * The real store is `PermissionRulesStore` (main/permissions/rules-store):
+     * `.vellum/permissions.json`, `{rules: [{pattern, effect}]}`, workspace
+     * tier, where a deny outranks an allow from either tier. Writing THAT is
+     * what makes the command mean something.
+     *
+     * The CLI has no permission engine of its own — nothing here consults the
+     * rules — so the notice says where the rule does take effect rather than
+     * letting the user infer this session is now governed by it.
+     */
     run(args, ctx) {
-      const file = path.join(ctx.workspace, '.vellum', 'permissions.yaml');
+      const file = path.join(ctx.workspace, '.vellum', 'permissions.json');
+      type Rule = { pattern: string; effect: 'allow' | 'deny' };
+      const readRules = (): Rule[] => {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { rules?: unknown };
+          return Array.isArray(parsed.rules) ? (parsed.rules as Rule[]) : [];
+        } catch {
+          return [];
+        }
+      };
+
       const tokens = args.trim().split(/\s+/).filter(Boolean);
       if (tokens.length === 0) {
-        if (!fs.existsSync(file)) {
+        const rules = readRules();
+        if (rules.length === 0) {
           return ctx.notice(
-            ['(no permissions file at .vellum/permissions.yaml)', '(create with /perms allow <tool>)'],
+            [`(no rules in ${path.join('.vellum', 'permissions.json')})`, '(create with /perms allow <tool>)'],
             'gray'
           );
         }
-        const body = fs.readFileSync(file, 'utf8');
-        return ctx.notice(body.split('\n').slice(0, 40));
+        return ctx.notice(rules.slice(0, 40).map((r) => `${r.effect.padEnd(5)} ${r.pattern}`));
       }
+
       const verb = tokens[0]!.toLowerCase();
       const tool = tokens[1];
       if ((verb !== 'allow' && verb !== 'deny') || !tool) {
         return ctx.notice('Usage: /perms              | /perms allow <tool> | /perms deny <tool>', 'yellow');
       }
-      // Append a yaml fragment — keeps it readable and idempotent.
-      const line = `\n# ${new Date().toISOString()}\n- tool: ${tool}\n  decision: ${verb === 'allow' ? 'auto-allow' : 'deny'}\n`;
+
+      // Replace rather than append: two rules for one pattern is a question
+      // about precedence nobody asked, and appending made the file grow with
+      // every correction.
+      const rules = readRules().filter((r) => r.pattern !== tool);
+      rules.push({ pattern: tool, effect: verb === 'allow' ? 'allow' : 'deny' });
       try {
         fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.appendFileSync(file, line, 'utf8');
-        ctx.notice(`${verb}ed ${tool} (appended to ${file})`, 'white');
+        fs.writeFileSync(file, `${JSON.stringify({ rules }, null, 2)}\n`, 'utf8');
+        ctx.notice(
+          `${verb}ed ${tool} in ${file}. The CLI does not enforce permissions; this rule applies in the desktop app.`,
+          'white'
+        );
       } catch (err) {
         ctx.notice(`/perms failed: ${(err as Error).message}`, 'red');
       }
