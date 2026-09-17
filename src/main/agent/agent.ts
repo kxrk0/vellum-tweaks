@@ -24,6 +24,7 @@ import { profileForModel, familyForModel } from '../providers/model-profile';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { readBrainForTurn } from '../brain/read-for-turn';
+import { refreshTouched } from '../brain/refresh-touched';
 import { buildRecap, buildPlanNudge, goalFromHistory, RECAP_EVERY } from './turn-recap';
 import { buildSkillTool } from '../skills/skill-tools';
 import { buildCheckReport, filesForSkill, MAX_SKILL_CHECK_ROUNDS } from './skill-checks';
@@ -621,6 +622,7 @@ export class Agent {
       // turn already closed by an error or an abort keeps its endedAt.
       this.emit({ type: 'turn-end', stopReason, final: true });
       void this.deps.hooks?.fire('Stop', { stopReason });
+      void this.refreshMarginalia();
     } finally {
       this.turnInFlight = false;
     }
@@ -648,8 +650,34 @@ export class Agent {
       // turn already closed by an error or an abort keeps its endedAt.
       this.emit({ type: 'turn-end', stopReason, final: true });
       void this.deps.hooks?.fire('Stop', { stopReason });
+      void this.refreshMarginalia();
     } finally {
       this.turnInFlight = false;
+    }
+  }
+
+  /**
+   * Re-anchor the notes that point at what this run just wrote.
+   *
+   * Fire-and-forget on purpose: it is bookkeeping about the NEXT turn's
+   * context, the run it follows is already finished, and a failure here must
+   * never surface as an error on work that succeeded. A run that wrote nothing
+   * does no io at all.
+   */
+  private async refreshMarginalia(): Promise<void> {
+    const root = this.deps.workspace.getRoot();
+    const touched = [...this.turnTouchedFiles];
+    if (!root || touched.length === 0) return;
+    try {
+      const { reanchored, stale, cleared } = await refreshTouched(root, touched);
+      if (reanchored || stale || cleared) {
+        logger.info(
+          `[brain] refresh — ${reanchored} re-anchored, ${stale} newly stale, ${cleared} cleared ` +
+            `(${touched.length} file${touched.length === 1 ? '' : 's'} written)`
+        );
+      }
+    } catch (err) {
+      logger.warn('[brain] refresh failed:', err instanceof Error ? err.message : err);
     }
   }
 
