@@ -250,6 +250,8 @@ export const pt: Record<TranslationKey, string> = {
   'quickfile.insert': 'inserir',
   'quickfile.close': 'fechar',
 
+  'status.noKey': 'Sem chave {provider}',
+  'status.noKeyTitle': 'Adicione uma chave de API {provider} nas Configurações antes de enviar',
   'status.idle': 'Ocioso',
   'status.thinking': 'Pensando',
   'status.writing': 'Escrevendo',

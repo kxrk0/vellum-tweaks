@@ -249,6 +249,8 @@ export const ja: Record<TranslationKey, string> = {
   'quickfile.insert': '挿入',
   'quickfile.close': '閉じる',
 
+  'status.noKey': '{provider} のキーがありません',
+  'status.noKeyTitle': '送信前に設定で {provider} の API キーを追加してください',
   'status.idle': '待機',
   'status.thinking': '思考中',
   'status.writing': '執筆中',

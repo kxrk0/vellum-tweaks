@@ -250,6 +250,8 @@ export const tr: Record<TranslationKey, string> = {
   'quickfile.insert': 'ekle',
   'quickfile.close': 'kapat',
 
+  'status.noKey': '{provider} anahtarı yok',
+  'status.noKeyTitle': 'Göndermeden önce Ayarlar\'dan {provider} API anahtarı ekleyin',
   'status.idle': 'Boşta',
   'status.thinking': 'Düşünüyor',
   'status.writing': 'Yazıyor',

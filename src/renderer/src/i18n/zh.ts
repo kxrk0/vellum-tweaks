@@ -249,6 +249,8 @@ export const zh: Record<TranslationKey, string> = {
   'quickfile.insert': '插入',
   'quickfile.close': '关闭',
 
+  'status.noKey': '没有 {provider} 密钥',
+  'status.noKeyTitle': '发送前请在设置中添加 {provider} API 密钥',
   'status.idle': '空闲',
   'status.thinking': '思考中',
   'status.writing': '书写中',

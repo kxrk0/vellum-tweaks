@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitPullRequest, Workflow, Layers, TriangleAlert, Bookmark } from 'lucide-react';
+import { GitPullRequest, Workflow, Layers, TriangleAlert, Bookmark, KeyRound } from 'lucide-react';
 import { useChat } from '@/stores/chat';
 import { useDiff } from '@/stores/diff';
 import { useBackground } from '@/stores/background';
@@ -221,9 +221,48 @@ function MemoryChip() {
   );
 }
 
+/**
+ * The provider this composer will send to has no key.
+ *
+ * The guard for this ran at SEND time and nowhere else (ChatInput's API-key
+ * guard): a new user reached the composer, typed a whole question, pressed
+ * send, and only then learned the app could not answer it. Provider setup
+ * lives in Settings by deliberate choice — onboarding lets people into the app
+ * first — but "later" was being enforced as "after you have already typed".
+ *
+ * First in the row because it is the only item here that means nothing works
+ * yet, and in warning ink rather than danger: a missing key is a setup step,
+ * not a fault.
+ */
+function NoKeyChip() {
+  const provider = useChat((s) => s.provider);
+  const configured = useChat((s) => s.configuredProviders);
+  // The list arrives asynchronously. Before it lands it is empty, and an empty
+  // list is "not known yet" rather than "nothing is configured" — warning then
+  // would flash on every launch.
+  const loaded = useChat((s) => s.version !== '');
+  if (!loaded || configured.includes(provider)) return null;
+  return (
+    <button
+      type="button"
+      className="vlm-csl-item vlm-csl-btn vlm-csl-warn"
+      title={t('status.noKeyTitle', { provider })}
+      onClick={() =>
+        window.dispatchEvent(
+          new CustomEvent('vlm:open-settings', { detail: { tab: 'providers' } })
+        )
+      }
+    >
+      <KeyRound size={11} aria-hidden />
+      {t('status.noKey', { provider })}
+    </button>
+  );
+}
+
 export function ComposerStatusLine() {
   return (
     <div className="vlm-composer-status-line" aria-hidden={false}>
+      <NoKeyChip />
       <DiagChip />
       <MemoryChip />
       <DiffBadge />

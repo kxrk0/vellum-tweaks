@@ -250,6 +250,8 @@ export const ru: Record<TranslationKey, string> = {
   'quickfile.insert': 'вставить',
   'quickfile.close': 'закрыть',
 
+  'status.noKey': 'Нет ключа {provider}',
+  'status.noKeyTitle': 'Добавьте API-ключ {provider} в настройках перед отправкой',
   'status.idle': 'Ожидание',
   'status.thinking': 'Думает',
   'status.writing': 'Пишет',

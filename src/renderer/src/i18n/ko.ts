@@ -249,6 +249,8 @@ export const ko: Record<TranslationKey, string> = {
   'quickfile.insert': '삽입',
   'quickfile.close': '닫기',
 
+  'status.noKey': '{provider} 키 없음',
+  'status.noKeyTitle': '보내기 전에 설정에서 {provider} API 키를 추가하세요',
   'status.idle': '대기',
   'status.thinking': '생각 중',
   'status.writing': '작성 중',

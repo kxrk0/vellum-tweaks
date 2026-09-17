@@ -257,6 +257,8 @@ export const en = {
   'quickfile.insert': 'insert',
   'quickfile.close': 'close',
 
+  'status.noKey': 'No {provider} key',
+  'status.noKeyTitle': 'Add a {provider} API key in Settings before sending',
   'status.idle': 'Idle',
   'status.thinking': 'Thinking',
   'status.writing': 'Writing',

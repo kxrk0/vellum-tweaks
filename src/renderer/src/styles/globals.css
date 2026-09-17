@@ -14440,6 +14440,17 @@ textarea.vlm-settings-input {
 .vlm-csl-btn:hover {
   color: var(--text-secondary);
 }
+/* The one item in this row that means nothing works yet. Warning ink, not
+   danger: a missing API key is a setup step the user has not reached, not a
+   fault in anything. */
+.vlm-csl-warn {
+  color: var(--warning);
+}
+.vlm-csl-warn:hover {
+  color: var(--warning);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .vlm-csl-dot {
   width: 6px;
   height: 6px;
