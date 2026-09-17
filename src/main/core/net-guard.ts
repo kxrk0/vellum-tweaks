@@ -7,8 +7,23 @@
  *
  * `assertPublicHttpUrl` rejects non-http(s) schemes and any host that
  * resolves to a loopback / private / link-local / ULA / unspecified /
- * multicast address. `guardedFetch` re-validates on every redirect hop so
- * a public URL can't 302 into an internal one (or DNS-rebind mid-request).
+ * multicast address. `guardedFetch` re-validates on every redirect hop so a
+ * public URL can't 302 into an internal one.
+ *
+ * WHAT IT DOES NOT COVER, said plainly because the sentence above used to
+ * imply otherwise: rebinding WITHIN a single hop. The check resolves the host,
+ * and then `fetch` resolves it again on its own, so a hostile nameserver can
+ * answer public for the first lookup and 127.0.0.1 for the second. Closing
+ * that means pinning the resolved address and carrying the original name in a
+ * Host header, which breaks TLS SNI for https, or driving the request through
+ * a dispatcher with a custom `lookup` — and undici is a transitive dependency
+ * here, not a declared one, so a security control resting on it would break
+ * silently on someone else's upgrade.
+ *
+ * The residual risk is an attacker-controlled hostname plus a rebinding
+ * nameserver. Every other shape — a literal internal IP in any encoding, a
+ * name that simply points inward, a redirect that turns inward — is blocked,
+ * and the tests name each one.
  */
 
 import { isIP } from 'node:net';
@@ -66,9 +81,11 @@ function addressIsBlocked(ip: string): boolean {
 
 /**
  * Throw `BlockedUrlError` unless `raw` is an http(s) URL whose host resolves
- * exclusively to public addresses. Resolves the hostname so a name pointing
- * at 127.0.0.1 / 169.254.169.254 is caught (DNS-rebinding-aware for the
- * pre-flight check; `guardedFetch` re-checks each hop for time-of-use).
+ * exclusively to public addresses. A name pointing at 127.0.0.1 or
+ * 169.254.169.254 is caught here, and so is a literal in any encoding the URL
+ * parser normalises — decimal, hex, octal, short-form, IPv4-mapped IPv6.
+ * It does NOT survive rebinding between this lookup and `fetch`'s own; see
+ * the file header.
  */
 export async function assertPublicHttpUrl(raw: string): Promise<URL> {
   let url: URL;
