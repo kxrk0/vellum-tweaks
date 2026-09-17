@@ -58,6 +58,35 @@ export function UpdateCard({ highlights = [] }: { highlights?: ReleaseHighlight[
 
   useEffect(() => subscribe(), [subscribe]);
 
+  /**
+   * Dev-only preview. The card only renders for a real pending update, so in a
+   * dev run there is nothing to look at and no way to look at it — which is
+   * exactly the position anyone iterating on it is in.
+   *
+   *   __vlmUpdatePreview('available' | 'downloading' | 'downloaded' | 'off')
+   *
+   * Stripped from a production build by the `import.meta.env.DEV` guard; it
+   * writes to the same store the real updater broadcasts into, so what you see
+   * is the component, not a mock of it.
+   */
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const preview = (mode: string, percent = 46): void => {
+      const demo = { version: '0.4.3', releaseDate: new Date().toISOString() } as never;
+      if (mode === 'off') useUpdater.setState({ state: { status: 'idle' } });
+      else if (mode === 'available') useUpdater.setState({ state: { status: 'available', info: demo } });
+      else if (mode === 'downloading')
+        useUpdater.setState({
+          state: { status: 'downloading', progress: { percent, transferred: 0, total: 44_900_000, bytesPerSecond: 0 } },
+        });
+      else if (mode === 'downloaded') useUpdater.setState({ state: { status: 'downloaded', info: demo } });
+    };
+    (window as unknown as { __vlmUpdatePreview?: typeof preview }).__vlmUpdatePreview = preview;
+    return () => {
+      delete (window as unknown as { __vlmUpdatePreview?: unknown }).__vlmUpdatePreview;
+    };
+  }, []);
+
   // An updater failure that is not about a pending update stays a toast — a
   // persistent card for "the check could not run" is a card nobody can act on.
   const toasted = useRef<string | null>(null);
