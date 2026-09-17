@@ -66,7 +66,7 @@ describe('read_file window', () => {
     expect(r.content).toContain('line 500');
     expect(r.content).not.toContain('line 501\n');
     expect(r.content).toContain('showing lines 1-500 of 2000');
-    expect(r.content).toContain('1500 lines below are not shown');
+    expect(r.content).toContain('1500 line(s) below');
     // The resume instruction has to be exact — a model that has to compute it
     // gets it wrong and re-reads from 1.
     expect(r.content).toContain('start_line: 501');
@@ -78,8 +78,19 @@ describe('read_file window', () => {
       { path: 'big.ts', start_line: 1, end_line: 1800 },
       ctxFor(ws)
     );
+    // The whole requested range came back — the budget did not clip it, and
+    // no outline was paid for. That is what "asking IS the model choosing"
+    // buys, and it is unchanged.
     expect(r.content).toContain('line 1800');
-    expect(r.content).not.toContain('not shown');
+    expect(r.content).not.toContain('Outline');
+
+    // It still states the extent. This line used to assert the opposite —
+    // that a range read says nothing about the rest of the file — and that is
+    // the defect: a numbered list ending at 1800 has no end-of-file marker, so
+    // "the file ends here" and "my window ended here" looked identical, and
+    // `write_to_file` then overwrote 1,200 lines the model had never seen.
+    expect(r.content).toContain('showing lines 1-1800 of 3000');
+    expect(r.content).toContain('1200 line(s) below');
   });
 
   it('an explicit range past 2000 lines is still capped', async () => {

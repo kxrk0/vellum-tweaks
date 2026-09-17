@@ -447,9 +447,6 @@ export const readFileTool: Tool = {
           ? '[NOTE: This file changed since you last read it. The current content below differs from your earlier read.]\n\n'
           : '';
 
-      // Record current content as the new baseline snapshot.
-      ctx.fileStateTracker?.recordRead(filePath, text);
-
       const lines = text.split(/\r?\n/);
       const total = lines.length;
       const explicitRange =
@@ -465,13 +462,35 @@ export const readFileTool: Tool = {
         .map((l, i) => `${String(start + i).padStart(6)}\t${l}`)
         .join('\n');
 
+      const lastShown = start + kept.length - 1;
+      // Record the baseline snapshot AND how much of it the model was shown.
+      // The snapshot is the whole file either way — it is there to detect
+      // change — but "read" and "read all of" are different facts, and the
+      // write gate needs the second one.
+      ctx.fileStateTracker?.recordPartialRead(filePath, text, start, lastShown, total);
+
+      /**
+       * State the extent whenever the window is not the whole file, not only
+       * when the BUDGET cut it.
+       *
+       * An explicit `start_line: 1, end_line: 200` against a 2,000-line file
+       * left `truncated` false, so the model got 200 numbered lines ending at
+       * 200 and nothing else. Nothing marks end-of-file, so that is
+       * indistinguishable from having read the file — and it is the exact read
+       * this tool's own refusal message tells the model to perform.
+       */
       let trailer = '';
+      const sawWholeFile = start === 1 && lastShown >= total;
+      if (!sawWholeFile) {
+        const above = start - 1;
+        const below = total - lastShown;
+        const rest = [
+          above > 0 ? `${above} line(s) above` : '',
+          below > 0 ? `${below} line(s) below (start_line: ${lastShown + 1})` : '',
+        ].filter(Boolean).join(' and ');
+        trailer = `\n\n[showing lines ${start}-${lastShown} of ${total} — ${rest} not shown.]`;
+      }
       if (truncated) {
-        const lastShown = start + kept.length - 1;
-        trailer =
-          `\n\n[showing lines ${start}-${lastShown} of ${total}. ` +
-          `${total - lastShown} lines below are not shown — read them with ` +
-          `start_line: ${lastShown + 1}.]`;
         // The outline is what makes the cut affordable: without it the model
         // knows only that lines exist, which is not enough to choose a range.
         const symbols = await ctx.lsp?.outline(filePath);
@@ -572,6 +591,37 @@ export const writeToFileTool: Tool = {
         `"${relPath}" already exists and you had not read it, so the write was refused`,
         `it already exists and you have not read it in this session`
       );
+    }
+
+    /**
+     * The model has seen only part of the file it is about to replace whole.
+     *
+     * `hasBeenRead` asks whether the model has ever seen the file, and a
+     * windowed `read_file` satisfied it — the snapshot stores the whole text
+     * whatever was shown. So: read lines 1-200 of a 2,000-line file, write
+     * 200 lines back, and 1,800 lines are gone with no preview, because
+     * bypass is the app's mode and the content-changed gate below compares
+     * against the full snapshot and finds it unchanged.
+     *
+     * The recovery is `replace_in_file`, deliberately, and not "read it
+     * first": telling the model to read again is what the 500-line budget
+     * exists to avoid, and on a large file it would send it around the same
+     * loop. A targeted edit needs no more of the file than it names.
+     */
+    const seen =
+      kind === 'overwrite' && target.scope === 'inside'
+        ? ctx.fileStateTracker?.seenExtent(ctx.workspace.resolvePath(relPath)) ?? null
+        : null;
+    if (seen) {
+      return {
+        content:
+          `Refusing to overwrite "${relPath}": you have seen lines ${seen.from}-${seen.to} of ` +
+          `${seen.total}. Writing the whole file would discard the ${seen.total - (seen.to - seen.from + 1)} ` +
+          `line(s) you have not read. Use replace_in_file for a targeted change, or read the rest ` +
+          `first (start_line: ${seen.to + 1}) if you really mean to rewrite it.`,
+        isError: true,
+        errorKind: 'refusal',
+      };
     }
 
     /**

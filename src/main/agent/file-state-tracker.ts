@@ -15,6 +15,17 @@ export class FileStateTracker {
     { content: string; readAt: number; checksum: number }
   >();
   private stale = new Set<string>();
+  /**
+   * Files the model has seen only PART of.
+   *
+   * `recordRead` stores the whole file whatever the model was shown, because
+   * the snapshot's job is change detection. `hasBeenRead` then answered yes
+   * for a file the model had seen 200 lines of out of 2,000 — and a whole-file
+   * `write_to_file` sailed past both gates and destroyed the other 1,800 with
+   * no preview, since bypass is the app's mode. The read that produced that
+   * state is the one the harness itself recommends in its own refusal message.
+   */
+  private partial = new Map<string, { from: number; to: number; total: number }>();
 
   constructor() {
     // Long-lived registry (one tracker per registerChatHandlers, not per
@@ -32,6 +43,30 @@ export class FileStateTracker {
     });
     // Reading/writing refreshes the baseline — no longer stale.
     this.stale.delete(filePath);
+    // Plain recordRead means the model has the whole content: a write it
+    // issued, or a refusal that handed the file back. Any earlier partial
+    // view is superseded.
+    this.partial.delete(filePath);
+  }
+
+  /**
+   * Record a read that showed the model only lines `from`..`to` of `total`.
+   * A window that covers the file is an ordinary `recordRead`.
+   */
+  recordPartialRead(
+    filePath: string,
+    content: string,
+    from: number,
+    to: number,
+    total: number
+  ): void {
+    this.recordRead(filePath, content);
+    if (from > 1 || to < total) this.partial.set(filePath, { from, to, total });
+  }
+
+  /** What the model has seen of this file, when it has seen only part of it. */
+  seenExtent(filePath: string): { from: number; to: number; total: number } | null {
+    return this.partial.get(filePath) ?? null;
   }
 
   /**
@@ -127,6 +162,8 @@ export class FileStateTracker {
   forgetRead(filePath: string): void {
     this.snapshots.delete(filePath);
     this.stale.delete(filePath);
+    // No read record, so there is no partial view of one either.
+    this.partial.delete(filePath);
   }
 
   /**

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { writeToFileTool, replaceInFileTool, buildEslintInvocation, parseSearchReplace, diagnoseSearchReplace, nearestRegion, describeMatchFailures } from './file-ops';
+import { readFileTool, writeToFileTool, replaceInFileTool, buildEslintInvocation, parseSearchReplace, diagnoseSearchReplace, nearestRegion, describeMatchFailures } from './file-ops';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import type { ToolContext } from './types';
 
@@ -26,6 +26,9 @@ function makeWorkspace(): import('../workspace/service').WorkspaceService {
   return {
     getRoot: () => tmpRoot,
     resolvePath: (p: string) => (path.isAbsolute(p) ? p : path.join(tmpRoot, p)),
+    // read_file goes through the read-only resolver (it also serves the
+    // managed //tool-output mount); inside tmpRoot the two agree.
+    resolveReadPath: (p: string) => (path.isAbsolute(p) ? p : path.join(tmpRoot, p)),
     // Mirrors the real service: everything under tmpRoot is 'inside'.
     resolveWriteTarget: (p: string) => ({
       abs: path.isAbsolute(p) ? p : path.join(tmpRoot, p),
@@ -512,6 +515,95 @@ describe('write_to_file: a file that moved under the model', () => {
     const second = await writeToFileTool.execute({ path: 'app.ts', content: 'b\n' }, ctx);
     expect(second.isError).toBeUndefined();
     expect(await fs.readFile(file, 'utf-8')).toBe('b\n');
+  });
+});
+
+/**
+ * A windowed read satisfied `hasBeenRead`, because the snapshot stores the
+ * whole file whatever the model was shown. The read that produced that state
+ * is the one this tool's own refusal message recommends:
+ * `read_file(path, start_line: 1, end_line: 200)`.
+ */
+describe('a partial read is not a read of the whole file', () => {
+  // Trailing `;` so a SEARCH for `line 7;` is unique — `line 7` alone is a
+  // substring of `line 70`..`line 79`, which the matcher correctly refuses as
+  // ambiguous.
+  const BIG = Array.from({ length: 500 }, (_, i) => `line ${i + 1};`).join('\n');
+
+  async function readWindow(
+    tracker: FileStateTracker,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    await fs.writeFile(path.join(tmpRoot, 'big.ts'), BIG, 'utf-8');
+    const res = await readFileTool.execute({ path: 'big.ts', ...args }, makeCtx({ tracker }));
+    expect(res.isError).toBeUndefined();
+    return res.content;
+  }
+
+  it('says how much of the file it showed, even when the budget did not cut it', async () => {
+    // 200 of 500 is inside the 500-line budget, so nothing was "truncated" —
+    // and the model still saw a tenth of nothing telling it so.
+    const out = await readWindow(new FileStateTracker(), { start_line: 1, end_line: 200 });
+    expect(out).toContain('showing lines 1-200 of 500');
+    expect(out).toContain('300 line(s) below');
+    expect(out).toContain('start_line: 201');
+  });
+
+  it('names the lines above as well, for a window in the middle', async () => {
+    const out = await readWindow(new FileStateTracker(), { start_line: 100, end_line: 150 });
+    expect(out).toContain('showing lines 100-150 of 500');
+    expect(out).toContain('99 line(s) above');
+    expect(out).toContain('350 line(s) below');
+  });
+
+  it('says nothing extra when the window was the whole file', async () => {
+    const small = 'a\nb\nc\n';
+    await fs.writeFile(path.join(tmpRoot, 'small.ts'), small, 'utf-8');
+    const res = await readFileTool.execute({ path: 'small.ts' }, makeCtx());
+    expect(res.content).not.toContain('showing lines');
+  });
+
+  it('refuses a whole-file overwrite after a windowed read, and says what is at stake', async () => {
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 200 });
+
+    const res = await writeToFileTool.execute(
+      { path: 'big.ts', content: 'line 1\nline 2\n' },
+      makeCtx({ tracker }),
+    );
+    expect(res.isError).toBe(true);
+    expect(res.errorKind).toBe('refusal');
+    expect(res.content).toMatch(/seen lines 1-200 of 500/);
+    expect(res.content).toMatch(/replace_in_file/);
+
+    // The 300 unseen lines are still on disk.
+    expect(await fs.readFile(path.join(tmpRoot, 'big.ts'), 'utf-8')).toBe(BIG);
+  });
+
+  it('allows the overwrite once the whole file has been read', async () => {
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, {}); // 500 lines, inside the default budget
+
+    const res = await writeToFileTool.execute(
+      { path: 'big.ts', content: 'rewritten\n' },
+      makeCtx({ tracker }),
+    );
+    expect(res.isError).toBeUndefined();
+    expect(await fs.readFile(path.join(tmpRoot, 'big.ts'), 'utf-8')).toBe('rewritten\n');
+  });
+
+  it('a targeted replace_in_file is still allowed after a windowed read', async () => {
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 200 });
+
+    const res = await replaceInFileTool.execute(
+      { path: 'big.ts', diff: '<<<<<<< SEARCH\nline 7;\n=======\nline SEVEN;\n>>>>>>> REPLACE' },
+      makeCtx({ tracker }),
+    );
+    expect(res.isError).toBeUndefined();
+    const onDisk = await fs.readFile(path.join(tmpRoot, 'big.ts'), 'utf-8');
+    expect(onDisk).toContain('line SEVEN;');
+    expect(onDisk).toContain('line 500;'); // nothing else lost
   });
 });
 
