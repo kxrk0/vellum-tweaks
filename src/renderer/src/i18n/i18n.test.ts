@@ -96,3 +96,49 @@ describe('i18n', () => {
     }
   });
 });
+
+/**
+ * A translated string promises the same variables the English one does.
+ *
+ * `t('x', { count })` substitutes `{count}`; a locale that drops the brace
+ * renders a sentence with the number missing, and one that invents `{cout}`
+ * renders the literal braces on screen. The completeness check above compares
+ * KEYS, and a key can be present in all eleven dictionaries and still be wrong
+ * in ten of them.
+ *
+ * Nothing was drifting when this was written — 1,557 keys, eleven locales, zero
+ * mismatches, including thirty added by hand the same day. That is the moment
+ * to pin it: the failure is silent in every language the author does not read.
+ */
+const PLACEHOLDER = /\{([a-zA-Z0-9_]+)\}/g;
+const placeholders = (value: string): Set<string> =>
+  new Set([...value.matchAll(PLACEHOLDER)].map((m) => m[1]!));
+
+describe('i18n placeholders', () => {
+  it('every locale carries the same variables English does', () => {
+    const mismatches: string[] = [];
+    for (const [key, enValue] of Object.entries(en)) {
+      const want = placeholders(enValue);
+      for (const locale of LOCALES) {
+        const value = ALL_DICTS[locale.id]?.[key];
+        if (value === undefined) continue; // key parity is the test above
+        const got = placeholders(value);
+        const missing = [...want].filter((v) => !got.has(v));
+        const extra = [...got].filter((v) => !want.has(v));
+        if (missing.length > 0 || extra.length > 0) {
+          mismatches.push(
+            `${locale.id} ${key}: missing [${missing.join(', ')}] extra [${extra.join(', ')}]`
+          );
+        }
+      }
+    }
+    expect(mismatches.sort()).toEqual([]);
+  });
+
+  it('finds enough variables to be checking anything', () => {
+    // A guard on the guard: a regex that stopped matching would make the
+    // assertion above pass over an empty set in every locale.
+    const withVars = Object.values(en).filter((v) => placeholders(v).size > 0);
+    expect(withVars.length).toBeGreaterThan(80);
+  });
+});

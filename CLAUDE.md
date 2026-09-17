@@ -428,7 +428,14 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 - `permissions/` — `ToolApprovalOverlay` (non-edit tool approval queue)
 - `settings/` — 20+ tabs: providers, models, MCP, **Git & GitHub** (`GitHubTab`: the connection as four rows — binary, commit identity, repository, remote — then the GitHub account (sign in / sign out / PAT) and the agent's GitHub tools from the MCP catalogue; sign-in dispatches `vlm:close-settings` because it opens a terminal the panel was covering), hooks, snapshots, verify, audit, privacy, spend, permissions, plugins, marketplace, themes, accessibility, agents, license, theme, etc. The rail's find field is `flex: none` and sticky at the foot — as a plain flex item it was SQUASHED once the section list overflowed.
 - `terminal/` — xterm.js pane wired to `TerminalManager`
-- `timetravel/` — `ConversationGraph` (turn-by-turn restore)
+- `timetravel/` — `ConversationGraph`: a SESSION switcher, despite the name.
+  It lists every chat for the workspace as a vertical timeline with fork
+  parents and switches to the one you click. It restores nothing — verified
+  2026-09-17, the component holds no snapshot call at all. Rewinding the
+  tree lives in four other places: double-Esc and `/undo` and the turn
+  card's Undo (all three through `undoOnce`, which captures a redo target
+  first), `/restore <id-prefix>`, and the Rewind on a user bubble
+  (`Chat.RewindTo` — files AND transcript).
 - `context/` — `ContextInspectorOverlay` (token budget breakdown)
 - `pr/` — `PRDetailOverlay`, `PRPanel`
 - `debug/` — DAP debugger pane (breakpoints, threads, scopes, variables, output)
