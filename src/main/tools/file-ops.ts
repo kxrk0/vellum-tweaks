@@ -621,7 +621,9 @@ export const readFileTool: Tool = {
       if (truncated) {
         // The outline is what makes the cut affordable: without it the model
         // knows only that lines exist, which is not enough to choose a range.
-        const symbols = await ctx.lsp?.outline(filePath);
+        // `text` is already in hand — the server is asked about the same
+        // bytes the model was just shown.
+        const symbols = await ctx.lsp?.outline(filePath, 2, text);
         if (symbols?.length) trailer += renderOutline(symbols, total);
       }
 

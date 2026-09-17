@@ -150,6 +150,13 @@ export async function shutdownSequence(
 
 // ── LspClient ─────────────────────────────────────────────────────────────────
 
+/** Deadline for an ordinary request. Long enough for a busy server to
+ *  answer, short enough that a wedged one does not hold a tool call. */
+const REQUEST_TIMEOUT_MS = 10_000;
+
+/** `initialize` indexes the workspace on some servers, so it gets its own. */
+const INIT_TIMEOUT_MS = 60_000;
+
 export class LspClient {
   private proc: ChildProcess | null = null;
   private id = 0;
@@ -261,6 +268,8 @@ export class LspClient {
   private async _handshake(): Promise<void> {
     const rootUri = `file://${this.workspaceRoot.replace(/\\/g, '/')}`;
 
+    // A cold rust-analyzer or gopls can spend a minute here; the ordinary
+    // query deadline would abandon a server that was merely starting.
     await this._request('initialize', {
       processId: process.pid,
       rootUri,
@@ -277,7 +286,7 @@ export class LspClient {
         workspace: { workspaceFolders: true }
       },
       clientInfo: { name: 'vellum-code', version: '1.0.0' }
-    });
+    }, INIT_TIMEOUT_MS);
 
     this._notify('initialized', {});
     this.initialized = true;
@@ -340,14 +349,38 @@ export class LspClient {
     }
   }
 
-  private _request<T>(method: string, params: unknown): Promise<T> {
+  /**
+   * A request that never comes back used to wait forever: the promise was
+   * settled only by the server's reply or by the process exiting. A wedged
+   * language server therefore hung its CALLER — and one of those callers is
+   * `read_file`, by way of `LspHost.outline`, so a stuck server could take a
+   * tool call with it. Every outbound call gets a deadline.
+   */
+  private _request<T>(
+    method: string,
+    params: unknown,
+    timeoutMs = REQUEST_TIMEOUT_MS
+  ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       if (!this.proc?.stdin) {
         reject(new Error('LSP server not running'));
         return;
       }
       const id = ++this.id;
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, method });
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`LSP request '${method}' timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      timer.unref?.();
+      const settle = <R>(fn: (v: R) => void) => (v: R): void => {
+        clearTimeout(timer);
+        fn(v);
+      };
+      this.pending.set(id, {
+        resolve: settle(resolve) as (v: unknown) => void,
+        reject: settle(reject),
+        method,
+      });
       const msg: JsonRpcRequest = { jsonrpc: '2.0', id, method, params };
       const body = JSON.stringify(msg);
       const frame = `Content-Length: ${Buffer.byteLength(body, 'utf8')}\r\n\r\n${body}`;

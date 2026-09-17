@@ -276,6 +276,7 @@ describe('LspHost.outline', () => {
 
   const TS = process.platform === 'win32' ? 'C:\\repo\\a.ts' : '/repo/a.ts';
   const PY = process.platform === 'win32' ? 'C:\\repo\\a.py' : '/repo/a.py';
+  const PY_SOURCE = 'class Handler:\n    def run(self): pass\n';
 
   it('flattens a tsserver nav tree, dropping the file root node', async () => {
     const tree = navNode('a.ts', 'module', 1, [
@@ -308,7 +309,13 @@ describe('LspHost.outline', () => {
     const host = new LspHost();
     (host as unknown as { registry: unknown }).registry = {
       languageIdForFile: () => 'python',
+      // A real client is told about the document first; this stub carries the
+      // same three calls the host makes, or it models a server that answers
+      // about files it was never sent.
       clientForFile: async () => ({
+        isDocumentOpen: () => false,
+        openDocument: () => undefined,
+        closeDocument: () => undefined,
         documentSymbol: async () => [
           {
             name: 'Handler',
@@ -319,7 +326,10 @@ describe('LspHost.outline', () => {
         ],
       }),
     };
-    expect(await host.outline(PY)).toEqual([
+    // The content is passed the way `read_file` passes it — the host reads
+    // from disk only when a caller has nothing in hand, and this path has no
+    // file on disk to read.
+    expect(await host.outline(PY, 2, PY_SOURCE)).toEqual([
       { line: 10, name: 'Handler', kind: 'class', depth: 0 },
       { line: 15, name: 'run', kind: 'method', depth: 1 },
     ]);

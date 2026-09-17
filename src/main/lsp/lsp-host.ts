@@ -8,6 +8,7 @@
  * of whether a request is routed to tsserver or a standard LSP server.
  */
 
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as url from 'node:url';
 import { TsServerHost } from './tsserver';
@@ -299,8 +300,16 @@ export class LspHost {
    *
    * Returns null when no server can answer — a caller must not invent
    * structure it did not get.
+   *
+   * `content` is the text the caller already has in hand. Passing it saves a
+   * second read AND guarantees the server is asked about the same bytes the
+   * model was shown; without it the file is read from disk.
    */
-  async outline(filePath: string, maxDepth = 2): Promise<OutlineSymbol[] | null> {
+  async outline(
+    filePath: string,
+    maxDepth = 2,
+    content?: string
+  ): Promise<OutlineSymbol[] | null> {
     try {
       if (this._isTsFile(filePath)) {
         if (!this.ts.isRunning()) return null;
@@ -312,13 +321,38 @@ export class LspHost {
         return out;
       }
 
+      const languageId = this.registry.languageIdForFile(filePath);
+      if (!languageId) return null;
       const client = await this.registry.clientForFile(filePath);
       if (!client) return null;
-      const symbols = await client.documentSymbol(this._toUri(filePath));
-      if (!Array.isArray(symbols) || symbols.length === 0) return null;
-      const out: OutlineSymbol[] = [];
-      for (const s of symbols) flattenDocumentSymbol(s, 0, maxDepth, out);
-      return out;
+
+      // A server answers documentSymbol out of its own document store, and
+      // that store is filled by didOpen. Asking about a file it was never
+      // sent returns nothing — which arrives here as an empty list and is
+      // indistinguishable from a file that genuinely has no symbols. So the
+      // whole non-TS outline was silently absent: `read_file` cut a Python,
+      // Go or Rust file at 500 lines and then offered no shape for the rest,
+      // which is the one thing that makes the cut affordable. The rule was
+      // already written two functions down in `_lspPreview`; this path just
+      // never followed it.
+      const uri = this._toUri(filePath);
+      const wasOpen = client.isDocumentOpen(uri);
+      if (!wasOpen) {
+        const text = content ?? (await fs.readFile(filePath, 'utf8'));
+        client.openDocument(uri, languageId, text);
+      }
+
+      try {
+        const symbols = await client.documentSymbol(uri);
+        if (!Array.isArray(symbols) || symbols.length === 0) return null;
+        const out: OutlineSymbol[] = [];
+        for (const s of symbols) flattenDocumentSymbol(s, 0, maxDepth, out);
+        return out;
+      } finally {
+        // Leave the server's view as we found it: a document the editor had
+        // open must not be closed out from under it.
+        if (!wasOpen) client.closeDocument(uri);
+      }
     } catch {
       return null;
     }

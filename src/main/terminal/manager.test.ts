@@ -261,7 +261,12 @@ describe('TerminalManager background commands', () => {
     const started = await mgr.startBackground(
       nodeEval('process.stdout.write("bye"); process.exit(1)'),
       undefined,
-      2500
+      // The window has to outlast node's own startup, which under a full
+      // parallel suite is not 2.5s — this failed roughly one run in six there
+      // and never once in isolation. The window is this scenario's parameter;
+      // what is under test is that a process which exits inside it is reported
+      // not running, and that is untouched.
+      8000
     );
     expect(started.running).toBe(false);
     // The output of a process that died IS the reason it died. The PTY session
