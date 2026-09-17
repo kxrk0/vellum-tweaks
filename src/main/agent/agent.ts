@@ -349,6 +349,11 @@ export class Agent {
    */
   private recentFaults: Array<{ tool: string; shape: string }> = [];
 
+  /** Tool calls this turn, and how many failed — the recap's cost line. */
+  private turnCalls = { total: 0, failed: 0 };
+  /** Input tokens this turn, summed across model calls. */
+  private turnInputTokens = 0;
+
   /** Set by executeTool when persistent failure detected. runLoop reads
    *  this after each turn and exits with stopReason 'tool-stuck'. */
   private stuck = false;
@@ -748,6 +753,8 @@ export class Agent {
     this.maxTokensContinues = 0;
     this.segmentsThisRun = 0;
     this.planNudged = false;
+    this.turnCalls = { total: 0, failed: 0 };
+    this.turnInputTokens = 0;
     this.skillCheckRounds = 0;
     this.lastToolName = null;
     this.skillStartNudged = false;
@@ -780,6 +787,8 @@ export class Agent {
           filesWritten: [...this.turnTouchedFiles],
           plan: this.planProgress(),
           trail: this.turnTrail,
+          calls: this.turnCalls,
+          inputTokens: this.turnInputTokens,
         });
         if (recap) {
           appendSteeringInput(this.history, recap);
@@ -1721,6 +1730,7 @@ export class Agent {
       // every output token; a change that moves tokens and not pass rate is
       // invisible without this line.
       if (auditInputTokens !== undefined || auditOutputTokens !== undefined) {
+        this.turnInputTokens += auditInputTokens ?? 0;
         this.emit({
           type: 'token-usage',
           inputTokens: auditInputTokens ?? 0,
@@ -2644,6 +2654,9 @@ export class Agent {
           finalContent
         );
       }
+      this.turnCalls.total++;
+      if (r.isError) this.turnCalls.failed++;
+
       // Track result for the Tier-1/Tier-2 self-correction guard.
       this.recentResults.push({ fp: fingerprint, isError: !!r.isError });
       if (this.recentResults.length > 5) this.recentResults.shift();

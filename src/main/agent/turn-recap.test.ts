@@ -30,6 +30,32 @@ describe('buildRecap', () => {
     expect(out).toContain('2/5 steps done');
     expect(out).toContain('wire IPC');
   });
+  it('tells the turn what it has cost, because nothing else does', () => {
+    // The same one-line question was answered in 2 calls on one run and 18 on
+    // the next (traced 2026-09-17). From inside the loop the two are
+    // indistinguishable: there is no step cap by design, so saying the number
+    // is the only brake there is.
+    const out = buildRecap({
+      ...base,
+      trail: ['a.ts'],
+      calls: { total: 14, failed: 5 },
+      inputTokens: 61_400,
+    })!;
+    expect(out).toContain('14 tool calls');
+    expect(out).toContain('5 of them failed');
+    expect(out).toContain('~61k tokens');
+  });
+
+  it('leaves the cost line out when there is no cost to report', () => {
+    const out = buildRecap({ ...base, trail: ['a.ts'], calls: { total: 0, failed: 0 } })!;
+    expect(out).not.toContain('Cost so far');
+  });
+
+  it('says nothing about failures when none failed', () => {
+    const out = buildRecap({ ...base, trail: ['a.ts'], calls: { total: 3, failed: 0 } })!;
+    expect(out).toContain('3 tool calls');
+    expect(out).not.toContain('failed');
+  });
 });
 
 describe('goalFromHistory', () => {

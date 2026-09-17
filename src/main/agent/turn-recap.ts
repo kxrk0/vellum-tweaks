@@ -12,8 +12,17 @@ import type { Message } from '../providers/types';
  * Deterministic — no model call. It reports facts the loop already tracked.
  */
 
-/** Iterations between recaps. Short enough to help, rare enough to stay quiet. */
-export const RECAP_EVERY = 12;
+/**
+ * Iterations between recaps.
+ *
+ * Twelve was chosen when the recap only carried orientation, and it left the
+ * runs that most needed it unserved: traced 2026-09-17, an 18-step run that
+ * spent five calls failing the same way saw exactly one recap, at step 12,
+ * long after the thrash began. Five catches a run going wrong while there is
+ * still a turn left to change it, and a run that finishes in four — most of
+ * them — never sees one at all.
+ */
+export const RECAP_EVERY = 5;
 /** Files named before the rest are counted. */
 const MAX_FILES = 8;
 
@@ -28,6 +37,10 @@ export interface RecapInput {
   trail: readonly string[];
   /** Plan progress, when the turn wrote a plan. */
   plan?: { total: number; completed: number; nextStep?: string } | undefined;
+  /** Tool calls made so far this turn, and how many of them failed. */
+  calls?: { total: number; failed: number } | undefined;
+  /** Input tokens spent so far this turn, summed over model calls. */
+  inputTokens?: number | undefined;
 }
 
 /** The recap text, or null when there is nothing worth saying yet. */
@@ -51,6 +64,21 @@ export function buildRecap(input: RecapInput): string | null {
       `Plan: ${input.plan.completed}/${input.plan.total} steps done` +
         (input.plan.nextStep ? `; next is "${input.plan.nextStep}".` : '.')
     );
+  }
+
+  // What this turn has cost so far.
+  //
+  // Nothing told the model it was running long. The same one-line question was
+  // answered in 2 calls on one run and 18 on the next (traced 2026-09-17), and
+  // from inside the loop the two are indistinguishable — there is no step
+  // budget by design, so awareness is the only brake. Stated, not enforced.
+  if (input.calls && input.calls.total > 0) {
+    const spent =
+      input.inputTokens && input.inputTokens > 0
+        ? `, ~${Math.round(input.inputTokens / 1000)}k tokens of context`
+        : '';
+    const failed = input.calls.failed > 0 ? `, ${input.calls.failed} of them failed` : '';
+    lines.push(`Cost so far this turn: ${input.calls.total} tool calls${failed}${spent}.`);
   }
 
   lines.push(
