@@ -107,6 +107,85 @@ export const FEATURES: SectionHead & { tiles: Tile[] } = {
   ],
 };
 
+/**
+ * Marginalia — the feature with a name, and its own section.
+ *
+ * Every number in here is from `evals/BASELINE.md`, measured on this
+ * repository with `npm run eval -- --repo . --tasks evals/repo-tasks.json`,
+ * nine tasks three times over on each model. Three of the nine are controls
+ * that Marginalia should NOT improve; a suite where everything gets better
+ * cannot tell a real gain from a harness that got easier. If a claim below
+ * stops matching a run, the claim is what changes.
+ */
+export const MARGINALIA: SectionHead & {
+  /** What it writes, one line each — the sections of `.vellum/brain/`. */
+  parts: ReadonlyArray<{ name: string; body: string }>;
+  /** A real line, as it is stored. The anchor is the point. */
+  sample: { line: string; caption: string };
+  /** Measured, with the run that produced each number. */
+  numbers: ReadonlyArray<{ value: string; label: string; note: string }>;
+  anchoring: { title: string; body: string };
+} = {
+  eyebrow: 'Marginalia',
+  title: 'It reads the repository once.',
+  lede:
+    'Notes in the margins of your project, written by your own model and anchored to the exact lines they came from. The agent is handed them every turn, so it goes to the file instead of searching for it.',
+
+  parts: [
+    {
+      name: 'The map',
+      body:
+        'One line per directory: how many files, which one the rest of them point at, and a sentence saying what it is for.',
+    },
+    {
+      name: 'Seams and decisions',
+      body:
+        'The rules a maintainer wrote down and the ones only the code knows — distilled from your CLAUDE.md and the files that change most.',
+    },
+    {
+      name: 'The symbol index',
+      body:
+        'Every declaration and the line it lives on. It never enters the prompt whole: name something in your question and only those entries are handed over.',
+    },
+    {
+      name: 'Pitfalls',
+      body:
+        'What has already gone wrong in this workspace often enough to be a pattern, taken from the agent\u2019s own history rather than from the code.',
+    },
+  ],
+
+  sample: {
+    line:
+      '- A new IPC channel needs four edits and type-check catches none of them. `CLAUDE.md:214` @9f3e2e',
+    caption:
+      'Every note carries the file, the line, and a hash of that line. A note whose line moved is followed to where it went; one whose line is gone is marked stale and never quoted as fact.',
+  },
+
+  numbers: [
+    {
+      value: '2 \u2192 0',
+      label: 'median tool calls',
+      note: 'gpt-oss:120b, nine tasks \u00d7 three runs. Over half the tasks are answered without opening a file.',
+    },
+    {
+      value: '\u221269%',
+      label: 'median input tokens',
+      note: '27.6k \u2192 8.6k on the same run. This harness sends 61 input tokens for every one it gets back.',
+    },
+    {
+      value: '21 \u2192 25',
+      label: 'of 27 passed',
+      note: 'gpt-oss:20b. The weaker the model, the larger the gain \u2014 orientation is what it was short of.',
+    },
+  ],
+
+  anchoring: {
+    title: 'A note that cannot be checked is not kept.',
+    body:
+      'When your model proposes a note it has to quote the line it came from, and the quote is verified against the file before the note is stored \u2014 a claim that does not match is dropped rather than believed. Afterwards the turn that edits a file re-checks the notes pointing into it, so decay is found by the edit that caused it instead of waiting to be suspected.',
+  },
+};
+
 export interface WindowCopy extends SectionHead {
   /** The repository and chat the mock is sitting in. */
   repo: string;

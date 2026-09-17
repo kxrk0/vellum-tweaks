@@ -3,6 +3,7 @@ import { Footer } from '../components/Footer';
 import { Hero } from '../components/sections/Hero';
 import { AgentsWindow } from '../components/sections/AgentsWindow';
 import { Features } from '../components/sections/Features';
+import { Marginalia } from '../components/sections/Marginalia';
 import { LatestChanges } from '../components/sections/LatestChanges';
 import { Pricing } from '../components/sections/Pricing';
 import { Faq } from '../components/sections/Faq';
@@ -24,6 +25,7 @@ export default async function Home() {
       <main>
         <Hero version={release.version} />
         <AgentsWindow />
+        <Marginalia />
         <Features />
         <LatestChanges releases={releases.slice(0, ON_HOME)} />
         <Pricing />

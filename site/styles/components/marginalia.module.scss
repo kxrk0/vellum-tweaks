@@ -1,0 +1,157 @@
+@use '../tokens' as *;
+
+.head {
+  max-width: $prose;
+  margin-bottom: $space-xl;
+}
+
+// The note itself, before any explanation of it. A reader who takes in one
+// anchored line has the whole feature; the paragraphs under it are detail.
+// Ruled top and bottom rather than boxed — it is a quotation, not a card.
+.sample {
+  margin: 0 0 $space-xxl;
+  padding: $space-lg 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.sampleLine {
+  display: block;
+  overflow-x: auto;
+  font-family: $font-mono;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  white-space: pre;
+
+  @include below($bp-narrow) {
+    font-size: 12px;
+  }
+}
+
+.sampleCaption {
+  max-width: $prose;
+  margin-top: $space-md;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-tertiary);
+}
+
+// What it writes on the left, what that buys on the right. Asymmetric because
+// the two are not equal: the parts are the feature, the numbers are the
+// evidence for it.
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: $space-xxl;
+
+  @include below($bp-wide) {
+    grid-template-columns: 1fr;
+    gap: $space-xl;
+  }
+}
+
+.parts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+// A hairline between rows and nothing else. The name is already the boundary.
+.part {
+  padding: $space-md 0;
+  border-top: 1px solid var(--border-faint);
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+
+.partName {
+  margin: 0 0 $space-xs;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+
+.partBody {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: $space-xl;
+}
+
+.numbers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: $space-lg;
+}
+
+// A number, what it measures, and the run it came from. The third line is the
+// point: a benchmark with no provenance is a slogan, and this page's own
+// content file says a claim that stops matching the code is the thing that
+// changes.
+.number {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: $space-md;
+  row-gap: $space-xs;
+  align-items: baseline;
+}
+
+.numberValue {
+  font-family: $font-mono;
+  font-size: 22px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.numberLabel {
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+}
+
+.numberNote {
+  grid-column: 2;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-tertiary);
+}
+
+// The rule the whole feature stands on, given a surface of its own — it is a
+// promise about correctness, not another capability.
+.anchoring {
+  padding: $space-lg;
+  background: var(--surface);
+  border: 1px solid var(--border-faint);
+  border-radius: $radius-lg;
+}
+
+.anchoringTitle {
+  margin: 0 0 $space-sm;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.006em;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.anchoringBody {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
