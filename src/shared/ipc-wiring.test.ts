@@ -125,3 +125,98 @@ describe('IPC wiring', () => {
     expect(orphans).toEqual([]);
   });
 });
+
+/**
+ * The other half of the same rule, and the half tsc is furthest from.
+ *
+ * The preload exports `type VellumCodeApi = typeof api`, and the renderer does
+ * not use it: it types `window.api` against a hand-written interface of the
+ * same name in `lib/host.ts`. Nothing compares the two. A method added to the
+ * bridge and forgotten in the interface is invisible to the renderer; one
+ * added to the interface and forgotten in the bridge type-checks everywhere
+ * and is `undefined` at the call site.
+ *
+ * Nothing was drifting when this was written — 71 namespaces, member for
+ * member. That is the moment to pin it, because the failure is silent and the
+ * only person who would ever look is the one who just broke it.
+ *
+ * One level deep on purpose: namespaces and their members. Going deeper means
+ * parsing TypeScript, and the drift this catches is a missing METHOD, not a
+ * changed parameter — which tsc does see, once both sides exist.
+ */
+function membersByNamespace(source: string, openLine: RegExp): Map<string, Set<string>> {
+  const lines = source.split('\n');
+  const start = lines.findIndex((l) => openLine.test(l));
+  expect(start, `declaration head not found: ${openLine}`).toBeGreaterThanOrEqual(0);
+
+  const out = new Map<string, Set<string>>();
+  let depth = 0;
+  let ns: string | null = null;
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i]!;
+    const before = depth;
+    depth += (line.match(/[{([]/g) ?? []).length - (line.match(/[})\]]/g) ?? []).length;
+    if (i > start && before === 1 && depth === 0) break;
+
+    const opensNamespace = /^ {2}([A-Za-z0-9_]+)\s*:\s*\{\s*$/.exec(line);
+    if (before === 1 && opensNamespace) {
+      ns = opensNamespace[1]!;
+      continue;
+    }
+    if (before === 1 && depth === 1 && /^ {2}\}/.test(line)) {
+      ns = null;
+      continue;
+    }
+    if (ns && before === 2) {
+      // `name(...)`, `name: (...)`, `name?: (...)` — all three shapes appear.
+      const member = /^ {4}([A-Za-z0-9_]+)\s*[(?:]/.exec(line);
+      if (member) {
+        if (!out.has(ns)) out.set(ns, new Set());
+        out.get(ns)!.add(member[1]!);
+      }
+    }
+  }
+  return out;
+}
+
+const hostApi = membersByNamespace(
+  read('src/renderer/src/lib/host.ts'),
+  /^export interface VellumCodeApi \{/
+);
+const bridgeApi = membersByNamespace(
+  read('src/preload/index.ts'),
+  /^export const api = \{/
+);
+
+/** Everything in `a` that `b` has no counterpart for, as `Namespace.member`. */
+function notIn(a: Map<string, Set<string>>, b: Map<string, Set<string>>): string[] {
+  const out: string[] = [];
+  for (const [ns, members] of a) {
+    const other = b.get(ns);
+    if (!other) {
+      out.push(`${ns}.* (whole namespace)`);
+      continue;
+    }
+    for (const m of members) if (!other.has(m)) out.push(`${ns}.${m}`);
+  }
+  return out.sort();
+}
+
+describe('preload bridge vs the renderer interface', () => {
+  it('parses both sides into something worth comparing', () => {
+    expect(hostApi.size).toBeGreaterThan(50);
+    expect(bridgeApi.size).toBeGreaterThan(50);
+  });
+
+  it('exposes every method the renderer believes it has', () => {
+    // Declared but not bridged: type-checks everywhere, `undefined` at the
+    // call site.
+    expect(notIn(hostApi, bridgeApi)).toEqual([]);
+  });
+
+  it('declares every method it exposes', () => {
+    // Bridged but not declared: the capability exists and the renderer cannot
+    // reach it without a cast — which is how a shipped feature stays dark.
+    expect(notIn(bridgeApi, hostApi)).toEqual([]);
+  });
+});
