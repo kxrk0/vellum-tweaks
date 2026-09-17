@@ -776,12 +776,24 @@ export const replaceInFileTool: Tool = {
       const failures: MatchFailure[] = [];
       let reanchored = 0;
       let relaxed = 0;
+      // Counted apart from `relaxed` because it is not the same event. The
+      // whitespace levels match text the model HAD, spelled differently. A
+      // block anchor matches on the first and last line with as little as half
+      // the middle agreeing — so lines the model never had were inside the
+      // span that got replaced. Reporting both as "whitespace or indentation"
+      // told the model its stale anchor was fine, and it sent the next one the
+      // same way.
+      let anchored = 0;
+      const countLevel = (level: string): void => {
+        if (level === 'block-anchor') anchored++;
+        else if (level !== 'exact') relaxed++;
+      };
 
       for (const b of blocks) {
         const match = findSearchMatch(proposed, b.search);
         if (match.kind === 'match') {
           proposed = applySearchMatch(proposed, match, b.replace);
-          if (match.level !== 'exact') relaxed++;
+          countLevel(match.level);
           continue;
         }
         if (match.kind === 'ambiguous') {
@@ -800,6 +812,9 @@ export const replaceInFileTool: Tool = {
           if (again && again.kind === 'match') {
             proposed = applySearchMatch(proposed, again, b.replace);
             reanchored++;
+            // A repaired anchor that itself only landed by block anchor is
+            // twice removed from what the file says; it earns the same warning.
+            countLevel(again.level);
             continue;
           }
         }
@@ -811,7 +826,10 @@ export const replaceInFileTool: Tool = {
       }
       const reanchorNote =
         (reanchored > 0 ? ` (${reanchored} block(s) re-anchored via fast model)` : '') +
-        (relaxed > 0 ? ` (${relaxed} block(s) matched after whitespace or indentation differences — copy from the file exactly next time)` : '');
+        (relaxed > 0 ? ` (${relaxed} block(s) matched after whitespace or indentation differences — copy from the file exactly next time)` : '') +
+        (anchored > 0
+          ? ` (WARNING: ${anchored} block(s) matched only on their first and last line — lines between them differed from your SEARCH and were replaced anyway. Your copy of this file is out of date: read it before editing it again.)`
+          : '');
 
       // No-op: all blocks were identity replacements.
       if (proposed === current) {

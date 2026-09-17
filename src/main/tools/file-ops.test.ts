@@ -514,3 +514,78 @@ describe('write_to_file: a file that moved under the model', () => {
     expect(await fs.readFile(file, 'utf-8')).toBe('b\n');
   });
 });
+
+/**
+ * The last rung of the match ladder replaces lines the model did not have.
+ * `block-anchor` needs the first and last line to agree and only half the
+ * middle; whatever else is in that span is inside the replacement. The note
+ * that comes back is the only place that can say so — in bypass mode nobody
+ * opens the diff — and it used to call this a whitespace difference.
+ */
+describe('replace_in_file says HOW a block matched, not just that it did', () => {
+  const ONDISK = [
+    'function greet(name) {',
+    "  const greeting = 'hello';",
+    "  const punctuation = '!';",
+    '  return greeting + name + punctuation;',
+    '}',
+    '',
+  ].join('\n');
+
+  /** The model's copy, stale by one middle line — 2 of 3 middles still agree. */
+  const STALE_SEARCH = [
+    'function greet(name) {',
+    "  const greeting = 'hello';",
+    "  const punctuation = '?';",
+    '  return greeting + name + punctuation;',
+    '}',
+  ].join('\n');
+
+  const REPLACEMENT = ['function greet(name) {', "  return 'bye';", '}'].join('\n');
+
+  async function editWith(search: string, replace: string): Promise<{ content: string; onDisk: string }> {
+    const file = path.join(tmpRoot, 'g.ts');
+    await fs.writeFile(file, ONDISK, 'utf-8');
+    const tracker = new FileStateTracker();
+    tracker.recordRead(file, ONDISK);
+    const ctx = makeCtx({ tracker });
+
+    const result = await replaceInFileTool.execute(
+      { path: 'g.ts', diff: `<<<<<<< SEARCH\n${search}\n=======\n${replace}\n>>>>>>> REPLACE` },
+      ctx,
+    );
+    expect(result.isError).toBeUndefined();
+    return { content: result.content, onDisk: await fs.readFile(file, 'utf-8') };
+  }
+
+  it('warns when a block landed only on its first and last line', async () => {
+    const { content, onDisk } = await editWith(STALE_SEARCH, REPLACEMENT);
+
+    expect(content).toMatch(/only on their first and last line/i);
+    expect(content).toMatch(/read it before editing it again/i);
+    // Not the whitespace sentence: nothing here was a spacing difference.
+    expect(content).not.toMatch(/whitespace or indentation/i);
+
+    // And it really did replace the line the model never had.
+    expect(ONDISK).toContain('punctuation');
+    expect(onDisk).not.toContain('punctuation');
+  });
+
+  it('still calls a whitespace-only difference what it is', async () => {
+    // Same text, indented differently — the model HAD these lines.
+    const respaced = ONDISK.trimEnd()
+      .split('\n')
+      .map((l) => (l.startsWith('  ') ? `    ${l.trim()}` : l))
+      .join('\n');
+
+    const { content } = await editWith(respaced, REPLACEMENT);
+    expect(content).toMatch(/whitespace or indentation/i);
+    expect(content).not.toMatch(/first and last line/i);
+  });
+
+  it('says nothing at all when the block matched exactly', async () => {
+    const { content } = await editWith(ONDISK.trimEnd(), REPLACEMENT);
+    expect(content).not.toMatch(/whitespace or indentation/i);
+    expect(content).not.toMatch(/first and last line/i);
+  });
+});
