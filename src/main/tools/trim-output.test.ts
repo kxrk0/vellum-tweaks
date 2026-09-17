@@ -59,3 +59,69 @@ describe('truncateToolOutput', () => {
     expect(out).toContain('characters truncated');
   });
 });
+
+/**
+ * Taken verbatim from a real failing `npm test` in this repo, then padded on
+ * BOTH sides — a suite with more than one failing file prints an early failure
+ * far from the 30-line head and the 30-line tail, which is the case the
+ * failure view exists for.
+ */
+describe('a failing test run keeps WHERE it failed, not only what', () => {
+  const VITEST_FAILURE = [
+    '⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯',
+    '',
+    ' FAIL  src/main/tools/file-ops.test.ts > says HOW a block matched > warns when a block landed only on its first and last line',
+    'AssertionError: expected \'Applied 1 block(s) to C:\\Users\\…\' to match /only on their first and last line/i',
+    '',
+    '- Expected:',
+    '/only on their first and last line/i',
+    '',
+    '+ Received:',
+    '"Applied 1 block(s) to g.ts. (1 block(s) matched after whitespace or indentation differences — copy from the file exactly next time)"',
+    '',
+    ' ❯ src/main/tools/file-ops.test.ts:564:21',
+    '    562|     const { content, onDisk } = await editWith(STALE_SEARCH, REPL…',
+    '    563|',
+    '    564|     expect(content).toMatch(/only on their first and last line/i);',
+    '       |                     ^',
+    '    565|     expect(content).toMatch(/read it before editing it again/i);',
+    '    566|     // Not the whitespace sentence.',
+  ];
+
+  const passing = (n: number, off: number): string[] =>
+    Array.from({ length: n }, (_, i) => ` ✓ src/main/area${(i + off) % 40}/t-${i + off}.test.ts (7 tests) 12ms`);
+
+  const run = [' RUN  v4.1.9', '', ...passing(1300, 0), ...VITEST_FAILURE, ...passing(1300, 1300)].join('\n');
+
+  it('keeps the file:line:col and the code frame, not just the message', () => {
+    const out = truncateToolOutput(run);
+    expect(out.length).toBeLessThan(run.length);
+
+    // What already worked.
+    expect(out).toContain('AssertionError: expected');
+    expect(out).toContain('FAIL  src/main/tools/file-ops.test.ts');
+
+    // The line number of the assertion, and the frame under it. Without the
+    // locator pattern these fall outside the ±6 window around AssertionError,
+    // because the Expected/Received diff uses those six lines up.
+    expect(out).toContain('file-ops.test.ts:564:21');
+    expect(out).toContain('564|     expect(content).toMatch');
+  });
+
+  it('does not treat a shell prompt as a failure', () => {
+    // `❯ ` at a line start is starship / oh-my-posh, and execute_command
+    // results carry prompts. The locator pattern asks for path:line:col.
+    const shell = [
+      ...passing(1200, 0),
+      '❯ npm run build',
+      '❯ ls -la',
+      '❯ cd src && node index.mjs',
+      ...passing(1200, 1200),
+    ].join('\n');
+
+    const out = truncateToolOutput(shell);
+    // No failure anywhere → the plain head-and-tail shape, not the failure one.
+    expect(out).toContain('lines');
+    expect(out).not.toContain('failing section(s)');
+  });
+});

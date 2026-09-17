@@ -51,6 +51,16 @@ const FAILURE_PATTERNS: readonly RegExp[] = [
   /^\s*panic:/,                               // go
   /^\s*\d+\)\s/,                              // mocha's numbered failure list
   /^\s*error(\[[A-Z]\d+\])?:/i,               // rustc, cargo, generic tooling
+  // Vitest prints WHERE the assertion failed on its own line, below the
+  // Expected/Received diff: ` ❯ src/main/tools/file-ops.test.ts:564:21`,
+  // followed by the code frame. Measured on a real failing run of this repo
+  // padded to a multi-file suite, that line and its frame fell OUTSIDE the
+  // ±6 window around `AssertionError:` — the diff in between uses the six up
+  // — so the model was told what failed and never where. Requiring
+  // `path:line:col` rather than a bare `❯` is what keeps this off ordinary
+  // output: `❯ ` at the start of a line is also the starship / oh-my-posh
+  // shell prompt, and execute_command results carry prompts.
+  /^\s*❯\s+\S+:\d+:\d+/u,
 ];
 
 /** Context kept around each failure line so a bare assertion reads in place. */
