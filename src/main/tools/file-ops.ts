@@ -1373,16 +1373,24 @@ export function diagnoseSearchReplace(diff: string): string {
   const hasDivider = /^(?:={5,}|<{5,}[ \t]*REPLACE)$/m.test(d);
   const hasClose = /^>{5,}[ \t]*REPLACE/m.test(d);
 
+  // A block that stops AT its divider, with nothing after it. Same cut-off as
+  // the case below and it used to fall through to "missing the closing
+  // marker" — the same wrong lesson one marker later. Told to add a
+  // terminator, a model that was cut off resends the same oversized edit.
+  // (The seventh of the seven failures measured on 2026-09-13 was exactly
+  // this: the diff ended on the `=======` line.)
+  const endsAtDivider = hasOpen && hasDivider && !hasClose && !/^(?:={5,}|<{5,}[ \t]*REPLACE)[ \t]*\n[\s\S]*\S/m.test(d);
+
   let why: string;
   // An opener, some search text, and then the diff simply stops. Naming the
   // divider here is the wrong answer to the right observation: nothing is
   // missing from a block the model wrote, the block never finished arriving
   // (measured 2026-09-13 — six of seven parse failures in one run had this
   // exact shape, and every one was told to fix a marker).
-  if (hasOpen && !hasDivider && !hasClose) {
+  if ((hasOpen && !hasDivider && !hasClose) || endsAtDivider) {
     why =
-      'The block never finished: after "<<<<<<< SEARCH" and the search text the diff just ends, ' +
-      'with no divider and no closing marker. That is what a cut-off argument looks like. ' +
+      'The block never finished: the diff stops partway through, with no closing marker. ' +
+      'That is what a cut-off argument looks like, not a marker you forgot. ' +
       'Send this edit again on its own, and make it smaller if it was long.';
   } else if (!hasOpen && !hasDivider && !hasClose) {
     why = 'The diff contains no SEARCH/REPLACE markers at all.';
