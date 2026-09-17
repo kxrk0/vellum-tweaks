@@ -6,7 +6,7 @@ import * as vm from 'node:vm';
 import { findSearchMatch, applySearchMatch } from './search-match';
 import type { Tool, ToolContext, ToolResult } from './types';
 import { rejectionContent, editedApplyNote } from './types';
-import type { VerifyStage } from '@shared/types';
+import type { ArchRuleViolation, VerifyStage } from '@shared/types';
 import type { OutlineSymbol } from '../lsp/lsp-host';
 import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
 import { sendIfAlive } from '../core/send-if-alive';
@@ -260,6 +260,42 @@ export function stripHtmlNoise(content: string): string {
     .replace(/<style\b[\s\S]*?<\/style\s*>/gi, ' ')
     .replace(/<textarea\b[\s\S]*?<\/textarea\s*>/gi, ' ')
     .replace(/<pre\b[\s\S]*?<\/pre\s*>/gi, ' ');
+}
+
+/**
+ * The architecture rules the user declared, told to the model that just broke
+ * one.
+ *
+ * `.vellum/architecture.yaml` is loaded at boot, the validator runs on every
+ * write, and the violations it finds ride into the diff-approval payload —
+ * where `DiffPreviewOverlay` renders them properly. That overlay only opens in
+ * `ask` and `plan`. Bypass is the app's mode, `shouldAutoApproveDiff` returns
+ * true, and no overlay ever opens: the rules were computed on every write and
+ * thrown away. A user who wrote the file got nothing for it, and the agent was
+ * never told at all — the one party that could act on it.
+ *
+ * Errors are named with their rule and line. Warnings are counted, not listed:
+ * a rule the user marked `warning` is a preference, and a wall of them after
+ * every write is how a signal becomes noise. `info` is for the panel, not for
+ * a tool result.
+ */
+function architectureNote(violations: readonly ArchRuleViolation[]): string {
+  const errors = violations.filter((v) => v.severity === 'error');
+  const warnings = violations.filter((v) => v.severity === 'warning');
+  if (errors.length === 0 && warnings.length === 0) return '';
+
+  const lines = errors
+    .slice(0, 5)
+    .map((v) => `  - ${v.message}${v.line ? ` (line ${v.line})` : ''} [${v.ruleId}]`);
+  if (errors.length > 5) lines.push(`  - (+${errors.length - 5} more)`);
+
+  const head = errors.length > 0
+    ? `\n\nARCHITECTURE: this write breaks ${errors.length} rule(s) this project declares in .vellum/architecture.yaml:\n${lines.join('\n')}`
+    : '';
+  const warn = warnings.length > 0
+    ? `\n\nAlso ${warnings.length} architecture warning(s) — softer rules, worth a look but not a stop.`
+    : '';
+  return `${head}${warn}`;
 }
 
 function syntaxCheckAfterWrite(relPath: string, content: string): string {
@@ -773,6 +809,7 @@ export const writeToFileTool: Tool = {
     const violations = ctx.architectureValidator
       ? await ctx.architectureValidator.validateProposed(target.abs, proposed).catch(() => [])
       : [];
+    const archNote = architectureNote(violations);
     const preflightNote = target.scope === 'inside'
       ? await lspPreflight(relPath, current, proposed, ctx)
       : '';
@@ -805,7 +842,7 @@ export const writeToFileTool: Tool = {
           }
           const verifyMarker = target.scope === 'inside' ? await autoVerifyAfterWrite(relPath, ctx) : '';
           const syntaxNote = syntaxCheckAfterWrite(relPath, proposed);
-          return { content: `Wrote ${target.abs} (${proposed.length} chars).${externalNote}${preflightNote}${syntaxNote}${verifyMarker}` };
+          return { content: `Wrote ${target.abs} (${proposed.length} chars).${externalNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}` };
         } catch (err) {
           return {
             content: `Failed to write ${relPath}: ${err instanceof Error ? err.message : String(err)}`,
@@ -826,7 +863,7 @@ export const writeToFileTool: Tool = {
           const verifyMarker = target.scope === 'inside' ? await autoVerifyAfterWrite(relPath, ctx) : '';
           const syntaxNote = syntaxCheckAfterWrite(relPath, edited);
           return {
-            content: `Wrote ${target.abs} with user edits (${edited.length} chars).${externalNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}`
+            content: `Wrote ${target.abs} with user edits (${edited.length} chars).${externalNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}`
           };
         } catch (err) {
           return {
@@ -982,6 +1019,7 @@ export const replaceInFileTool: Tool = {
       const patchViolations = ctx.architectureValidator
         ? await ctx.architectureValidator.validateProposed(filePath, proposed).catch(() => [])
         : [];
+      const archNote = architectureNote(patchViolations);
       const preflightNote = await lspPreflight(relPath, current, proposed, ctx);
 
       const response = await ctx.requestDiffApproval({ path: relPath, current, proposed, kind: 'patch', reason, violations: patchViolations.length > 0 ? patchViolations : undefined });
@@ -993,7 +1031,7 @@ export const replaceInFileTool: Tool = {
           ctx.fileStateTracker?.recordRead(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, proposed);
-          return { content: `Applied ${blocks.length} block(s) to ${filePath}.${recoveredNote}${reanchorNote}${preflightNote}${syntaxNote}${verifyMarker}` };
+          return { content: `Applied ${blocks.length} block(s) to ${filePath}.${recoveredNote}${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}` };
         }
         case 'edit': {
           const written = applyEol(response.edited ?? proposed, eol);
@@ -1001,7 +1039,7 @@ export const replaceInFileTool: Tool = {
           ctx.fileStateTracker?.recordRead(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, written);
-          return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}` };
+          return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}` };
         }
         case 'reject':
           return { content: rejectionContent('User rejected the patch.', response.instruction), isError: true };
