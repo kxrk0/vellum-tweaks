@@ -48,6 +48,9 @@ export class IndexingPipeline {
   private total = 0;
   private rateHz: number | undefined;
   private cancelled = false;
+  /** The run in front of the next one. Serialises full walks — see
+   *  runFullReindex. Never rejects: a failed pass must not wedge the chain. */
+  private tail: Promise<void> = Promise.resolve();
   /** Files the last full walk left alone because their hash had not moved. */
   private lastSkipped = 0;
 
@@ -91,7 +94,34 @@ export class IndexingPipeline {
    * the API each launch — ~2M tokens here — for an index that had not changed.
    */
   async runFullReindex(): Promise<void> {
-    if (this.state === 'running') return;
+    /**
+     * A restart must not be swallowed by the run it is replacing.
+     *
+     * `cancel()` only raises a flag; the loop notices it at its next iteration
+     * boundary, which is after the current file's read and — when that file is
+     * being embedded — after a network round trip. `onWorkspaceChanged` called
+     * `cancel()` and `runFullReindex()` in the SAME tick, so the guard that
+     * used to stand here (`if (this.state === 'running') return`) saw a state
+     * the old loop had not cleared yet and returned. The old run then noticed
+     * the flag and stopped, and nothing started in its place: switching
+     * project while the first index was still walking left the new project
+     * unindexed, and `search_code` answered from an empty store for the rest
+     * of the session.
+     *
+     * Serialising on a tail promise replaces the guard: a second call raises
+     * the flag, waits for the run in front of it to actually exit, and then
+     * starts. Two full walks can never overlap, which is what the guard was
+     * for.
+     */
+    this.cancelled = true;
+    const mine = this.tail.then(() => this.fullPass());
+    this.tail = mine.catch(() => undefined);
+    return mine;
+  }
+
+  /** Runs after whatever was in front of it has exited. */
+  private async fullPass(): Promise<void> {
+    this.cancelled = false;
     if (!this.embedder) {
       this.setState('error');
       this.broadcast(IPC.Index.Error, 'No embedder configured.');
@@ -99,7 +129,6 @@ export class IndexingPipeline {
     }
     const modelId = this.embedder.modelId;
 
-    this.cancelled = false;
     this.store.dropOtherModels(modelId);
 
     const allFiles = await this.workspace.getAllFiles().catch(() => []);

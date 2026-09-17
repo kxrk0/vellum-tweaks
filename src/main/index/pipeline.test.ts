@@ -148,3 +148,79 @@ describeIfSqlite('IndexingPipeline.runFullReindex', () => {
     expect(embedder.calls).toBe(4);
   });
 });
+
+describeIfSqlite('IndexingPipeline restart', () => {
+  /**
+   * What `onWorkspaceChanged` does, and what it used to cost.
+   *
+   *   vecStore.setWorkspace(root);
+   *   indexPipeline.cancel();
+   *   void indexPipeline.runFullReindex();
+   *
+   * `cancel()` only raises a flag. The loop notices it at its next iteration
+   * boundary — after the current file's read, and after a network round trip
+   * when that file is being embedded — so in the same tick the state is still
+   * 'running'. The guard `if (this.state === 'running') return` then swallowed
+   * the restart, the old run stopped, and nothing started in its place: the
+   * project you had just switched to went unindexed, and `search_code`
+   * answered from an empty store for the rest of the session.
+   */
+  it('starts the restart that a cancel in the same tick used to swallow', async () => {
+    let releaseFirst: () => void = () => {};
+    const gate = new Promise<void>((r) => { releaseFirst = r; });
+    let embeds = 0;
+    const slow: EmbeddingProvider = {
+      id: 'slow',
+      displayName: 'slow',
+      modelId: 'slow-1',
+      dimensions: 3,
+      batchSize: 10,
+      async embed(texts: string[]) {
+        embeds++;
+        if (embeds === 1) await gate; // the first file hangs, as a network call does
+        return texts.map((t) => Float32Array.from([t.length, 1, 0]));
+      },
+    };
+
+    const p = pipelineWith(slow);
+    const first = p.runFullReindex();
+    // Let the walk reach the hanging embed.
+    await new Promise((r) => setTimeout(r, 10));
+    expect(p.getProgress().state).toBe('running');
+
+    // The workspace changes. Both calls land in one tick, as main does it.
+    p.cancel();
+    const second = p.runFullReindex();
+
+    releaseFirst();
+    await first;
+    await second;
+
+    // The second walk actually ran: both files are in the store, and its own
+    // progress says it finished rather than being skipped.
+    expect(store.count()).toBe(2);
+    expect(p.getProgress().total).toBe(2);
+    expect(p.getProgress().current).toBe(2);
+    expect(p.getProgress().state).toBe('idle');
+  });
+
+  it('never runs two full walks at once', async () => {
+    // The guard that used to stand in runFullReindex was load-bearing for
+    // this, so the serialisation has to keep it.
+    let inside = 0;
+    let maxInside = 0;
+    const counting: EmbeddingProvider = {
+      id: 'c', displayName: 'c', modelId: 'c-1', dimensions: 3, batchSize: 10,
+      async embed(texts: string[]) {
+        inside++;
+        maxInside = Math.max(maxInside, inside);
+        await new Promise((r) => setTimeout(r, 1));
+        inside--;
+        return texts.map((t) => Float32Array.from([t.length, 1, 0]));
+      },
+    };
+    const p = pipelineWith(counting);
+    await Promise.all([p.runFullReindex(), p.runFullReindex(), p.runFullReindex()]);
+    expect(maxInside).toBe(1);
+  });
+});
