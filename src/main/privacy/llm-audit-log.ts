@@ -7,6 +7,20 @@ import type { AuditLLMRequest } from '../../shared/types';
 const FILE = 'llm-audit.jsonl';
 const MAX_RECORDS = 10_000;
 
+/**
+ * Records written before 2026-09-18 carry `promptSha256`, which held the
+ * USER message and read as though it held the prompt. The key was renamed
+ * rather than re-documented, because the next reader of a log is the one the
+ * name has to be right for — and the history is carried across rather than
+ * dropped, since a log that forgets on upgrade is not evidence.
+ */
+function migrate(r: AuditLLMRequest & { promptSha256?: string }): AuditLLMRequest {
+  if (r.userMessageSha256 === undefined && r.promptSha256 !== undefined) {
+    return { ...r, userMessageSha256: r.promptSha256 };
+  }
+  return r;
+}
+
 export class LLMAuditLog {
   private logPath = path.join(app.getPath('userData'), FILE);
   private listeners = new Set<(record: AuditLLMRequest) => void>();
@@ -36,7 +50,10 @@ export class LLMAuditLog {
   async list(opts?: { limit?: number; sinceTs?: number }): Promise<AuditLLMRequest[]> {
     try {
       const raw = await fs.readFile(this.logPath, 'utf8');
-      const all = raw.split('\n').filter(Boolean).map((l) => JSON.parse(l) as AuditLLMRequest);
+      const all = raw
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => migrate(JSON.parse(l) as AuditLLMRequest));
       let result = all.reverse();
       if (opts?.sinceTs) result = result.filter((r) => r.ts >= opts.sinceTs!);
       if (opts?.limit) result = result.slice(0, opts.limit);
@@ -58,14 +75,14 @@ export class LLMAuditLog {
     const headers = [
       'id', 'ts', 'provider', 'model', 'chatId',
       'inputTokens', 'outputTokens', 'cacheReadTokens', 'redactionCount',
-      'promptSha256', 'durationMs', 'status', 'errorKind',
+      'userMessageSha256', 'systemSha256', 'durationMs', 'status', 'errorKind',
     ];
     const rows = [headers.join(',')];
     for (const r of all) {
       const vals: (string | number | undefined)[] = [
         r.id, r.ts, r.provider, r.model, r.chatId ?? '',
         r.inputTokens ?? '', r.outputTokens ?? '', r.cacheReadTokens ?? '', r.redactionCount,
-        r.promptSha256, r.durationMs ?? '', r.status, r.errorKind ?? '',
+        r.userMessageSha256, r.systemSha256 ?? '', r.durationMs ?? '', r.status, r.errorKind ?? '',
       ];
       rows.push(
         vals

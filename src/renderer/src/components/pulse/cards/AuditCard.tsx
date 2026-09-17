@@ -52,6 +52,22 @@ export function AuditCard() {
           {audit?.promptCacheRate == null
             ? '—'
             : `${Math.round(audit.promptCacheRate * 100)}%`}
+          {/* The rate's cause, beside it. A low rate with one prefix means the
+              provider is not caching and there is nothing to do; a low rate
+              with twelve means the prefix moved and no cache could have held.
+              Opposite problems that looked identical, so the count carries
+              warning ink only when it is the finding. */}
+          {audit?.distinctPrefixes != null && (
+            <span
+              className={
+                audit.distinctPrefixes > 1
+                  ? 'ml-1.5 text-warning'
+                  : 'ml-1.5 text-text-muted'
+              }
+            >
+              · {audit.distinctPrefixes} prefix{audit.distinctPrefixes === 1 ? '' : 'es'}
+            </span>
+          )}
         </span>
       </div>
 

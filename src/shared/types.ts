@@ -2162,7 +2162,29 @@ export interface AuditLLMRequest {
    */
   cacheReadTokens?: number;
   redactionCount: number;
-  promptSha256: string; // hex
+  /**
+   * Hash of the USER message this request carried. Named `promptSha256`
+   * until 2026-09-18, which read as the prompt and is not: the prompt is
+   * mostly the system half, and that is the next field.
+   */
+  userMessageSha256: string; // hex
+  /**
+   * Hash of the CACHEABLE half — the system prompt as it was built for
+   * this request.
+   *
+   * About half of a median turn is that prefix (~6,600 of 13,600 tokens),
+   * and it is byte-stable on purpose so a provider can cache it.
+   * `prefix-stability.test.ts` holds the SHAPE of that — no per-turn signal
+   * may be built into the system prompt — but nothing recorded whether it
+   * actually stayed identical in a live session, which is a different
+   * question with different answers: a CLAUDE.md the watcher re-read, a
+   * skills list that reordered, a taste.md that changed all move it, and
+   * the only symptom is a bill.
+   *
+   * With this, "how many distinct prefixes did this chat send" is a query.
+   * Absent on records written before it existed.
+   */
+  systemSha256?: string; // hex
   durationMs?: number;
   /** Milliseconds from request to the first text token. The one latency the
    *  user feels directly, and until this field the log could not tell a slow
@@ -2743,6 +2765,18 @@ export interface PulseAudit {
    * it is buying anything.
    */
   promptCacheRate: number | null;
+  /**
+   * How many DISTINCT system prompts went out in that hour.
+   *
+   * This is what makes the rate above actionable. A low cache rate with one
+   * prefix means the provider is not caching and there is nothing to do; a
+   * low rate with twelve means WE moved the prefix and the cache never had
+   * a chance. Those are opposite problems and looked identical before.
+   *
+   * `null` when no request in the window recorded a prefix hash — records
+   * written before the field existed.
+   */
+  distinctPrefixes: number | null;
   /**
    * Median time-to-first-token over the last hour's requests, ms. Null when
    * no request this hour carried the measurement. Request duration mixes the

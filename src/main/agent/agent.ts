@@ -1455,6 +1455,14 @@ export class Agent {
       system += '\n\n---\nPLAN MODE ACTIVE. Do NOT use any write or shell tools (Edit, Write, Bash, MCP execute, etc.). Produce a plan describing what you would do, then await user approval to switch out of plan mode.';
     }
 
+    // The prefix's identity, recorded with every request this turn makes.
+    // `prefix-stability.test.ts` holds that no per-turn signal is BUILT into
+    // the system prompt; this is the other half — whether it actually stayed
+    // identical across a live session. A watcher re-reading CLAUDE.md, a
+    // skills list that reordered, a taste.md that changed: each moves it, and
+    // the only symptom is a bill nobody can account for.
+    const systemSha256 = LLMAuditLog.hashPrompt(system);
+
     // Buffers we accumulate during streaming. The assistant message is
     // assembled from these and pushed to history once the turn completes.
     // `liveTextParts` shares the array reference so getPartialText() can
@@ -1835,7 +1843,8 @@ export class Agent {
             ? { cacheReadTokens: auditCacheReadTokens }
             : {}),
           redactionCount,
-          promptSha256: LLMAuditLog.hashPrompt(promptText),
+          userMessageSha256: LLMAuditLog.hashPrompt(promptText),
+          systemSha256,
           durationMs: Date.now() - auditTs,
           ...(auditTtftMs !== undefined ? { ttftMs: auditTtftMs } : {}),
           status: 'success',
@@ -2066,7 +2075,8 @@ export class Agent {
           model: this.deps.model,
           chatId: this.deps.currentChatId,
           redactionCount,
-          promptSha256: LLMAuditLog.hashPrompt(promptText),
+          userMessageSha256: LLMAuditLog.hashPrompt(promptText),
+          systemSha256,
           durationMs: Date.now() - auditTs,
           status: 'error',
           errorKind: classifyProviderError(err),

@@ -322,7 +322,13 @@ export class PulseAggregator {
   }
 
   private buildAuditFromRecords(
-    records: Array<{ ts: number; inputTokens?: number; cacheReadTokens?: number; ttftMs?: number }>
+    records: Array<{
+      ts: number;
+      inputTokens?: number;
+      cacheReadTokens?: number;
+      ttftMs?: number;
+      systemSha256?: string;
+    }>
   ): PulseAudit {
     const cutoff = Date.now() - 60 * 60 * 1000;
     let writesLastHour = 0;
@@ -352,6 +358,12 @@ export class PulseAggregator {
       promptTokens += r.inputTokens;
     }
 
+    // One prefix is the healthy shape. More than one means something rebuilt
+    // the cacheable half mid-session, which no cache can survive.
+    const prefixes = new Set(
+      records.map((r) => r.systemSha256).filter((h): h is string => typeof h === 'string')
+    );
+
     const ttfts = records
       .map((r) => r.ttftMs)
       .filter((t): t is number => typeof t === 'number' && t >= 0)
@@ -363,6 +375,7 @@ export class PulseAggregator {
       readsLastHour,
       llmRequestsLastHour: records.length,
       promptCacheRate: reporting > 0 && promptTokens > 0 ? cachedTokens / promptTokens : null,
+      distinctPrefixes: prefixes.size > 0 ? prefixes.size : null,
       ttftP50Ms: ttfts.length > 0 ? ttfts[Math.floor((ttfts.length - 1) / 2)]! : null,
     };
   }
