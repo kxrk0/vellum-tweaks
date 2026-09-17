@@ -4,7 +4,7 @@ import { execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_pro
 import { promisify } from 'node:util';
 import * as vm from 'node:vm';
 import { findSearchMatch, applySearchMatch } from './search-match';
-import type { Tool, ToolContext } from './types';
+import type { Tool, ToolContext, ToolResult } from './types';
 import { rejectionContent, editedApplyNote } from './types';
 import type { VerifyStage } from '@shared/types';
 import type { OutlineSymbol } from '../lsp/lsp-host';
@@ -42,6 +42,51 @@ interface VerifyFixPayload {
  *  the out-of-root equivalent of workspace.readFile for the diff baseline. */
 async function readFileIfExists(abs: string): Promise<string> {
   return fs.readFile(abs, 'utf-8');
+}
+
+/**
+ * Refuse a whole-file overwrite, and hand the file back with the refusal.
+ *
+ * Refusing alone costs three turns for one edit — refusal, read_file, write.
+ * Returning the content collapses that to two, and the invariant is intact
+ * either way: the write still does not happen, and the model has now genuinely
+ * seen what it was about to destroy. Only when the file is small enough to be
+ * worth inlining; a large one would blow the context on a path the model is
+ * already getting wrong, so that case keeps the plain refusal and a targeted
+ * read.
+ *
+ * Two callers with the same shape: "you never read this" and "this changed
+ * under you". They differ in one clause, which is `headline` and `because`.
+ */
+function refuseOverwrite(
+  relPath: string,
+  current: string,
+  ctx: ToolContext,
+  headline: string,
+  because: string
+): ToolResult {
+  const lines = current.split(/\r?\n/);
+  const inlineable = current.length <= 20_000 && lines.length <= 400;
+  if (inlineable && ctx.fileStateTracker) {
+    ctx.fileStateTracker.recordRead(ctx.workspace.resolvePath(relPath), current);
+    const numbered = lines.map((l, i) => `${String(i + 1).padStart(6)}\t${l}`).join('\n');
+    return {
+      content:
+        `${headline} — nothing on disk changed. Its current content is below and now ` +
+        `counts as read. Re-issue the write with the full intended content, or use ` +
+        `replace_in_file for a targeted change.\n\n${numbered}`,
+      isError: true,
+      errorKind: 'refusal',
+    };
+  }
+  return {
+    content:
+      `Refusing to overwrite "${relPath}": ${because} (${lines.length} lines). Read it ` +
+      `first — start with read_file(path: "${relPath}", start_line: 1, end_line: 200) — ` +
+      `then issue the write.`,
+    isError: true,
+    errorKind: 'refusal',
+  };
 }
 
 async function fileExists(p: string): Promise<boolean> {
@@ -520,28 +565,49 @@ export const writeToFileTool: Tool = {
       // Only when the file is small enough to be worth inlining. A large file
       // would blow the context on a path the model is already getting wrong,
       // so that case keeps the plain refusal and a targeted read.
-      const lines = current.split(/\r?\n/);
-      const inlineable = current.length <= 20_000 && lines.length <= 400;
-      if (inlineable) {
-        ctx.fileStateTracker.recordRead(ctx.workspace.resolvePath(relPath), current);
-        const numbered = lines.map((l, i) => `${String(i + 1).padStart(6)}\t${l}`).join('\n');
-        return {
-          content:
-            `"${relPath}" already exists and you had not read it, so the write was refused — ` +
-            `nothing on disk changed. Its current content is below and now counts as read. ` +
-            `Re-issue the write with the full intended content, or use replace_in_file for a ` +
-            `targeted change.\n\n${numbered}`,
-          isError: true,
-          errorKind: 'refusal',
-        };
-      }
-      return {
-        content:
-          `Refusing to overwrite "${relPath}": it already exists (${lines.length} lines) and you ` +
-          `have not read it in this session. Read it first — start with ` +
-          `read_file(path: "${relPath}", start_line: 1, end_line: 200) — then issue the write.`,
-        isError: true,
-      };
+      return refuseOverwrite(
+        relPath,
+        current,
+        ctx,
+        `"${relPath}" already exists and you had not read it, so the write was refused`,
+        `it already exists and you have not read it in this session`
+      );
+    }
+
+    /**
+     * Somebody else changed the file between the read and the write.
+     *
+     * `hasBeenRead` above asks whether the model has EVER seen this file;
+     * nothing asked whether what it saw is still what is on disk. So: the
+     * agent reads app.ts, the user edits it in their editor, the agent writes
+     * the whole file from the content it was given, and the user's edit is
+     * gone. Silently — the app's default mode is `bypass-permissions`, where
+     * `shouldAutoApproveDiff` returns true and no preview ever opens.
+     *
+     * `replace_in_file` was never exposed to this: its SEARCH blocks are
+     * matched against the bytes on disk, so a changed file fails to match and
+     * says so. A whole-file write has nothing to match.
+     *
+     * The refusal hands the current content back and counts it as read, so the
+     * model can merge rather than re-read — the same trade the refusal above
+     * makes, for the same reason.
+     */
+    if (
+      kind === 'overwrite' &&
+      target.scope === 'inside' &&
+      ctx.fileStateTracker &&
+      ctx.fileStateTracker.contentDiffersFromLastRead(
+        ctx.workspace.resolvePath(relPath),
+        current
+      )
+    ) {
+      return refuseOverwrite(
+        relPath,
+        current,
+        ctx,
+        `"${relPath}" changed on disk after you read it, so the write was refused`,
+        `it changed on disk after you read it`
+      );
     }
 
     // An overwrite keeps the file's existing line endings. Without this, the

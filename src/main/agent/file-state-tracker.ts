@@ -61,6 +61,25 @@ export class FileStateTracker {
     return snap.content !== currentContent;
   }
 
+  /**
+   * Whether the bytes on disk differ from the ones the model was given —
+   * content only, ignoring the external-change flag.
+   *
+   * `hasChangedSince` answers true for a flagged path whatever it now holds,
+   * which is right for the diff overlay: it has no bytes to compare against
+   * and a banner costs nothing if it is wrong. It is the wrong question for a
+   * GATE on a write. The watcher fires on the agent's own writes too, a
+   * debounce after `recordRead` cleared the flag, so a second write to a file
+   * the agent itself had just written would be refused for a change nobody
+   * made.
+   */
+  contentDiffersFromLastRead(filePath: string, currentContent: string): boolean {
+    const snap = this.snapshots.get(filePath);
+    if (!snap) return false;
+    if (snap.checksum !== checksum(currentContent)) return true;
+    return snap.content !== currentContent;
+  }
+
   /** Timestamp (ms epoch) of the most recent recordRead for this path. */
   lastTouched(filePath: string): number | undefined {
     return this.snapshots.get(filePath)?.readAt;

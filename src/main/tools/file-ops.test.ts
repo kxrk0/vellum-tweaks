@@ -438,3 +438,79 @@ describe('describeMatchFailures — an ambiguous SEARCH', () => {
     expect(msg).toContain('exactly one place');
   });
 });
+
+describe('write_to_file: a file that moved under the model', () => {
+  /**
+   * The gap `hasBeenRead` never covered.
+   *
+   * It asks whether the model has EVER seen this file. Nothing asked whether
+   * what it saw is still on disk. So: the agent reads app.ts, the user edits it
+   * in their editor, the agent writes the whole file from the content it was
+   * given, and the user's edit is gone — silently, because the app's default
+   * mode is `bypass-permissions`, where no diff preview ever opens.
+   *
+   * `replace_in_file` was never exposed to this: its SEARCH blocks match
+   * against the bytes on disk, so a changed file fails to match and says so. A
+   * whole-file write has nothing to match.
+   */
+  it('refuses the overwrite and hands back what is actually there', async () => {
+    const file = path.join(tmpRoot, 'app.ts');
+    await fs.writeFile(file, 'export const a = 1;\n', 'utf-8');
+    const tracker = new FileStateTracker();
+    const ctx = makeCtx({ tracker });
+
+    // The agent reads it.
+    tracker.recordRead(file, 'export const a = 1;\n');
+    // Somebody else edits it.
+    await fs.writeFile(file, 'export const a = 1;\nexport const mine = 2;\n', 'utf-8');
+
+    const result = await writeToFileTool.execute(
+      { path: 'app.ts', content: 'export const a = 99;\n' },
+      ctx,
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.errorKind).toBe('refusal');
+    expect(result.content).toContain('changed on disk after you read it');
+    // The edit survives.
+    expect(await fs.readFile(file, 'utf-8')).toBe(
+      'export const a = 1;\nexport const mine = 2;\n'
+    );
+    // And the model is handed the real content, so the retry can merge.
+    expect(result.content).toContain('export const mine = 2;');
+  });
+
+  it('lets the retry through once the model has seen the new content', async () => {
+    const file = path.join(tmpRoot, 'app.ts');
+    await fs.writeFile(file, 'one\n', 'utf-8');
+    const tracker = new FileStateTracker();
+    const ctx = makeCtx({ tracker });
+    tracker.recordRead(file, 'one\n');
+    await fs.writeFile(file, 'two\n', 'utf-8');
+
+    await writeToFileTool.execute({ path: 'app.ts', content: 'three\n' }, ctx);
+    const retry = await writeToFileTool.execute({ path: 'app.ts', content: 'three\n' }, ctx);
+
+    expect(retry.isError).toBeUndefined();
+    expect(await fs.readFile(file, 'utf-8')).toBe('three\n');
+  });
+
+  it('does not refuse a second write to a file the agent itself just wrote', async () => {
+    // The watcher marks a path stale on the agent's OWN writes too, a debounce
+    // after recordRead cleared the flag. Gating on the stale flag would refuse
+    // a change nobody made, so the gate compares bytes.
+    const file = path.join(tmpRoot, 'app.ts');
+    await fs.writeFile(file, 'start\n', 'utf-8');
+    const tracker = new FileStateTracker();
+    const ctx = makeCtx({ tracker });
+    tracker.recordRead(file, 'start\n');
+
+    const first = await writeToFileTool.execute({ path: 'app.ts', content: 'a\n' }, ctx);
+    expect(first.isError).toBeUndefined();
+    tracker.markStale(file); // what the watcher does ~100ms later
+
+    const second = await writeToFileTool.execute({ path: 'app.ts', content: 'b\n' }, ctx);
+    expect(second.isError).toBeUndefined();
+    expect(await fs.readFile(file, 'utf-8')).toBe('b\n');
+  });
+});
