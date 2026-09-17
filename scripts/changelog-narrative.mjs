@@ -196,7 +196,9 @@ export function buildFullList(commits) {
   const parsed = commits.map(parseCommit).filter(Boolean);
   const product = parsed.filter((c) => PRODUCT_TYPES.has(c.type));
   if (product.length === 0) return '';
-  const lines = ['### Everything in this release', ''];
+  // A blank line first: the summary ends on one newline, and a heading that
+  // touches the paragraph above it is not a heading in every parser.
+  const lines = ['', '### Everything in this release', ''];
   for (const c of product) {
     lines.push(`- ${c.scope ? `**${c.scope}**: ` : ''}${c.subject}`);
   }

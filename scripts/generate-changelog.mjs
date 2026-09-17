@@ -42,7 +42,14 @@ if (!raw) {
 const { buildRelease, buildFullList } = await import('./changelog-narrative.mjs');
 
 const commits = raw.split('\n').filter(Boolean);
-const date = new Date().toISOString().slice(0, 10);
+// The LOCAL date, not UTC. A release cut at 01:00 in Istanbul is dated the day
+// the person cutting it is living in; `toISOString` dated it yesterday.
+const now = new Date();
+const date = [
+  now.getFullYear(),
+  String(now.getMonth() + 1).padStart(2, '0'),
+  String(now.getDate()).padStart(2, '0'),
+].join('-');
 
 const { markdown, themes, product } = buildRelease({ version, date, commits });
 const section = markdown + buildFullList(commits);

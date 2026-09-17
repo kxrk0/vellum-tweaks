@@ -1,3 +1,98 @@
+## v0.4.3 — 2026-09-18
+
+74 changes, most of them in agent and file-ops.
+
+**Agent.** A tool call the provider threw away was reported as a finished turn. A stuck turn spends its last pass on the account, with nothing left to fail with. A mode refusal offered the model a remedy only the user can perform. Two more changes here.
+
+**File-ops.** Architecture rules were checked on every write and then discarded. The post-write syntax check called correct CSS and HTML broken. A windowed read counted as reading the whole file, and a write then destroyed the rest. Two more changes here.
+
+**Brain.** The project map was presented as present tense, and it is a snapshot. The pill belongs to a repository. Every section needed git or a dependency graph, so most projects got nothing. One more change here.
+
+**Verify.** The auto tests stage runs the tests for what the turn touched, not the whole suite. A stage that cannot run here was reported as a stage that failed. A failed build goes to the model instead of waiting to be clicked. One more change here.
+
+**Index.** The embedder can be chosen, and the choice can be handed back. The embedder's API key stops being written to a plain-text file. Switching project cancelled the index and started nothing in its place.
+
+**Marginalia.** Decay is noticed by the turn that causes it. Two of the seven sections were written, counted, and never read. The feature has a name.
+
+_50 smaller changes across updater, lsp and rewind; 15 internal changes._
+
+### Everything in this release
+
+- **changelog**: a release note somebody reads, instead of every commit in a row
+- **updater**: release notes live on the site, the card moves left, and the picker stops waiting on the network
+- **updater**: the update is an announcement in the corner, not a glyph beside your email
+- **logging**: nine of this machine's fourteen error lines were one typed path
+- **agent**: a tool call the provider threw away was reported as a finished turn
+- **brain**: the project map was presented as present tense, and it is a snapshot
+- **sessions**: a chat never recorded its own mode or model, so coming back put you in someone else's
+- **file ops**: a diff cut off ON its divider was told it forgot the closing marker
+- **audit**: the harness measured its own bill and could not say why it moved
+- **screenshot**: the design loop's eyes captured the page before it had rendered
+- **web fetch**: the tool promised clean Markdown and handed the model a JavaScript bundle
+- **download**: a server that goes quiet mid-download had nothing to end it
+- **providers**: the model picker and the key dialog could both wait forever
+- **embedders**: four outbound calls with no deadline, on three paths that are not background work
+- **lsp**: the outline that pays for the read budget never arrived for anything but TypeScript
+- **dev servers**: the prompt kept offering a URL for half an hour after the server died
+- **file-ops**: architecture rules were checked on every write and then discarded
+- **verify**: the auto tests stage runs the tests for what the turn touched, not the whole suite
+- **pulse**: the dashboard printed "$0.00 today" for a setup it had no prices for
+- **toast**: one rejected API key raised three notices, two of them the same one
+- **chat**: the harness message showed up as a user bubble after a restart, and its turn opened before the last one closed
+- **file-ops**: the post-write syntax check called correct CSS and HTML broken
+- **verify**: a stage that cannot run here was reported as a stage that failed
+- **design skill**: "try again" returned the same structure, because six of nine axes could not move
+- **verify**: a failed build goes to the model instead of waiting to be clicked
+- **transcript**: three skill tools printed their own id instead of what they did
+- **reanchor**: the SEARCH repair asked for a key this machine does not have, and gave up before it started
+- **prompts**: two maps of the same repository, and the worse one was in the expensive half
+- **file-map**: the workspace map spent its budget by layout accident, not by where the code is
+- **file-ops**: a windowed read counted as reading the whole file, and a write then destroyed the rest
+- **cli+docs**: /perms wrote a permissions file nothing has ever read
+- **trim-output**: a trimmed test failure told the model what broke and never where
+- **file-ops**: a block that matched on its first and last line was reported as a spacing difference
+- **telemetry**: the tool-reliability hint was an average of ten models, read by one
+- **permissions**: a deny rule read the first two words of the command and nothing else
+- **privacy**: OpenRouter and Groq keys were the two this app ships that the redactor let through
+- **file-ops**: a SEARCH miss teaches its own fix instead of a count
+- **snapshots**: the safety net I added one commit ago was the first thing the cap would drop
+- **restore**: the two restore paths that overwrote your tree with nothing to return to
+- **rewind**: the confirm says what the rewind will change, not how big the snapshot is
+- **index**: the embedder can be chosen, and the choice can be handed back
+- **context**: the meter said "16% used, calm" at the moment the harness compacted
+- **compactor**: auto-compact had no absolute ceiling, so a 1M-window model never compacted at all
+- **lsp**: the app says which languages the agent is editing with nobody checking
+- **verify**: the agent's own post-turn typecheck reaches the screen for the first time
+- **rewind**: double-Esc threw away your own edits and called it "Restored to turn N"
+- **index**: the embedder's API key stops being written to a plain-text file
+- **index**: switching project cancelled the index and started nothing in its place
+- **tools**: a whole-file write no longer destroys an edit made while the agent was reading
+- **agent**: a stuck turn spends its last pass on the account, with nothing left to fail with
+- **settings**: the codebase index says whether it can work, not just how big it is
+- **terminal**: ask for a command, in the shell that is actually open
+- **tooling**: the test sweep killed the user's screenshot tool, and a parent cannot be younger than its child
+- **timeline**: a getItemKey written inline repriced the whole conversation on every chunk
+- **composer**: a missing API key is said before the message is typed, not after
+- **plan**: the plan memo was keyed on the one thing every chunk replaces
+- **cli**: the prompt promised bash and the CLI ran cmd.exe
+- **agent**: a mode refusal offered the model a remedy only the user can perform
+- **agent**: a long turn is told what it has cost
+- **agent**: the loop guards compared arguments, and the model was changing arguments
+- **cli**: a tool that cannot work is not offered
+- **site**: Marginalia gets a section, not a tile
+- **evals**: the pitfalls section can finally be measured
+- **marginalia**: decay is noticed by the turn that causes it
+- **marginalia**: two of the seven sections were written, counted, and never read
+- **marginalia**: the feature has a name
+- **brain**: the pill belongs to a repository
+- **brain**: every section needed git or a dependency graph, so most projects got nothing
+- **settings**: About reported a version nobody had been running since 0.1.0
+- **brain**: the repository, distilled once, so the model stops looking for it
+- **evals**: the harness measures money and seconds, on a real repository
+- **rail**: a path printed under a name it does not have, and a count nobody took
+- **workspace**: a cloned repository never reached the sidebar
+- **timeline**: the list guessed every row's height, and the guess was the stutter
+
 # Changelog
 
 ## v0.4.2 — 2026-09-14
