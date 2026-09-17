@@ -258,6 +258,11 @@ export const fr: Record<TranslationKey, string> = {
   'quickfile.close': 'fermer',
 
   'status.noKey': 'Aucune clé {provider}',
+  'status.turnCheckFailed': "{stage} a échoué",
+  'status.turnCheckErrors.one': "{stage} : 1 erreur",
+  'status.turnCheckErrors.many': "{stage} : {count} erreurs",
+  'status.turnCheckTitle': "La vérification {stage} du projet s’est exécutée après ce tour et a échoué — cliquez pour demander un correctif",
+  'status.turnCheckFixPrompt': "La vérification {stage} du projet ne passe plus après votre dernier tour. Exécutez-la, lisez les échecs et corrigez-les.",
   'status.noKeyTitle': "Ajoutez une clé API {provider} dans les paramètres avant d'envoyer",
   'status.idle': 'Inactif',
   'status.thinking': 'Réfléchit',

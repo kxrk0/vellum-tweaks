@@ -82,6 +82,77 @@ function DiagChip() {
   );
 }
 
+/**
+ * TurnCheckChip — the project's own verification, after a turn that wrote files.
+ *
+ * `runPostTurnCheck` (ipc/chat.ts) has been running the configured auto-stages
+ * — typecheck by default — after every file-writing turn, once the turn has
+ * fully settled. It broadcasts ONLY on failure, and only to the renderer: the
+ * model is deliberately never told, because the three end-of-turn mechanisms
+ * removed in 2026-08-17 each sent it back to work and bought a second summary.
+ * "The check itself was never the problem; feeding the result back was."
+ *
+ * Nothing in the renderer had ever subscribed. The check ran, found the broken
+ * build, and the result died at the last hop — so the one thing that separates
+ * an agent that hands you working code from one that hands you a claim was
+ * invisible. `DiffPreviewOverlay` renders VerifyResult, but that overlay never
+ * opens in the app's default `bypass-permissions` mode.
+ *
+ * Clicking is the USER deciding to feed it back, which is a different act from
+ * the harness steering — the same shape as DiagChip beside it.
+ */
+function TurnCheckChip() {
+  const busy = useChat((s) => s.busy);
+  const [failure, setFailure] = useState<{ stage: string; errorCount: number | null } | null>(null);
+  const prevBusyRef = useRef(busy);
+
+  useEffect(() => {
+    const unsub = window.api?.verify?.onTurnCheck?.((p) => {
+      setFailure({ stage: p.stage, errorCount: p.errorCount });
+    });
+    return () => { unsub?.(); };
+  }, []);
+
+  // A new user turn starts a fresh slate: the last turn's build is not this
+  // turn's news, and the check will run again if this turn writes anything.
+  useEffect(() => {
+    if (!prevBusyRef.current && busy) setFailure(null);
+    prevBusyRef.current = busy;
+  }, [busy]);
+
+  if (!failure) return null;
+
+  const label =
+    failure.errorCount === null
+      ? t('status.turnCheckFailed', { stage: failure.stage })
+      : t(pluralKey('status.turnCheckErrors', failure.errorCount), {
+          stage: failure.stage,
+          count: failure.errorCount,
+        });
+
+  const askForAFix = (): void => {
+    window.dispatchEvent(
+      new CustomEvent('vlm:fill-chat-input', {
+        detail: { text: t('status.turnCheckFixPrompt', { stage: failure.stage }) },
+      })
+    );
+    setFailure(null);
+  };
+
+  return (
+    <button
+      type="button"
+      className="vlm-csl-item vlm-csl-btn"
+      style={{ color: 'var(--warning)' }}
+      title={t('status.turnCheckTitle', { stage: failure.stage })}
+      onClick={askForAFix}
+    >
+      <TriangleAlert size={11} aria-hidden />
+      {label}
+    </button>
+  );
+}
+
 function DiffBadge() {
   // Start with 1 if there's already an active diff when this mounts.
   const initialActive = useDiff.getState().active;
@@ -263,7 +334,12 @@ export function ComposerStatusLine() {
   return (
     <div className="vlm-composer-status-line" aria-hidden={false}>
       <NoKeyChip />
+      {/* Next to DiagChip because they are the same kind of news — something
+          the last turn broke — and the reader should find both in one place.
+          DiagChip is per-file and arrives during the turn; this is the whole
+          project, after it. */}
       <DiagChip />
+      <TurnCheckChip />
       <MemoryChip />
       <DiffBadge />
       <TasksBadge />

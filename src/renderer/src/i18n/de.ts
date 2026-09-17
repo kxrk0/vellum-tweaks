@@ -258,6 +258,11 @@ export const de: Record<TranslationKey, string> = {
   'quickfile.close': 'schließen',
 
   'status.noKey': 'Kein {provider}-Schlüssel',
+  'status.turnCheckFailed': "{stage} fehlgeschlagen",
+  'status.turnCheckErrors.one': "{stage}: 1 Fehler",
+  'status.turnCheckErrors.many': "{stage}: {count} Fehler",
+  'status.turnCheckTitle': "Die {stage}-Prüfung des Projekts lief nach diesem Zug und schlug fehl — klicken für eine Korrektur",
+  'status.turnCheckFixPrompt': "Die {stage}-Prüfung des Projekts schlägt nach deinem letzten Zug fehl. Führe sie aus, lies die Fehler und behebe sie.",
   'status.noKeyTitle': 'Fügen Sie vor dem Senden einen {provider}-API-Schlüssel in den Einstellungen hinzu',
   'status.idle': 'Bereit',
   'status.thinking': 'Denkt nach',

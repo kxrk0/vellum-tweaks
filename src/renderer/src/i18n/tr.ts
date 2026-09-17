@@ -258,6 +258,11 @@ export const tr: Record<TranslationKey, string> = {
   'quickfile.close': 'kapat',
 
   'status.noKey': '{provider} anahtarı yok',
+  'status.turnCheckFailed': "{stage} geçmedi",
+  'status.turnCheckErrors.one': "{stage}: 1 hata",
+  'status.turnCheckErrors.many': "{stage}: {count} hata",
+  'status.turnCheckTitle': "Projenin {stage} kontrolü bu turdan sonra koştu ve geçmedi — düzeltme istemek için tıkla",
+  'status.turnCheckFixPrompt': "Son turundan sonra projenin {stage} kontrolü geçmiyor. Koştur, hataları oku ve düzelt.",
   'status.noKeyTitle': 'Göndermeden önce Ayarlar\'dan {provider} API anahtarı ekleyin',
   'status.idle': 'Boşta',
   'status.thinking': 'Düşünüyor',

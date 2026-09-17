@@ -257,6 +257,11 @@ export const ko: Record<TranslationKey, string> = {
   'quickfile.close': '닫기',
 
   'status.noKey': '{provider} 키 없음',
+  'status.turnCheckFailed': "{stage} 실패",
+  'status.turnCheckErrors.one': "{stage}: 오류 1개",
+  'status.turnCheckErrors.many': "{stage}: 오류 {count}개",
+  'status.turnCheckTitle': "이 턴 뒤에 프로젝트의 {stage} 검사가 실행되었고 통과하지 못했습니다 — 수정을 요청하려면 클릭",
+  'status.turnCheckFixPrompt': "마지막 턴 이후 프로젝트의 {stage} 검사가 통과하지 않습니다. 실행해서 실패를 읽고 고쳐 주세요.",
   'status.noKeyTitle': '보내기 전에 설정에서 {provider} API 키를 추가하세요',
   'status.idle': '대기',
   'status.thinking': '생각 중',

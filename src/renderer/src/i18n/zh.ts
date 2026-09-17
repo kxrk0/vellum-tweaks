@@ -257,6 +257,11 @@ export const zh: Record<TranslationKey, string> = {
   'quickfile.close': '关闭',
 
   'status.noKey': '没有 {provider} 密钥',
+  'status.turnCheckFailed': "{stage} 未通过",
+  'status.turnCheckErrors.one': "{stage}：1 个错误",
+  'status.turnCheckErrors.many': "{stage}：{count} 个错误",
+  'status.turnCheckTitle': "本轮结束后运行了项目的 {stage} 检查，未通过 — 点击请求修复",
+  'status.turnCheckFixPrompt': "你上一轮之后，项目的 {stage} 检查没有通过。请运行它，读取失败并修复。",
   'status.noKeyTitle': '发送前请在设置中添加 {provider} API 密钥',
   'status.idle': '空闲',
   'status.thinking': '思考中',

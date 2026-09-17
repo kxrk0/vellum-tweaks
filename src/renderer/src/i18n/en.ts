@@ -265,6 +265,11 @@ export const en = {
   'quickfile.close': 'close',
 
   'status.noKey': 'No {provider} key',
+  'status.turnCheckFailed': "{stage} failed",
+  'status.turnCheckErrors.one': "{stage}: 1 error",
+  'status.turnCheckErrors.many': "{stage}: {count} errors",
+  'status.turnCheckTitle': "The project’s {stage} ran after this turn and did not pass — click to ask for a fix",
+  'status.turnCheckFixPrompt': "The project’s {stage} does not pass after your last turn. Run it, read the failures, and fix them.",
   'status.noKeyTitle': 'Add a {provider} API key in Settings before sending',
   'status.idle': 'Idle',
   'status.thinking': 'Thinking',

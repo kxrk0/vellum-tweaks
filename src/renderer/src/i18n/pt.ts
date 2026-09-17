@@ -258,6 +258,11 @@ export const pt: Record<TranslationKey, string> = {
   'quickfile.close': 'fechar',
 
   'status.noKey': 'Sem chave {provider}',
+  'status.turnCheckFailed': "{stage} falhou",
+  'status.turnCheckErrors.one': "{stage}: 1 erro",
+  'status.turnCheckErrors.many': "{stage}: {count} erros",
+  'status.turnCheckTitle': "A verificação {stage} do projeto correu após este turno e não passou — clique para pedir uma correção",
+  'status.turnCheckFixPrompt': "A verificação {stage} do projeto não passa após o teu último turno. Executa-a, lê as falhas e corrige-as.",
   'status.noKeyTitle': 'Adicione uma chave de API {provider} nas Configurações antes de enviar',
   'status.idle': 'Ocioso',
   'status.thinking': 'Pensando',

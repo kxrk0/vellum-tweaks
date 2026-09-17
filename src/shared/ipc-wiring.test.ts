@@ -36,11 +36,14 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel: string): string =>
   fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 
+/** Source files under `dir`, tests excluded. `.tsx` matters: most of the
+ *  renderer is components, and a sweep that only took `.ts` would report the
+ *  whole renderer as never calling anything. */
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir)) {
     const p = path.join(dir, entry);
     if (fs.statSync(p).isDirectory()) walk(p, out);
-    else if (p.endsWith('.ts') && !p.endsWith('.test.ts')) out.push(p);
+    else if (/\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p)) out.push(p);
   }
   return out;
 }
@@ -218,5 +221,82 @@ describe('preload bridge vs the renderer interface', () => {
     // Bridged but not declared: the capability exists and the renderer cannot
     // reach it without a cast — which is how a shipped feature stays dark.
     expect(notIn(bridgeApi, hostApi)).toEqual([]);
+  });
+});
+
+/**
+ * The last hop, and the one the two checks above cannot see.
+ *
+ * A broadcast can be sent by main, bridged by the preload, typed in host.ts —
+ * every edit of the four-edit rule made — and still reach nobody, because the
+ * renderer never subscribes. `Verify.TurnCheck` was exactly that: the project's
+ * own typecheck has been running after every file-writing turn, finding the
+ * broken build, and broadcasting it into a room with no listener. The one
+ * thing separating an agent that hands you working code from one that hands
+ * you a claim, invisible at the last hop.
+ *
+ * Only SUBSCRIPTIONS are checked, not invokes. A one-shot method can be there
+ * for a surface that has not been built yet and costs nothing while it waits;
+ * a listener nobody registers means a signal main is paying to produce and
+ * throwing away every time.
+ */
+const RENDERER_SRC = path.join(ROOT, 'src/renderer/src');
+
+/**
+ * Every identifier the renderer names, as a bag of words.
+ *
+ * Matched on the MEMBER alone rather than the `<ns>.<member>` pair: a namespace
+ * is routinely destructured first (`const api = window.api.context;` then
+ * `api.onUsageUpdate(...)`), and a pair-matcher reported every one of those as
+ * unheard. Subscription names are distinctive enough that a bare name is
+ * evidence, and the tolerable direction to be wrong in is the one that
+ * under-reports — the sender-side check above learned that from seventeen
+ * false positives.
+ */
+function rendererIdentifiers(): Set<string> {
+  const out = new Set<string>();
+  for (const file of walk(RENDERER_SRC)) {
+    // `lib/host.ts` is the DECLARATION, not a use of it.
+    if (file.endsWith(`${path.sep}host.ts`)) continue;
+    for (const m of fs.readFileSync(file, 'utf8').matchAll(/\b[A-Za-z_][A-Za-z0-9_]*/g)) {
+      out.add(m[0]);
+    }
+  }
+  return out;
+}
+
+/**
+ * Broadcasts main pays to produce that nothing on screen receives — named, so
+ * the list can be worked down and so a FOURTEENTH does not slip in beside them.
+ *
+ *   lsp.onMissingServer   `ServerRegistry` says a language server binary is
+ *                         absent. That is actionable — "Python here, no
+ *                         Pyright, so the agent is editing without
+ *                         diagnostics" — and nobody is told.
+ *   llmAudit.onRecorded   every outbound request, live. `/pulse` reads the
+ *                         audit log for totals; nothing follows the feed.
+ *
+ * Both were found when this check was written, alongside `verify.onTurnCheck`,
+ * which had the project's own typecheck running after every file-writing turn
+ * and broadcasting the broken build into a room with no listener.
+ */
+const KNOWN_DARK_BROADCASTS = ['llmAudit.onRecorded', 'lsp.onMissingServer'];
+
+describe('renderer subscriptions', () => {
+  it('listens to every broadcast the bridge forwards', () => {
+    const named = rendererIdentifiers();
+    const unheard: string[] = [];
+    for (const [ns, members] of bridgeApi) {
+      for (const m of members) {
+        // A subscription by shape: onX / onceX, the only members that exist to
+        // receive something main decided to send.
+        if (!/^on(ce)?[A-Z]/.test(m)) continue;
+        if (!named.has(m)) unheard.push(`${ns}.${m}`);
+      }
+    }
+    // Exact equality, not a subset: a new dark broadcast fails here, and one
+    // that gets a listener fails too — so the list shrinks when the debt is
+    // paid instead of quietly outliving it.
+    expect(unheard.sort()).toEqual(KNOWN_DARK_BROADCASTS);
   });
 });

@@ -258,6 +258,11 @@ export const it: Record<TranslationKey, string> = {
   'quickfile.close': 'chiudi',
 
   'status.noKey': 'Nessuna chiave {provider}',
+  'status.turnCheckFailed': "{stage} non superato",
+  'status.turnCheckErrors.one': "{stage}: 1 errore",
+  'status.turnCheckErrors.many': "{stage}: {count} errori",
+  'status.turnCheckTitle': "Il controllo {stage} del progetto è stato eseguito dopo questo turno e non è passato — fai clic per chiedere una correzione",
+  'status.turnCheckFixPrompt': "Il controllo {stage} del progetto non passa dopo il tuo ultimo turno. Eseguilo, leggi gli errori e correggili.",
   'status.noKeyTitle': 'Aggiungi una chiave API {provider} nelle Impostazioni prima di inviare',
   'status.idle': 'Inattivo',
   'status.thinking': 'Sta pensando',

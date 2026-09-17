@@ -258,6 +258,11 @@ export const ru: Record<TranslationKey, string> = {
   'quickfile.close': 'закрыть',
 
   'status.noKey': 'Нет ключа {provider}',
+  'status.turnCheckFailed': "{stage} не прошёл",
+  'status.turnCheckErrors.one': "{stage}: 1 ошибка",
+  'status.turnCheckErrors.many': "{stage}: {count} ошибок",
+  'status.turnCheckTitle': "Проверка {stage} выполнилась после этого хода и не прошла — нажмите, чтобы попросить исправление",
+  'status.turnCheckFixPrompt': "Проверка {stage} не проходит после вашего последнего хода. Запустите её, прочитайте ошибки и исправьте их.",
   'status.noKeyTitle': 'Добавьте API-ключ {provider} в настройках перед отправкой',
   'status.idle': 'Ожидание',
   'status.thinking': 'Думает',
