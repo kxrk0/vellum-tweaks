@@ -23,6 +23,7 @@ import { shellEnv } from './shell-env';
 import { logger } from '../core/logger';
 import { portableGitBashPath } from '../setup/portable-git';
 import { parseDevServerUrls } from './dev-server-parse';
+import { DevServerRegistry } from './dev-server-registry';
 
 /* ------------------------------------------------------------------ */
 /* PTY import with fallback                                             */
@@ -641,7 +642,7 @@ export class TerminalManager {
       session.buffer = session.buffer.slice(session.buffer.length - BUFFER_TAIL);
     }
     this.lastOutputAt.set(session.id, Date.now());
-    this.sniffDevServers(data);
+    this.sniffDevServers(data, session.id);
   }
 
   /** Session id → last output timestamp; picks the freshest terminal for
@@ -769,24 +770,19 @@ export class TerminalManager {
   /** Dev-server sniffing — every terminal chunk (user terminal + agent
    *  execute_command) is scanned for local URLs so the agent knows where
    *  the running app lives without asking. Vite/Next/CRA all print one. */
-  private devServers = new Map<string, number>();
+  private devServers = new DevServerRegistry();
 
-  private sniffDevServers(chunk: string): void {
+  private sniffDevServers(chunk: string, sessionId: string): void {
     for (const url of parseDevServerUrls(chunk)) {
-      this.devServers.set(url, Date.now());
+      this.devServers.note(url, sessionId);
     }
   }
 
-  /** Local URLs seen in terminal output within the last 30 minutes,
-   *  newest first. Stale entries pruned on read. */
+  /** Local URLs a LIVE session has printed, newest first. A URL is
+   *  dropped the moment the last session that printed it exits; the
+   *  30-minute clock is the backstop for a server that dies in place. */
   getDevServers(): string[] {
-    const cutoff = Date.now() - 30 * 60 * 1000;
-    for (const [url, seen] of this.devServers) {
-      if (seen < cutoff) this.devServers.delete(url);
-    }
-    return [...this.devServers.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .map(([url]) => url);
+    return this.devServers.list();
   }
 
   /** Internal exit handler — notify run() waiters and clean up. */
@@ -797,6 +793,11 @@ export class TerminalManager {
   ): void {
     const session = this.sessions.get(id);
     if (!session) return;
+
+    // The URLs this session was serving go with it. A dev server that has
+    // exited must stop being advertised to the model in the system prompt,
+    // or it goes and screenshots an address nobody answers.
+    this.devServers.forgetSession(id);
 
     this.sendExit(id, code, signal);
 
@@ -1066,6 +1067,11 @@ export class TerminalManager {
   dispose(id: string): void {
     const session = this.sessions.get(id);
     if (!session) return;
+    // Forgotten HERE and not only in `onSessionExit`: this deletes the
+    // session from the map synchronously, so the PTY's own exit callback
+    // arrives later and returns at that handler's first line. Stopping a
+    // background dev server goes down this path and nothing else.
+    this.devServers.forgetSession(id);
     this.killProcessTree(session);
     // Escalate on POSIX if the tree ignored SIGTERM. Windows taskkill /F is
     // already a hard kill. Unref'd so it cannot hold the process open.

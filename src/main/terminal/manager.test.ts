@@ -343,3 +343,42 @@ describe('TerminalManager.resize() — the no-op guard', () => {
     expect(() => manager.resize('nope', 100, 30)).not.toThrow();
   });
 });
+
+/**
+ * The dev-server list rides in the system prompt on every turn and the agent
+ * ACTS on it — it navigates there and screenshots the page. It used to be kept
+ * by time alone: thirty minutes from the last sighting of the URL in output,
+ * whether or not the process that printed it was still alive. So the agent
+ * started a server, the user stopped it, and for the next half hour the prompt
+ * went on offering an address nobody answers.
+ */
+describe('TerminalManager dev-server liveness', () => {
+  it('stops advertising a URL once the session serving it is stopped', async () => {
+    const mgr = makeManager();
+    const started = await mgr.startBackground(
+      nodeEval('process.stdout.write("Local: http://localhost:5199\\n"); setInterval(()=>{},1000)'),
+      undefined,
+      2500
+    );
+    expect(started.running).toBe(true);
+    expect(mgr.getDevServers()).toContain('http://localhost:5199');
+
+    // `stopBackground` goes through `dispose`, which deletes the session from
+    // the map synchronously — the PTY's exit callback lands afterwards and
+    // finds nothing. Forgetting only in the exit handler missed this, which is
+    // the one path a user actually takes to stop a dev server.
+    mgr.stopBackground(started.id);
+    expect(mgr.getDevServers()).not.toContain('http://localhost:5199');
+  }, 20_000);
+
+  it('stops advertising a URL when the process exits on its own', async () => {
+    const mgr = makeManager();
+    const started = await mgr.startBackground(
+      nodeEval('process.stdout.write("Local: http://localhost:5198\\n"); process.exit(1)'),
+      undefined,
+      2500
+    );
+    expect(started.running).toBe(false);
+    expect(mgr.getDevServers()).not.toContain('http://localhost:5198');
+  }, 20_000);
+});
