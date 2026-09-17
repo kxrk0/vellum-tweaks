@@ -14735,7 +14735,12 @@ textarea.vlm-settings-input {
 }
 .vlm-toast > svg { color: var(--text-tertiary); }
 .vlm-toast-success > svg { color: var(--text-primary); }
-.vlm-toast-error { border-color: color-mix(in srgb, var(--danger) 45%, var(--border-strong)); }
+/* The mark carries the severity; the edge only has to agree with it. At 45%
+   the border was a red outline round a dark card, and two of them stacked read
+   as an alarm rather than a notice (user call 2026-09-17). The icon stays full
+   danger — one place saying it, clearly, is the monochrome rule about
+   functional colour. */
+.vlm-toast-error { border-color: color-mix(in srgb, var(--danger) 26%, var(--border-strong)); }
 .vlm-toast-error > svg { color: var(--danger); }
 .vlm-toast-text { flex: 1; min-width: 0; color: var(--text-primary); }
 .vlm-toast-action {

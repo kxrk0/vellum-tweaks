@@ -528,7 +528,16 @@ export function App() {
               const errMsg = String(e.message);
               const isAuth = /api key|unauthori[zs]ed|401/i.test(errMsg);
               const isQuota = /quota|429|rate.?limit|exceeded/i.test(errMsg);
-              if (isAuth || isQuota) {
+              // Auth is NOT handled here. `KeyHealthListener` owns it: it is
+              // the same agent event, and it already names the provider
+              // properly, clears the provider's "last validated" marker and
+              // speaks through the dictionary. Both fired, so one rejected key
+              // arrived as two stacked red toasts — "google: auth failed" and
+              // "Google API key was rejected" — on top of the line the
+              // transcript already showed, three surfaces for one fact
+              // (user screenshot 2026-09-17). Quota has no other owner, so it
+              // stays.
+              if (isQuota && !isAuth) {
                 void import('./lib/toast').then(({ toast }) => {
                   void import('./stores/chat').then(({ useChat }) => {
                     const provider = useChat.getState().provider;
@@ -540,8 +549,8 @@ export function App() {
                     // Ollama" hardcoded a local llama3.2 tag that usually isn't
                     // pulled, so it just failed again. Fixing the key (or picking
                     // another provider) there always works.
-                    toast.error(`${provider}: ${isAuth ? 'auth failed' : 'quota / rate limit'}`, {
-                      label: isAuth ? 'Fix API key' : 'Open Settings',
+                    toast.error(`${provider}: quota / rate limit`, {
+                      label: 'Open Settings',
                       onClick: () => {
                         window.dispatchEvent(
                           new CustomEvent('vlm:open-settings', { detail: { tab: 'providers' } }),
