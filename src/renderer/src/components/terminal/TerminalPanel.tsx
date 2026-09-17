@@ -16,8 +16,10 @@ import {
   RotateCw,
   SquareTerminal,
   TriangleAlert,
+  WandSparkles,
   X,
 } from 'lucide-react';
+import { TerminalAskBar } from './TerminalAskBar';
 import { ChatRowMenu } from '@/components/hub/ChatRowMenu';
 import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
@@ -280,6 +282,27 @@ export function TerminalPanel() {
     window.dispatchEvent(new CustomEvent('vlm-terminal-clear', { detail: activeKey }));
   }, [activeKey]);
 
+  // The ask bar belongs to the ACTIVE tab: switching shells while it is open
+  // would leave it pointed at a session the user is no longer looking at, and
+  // its answer types into a prompt line. Closing on a switch is cheaper than
+  // rebinding, and the button is right there.
+  const [askOpen, setAskOpen] = useState(false);
+  useEffect(() => {
+    setAskOpen(false);
+  }, [activeKey]);
+
+  /**
+   * The last few command lines, for a follow-up request.
+   *
+   * OSC 133 marks give us the previous command only — a shell without shell
+   * integration gives us nothing, and `suggest` treats an empty history as
+   * absent rather than as "no commands were run".
+   */
+  const askHistory = useCallback((): string[] => {
+    const last = activeViewRef.current?.lastCommand();
+    return last ? [last.split('\n')[0] ?? last] : [];
+  }, []);
+
   // The Terminal menu drives the panel through window events so it needs no
   // ref into this component's internals.
   useEffect(() => {
@@ -293,13 +316,19 @@ export function TerminalPanel() {
       requestAnimationFrame(() => sendToChat());
     };
     const onClear = (): void => clearActive();
+    const onAsk = (): void => {
+      setOpen(true);
+      setAskOpen(true);
+    };
     window.addEventListener('vlm-terminal-new', onNew);
     window.addEventListener('vlm-terminal-send-to-chat', onSend);
     window.addEventListener('vlm-terminal-clear-active', onClear);
+    window.addEventListener('vlm-terminal-ask', onAsk);
     return () => {
       window.removeEventListener('vlm-terminal-new', onNew);
       window.removeEventListener('vlm-terminal-send-to-chat', onSend);
       window.removeEventListener('vlm-terminal-clear-active', onClear);
+      window.removeEventListener('vlm-terminal-ask', onAsk);
     };
   }, [addTab, setOpen, sendToChat, clearActive]);
 
@@ -487,6 +516,17 @@ export function TerminalPanel() {
             </span>
             <span className="flex-1" />
             <div className="vlm-terminal-header-actions">
+              {/* First: it is the only action here that writes INTO the shell,
+                  and the only one that answers a question the terminal cannot. */}
+              <button
+                type="button"
+                className="vlm-terminal-icon-btn"
+                title={tt('terminal.ask')}
+                aria-pressed={askOpen}
+                onClick={() => setAskOpen((v) => !v)}
+              >
+                <WandSparkles size={13} strokeWidth={1.75} />
+              </button>
               <button
                 type="button"
                 className="vlm-terminal-icon-btn"
@@ -555,6 +595,14 @@ export function TerminalPanel() {
           host's computed width, which under border-box includes padding — padding
           on the host itself makes fit() overestimate by ~2 columns and the right
           edge clips behind overflow:hidden. */}
+      {open && askOpen && (
+        <TerminalAskBar
+          sessionId={activeTab?.sessionId ?? null}
+          cwd={workspaceRoot ?? undefined}
+          history={askHistory()}
+          onClose={() => setAskOpen(false)}
+        />
+      )}
       <div className="vlm-term-body" style={{ display: open ? 'flex' : 'none' }}>
         <div className="vlm-terminal-host-frame">
           {started &&

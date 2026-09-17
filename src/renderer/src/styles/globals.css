@@ -3571,6 +3571,69 @@ textarea.vlm-settings-input {
   background: var(--vlm-soft-bg-hover);
   color: var(--text-primary);
 }
+/* ── Terminal ask bar — "what do I type?" ──────────────────────────────
+   Its own row between the header and the shell, not a popover: the answer is
+   typed onto the prompt line a few pixels below it, and a floating card over
+   the buffer would cover the output the question is usually about. Reads in
+   the menu register (12.5px Geist, -0.005em, primary ink) rather than the
+   terminal's mono — what goes in is prose; what comes out is the mono line
+   underneath. */
+.vlm-term-ask {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 6px 0 12px;
+  overflow: hidden;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-faint);
+  animation: vlm-term-ask-in 140ms var(--ease-out-soft) both;
+}
+@keyframes vlm-term-ask-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.vlm-term-ask-mark {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+/* The wait, on one element. A text shimmer cannot run here — the row holds an
+   input and an icon, and background-clip:text paints neither. */
+.vlm-term-ask.is-busy .vlm-term-ask-mark {
+  animation: vlm-term-ask-wait 1.4s linear infinite;
+}
+@keyframes vlm-term-ask-wait {
+  0%, 100% { opacity: 0.35; }
+  50%      { opacity: 1; }
+}
+.vlm-term-ask-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  letter-spacing: -0.005em;
+  outline: none;
+}
+.vlm-term-ask-input::placeholder { color: var(--text-muted); }
+.vlm-term-ask-input:disabled { color: var(--text-tertiary); }
+.vlm-term-ask-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-term-ask { animation: none; }
+  .vlm-term-ask.is-busy .vlm-term-ask-mark { animation: none; opacity: 0.6; }
+}
+
 .vlm-terminal-icon-btn:focus-visible {
   outline: 1px solid var(--border-strong);
   outline-offset: 1px;

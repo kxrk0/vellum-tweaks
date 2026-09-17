@@ -4,6 +4,7 @@ import type { ProviderId } from '@shared/types';
 import { resolveFastModel } from '../providers/fast-model';
 import { streamWithRetry } from '../providers/retry';
 import { logger } from '../core/logger';
+import { agentShellDialect } from './manager';
 
 /**
  * Terminal-AI helper. Two operations:
@@ -30,41 +31,69 @@ interface ExplainContext {
   cwd?: string;
 }
 
-const PLATFORM_LABEL = (() => {
-  const p = process.platform;
-  if (p === 'win32') return 'Windows (PowerShell)';
-  if (p === 'darwin') return 'macOS (zsh)';
-  if (p === 'linux') return 'Linux (bash)';
-  return p;
-})();
-
-function osShellHint(): string {
-  return process.platform === 'win32'
-    ? 'PowerShell on Windows. Prefer PowerShell-native cmdlets (Get-ChildItem, Select-Object, etc.) over POSIX equivalents. Use $null instead of /dev/null. Use backtick (`) for line continuation.'
-    : process.platform === 'darwin'
-    ? 'zsh on macOS. BSD coreutils — note that some flags differ from GNU (e.g., sed -i requires an empty backup arg).'
-    : 'bash on Linux. GNU coreutils available.';
+/**
+ * The shell this machine's terminal actually opens — asked, not assumed.
+ *
+ * `win32` used to mean `Windows (PowerShell)` here, and the hint that followed
+ * told the model to prefer `Get-ChildItem` and `$null`. But `resolveShell`
+ * opens **Git Bash** on Windows whenever Git for Windows is installed
+ * (manager.ts, the default branch), so on the common Windows setup every
+ * suggestion was written for the wrong shell. That is the same trap that once
+ * had a model type `2>nul` into Git Bash and create a FILE called `nul` in the
+ * user's repository (2026-09-14) — one layer up.
+ *
+ * `agentShellDialect()` is the cached, synchronous answer to "bash or
+ * PowerShell on this machine" and picks Git Bash exactly as `resolveShell`
+ * does. The one case it cannot see is a tab opened from a PROFILE, which may
+ * name any shell; that profile surface has no UI of its own yet, and when it
+ * gets one the session's own shell should travel with the request.
+ */
+function shellProfile(): { label: string; hint: string } {
+  const dialect = agentShellDialect();
+  if (process.platform === 'win32') {
+    return dialect === 'powershell'
+      ? {
+          label: 'Windows (PowerShell)',
+          hint: 'PowerShell on Windows. Prefer PowerShell-native cmdlets (Get-ChildItem, Select-Object, etc.) over POSIX equivalents. Use $null instead of /dev/null. Use backtick (`) for line continuation.',
+        }
+      : {
+          label: 'Windows (Git Bash)',
+          hint: 'Git Bash on Windows — POSIX tools, not PowerShell and not cmd.exe. Paths are /c/Users/..., not C:\\Users\\.... Use /dev/null, not nul. Windows-only executables still work by name (git, npm, node).',
+        };
+  }
+  if (process.platform === 'darwin') {
+    return {
+      label: 'macOS (zsh)',
+      hint: 'zsh on macOS. BSD coreutils — note that some flags differ from GNU (e.g., sed -i requires an empty backup arg).',
+    };
+  }
+  return { label: 'Linux (bash)', hint: 'bash on Linux. GNU coreutils available.' };
 }
 
-const SUGGEST_SYSTEM = `You are a terminal command assistant. Output EXACTLY ONE shell command for the user's request — no explanation, no quotes, no markdown fences, just the raw command.
+export function suggestSystem(): string {
+  const shell = shellProfile();
+  return `You are a terminal command assistant. Output EXACTLY ONE shell command for the user's request — no explanation, no quotes, no markdown fences, just the raw command.
 
-Target shell: ${PLATFORM_LABEL}
-${osShellHint()}
+Target shell: ${shell.label}
+${shell.hint}
 
 Rules:
 - One line only. Pipe / chain with && or ; if needed, but stay on one line.
 - Quote paths that may contain spaces.
-- Prefer safe, non-destructive commands. If the request implies destruction (rm -rf, force-push, drop database), still output the command — the UI gates execution behind an explicit Run click.
+- Prefer safe, non-destructive commands. If the request implies destruction (rm -rf, force-push, drop database), still output the command — the UI types it onto the prompt line and the user presses Enter, so nothing runs unread.
 - Never output prose, comments, or backticks.`;
+}
 
-const EXPLAIN_SYSTEM = `You are a terminal error explainer. The user pastes a recent error. Respond with:
+export function explainSystem(): string {
+  return `You are a terminal error explainer. The user pastes a recent error. Respond with:
 
 1. ONE-line plain-language summary of what failed.
 2. ONE-line suggested fix (concrete command or config change).
 
 Keep total response under 4 lines. No markdown headings. No quotes around the suggestion.
 
-Target shell: ${PLATFORM_LABEL}`;
+Target shell: ${shellProfile().label}`;
+}
 
 /** Read a streaming response and return the full concatenated text. */
 async function collectText(
@@ -100,7 +129,7 @@ export async function suggestCommand(
     const stream = streamWithRetry(() => fast.fastProvider.stream(
       {
         model: fast.fastModel,
-        system: SUGGEST_SYSTEM,
+        system: suggestSystem(),
         messages: [{ role: 'user', content: userBlocks.join('\n') }],
         tools: [],
         maxTokens: 200,
@@ -143,7 +172,7 @@ export async function explainError(
     const stream = streamWithRetry(() => fast.fastProvider.stream(
       {
         model: fast.fastModel,
-        system: EXPLAIN_SYSTEM,
+        system: explainSystem(),
         messages: [{ role: 'user', content: userBlocks.join('\n') }],
         tools: [],
         maxTokens: 350,

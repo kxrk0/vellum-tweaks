@@ -166,6 +166,7 @@ const MENUS: Menu[] = [
       { label: 'Toggle Terminal', shortcut: 'Ctrl+`', run: toggleTerminal },
       'separator',
       { label: 'Clear Terminal', run: () => emit('vlm-terminal-clear-active') },
+      { label: 'Ask for a Command', run: () => emit('vlm-terminal-ask') },
       { label: 'Send Output to Chat', run: () => emit('vlm-terminal-send-to-chat') },
     ],
   },
