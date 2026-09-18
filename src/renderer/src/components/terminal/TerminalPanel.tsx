@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // Types are free; the CSS is tiny and must be present before first paint.
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
+import type { TerminalProfile } from '@shared/types';
 import '@xterm/xterm/css/xterm.css';
 import {
   Eraser,
@@ -98,6 +99,11 @@ interface Tab {
    *  fitted size INSIDE the view, so the shell is born at real dimensions). */
   sessionId: string | null;
   dead: boolean;
+  /** Which detected shell this tab was opened with. Undefined means the
+   *  default one — the shell `+` gives you, which is what almost every tab
+   *  is. It lives on the TAB rather than on the session because the view
+   *  creates the pty itself, at the size it measured. */
+  profileId?: string;
 }
 
 interface ViewControls {
@@ -112,7 +118,12 @@ interface ViewControls {
 }
 
 let nextTabKey = 1;
-const freshTab = (): Tab => ({ key: `t${nextTabKey++}`, sessionId: null, dead: false });
+const freshTab = (profileId?: string): Tab => ({
+  key: `t${nextTabKey++}`,
+  sessionId: null,
+  dead: false,
+  profileId,
+});
 
 export function TerminalPanel() {
   const open = useTerminal((s) => s.open);
@@ -134,6 +145,20 @@ export function TerminalPanel() {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   /** Right-click menu over a session row: which tab, and where it opened. */
   const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null);
+  /**
+   * The shells this machine actually has.
+   *
+   * The main process has always detected them — Git Bash, cmd, PowerShell,
+   * pwsh, every WSL distro, `$SHELL` — persisted user-made ones, and honoured
+   * `create({ profileId })` all the way down to the pty. Nothing in the
+   * renderer had ever asked for the list, so the whole thing was unreachable:
+   * you got the default shell and no way to say otherwise. On Windows that
+   * matters more than anywhere, because the default is Git Bash and half the
+   * commands a person wants to paste are PowerShell's.
+   */
+  const [profiles, setProfiles] = useState<TerminalProfile[]>([]);
+  /** Anchor for the shell picker, or null while it is closed. */
+  const [shellMenu, setShellMenu] = useState<{ x: number; y: number } | null>(null);
   /** True while the resize handle is being dragged. Refits are suppressed for
    *  the duration: resizing the pty on every pointer move makes a running TUI
    *  reflow dozens of times, littering scrollback with stale frames. One refit
@@ -241,8 +266,8 @@ export function TerminalPanel() {
     ? workspaceRoot.split(/[\\/]/).filter(Boolean).pop() ?? null
     : null;
 
-  const addTab = useCallback((): void => {
-    const t = freshTab();
+  const addTab = useCallback((profileId?: string): void => {
+    const t = freshTab(profileId);
     setTabs((prev) => [...prev, t]);
     setActiveKey(t.key);
   }, []);
@@ -519,6 +544,25 @@ export function TerminalPanel() {
     setFull(false);
   }, [workspaceRoot, contextEpoch, setFull]);
 
+  // Detected once, not per open: the set of shells on a machine does not
+  // change while the app runs, and a failed probe must not take the panel
+  // down with it.
+  useEffect(() => {
+    if (!started) return;
+    let cancelled = false;
+    void window.api.terminal
+      .listProfiles()
+      .then((list) => {
+        if (!cancelled) setProfiles(list);
+      })
+      .catch(() => {
+        /* no picker rather than a broken panel */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [started]);
+
   const isFull = open && full;
 
   return (
@@ -601,10 +645,27 @@ export function TerminalPanel() {
                 type="button"
                 className="vlm-terminal-icon-btn"
                 title={tt('terminal.newTab')}
-                onClick={addTab}
+                onClick={() => addTab()}
               >
                 <Plus size={13} strokeWidth={1.75} />
               </button>
+              {/* Only when there is a choice. On a machine with one detected
+                  shell there is nothing to pick and no chrome appears. */}
+              {profiles.length > 1 && (
+                <button
+                  type="button"
+                  className="vlm-terminal-icon-btn vlm-terminal-shell-caret"
+                  title={tt('terminal.chooseShell')}
+                  aria-haspopup="menu"
+                  aria-expanded={shellMenu !== null}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setShellMenu({ x: r.left, y: r.bottom + 4 });
+                  }}
+                >
+                  <ChevronDown size={12} strokeWidth={2} />
+                </button>
+              )}
               <span className="vlm-term-actions-divider" aria-hidden />
               <button
                 type="button"
@@ -653,6 +714,7 @@ export function TerminalPanel() {
                 sessionId={t.sessionId}
                 active={t.key === activeKey && open}
                 cwd={workspaceRoot ?? undefined}
+                profileId={t.profileId}
                 controlsRef={t.key === activeKey ? activeViewRef : null}
                 onSession={(id) =>
                   setTabs((prev) =>
@@ -717,13 +779,25 @@ export function TerminalPanel() {
           </aside>
         )}
       </div>
+      {shellMenu && (
+        <ChatRowMenu
+          x={shellMenu.x}
+          y={shellMenu.y}
+          onClose={() => setShellMenu(null)}
+          items={profiles.map((p) => ({
+            icon: SquareTerminal,
+            label: p.name,
+            onClick: () => addTab(p.id),
+          }))}
+        />
+      )}
       {menu && tabs.some((t) => t.key === menu.key) && (
         <ChatRowMenu
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            { icon: Plus, label: tt('terminal.newTab'), onClick: addTab },
+            { icon: Plus, label: tt('terminal.newTab'), onClick: () => addTab() },
             { icon: RotateCw, label: tt('terminal.restart'), onClick: () => restartTab(menu.key) },
             { icon: MessageSquareShare, label: tt('terminal.sendToChat'), onClick: sendToChat },
             {
@@ -755,13 +829,16 @@ interface TerminalViewProps {
   sessionId: string | null;
   active: boolean;
   cwd?: string;
+  /** Which detected shell to launch. Undefined is the machine default, which
+   *  is what the rail's embedded terminal and every ordinary tab want. */
+  profileId?: string;
   controlsRef: React.MutableRefObject<ViewControls | null> | null;
   onSession: (id: string) => void;
   onDead: () => void;
 }
 
 /** Exported for the rail's embedded terminal — same wiring, dedicated session. */
-export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSession, onDead }: TerminalViewProps) {
+export function TerminalView({ tabKey, sessionId, active, cwd, profileId, controlsRef, onSession, onDead }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -1131,7 +1208,9 @@ export function TerminalView({ tabKey, sessionId, active, cwd, controlsRef, onSe
           }
           // Session died while we were away — fall through to a fresh shell.
         }
-        const meta = await window.api.terminal.create({ cwd, cols: term.cols, rows: term.rows });
+        // The title comes back from main, derived from the profile that
+        // actually launched — the session column labels itself.
+        const meta = await window.api.terminal.create({ cwd, cols: term.cols, rows: term.rows, profileId });
         if (disposed) {
           void window.api.terminal.dispose(meta.id);
           return;

@@ -1676,5 +1676,6 @@ export const ja: Record<TranslationKey, string> = {
   'tool.askUser.done': '確認しました',
   'tool.answer.live': '回答を書いています',
   'tool.answer.done': '回答しました',
+  'terminal.chooseShell': 'シェルを選択',
   'mcpPanel.scopeProject': 'プロジェクト',
 };

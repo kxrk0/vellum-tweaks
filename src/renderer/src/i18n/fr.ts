@@ -1680,5 +1680,6 @@ export const fr: Record<TranslationKey, string> = {
   'tool.askUser.done': 'Question posée',
   'tool.answer.live': 'Rédaction de la réponse',
   'tool.answer.done': 'Réponse donnée',
+  'terminal.chooseShell': 'Choisir un shell',
   'mcpPanel.scopeProject': 'projet',
 };

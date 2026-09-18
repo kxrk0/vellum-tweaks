@@ -1672,5 +1672,6 @@ export const zh: Record<TranslationKey, string> = {
   'tool.askUser.done': '已向你确认',
   'tool.answer.live': '正在撰写答复',
   'tool.answer.done': '已答复',
+  'terminal.chooseShell': '选择 Shell',
   'mcpPanel.scopeProject': '项目',
 };

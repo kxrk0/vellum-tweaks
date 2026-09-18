@@ -1676,5 +1676,6 @@ export const ko: Record<TranslationKey, string> = {
   'tool.askUser.done': '물어봄',
   'tool.answer.live': '답변 작성 중',
   'tool.answer.done': '답변함',
+  'terminal.chooseShell': '셸 선택',
   'mcpPanel.scopeProject': '프로젝트',
 };

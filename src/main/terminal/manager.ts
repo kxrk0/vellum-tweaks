@@ -524,8 +524,14 @@ export class TerminalManager {
     await fs.writeFile(this.profilesPath, JSON.stringify(this.userProfiles, null, 2), 'utf-8');
   }
 
-  /** Resolve effective shell + args from opts, with profile lookup. */
-  private async resolveShell(opts: TerminalCreateOpts): Promise<{ shell: string; args: string[]; env: NodeJS.ProcessEnv; cwd?: string }> {
+  /** Resolve effective shell + args from opts, with profile lookup.
+   *
+   *  `name` comes back only when a profile matched. It is what the session is
+   *  called: the profile is resolved HERE, so deriving the title here is the
+   *  only place it cannot disagree with the shell that actually launched. A
+   *  renderer passing its own title would be asserting something it does not
+   *  own. */
+  private async resolveShell(opts: TerminalCreateOpts): Promise<{ shell: string; args: string[]; env: NodeJS.ProcessEnv; cwd?: string; name?: string }> {
     if (opts.profileId) {
       await this.loadProfiles();
       const all = [...this.builtinProfiles, ...this.userProfiles];
@@ -536,7 +542,8 @@ export class TerminalManager {
           shell: profile.shell,
           args: profile.args ?? [],
           env: mergedEnv,
-          cwd: opts.cwd ?? profile.cwd
+          cwd: opts.cwd ?? profile.cwd,
+          name: profile.name
         };
       }
     }
@@ -930,6 +937,23 @@ export class TerminalManager {
     proc.on('close', (code, sig) => {
       this.onSessionExit(session.id, code, sig ?? undefined);
     });
+
+    // A ChildProcess that cannot start emits `error`, and an `error` with no
+    // listener is an uncaught exception — in the main process, that is the app
+    // going down. `run()` has always handled this (`[spawn error: …]` into the
+    // output, then exit); the interactive path never did, and it is the path
+    // where a bad shell is most likely: a saved profile pointing at a moved
+    // binary, a WSL distro uninstalled after it was detected, a PATH that
+    // changed. The session must say it could not start, not take the window
+    // with it.
+    proc.on('error', (err) => {
+      const line = `
+[shell failed to start: ${err.message}]
+`;
+      this.appendBuffer(session, line);
+      this.sendOutput(session.id, line);
+      this.onSessionExit(session.id, null, undefined);
+    });
   }
 
   /* ---------------------------------------------------------------- */
@@ -956,7 +980,8 @@ export class TerminalManager {
 
     const meta: TerminalSessionMeta = {
       id,
-      title: opts.title ?? 'Terminal',
+      // An explicit title still wins — the agent names its own sessions.
+      title: opts.title ?? resolved.name ?? 'Terminal',
       cwd,
       cols: opts.cols ?? 80,
       rows: opts.rows ?? 24,

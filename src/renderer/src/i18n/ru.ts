@@ -1680,5 +1680,6 @@ export const ru: Record<TranslationKey, string> = {
   'tool.askUser.done': 'Спросил вас',
   'tool.answer.live': 'Пишет ответ',
   'tool.answer.done': 'Ответил',
+  'terminal.chooseShell': 'Выбрать оболочку',
   'mcpPanel.scopeProject': 'проект',
 };

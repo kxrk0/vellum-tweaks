@@ -1680,5 +1680,6 @@ export const tr: Record<TranslationKey, string> = {
   'tool.askUser.done': 'Sana soruldu',
   'tool.answer.live': 'Cevap yazılıyor',
   'tool.answer.done': 'Cevaplandı',
+  'terminal.chooseShell': 'Kabuk seç',
   'mcpPanel.scopeProject': 'proje',
 };

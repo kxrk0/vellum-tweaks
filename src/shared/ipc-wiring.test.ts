@@ -299,3 +299,106 @@ describe('renderer subscriptions', () => {
     expect(unheard.sort()).toEqual(KNOWN_DARK_BROADCASTS);
   });
 });
+
+/**
+ * A capability with no door.
+ *
+ * The preload bridge exists for exactly one consumer. A method on it that no
+ * renderer file calls is not a small thing left undone — it is a whole feature
+ * built, typed, handled in main, mirrored in two interfaces, and unreachable.
+ * Terminal profiles were the case that made this check: main detected Git Bash,
+ * cmd, PowerShell, pwsh, every WSL distro and `$SHELL`, persisted user-made
+ * ones, honoured `create({ profileId })` down to the pty, and bridged all three
+ * methods — while the only way to open a terminal was a `+` that always took
+ * the default. Nothing was broken. Nothing was reachable either, and no test
+ * had an opinion about that.
+ *
+ * The list below is a backlog, not a verdict: some of these are surfaces that
+ * have not been built yet, some are probably dead and removable. Each needs
+ * looking at on its own. What the exact-equality assertion buys is that a
+ * THIRTY-THIRD cannot join them quietly — a bridge method added without a
+ * caller fails here, in the same diff that added it, which is the only moment
+ * anyone still remembers what it was for.
+ */
+const KNOWN_DOORLESS = [
+  'architecture.setConfig',
+  'architecture.validate',
+  'audit.exportSession',
+  'audit.saveAs',
+  'chat.getAIAuthorshipForFile',
+  'chatSessions.getLastActive',
+  'claudemd.getLoaded',
+  'editor.reportActive',
+  'extHost.invokeCommand',
+  'extHost.setTrust',
+  'extensions.importFromVSCode',
+  'extensions.installFromMarketplace',
+  'extensions.searchMarketplace',
+  'git.addRemote',
+  'git.blameLine',
+  'git.getFileAtHead',
+  'github.defaultCloneDir',
+  'llmAudit.exportCsv',
+  'llmAudit.onRecorded',
+  'lsp.navTree',
+  'pr.currentUser',
+  'secrets.deleteGeneric',
+  'secrets.getGeneric',
+  'secrets.getKey',
+  'secrets.getWorkspaceKey',
+  'secrets.setGeneric',
+  // The other half of the profile feature: nothing on screen can CREATE a
+  // profile, only pick a detected one. The picker shipped first because a
+  // detected shell is the common case; an editor for custom ones is its own
+  // surface and its own decision.
+  'terminal.deleteProfile',
+  'terminal.saveProfile',
+  'updater.getChangelog',
+  'updater.markChangelogSeen',
+  'verify.setConfig',
+  'workspace.listFiles',
+];
+
+/**
+ * Every identifier the renderer names, minus the two places a name can appear
+ * without being a call.
+ *
+ * `host.ts` declares the API and also uses it, so only its `VellumCodeApi`
+ * block is removed rather than the whole file — dropping the file reported
+ * `secrets.setKey` as doorless while `lib/host.ts` was calling it. The i18n
+ * tables are dropped whole: they are prose keyed by string, and a translation
+ * key that happens to contain a method name is not a caller.
+ */
+function rendererCallSites(): Set<string> {
+  const out = new Set<string>();
+  for (const file of walk(RENDERER_SRC)) {
+    if (file.includes(`${path.sep}i18n${path.sep}`)) continue;
+    let src = fs.readFileSync(file, 'utf8');
+    if (file.endsWith(`${path.sep}host.ts`)) {
+      const at = src.indexOf('export interface VellumCodeApi {');
+      if (at >= 0) {
+        let depth = 0;
+        for (let i = src.indexOf('{', at); i < src.length; i++) {
+          if (src[i] === '{') depth++;
+          else if (src[i] === '}' && --depth === 0) {
+            src = src.slice(0, at) + src.slice(i + 1);
+            break;
+          }
+        }
+      }
+    }
+    for (const m of src.matchAll(/\b[A-Za-z_][A-Za-z0-9_]*/g)) out.add(m[0]);
+  }
+  return out;
+}
+
+describe('bridged capabilities have a way in', () => {
+  it('has a caller on screen for every method the bridge exposes', () => {
+    const called = rendererCallSites();
+    const doorless: string[] = [];
+    for (const [ns, members] of bridgeApi) {
+      for (const m of members) if (!called.has(m)) doorless.push(`${ns}.${m}`);
+    }
+    expect(doorless.sort()).toEqual(KNOWN_DOORLESS);
+  });
+});

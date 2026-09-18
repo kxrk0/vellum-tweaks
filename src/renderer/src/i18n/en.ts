@@ -1690,6 +1690,7 @@ export const en = {
   'tool.askUser.done': 'Asked you',
   'tool.answer.live': 'Writing the answer',
   'tool.answer.done': 'Answered',
+  'terminal.chooseShell': 'Choose a shell',
   'mcpPanel.scopeProject': 'project',
 } as const;
 
