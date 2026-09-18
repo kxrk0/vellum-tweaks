@@ -91,7 +91,6 @@ import type {
   Recipe,
   WorkspaceSettings,
   UpdateState,
-  ChangelogPayload,
   PortableGitStatus,
   LicensePayload,
   LicenseStatus,
@@ -591,8 +590,6 @@ export interface VellumCodeApi {
     installNow(): Promise<void>;
     getState(): Promise<UpdateState>;
     onStateChanged(cb: (state: UpdateState) => void): () => void;
-    getChangelog(): Promise<ChangelogPayload>;
-    markChangelogSeen(): Promise<void>;
   };
   /** Portable Git auto-installer (Windows) — bash shell for the agent terminal. */
   portableGit: {

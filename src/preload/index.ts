@@ -87,7 +87,6 @@ import type {
   Recipe,
   WorkspaceSettings,
   UpdateState,
-  ChangelogPayload,
   PortableGitStatus,
   LicensePayload,
   LicenseStatus,
@@ -1248,13 +1247,7 @@ export const api = {
       const listener = (_e: unknown, state: UpdateState): void => cb(state);
       ipcRenderer.on(IPC.Updater.StateChanged, listener);
       return () => ipcRenderer.off(IPC.Updater.StateChanged, listener);
-    },
-    /** invoke(): ChangelogPayload — release notes for the running version. */
-    getChangelog: (): Promise<ChangelogPayload> =>
-      ipcRenderer.invoke(IPC.Updater.GetChangelog),
-    /** invoke(): void — record the running version as seen. */
-    markChangelogSeen: (): Promise<void> =>
-      ipcRenderer.invoke(IPC.Updater.MarkChangelogSeen)
+    }
   },
 
   /**

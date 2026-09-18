@@ -353,8 +353,6 @@ const KNOWN_DOORLESS = [
   // surface and its own decision.
   'terminal.deleteProfile',
   'terminal.saveProfile',
-  'updater.getChangelog',
-  'updater.markChangelogSeen',
   'verify.setConfig',
   'workspace.listFiles',
 ];

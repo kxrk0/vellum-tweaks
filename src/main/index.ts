@@ -118,7 +118,6 @@ import { registerRecipeHandlers } from './ipc/recipes';
 import { RailBrowserBridge } from './browser/rail-browser';
 import { AutoUpdaterService } from './updater/auto-updater';
 import { registerUpdaterHandlers } from './ipc/updater';
-import { seedFirstRunVersion } from './updater/changelog';
 import { DeepLinkRouter, registerVellumProtocol } from './protocol/deep-links';
 import { LicenseManager } from './license/license-manager';
 import { registerLicenseHandlers } from './ipc/license';
@@ -1067,9 +1066,6 @@ if (!gotLock) {
     const updaterService = new AutoUpdaterService();
     updaterService.init(getWindow);
     registerUpdaterHandlers(updaterService);
-    // Record the running version on first-ever launch so the post-update
-    // changelog only surfaces after a genuine update, never on fresh install.
-    seedFirstRunVersion();
     // Update detection is near-real-time by user call ("update geldiği gibi
     // boştayken aktifleşip tetiklemesi lazım"): a 5-minute poll while open
     // (the check is one small latest.yml GET against the release CDN — no

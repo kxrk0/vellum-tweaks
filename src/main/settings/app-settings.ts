@@ -24,7 +24,6 @@ const DEFAULTS: AppSettings = {
   lastModel: null,
   lastWorkspace: null,
   lastActiveChatId: null,
-  lastSeenVersion: null,
   anthropic1MContext: false,
 };
 
@@ -70,8 +69,6 @@ export function loadAppSettingsSync(): AppSettings {
         typeof parsed.lastWorkspace === 'string' ? parsed.lastWorkspace : null,
       lastActiveChatId:
         typeof parsed.lastActiveChatId === 'string' ? parsed.lastActiveChatId : null,
-      lastSeenVersion:
-        typeof parsed.lastSeenVersion === 'string' ? parsed.lastSeenVersion : null,
       anthropic1MContext:
         typeof parsed.anthropic1MContext === 'boolean'
           ? parsed.anthropic1MContext

@@ -1914,12 +1914,6 @@ export type UpdateState =
  * `shouldShow` is true only when the app has been seen before at a different
  * version (i.e. a real update happened) — never on first install.
  */
-export interface ChangelogPayload {
-  version: string;
-  notes: string;
-  shouldShow: boolean;
-}
-
 /* ============================================================
    Deep links — vellum:// custom protocol                    */
 /* ============================================================ */
@@ -2624,10 +2618,6 @@ export interface AppSettings {
   apiServerEnabled?: boolean;
   /** Port the local HTTP API server binds to. Default 3839. */
   apiServerPort?: number;
-  /** App version the user last saw the changelog for. Used to decide whether
-   *  to surface the post-update changelog. Null until the first launch is
-   *  recorded. */
-  lastSeenVersion?: string | null;
   /** Opt in to Anthropic's 1M-token context window (Claude 4 Sonnet/Opus).
    *  Sends the `context-1m-2025-08-07` beta header and scales the auto-compact
    *  threshold to 1M. Requires an eligible usage tier — leave off unless your

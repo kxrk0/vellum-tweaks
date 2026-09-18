@@ -857,11 +857,7 @@ export const IPC = {
     /** invoke(): UpdateState — returns the current updater state. */
     GetState: 'updater:get-state',
     /** Main → renderer broadcast: UpdateState whenever the updater state changes. */
-    StateChanged: 'updater:state-changed',
-    /** invoke(): ChangelogPayload — notes for the running version + whether to show. */
-    GetChangelog: 'updater:get-changelog',
-    /** invoke(): void — record the running version as seen. */
-    MarkChangelogSeen: 'updater:mark-changelog-seen'
+    StateChanged: 'updater:state-changed'
   },
 
   /**

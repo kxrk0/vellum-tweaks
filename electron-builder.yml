@@ -26,8 +26,6 @@ extraResources:
     to: skills
     filter:
       - '**/*'
-  - from: CHANGELOG.md
-    to: CHANGELOG.md
   # main/index.ts reads the window icon from resourcesPath in a packaged build.
   - from: build/icon.png
     to: icon.png
