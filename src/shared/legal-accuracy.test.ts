@@ -124,3 +124,64 @@ describe('the terms cover what a reader needs to find', () => {
     expect(LEGAL).toMatch(/mandatory law of the country they live in/i);
   });
 });
+
+/**
+ * The Turkish documents are the same documents.
+ *
+ * KVKK Article 10 wants the disclosure made in a language the reader reads,
+ * and the operator is established in Türkiye — so the translation is not a
+ * courtesy, it is the compliance. What makes a translated policy dangerous is
+ * drift: the English one grows a paragraph about a new outbound request and
+ * the Turkish one does not, and the reader who needs it most is the one who
+ * cannot tell. Section counts are the cheapest thing that catches it.
+ */
+describe('the Turkish documents keep up with the English ones', () => {
+  const TR = read('site/content/legal-tr.ts');
+
+  const headings = (src: string, constName: string): string[] => {
+    const start = src.indexOf(`export const ${constName}`);
+    expect(start, `${constName} is missing`).toBeGreaterThan(-1);
+    const end = src.indexOf('\nexport const ', start + 10);
+    const block = src.slice(start, end === -1 ? undefined : end);
+    return [...block.matchAll(/heading:\s*'([^']+)'/g)].map((m) => m[1]!);
+  };
+
+  it('translates the privacy policy section for section', () => {
+    expect(headings(TR, 'PRIVACY_TR')).toHaveLength(headings(LEGAL, 'PRIVACY').length);
+  });
+
+  it('translates the terms section for section', () => {
+    expect(headings(TR, 'TERMS_TR')).toHaveLength(headings(LEGAL, 'TERMS').length);
+  });
+
+  it('carries the same updated date, because they are one document', () => {
+    const dateOf = (src: string, constName: string): string => {
+      const at = src.indexOf(`export const ${constName}`);
+      return /updated:\s*'([\d-]+)'/.exec(src.slice(at))?.[1] ?? '';
+    };
+    expect(dateOf(TR, 'PRIVACY_TR')).toBe(dateOf(LEGAL, 'PRIVACY'));
+    expect(dateOf(TR, 'TERMS_TR')).toBe(dateOf(LEGAL, 'TERMS'));
+  });
+
+  it('states the KVKK legal ground and the Article 11 rights', () => {
+    // The two things Turkish law asks for that the English text has no reason
+    // to carry: why the processing is lawful, and what the person can demand.
+    expect(TR).toMatch(/KVKK md\. 5/);
+    expect(TR).toMatch(/KVKK md\. 11/);
+    expect(TR).toMatch(/aydınlatma yükümlülüğü/);
+  });
+
+  it('is reachable — both routes exist and each points at the other', () => {
+    for (const [en, tr] of [
+      ['site/app/privacy/page.tsx', 'site/app/tr/privacy/page.tsx'],
+      ['site/app/terms/page.tsx', 'site/app/tr/terms/page.tsx'],
+    ]) {
+      const enSrc = read(en!);
+      const trSrc = read(tr!);
+      expect(enSrc).toContain('otherHref="/tr/');
+      expect(trSrc).toContain('otherHref="/');
+      expect(enSrc).toContain('languages:');
+      expect(trSrc).toContain('languages:');
+    }
+  });
+});

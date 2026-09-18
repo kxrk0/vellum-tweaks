@@ -114,3 +114,11 @@
     font-size: 30px;
   }
 }
+
+// The separator between the date and the language switch. Decorative, so it is
+// hidden from assistive technology and carries the air rather than a glyph
+// anyone has to read.
+.dot {
+  margin-inline: 8px;
+  color: var(--ink-muted);
+}
