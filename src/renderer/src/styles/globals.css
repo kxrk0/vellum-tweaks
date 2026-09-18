@@ -10439,7 +10439,7 @@ textarea.vlm-settings-input {
      becomes the single hairline dividing question from input, and the pair
      reads as one shape. A detached rule made it an island one gap away from
      the field the answer is typed into, which was the whole problem. */
-  padding: 12px 16px 10px;
+  padding: 14px 18px 12px;
   background: var(--vlm-soft-bg);
   border: 1px solid var(--vlm-soft-border);
   border-bottom: 0;
@@ -10455,10 +10455,19 @@ textarea.vlm-settings-input {
   box-shadow: var(--shadow-panel);
 }
 
+/* No air between the branch and the field. The composer keeps `pt-2` when it
+   stands alone; with a question docked above it that 8px is a seam running
+   through the middle of what is meant to read as one surface. */
+.vlm-composer-outer[data-branched] {
+  padding-top: 0;
+}
+/* The question is the thing being answered, so it reads at the composer's own
+   size. It shipped a size below the input it feeds — the smallest type on the
+   screen asking the most important question on it. */
 .vlm-askbranch-q {
-  padding: 1px 0 5px;
-  font-size: 13px;
-  line-height: 1.55;
+  padding: 2px 0 7px;
+  font-size: 14.5px;
+  line-height: 1.5;
   color: var(--text-primary);
 }
 
@@ -10467,12 +10476,12 @@ textarea.vlm-settings-input {
   align-items: baseline;
   gap: 10px;
   width: 100%;
-  padding: 5px 8px 5px 0;
+  padding: 7px 8px 7px 0;
   background: none;
   border: 0;
   border-radius: 6px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13.5px;
   line-height: 1.5;
   text-align: left;
   color: var(--text-secondary);
@@ -10496,7 +10505,7 @@ textarea.vlm-settings-input {
 .vlm-askbranch-n {
   min-width: 1ch;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   transition: color 180ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -10508,9 +10517,9 @@ textarea.vlm-settings-input {
 }
 
 .vlm-askbranch-hint {
-  padding-top: 5px;
+  padding-top: 7px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--text-muted);
 }

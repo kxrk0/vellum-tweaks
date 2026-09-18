@@ -4,6 +4,7 @@ import { cn } from '@/lib/cn';
 import { looksLikeCode, guessFenceLang } from '@/lib/paste-code';
 import { detectSecret } from '@/lib/secret-detect';
 import { planFirstPrompt } from '@/lib/plan-prompt';
+import { usePendingQuestion } from '@/lib/pending-question';
 import { ImageLightbox } from './message/ImageLightbox';
 import { isVisionCapable } from '@/lib/vision-gate';
 import { usePermissions } from '@/stores/permissions';
@@ -1369,13 +1370,22 @@ export function ChatInput() {
   const canQueue = busy && (!!draft.trim() || attachments.length > 0);
   const canSend = busy ? canQueue : !!draft.trim() || attachments.length > 0;
 
+  // Whether the agent's open question is docked directly above.
+  const pendingQuestion = usePendingQuestion();
+
   const cancelQueuedSteering = (): void => {
     void window.api.chat.cancelQueuedMessages().then(() => clearQueuedSteering());
   };
 
   return (
     <div ref={panelRef} className="bg-transparent">
-      <div className="vlm-composer-outer w-full pb-3 pt-2">
+      {/* The branch and the composer are one shape. `pt-2` is the air the
+          composer keeps when it stands alone; with a question docked above it
+          that air is a seam through the middle of a single surface. */}
+      <div
+        className="vlm-composer-outer w-full pb-3 pt-2"
+        data-branched={pendingQuestion ? '' : undefined}
+      >
         {queuedSteering > 0 && (
           <div className="mb-1.5 flex items-center justify-end gap-2 pr-1">
             <span className="vlm-mono-caps text-text-tertiary">

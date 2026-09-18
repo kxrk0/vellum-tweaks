@@ -4,6 +4,8 @@ import './styles/globals.css';
 import { useUpdater } from './stores/updater';
 import { UpdateCard } from './components/updater/UpdateCard';
 import { ModelPicker } from './components/ModelPicker';
+import { AssistantMessage, UserMessage } from './components/MessageBubble';
+import { demoUserTurn, demoAssistantTurn, demoToolCalls } from './preview-scenes';
 import { useChat } from './stores/chat';
 import type { UpdateState } from '@shared/types';
 
@@ -55,6 +57,29 @@ function fakeCatalogue(n: number) {
 }
 
 function Bench() {
+  if (component === 'transcript') {
+    // The real transcript components, with demo contents. Nothing here comes
+    // from a conversation on this machine — those are the user's own client
+    // projects, and a launch video is not the place for somebody's private
+    // work. What is real is the rendering: these are the components that ship.
+    useChat.setState({
+      turns: [
+        { kind: 'user', turn: demoUserTurn },
+        { kind: 'assistant', turn: demoAssistantTurn },
+      ],
+      toolCalls: demoToolCalls,
+      busy: false,
+    } as never);
+    return (
+      /* The app's own reading measure: 720px is ~75 characters at the body
+         size, and the transcript is built around it. */
+      <div className="vlm-preview-transcript" style={{ width: 720, margin: '0 auto', padding: '28px 0' }}>
+        <UserMessage turn={demoUserTurn} turnIndex={0} />
+        <AssistantMessage turn={demoAssistantTurn} turnIndex={1} lastUserText={demoUserTurn.text} />
+      </div>
+    );
+  }
+
   if (component === 'model') {
     // The picker's own cost, with no IPC and no network in the way: if the
     // stutter is in rendering, it is visible here; if it is not, it is in the
