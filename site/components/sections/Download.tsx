@@ -15,36 +15,44 @@ const ARCHIVE_URL = 'https://github.com/kxrk0/vellum-code-releases/releases';
 export function Download({ release }: { release: ReleaseInfo }) {
   return (
     <Section id="download">
-      <div className={s.head}>
-        <Eyebrow>{DOWNLOAD.eyebrow}</Eyebrow>
-        <Heading>{DOWNLOAD.title}</Heading>
-        <Lede>{DOWNLOAD.lede}</Lede>
-      </div>
+      {/* What it is on the left, what to do about it on the right. The actions
+          used to sit under the lede in the same narrow column with the rest of
+          the shell empty beside them — the last thing on the page, and the
+          least placed. */}
+      <div className={s.layout}>
+        <div>
+          <Eyebrow>{DOWNLOAD.eyebrow}</Eyebrow>
+          <Heading>{DOWNLOAD.title}</Heading>
+          <Lede>{DOWNLOAD.lede}</Lede>
+        </div>
 
-      <div className={s.cta}>
-        {/* The feed's own URL when it answered; the archive when it did not. A
-            download button that 404s is worse than one that goes somewhere
-            slightly less direct. */}
-        <ButtonLink href={release.downloadUrl ?? ARCHIVE_URL} external={!release.downloadUrl}>
-          <DownloadIcon size={15} strokeWidth={1.75} aria-hidden />
-          Download for Windows
-        </ButtonLink>
-        <ButtonLink href={ARCHIVE_URL} weight="quiet" external>
-          <Archive size={15} strokeWidth={1.75} aria-hidden />
-          All releases
-        </ButtonLink>
-      </div>
+        <div className={s.actions}>
+          <div className={s.cta}>
+            {/* The feed's own URL when it answered; the archive when it did not.
+                A download button that 404s is worse than one that goes
+                somewhere slightly less direct. */}
+            <ButtonLink href={release.downloadUrl ?? ARCHIVE_URL} external={!release.downloadUrl}>
+              <DownloadIcon size={15} strokeWidth={1.75} aria-hidden />
+              Download for Windows
+            </ButtonLink>
+            <ButtonLink href={ARCHIVE_URL} weight="quiet" external>
+              <Archive size={15} strokeWidth={1.75} aria-hidden />
+              All releases
+            </ButtonLink>
+          </div>
 
-      <p className={cx(s.meta, !release.live && s.stale)}>
-        {release.live
-          ? `v${release.version} · Windows x64 · macOS and Linux build from source`
-          : `Showing v${release.version} — the update feed could not be reached, so this may not be the newest.`}
-      </p>
+          <p className={cx(s.meta, !release.live && s.stale)}>
+            {release.live
+              ? `v${release.version} · Windows x64`
+              : `Showing v${release.version} — the update feed could not be reached, so this may not be the newest.`}
+          </p>
 
-      <div className={s.cliBlock}>
-        <span className={s.cliLabel}>Or the CLI, same engine</span>
-        <CopyCommand command="npm i -g vellum-code" />
-        <CopyCommand command="vellum init && vellum" />
+          <div className={s.cliBlock}>
+            <span className={s.cliLabel}>Or the CLI, same engine</span>
+            <CopyCommand command="npm i -g vellum-code" />
+            <CopyCommand command="vellum init && vellum" />
+          </div>
+        </div>
       </div>
     </Section>
   );

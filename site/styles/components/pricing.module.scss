@@ -30,6 +30,13 @@
   &[data-current] {
     border-color: var(--border-strong);
     background: var(--elevated);
+
+    // A faint hairline drawn for the base surface vanishes against the lighter
+    // one, so the ONE card that is actually available was the one card with no
+    // rule under its name.
+    .cardHead {
+      border-bottom-color: var(--border);
+    }
   }
 }
 

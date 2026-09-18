@@ -53,7 +53,7 @@ export function Hero({ version }: { version: string }) {
         </span>
         <span className={s.pill}>
           <MonitorSmartphone size={11} strokeWidth={2} aria-hidden />
-          Windows · macOS · Linux
+          Windows
         </span>
         </div>
 

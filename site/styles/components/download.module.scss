@@ -1,7 +1,26 @@
 @use '../tokens' as *;
 
-.head {
-  margin-bottom: $space-xl;
+// What it is on the left, what to do about it on the right. The actions used
+// to sit under the lede in the same narrow column, with the rest of the shell
+// empty beside them — the last thing on the page, and the least placed.
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: $space-xxl;
+  align-items: start;
+
+  @include below($bp-wide) {
+    grid-template-columns: 1fr;
+    gap: $space-xl;
+  }
+}
+
+// The right column is one stack: the two buttons, the build line under them,
+// then the CLI. It holds together because they are the same instruction said
+// three ways.
+.actions {
+  display: flex;
+  flex-direction: column;
 }
 
 .cta {
@@ -27,7 +46,6 @@
   display: flex;
   flex-direction: column;
   gap: $space-sm;
-  max-width: $prose;
 }
 
 .cliLabel {
