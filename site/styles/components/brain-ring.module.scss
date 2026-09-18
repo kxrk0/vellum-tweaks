@@ -1,0 +1,222 @@
+@use '../tokens' as *;
+
+// The ring is the section's one authored moment: it draws itself once when it
+// arrives, then keeps a slow pulse on the rim. Everything else on the page
+// enters by fading, so this is the only thing that is seen to be built.
+.ring {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+// ── the web ────────────────────────────────────────────────────────────────
+
+.chord {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+  // Long enough to cover the longest chord; the exact number does not matter
+  // because the dash is the whole path.
+  stroke-dasharray: 900;
+  stroke-dashoffset: 900;
+  transition:
+    stroke-dashoffset 1.9s $ease,
+    stroke 260ms ease,
+    opacity 260ms ease;
+}
+
+.drawn .chord {
+  stroke-dashoffset: 0;
+}
+
+// While a part is hovered the rest of the web steps back, so the two or three
+// chords that belong to it are the only ones still at full strength. Dimming
+// the others reads as an answer; brightening the chosen ones alone reads as a
+// glow effect.
+.focused .chord {
+  opacity: 0.32;
+}
+
+.focused .chordLit {
+  opacity: 1;
+  stroke: var(--border-strong);
+}
+
+.pulse {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.4;
+  stroke-dasharray: 46 700;
+  opacity: 0;
+}
+
+.drawn .pulse {
+  opacity: 0.45;
+  animation: travel 4.4s linear infinite;
+}
+
+@keyframes travel {
+  from {
+    stroke-dashoffset: 746;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+// ── the nodes ──────────────────────────────────────────────────────────────
+
+.node {
+  --delay: calc(var(--i) * 110ms);
+}
+
+.dot {
+  fill: var(--ink);
+  opacity: 0;
+  transition:
+    opacity 420ms $ease var(--delay),
+    fill 200ms ease;
+}
+
+.drawn .dot {
+  opacity: 1;
+}
+
+.halo {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+  opacity: 0;
+  // `transform`, not `r`. Animating the radius re-rasterises seven circles on
+  // every frame; scaling one is a job the compositor already does.
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0.9);
+  transition:
+    opacity 300ms ease,
+    transform 300ms $ease;
+}
+
+// A light going round the ring: the same breath on every node, offset by its
+// place on it.
+.drawn .halo {
+  animation: breathe 4.2s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 560ms);
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.07;
+    transform: scale(0.9);
+  }
+
+  22% {
+    opacity: 0.3;
+    transform: scale(1.45);
+  }
+
+  46% {
+    opacity: 0.07;
+    transform: scale(0.9);
+  }
+}
+
+// A lit node stops breathing and holds — the pulse is ambience, the highlight
+// is an answer, and a highlight that also throbs says neither clearly.
+.nodeLit .halo {
+  animation: none;
+  opacity: 0.55;
+  transform: scale(1.5);
+}
+
+.nodeLit .dot {
+  fill: var(--ink);
+}
+
+.label {
+  fill: var(--ink-tertiary);
+  font-family: $font-mono;
+  font-size: 12.5px;
+  opacity: 0;
+  transition:
+    opacity 420ms $ease calc(var(--delay) + 120ms),
+    fill 200ms ease;
+}
+
+.drawn .label {
+  opacity: 1;
+}
+
+.focused .label {
+  fill: var(--ink-muted);
+}
+
+.focused .nodeLit .label {
+  fill: var(--ink);
+}
+
+.centreGround {
+  fill: var(--base);
+  opacity: 0;
+  transition: opacity 600ms $ease 800ms;
+}
+
+.drawn .centreGround {
+  opacity: 0.92;
+}
+
+.centre {
+  fill: var(--ink-muted);
+  font-family: $font-mono;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  opacity: 0;
+  transition: opacity 600ms $ease 900ms;
+}
+
+.drawn .centre {
+  opacity: 1;
+}
+
+// SVG text scales with the viewBox, so a size that reads at 460px wide is
+// eight pixels on a phone. The labels are the only thing on the ring carrying
+// information; they get the units back.
+@include below($bp-narrow) {
+  .label {
+    font-size: 17px;
+  }
+
+  .centre {
+    font-size: 14px;
+  }
+}
+
+// Under reduced motion the ring is already drawn by the component; make sure
+// nothing here keeps moving.
+@media (prefers-reduced-motion: reduce) {
+  .chord,
+  .dot,
+  .halo,
+  .label,
+  .centre {
+    transition-duration: 1ms;
+    transition-delay: 0ms;
+  }
+
+  .drawn .halo,
+  .drawn .pulse {
+    animation: none;
+  }
+
+  .drawn .halo {
+    opacity: 0.12;
+    transform: scale(1);
+  }
+
+  .drawn .pulse {
+    opacity: 0;
+  }
+}

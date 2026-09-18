@@ -117,13 +117,33 @@ export const FEATURES: SectionHead & { tiles: Tile[] } = {
  * cannot tell a real gain from a harness that got easier. If a claim below
  * stops matching a run, the claim is what changes.
  */
+/** The files `.vellum/brain/` actually holds, in the order they ring. */
+export const BRAIN_FILES = [
+  'map.md',
+  'seams.md',
+  'decisions.md',
+  'pitfalls.md',
+  'symbols.md',
+  'commands.md',
+  'danger.md',
+] as const;
+
+export type BrainFile = (typeof BRAIN_FILES)[number];
+
 export const MARGINALIA: SectionHead & {
   /** What it writes, one line each — the sections of `.vellum/brain/`. */
-  parts: ReadonlyArray<{ name: string; body: string }>;
+  parts: ReadonlyArray<{ name: string; body: string; files: ReadonlyArray<BrainFile> }>;
   /** A real line, as it is stored. The anchor is the point. */
   sample: { line: string; caption: string };
   /** Measured, with the run that produced each number. */
-  numbers: ReadonlyArray<{ value: string; label: string; note: string }>;
+  /** `bar` is the same measurement as a length. A number that moved should
+   *  be seen to move; the row draws from `from` to `to` against `max`. */
+  numbers: ReadonlyArray<{
+    value: string;
+    label: string;
+    note: string;
+    bar: { from: number; to: number; max: number };
+  }>;
   anchoring: { title: string; body: string };
 } = {
   eyebrow: 'Marginalia',
@@ -134,21 +154,25 @@ export const MARGINALIA: SectionHead & {
   parts: [
     {
       name: 'The map',
+      files: ['map.md'],
       body:
         'One line per directory: how many files, which one the rest of them point at, and a sentence saying what it is for.',
     },
     {
       name: 'Seams and decisions',
+      files: ['seams.md', 'decisions.md'],
       body:
         'The rules a maintainer wrote down and the ones only the code knows — distilled from your CLAUDE.md and the files that change most.',
     },
     {
       name: 'The symbol index',
+      files: ['symbols.md', 'commands.md'],
       body:
         'Every declaration and the line it lives on. It never enters the prompt whole: name something in your question and only those entries are handed over.',
     },
     {
       name: 'Pitfalls',
+      files: ['pitfalls.md', 'danger.md'],
       body:
         'What has already gone wrong in this workspace often enough to be a pattern, taken from the agent\u2019s own history rather than from the code.',
     },
@@ -164,16 +188,19 @@ export const MARGINALIA: SectionHead & {
   numbers: [
     {
       value: '2 \u2192 0',
+      bar: { from: 2, to: 0, max: 2 },
       label: 'median tool calls',
       note: 'gpt-oss:120b, nine tasks \u00d7 three runs. Over half the tasks are answered without opening a file.',
     },
     {
       value: '\u221269%',
+      bar: { from: 27.6, to: 8.6, max: 27.6 },
       label: 'median input tokens',
       note: '27.6k \u2192 8.6k on the same run. This harness sends 61 input tokens for every one it gets back.',
     },
     {
       value: '21 \u2192 25',
+      bar: { from: 21, to: 25, max: 27 },
       label: 'of 27 passed',
       note: 'gpt-oss:20b. The weaker the model, the larger the gain \u2014 orientation is what it was short of.',
     },
