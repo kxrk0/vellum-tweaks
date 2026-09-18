@@ -1,11 +1,7 @@
-'use client';
-
-import { useState } from 'react';
 import s from '../../styles/components/marginalia.module.scss';
-import { cx } from '../../lib/cx';
 import { Section, Eyebrow, Heading, Lede } from '../ui/primitives';
-import { BrainRing } from './BrainRing';
-import { MARGINALIA, type BrainFile } from '../../content/sections';
+import { MarginaliaStage } from './MarginaliaStage';
+import { MARGINALIA } from '../../content/sections';
 
 /**
  * The one thing on this page no other tool ships.
@@ -14,96 +10,67 @@ import { MARGINALIA, type BrainFile } from '../../content/sections';
  * in here"; this answers "why this one", and a differentiator listed eighth
  * out of eight reads as an eighth-most-important feature.
  *
- * It used to argue in four stacked text blocks and a column of statistics,
- * which is the shape of a feature nobody could picture. The artifact is a set
- * of notes that point at each other and at the code underneath, so the section
- * now opens with that shape drawn — seven real files on a ring — and the prose
- * hangs off it. Hovering a part lights the files it IS, which is why the ring
- * is worth drawing at all: it is the same data, not an illustration of it.
+ * Three acts, and the first one is the artifact rather than a claim about it.
+ * `MarginaliaStage` builds `.vellum/brain/` while you scroll past — the web
+ * draws, the four notes arrive on hairlines from the margins, the name lands
+ * last. Then the anchored line, because a reader who takes in one anchored
+ * note has the whole feature. Then the measurements, each drawn as the length
+ * it moved, and the rule that makes a measurement mean anything.
  *
- * The rest of the argument keeps its order, because the order is the argument:
- * the anchored note first, because a reader who understands one anchored line
- * understands the feature; then what gets written; then the measurements, each
- * drawn as the length it moved; then the rule that makes a measurement mean
- * anything.
+ * Nothing here is in a box. The section used to carry four headed paragraphs
+ * and a bordered card, which is the shape of every other section on the page
+ * and the wrong shape for the one thing that is not like them.
  */
 export function Marginalia() {
-  const [lit, setLit] = useState<ReadonlyArray<BrainFile>>([]);
-
   return (
     <Section id="marginalia">
-      <div className={s.top}>
-        <div className={s.intro}>
-          <Eyebrow>{MARGINALIA.eyebrow}</Eyebrow>
-          <Heading>{MARGINALIA.title}</Heading>
-          <Lede>{MARGINALIA.lede}</Lede>
-
-          {/* One real note, as it is stored on disk. The anchor is the point,
-              so it is the part set in the strongest ink. */}
-          <figure className={s.sample}>
-            <code className={s.sampleLine}>{MARGINALIA.sample.line}</code>
-            <figcaption className={s.sampleCaption}>{MARGINALIA.sample.caption}</figcaption>
-          </figure>
-        </div>
-
-        <div className={s.ringWrap}>
-          <BrainRing lit={lit} />
-        </div>
+      <div className={s.head}>
+        <Eyebrow>{MARGINALIA.eyebrow}</Eyebrow>
+        <Heading>{MARGINALIA.title}</Heading>
+        <Lede>{MARGINALIA.lede}</Lede>
       </div>
 
-      <div className={s.body}>
-        <dl className={s.parts}>
-          {MARGINALIA.parts.map((part) => (
-            <div
-              key={part.name}
-              className={cx(s.part, lit === part.files && s.partLit)}
-              onMouseEnter={() => setLit(part.files)}
-              onMouseLeave={() => setLit([])}
-              onFocus={() => setLit(part.files)}
-              onBlur={() => setLit([])}
-              // Reachable by keyboard, because the ring is the only place the
-              // file names appear and a pointer must not be the only way there.
-              tabIndex={0}
-            >
-              <dt className={s.partName}>
-                {part.name}
-                <span className={s.partFiles}>{part.files.join(' · ')}</span>
-              </dt>
-              <dd className={s.partBody}>{part.body}</dd>
-            </div>
-          ))}
-        </dl>
+      <MarginaliaStage />
 
-        <div className={s.side}>
-          <ul className={s.numbers}>
-            {MARGINALIA.numbers.map((n) => {
-              const { from, to, max } = n.bar;
-              return (
-                <li key={n.label} className={s.number}>
-                  <div className={s.numberHead}>
-                    <span className={s.numberLabel}>{n.label}</span>
-                    <span className={s.numberValue}>{n.value}</span>
-                  </div>
-                  {/* The measurement as a length. One track, the run before it
-                      as a faint bar and the run after it drawn over — so a
-                      number that fell and a number that rose read as different
-                      events rather than as two identical statistics. */}
-                  <div className={s.track} aria-hidden>
-                    <span className={s.before} style={{ width: `${(from / max) * 100}%` }} />
-                    <span className={s.after} style={{ width: `${(to / max) * 100}%` }} />
-                  </div>
-                  <p className={s.numberNote}>{n.note}</p>
-                </li>
-              );
-            })}
-          </ul>
+      <div className={s.evidence}>
+        {/* One real note, as it is stored on disk. The anchor is the point, so
+            it is the part set in the strongest ink. */}
+        <figure className={s.sample}>
+          <code className={s.sampleLine}>{MARGINALIA.sample.line}</code>
+          <figcaption className={s.sampleCaption}>{MARGINALIA.sample.caption}</figcaption>
+        </figure>
 
-          <div className={s.anchoring}>
-            <h3 className={s.anchoringTitle}>{MARGINALIA.anchoring.title}</h3>
-            <p className={s.anchoringBody}>{MARGINALIA.anchoring.body}</p>
-          </div>
-        </div>
+        <ul className={s.numbers}>
+          {MARGINALIA.numbers.map((n) => {
+            const { from, to, max } = n.bar;
+            return (
+              <li key={n.label} className={s.number}>
+                <div className={s.numberHead}>
+                  <span className={s.numberLabel}>{n.label}</span>
+                  <span className={s.numberValue}>{n.value}</span>
+                </div>
+                {/* The measurement as a length: the run before above the run
+                    after. Stacked on one track the longer bar simply covered
+                    the shorter one, so a number that rose showed one bar and
+                    one that fell to zero showed none. */}
+                <div className={s.track} aria-hidden>
+                  <span className={s.before} style={{ width: `${(from / max) * 100}%` }} />
+                  <span className={s.after} style={{ width: `${(to / max) * 100}%` }} />
+                </div>
+                <p className={s.numberNote}>{n.note}</p>
+              </li>
+            );
+          })}
+        </ul>
       </div>
+
+      {/* The rule the whole feature stands on. A pull quote, not a card — it is
+          the section's closing sentence, and boxing it made it look like one
+          more thing in a list of things. */}
+      <blockquote className={s.anchoring}>
+        <p className={s.anchoringTitle}>{MARGINALIA.anchoring.title}</p>
+        <p className={s.anchoringBody}>{MARGINALIA.anchoring.body}</p>
+      </blockquote>
     </Section>
   );
 }

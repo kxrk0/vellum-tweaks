@@ -101,6 +101,29 @@ function countLine(sections: ReleaseSection[]): string {
   return parts.length > 0 ? parts.join(' · ') : 'Maintenance release';
 }
 
+/**
+ * The first release the site shows.
+ *
+ * Everything before 0.4.0 was the product finding out what it was: sixty-odd
+ * entries of renamed surfaces and removed experiments, most of them describing
+ * things that are no longer in the app. Publishing that history does not tell
+ * a reader what Vellum Code is — it tells them how many times it changed its
+ * mind. The file keeps every line; the page starts where the product settled.
+ */
+const FIRST_PUBLISHED = '0.4.0';
+
+/** `0.4.3` >= `0.4.0`, numerically rather than as a string. */
+function atLeast(version: string, floor: string): boolean {
+  const a = version.split('.').map(Number);
+  const b = floor.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    const left = a[i] ?? 0;
+    const right = b[i] ?? 0;
+    if (left !== right) return left > right;
+  }
+  return true;
+}
+
 let cached: Release[] | null = null;
 
 export function getReleases(): Release[] {
@@ -172,7 +195,17 @@ export function getReleases(): Release[] {
       summaryLine: (summary && firstSentence(summary)) || countLine(sections),
       sections,
     };
-  });
+  })
+    // After the map, not before it: `classify` reads the release BELOW each
+    // one, so cutting first would leave 0.4.0 with no predecessor and call a
+    // minor release major.
+    .filter((release) => atLeast(release.version, FIRST_PUBLISHED));
+
+  if (cached.length === 0) {
+    throw new Error(
+      `No releases at or above v${FIRST_PUBLISHED} in CHANGELOG.md — the floor is ahead of the file.`
+    );
+  }
 
   return cached;
 }

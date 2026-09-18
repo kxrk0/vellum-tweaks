@@ -36,24 +36,18 @@ export function ReleaseEntry({ release }: { release: Release }) {
           <div className={cx(s.prose, s.summary)} dangerouslySetInnerHTML={{ __html: release.summaryHtml }} />
         )}
 
-        {release.sections.map((section) =>
-          section.exhaustive ? (
-            /* The full record, folded. The prose above is the release note;
-               this is what it was drawn from, for anyone who wants to check. */
-            <details key={section.title} className={s.everything}>
-              <summary className={s.everythingSummary}>
-                {section.title}
-                <span className={s.everythingCount}>{section.bullets}</span>
-              </summary>
-              <div className={s.prose} dangerouslySetInnerHTML={{ __html: section.html }} />
-            </details>
-          ) : (
+        {/* The exhaustive list is dropped, not folded. Every line in it is
+            already in the prose above, restated as a commit subject — a reader
+            who opened it found the same release described twice, once for them
+            and once for the tooling. The file still holds it. */}
+        {release.sections
+          .filter((section) => !section.exhaustive)
+          .map((section) => (
             <section key={section.title} className={s.group}>
               <h3 className={s.groupTitle}>{section.title}</h3>
               <div className={s.prose} dangerouslySetInnerHTML={{ __html: section.html }} />
             </section>
-          )
-        )}
+          ))}
       </div>
     </article>
   );

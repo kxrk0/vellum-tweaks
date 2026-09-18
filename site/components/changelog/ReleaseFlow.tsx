@@ -16,8 +16,41 @@ const INITIAL = 8;
 
 export function ReleaseFlow({ children }: { children: React.ReactNode }) {
   const [expanded, setExpanded] = useState(false);
+  const flow = useRef<HTMLDivElement>(null);
+  const [progress, setProgress] = useState(0);
   const entries = Children.toArray(children);
   const hidden = entries.length - INITIAL;
+
+  // How far the reader is through the flow, measured against the middle of the
+  // window rather than its top — the thread should be filled to where the eye
+  // is, not to where the viewport happens to begin.
+  useEffect(() => {
+    const el = flow.current;
+    if (!el) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setProgress(1);
+      return;
+    }
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const rect = el.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const p = (window.innerHeight / 2 - rect.top) / rect.height;
+      setProgress(p < 0 ? 0 : p > 1 ? 1 : p);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [expanded]);
 
   // Every release carries a permalink, and a link into the folded tail must
   // still land. A hash the document cannot resolve means the target is one of
@@ -59,7 +92,14 @@ export function ReleaseFlow({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div className={s.flow}>{expanded ? entries : entries.slice(0, INITIAL)}</div>
+      {/* The thread runs the length of the flow and fills as you read, so a
+          record of work reads as one continuous thing rather than as a stack
+          of separate blocks. It is the same idiom the Marginalia stage uses —
+          one number, `--p`, published on a container and read in CSS. */}
+      <div className={s.flow} ref={flow} style={{ '--p': progress.toFixed(4) } as React.CSSProperties}>
+        <span className={s.thread} aria-hidden />
+        {expanded ? entries : entries.slice(0, INITIAL)}
+      </div>
 
       {hidden > 0 && !expanded && (
         <button type="button" onClick={() => setExpanded(true)} className={s.more}>
