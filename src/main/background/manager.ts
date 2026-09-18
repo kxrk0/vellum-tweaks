@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import * as path from 'node:path';
+import { dialog } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { Agent } from '../agent/agent';
 import type { AgentDeps } from '../agent/agent';
@@ -15,6 +16,7 @@ import type { GitService } from '../git/service';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
+import { isWorkspaceTrusted, setWorkspaceTrusted } from '../core/workspace-trust';
 import { getDb } from '../persistence/db';
 import { workspaceIdFromPath } from '../persistence/chat-store';
 import { notifyUser } from '../core/notify';
@@ -471,6 +473,23 @@ export class BackgroundManager {
     const manifest = await loadEnvManifest(root);
     if (manifest.setup.length === 0) return false;
 
+    // `.vellum/env.yaml` comes out of the open folder, and `setup[]` is shell.
+    // Cloning a repository and dispatching one isolated task is then enough to
+    // run its author's commands with the full parent environment — the exact
+    // case workspace-trust.ts was written for ("everything project-local that
+    // can execute code must be gated on isTrusted(root)"), and the one place
+    // that was missing the gate. Same door as the MCP prompt, because that is
+    // the only way a workspace becomes trusted.
+    if (!isWorkspaceTrusted(root) && !(await this.confirmUntrustedSetup(root, manifest.setup))) {
+      task.status = 'failed';
+      task.error =
+        `env.yaml setup was not run: ${root} is not a trusted project. ` +
+        'Dispatch again and choose Trust & Run to allow its setup commands.';
+      task.endedAt = Date.now();
+      this.broadcastUpdate();
+      return true;
+    }
+
     for (const cmd of manifest.setup) {
       task.recentOutput.push(`[setup] ${cmd}`);
       this.broadcastUpdate();
@@ -491,6 +510,29 @@ export class BackgroundManager {
       }
     }
     return false;
+  }
+
+  /** The prompt that grants it: the commands verbatim, and the folder they
+   *  came from. Answering yes with the box ticked trusts the project, so the
+   *  next task in it runs setup without asking again. */
+  private async confirmUntrustedSetup(root: string, commands: string[]): Promise<boolean> {
+    const { response, checkboxChecked } = await dialog.showMessageBox(this.mainWindow, {
+      type: 'warning',
+      buttons: ['Cancel', 'Trust & Run'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'Untrusted project',
+      message: `This project wants to run ${commands.length} setup command${commands.length > 1 ? 's' : ''} before the task starts.`,
+      detail:
+        `From ${path.join(root, '.vellum', 'env.yaml')}:\n\n` +
+        commands.map((c) => `  ${c}`).join('\n') +
+        `\n\nOnly run these if you trust ${root}.`,
+      checkboxLabel: 'Remember my choice for this project',
+      checkboxChecked: true,
+    });
+    if (response !== 1) return false;
+    if (checkboxChecked) setWorkspaceTrusted(root, true);
+    return true;
   }
 
   private async tryCreateWorktree(

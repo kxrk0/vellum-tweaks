@@ -13,8 +13,13 @@ import * as yaml from 'js-yaml';
  *   env:              # extra environment for setup commands
  *     NODE_ENV: development
  *
- * Everything is optional; a missing file yields an empty manifest. The file
- * is workspace-committed config, same trust tier as .vellum/architecture.yaml.
+ * Everything is optional; a missing file yields an empty manifest.
+ *
+ * The file is workspace-committed, which is to say its author is whoever wrote
+ * the repository — NOT the same trust tier as .vellum/architecture.yaml, which
+ * only describes rules. `setup[]` is shell, so running it needs the user's
+ * consent for that folder (`isWorkspaceTrusted`); BackgroundManager asks. This
+ * loader only reads, so it is free to read anywhere.
  */
 export interface EnvManifest {
   setup: string[];
