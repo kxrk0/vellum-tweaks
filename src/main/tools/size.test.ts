@@ -4,7 +4,7 @@ import { allTools } from './registry';
 /**
  * The tool definitions are the largest fixed block of every request — they
  * ship in the API's `tools` field on every single turn, so a paragraph added
- * to one description is a tax on all sixteen. This does not enforce a budget
+ * to one description is a tax on all seventeen. This does not enforce a budget
  * (that would fight every honest improvement); it reports the number so a
  * change that doubles it is visible in the diff instead of only in the bill.
  */

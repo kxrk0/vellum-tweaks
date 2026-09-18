@@ -84,3 +84,55 @@ describe('the FTS description matches the store', () => {
     expect(DOC).toMatch(/SKIPS an empty body/);
   });
 });
+
+/**
+ * The tool count, because the guide states it four times and the registry
+ * states it once.
+ *
+ * On 2026-09-18 the heading said "eighteen", two paragraphs said "sixteen",
+ * the entry beneath them said "16-entry", and `ALL` held seventeen — four
+ * numbers for one fact, none of them right, in the section whose whole point
+ * is that adding a tool is a decision. The measured footprint beside them was
+ * as stale: 9.7 KB against a real 13.2.
+ *
+ * So the number comes from the array, in the spelling the guide uses.
+ */
+describe('CLAUDE.md agrees with the registry about how many tools there are', () => {
+  const registry = read('src/main/tools/registry.ts');
+  const body = registry.slice(
+    registry.indexOf('const ALL: Tool[] = ['),
+    registry.indexOf('\n];', registry.indexOf('const ALL: Tool[] = ['))
+  );
+  const count = [...body.matchAll(/^\s*\w+,\s*$/gm)].length;
+  const WORDS: Record<number, string> = {
+    14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen',
+    18: 'eighteen', 19: 'nineteen', 20: 'twenty',
+  };
+
+  it('reads a plausible count out of the ALL array', () => {
+    expect(count).toBeGreaterThan(10);
+    expect(count).toBeLessThanOrEqual(20);
+  });
+
+  it('heads the section with that many tools, spelled out', () => {
+    expect(DOC).toContain(`### Tools — ${WORDS[count]}, on purpose`);
+  });
+
+  it('gives the same number to the registry entry', () => {
+    expect(DOC).toContain(`the ${count}-entry \`ALL: Tool[]\``);
+  });
+
+  it('states no OTHER number of tools anywhere in that section', () => {
+    const from = DOC.indexOf('### Tools —');
+    const section = DOC.slice(from, DOC.indexOf('\n### ', from + 10));
+    for (const [n, word] of Object.entries(WORDS)) {
+      if (Number(n) === count) continue;
+      // `\\b`, not `\b`: inside a template literal `\b` is the backspace
+      // character, and a pattern nothing can match is a test that always
+      // passes — which is what this one did when it was written.
+      expect(section, `the section still says "${word}"`).not.toMatch(
+        new RegExp(`\\b${word}\\b`, 'i')
+      );
+    }
+  });
+});

@@ -129,26 +129,26 @@ know where to look.
 ### Diff approval
 - `diff/queue.ts` — `DiffApprovalQueue`. Every `write_to_file` / `replace_in_file` pauses here. Permission-engine-gated (mode `accept-edits` auto-approves edits, `ask` confirms). Surfaces `IPC.Diff.Request` to renderer; response decision drives apply / edit / reject.
 
-### Tools — eighteen, on purpose
+### Tools — seventeen, on purpose
 
 The registry once held 118. A long tool list does not sit quietly in the
 context; it competes for attention, and past ~20 definitions selection accuracy
 falls (a plausible-looking wrong pick, or an invented name). opencode ships 12,
 Cursor ~15. Thirty-four of ours were shell wrappers — `git diff` and
 `npx tsc --noEmit` are one `execute_command` away, and a model drives a shell
-from training rather than from sixteen tool descriptions it must read first.
+from training rather than from seventeen tool descriptions it must read first.
 **Adding one back is a decision, not a side effect:** `registry.test.ts` fails
 above 20 tools and on any `git_*` / `gh_*` / `npm_*` / `format_*` name.
 
-Measured cost of the sixteen: **9.7 KB of definitions ≈ 2,478 tokens on every
-request**, the single largest block of the per-turn floor. `size.test.ts` prints
+Measured cost of the seventeen: **13.2 KB of definitions ≈ 3,376 tokens on
+every request**, the single largest block of the per-turn floor. `size.test.ts` prints
 it on every run and fails past 20 KB, so a description that runs away shows up in
 the diff rather than only in the bill. Duplication is the thing to hunt —
 `new_task`, `execute_command` and `run_skill` each carried the same facts twice
 (the agent list, the timeout numbers, where skill ids come from) and lost 177
 tokens to deduplication alone.
 
-- `tools/registry.ts` — the 16-entry `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin + MCP-bridged. `toolsForMode(mode)` filters by capability.
+- `tools/registry.ts` — the 17-entry `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin + MCP-bridged. `toolsForMode(mode)` filters by capability.
 - `tools/types.ts` — `Tool` contract + `ToolContext`. Optional deps: `workspace`, `signal`, `terminal`, `requestDiffApproval`, `skillLoader`, `subagentManager`, `agentBrowser`, `fileStateTracker`, `secrets`, `mcpManager`, and others that outlived their tools (main-process callers still use them).
 - `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file` (SEARCH/REPLACE blocks).
   **The read budget:** without an explicit range `read_file` returns
