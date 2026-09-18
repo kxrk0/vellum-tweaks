@@ -95,14 +95,7 @@ export const IPC = {
     /** invoke: read a file → returns { content, language, path }. */
     OpenFile: 'editor:open-file',
     /** invoke: persist a tab's content. */
-    SaveFile: 'editor:save-file',
-    /** Main → renderer broadcast: { path, line? } — agent-driven request
-     *  to bring a file into the editor pane and (optionally) scroll to a
-     *  line. Surfaced via window.api.editor.onFocus(). */
-    /** Renderer → main (fire-and-forget): { path, languageId } | null — the
-     *  active editor changed. Feeds the extension host (activeTextEditor) and
-     *  Discord Rich Presence. Null when no editor is focused. */
-    ReportActive: 'editor:report-active'
+    SaveFile: 'editor:save-file'
   },
   /**
    * Diff approval — the agent's write_to_file / replace_in_file tools
@@ -1172,22 +1165,6 @@ export const IPC = {
    * (activations / status-bar items / commands) and invokes contributed
    * commands; main broadcasts state + notifications.
    */
-  ExtHost: {
-    /** invoke(): ExtHostState — current running state snapshot. */
-    GetState: 'exthost:get-state',
-    /** invoke(): void — (re)start the host with the enabled extension set. */
-    Restart: 'exthost:restart',
-    /** invoke(id: string, trusted: boolean): void — grant/revoke code-execution trust, then restart. */
-    SetTrust: 'exthost:set-trust',
-    /** invoke(command: string, args?: unknown[]): unknown — run a contributed command. */
-    InvokeCommand: 'exthost:invoke-command',
-    /** Main → renderer broadcast: ExtHostState after any change. */
-    StateChanged: 'exthost:state-changed',
-    /** Main → renderer broadcast: { level, message, extensionId? } — extension notification. */
-    Notify: 'exthost:notify',
-    /** Main → renderer broadcast: { name, value } — extension output-channel append. */
-    Output: 'exthost:output',
-  },
 
   /** System clipboard via Electron's native module (no focus/permission quirks). */
   Clipboard: {

@@ -21,7 +21,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
-          extensionHost: resolve(__dirname, 'src/main/extensions/host/host-entry.ts')
+
         }
       }
     }

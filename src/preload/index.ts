@@ -111,7 +111,6 @@ import type {
   ExtensionImportSummary,
   OpenVsxResult,
   PreparedTheme,
-  ExtHostState,
 } from '@shared/types';
 
 /**
@@ -272,11 +271,6 @@ export const api = {
       ipcRenderer.invoke(IPC.Editor.OpenFile, relPath),
     saveFile: (relPath: string, content: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Editor.SaveFile, relPath, content),
-    /** Report the active editor to main (extension host + Discord presence).
-     *  Pass null when no editor is focused. Fire-and-forget. */
-    reportActive: (
-      payload: { path: string; languageId: string; line?: number; lineCount?: number; column?: number; errorCount?: number } | null
-    ): void => ipcRenderer.send(IPC.Editor.ReportActive, payload),
   },
 
   /**
@@ -1664,44 +1658,6 @@ export const api = {
       ): void => cb(extensions);
       ipcRenderer.on(IPC.Extensions.Changed, handler);
       return () => ipcRenderer.off(IPC.Extensions.Changed, handler);
-    },
-  },
-
-  /**
-   * Extension host — code-running extensions (Discord Rich Presence, etc.).
-   * getState/restart/invokeCommand are invoke; onStateChanged/onNotify/onOutput
-   * subscribe to main → renderer broadcasts.
-   */
-  extHost: {
-    /** invoke(): ExtHostState */
-    getState: (): Promise<ExtHostState> => ipcRenderer.invoke(IPC.ExtHost.GetState),
-    /** invoke(): void — (re)start the host with the enabled extension set. */
-    restart: (): Promise<void> => ipcRenderer.invoke(IPC.ExtHost.Restart),
-    /** invoke(id, trusted): void — grant/revoke code-execution trust for an extension. */
-    setTrust: (id: string, trusted: boolean): Promise<void> =>
-      ipcRenderer.invoke(IPC.ExtHost.SetTrust, id, trusted),
-    /** invoke(command, args?): unknown — run a contributed command. */
-    invokeCommand: (command: string, args?: unknown[]): Promise<unknown> =>
-      ipcRenderer.invoke(IPC.ExtHost.InvokeCommand, command, args),
-    onStateChanged: (cb: (state: ExtHostState) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, state: ExtHostState): void => cb(state);
-      ipcRenderer.on(IPC.ExtHost.StateChanged, handler);
-      return () => ipcRenderer.off(IPC.ExtHost.StateChanged, handler);
-    },
-    onNotify: (
-      cb: (n: { level: 'info' | 'warning' | 'error'; message: string; extensionId?: string }) => void
-    ): (() => void) => {
-      const handler = (
-        _e: Electron.IpcRendererEvent,
-        n: { level: 'info' | 'warning' | 'error'; message: string; extensionId?: string }
-      ): void => cb(n);
-      ipcRenderer.on(IPC.ExtHost.Notify, handler);
-      return () => ipcRenderer.off(IPC.ExtHost.Notify, handler);
-    },
-    onOutput: (cb: (o: { name: string; value: string }) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, o: { name: string; value: string }): void => cb(o);
-      ipcRenderer.on(IPC.ExtHost.Output, handler);
-      return () => ipcRenderer.off(IPC.ExtHost.Output, handler);
     },
   },
 

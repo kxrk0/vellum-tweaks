@@ -156,8 +156,6 @@ import { ToolApprovalQueue } from './permissions/tool-approval-queue';
 import { registerToolApprovalHandlers } from './ipc/tool-approval';
 import { VsixLoader } from './extensions/vsix-loader';
 import { registerExtensionHandlers } from './ipc/extensions';
-import { ExtensionHostManager } from './extensions/host-manager';
-import { registerExtHostHandlers } from './ipc/exthost';
 import { DiscordPresence, VELLUM_DISCORD_CLIENT_ID } from './integrations/discord-presence';
 import { onAgentActivity } from './core/agent-activity';
 import { registerProjectHandlers, isRegisteredProjectPath, pruneScratchProjects } from './ipc/projects';
@@ -1125,29 +1123,19 @@ if (!gotLock) {
     registerMarketplaceHandlers(pluginInstaller, orgPolicyLoader);
 
     // VSIX extension loader — installs/parses VSIX; data contributions
-    // (themes/grammars/snippets) apply directly, code extensions run in the host.
+    // (themes/grammars/snippets) apply directly; nothing runs extension code.
     const vsixLoader = new VsixLoader();
     await vsixLoader.load();
     registerExtensionHandlers(vsixLoader, () => mainWindow);
-
-    // Extension host — runs code-running extensions (those with a `main`)
-    // in a Node utilityProcess (Discord Rich Presence, etc.).
-    const extHostManager = new ExtensionHostManager(store);
-    registerExtHostHandlers(extHostManager, vsixLoader, () => mainWindow);
-    extHostManager.setWorkspace(
-      workspace.getRoot() ? [{ path: workspace.getRoot()!, name: path.basename(workspace.getRoot()!) }] : []
-    );
-    extHostManager.start(vsixLoader.list());
 
     // System clipboard bridge — Electron's native module works regardless of
     // document focus / Permissions API state (unlike navigator.clipboard).
     ipcMain.handle(IPC.Clipboard.WriteText, (_e, text: string) => clipboard.writeText(String(text ?? '')));
     ipcMain.handle(IPC.Clipboard.ReadText, () => clipboard.readText());
 
-    const _prevOnWorkspaceChangedForExtHost = onWorkspaceChanged;
+    const _prevOnWorkspaceChangedForPresence = onWorkspaceChanged;
     onWorkspaceChanged = (root: string): void => {
-      _prevOnWorkspaceChangedForExtHost(root);
-      extHostManager.setWorkspace(root ? [{ path: root, name: path.basename(root) }] : []);
+      _prevOnWorkspaceChangedForPresence(root);
       discordPresence.update({ workspaceName: root ? path.basename(root) : null });
     };
 
@@ -1159,18 +1147,6 @@ if (!gotLock) {
     if (workspace.getRoot()) {
       discordPresence.update({ workspaceName: path.basename(workspace.getRoot()!) });
     }
-
-    // Active-editor reporter (renderer → main). Feeds both the extension host's
-    // activeTextEditor and Discord presence.
-    ipcMain.on(IPC.Editor.ReportActive, (_e, payload: {
-      path: string; languageId: string;
-      line?: number; lineCount?: number; column?: number; errorCount?: number;
-    } | null) => {
-      const abs = payload
-        ? (path.isAbsolute(payload.path) ? payload.path : workspace.resolvePath(payload.path))
-        : null;
-      extHostManager.setActiveEditor(abs ? { path: abs, languageId: payload!.languageId } : null);
-    });
 
     // Hub-mode projects — flat store persisted to userData/projects.json.
     registerScreenshotHandlers();

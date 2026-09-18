@@ -2472,44 +2472,6 @@ export interface VsixSnippetContribution {
   path: string;
 }
 
-/** A status-bar item contributed by a running extension. */
-export interface ExtHostStatusBarItem {
-  id: string;
-  extensionId: string;
-  text: string;
-  tooltip?: string;
-  alignment: 'left' | 'right';
-  priority: number;
-  command?: string;
-  color?: string;
-  visible: boolean;
-}
-
-/** A command contributed/registered by an extension, surfaced to the palette. */
-export interface ExtHostCommand {
-  command: string;
-  title: string;
-  category?: string;
-  extensionId: string;
-}
-
-/** Per-extension activation outcome. */
-export interface ExtHostActivation {
-  id: string;
-  displayName: string;
-  status: 'activating' | 'active' | 'failed' | 'blocked';
-  error?: string;
-  activationMs?: number;
-}
-
-/** Aggregate runtime state of the extension host, pushed to the renderer. */
-export interface ExtHostState {
-  running: boolean;
-  activations: ExtHostActivation[];
-  statusBarItems: ExtHostStatusBarItem[];
-  commands: ExtHostCommand[];
-}
-
 /** A fully installed VSIX extension on disk. */
 export interface InstalledExtension {
   manifest: VsixManifest;

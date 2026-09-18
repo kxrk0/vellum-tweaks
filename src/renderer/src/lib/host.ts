@@ -116,7 +116,6 @@ import type {
   ExtensionImportSummary,
   OpenVsxResult,
   PreparedTheme,
-  ExtHostState,
   ClaudeMdLoaded,
 } from '@shared/types';
 
@@ -160,11 +159,6 @@ export interface VellumCodeApi {
   editor: {
     openFile(relPath: string): Promise<EditorOpenedFile>;
     saveFile(relPath: string, content: string): Promise<void>;
-    /** Subscribe to agent-driven focus-file broadcasts. */
-    /** Report the active editor to main (extension host + Discord presence). */
-    reportActive(
-      payload: { path: string; languageId: string; line?: number; lineCount?: number; column?: number; errorCount?: number } | null
-    ): void;
   };
   chat: {
     sendMessage(text: string): Promise<void>;
@@ -746,17 +740,6 @@ export interface VellumCodeApi {
     readText(): Promise<string>;
   };
   /** Extension host — code-running extensions (Discord Rich Presence, etc.). */
-  extHost: {
-    getState(): Promise<ExtHostState>;
-    restart(): Promise<void>;
-    setTrust(id: string, trusted: boolean): Promise<void>;
-    invokeCommand(command: string, args?: unknown[]): Promise<unknown>;
-    onStateChanged(cb: (state: ExtHostState) => void): () => void;
-    onNotify(
-      cb: (n: { level: 'info' | 'warning' | 'error'; message: string; extensionId?: string }) => void
-    ): () => void;
-    onOutput(cb: (o: { name: string; value: string }) => void): () => void;
-  };
   /** Hub-mode projects — CRUD + change subscription. */
   projects: {
     list(): Promise<Project[]>;
