@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { app } from 'electron';
 import type { WorkspaceService } from '../workspace/service';
+import { sameWorkspaceRoot, workspaceMismatchMessage } from '@shared/workspace-root';
 import { orphanedHashes } from './blob-gc';
 
 /**
@@ -30,6 +31,11 @@ export interface Snapshot {
   manifest: Record<string, string>;
   /** Bytes consumed by manifest's blobs (for stats). */
   size: number;
+  /**
+   * The workspace root the manifest's relative paths were captured against.
+   * `null` on rows written before this column existed — see `restore`.
+   */
+  workspaceRoot: string | null;
 }
 
 interface SnapshotRow {
@@ -40,6 +46,7 @@ interface SnapshotRow {
   ts: number;
   manifest: string;
   size: number;
+  workspace_root?: string | null;
 }
 
 function rowToSnapshot(row: SnapshotRow): Snapshot {
@@ -50,7 +57,8 @@ function rowToSnapshot(row: SnapshotRow): Snapshot {
     kind: row.kind === 'checkpoint' ? 'checkpoint' : 'turn',
     ts: row.ts,
     manifest: JSON.parse(row.manifest) as Record<string, string>,
-    size: row.size
+    size: row.size,
+    workspaceRoot: row.workspace_root ?? null
   };
 }
 
@@ -91,10 +99,15 @@ export class SnapshotStore {
     if (!cols.some((c) => c.name === 'kind')) {
       db.exec(`ALTER TABLE snapshots ADD COLUMN kind TEXT NOT NULL DEFAULT 'turn'`);
     }
+    // Nullable on purpose: existing rows genuinely do not know their root, and
+    // that is a different fact from "captured in no folder".
+    if (!cols.some((c) => c.name === 'workspace_root')) {
+      db.exec(`ALTER TABLE snapshots ADD COLUMN workspace_root TEXT`);
+    }
 
     this.stmtInsert = db.prepare(`
-      INSERT INTO snapshots (id, chat_id, turn_index, kind, ts, manifest, size)
-      VALUES (@id, @chatId, @turnIndex, @kind, @ts, @manifest, @size)
+      INSERT INTO snapshots (id, chat_id, turn_index, kind, ts, manifest, size, workspace_root)
+      VALUES (@id, @chatId, @turnIndex, @kind, @ts, @manifest, @size, @workspaceRoot)
     `);
 
     this.stmtListByChat = db.prepare(
@@ -169,10 +182,11 @@ export class SnapshotStore {
       kind,
       ts,
       manifest: JSON.stringify(manifest),
-      size
+      size,
+      workspaceRoot: root
     });
 
-    return { id, chatId, turnIndex, kind, ts, manifest, size };
+    return { id, chatId, turnIndex, kind, ts, manifest, size, workspaceRoot: root };
   }
 
   list(chatId: string): Snapshot[] {
@@ -197,6 +211,18 @@ export class SnapshotStore {
 
     const root = this.workspaceRoot;
     if (!root) throw new Error('SnapshotStore: no workspace root set');
+
+    // The manifest is relative paths; this is where they get a root. Undo is
+    // keyed by chat and the root is keyed by the window, so opening another
+    // project (Ctrl+Shift+W, a deep link, /workspace) while the transcript
+    // stays put aims the next restore at the wrong repository — writing one
+    // project's files into another and deleting everything the manifest does
+    // not list. Rows from before this column know no root; they are allowed,
+    // because refusing them would break undo for every chat that predates the
+    // upgrade, and every capture from here on carries one.
+    if (snapshot.workspaceRoot && !sameWorkspaceRoot(snapshot.workspaceRoot, root)) {
+      throw new Error(workspaceMismatchMessage(snapshot.workspaceRoot, root));
+    }
 
     // Walk current disk state.
     const currentFiles = await this.workspace.getAllFiles();

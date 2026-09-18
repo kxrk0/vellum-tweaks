@@ -1598,6 +1598,10 @@ export interface SnapshotSummary {
   fileCount: number;
   /** Bytes consumed by new blobs written for this snapshot. */
   size: number;
+  /** The workspace root the manifest's relative paths were captured against —
+   *  `null` on rows written before the column existed. Restoring it anywhere
+   *  else writes one repository's files into another. */
+  workspaceRoot: string | null;
 }
 
 /** A single per-file change entry returned by snapshots:compare. */

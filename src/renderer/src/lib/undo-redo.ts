@@ -1,4 +1,5 @@
 import type { SnapshotSummary } from '@shared/types';
+import { sameWorkspaceRoot, workspaceMismatchMessage } from '@shared/workspace-root';
 
 /**
  * /undo · /redo — the coding agent's safety net (opencode parity), layered
@@ -47,6 +48,23 @@ function ensureState(chatId: string, baseline: string | null): UndoState {
   return state;
 }
 
+/**
+ * A snapshot is a set of relative paths; the root they resolve against is
+ * whatever folder is bound when the restore runs. Undo is keyed by CHAT and
+ * the root by the WINDOW, so opening another project leaves this chat's undo
+ * aimed at a repository it knows nothing about. `SnapshotStore.restore`
+ * refuses that, and so must this: the redo capture happens BEFORE the restore,
+ * and without this check it would write the other project's whole tree into
+ * this chat's timeline on its way to an error.
+ */
+async function assertSnapshotBelongsHere(snap: SnapshotSummary | null): Promise<void> {
+  const root = snap?.workspaceRoot;
+  if (!root) return; // Captured before the root was recorded — main decides.
+  const current = await window.api.workspace.getCurrent();
+  if (current && sameWorkspaceRoot(root, current)) return;
+  throw new Error(workspaceMismatchMessage(root, current));
+}
+
 export type UndoResult =
   | { ok: true; restored: number; depth: number }
   | { ok: false; reason: 'nothing-to-undo' | 'nothing-to-redo' };
@@ -56,6 +74,7 @@ export async function undoOnce(chatId: string): Promise<UndoResult> {
   const s = ensureState(chatId, line[0]?.id ?? null);
   const target = line[s.pos + 1];
   if (!target) return { ok: false, reason: 'nothing-to-undo' };
+  await assertSnapshotBelongsHere(target);
   // Capture the CURRENT tree first — the redo target. Registered as a redo
   // id so the next timeline read skips it.
   const redo = await window.api.snapshots.capture(chatId);
@@ -70,7 +89,9 @@ export async function redoOnce(chatId: string): Promise<UndoResult> {
   if (!state || state.chatId !== chatId || state.redoStack.length === 0) {
     return { ok: false, reason: 'nothing-to-redo' };
   }
-  const id = state.redoStack.pop()!;
+  const id = state.redoStack[state.redoStack.length - 1]!;
+  await assertSnapshotBelongsHere(await window.api.snapshots.get(id));
+  state.redoStack.pop();
   const { restored } = await window.api.snapshots.restore(id);
   state.pos = Math.max(0, state.pos - 1);
   return { ok: true, restored, depth: state.pos };

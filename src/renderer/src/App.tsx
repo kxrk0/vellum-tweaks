@@ -331,7 +331,14 @@ export function App() {
                   detail: r.ok ? { restored: r.restored, depth: r.depth } : { restored: null },
                 }));
               })
-              .catch(() => undefined);
+              .catch((err: unknown) => {
+                // A refusal has a reason worth reading — the snapshot belongs
+                // to a folder that is no longer the open one. Swallowed, the
+                // gesture looked like it had done nothing.
+                window.dispatchEvent(new CustomEvent('vlm:toast', {
+                  detail: { tone: 'error', message: err instanceof Error ? err.message : String(err) },
+                }));
+              });
           }
           return;
         }

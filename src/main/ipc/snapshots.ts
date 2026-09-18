@@ -11,7 +11,8 @@ function toSummary(s: import('../snapshots/store').Snapshot): SnapshotSummary {
     kind: s.kind,
     ts: s.ts,
     fileCount: Object.keys(s.manifest).length,
-    size: s.size
+    size: s.size,
+    workspaceRoot: s.workspaceRoot
   };
 }
 

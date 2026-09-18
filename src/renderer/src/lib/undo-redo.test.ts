@@ -8,24 +8,35 @@ import type { SnapshotSummary } from '@shared/types';
  * Simulated snapshot backend: `files` is the "workspace tree" (a string),
  * snapshots store trees by id, restore overwrites the tree.
  */
-function makeBackend(initialTurns: string[]) {
+function makeBackend(initialTurns: string[], capturedIn?: string) {
   let tree = initialTurns[initialTurns.length - 1] ?? '';
   let nextId = 100;
   let ts = 1000;
+  let boundRoot = capturedIn ?? null;
   const snaps: Array<SnapshotSummary & { tree: string }> = initialTurns.map((t, i) => ({
     id: `s${i}`,
     chatId: 'c1',
     turnIndex: i,
     ts: ts++,
     fileCount: 1,
+    workspaceRoot: capturedIn ?? null,
     tree: t,
   } as SnapshotSummary & { tree: string }));
 
   const api = {
+    workspace: {
+      getCurrent: async (): Promise<string | null> => boundRoot,
+    },
     snapshots: {
       list: async (): Promise<SnapshotSummary[]> => snaps.map(({ tree: _t, ...s }) => s as SnapshotSummary),
+      get: async (id: string): Promise<SnapshotSummary | null> => {
+        const s = snaps.find((x) => x.id === id);
+        if (!s) return null;
+        const { tree: _t, ...rest } = s;
+        return rest as SnapshotSummary;
+      },
       capture: async (): Promise<SnapshotSummary> => {
-        const snap = { id: `r${nextId++}`, chatId: 'c1', turnIndex: 99, ts: ts++, fileCount: 1, tree } as SnapshotSummary & { tree: string };
+        const snap = { id: `r${nextId++}`, chatId: 'c1', turnIndex: 99, ts: ts++, fileCount: 1, workspaceRoot: boundRoot, tree } as SnapshotSummary & { tree: string };
         snaps.push(snap);
         return snap as SnapshotSummary;
       },
@@ -37,10 +48,17 @@ function makeBackend(initialTurns: string[]) {
       },
     },
   };
-  return { api, getTree: () => tree, addTurn: (t: string) => {
-    tree = t;
-    snaps.push({ id: `s${snaps.length}`, chatId: 'c1', turnIndex: snaps.length, ts: ts++, fileCount: 1, tree: t } as SnapshotSummary & { tree: string });
-  } };
+  return {
+    api,
+    getTree: () => tree,
+    snapshotCount: () => snaps.length,
+    /** The user opened another project; the chat and its undo stay put. */
+    bindRoot: (root: string | null) => { boundRoot = root; },
+    addTurn: (t: string) => {
+      tree = t;
+      snaps.push({ id: `s${snaps.length}`, chatId: 'c1', turnIndex: snaps.length, ts: ts++, fileCount: 1, workspaceRoot: boundRoot, tree: t } as SnapshotSummary & { tree: string });
+    },
+  };
 }
 
 function install(api: unknown): void {
@@ -100,6 +118,48 @@ describe('undo/redo walk', () => {
     // (one redo IS available from this new walk's own undo)
     await redoOnce('c1');
     expect(b.getTree()).toBe('v4');
+  });
+});
+
+/**
+ * Undo is keyed by chat; the workspace root is keyed by the window. Opening a
+ * second project (Ctrl+Shift+W, a deep link, /workspace) moves the root and
+ * leaves the transcript — and `activeChatId` — where they were. The restore
+ * that follows would resolve this chat's manifest against the OTHER
+ * repository. Main refuses it; the refusal has to happen here too, before the
+ * redo capture writes the wrong project's tree into this chat's timeline.
+ */
+describe('undo across a workspace switch', () => {
+  beforeEach(() => resetUndoState());
+
+  it('refuses, and captures nothing, when the bound folder is another project', async () => {
+    const b = makeBackend(['v1', 'v2', 'v3'], 'C:/projects/alpha');
+    install(b.api);
+    const before = b.snapshotCount();
+
+    b.bindRoot('C:/projects/beta');
+
+    await expect(undoOnce('c1')).rejects.toThrow(/belongs to/i);
+    expect(b.getTree()).toBe('v3');
+    expect(b.snapshotCount()).toBe(before);
+  });
+
+  it('redo refuses too — its checkpoint belongs to the folder it was taken in', async () => {
+    const b = makeBackend(['v1', 'v2', 'v3'], 'C:/projects/alpha');
+    install(b.api);
+    await undoOnce('c1');
+
+    b.bindRoot('C:/projects/beta');
+
+    await expect(redoOnce('c1')).rejects.toThrow(/belongs to/i);
+    expect(b.getTree()).toBe('v2');
+  });
+
+  it('a differently-cased drive path is the same folder', async () => {
+    const b = makeBackend(['v1', 'v2'], 'C:/projects/alpha');
+    install(b.api);
+    b.bindRoot('c:\\projects\\alpha');
+    await expect(undoOnce('c1')).resolves.toMatchObject({ ok: true });
   });
 });
 
