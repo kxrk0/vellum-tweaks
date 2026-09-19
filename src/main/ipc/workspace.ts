@@ -199,15 +199,6 @@ export function registerWorkspaceHandlers(workspace: WorkspaceService): void {
 
   ipcMain.handle(IPC.Workspace.RecentFolders, () => loadRecents());
 
-  ipcMain.handle(IPC.Workspace.ListFiles, async (_e, relPath: string, recursive: boolean) => {
-    try {
-      return await workspace.listFiles(relPath, recursive);
-    } catch (err) {
-      logFsFailure('ListFiles', err);
-      return [];
-    }
-  });
-
   ipcMain.handle(IPC.Workspace.GetAllFiles, async () => {
     try {
       return await workspace.getAllFiles();

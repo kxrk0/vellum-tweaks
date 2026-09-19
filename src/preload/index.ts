@@ -175,8 +175,6 @@ export const api = {
       ipcRenderer.invoke(IPC.Workspace.GetCurrent),
     recentFolders: (): Promise<string[]> =>
       ipcRenderer.invoke(IPC.Workspace.RecentFolders),
-    listFiles: (relPath: string, recursive: boolean): Promise<FileTreeEntry[]> =>
-      ipcRenderer.invoke(IPC.Workspace.ListFiles, relPath, recursive),
     dependencies: (): Promise<string[]> => ipcRenderer.invoke(IPC.Workspace.Dependencies),
     /** Root changed in main (e.g. the agent adopted the default folder). */
     onRootChanged: (cb: (root: string | null, isScratch?: boolean) => void): (() => void) => {

@@ -1356,6 +1356,7 @@ export const ja: Record<TranslationKey, string> = {
   'git.clone.loading': 'リポジトリを読み込み中…',
   'git.clone.empty': 'リポジトリが見つかりません',
   'git.clone.cloning': 'クローン中…',
+  'git.clone.into': 'クローンは {dir} に保存されます',
   'git.cloned': '{name} をクローンしました',
   'git.pulled': 'プルしました',
   'git.pushed': '{branch} をプッシュしました',

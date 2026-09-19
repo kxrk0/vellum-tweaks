@@ -24,7 +24,6 @@ export const IPC = {
      *  without the renderer asking (the agent adopted the default folder). */
     RootChanged: 'workspace:root-changed',
     RecentFolders: 'workspace:recent-folders',
-    ListFiles: 'workspace:list-files',
     GetAllFiles: 'workspace:get-all-files',
     /** invoke(): string[] — dependency names from the workspace package.json
      *  (all four dependency fields, sorted). Backs the @docs mention list. */

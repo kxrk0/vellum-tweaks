@@ -1360,6 +1360,7 @@ export const fr: Record<TranslationKey, string> = {
   'git.clone.loading': 'Lecture de tes dépôts…',
   'git.clone.empty': 'Aucun dépôt trouvé',
   'git.clone.cloning': 'Clonage…',
+  'git.clone.into': 'Les clones arrivent dans {dir}',
   'git.cloned': '{name} cloné',
   'git.pulled': 'Récupéré',
   'git.pushed': '{branch} poussé',

@@ -1360,6 +1360,7 @@ export const tr: Record<TranslationKey, string> = {
   'git.clone.loading': 'Depoların okunuyor…',
   'git.clone.empty': 'Depo bulunamadı',
   'git.clone.cloning': 'Klonlanıyor…',
+  'git.clone.into': 'Klonlar {dir} içine iner',
   'git.cloned': '{name} klonlandı',
   'git.pulled': 'Çekildi',
   'git.pushed': '{branch} gönderildi',

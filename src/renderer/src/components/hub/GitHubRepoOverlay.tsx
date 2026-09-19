@@ -79,6 +79,17 @@ export function GitHubRepoOverlay() {
     query.trim() ? r.nameWithOwner.toLowerCase().includes(query.trim().toLowerCase()) : true
   );
 
+  // Where a clone lands. `github:default-clone-dir` has answered this since
+  // it was written and nothing asked: `clone()` takes a name and main picks
+  // the folder, so the repo arrived somewhere the user was never told.
+  const [cloneDir, setCloneDir] = useState<string | null>(null);
+  useEffect(() => {
+    void window.api.github
+      .defaultCloneDir()
+      .then(setCloneDir)
+      .catch(() => setCloneDir(null));
+  }, []);
+
   const clone = useCallback(
     async (repo: GhRepoSummary) => {
       setBusy(true);
@@ -172,6 +183,11 @@ export function GitHubRepoOverlay() {
               spellCheck={false}
               autoComplete="off"
             />
+            {cloneDir ? (
+              <div className="px-3 pb-1 text-[11px] text-text-muted">
+                {tt('git.clone.into', { dir: cloneDir })}
+              </div>
+            ) : null}
             {loading ? (
               <div className="flex items-center gap-2 px-3 py-6 text-[12px] text-text-tertiary">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />

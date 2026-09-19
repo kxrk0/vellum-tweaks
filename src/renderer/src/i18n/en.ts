@@ -1367,6 +1367,7 @@ export const en = {
   'git.clone.loading': 'Reading your repositories…',
   'git.clone.empty': 'No repositories found',
   'git.clone.cloning': 'Cloning…',
+  'git.clone.into': 'Clones land in {dir}',
   'git.cloned': 'Cloned {name}',
   'git.pulled': 'Pulled',
   'git.pushed': 'Pushed {branch}',

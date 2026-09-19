@@ -1353,6 +1353,7 @@ export const zh: Record<TranslationKey, string> = {
   'git.clone.loading': '正在读取你的仓库…',
   'git.clone.empty': '没有找到仓库',
   'git.clone.cloning': '正在克隆…',
+  'git.clone.into': '克隆会保存到 {dir}',
   'git.cloned': '已克隆 {name}',
   'git.pulled': '已拉取',
   'git.pushed': '已推送 {branch}',

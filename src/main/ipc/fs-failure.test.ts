@@ -83,10 +83,13 @@ describe('every workspace handler routes through it', () => {
   });
 
   it('every one of them calls the classifier', () => {
-    // Thirteen when this was written; the fourteenth is the attached-roots
+    // Thirteen when this was written; the fourteenth was the attached-roots
     // store, which writes a userData file on the same user-chosen-path terms.
+    // Back to thirteen on 2026-09-19: the `ListFiles` handler went with the
+    // channel, whose only consumer — the rail Files tab — was deleted as an
+    // IDE surface in 2026-09-02, leaving a four-layer walker nothing called.
     const calls = src.match(/logFsFailure\('[A-Za-z]+', err\)/g) ?? [];
-    expect(calls.length).toBe(14);
+    expect(calls.length).toBe(13);
   });
 
   it('a successful open is still an info line', () => {

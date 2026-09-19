@@ -438,6 +438,13 @@ describe('renderer subscriptions', () => {
 // handler, a bridge and a mirror since it was written and no surface at
 // all, so `/pulse` showed an hour of totals while 3,380 records could only
 // be read by opening the JSONL by hand. `/requests` is its door.
+// Two more left on 2026-09-19. `github.defaultCloneDir` got its door: the
+// clone overlay now SAYS where a repo will land, which the handler had been
+// able to answer since it was written while `clone()` took a name and let
+// main pick the folder silently. `workspace.listFiles` was deleted instead
+// — it walks a file TREE for the rail Files tab, and that tab went on
+// 2026-09-02 as an IDE surface. The renderer's own file needs are
+// `getAllFiles` (flat, gitignore-aware) and `search`.
 const KNOWN_DOORLESS = [
   'architecture.setConfig',
   'audit.exportSession',
@@ -453,7 +460,6 @@ const KNOWN_DOORLESS = [
   'git.addRemote',
   'git.blameLine',
   'git.getFileAtHead',
-  'github.defaultCloneDir',
   'graph.build',
   'pr.currentUser',
   'snippets.delete',
@@ -466,7 +472,6 @@ const KNOWN_DOORLESS = [
   'terminal.deleteProfile',
   'terminal.saveProfile',
   'verify.setConfig',
-  'workspace.listFiles',
 ];
 
 describe('bridged capabilities have a way in', () => {

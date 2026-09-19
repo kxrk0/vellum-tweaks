@@ -1356,6 +1356,7 @@ export const ko: Record<TranslationKey, string> = {
   'git.clone.loading': '저장소를 읽는 중…',
   'git.clone.empty': '저장소를 찾을 수 없습니다',
   'git.clone.cloning': '클론 중…',
+  'git.clone.into': '클론은 {dir}에 저장됩니다',
   'git.cloned': '{name}을(를) 클론했습니다',
   'git.pulled': '풀 완료',
   'git.pushed': '{branch} 푸시 완료',
