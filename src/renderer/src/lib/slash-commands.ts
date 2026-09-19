@@ -21,6 +21,7 @@ import { useLayout } from '../stores/layout';
 import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
 import { undoOnce, redoOnce } from './undo-redo';
 import { formatCrashes } from './crash-report';
+import { formatClaudeMd } from './claudemd-summary';
 import { estimateTokens, estimateInputCostUsd, formatUsd } from './token-estimate';
 import { sparkline } from './sparkline';
 import type { Turn } from '../stores/chat';
@@ -1758,6 +1759,38 @@ const crashesCommand: SlashCommand = {
         new CustomEvent('vlm:fill-chat-input', { detail: { text: formatCrashes(reports) } })
       );
       toast('info', reports.length === 0 ? 'No crashes recorded.' : `${reports.length} crash(es) loaded.`);
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  }
+};
+
+/**
+ * /instructions — which CLAUDE.md / AGENTS.md files are in effect, and what
+ * they cost.
+ *
+ * The cascade is loaded from four places — the user's global file, every
+ * ancestor directory, the project root, a local override — and every fragment
+ * rides in the cacheable half of the system prompt on EVERY request.
+ * `claudemd.getLoaded` answers exactly that and nothing ever asked, so a user
+ * wondering why the agent insists on something had no way to see which file
+ * says it, and no way to see the bill.
+ */
+const instructionsCommand: SlashCommand = {
+  id: 'instructions',
+  label: '/instructions',
+  description: 'List the CLAUDE.md / AGENTS.md files in effect and what they cost per request',
+  visible: true,
+  aliases: ['claudemd', 'agentsmd'],
+  async handler({ clearDraft }) {
+    try {
+      const loaded = await window.api.claudemd.getLoaded();
+      clearDraft();
+      const root = useChat.getState().workspaceRoot;
+      window.dispatchEvent(
+        new CustomEvent('vlm:fill-chat-input', { detail: { text: formatClaudeMd(loaded, root) } })
+      );
+      toast('info', `${loaded.fragments.length} instruction file(s) in effect.`);
     } catch (err) {
       toast('error', unwrapIpcError(err));
     }
@@ -4475,6 +4508,7 @@ export const slashCommands: SlashCommand[] = [
   prCommand,
   pulseCommand,
   crashesCommand,
+  instructionsCommand,
   recipesCommand,
   dnaCommand,
   dnaRunCommand,

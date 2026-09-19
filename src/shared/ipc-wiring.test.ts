@@ -355,14 +355,10 @@ function rendererIdentifiers(): Set<string> {
 
 /**
  * Broadcasts main pays to produce that nothing on screen receives — named, so
- * the list can be worked down and so a SEVENTH does not slip in beside them.
+ * the list can be worked down and so a FOURTH does not slip in beside them.
  *
  *   architecture.onChanged  a reloaded architecture.yaml. The only channel that
  *                           could say a typo disabled every rule.
- *   claudemd.onChanged      the whole CLAUDE.md/AGENTS.md cascade body, cloned
- *                           across the boundary on every save.
- *   dna.onChanged           a rescanned workspace fingerprint; `/dna-run` tells
- *                           the user in so many words that it will land.
  *   llmAudit.onRecorded     every outbound request, live. `/pulse` reads the
  *                           audit log for totals; nothing follows the feed.
  *   snippets.onChanged      the saved-snippet list, after a save nothing sees.
@@ -374,14 +370,15 @@ function rendererIdentifiers(): Set<string> {
  * diagnostics at all. Both have surfaces now, and this list shrank to prove
  * it — which is what the exact-equality assertion below is for.
  *
- * Five of the six above were invisible until the check stopped matching on the
+ * Five of the six this list held were invisible while the check matched on the
  * member name alone: one `onChanged` prop on a React component vouched for
- * every `onChanged` on the bridge.
+ * every `onChanged` on the bridge. Two of them have listeners now —
+ * `claudemd.onChanged` and `dna.onChanged` reach a toast, which makes
+ * `/dna-run`'s own promise that "the broadcast will land" true for the first
+ * time.
  */
 const KNOWN_DARK_BROADCASTS = [
   'architecture.onChanged',
-  'claudemd.onChanged',
-  'dna.onChanged',
   'llmAudit.onRecorded',
   'snippets.onChanged',
 ];
@@ -441,10 +438,7 @@ const KNOWN_DOORLESS = [
   'architecture.validate',
   'audit.exportSession',
   'chat.getAIAuthorshipForFile',
-  'claudemd.getLoaded',
-  'claudemd.onChanged',
   'crash.send',
-  'dna.onChanged',
   'dna.save',
   'extensions.importFromVSCode',
   'extensions.install',

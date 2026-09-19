@@ -24,6 +24,7 @@ import { PreviewWatcher } from './PreviewWatcher';
 import { RailBrowserListener } from '../listeners/RailBrowserListener';
 import { DiagnosticsListener } from '../listeners/DiagnosticsListener';
 import { LastSessionListener } from '../listeners/LastSessionListener';
+import { WorkspaceSignalsListener } from '../listeners/WorkspaceSignalsListener';
 import { useLayout } from '@/stores/layout';
 
 interface Props {
@@ -61,6 +62,8 @@ export function HubLayout({ overlays }: Props) {
       <DiagnosticsListener />
       {/* Reopens the conversation the user quit in. */}
       <LastSessionListener />
+      {/* CLAUDE.md reloads and DNA rescans, said out loud. */}
+      <WorkspaceSignalsListener />
       {overlays}
     </div>
   );
