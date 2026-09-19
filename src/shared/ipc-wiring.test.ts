@@ -444,8 +444,6 @@ const KNOWN_DOORLESS = [
   'chat.getAIAuthorshipForFile',
   'claudemd.getLoaded',
   'claudemd.onChanged',
-  'crash.clear',
-  'crash.list',
   'crash.send',
   'dna.onChanged',
   'dna.save',
@@ -508,7 +506,7 @@ describe('bridged capabilities have a way in', () => {
     // The hole, stated as a fact rather than as prose: each of these is a
     // bridged method with no caller whose NAME the renderer says all the time
     // about something else. A bare-name match cannot report any of them.
-    for (const pair of ['crash.list', 'graph.build', 'extensions.list', 'dna.save']) {
+    for (const pair of ['crash.send', 'graph.build', 'extensions.list', 'dna.save']) {
       expect(KNOWN_DOORLESS).toContain(pair);
       expect(words.has(pair.split('.')[1]!)).toBe(true);
       expect(calls.has(pair)).toBe(false);

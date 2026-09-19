@@ -103,13 +103,25 @@ function Bench() {
     return <p style={{ color: '#ABABA8', padding: 24 }}>Unknown component: {component}</p>;
   }
 
-  /**
-   * Seed with `available` and then step to the asked-for state, because that
-   * is the order the real updater produces. It matters: `downloading` carries
-   * no version, so a component that only ever SAW `downloading` cannot show
-   * one — and dropping the bench straight into that state would have hidden
-   * the very bug this bench was built to catch.
-   */
+  return <UpdateBench />;
+}
+
+/**
+ * Its own component, because it is the one bench with a hook.
+ *
+ * `Bench` returns early for every other component, so an effect written after
+ * those returns is a conditional hook — harmless here only because `component`
+ * is read once from the query string and never changes, which is an argument
+ * about this file rather than about the rule. A bench per component costs
+ * nothing and states the intent.
+ *
+ * Seed with `available` and then step to the asked-for state, because that is
+ * the order the real updater produces. It matters: `downloading` carries no
+ * version, so a component that only ever SAW `downloading` cannot show one —
+ * and dropping the bench straight into that state would have hidden the very
+ * bug this bench was built to catch.
+ */
+function UpdateBench() {
   useUpdater.setState({ state: UPDATE_STATES['available']!, subscribe: () => () => {} });
   useEffect(() => {
     if (stateName === 'available') return;

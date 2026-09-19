@@ -20,6 +20,7 @@ import { usePreview } from '../stores/preview';
 import { useLayout } from '../stores/layout';
 import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
 import { undoOnce, redoOnce } from './undo-redo';
+import { formatCrashes } from './crash-report';
 import { estimateTokens, estimateInputCostUsd, formatUsd } from './token-estimate';
 import { sparkline } from './sparkline';
 import type { Turn } from '../stores/chat';
@@ -1690,6 +1691,46 @@ const pulseCommand: SlashCommand = {
     clearDraft();
     window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text } }));
     toast('info', 'Pulse snapshot loaded.');
+  }
+};
+
+/**
+ * /crashes — the log that was being written and never read.
+ *
+ * `CrashReporter` appends every main-process throw, unhandled rejection,
+ * React error boundary and GPU process death to `userData/crashes.jsonl`, and
+ * `crash.list` / `crash.clear` were handled, bridged and typed with no caller
+ * anywhere. A user whose window went blank last Tuesday had no way to find out
+ * why, and neither did anyone helping them.
+ *
+ * `crash.send` is deliberately still unreachable: no endpoint is configured
+ * anywhere in this app, and a button that posts a stack trace to a URL nobody
+ * runs is fake integration.
+ */
+const crashesCommand: SlashCommand = {
+  id: 'crashes',
+  label: '/crashes',
+  description: 'Show recent crashes (add `clear` to empty the log)',
+  args: [{ name: 'clear', description: 'Empty the crash log instead of listing it' }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const wantsClear = rawArgs.trim().toLowerCase() === 'clear';
+    try {
+      if (wantsClear) {
+        await window.api.crash.clear();
+        clearDraft();
+        toast('success', 'Crash log cleared.');
+        return;
+      }
+      const reports = await window.api.crash.list();
+      clearDraft();
+      window.dispatchEvent(
+        new CustomEvent('vlm:fill-chat-input', { detail: { text: formatCrashes(reports) } })
+      );
+      toast('info', reports.length === 0 ? 'No crashes recorded.' : `${reports.length} crash(es) loaded.`);
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
   }
 };
 
@@ -4403,6 +4444,7 @@ export const slashCommands: SlashCommand[] = [
   clearArchivedCommand,
   prCommand,
   pulseCommand,
+  crashesCommand,
   recipesCommand,
   dnaCommand,
   dnaRunCommand,
