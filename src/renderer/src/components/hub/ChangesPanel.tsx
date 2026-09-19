@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronRight, FileCode, GitBranch, GitCommitHorizontal, Github, Undo2, Eye, Plus, Minus, Layers, Loader2, MessageSquarePlus, Sparkles } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronRight, FileCode, GitBranch, GitCommitHorizontal, Github, Undo2, Eye, Plus, Minus, Layers, Loader2, MessageSquarePlus, RefreshCw, Sparkles } from 'lucide-react';
 import { useGitConnection } from '@/stores/git-connection';
 import { useChat } from '@/stores/chat';
 import { useGit } from '@/stores/git';
@@ -398,7 +398,7 @@ function SyncActions() {
   const tt = useT();
   const status = useGit((s) => s.status);
   const connection = useGitConnection((s) => s.connection);
-  const [busy, setBusy] = useState<'pull' | 'push' | null>(null);
+  const [busy, setBusy] = useState<'pull' | 'push' | 'fetch' | null>(null);
 
   const ahead = status?.ahead ?? 0;
   const behind = status?.behind ?? 0;
@@ -422,6 +422,34 @@ function SyncActions() {
     );
   }
 
+  /**
+   * The action that makes the other two appear.
+   *
+   * `git status` reports ahead/behind against the LOCAL copy of the remote
+   * ref, which only moves when something fetches — and nothing in this app
+   * ever did. So `behind` sat at 0 whatever origin was doing, and the Pull
+   * chip, which only renders when `behind > 0`, could essentially never
+   * appear on its own. `git.fetch` was handled in main, bridged, typed, and
+   * called by nobody.
+   *
+   * Always visible when a remote exists, for the same reason: it is the one
+   * control whose result decides whether the others are shown.
+   */
+  const fetchFromOrigin = async (): Promise<void> => {
+    setBusy('fetch');
+    try {
+      const { behind } = await window.api.git.fetch();
+      toast.success(
+        behind > 0 ? tt('git.fetchedBehind', { count: behind }) : tt('git.fetchedUpToDate')
+      );
+      void useGitConnection.getState().refresh(true);
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const run = async (kind: 'pull' | 'push'): Promise<void> => {
     setBusy(kind);
     try {
@@ -442,6 +470,20 @@ function SyncActions() {
 
   return (
     <>
+      <button
+        type="button"
+        className="vlm-changes-act"
+        onClick={() => void fetchFromOrigin()}
+        disabled={busy !== null}
+        title={tt('git.fetch')}
+        aria-label={tt('git.fetch')}
+      >
+        {busy === 'fetch' ? (
+          <Loader2 size={12} className="animate-spin" aria-hidden />
+        ) : (
+          <RefreshCw size={12} strokeWidth={1.75} aria-hidden />
+        )}
+      </button>
       {behind > 0 && (
         <button
           type="button"
