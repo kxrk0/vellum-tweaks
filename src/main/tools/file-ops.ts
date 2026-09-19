@@ -355,7 +355,15 @@ export function stripHtmlNoise(content: string): string {
  * every write is how a signal becomes noise. `info` is for the panel, not for
  * a tool result.
  */
-function architectureNote(violations: readonly ArchRuleViolation[]): string {
+/**
+ * What the model is told about the rules this project declares.
+ *
+ * Exported for its own test: it is a pure (violations) => string, and it used
+ * to be checked by grepping this file for the strings it happens to contain —
+ * which the two branches could be swapped under without a single assertion
+ * noticing.
+ */
+export function architectureNote(violations: readonly ArchRuleViolation[]): string {
   const errors = violations.filter((v) => v.severity === 'error');
   const warnings = violations.filter((v) => v.severity === 'warning');
   if (errors.length === 0 && warnings.length === 0) return '';

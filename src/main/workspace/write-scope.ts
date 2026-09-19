@@ -36,9 +36,16 @@ export type WriteScope = 'inside' | 'scratch' | 'outside';
  *
  * Translated rather than refused: the model is not wrong about where it wants
  * the file, only about which spelling this process uses.
+ *
+ * `platform` is a parameter so the translation can be TESTED. Every CI job
+ * here runs on Linux, and a function that early-returns off win32 cannot be
+ * exercised there at all — so the three tests covering this were skipped on
+ * every push, and tightening the MSYS pattern (or dropping that branch
+ * outright) was green all the way through while a Windows user's write into
+ * their own session folder started asking for approval again.
  */
-export function fromShellPath(raw: string): string {
-  if (process.platform !== 'win32') return raw;
+export function fromShellPath(raw: string, platform: string = process.platform): string {
+  if (platform !== 'win32') return raw;
   const wsl = /^\/mnt\/([a-zA-Z])(\/.*)?$/.exec(raw);
   if (wsl) return `${wsl[1]!.toUpperCase()}:${(wsl[2] ?? '/').replace(/\//g, '\\')}`;
   const msys = /^\/([a-zA-Z])(\/.*)?$/.exec(raw);
@@ -72,10 +79,10 @@ function systemPrefixes(): string[] {
  *  Windows, where two spellings are one directory, and not on Linux, where
  *  they are two. The workspace guard in service.ts compares through here too,
  *  so read and write cannot disagree about what "inside the root" means. */
-export function isUnder(child: string, parent: string): boolean {
+export function isUnder(child: string, parent: string, platform: string = process.platform): boolean {
   const c = path.resolve(child);
   const p = path.resolve(parent);
-  if (process.platform === 'win32') {
+  if (platform === 'win32') {
     const cl = c.toLowerCase();
     const pl = p.toLowerCase();
     return cl === pl || cl.startsWith(pl + path.sep);

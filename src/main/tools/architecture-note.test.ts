@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { architectureNote } from './file-ops';
+import type { ArchRuleViolation } from '../architecture/validator';
 
 /**
  * Architecture rules were computed on every write and thrown away.
@@ -12,11 +14,23 @@ import * as path from 'node:path';
  * user who wrote the rules got nothing, and the agent — the one party that
  * could act on them — was never told at all.
  *
- * The note is built inside file-ops from a plain array, so it is checked here
- * through the module's own source rather than by constructing a ToolContext:
- * what matters is that the write paths carry it.
+ * `architectureNote` is a pure `(violations) => string`, so it is CALLED here.
+ * It used to be checked by grepping its own source for the strings it happens
+ * to contain, which meant the two branches could be swapped — errors counted,
+ * warnings enumerated — and all four tests still passed, while the model got
+ * a wall of soft preferences and no word about the rule it actually broke.
+ * What stays a source test is the one thing a call cannot see: that every
+ * write path appends the note at all.
  */
 const SRC = fs.readFileSync(path.resolve(__dirname, 'file-ops.ts'), 'utf8');
+
+const v = (over: Partial<ArchRuleViolation> = {}): ArchRuleViolation =>
+  ({
+    severity: 'error',
+    message: 'ui must not import from main',
+    ruleId: 'layer-boundary',
+    ...over,
+  }) as ArchRuleViolation;
 
 describe('architecture violations reach the model', () => {
   it('every successful write path appends the note', () => {
@@ -39,20 +53,44 @@ describe('architecture violations reach the model', () => {
     expect(SRC).toContain('const archNote = architectureNote(patchViolations);');
   });
 
-  it('errors are named and warnings are only counted', () => {
-    // A rule the user marked `warning` is a preference; a wall of them after
-    // every write is how a signal becomes noise.
-    const fn = SRC.slice(SRC.indexOf('function architectureNote'));
-    const body = fn.slice(0, fn.indexOf('\n}'));
-    expect(body).toContain("severity === 'error'");
-    expect(body).toContain("severity === 'warning'");
-    expect(body).toContain('v.ruleId');
-    // Warnings are summarised, never listed one by one.
-    expect(body).not.toMatch(/warnings\s*\.\s*map\(/);
+  it('says nothing when nothing is wrong', () => {
+    expect(architectureNote([])).toBe('');
   });
 
-  it('says nothing when nothing is wrong', () => {
-    const fn = SRC.slice(SRC.indexOf('function architectureNote'));
-    expect(fn.slice(0, fn.indexOf('\n}'))).toContain("return ''");
+  it('names the errors — rule id, message and line', () => {
+    const note = architectureNote([v({ line: 42 })]);
+    expect(note).toContain('breaks 1 rule(s)');
+    expect(note).toContain('layer-boundary');
+    expect(note).toContain('ui must not import from main');
+    expect(note).toContain('line 42');
+  });
+
+  it('counts the warnings and lists none of them', () => {
+    // A rule the user marked `warning` is a preference; a wall of them after
+    // every write is how a signal becomes noise.
+    const warnings = Array.from({ length: 6 }, (_, i) =>
+      v({ severity: 'warning', ruleId: `soft-${i}`, message: `prefer something ${i}` })
+    );
+    const note = architectureNote(warnings);
+    expect(note).toContain('6 architecture warning(s)');
+    for (const w of warnings) {
+      expect(note).not.toContain(w.ruleId);
+      expect(note).not.toContain(w.message);
+    }
+  });
+
+  it('caps a long error list and says how many it cut', () => {
+    const many = Array.from({ length: 9 }, (_, i) => v({ ruleId: `r${i}` }));
+    const note = architectureNote(many);
+    expect(note).toContain('breaks 9 rule(s)');
+    expect(note).toContain('(+4 more)');
+    expect(note).toContain('r4');
+    expect(note).not.toContain('r5');
+  });
+
+  it('reports both kinds together, errors first', () => {
+    const note = architectureNote([v({ severity: 'warning', ruleId: 'soft' }), v({ ruleId: 'hard' })]);
+    expect(note.indexOf('hard')).toBeLessThan(note.indexOf('warning(s)'));
+    expect(note).toContain('1 architecture warning(s)');
   });
 });

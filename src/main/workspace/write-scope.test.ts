@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as path from 'node:path';
-import { classifyWriteTarget, isForbiddenWrite } from './write-scope';
+import { fromShellPath, classifyWriteTarget, isForbiddenWrite } from './write-scope';
 
 const win = process.platform === 'win32';
 const HOME = win ? path.join('C:', 'Users', 'dev') : '/home/dev';
@@ -67,6 +67,41 @@ describe('classifyWriteTarget', () => {
 
   it('rejects an empty path', () => {
     expect(() => classifyWriteTarget('   ', ROOT, SCRATCH, HOME)).toThrow();
+  });
+});
+
+/**
+ * These used to be `it.skip` on anything but Windows, and every CI job here
+ * runs on Linux — so the shell-path translation shipped unguarded. The
+ * translation now takes the platform as a parameter, which is what makes it
+ * checkable anywhere; `classifyWriteTarget` is still exercised natively below.
+ */
+describe('the shell spellings translate, on any machine', () => {
+  it('reads /c/Users/... as C:\\Users\\... rather than a folder called c', () => {
+    expect(fromShellPath('/c/Users/oguz/VellumCode/sessions/abc/index.html', 'win32')).toBe(
+      'C:\\Users\\oguz\\VellumCode\\sessions\\abc\\index.html'
+    );
+  });
+
+  it('reads the WSL spelling too', () => {
+    expect(fromShellPath('/mnt/c/work/app/src/a.ts', 'win32')).toBe('C:\\work\\app\\src\\a.ts');
+  });
+
+  it('translates a bare drive root — the tail is optional on purpose', () => {
+    // Tightening the pattern to require a tail is the plausible cleanup that
+    // this test exists to stop.
+    expect(fromShellPath('/c', 'win32')).toBe('C:\\');
+    expect(fromShellPath('/mnt/d', 'win32')).toBe('D:\\');
+  });
+
+  it('leaves a real Windows path alone', () => {
+    expect(fromShellPath('C:\\work\\app\\a.ts', 'win32')).toBe('C:\\work\\app\\a.ts');
+    expect(fromShellPath('src/a.ts', 'win32')).toBe('src/a.ts');
+  });
+
+  it('is a no-op off Windows, where /c/... is a real directory', () => {
+    expect(fromShellPath('/c/Users/oguz/a.ts', 'linux')).toBe('/c/Users/oguz/a.ts');
+    expect(fromShellPath('/mnt/c/work/a.ts', 'darwin')).toBe('/mnt/c/work/a.ts');
   });
 });
 

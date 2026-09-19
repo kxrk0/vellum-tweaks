@@ -206,6 +206,69 @@ describe('read-before-edit invariant', () => {
   });
 });
 
+/**
+ * The CRLF edit path, driven through the tool rather than re-implemented.
+ *
+ * `eol.test.ts` exercises `normalizeEol` / `detectEol` / `applyEol` standalone
+ * and performs the tool's job inline, so nothing checked that the tool still
+ * CALLS them. Measured by mutation: delete `applyEol` from the two write
+ * sites and every helper test stays green while these fail — the file comes
+ * back in the model's \n and a Windows checkout's whole file reads as one
+ * changed line to git.
+ *
+ * Recorded because it was worth finding out: deleting `normalizeEol(onDisk)`
+ * does NOT break the multi-line match, though the file's own header implies
+ * it would. `findSearchMatch` splits on \n and its trailing-whitespace level
+ * strips the stray \r, so the window still matches — one level lower than
+ * exact. The normalise is what keeps the match EXACT; the safety net below it
+ * is real, and this suite pins the behaviour either way.
+ */
+describe('replace_in_file against a CRLF file', () => {
+  const crlf = (s: string): string => s.replace(/\n/g, '\r\n');
+  const body = 'const x = 1;\nconst y = 2;\nconst z = 3;\n';
+
+  async function editCrlfFile(diff: string) {
+    const file = path.join(tmpRoot, 'crlf.ts');
+    const onDisk = crlf(body);
+    await fs.writeFile(file, onDisk, 'utf-8');
+    const tracker = new FileStateTracker();
+    tracker.recordRead(file, onDisk);
+    const result = await replaceInFileTool.execute({ path: 'crlf.ts', diff }, makeCtx({ tracker }));
+    return { result, after: await fs.readFile(file, 'utf-8'), before: onDisk };
+  }
+
+  it('matches a MULTI-line SEARCH the raw bytes hide', async () => {
+    const { result, after } = await editCrlfFile(
+      '<<<<<<< SEARCH\nconst x = 1;\nconst y = 2;\n=======\nconst x = 9;\nconst y = 8;\n>>>>>>> REPLACE'
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(after).toContain('const x = 9;');
+    expect(after).toContain('const y = 8;');
+  });
+
+  it('writes the file back in its own style, with no doubled carriage returns', async () => {
+    const { after, before } = await editCrlfFile(
+      '<<<<<<< SEARCH\nconst x = 1;\nconst y = 2;\n=======\nconst x = 9;\nconst y = 8;\n>>>>>>> REPLACE'
+    );
+
+    expect(after).toContain('\r\n');
+    expect(after).not.toContain('\r\r');
+    // A lone \n would mean the write left the file in mixed style.
+    expect(after.split('\n').length).toBe(after.split('\r\n').length);
+    expect(after.split('\r\n').length).toBe(before.split('\r\n').length);
+  });
+
+  it('still matches a single-line SEARCH — the case that always worked', async () => {
+    const { result, after } = await editCrlfFile(
+      '<<<<<<< SEARCH\nconst z = 3;\n=======\nconst z = 7;\n>>>>>>> REPLACE'
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(after).toContain('const z = 7;\r\n');
+  });
+});
+
 describe('buildEslintInvocation (post-write lint)', () => {
   it('runs node on eslint.js with the path as a single literal arg — no shell', () => {
     const { file, args, options } = buildEslintInvocation('/work/src/a.ts', '/work/node_modules/eslint/bin/eslint.js', '/work');
