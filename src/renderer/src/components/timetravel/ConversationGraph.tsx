@@ -13,7 +13,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, GitBranch, MessageSquare, Clock, ArrowUpRight } from 'lucide-react';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useChat } from '@/stores/chat';
-import { useLayout } from '@/stores/layout';
 import { openSession } from '@/components/hub/ProjectsSection';
 import { cn } from '@/lib/cn';
 import type { ChatSession } from '@shared/types';
@@ -260,11 +259,4 @@ function formatRelativeTime(epochMs: number): string {
   if (d < 30) return t('time.daysAgo', { count: d });
   const mo = Math.floor(d / 30);
   return t('time.monthsAgo', { count: mo });
-}
-
-/** Hook: read layout store flag for the overlay. */
-export function useConversationGraph() {
-  const conversationGraphOpen = useLayout((s) => s.conversationGraphOpen);
-  const setConversationGraphOpen = useLayout((s) => s.setConversationGraphOpen);
-  return { conversationGraphOpen, setConversationGraphOpen };
 }

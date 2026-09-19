@@ -2,7 +2,6 @@ import { useEffect, useState, useCallback, lazy, Suspense, useRef } from 'react'
 import { RotateCcw } from 'lucide-react';
 import { host, type HostMessage } from '@/lib/host';
 import type { AgentEvent } from '@/lib/types';
-import { pushRecentWorkspace } from '@/lib/recent-workspaces';
 import { useWorkspaceSettings } from '@/stores/workspaceSettings';
 import { FeatureTour, isTourCompleted } from './components/onboarding/FeatureTour';
 import { mergeDeltas } from '@/lib/merge-deltas';
@@ -225,10 +224,15 @@ export function App() {
     useContextStore.setState({ compactProgress: null, lastCompactResult: null });
   }, [activeChatId]);
 
-  // Track recent workspaces and refresh per-workspace settings whenever the path changes.
+  // Refresh per-workspace settings whenever the path changes.
+  //
+  // It also used to push the path onto a localStorage list of recent
+  // workspaces. Nothing read that list: the switcher's recents come from
+  // main's `loadRecents`, which stats every path and drops the ones that are
+  // gone. A read-modify-write per workspace switch, into a store with no
+  // reader.
   useEffect(() => {
     if (workspaceRoot) {
-      pushRecentWorkspace(workspaceRoot);
       void refreshWorkspaceSettings(workspaceRoot);
       // Binding a repo registers it as a project so it shows in the sidebar
       // immediately — the first chat under it then nests automatically.

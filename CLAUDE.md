@@ -593,7 +593,20 @@ Described in the present tense, they read as features to extend.
 
 `chat.ts` (`useChat`) — the heart: `turns: Turn[]`, `toolCalls: Record<id, ToolCallView>`, `provider`, `model`, `mode`, `draft`, `workspaceRoot`, `busy`, `configuredProviders`. `applyAgentEvent()` reducer for the `chat:agent-event` stream.
 
-Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-pane Monaco state), `editor-settings`, `context` (inspector sections), `debug` (DAP state), `diff` (active diff approval), `git` (status summary), `git-connection` (the wiring around the tree — refreshed on `workspace.onRootChanged`), `agent-cursor` (where the agent last touched the browser tab), `layout` (left/right pane sizes), `license`, `marketplace`, `orgPolicy`, `permissions`, `pinned-chats`, `plugins`, `pr`, `projects`, `pulse`, `scope` (per-chat sticky), `security`, `snapshots`, `spend`, `starred` (per-message bookmarks), `subagents`, `terminal` (xterm session map), `updater`, `workspaceSettings`, `background`.
+Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-pane Monaco state), `editor-settings`, `context` (inspector sections), `debug` (DAP state), `diff` (active diff approval), `git` (status summary), `git-connection` (the wiring around the tree — refreshed on `workspace.onRootChanged`), `agent-cursor` (where the agent last touched the browser tab), `layout` (left/right pane sizes), `license`, `orgPolicy`, `permissions`, `pinned-chats`, `pr`, `projects`, `scope` (per-chat sticky), `security`, `snapshots`, `spend`, `starred` (per-message bookmarks), `subagents`, `terminal` (xterm session map), `updater`, `workspaceSettings`, `background`.
+
+**Three stores nothing read.** ~~`pulse`~~, ~~`marketplace`~~ and
+~~`plugins`~~ were all the same shape: a zustand store, a bootstrap that
+fetches an initial list and subscribes to a `Changed` broadcast, and no
+component importing any of it. The surfaces they were built for read the IPC
+directly and hold their own `useState` — `MarketplaceBrowser` calls
+`window.api.marketplace`, `PluginManagerSection` calls `api.plugins.list()` and
+renders each plugin's `loadError` itself, and `/pulse` calls `getSnapshot()`.
+All three removed 2026-09-19. One intent went with them and is worth stating
+rather than quietly rebuilding: `bootstrapPlugins` raised a boot toast when a
+plugin failed to load, because Settings → Plugins is the only place that says
+so. That toast never fired in any build. If it is wanted, it belongs on the
+main side, where the failure is already known.
 
 **What is scoped to what, and where it is cleared.** A store that describes the BOUND FOLDER is cleared together in `useChat.setWorkspaceRoot` (git status, PR, preview's dev/file sources) and the rail editor's tabs close in `FileOpenListener`. A store that describes THE CONVERSATION is re-seeded on `activeChatId`: the preview's sources (`bindChat`), the context gauge (`ContextGauge` clears then re-reads, and main publishes the new session's breakdown from BOTH switch paths — the gauge follows a broadcast that only fires during a turn, so a fresh chat read 39% full), and the compaction state (`App.tsx` clears `compactProgress` / `lastCompactResult`). The subagent chip counts only children whose dispatching `new_task` call is in THIS transcript — main's list is every live child in the app. Keyed-by-chat stores (`snapshots`, `starred`, `scope`, the composer draft) need no clearing and get none.
 
@@ -615,7 +628,7 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 - `markdown-stream.ts` — `splitMarkdownStable` fence-aware stable/tail split powering streaming markdown memoization.
 - `plan-decisions.ts` — approve/reject recorded at click time (localStorage, sig of first 600 chars) — transcripts are decision-identical, so the receipt card NEVER claims an unrecorded decision; also tracks last-approved sig for the live done/total pulse.
 - `plan-turn.ts` — `computePlanView` (isPlanTurn / isApprovedPlanTurn / stripped text). NOTE: rendering walks turn.body blocks, not turn.text — strip/suppress must happen per-block (the [PLAN_READY] leak root cause).
-- `recent-workspaces.ts` — localStorage-backed recent paths.
+- ~~`recent-workspaces.ts`~~ — REMOVED 2026-09-19. It kept a localStorage list of the last eight workspaces and nothing ever read it back: the switcher's recents come from main's `loadRecents`, which stats every path and drops the ones that are gone. `App.tsx` did a read-modify-write into it on every workspace change.
 - `plugin-themes.ts` — apply plugin theme CSS files.
 - `deep-link-handler.ts` — routes `vellum://` deep links.
 

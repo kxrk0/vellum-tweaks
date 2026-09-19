@@ -95,13 +95,3 @@ export interface DiffCounts {
   added: number;
   removed: number;
 }
-
-export function countDiffRows(rows: readonly DiffRow[]): DiffCounts {
-  let added = 0;
-  let removed = 0;
-  for (const r of rows) {
-    if (r.kind === 'add') added++;
-    else if (r.kind === 'del') removed++;
-  }
-  return { added, removed };
-}

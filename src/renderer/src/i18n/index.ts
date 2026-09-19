@@ -60,8 +60,9 @@ const LOADERS: Record<string, () => Promise<Record<string, Dict>>> = {
 
 const loaded: Record<string, Dict> = { en };
 
-/** Load a locale's dictionary on demand (idempotent). Exposed so tests and
- *  eager-preload paths can await the swap; the store also calls it on switch. */
+/** Load a locale's dictionary on demand (idempotent). The public way to AWAIT
+ *  a swap — the store and the boot preload call `ensureLoaded` directly, since
+ *  neither waits. */
 export async function loadLocale(id: string): Promise<void> {
   return ensureLoaded(id);
 }

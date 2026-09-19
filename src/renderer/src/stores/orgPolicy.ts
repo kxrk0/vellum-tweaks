@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ResolvedOrgPolicy, OrgPolicyLock } from '@shared/types';
+import type { ResolvedOrgPolicy } from '@shared/types';
 
 interface OrgPolicyState {
   policy: ResolvedOrgPolicy;
@@ -37,9 +37,3 @@ export const useOrgPolicy = create<OrgPolicyState>((set) => ({
     set({ policy });
   }
 }));
-
-/** Convenience selector — returns the lock for a given field, or null. */
-export function selectOrgLock(field: string) {
-  return (s: OrgPolicyState): OrgPolicyLock | null =>
-    s.policy.locks.find((l) => l.field === field) ?? null;
-}

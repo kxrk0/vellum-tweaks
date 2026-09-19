@@ -80,7 +80,3 @@ export const PROVIDERS: ProviderEntry[] = [
     defaultModel: 'gpt-oss:120b-cloud'
   }
 ];
-
-export function getProviderEntry(id: ProviderId): ProviderEntry | undefined {
-  return PROVIDERS.find((p) => p.id === id);
-}

@@ -84,14 +84,3 @@ export const demoAssistantTurn: AssistantTurn = {
   streaming: true,
   startedAt: now - 41_000,
 };
-
-/** The project brain, as it exists on disk for this repository. */
-export const brainSections = [
-  { name: 'map.md', line: 'src/main/agent — 50 files · entry modes.ts', claims: 23 },
-  { name: 'seams.md', line: 'Where two subsystems meet, and on whose terms', claims: 31 },
-  { name: 'decisions.md', line: 'What was chosen here, and what it cost', claims: 18 },
-  { name: 'pitfalls.md', line: 'What has already failed on this machine', claims: 12 },
-  { name: 'symbols.md', line: '2,308 names, each with the line it lives on', claims: 2308 },
-  { name: 'commands.md', line: 'The commands this repository actually answers to', claims: 9 },
-  { name: 'danger.md', line: 'What not to touch without reading first', claims: 6 },
-];
