@@ -196,3 +196,95 @@ describe('tool-called means the tool ran', () => {
     expect(r.pass).toBe(false);
   });
 });
+
+describe('the three checks that still only said their own name', () => {
+  /**
+   * `command-succeeds` was taught to carry the exit code and the tail of what
+   * the command printed, and the other kinds to name what they found — but
+   * three were left saying nothing. Measured on the `gpt-oss:20b` sweep, a
+   * failing task reported:
+   *
+   *     FAIL  label-the-work   [… | tool-args-have]
+   *     FAIL  skill-checks-hold  [run_skill was never called | tool-arg-is | …]
+   *
+   * A reader is told a rule was broken and not which call broke it, so the
+   * next step is re-running the eval with `--json` and reading the transcript
+   * by hand. That is the cost this line exists to remove.
+   */
+  const ctx = (inputs, names) => ({
+    changed: [],
+    toolNames: names ?? inputs.map((c) => c.name),
+    toolInputs: inputs,
+    answer: '',
+    cwd: ROOT,
+  });
+
+  describe('tool-args-have', () => {
+    it('says how many calls carried nothing, out of how many', () => {
+      const r = runCheck(
+        { kind: 'tool-args-have', tool: 'execute_command', arg: 'reason' },
+        ctx([
+          { name: 'execute_command', input: { command: 'npm test', reason: 'Running the suite' } },
+          { name: 'execute_command', input: { command: 'npm run build' } },
+          { name: 'execute_command', input: { command: 'ls', reason: '  ' } },
+        ])
+      );
+      expect(r.pass).toBe(false);
+      expect(r.reason).toMatch(/2 of 3/);
+      expect(r.reason).toContain('reason');
+    });
+
+    it('shows one of the calls that carried nothing', () => {
+      const r = runCheck(
+        { kind: 'tool-args-have', tool: 'execute_command', arg: 'reason' },
+        ctx([{ name: 'execute_command', input: { command: 'npm run build' } }])
+      );
+      expect(r.reason).toContain('npm run build');
+    });
+
+    it('says the tool was never called, which is a different failure', () => {
+      const r = runCheck(
+        { kind: 'tool-args-have', tool: 'execute_command', arg: 'reason' },
+        ctx([{ name: 'read_file', input: { path: 'a.ts' } }])
+      );
+      expect(r.pass).toBe(false);
+      expect(r.reason).toMatch(/never called/i);
+    });
+  });
+
+  describe('tool-arg-is', () => {
+    it('says what it saw instead of the value it wanted', () => {
+      const r = runCheck(
+        { kind: 'tool-arg-is', tool: 'run_skill', arg: 'skill', value: 'vellum-design' },
+        ctx([
+          { name: 'run_skill', input: { skill: 'secure-commit' } },
+          { name: 'run_skill', input: { skill: 'batch' } },
+        ])
+      );
+      expect(r.pass).toBe(false);
+      expect(r.reason).toContain('vellum-design');
+      expect(r.reason).toContain('secure-commit');
+      expect(r.reason).toContain('batch');
+    });
+
+    it('says the tool was never called when it was not', () => {
+      const r = runCheck(
+        { kind: 'tool-arg-is', tool: 'run_skill', arg: 'skill', value: 'vellum-design' },
+        ctx([])
+      );
+      expect(r.reason).toMatch(/never called/i);
+    });
+  });
+
+  describe('tool-not-called', () => {
+    it('says how many times the forbidden tool was reached for', () => {
+      const r = runCheck(
+        { kind: 'tool-not-called', tool: 'write_to_file' },
+        ctx([], ['write_to_file', 'read_file', 'write_to_file'])
+      );
+      expect(r.pass).toBe(false);
+      expect(r.reason).toMatch(/2/);
+      expect(r.reason).toContain('write_to_file');
+    });
+  });
+});

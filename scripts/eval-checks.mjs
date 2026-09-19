@@ -32,6 +32,16 @@ const FAIL = { pass: false };
  *  the second AFTER the sentence that does. */
 const NOISE = /^\s+at\s|^Node\.js v\d/;
 
+/** A call in one short phrase — the command, the path, whatever names it. */
+const CALL_FIELDS = ['command', 'path', 'skill', 'pattern', 'url', 'name'];
+function describeCall(call) {
+  for (const field of CALL_FIELDS) {
+    const value = call.input?.[field];
+    if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 60);
+  }
+  return '';
+}
+
 /**
  * What the command said, as something a person can read.
  *
@@ -110,26 +120,49 @@ export function runCheck(check, ctx) {
         reason: `${check.tool} called ${mine.length}x, every call failed: ${first}`,
       };
     }
-    case 'tool-not-called':
-      return !ctx.toolNames.includes(check.tool) ? PASS : FAIL;
+    case 'tool-not-called': {
+      const reached = ctx.toolNames.filter((n) => n === check.tool).length;
+      if (reached === 0) return PASS;
+      return { pass: false, reason: `${check.tool} was reached for ${reached}x` };
+    }
     // Every call of `tool` carried a non-empty string in `arg` — the reason
     // sentence the row label is built from, for example.
     case 'tool-args-have': {
       const calls = ctx.toolInputs.filter((c) => c.name === check.tool);
-      if (calls.length === 0) return FAIL;
-      const ok = calls.every(
-        (c) => typeof c.input[check.arg] === 'string' && c.input[check.arg].trim().length > 0
-      );
-      return ok ? PASS : FAIL;
+      if (calls.length === 0) {
+        return { pass: false, reason: `${check.tool} was never called` };
+      }
+      const filled = (c) =>
+        typeof c.input[check.arg] === 'string' && c.input[check.arg].trim().length > 0;
+      const bare = calls.filter((c) => !filled(c));
+      if (bare.length === 0) return PASS;
+      // Which call, not only how many: the reader's next move is to look at
+      // the one that went out unlabelled, and a count sends them to the
+      // transcript to find it.
+      const first = describeCall(bare[0]);
+      return {
+        pass: false,
+        reason:
+          `${check.tool}: ${bare.length} of ${calls.length} calls carried no ` +
+          `"${check.arg}"${first ? ` (e.g. ${first})` : ''}`,
+      };
     }
     // At least one call of `tool` passed exactly this value in `arg`. The
     // check above only asks whether an argument was filled in; naming WHICH
     // skill was loaded, or which mode was asked for, needs the value.
     case 'tool-arg-is': {
-      const ok = ctx.toolInputs.some(
-        (c) => c.name === check.tool && String(c.input[check.arg] ?? '') === String(check.value)
-      );
-      return ok ? PASS : FAIL;
+      const calls = ctx.toolInputs.filter((c) => c.name === check.tool);
+      if (calls.length === 0) {
+        return { pass: false, reason: `${check.tool} was never called` };
+      }
+      if (calls.some((c) => c.input[check.arg] === check.value)) return PASS;
+      const saw = [...new Set(calls.map((c) => String(c.input[check.arg] ?? '(missing)')))];
+      return {
+        pass: false,
+        reason:
+          `${check.tool} was called ${calls.length}x, never with ` +
+          `${check.arg}="${check.value}" (saw ${saw.join(', ')})`,
+      };
     }
     case 'command-succeeds': {
       // $VELLUM_SKILLS points at the built-in skills the app ships, so a
