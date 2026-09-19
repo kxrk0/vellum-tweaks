@@ -670,6 +670,7 @@ export const readFileTool: Tool = {
     const filePath = ctx.workspace.resolveReadPath(input['path'] as string);
     try {
       const text = await fs.readFile(filePath, 'utf-8');
+      const relLabel = String(input['path'] ?? filePath);
 
       // Detect stale-read: file changed since the agent last read it.
       const staleWarning =
@@ -683,6 +684,33 @@ export const readFileTool: Tool = {
         Number(input['start_line']) > 0 || Number(input['end_line']) > 0;
       const start = Math.max(1, Number(input['start_line']) || 1);
       const end = Math.min(total, Number(input['end_line']) || total);
+
+      /**
+       * A window that lands outside the file is an error, not an empty read.
+       *
+       * `slice(599, 300)` is `[]`, so `start_line: 600` against 300 lines
+       * returned nothing, said `[showing lines 600-599 of 300]`, and reported
+       * success — while RECORDING the read, which satisfies the gate the next
+       * edit is checked against. A resume line stops being valid the moment an
+       * edit shortens the file, and this is exactly how that arrives.
+       */
+      if (start > total) {
+        return {
+          content:
+            `${relLabel} has ${total} line(s); start_line ${start} is past the end. ` +
+            `Read from start_line 1, or from ${total} for the last line.`,
+          isError: true,
+        };
+      }
+      if (start > end) {
+        return {
+          content:
+            `start_line ${start} is after end_line ${end} in ${relLabel} (${total} line(s)). ` +
+            `The range reads forwards.`,
+          isError: true,
+        };
+      }
+
       const slice = lines.slice(start - 1, end);
 
       const budget = explicitRange ? MAX_WINDOW_LINES : DEFAULT_WINDOW_LINES;
