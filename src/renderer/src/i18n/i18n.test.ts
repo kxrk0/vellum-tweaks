@@ -1,4 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { LOCALES, pluralKey, t, useLocaleStore, loadLocale, type TranslationKey } from './index';
 import { en } from './en';
 import { tr } from './tr';
@@ -113,6 +115,63 @@ describe('i18n', () => {
 const PLACEHOLDER = /\{([a-zA-Z0-9_]+)\}/g;
 const placeholders = (value: string): Set<string> =>
   new Set([...value.matchAll(PLACEHOLDER)].map((m) => m[1]!));
+
+describe('keys nothing asks for', () => {
+  /**
+   * Parity is preserved perfectly by eleven copies of a key nobody reads.
+   * `check:i18n` guards that every locale carries every key and cannot see
+   * this: a dead key costs eleven translations, eleven lines in every locale
+   * bundle, and reads to the next person as a surface that exists. Measured
+   * when this was written: 283 of 1,612, which is 3,113 lines.
+   *
+   * Three call sites build a key at runtime, and each leaves its BASE in the
+   * source as a literal, so a key is alive when the source names it OR names
+   * the base it is a suffix of:
+   *
+   *   ToolCallCard     t(`${base}.${tense}`)      tool.read.live / .done
+   *   i18n/index.ts    t(`${base}.${one|many}`)   the plural forms
+   *   PRDetailOverlay  t(`prdetail.tab_${tb}`)    the one whole-segment case
+   *
+   * Deleting is safe to verify rather than to trust: `TranslationKey` is
+   * `keyof typeof en`, so a key removed while a component still names it
+   * statically fails the typecheck.
+   */
+  const SRC = path.resolve(__dirname, '..', '..', '..');
+
+  const sources = (): string => {
+    const out: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== 'node_modules') walk(p);
+        } else if (/\.tsx?$/.test(entry.name) && !p.includes(path.join('renderer', 'src', 'i18n'))) {
+          out.push(fs.readFileSync(p, 'utf8'));
+        }
+      }
+    };
+    walk(SRC);
+    return out.join('\n');
+  };
+
+  it('is empty — every key is named somewhere', () => {
+    const haystack = sources();
+    const named = (k: string): boolean =>
+      haystack.includes(`'${k}'`) || haystack.includes(`"${k}"`) || haystack.includes('`' + k + '`');
+
+    const DYNAMIC_SUFFIX = /\.(live|done|one|many)$/;
+    const alive = (k: string): boolean => {
+      if (named(k)) return true;
+      if (k.startsWith('prdetail.tab_') && haystack.includes('prdetail.tab_')) return true;
+      const base = k.replace(DYNAMIC_SUFFIX, '');
+      return base !== k && named(base);
+    };
+
+    const keys = Object.keys(en);
+    expect(keys.length).toBeGreaterThan(1000);
+    expect(keys.filter((k) => !alive(k)), 'keys defined in eleven locales and asked for nowhere').toEqual([]);
+  });
+});
 
 describe('i18n placeholders', () => {
   it('every locale carries the same variables English does', () => {
