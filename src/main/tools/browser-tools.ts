@@ -289,7 +289,11 @@ export const browserTool: Tool = {
         text: { type: 'string', description: 'type: the text to enter. press: the key name (default Enter).' },
         html: { type: 'boolean', description: 'read: return markup instead of visible text.' },
         y: { type: 'number', description: 'scroll: absolute Y in pixels.' },
-        expression: { type: 'string', description: 'eval: a JavaScript expression evaluated in the page.' },
+        expression: {
+          type: 'string',
+          description:
+            'eval: ONE JavaScript expression evaluated in the page. For several statements wrap them: (() => { …; return x })().',
+        },
         timeout_ms: { type: 'number', description: 'How long to wait. Default 30000 for navigate, 10000 for wait_for.' },
       },
       required: ['action'],

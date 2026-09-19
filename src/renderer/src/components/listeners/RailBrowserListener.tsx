@@ -10,6 +10,11 @@ import {
   type RailWebview,
 } from '@/lib/rail-webview';
 import { pickExpression, CANDIDATES_EXPR, waitMissSuffix } from '@/lib/selector-miss';
+import {
+  wrapEvalExpression,
+  readEvalOutcome,
+  describeEvalSyntaxFailure,
+} from '@/lib/browser-eval';
 
 /**
  * The agent's browser commands, executed on the tab the user is looking at.
@@ -146,11 +151,25 @@ async function runAction(
     }
 
     case 'eval': {
-      const value = await w.executeJavaScript(
-        `(() => { const v = (${req.expression ?? 'null'});
-          return typeof v === 'string' ? v : JSON.stringify(v); })()`
-      );
-      return { text: String(value ?? ''), url: w.getURL() };
+      // The expression runs inside its own try, so a throw comes back as the
+      // page's own error text. A SYNTAX error cannot be caught that way —
+      // nothing in the script runs — so the outer rejection is answered
+      // separately, with the shape that works. Both used to reach the model as
+      // Electron's one sentence about a script that did not come back; six of
+      // this archive's failures were that sentence (mine-transcripts, 466
+      // calls).
+      const expression = req.expression ?? 'null';
+      let raw: unknown;
+      try {
+        raw = await w.executeJavaScript(wrapEvalExpression(expression));
+      } catch (err) {
+        throw new Error(
+          describeEvalSyntaxFailure(expression, err instanceof Error ? err.message : String(err))
+        );
+      }
+      const outcome = readEvalOutcome(raw);
+      if (!outcome.ok) throw new Error(outcome.error ?? 'the expression threw');
+      return { text: outcome.value ?? '', url: w.getURL() };
     }
 
     case 'wait_for': {
