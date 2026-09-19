@@ -10,6 +10,7 @@
  *   node scripts/mine-transcripts.mjs                  # the dev app's database
  *   node scripts/mine-transcripts.mjs --db <path>      # any vellum.db
  *   node scripts/mine-transcripts.mjs --chat <prefix>  # one conversation
+ *   node scripts/mine-transcripts.mjs --cost         # where the context goes
  *   node scripts/mine-transcripts.mjs --json
  *
  * Read-only: the database is copied to a temp file first, WAL and all, because
@@ -21,7 +22,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { callsFrom, summarise } from './transcript-mining.mjs';
+import { analyseArchive, CHARS_PER_TOKEN } from './transcript-mining.mjs';
 
 function die(msg) {
   process.stderr.write(`[mine] ${msg}\n`);
@@ -29,10 +30,11 @@ function die(msg) {
 }
 
 function parseArgs(argv) {
-  const out = { db: null, chat: null, json: false, limit: 0 };
+  const out = { db: null, chat: null, json: false, limit: 0, cost: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') out.json = true;
+    else if (a === '--cost') out.cost = true;
     else if (a === '--db') out.db = argv[++i];
     else if (a === '--chat') out.chat = argv[++i];
     else if (a === '--limit') out.limit = Number(argv[++i]) || 0;
@@ -83,7 +85,7 @@ function main() {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
-  const messages = [];
+  const byChat = new Map();
   const chats = new Set();
   for (const r of rows) {
     chats.add(r.chat_id);
@@ -93,15 +95,19 @@ function main() {
     } catch {
       continue;
     }
-    messages.push({ role: r.role, content });
+    if (!byChat.has(r.chat_id)) byChat.set(r.chat_id, []);
+    byChat.get(r.chat_id).push({ role: r.role, content });
   }
 
-  const calls = callsFrom(messages);
-  const trimmed = opts.limit > 0 ? calls.slice(-opts.limit) : calls;
-  const s = summarise(trimmed);
+  // Everything goes through the one walk that keeps conversation boundaries.
+  // A flat walk reads a file opened in two chats as a re-read and joins a
+  // failure run across a boundary no history spans.
+  const { summary: s, census, reads, fill } = analyseArchive(byChat);
 
   if (opts.json) {
-    process.stdout.write(JSON.stringify({ source, chats: chats.size, ...s }, null, 2) + '\n');
+    process.stdout.write(
+      JSON.stringify({ source, chats: chats.size, ...s, census, reads, fill }, null, 2) + '\n'
+    );
     return;
   }
 
@@ -130,6 +136,8 @@ function main() {
       `    ${s.abandoned} failure(s) were never returned to at all.\n\n`
   );
 
+  if (opts.cost) printCost(census, reads, fill);
+
   if (s.topShapes.length > 0) {
     process.stdout.write('  the walls, by calls spent on them:\n');
     for (const t of s.topShapes) {
@@ -137,6 +145,53 @@ function main() {
     }
     process.stdout.write('\n');
   }
+}
+
+/**
+ * Where a conversation's characters go, and what the compactor thought.
+ *
+ * Kept behind a flag because it is a different question from "what failed":
+ * this one is about the bill, and answering both at once buries each.
+ */
+function printCost(c, r, fill) {
+  const tok = (n) => Math.round(n / CHARS_PER_TOKEN).toLocaleString();
+  const row = (label, chars) =>
+    `  ${label.padEnd(18)} ${chars.toLocaleString().padStart(10)} chars  ~${tok(chars).padStart(8)} tokens` +
+    `  ${pct(chars, c.totalChars).padStart(5)}\n`;
+
+  process.stdout.write('  where the characters are:\n');
+  process.stdout.write(row('reasoning', c.thinkingChars));
+  process.stdout.write(row('tool results', c.resultChars));
+  process.stdout.write(row('assistant prose', c.assistantTextChars));
+  process.stdout.write(row('user messages', c.userChars));
+
+  process.stdout.write('\n  results by tool:\n');
+  for (const t of c.byTool.slice(0, 8)) {
+    process.stdout.write(
+      `  ${t.name.padEnd(20)} ${String(t.calls).padStart(5)} calls ${t.chars.toLocaleString().padStart(10)} chars` +
+        `  avg ${String(Math.round(t.chars / t.calls)).padStart(5)}  max ${String(t.max).padStart(6)}\n`
+    );
+  }
+
+  process.stdout.write(
+    `\n  ${r.reads} read(s); ${r.repeats} re-read the same range (${pct(r.repeats, r.reads)}), ` +
+      `${r.repeatsWithoutWrite} of those with no write in between,\n` +
+      `    costing ${r.repeatChars.toLocaleString()} chars (~${tok(r.repeatChars)} tokens).\n`
+  );
+
+  // Reasoning is not sent to any provider here but Anthropic, so an estimate
+  // that counts it is measuring a window nobody was asked to fill.
+  process.stdout.write('\n  fill estimate per conversation — what it counted vs what is sent:\n');
+  const long = fill.filter((f) => f.messages >= 20).sort((a, b) => b.messages - a.messages);
+  for (const f of long.slice(0, 8)) {
+    process.stdout.write(
+      `  ${f.chat.slice(0, 8)}  ${String(f.messages).padStart(4)} msgs   ` +
+        `counted ${f.counted.toLocaleString().padStart(8)}   sent ${f.sent.toLocaleString().padStart(8)}   ` +
+        `over by ${pct(f.counted - f.sent, f.counted)}\n`
+    );
+  }
+  if (long.length === 0) process.stdout.write('  (no conversation long enough to say)\n');
+  process.stdout.write('\n');
 }
 
 main();

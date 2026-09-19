@@ -75,6 +75,10 @@ export function callsFrom(messages) {
         answered: answer !== undefined,
         isError: answer?.isError === true,
         shape: answer?.isError ? faultShapeOf(answer.text) : '',
+        // What the call asked for and what came back, so the cost of a call
+        // and a repeat of one can be measured without walking the rows twice.
+        input: b.input ?? {},
+        resultChars: (answer?.text ?? '').length,
       });
     }
   });
@@ -163,4 +167,220 @@ export function summarise(calls) {
       .sort((a, b) => b.count - a.count)
       .slice(0, 8),
   };
+}
+
+// ---------------------------------------------------------------------------
+// What a conversation COSTS
+//
+// The three measurements below were throwaway scripts first, and each returned
+// something this codebase did not know about itself: reasoning is 62% of the
+// transcript and is never sent to any provider but Anthropic; 9% of reads are
+// a second read of an unchanged range; the compactor's fill estimate ran up to
+// 2.5x high because of the first fact. A number that changed a decision has to
+// be takeable again after the next change.
+// ---------------------------------------------------------------------------
+
+/** Characters per token, the same shape the fallback tokenizer uses. */
+export const CHARS_PER_TOKEN = 4;
+
+/** Where the characters are, by block kind and by the tool that produced them. */
+export function blockCensus(messages) {
+  const uses = new Map();
+  const byTool = new Map();
+  let thinkingChars = 0;
+  let assistantTextChars = 0;
+  let userChars = 0;
+  let resultChars = 0;
+
+  for (const m of messages) {
+    if (typeof m.content === 'string') {
+      userChars += m.content.length;
+      continue;
+    }
+    if (!Array.isArray(m.content)) continue;
+    for (const b of m.content) {
+      if (b?.type === 'tool_use') uses.set(b.id, b.name);
+      else if (b?.type === 'thinking') thinkingChars += (b.text ?? '').length;
+      else if (b?.type === 'text') {
+        if (m.role === 'assistant') assistantTextChars += (b.text ?? '').length;
+        else userChars += (b.text ?? '').length;
+      } else if (b?.type === 'tool_result') {
+        const len = typeof b.content === 'string' ? b.content.length : 0;
+        resultChars += len;
+        const name = uses.get(b.tool_use_id) ?? '(unknown)';
+        const row = byTool.get(name) ?? { name, calls: 0, chars: 0, max: 0 };
+        row.calls++;
+        row.chars += len;
+        row.max = Math.max(row.max, len);
+        byTool.set(name, row);
+      }
+    }
+  }
+
+  const total = thinkingChars + assistantTextChars + userChars + resultChars;
+  return {
+    thinkingChars,
+    assistantTextChars,
+    userChars,
+    resultChars,
+    totalChars: total,
+    /** The share that is reasoning. On this machine's archive: 0.62. */
+    thinkingShare: total === 0 ? 0 : thinkingChars / total,
+    byTool: [...byTool.values()].sort((a, b) => b.chars - a.chars),
+  };
+}
+
+/**
+ * Reads of a range that was already read.
+ *
+ * A repeat AFTER a write to that file is the model doing the right thing — the
+ * bytes moved. One with no write in between is the context paid for twice, and
+ * the tier-1 prune causes them by clipping read bodies, which is why this is
+ * measured beside the fill estimate rather than on its own.
+ */
+export function repeatedReads(calls) {
+  const WRITES = new Set(['write_to_file', 'replace_in_file']);
+  const seen = new Map();
+  const dirty = new Set();
+  let reads = 0;
+  let repeats = 0;
+  let repeatsWithoutWrite = 0;
+  let repeatChars = 0;
+
+  for (const c of calls) {
+    const raw = c.input?.path;
+    if (typeof raw !== 'string' || raw === '') continue;
+    const p = raw.replace(/\\/g, '/');
+    if (WRITES.has(c.name)) {
+      dirty.add(p);
+      continue;
+    }
+    if (c.name !== 'read_file') continue;
+    reads++;
+    const range = `${c.input.start_line ?? ''}:${c.input.end_line ?? ''}`;
+    if (seen.get(p) === range) {
+      repeats++;
+      repeatChars += c.resultChars ?? 0;
+      if (!dirty.has(p)) repeatsWithoutWrite++;
+    }
+    seen.set(p, range);
+    dirty.delete(p);
+  }
+
+  return { reads, repeats, repeatsWithoutWrite, repeatChars };
+}
+
+/**
+ * The compactor's own walk, so a fill estimate can be taken both ways.
+ *
+ * Deliberately the same arithmetic as `agent/tokenize.ts` — three tokens of
+ * envelope a message, characters over four for text — because the point is to
+ * compare what the gate SAW with what the provider was actually sent, and two
+ * different approximations would not be comparable.
+ */
+export function fillEstimate(messages, opts = {}) {
+  const countThinking = opts.countThinking !== false;
+  const tok = (s) => Math.ceil(String(s ?? '').length / CHARS_PER_TOKEN);
+  let total = 0;
+  for (const m of messages) {
+    total += 3;
+    if (typeof m.content === 'string') {
+      total += tok(m.content);
+      continue;
+    }
+    if (!Array.isArray(m.content)) continue;
+    for (const b of m.content) {
+      if (b?.type === 'thinking') {
+        if (countThinking) total += tok(b.text);
+      } else if (b?.type === 'text') total += tok(b.text);
+      else if (b?.type === 'tool_result') total += tok(typeof b.content === 'string' ? b.content : '');
+      else if (b?.type === 'tool_use') total += tok(b.name) + tok(JSON.stringify(b.input)) + 4;
+      else if (b?.type === 'image') total += 85;
+    }
+  }
+  return total;
+}
+
+/**
+ * The whole archive, with conversation boundaries kept.
+ *
+ * The first shape of this flattened every chat into one call list, and that is
+ * wrong twice. A file opened in one conversation and opened again in another
+ * counted as a re-read — 12 instead of 10 on this machine's archive. And a run
+ * of failures at the end of one chat joined a run at the start of the next,
+ * which is the sequence `agent.ts`'s repeated-approach guard watches and which
+ * cannot possibly span two histories.
+ *
+ * So each conversation is walked on its own and only the TOTALS are added up.
+ * `fill` stays per conversation on purpose: a context window belongs to one
+ * history, and an average across fourteen of them describes nothing.
+ */
+export function analyseArchive(byChat) {
+  const allCalls = [];
+  const census = {
+    thinkingChars: 0,
+    assistantTextChars: 0,
+    userChars: 0,
+    resultChars: 0,
+    totalChars: 0,
+    thinkingShare: 0,
+    byTool: [],
+  };
+  const byTool = new Map();
+  const reads = { reads: 0, repeats: 0, repeatsWithoutWrite: 0, repeatChars: 0 };
+  const runs = [];
+  const fill = [];
+
+  for (const [chat, messages] of byChat) {
+    const calls = callsFrom(messages);
+    allCalls.push(...calls);
+    runs.push(...faultRuns(calls));
+
+    const r = repeatedReads(calls);
+    reads.reads += r.reads;
+    reads.repeats += r.repeats;
+    reads.repeatsWithoutWrite += r.repeatsWithoutWrite;
+    reads.repeatChars += r.repeatChars;
+
+    const c = blockCensus(messages);
+    census.thinkingChars += c.thinkingChars;
+    census.assistantTextChars += c.assistantTextChars;
+    census.userChars += c.userChars;
+    census.resultChars += c.resultChars;
+    census.totalChars += c.totalChars;
+    for (const t of c.byTool) {
+      const row = byTool.get(t.name) ?? { name: t.name, calls: 0, chars: 0, max: 0 };
+      row.calls += t.calls;
+      row.chars += t.chars;
+      row.max = Math.max(row.max, t.max);
+      byTool.set(t.name, row);
+    }
+
+    fill.push({
+      chat,
+      messages: messages.length,
+      counted: fillEstimate(messages, { countThinking: true }),
+      sent: fillEstimate(messages, { countThinking: false }),
+    });
+  }
+
+  census.byTool = [...byTool.values()].sort((a, b) => b.chars - a.chars);
+  census.thinkingShare = census.totalChars === 0 ? 0 : census.thinkingChars / census.totalChars;
+
+  // The per-call totals summarise fine across chats; the SEQUENCE facts come
+  // from the per-chat runs collected above, not from a second flat walk.
+  const summary = summarise(allCalls);
+  summary.runsOfThreePlus = runs.filter((r) => r.length >= 3).length;
+  summary.longestRun = runs.reduce((n, r) => Math.max(n, r.length), 0);
+  summary.topShapes = [
+    ...runs.reduce(
+      (m, r) => m.set(`${r.name}\u0000${r.shape}`, (m.get(`${r.name}\u0000${r.shape}`) ?? 0) + r.length),
+      new Map()
+    ),
+  ]
+    .map(([k, count]) => ({ tool: k.split('\u0000')[0], shape: k.split('\u0000')[1], count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  return { summary, census, reads, fill };
 }
