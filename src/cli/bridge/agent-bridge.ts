@@ -351,6 +351,23 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     list(chatId: string): SnapshotEntry[];
     restore(snapshotId: string): Promise<{ restored: number; deleted: number }>;
   };
+
+  // `AgentDeps.claudemd` is the only thing that puts the CLAUDE.md / AGENTS.md
+  // cascade in the system prompt. Without it the CLI ran with none of the
+  // project's own instructions — while the welcome card printed
+  // `loaded: CLAUDE.md (48KB)` from a bare statSync, and `/init` scaffolded an
+  // AGENTS.md whose text says Code reads it on every turn.
+  const claudemdMod = (await import(urlForSrc('agent/claudemd-loader.ts'))) as {
+    ClaudeMdLoader: new (win: unknown) => {
+      load(root: string | null): Promise<unknown>;
+      watch(root: string | null): void;
+    };
+  };
+  const claudemd = new claudemdMod.ClaudeMdLoader(stubWindow);
+
+  await claudemd.load(workspace.getRoot()).catch(() => {});
+  claudemd.watch(workspace.getRoot());
+
   let snapshotStore: SnapshotStoreLike | null = null;
   if (persistence) {
     try {
@@ -522,6 +539,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     // write gate matches an empty list, a skill's declared tools never appear
     // and its turn-end checks never run — while `/skills` listed them.
     skillLoader: () => skillLoader ?? undefined,
+    claudemd,
     provider,
     apiKey,
     model,

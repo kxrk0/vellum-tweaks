@@ -192,6 +192,23 @@ describe('every Agent the CLI builds', () => {
     expect(bare, `CLI agents with no skill loader: ${bare.join(', ')}`).toEqual([]);
   });
 
+  /**
+   * The project's own instructions, in the process that never read them.
+   *
+   * `AgentDeps.claudemd` is what puts the CLAUDE.md / AGENTS.md cascade into
+   * the system prompt (`agent.ts` reads `this.deps.claudemd?.getCached()`).
+   * Neither CLI path had one — while `sub-commands/chat.ts` printed
+   * `loaded: CLAUDE.md (48KB)` on the welcome card from a bare `statSync`,
+   * and `/init` scaffolded an AGENTS.md whose own text says "Code (and
+   * friends) read this on every turn, alongside CLAUDE.md".
+   *
+   * Told it was loaded, offered a way to write one, and never read.
+   */
+  it('is given the CLAUDE.md cascade, or the welcome card is lying', () => {
+    const bare = missing(/new Agent\(/g, 'claudemd');
+    expect(bare, `CLI agents with no CLAUDE.md loader: ${bare.join(', ')}`).toEqual([]);
+  });
+
   it('hands the same tracker to the Compactor, or pruned reads are never forgotten', () => {
     // `forgetPrunedReads` returns early without one, so compaction would clip
     // the file content the invariant stands on while the tracker went on
@@ -295,5 +312,65 @@ describe('run_skill without a loader', () => {
     const r = await runSkillTool.execute({ skill: 'vellum-design' }, ctx);
     expect(r.isError).toBeFalsy();
     expect(r.content).toContain('THE PROTOCOL');
+  });
+});
+
+describe('what reaches the system prompt', () => {
+  /**
+   * The gate proves a loader is wired; this proves what one is for. The
+   * project's instructions are the strongest steering signal the harness has,
+   * and "a dep is present" is not the property anyone cares about.
+   */
+  const MARKER = 'NEVER USE TABS IN THIS REPOSITORY';
+
+  const systemFor = async (claudemd?: unknown): Promise<string> => {
+    const seen: string[] = [];
+    const provider = {
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [],
+      stream(req: { system: string }) {
+        seen.push(req.system);
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield {
+              type: 'message-stop',
+              stopReason: 'end_turn',
+              usage: { inputTokens: 0, outputTokens: 0 },
+            };
+          },
+        };
+      },
+    } as never;
+    const { Agent } = await import('../../main/agent/agent');
+    const { MODES } = await import('../../main/agent/modes');
+    const agent = new Agent({
+      provider,
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [],
+      workspace: { getRoot: () => null, resolvePath: (p: string) => p } as never,
+      mainWindow: null,
+      diffQueue: { request: async () => ({ decision: 'apply', content: '' }) } as never,
+      terminal: { run: async () => ({ id: 't', code: 0, output: '' }) } as never,
+      ...(claudemd ? { claudemd } : {}),
+    } as never);
+    await agent.sendMessage('hello');
+    return seen[0] ?? '';
+  };
+
+  it('carries no project instructions with no loader — what both paths shipped', async () => {
+    expect(await systemFor(undefined)).not.toContain(MARKER);
+  });
+
+  it('carries them when one is wired', async () => {
+    const loaded = {
+      getCached: () => ({
+        fragments: [{ path: 'CLAUDE.md', source: 'project', body: MARKER, tokens: 8 }],
+        totalTokens: 8,
+      }),
+    };
+    expect(await systemFor(loaded)).toContain(MARKER);
   });
 });

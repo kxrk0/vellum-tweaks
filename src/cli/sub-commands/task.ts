@@ -181,10 +181,21 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const skillLoader = new skillMod.SkillLoader(stubWindow);
   await skillLoader.loadAll().catch(() => {});
 
+  // `AgentDeps.claudemd` is the only thing that puts the CLAUDE.md / AGENTS.md
+  // cascade in the system prompt. Without it the CLI ran with none of the
+  // project's own instructions — while the welcome card printed
+  // `loaded: CLAUDE.md (48KB)` from a bare statSync, and `/init` scaffolded an
+  // AGENTS.md whose text says Code reads it on every turn.
+  // One shot, so it loads and never watches.
+  const claudemdMod = await import(srcUrl('agent/claudemd-loader.ts'));
+  const claudemd = new claudemdMod.ClaudeMdLoader(stubWindow);
+  await claudemd.load(workspace.getRoot()).catch(() => {});
+
   const agentDeps = {
     fileStateTracker,
     privacy,
     skillLoader: () => skillLoader,
+    claudemd,
     provider: providerInstance,
     apiKey,
     model: opts.model,
