@@ -13,6 +13,7 @@
 
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { CLI_MODE_IDS } from '../types';
 import type { ChatOptions, ModeId, ProviderId } from '../types';
 import {
   getCliPersistence,
@@ -1137,8 +1138,15 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     },
 
     setMode: (newMode: ModeId) => {
+      // `getMode` answers an unknown id with the DEFAULT rather than null,
+      // which is right for a chat row written by an older version and wrong
+      // as the answer to someone asking for a mode: `/plan` used to set the
+      // label to plan and run the agent in agent mode. A switch asks for a
+      // named mode, so an id that is not one is refused by name.
+      if (!(CLI_MODE_IDS as readonly string[]).includes(newMode)) {
+        throw new Error(`Unknown mode: ${newMode}. Valid: ${CLI_MODE_IDS.join(' | ')}`);
+      }
       const newModeCfg = modesMod.getMode(newMode);
-      if (!newModeCfg) throw new Error(`Unknown mode: ${newMode}`);
       modeId = newMode;
       const newTools = filterCliTools(toolsMod.toolsForMode(newModeCfg));
       agent.updateDeps({ mode: newModeCfg, tools: newTools });

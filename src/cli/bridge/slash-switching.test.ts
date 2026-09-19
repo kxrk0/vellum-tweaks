@@ -114,24 +114,26 @@ describe('runtime switching slashes', () => {
   it('/mode <name> calls setMode', async () => {
     const d = createSlashDispatcher();
     const b = fakeBridge();
-    await d.dispatch('/mode plan', ctxStub(b));
-    expect(b.setModeSpy).toHaveBeenCalledWith('plan');
+    await d.dispatch('/mode agent', ctxStub(b));
+    expect(b.setModeSpy).toHaveBeenCalledWith('agent');
   });
 
-  it('/yolo without confirm warns instead of switching', async () => {
+  /**
+   * Two tests used to sit here asserting `/mode plan` and `/yolo
+   * confirm` reaching `setMode('plan')` and `setMode('agent-yolo')`.
+   * Both were green, and both described a switch to a mode that does not
+   * exist: `getMode` answers an unknown id with the DEFAULT, so each of
+   * them ran the agent in AGENT mode while the pill said otherwise. A
+   * test that passes over a lie is the lie's last line of defence, so
+   * they went with the commands. `cli-modes.test.ts` holds the property
+   * they should have held.
+   */
+  it('refuses a mode this host does not have', async () => {
     const d = createSlashDispatcher();
     const b = fakeBridge();
     const ctx = ctxStub(b);
-    await d.dispatch('/yolo', ctx);
-    expect(b.setModeSpy).not.toHaveBeenCalled();
-    expect(ctx.notices.join('\n')).toContain('agent-yolo applies every write');
-  });
-
-  it('/yolo confirm switches to agent-yolo', async () => {
-    const d = createSlashDispatcher();
-    const b = fakeBridge();
-    await d.dispatch('/yolo confirm', ctxStub(b));
-    expect(b.setModeSpy).toHaveBeenCalledWith('agent-yolo');
+    await d.dispatch('/mode plan', ctx);
+    expect(ctx.notices.join('\n')).toMatch(/unknown mode/i);
   });
 
   it('/ask is a /mode ask shortcut', async () => {

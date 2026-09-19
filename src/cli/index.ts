@@ -34,7 +34,25 @@ import { runKeys } from './sub-commands/keys';
 import { runUpgrade } from './sub-commands/upgrade';
 import { runConfig } from './sub-commands/config';
 import { disableColor } from './themes';
+import { CLI_MODE_IDS } from './types';
 import type { ModeId, ProviderId, TaskOptions } from './types';
+
+/**
+ * A `--mode` value, or a message and an exit.
+ *
+ * It used to be a cast. An unknown value reached `getMode`, which answers
+ * with the DEFAULT rather than null, so `--mode plan` ran in agent mode and
+ * nothing said so — and `plan` was in this CLI's own help text. A flag the
+ * user typed is the one place to fail loudly: the alternative is a script
+ * that has been running in a different mode than it asked for.
+ */
+function asModeId(value: unknown): ModeId | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const id = String(value);
+  if ((CLI_MODE_IDS as readonly string[]).includes(id)) return id as ModeId;
+  console.error(`Unknown mode: ${id}. Valid: ${CLI_MODE_IDS.join(' | ')}`);
+  process.exit(1);
+}
 
 function readPkgVersion(): string {
   const __filename = fileURLToPath(import.meta.url);
@@ -81,7 +99,7 @@ function parseLegacyTaskArgs(argv: string[]): TaskOptions {
         result.model = argv[++i] ?? undefined;
         break;
       case '--mode':
-        result.mode = (argv[++i] as ModeId) ?? 'ask';
+        result.mode = asModeId(argv[++i]) ?? 'ask';
         break;
       case '--json':
         result.json = true;
@@ -91,7 +109,7 @@ function parseLegacyTaskArgs(argv: string[]): TaskOptions {
         else if (a.startsWith('--workspace=')) result.workspace = a.slice('--workspace='.length);
         else if (a.startsWith('--provider=')) result.provider = a.slice('--provider='.length) as ProviderId;
         else if (a.startsWith('--model=')) result.model = a.slice('--model='.length);
-        else if (a.startsWith('--mode=')) result.mode = a.slice('--mode='.length) as ModeId;
+        else if (a.startsWith('--mode=')) result.mode = asModeId(a.slice('--mode='.length)) ?? 'ask';
         break;
     }
   }
@@ -124,7 +142,7 @@ export async function main(): Promise<void> {
         workspace: (options['workspace'] as string) ?? process.cwd(),
         provider: options['provider'] as ProviderId | undefined,
         model: options['model'] as string | undefined,
-        mode: options['mode'] as ModeId | undefined,
+        mode: asModeId(options['mode']),
         json: Boolean(options['json']),
         resume: options['resume'] as string | undefined,
         newChat: Boolean(options['new']),
@@ -139,7 +157,7 @@ export async function main(): Promise<void> {
         workspace: (options['workspace'] as string) ?? process.cwd(),
         provider: options['provider'] as ProviderId | undefined,
         model: options['model'] as string | undefined,
-        mode: (options['mode'] as ModeId | undefined) ?? 'ask',
+        mode: asModeId(options['mode']) ?? 'ask',
         json: Boolean(options['json']),
       });
     });
@@ -156,7 +174,7 @@ export async function main(): Promise<void> {
         // REPL follows.
         provider: options['provider'] as ProviderId | undefined,
         model: options['model'] as string | undefined,
-        mode: options['mode'] as ModeId | undefined,
+        mode: asModeId(options['mode']),
       });
     });
 
@@ -236,7 +254,7 @@ export async function main(): Promise<void> {
   cli.option('--workspace <path>', 'Workspace root (default: cwd)');
   cli.option('--provider <id>', 'Provider id (anthropic | openai | google | openrouter | groq | deepseek | ollama)');
   cli.option('--model <id>', 'Model id (provider-specific)');
-  cli.option('--mode <name>', 'Permission mode (ask | plan | agent | agent-yolo | multitask)');
+  cli.option('--mode <name>', 'Agent mode (ask | agent)');
   cli.option('--json', 'Emit JSON-lines instead of human-readable output');
   cli.option('--no-color', 'Disable color output (also honors NO_COLOR env)');
 

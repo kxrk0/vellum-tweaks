@@ -15,7 +15,25 @@ export type ProviderId =
   | 'deepseek'
   | 'ollama';
 
-export type ModeId = 'ask' | 'plan' | 'agent' | 'agent-yolo' | 'multitask';
+/**
+ * The modes this host can actually run. A NARROWING of the product's
+ * `ModeId` (`ask | agent | design`), not a second opinion about it: this
+ * file used to declare `plan`, `agent-yolo` and `multitask`, none of which
+ * exist in `MODES`, and `getMode` answers an unknown id with the DEFAULT —
+ * so `/plan`, whose own description read "no writes, design discussion",
+ * set the label to plan, persisted plan, and ran the agent in AGENT mode.
+ *
+ * `design` is left out on purpose and for the reason that removed
+ * `search_code` here: its protocol is to screenshot after every UI change
+ * and judge the result, and both `take_screenshot` and `browser` are in
+ * `NON_CLI_TOOL_NAMES` because the rail's Browser tab is a renderer
+ * webview. A mode made of tools this host strips is not offered.
+ */
+export type ModeId = 'ask' | 'agent';
+
+/** The same two at runtime — what a flag, a slash and a switch all
+ *  validate against, so there is one list to keep true. */
+export const CLI_MODE_IDS: readonly ModeId[] = ['ask', 'agent'];
 
 export interface CliGlobalOptions {
   /** Workspace root — default: cwd. */

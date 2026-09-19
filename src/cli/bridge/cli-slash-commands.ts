@@ -14,6 +14,7 @@ import path from 'node:path';
 import { execSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { AgentBridge } from './agent-bridge';
+import { CLI_MODE_IDS } from '../types';
 import type { ModeId, ProviderId } from '../types';
 import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics';
 import { saveSecret, listKeyStatus, maskKey } from './secret-store';
@@ -140,13 +141,7 @@ const PROVIDER_IDS: ProviderId[] = [
   'ollama',
 ];
 
-const MODE_IDS: ModeId[] = [
-  'ask',
-  'plan',
-  'agent',
-  'agent-yolo',
-  'multitask',
-];
+
 
 // ── Registry ───────────────────────────────────────────────────────
 
@@ -531,13 +526,9 @@ export const cliSlashCommands: CliSlash[] = [
     tags: ['mode'],
     run(_a, ctx) {
       ctx.notice([
-        'mode          tools enabled       diff-approval',
-        'ask           read-only           N/A (writes rejected)',
-        'plan          read-only           N/A (writes rejected)',
-        'agent         read + write        every diff confirmed',
-        'agent-yolo    read + write        auto-applied (no prompt)',
-        'multitask     read + write +      every diff confirmed',
-        '              subagent dispatch',
+        'mode    tools enabled    diff-approval',
+        'ask     read-only        N/A (writes rejected)',
+        'agent   read + write     every diff confirmed',
       ]);
     },
   },
@@ -1148,8 +1139,20 @@ export const cliSlashCommands: CliSlash[] = [
       if (!next) {
         return ctx.notice([
           `current: ${ctx.bridge.modeId}`,
-          `valid:   ${MODE_IDS.join(' · ')}`,
+          `valid:   ${CLI_MODE_IDS.join(' · ')}`,
         ]);
+      }
+      // `/mode <name>` is the one mode surface that takes free text, so it
+      // is where an unknown name is caught. It used to go straight to
+      // `setMode`, which reached `getMode`, which answers an id it does not
+      // know with the DEFAULT — so `/mode plan` reported `mode → plan` and
+      // ran the agent in agent mode. The bridge refuses it too; this is the
+      // boundary, that is the backstop.
+      if (!(CLI_MODE_IDS as readonly string[]).includes(next)) {
+        return ctx.notice(
+          `Unknown mode: ${next}. Valid: ${CLI_MODE_IDS.join(' | ')}`,
+          'red'
+        );
       }
       try {
         ctx.bridge.setMode(next as ModeId);
@@ -1176,37 +1179,6 @@ export const cliSlashCommands: CliSlash[] = [
     run(_a, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
       ctx.bridge.setMode('agent');
-      ctx.notice(`mode → ${ctx.bridge.modeId}`, 'white');
-    },
-  },
-  {
-    id: 'yolo',
-    description: 'Switch to agent-yolo mode (auto-apply writes — pass `confirm` to bypass guardrail)',
-    usage: '[confirm]',
-    tags: ['mode'],
-    run(args, ctx) {
-      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
-      if (args.trim() !== 'confirm') {
-        ctx.notice(
-          [
-            '⚠ agent-yolo applies every write tool without a diff prompt.',
-            '   To proceed, run:  /yolo confirm',
-          ],
-          'yellow'
-        );
-        return;
-      }
-      ctx.bridge.setMode('agent-yolo');
-      ctx.notice(`mode → ${ctx.bridge.modeId}`, 'red');
-    },
-  },
-  {
-    id: 'plan',
-    description: 'Switch to plan mode (no writes, design discussion)',
-    tags: ['mode'],
-    run(_a, ctx) {
-      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
-      ctx.bridge.setMode('plan');
       ctx.notice(`mode → ${ctx.bridge.modeId}`, 'white');
     },
   },
@@ -1722,11 +1694,8 @@ export const cliSlashCommands: CliSlash[] = [
     tags: ['mode'],
     run(_a, ctx) {
       ctx.notice([
-        '  ask          read-only — every write rejected',
-        '  plan         read-only — same as ask, intent is design',
-        '  agent        default — every diff confirmed by you',
-        '  agent-yolo   writes auto-apply, no diff prompt (use /yolo confirm)',
-        '  multitask    spawns subagents via new_task',
+        '  ask      read-only — every write rejected',
+        '  agent    default — every diff confirmed by you',
       ]);
     },
   },

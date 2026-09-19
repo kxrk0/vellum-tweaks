@@ -24,12 +24,11 @@ function contextBar(ratio: number): { glyph: string; color: string } {
  * hint hammered on the user's current state (idle vs busy).
  */
 export function Hint(props: HintProps): ReactElement {
-  const modeColor =
-    props.permissionMode === 'agent-yolo'
-      ? 'red'
-      : props.permissionMode === 'ask'
-        ? 'yellow'
-        : 'gray';
+  // `ask` is the one that changes what the agent may do — it cannot write.
+  // There used to be a red branch above this for `agent-yolo`, a mode that
+  // does not exist: `setMode` fell back to `agent`, so the pill showed the
+  // auto-apply warning colour over a session that prompted for every diff.
+  const modeColor = props.permissionMode === 'ask' ? 'yellow' : 'gray';
 
   const hintText = props.busy
     ? 'Esc to abort · /thinking on|off · /compact to summarize'
