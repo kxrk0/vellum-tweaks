@@ -1054,9 +1054,14 @@ export const replaceInFileTool: Tool = {
     // Structured edits win when both arrive: they are the ones the provider
     // validated, and silently applying a second, different set of changes
     // from `diff` is the worse of the two surprises.
-    const edits = readEdits(input['edits']);
+    let edits = readEdits(input['edits']);
     if (edits && 'error' in edits) {
       return { content: edits.error, isError: true };
+    }
+    if (!edits && !diff.trim()) {
+      // Claude Code's `Edit` shape, which this tool is aliased to by name.
+      const flat = flatEdit(input);
+      if (flat) edits = { blocks: [flat] };
     }
     if (!edits && !diff.trim()) {
       return {
@@ -1225,6 +1230,35 @@ export const replaceInFileTool: Tool = {
  * `null` means "not supplied" — a different answer from "supplied and wrong",
  * which names the offending item so the re-issue is one item's work.
  */
+/**
+ * One edit written flat, the way Claude Code's `Edit` takes it.
+ *
+ * `Edit` is aliased to this tool by name, and it carries `old_string` /
+ * `new_string` at the TOP level rather than inside an `edits` array. The
+ * argument aliases cannot move those two: they only repair a field the schema
+ * marks REQUIRED, and neither is. So a model following that convention got the
+ * tool right, the path right, and "Nothing to apply".
+ *
+ * Read only when `edits` and `diff` are both absent — a call that brought
+ * either is not this shape and must not be second-guessed.
+ */
+export function flatEdit(input: Record<string, unknown>): SearchReplaceBlock | null {
+  const pick = (...keys: string[]): string | null => {
+    for (const k of keys) {
+      const v = input[k];
+      if (typeof v === 'string') return v;
+    }
+    return null;
+  };
+  const search = pick('search', 'old_string', 'old_str', 'old');
+  if (search === null || search === '') return null;
+  const replace = pick('replace', 'new_string', 'new_str', 'new');
+  // A missing replacement is not a deletion here: the flat shape always names
+  // both sides, so its absence means the call was cut short.
+  if (replace === null) return null;
+  return { search, replace };
+}
+
 export function readEdits(raw: unknown): { blocks: SearchReplaceBlock[] } | { error: string } | null {
   if (raw === undefined || raw === null) return null;
   let value = raw;

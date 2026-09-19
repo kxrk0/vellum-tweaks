@@ -41,6 +41,34 @@ export const TOOL_ALIASES: Record<string, string> = {
   edit_file: 'replace_in_file'
 };
 
+/**
+ * Canonical ARGUMENT names, for the same reason as the tool names above.
+ *
+ * Aliasing `Read` to `read_file` and then refusing the `file_path` it comes
+ * with is half a decision. Claude Code's tools take `file_path`, `todos`,
+ * `old_string` and `new_string`; ours take `path`, `steps`, `search` and
+ * `replace`. The near-miss rule in `validate-input` catches a name that
+ * differs by a prefix (`contents` for `content`) and none of these differ that
+ * way — measured, it catches two of eight — so every one of them cost a full
+ * round trip to re-send an argument the model had already written.
+ *
+ * Applied ONLY where the canonical field is required and absent and the alias
+ * is in no schema, so nothing real is ever overwritten.
+ */
+export const ARG_ALIASES: Record<string, string> = {
+  // Anthropic Claude Code
+  file_path: 'path',
+  filePath: 'path',
+  todos: 'steps',
+  old_string: 'search',
+  new_string: 'replace',
+  // Cline / Roo and generic shell conventions
+  filepath: 'path',
+  old_str: 'search',
+  new_str: 'replace',
+  cmd: 'command'
+};
+
 /** Resolve any model-emitted or user-written tool name to its canonical form. */
 export function canonicalToolName(name: string): string {
   return TOOL_ALIASES[name] ?? name;

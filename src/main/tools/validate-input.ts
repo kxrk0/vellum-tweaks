@@ -26,6 +26,8 @@
  * Pure + dependency-free so it can be unit-tested without the agent module.
  */
 
+import { ARG_ALIASES } from '../agent/tool-aliases';
+
 export interface ToolInputSchema {
   type?: string;
   properties?: Record<string, unknown>;
@@ -64,17 +66,30 @@ export function repairNearMissFields(
   const declared = schema?.properties ?? {};
   const renamed: RenamedField[] = [];
   const out = { ...input };
+  const take = (from: string, to: string): void => {
+    out[to] = out[from];
+    delete out[from];
+    renamed.push({ from, to });
+  };
   for (const key of required) {
     if (typeof key !== 'string') continue;
     if (out[key] !== undefined && out[key] !== null) continue;
     const spare = Object.keys(out).filter((k) => !(k in declared));
+
+    // A known alias first: `file_path` for `path`, `todos` for `steps`. These
+    // are the names the tools we alias BY NAME actually take, and none of them
+    // differs by a prefix, so the rule below cannot see any of them.
+    const alias = spare.find((k) => ARG_ALIASES[k] === key);
+    if (alias) {
+      take(alias, key);
+      continue;
+    }
+
     const typo = nearMiss(key, spare);
     if (!typo) continue;
     // Two spare keys that both look like this one is a guess, not a repair.
     if (spare.filter((k) => nearMiss(key, [k])).length !== 1) continue;
-    out[key] = out[typo];
-    delete out[typo];
-    renamed.push({ from: typo, to: key });
+    take(typo, key);
   }
   return { input: out, renamed };
 }
